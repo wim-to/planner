@@ -21,6 +21,9 @@ enum class Service(val id: String) {
     /** ClickUp tokens don't expire and can't be renewed. */
     val refreshes: Boolean get() = this != CLICKUP
 
+    /** Notion and ClickUp are kept by the Planner server per Google account ([TokenServer]). */
+    val linked: Boolean get() = this != GOOGLE
+
     companion object {
         fun of(id: String?): Service? = entries.firstOrNull { it.id == id }
     }
@@ -34,7 +37,8 @@ enum class Service(val id: String) {
  *     (`planner-debug://` for the Dev build).
  *  3. POST code, state and verifier to `/auth/<service>/token`. Another app that catches the
  *     link can't do this: it doesn't have the verifier.
- *  4. Renew Google and Notion tokens with `/auth/<service>/refresh`.
+ *  4. Renew Google tokens with `/auth/google/refresh`. Notion and ClickUp are handed to the server
+ *     (`/tokens`, [TokenServer]), which renews Notion itself.
  */
 object AuthServer {
     const val URL = "https://planner.wim.to"

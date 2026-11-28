@@ -186,6 +186,7 @@
     <string name="account_connected">Verbonden</string>
     <string name="account_disconnected">Niet verbonden</string>
     <string name="account_expired">Aanmelding verlopen</string>
+    <string name="account_needs_google">Meld je eerst aan met Google</string>
     <string name="calendars_none">Geen agenda\'s gevonden.</string>
     <string name="slot_calendar">Agenda voor tijdsloten</string>
     <string name="slot_calendar_help">Tijdsloten zijn afspraken in deze agenda.</string>

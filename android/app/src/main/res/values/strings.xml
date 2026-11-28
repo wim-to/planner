@@ -186,6 +186,7 @@
     <string name="account_connected">Connected</string>
     <string name="account_disconnected">Not connected</string>
     <string name="account_expired">Sign-in expired</string>
+    <string name="account_needs_google">Sign in with Google first</string>
     <string name="calendars_none">No calendars found.</string>
     <string name="slot_calendar">Calendar for time slots</string>
     <string name="slot_calendar_help">Time slots are events in this calendar.</string>
