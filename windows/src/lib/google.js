@@ -86,6 +86,8 @@ export function createGoogle(request) {
       } while (pageToken && pages < 10);
       return out.filter((e) => e.status !== 'cancelled' && e.start).map((e) => fromGoogle(e, calId));
     },
+    /** A few events matching a text (for the calendar sync label). */
+    search: async (calId, q, maxResults = 10) => ((await g({ path: `calendars/${enc(calId)}/events`, query: { q, maxResults, singleEvents: true } })).items || []).map((e) => ({ id: e.id, title: e.summary || '', description: e.description || '' })),
     async event(calId, id) {
       try {
         return fromGoogle(await g({ path: `calendars/${enc(calId)}/events/${enc(id)}` }), calId);

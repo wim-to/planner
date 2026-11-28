@@ -73,3 +73,18 @@ test('renews once on 401 and retries; without a sign-in it answers 401 without c
   const none = createApi({ auth: fakeAuth({}), fetchImpl: async () => assert.fail('no call') });
   assert.equal((await none.request('notion', { path: 'users' })).status, 401);
 });
+
+test('calendar sync: only its five calls; turning it on adds the refresh token here', async () => {
+  const seen = [];
+  const auth = { ...fakeAuth({ google: 'g1' }), refreshToken: () => 'r1' };
+  const api = createApi({ auth, fetchImpl: async (url, init) => (seen.push({ url, init }), { status: 200, text: async () => '{"enabled":true}' }) });
+  await api.request('calsync', { method: 'PUT', path: 'token' });
+  assert.equal(seen[0].url, 'https://planner.wim.to/calsync/token');
+  assert.equal(seen[0].init.body, '{"refresh_token":"r1"}');
+  assert.equal(seen[0].init.headers.Authorization, 'Bearer g1');
+  await api.request('calsync', { method: 'POST', path: 'clear', body: { calendarId: 'c' } });
+  assert.equal(seen[1].init.body, '{"calendarId":"c"}');
+  assert.throws(() => validate('calsync', { method: 'GET', path: 'run' }));
+  assert.throws(() => validate('calsync', { method: 'PUT', path: 'token', body: { refresh_token: 'x' } }));
+  assert.throws(() => validate('calsync', { method: 'POST', path: 'other' }));
+});

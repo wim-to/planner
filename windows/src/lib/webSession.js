@@ -15,6 +15,7 @@ export function webBase(service, origin) {
   if (service === 'notion') return `${origin}/api/notion/`;
   if (service === 'clickup') return `${origin}/api/clickup/`;
   if (service === 'sync') return `${origin}/sync/`;
+  if (service === 'calsync') return `${origin}/calsync/`;
   throw new Error('Unknown service');
 }
 
@@ -146,9 +147,16 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
   }
 
   async function request(service, req) {
-    const account = service === 'sync' ? 'google' : service;
+    const account = service === 'sync' || service === 'calsync' ? 'google' : service;
     const tok = await token(account);
     if (!tok) return { status: 401, data: { error: 'not_signed_in' } };
+    // Turning on the server's calendar sync hands it the Google refresh token (same contract as
+    // the Windows main process: the UI asks without a body).
+    if (service === 'calsync' && String(req.method || '').toUpperCase() === 'PUT') {
+      const refreshToken = get('google')?.refreshToken;
+      if (!refreshToken) return { status: 401, data: { error: 'not_signed_in' } };
+      req = { ...req, body: { refresh_token: refreshToken } };
+    }
     let result = await send(service, req, tok);
     if (result.status === 401 && account !== 'clickup') {
       const renewed = await refresh(account, tok);

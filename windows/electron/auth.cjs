@@ -244,7 +244,10 @@ function createAuth({
     return current.accessToken;
   }
 
-  return { accounts, signIn, cancelSignIn, signOut, token, refresh };
+  /** The stored refresh token (for the server's calendar sync only; never sent to the window). */
+  const refreshToken = (service) => (tokens.get(service) || {}).refreshToken || null;
+
+  return { accounts, signIn, cancelSignIn, signOut, token, refresh, refreshToken };
 }
 
 module.exports = { AUTH_SERVER_URL, SIGN_IN_CANCELLED, createAuth, createPkce, listenForCallback, sessionFrom };

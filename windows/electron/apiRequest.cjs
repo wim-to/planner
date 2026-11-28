@@ -3,13 +3,14 @@
 // sign-in token (which the renderer never sees) and retries once with a renewed token on 401.
 //
 // Hosts (and nothing else): Google Calendar, the Notion API, the ClickUp API and the Planner
-// server's /sync/ documents. Electron-free, unit tested in apiRequest.test.cjs.
+// server's /sync/ documents and /calsync/ (calendar sync on the server). Electron-free, unit tested in apiRequest.test.cjs.
 
 const BASES = {
   google: 'https://www.googleapis.com/calendar/v3/',
   notion: 'https://api.notion.com/v1/',
   clickup: 'https://api.clickup.com/api/v2/',
   sync: 'https://planner.wim.to/sync/',
+  calsync: 'https://planner.wim.to/calsync/',
 };
 const NOTION_VERSION = '2022-06-28';
 const METHODS = {
@@ -17,8 +18,11 @@ const METHODS = {
   notion: ['GET', 'POST', 'PATCH'],
   clickup: ['GET', 'PUT'],
   sync: ['GET', 'PUT'],
+  calsync: ['GET', 'PUT', 'POST', 'DELETE'],
 };
 const SYNC_DOCS = ['settings', 'planning'];
+// The calendar sync calls: [method, path].
+const CALSYNC = ['PUT token', 'DELETE token', 'GET status', 'POST run', 'POST clear'];
 const MAX_BODY = 512 * 1024;
 // Percent-encoded path characters; no "?", "#", backslash or spaces.
 const PATH_RE = /^[A-Za-z0-9\-._~%@:+!$&'()*,;=/]+$/;
@@ -37,6 +41,8 @@ function validate(service, req) {
   if (typeof path !== 'string' || !path || path.length > 600 || !PATH_RE.test(path)) throw new Error('Invalid path');
   if (path.startsWith('/') || path.split('/').some((part) => part === '..' || part === '.' || part === '')) throw new Error('Invalid path');
   if (service === 'sync' && !SYNC_DOCS.includes(path)) throw new Error('Invalid path');
+  if (service === 'calsync' && !CALSYNC.includes(`${method} ${path}`)) throw new Error('Invalid path');
+  if (service === 'calsync' && path === 'token' && req.body !== undefined) throw new Error('Body not allowed');
   const query = {};
   if (req.query != null) {
     if (typeof req.query !== 'object' || Array.isArray(req.query)) throw new Error('Invalid query');
@@ -86,7 +92,14 @@ function createApi({ auth, fetchImpl = (...args) => fetch(...args) }) {
 
   async function request(service, req) {
     const clean = validate(service, req);
-    const account = service === 'sync' ? 'google' : service;
+    const account = service === 'sync' || service === 'calsync' ? 'google' : service;
+    // Turning on the server's calendar sync hands it the Google refresh token, which only this
+    // process holds: the renderer asks without a body and the token is added here.
+    if (service === 'calsync' && clean.method === 'PUT') {
+      const refreshToken = auth.refreshToken ? auth.refreshToken('google') : null;
+      if (!refreshToken) return { status: 401, data: { error: 'not_signed_in' } };
+      clean.body = JSON.stringify({ refresh_token: refreshToken });
+    }
     const token = await auth.token(account);
     if (!token) return { status: 401, data: { error: 'not_signed_in' } };
     let result = await send(service, clean, token);

@@ -79,3 +79,14 @@ test('no sign-in: requests answer 401 without calling the network', async () => 
   const s = createWebSessions({ storage: memStorage(), fetchImpl: async () => assert.fail(), origin: ORIGIN });
   assert.equal((await s.request('notion', { path: 'users' })).status, 401);
 });
+
+test('calendar sync on the web: the session adds the refresh token to PUT /calsync/token', async () => {
+  const storage = memStorage();
+  storage.set('planner.auth.google', { accessToken: 'g', refreshToken: 'r', expiresAt: null });
+  const seen = [];
+  const s = createWebSessions({ storage, fetchImpl: async (url, init) => (seen.push([url, init]), reply(200, { enabled: true })), origin: ORIGIN });
+  await s.request('calsync', { method: 'PUT', path: 'token' });
+  assert.equal(seen[0][0], `${ORIGIN}/calsync/token`);
+  assert.equal(seen[0][1].body, '{"refresh_token":"r"}');
+  assert.equal(seen[0][1].headers.Authorization, 'Bearer g');
+});
