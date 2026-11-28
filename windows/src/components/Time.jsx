@@ -1,7 +1,7 @@
 // Tijd: the running timer, a new timer, the day's entries, and the stop dialog when Notion needs
 // an opdracht or a description first.
 import { useEffect, useState } from 'react';
-import { ErrorCircle16Regular, Play16Filled, Stop16Filled, Timer20Regular } from '@fluentui/react-icons';
+import { Delete16Regular, ErrorCircle16Regular, Play16Filled, Stop16Filled, Timer20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { clock, sameDay } from '../lib/dates.js';
 import { Dialog, Field, IconButton, capitalize, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
@@ -177,6 +177,7 @@ export function StopDialog({ entry, onClose }) {
   const t = useT();
   const project = useStore((s) => s.settings.projects.find((p) => p.id === entry.projectId));
   const stopTimer = useStore((s) => s.stopTimer);
+  const deleteEntry = useStore((s) => s.deleteEntry);
   const [description, setDescription] = useState(entry.description);
   const [opdracht, setOpdracht] = useState(entry.opdrachtIds[0] || '');
   const options = useOpdrachtOptions(project);
@@ -206,6 +207,10 @@ export function StopDialog({ entry, onClose }) {
           </Field>
         )}
         <div className="acts">
+          <button type="button" className="btn subtle danger" onClick={async () => (await deleteEntry(entry)) && onClose()}>
+            <Delete16Regular /> {t('timer.discard')}
+          </button>
+          <span className="grow" />
           <button type="button" className="btn subtle" onClick={onClose}>
             {t('common.cancel')}
           </button>

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { detectTimeConfig, editProperties, timeFieldOptions, withStatus, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, totalsByDay } from './timeTracking.js';
+import { deleteConfirmKeys, detectTimeConfig, editProperties, timeFieldOptions, withStatus, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, totalsByDay } from './timeTracking.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (h, m) => new Date(2026, 10, 28, h, m);
@@ -92,4 +92,9 @@ test('time-tracking fields can be changed in the settings: the options come from
   const next = withStatus(cfg, two, 'Fase');
   assert.deepEqual([next.status, next.running, next.done], ['Fase', 'Bezig', 'Klaar']);
   assert.equal(next.date, 'Datum');
+});
+
+test('deleting a running timer asks to discard it; a past entry to delete it', () => {
+  assert.equal(deleteConfirmKeys({ running: true }).action, 'timer.discard');
+  assert.equal(deleteConfirmKeys({ running: false }).title, 'time.deleteTitle');
 });

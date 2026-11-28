@@ -182,6 +182,9 @@ export default {
   'timer.new': 'New timer',
   'timer.start': 'Start',
   'timer.now': 'now',
+  'timer.discard': 'Discard timer',
+  'timer.discardTitle': 'Discard timer?',
+  'timer.discardBody': 'This time is not recorded: the page goes to the trash in Notion.',
   'timer.stopTitle': 'Stop timer',
   'timer.stopNeeds': 'Notion needs a few more details.',
 

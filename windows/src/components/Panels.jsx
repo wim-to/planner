@@ -420,7 +420,7 @@ function TimePanel({ id, onClose }) {
             <Open16Regular />
           </IconButton>
           <span className="grow" />
-          <IconButton label={t('common.delete')} className="icon-btn danger" onClick={() => deleteEntry(entry)}>
+          <IconButton label={entry.running ? t('timer.discard') : t('common.delete')} className="icon-btn danger" onClick={() => deleteEntry(entry)}>
             <Delete20Regular />
           </IconButton>
         </>

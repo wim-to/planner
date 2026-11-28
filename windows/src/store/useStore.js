@@ -9,7 +9,7 @@ import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { defaultSettings, newProject, normalizeSettings, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, offsetISO, parseYMD, viewRange, ymd } from '../lib/dates.js';
 import { checkMeetingLink, linkToMeeting, parseSlot, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
-import { editProperties, entryFromPage, pickOpdracht, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
+import { deleteConfirmKeys, editProperties, entryFromPage, pickOpdracht, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
@@ -827,14 +827,18 @@ export const useStore = create((set, get) => {
         return false;
       }
     },
+    // Deleting a running timer cancels it; required fields never block this.
     async deleteEntry(entry) {
-      const ok = await get().ask({ title: t('time.deleteTitle'), body: t('time.deleteBody'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
-      if (!ok) return;
+      const keys = deleteConfirmKeys(entry);
+      const ok = await get().ask({ title: t(keys.title), body: t(keys.body), options: [{ value: true, label: t(keys.action), danger: true }], cancel: true });
+      if (!ok) return false;
       try {
         await api.notion.archive(entry.id);
         set((s) => ({ entries: s.entries.filter((e) => e.id !== entry.id), panel: null }));
+        return true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+        return false;
       }
     },
 

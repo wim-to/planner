@@ -156,3 +156,11 @@ export function totalsByDay(entries, now, dayKey) {
   }
   return out;
 }
+
+/** The confirmation for deleting an entry, as translation keys. Deleting a running timer cancels
+ *  it, whatever its required fields say. */
+export function deleteConfirmKeys(entry) {
+  return entry.running
+    ? { title: 'timer.discardTitle', body: 'timer.discardBody', action: 'timer.discard' }
+    : { title: 'time.deleteTitle', body: 'time.deleteBody', action: 'common.delete' };
+}

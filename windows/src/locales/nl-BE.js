@@ -182,6 +182,9 @@ export default {
   'timer.new': 'Nieuwe timer',
   'timer.start': 'Starten',
   'timer.now': 'nu',
+  'timer.discard': 'Timer verwijderen',
+  'timer.discardTitle': 'Timer verwijderen?',
+  'timer.discardBody': 'Deze tijd wordt niet geregistreerd: de pagina gaat in Notion naar de prullenbak.',
   'timer.stopTitle': 'Timer stoppen',
   'timer.stopNeeds': 'Notion heeft nog een paar gegevens nodig.',
 
