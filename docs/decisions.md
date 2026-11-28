@@ -501,3 +501,24 @@ server (devices only get short-lived access tokens; only the server renews, whic
 refresh tokens need anyway), only a valid Planner Google token for the same account can read an
 entry, and **Loskoppelen** on any device deletes it from the server. A device that had a sign-in
 from before uploads it once, so nobody has to connect again.
+
+## Planner: visual pass on the website and the Windows app (2026-11-28)
+
+Every screen was walked with realistic test data (a full week of events, slots, Notion and ClickUp
+tasks, time entries, a running timer, offline and not-connected states) in light and dark, from the
+360 px minimum window to a wide desktop. Changes:
+
+- Below 900 px the view switch is a menu and the header shows only the Planner mark, so the header
+  no longer runs off the window between 600 and 900 px (the page scrolled sideways there).
+- Calendar blocks: in narrow columns the end time moves to its own line instead of being cut off,
+  the kind icon disappears first, and short events keep title and time on one line. The day totals
+  in the column header hide when the column is too narrow to show them on one line.
+- A calendar that can't be loaded now says so above the grid, with **Opnieuw proberen**; before,
+  the grid just stayed empty.
+- In Taken, a source whose service isn't connected shows one neutral line per service with
+  **Verbinden** (opens Settings) instead of a red error per source.
+- Panel footers keep their actions on one row: Delete is an icon button at the far end; in a task,
+  **Starten** comes before the link to Notion or ClickUp.
+- Segmented controls in panels are as wide as their options (they looked like an empty extra
+  option), search marks a slot as **Tijdslot**, and the first onboarding step has its buttons in the
+  same place as the other steps.

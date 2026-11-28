@@ -66,6 +66,8 @@ export default {
   'shortcuts.help': 'Show this list',
 
   'cal.label': 'Calendar',
+  'cal.loadError': 'Calendar could not be loaded: {error}',
+  'cal.retry': 'Try again',
   'cal.allDay': 'All day',
   'cal.more': '+{n} more',
 
@@ -280,13 +282,16 @@ export default {
   'calsync.runFailed': 'Sync did not work: {error}',
 
   'bucket.overdue': 'Overdue',
+  'bucket.today': 'Today',
+  'bucket.tomorrow': 'Tomorrow',
+  'bucket.thisWeek': 'This week',
   'bucket.nextWeek': 'Next week',
   'bucket.later': 'Later',
   'bucket.none': 'No deadline',
   'bucket.planned': '{n} planned',
   'bucket.hidePlanned': 'Hide planned',
 
-  'tasks.notConnected': '{source}: not connected.',
+  'tasks.serviceOff': '{service} is not connected.',
   'tasks.sourceError': '{source} could not be loaded.',
   'tasks.empty': 'No open tasks.',
   'tasks.noSources': 'In Settings, add a Notion database or ClickUp list to a project.',

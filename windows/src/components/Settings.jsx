@@ -38,7 +38,7 @@ export function Settings() {
   return (
     <div className="page" role="dialog" aria-modal="true" aria-labelledby="settings-title" ref={ref}>
       <div className="page-inner">
-        <div className="row">
+        <div className="row settings-head">
           <IconButton label={t('common.close')} onClick={close}>
             <ArrowLeft20Regular />
           </IconButton>

@@ -140,10 +140,10 @@ function TopBar({ onSearch }) {
       </h1>
       <TimerChip />
       <span className="topbar-break" aria-hidden="true" />
-      <span className="hide-phone">
+      <span className="wide-only">
         <Segmented label={t('view.label')} value={view} options={views} onChange={setView} />
       </span>
-      <select className="input only-phone" aria-label={t('view.label')} value={view} onChange={(e) => setView(e.target.value)} style={{ width: 'auto' }}>
+      <select className="input narrow-only" aria-label={t('view.label')} value={view} onChange={(e) => setView(e.target.value)} style={{ width: 'auto' }}>
         {views.map(([v, l]) => (
           <option key={v} value={v}>
             {l}
@@ -260,6 +260,7 @@ function Palette({ onClose }) {
   const [sel, setSel] = useState(0);
   const tasksMap = useStore((s) => s.tasks);
   const events = useStore((s) => s.events);
+  const slotCal = useStore((s) => s.settings.slotCal);
   const results = useMemo(() => {
     const seen = new Set();
     const tasks = Object.values(tasksMap)
@@ -313,7 +314,7 @@ function Palette({ onClose }) {
       <div id="palette-list" role="listbox" aria-label={t('search.results')}>
         {results.map((r, i) => (
           <button key={`${r.type}:${r.key}`} id={`pr-${i}`} type="button" role="option" aria-selected={i === sel} className="result" tabIndex={-1} onClick={() => open(r)} onMouseEnter={() => setSel(i)}>
-            <span className="chip">{t(r.type === 'task' ? 'search.task' : 'search.event')}</span>
+            <span className="chip">{t(r.type === 'task' ? 'search.task' : r.item.calId === slotCal ? 'kind.slot' : 'search.event')}</span>
             <span className="grow ellipsis">{r.title || t('event.untitled')}</span>
             <span className="muted small">{when(r)}</span>
           </button>

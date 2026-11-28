@@ -18,7 +18,7 @@ export function Onboarding({ step, onChange }) {
           ))}
         </div>
         <p className="muted small" style={{ margin: 0 }}>{t('onboarding.progress', { n: step + 1, total: STEPS.length })}</p>
-        {name === 'google' && <GoogleStep next={next} />}
+        {name === 'google' && <GoogleStep />}
         {name === 'calendars' && <CalendarsStep />}
         {name === 'slot' && <SlotStep />}
         {name === 'tasks' && <TasksStep />}
@@ -28,7 +28,9 @@ export function Onboarding({ step, onChange }) {
             {t('onboarding.skip')}
           </button>
           <span className="grow" />
-          {name !== 'google' && (
+          {name === 'google' ? (
+            <GoogleAction next={next} />
+          ) : (
             <button type="button" className="btn primary" onClick={next}>
               {step === STEPS.length - 1 ? t('onboarding.finish') : t('onboarding.next')}
             </button>
@@ -41,11 +43,8 @@ export function Onboarding({ step, onChange }) {
   );
 }
 
-function GoogleStep({ next }) {
+function GoogleStep() {
   const t = useT();
-  const connected = useStore((s) => s.accounts.google.connected);
-  const signingIn = useStore((s) => s.signingIn);
-  const signIn = useStore((s) => s.signIn);
   return (
     <>
       <div className="row">
@@ -53,18 +52,26 @@ function GoogleStep({ next }) {
         <h1 id="ob-title">{t('onboarding.welcome')}</h1>
       </div>
       <p style={{ margin: 0 }}>{t('onboarding.intro')}</p>
-      <div>
-        {connected ? (
-          <button type="button" className="btn primary" onClick={next}>
-            {t('onboarding.next')}
-          </button>
-        ) : (
-          <button type="button" className="btn primary" disabled={signingIn === 'google'} onClick={() => signIn('google')}>
-            {signingIn === 'google' ? t('settings.signingIn') : t('signin.google')}
-          </button>
-        )}
-      </div>
     </>
+  );
+}
+
+function GoogleAction({ next }) {
+  const t = useT();
+  const connected = useStore((s) => s.accounts.google.connected);
+  const signingIn = useStore((s) => s.signingIn);
+  const signIn = useStore((s) => s.signIn);
+  if (connected) {
+    return (
+      <button type="button" className="btn primary" onClick={next}>
+        {t('onboarding.next')}
+      </button>
+    );
+  }
+  return (
+    <button type="button" className="btn primary" disabled={signingIn === 'google'} onClick={() => signIn('google')}>
+      {signingIn === 'google' ? t('settings.signingIn') : t('signin.google')}
+    </button>
   );
 }
 

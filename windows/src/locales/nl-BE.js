@@ -66,6 +66,8 @@ export default {
   'shortcuts.help': 'Deze lijst tonen',
 
   'cal.label': 'Agenda',
+  'cal.loadError': 'Agenda kon niet geladen worden: {error}',
+  'cal.retry': 'Opnieuw proberen',
   'cal.allDay': 'Hele dag',
   'cal.more': '+{n} meer',
 
@@ -280,13 +282,16 @@ export default {
   'calsync.runFailed': 'Synchroniseren lukte niet: {error}',
 
   'bucket.overdue': 'Te laat',
+  'bucket.today': 'Vandaag',
+  'bucket.tomorrow': 'Morgen',
+  'bucket.thisWeek': 'Deze week',
   'bucket.nextWeek': 'Volgende week',
   'bucket.later': 'Later',
   'bucket.none': 'Zonder deadline',
   'bucket.planned': '{n} ingepland',
   'bucket.hidePlanned': 'Ingeplande verbergen',
 
-  'tasks.notConnected': '{source}: niet verbonden.',
+  'tasks.serviceOff': '{service} is niet verbonden.',
   'tasks.sourceError': '{source} kon niet geladen worden.',
   'tasks.empty': 'Geen open taken.',
   'tasks.noSources': 'Voeg in Instellingen een Notion-database of ClickUp-lijst toe aan een project.',

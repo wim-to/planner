@@ -131,15 +131,22 @@ export function meetingTasks(meetings, event, tasksByKey) {
 const deadlineDay = (t) => (t.deadline ? dayStart(parseAny(t.deadline)) : null);
 
 /**
- * Buckets in time order: overdue, each visible day from today, next week, later, no deadline.
- * Each: {id, kind: 'overdue'|'day'|'nextWeek'|'later'|'none', day?, open: [], planned: []}.
+ * Buckets in time order: overdue, today, tomorrow and each other visible day from today, the rest
+ * of this week, next week, later, no deadline. Today and tomorrow always have their own bucket
+ * (kind 'today' / 'tomorrow'), visible or not.
+ * Each: {id, kind: 'overdue'|'today'|'tomorrow'|'day'|'thisWeek'|'nextWeek'|'later'|'none', day?, open: [], planned: []}.
  */
 export function deadlineBuckets(tasks, today, visibleDays, weekStart = 1) {
   const t0 = dayStart(today);
+  const t1 = addDays(t0, 1);
   const days = visibleDays.map(dayStart).filter((d) => d >= t0);
+  for (const d of [t0, t1]) if (!days.some((x) => ymd(x) === ymd(d))) days.push(d);
+  days.sort((a, b) => a - b);
   const offset = (t0.getDay() - weekStart + 7) % 7;
-  const nextWeekEnd = addDays(t0, 14 - offset);
-  const buckets = [{ id: 'overdue', kind: 'overdue' }, ...days.map((d) => ({ id: ymd(d), kind: 'day', day: d })), { id: 'nextWeek', kind: 'nextWeek' }, { id: 'later', kind: 'later' }, { id: 'none', kind: 'none' }].map((b) => ({ ...b, open: [], planned: [] }));
+  const weekEnd = addDays(t0, 7 - offset);
+  const nextWeekEnd = addDays(weekEnd, 7);
+  const dayBuckets = days.map((d) => ({ id: ymd(d), kind: ymd(d) === ymd(t0) ? 'today' : ymd(d) === ymd(t1) ? 'tomorrow' : 'day', day: d }));
+  const buckets = [{ id: 'overdue', kind: 'overdue' }, ...dayBuckets, { id: 'thisWeek', kind: 'thisWeek' }, { id: 'nextWeek', kind: 'nextWeek' }, { id: 'later', kind: 'later' }, { id: 'none', kind: 'none' }].map((b) => ({ ...b, open: [], planned: [] }));
   const byId = Object.fromEntries(buckets.map((b) => [b.id, b]));
   for (const task of tasks) {
     if (task.done) continue;
@@ -148,6 +155,7 @@ export function deadlineBuckets(tasks, today, visibleDays, weekStart = 1) {
     if (!d || Number.isNaN(d.getTime())) id = 'none';
     else if (d < t0) id = 'overdue';
     else if (byId[ymd(d)]) id = ymd(d);
+    else if (d < weekEnd) id = 'thisWeek';
     else if (d < nextWeekEnd) id = 'nextWeek';
     else id = 'later';
     (task.ps ? byId[id].planned : byId[id].open).push(task);
@@ -157,7 +165,10 @@ export function deadlineBuckets(tasks, today, visibleDays, weekStart = 1) {
     b.open.sort(order);
     b.planned.sort(order);
   }
-  return buckets.filter((b) => b.open.length || b.planned.length);
+  // A range starts where its first day would be; visible days in a later week come after it.
+  const from = { overdue: -Infinity, thisWeek: addDays(t1, 1).getTime() + 0.5, nextWeek: weekEnd.getTime() + 0.5, later: nextWeekEnd.getTime() + 0.5, none: Infinity };
+  const at = (b) => (b.day ? b.day.getTime() : from[b.kind]);
+  return buckets.filter((b) => b.open.length || b.planned.length).sort((a, b) => at(a) - at(b));
 }
 
 // ---- day layout ----
