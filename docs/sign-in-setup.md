@@ -58,8 +58,9 @@ create a new **public** connection "Planner" (separate from Time Tracker's):
 
 ## 3. ClickUp: the OAuth app
 
-ClickUp → avatar → **Settings → Apps → Create new app**: name Planner, redirect URL
-`planner.wim.to` (ClickUp checks the domain). Copy the **Client ID** and **Client secret**. ClickUp
+ClickUp → **Settings → ClickUp API → ClickUp API Settings → OAuth apps → Create**: name
+"Planner (wim.to)" (app names are unique across ClickUp, and "Planner" was taken), redirect URL
+`planner.wim.to` (ClickUp checks the domain). Only the workspace owner or an admin sees this page. Copy the **Client ID** and **Client secret**. ClickUp
 tokens don't expire, so there is no renewal.
 
 ## 4. Cloudflare: deploying the worker from GitHub
@@ -70,9 +71,10 @@ by itself on deploy.
 1. Cloudflare → **Workers & Pages → Create application → Import a repository** → `wimvdon/planner`
    (allow the Cloudflare app on GitHub for this repository if asked).
 2. **Project name:** `planner` (must match `name` in `worker/wrangler.toml`). **Build command:**
-   empty. **Deploy command:** `npx wrangler deploy`. **Advanced → Path (root directory):** `worker`.
-3. **Deploy.** From now on every push to `main` deploys again. Under the worker's **Settings →
-   Build**, turn off builds for other branches, so a pull request never changes the live server.
+   empty. **Deploy command:** `cd worker && npx wrangler deploy` (the import screen has no field for
+   the root directory, so it stays `/`).
+3. **Deploy.** From now on every push to `main` deploys again. Builds of other branches only make
+   a separate preview version; the live address keeps serving `main`.
 4. **Settings → Variables and Secrets → Add**, type **Secret**: `GOOGLE_CLIENT_SECRET`,
    `NOTION_CLIENT_SECRET`, `CLICKUP_CLIENT_SECRET` and `STATE_SECRET` (40+ random characters from a
    password manager; changing it later only cancels sign-ins in progress). Deploy again.
