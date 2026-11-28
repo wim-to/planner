@@ -28,7 +28,7 @@ GOOGLE_CLIENT_ID = "191412597968-bkgf7ihs66rtvib5ob3bilg66guvpahn.apps.googleuse
 NOTION_CLIENT_ID = "426d872b-594c-8113-aa33-0037aff02d71"
 CLICKUP_CLIENT_ID = "I1G28CD2NR11YWRLHOXNXPZ7G8X5W1XN"
 
-# Settings and ClickUp planning per Google account (src/sync.js). Wrangler creates the namespace on
+# Settings and planning per Google account (src/sync.js). Wrangler creates the namespace on
 # the first deploy and keeps using it.
 [[kv_namespaces]]
 binding = "SYNC"

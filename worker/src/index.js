@@ -1,7 +1,7 @@
 // Cloudflare Worker entry point for Planner at https://planner.wim.to.
 //  - /auth/<google|notion|clickup>/...  sign-in (oauth.js)
 //  - /api/<notion|clickup>/...          pass-through for the web version (proxy.js)
-//  - /sync/<settings|clickup-plan>      settings and ClickUp planning per Google account (sync.js, KV)
+//  - /sync/<settings|planning>          settings and planning per Google account (sync.js, KV)
 //  - everything else                    the web version itself (static files in ../web/public)
 // Client IDs are in wrangler.toml (public). Secrets, set in the Cloudflare dashboard and never in this
 // repository: GOOGLE_CLIENT_SECRET, NOTION_CLIENT_SECRET, CLICKUP_CLIENT_SECRET and STATE_SECRET.

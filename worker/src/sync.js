@@ -1,16 +1,17 @@
 // Settings sync for Planner: one small JSON document per Google account and per kind, so every
-// device signed in with the same Google account sees the same settings and ClickUp planning.
+// device signed in with the same Google account sees the same settings and planning
+// (ClickUp task planning and which tasks belong to which meeting).
 //
 //   GET /sync/<doc>   -> 200 {updatedAt, data} | 404 when nothing is stored yet
 //   PUT /sync/<doc>   {data, baseUpdatedAt} -> 200 {updatedAt} | 409 {updatedAt, data} when another
 //                     device saved in between (the app merges and tries again)
 //
-// <doc> is `settings` or `clickup-plan`. The caller sends its Google access token as
+// <doc> is `settings` or `planning`. The caller sends its Google access token as
 // `Authorization: Bearer …`. The worker asks Google whose token it is and that it was issued to
 // Planner's own client, and stores the document under that Google account id in Workers KV
 // (binding SYNC). Tasks, events, time entries and tokens are never stored here.
 
-export const DOCS = ['settings', 'clickup-plan'];
+export const DOCS = ['settings', 'planning'];
 export const MAX_BYTES = 256 * 1024;
 const TOKENINFO = 'https://oauth2.googleapis.com/tokeninfo?access_token=';
 const CACHE_MS = 5 * 60 * 1000;

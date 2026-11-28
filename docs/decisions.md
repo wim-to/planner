@@ -368,10 +368,13 @@ A timer started on Windows shows its notification on the phone (owner's request)
 ## Planner: settings sync through the worker, ClickUp planning kept by Planner (2026-11-28)
 
 Settings are the same on every device (a basic function, not a later extra). The worker keeps one
-settings document and one ClickUp-planning document per Google account in Workers KV
+settings document and one planning document (ClickUp task times and which tasks belong to which
+meeting) per Google account in Workers KV
 (`/sync/…`, `worker/src/sync.js`); an app proves who it is with its Google access token, which the
 worker checks with Google (and that it was issued to Planner's own client). Considered: Google
 Drive's hidden app folder (needs an extra Google permission and consent text), per-device settings
 (rejected by the owner). ClickUp planning is never written to ClickUp (neither start date nor a
-custom field): it lives only in Planner's synced document. Full product contract:
+custom field): it lives only in Planner's synced document. Likewise a task added to a meeting with
+guests is linked in that document, never in the meeting itself, so private tasks never reach the
+guests and a loose task at the same time as a meeting stays a loose task. Full product contract:
 `docs/planner-spec.md`.

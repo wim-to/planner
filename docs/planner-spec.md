@@ -49,7 +49,7 @@ Synced through the worker (Cloudflare KV, `worker/src/sync.js`), per Google acco
 `PUT /sync/settings` with JSON `{data, baseUpdatedAt}` → `200 {updatedAt}` or `409 {updatedAt, data}`
 when another device saved since `baseUpdatedAt` (then merge and PUT again with the new base).
 Header `Authorization: Bearer <Google access token>` (renew first if expired; 401 = renew and
-retry once). Same for `/sync/clickup-plan`. Max 256 KB per document.
+retry once). Same for `/sync/planning`. Max 256 KB per document.
 Each device keeps a local copy (works offline), saves debounced (~1 s) after a change, pulls on
 start, on window focus/app resume and every 60 s. Merge on 409: take the remote document and
 re-apply the local keys changed since the last successful sync (top-level keys for settings,
@@ -79,8 +79,8 @@ werkdatum|do date; deadline|due|vervaldatum|einddatum|uiterlijk), editable in Se
 - **Notion task**: date range on the source's planning property (start/end with time, or a
   date for all-day). Deadline = deadline property. Done = status group "complete" (hidden).
 - **ClickUp task** (Wim, 2026-11-28): the planning is kept by Planner only, never written to
-  ClickUp. It lives in the second synced document `clickup-plan` (section 3): `{ updatedAt, plans: { <taskId>: { ps: <ISO start or YYYY-MM-DD>, pe: <ISO end>|null } } }`
-  (merged per task id). Deadline = ClickUp `due_date` (editable).
+  ClickUp. It lives in the second synced document `planning` (section 3), key `plans`: `{ <taskId>: { ps: <ISO start or YYYY-MM-DD>, pe: <ISO end>|null } }`
+  (merged per task id). Full document: `{ updatedAt, plans: {…}, meetings: {…} }`. Deadline = ClickUp `due_date` (editable).
   Done/closed statuses hidden. ClickUp shows date-only values at 00:00/04:00 in the account's
   time zone (`GET user` → timezone); write due dates in that zone.
 - **Time slot**: an event in `slotCal`. Its description is the only place the task order lives:
@@ -95,14 +95,20 @@ werkdatum|do date; deadline|due|vervaldatum|einddatum|uiterlijk), editable in Se
   Parse: project by `Project:` line (else event title = project name); task ids from Notion URLs
   (32 hex) and `app.clickup.com/t/<id>` URLs, in order. A task "in" a slot gets its planning set
   to the slot's time as well, so it also looks planned in Notion/ClickUp.
-- **Meeting membership**: a task whose planning exactly matches an ordinary event's time is shown
-  inside that event. Linking a task to a meeting ONLY changes the task's planning (Notion date
-  prop / ClickUp plan doc); the meeting itself is never written (Wim, 2026-11-28: private tasks
-  must never end up in a shared event or trigger invitations). Order of tasks inside a meeting =
-  order of creation/planning start, no stored order.
+- **Meeting membership** (Wim, 2026-11-28): explicit, stored only in the synced `planning`
+  document, key `meetings`: `{ "<notion|clickup>:<taskId>": { cal: <calendarId>, ev: <eventId> } }`
+  (merged per key). The meeting itself is never written: private tasks must never end up in a
+  shared event or trigger invitations. A task planned at the same time as a meeting WITHOUT a link
+  is a loose task and is drawn as its own block beside the meeting. Adding a task to a meeting =
+  write the link + set the task's planning to the meeting's time. If the meeting moves, the
+  Planner moves the linked tasks' planning along on the next load; if the meeting is gone
+  (deleted / declined), the link is dropped and the task stays a loose task at its planning.
+  Removing a task from a meeting = drop the link (planning stays). Order inside a meeting =
+  planning start, then title.
 - **Never touch other events implicitly**: only events in `slotCal` without attendees get a
-  Planner description. Any event write uses `sendUpdates=none`, except when the user edits an
-  event with guests in the Afspraak panel and explicitly ticks "Genodigden verwittigen".
+  Planner description. Any event write uses `sendUpdates=none`, except when the user saves a
+  change to an event with guests in the Afspraak panel: then a confirmation dialog asks
+  "Genodigden verwittigen?" with "Niet verwittigen" (default, `none`) and "Verwittigen" (`all`).
 
 ## 5. Time tracking (same rules as Time Tracker for Notion, so its apps adopt Planner's timers)
 

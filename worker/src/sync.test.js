@@ -57,11 +57,11 @@ test('a document is saved per Google account and read back', async () => {
 test('a save based on an older version is refused with the newer one', async () => {
   const env = { GOOGLE_CLIENT_ID: 'planner-id', SYNC: memoryKv() };
   const g = google();
-  const first = await (await handleRequest(req('/sync/clickup-plan', { method: 'PUT', token: 'good-a1', body: { data: { plans: { x: 1 } } } }), env, g.fetchImpl)).json();
-  const stale = await handleRequest(req('/sync/clickup-plan', { method: 'PUT', token: 'good-a1', body: { data: { plans: {} }, baseUpdatedAt: first.updatedAt - 1 } }), env, g.fetchImpl);
+  const first = await (await handleRequest(req('/sync/planning', { method: 'PUT', token: 'good-a1', body: { data: { plans: { x: 1 } } } }), env, g.fetchImpl)).json();
+  const stale = await handleRequest(req('/sync/planning', { method: 'PUT', token: 'good-a1', body: { data: { plans: {} }, baseUpdatedAt: first.updatedAt - 1 } }), env, g.fetchImpl);
   assert.equal(stale.status, 409);
   assert.deepEqual((await stale.json()).data, { plans: { x: 1 } });
-  const ok = await handleRequest(req('/sync/clickup-plan', { method: 'PUT', token: 'good-a1', body: { data: { plans: {} }, baseUpdatedAt: first.updatedAt } }), env, g.fetchImpl);
+  const ok = await handleRequest(req('/sync/planning', { method: 'PUT', token: 'good-a1', body: { data: { plans: {} }, baseUpdatedAt: first.updatedAt } }), env, g.fetchImpl);
   assert.equal(ok.status, 200);
   assert.ok((await ok.json()).updatedAt > first.updatedAt);
 });
