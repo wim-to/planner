@@ -103,7 +103,11 @@ function createApi({ auth, fetchImpl = (...args) => fetch(...args) }) {
     const token = await auth.token(account);
     if (!token) return { status: 401, data: { error: 'not_signed_in' } };
     let result = await send(service, clean, token);
-    if (result.status === 401 && account !== 'clickup') {
+    if (result.status === 401 && account === 'clickup') {
+      // Only retried when the server has a newer ClickUp token than the one that was refused.
+      const renewed = await auth.refresh(account, token).catch(() => null);
+      if (renewed && renewed !== token) result = await send(service, clean, renewed);
+    } else if (result.status === 401) {
       const renewed = await auth.refresh(account, token);
       if (!renewed) return { status: 401, data: { error: 'not_signed_in' } };
       result = await send(service, clean, renewed);

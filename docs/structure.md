@@ -24,7 +24,8 @@ planner/
 │   ├── wrangler.toml                 Worker name, planner.wim.to, public client IDs, KV, cron, [assets] = ../web/dist, [build]
 │   └── src/                          index.js (routes), oauth.js (sign-in with Google, Notion, ClickUp), sync.js (settings
 │                                     and planning documents), proxy.js (Notion/ClickUp pass-through for the web),
-│                                     calsync.js (calendar sync on a schedule), page.js (browser pages), tests
+│                                     calsync.js (calendar sync on a schedule), tokens.js (Notion and ClickUp
+│                                     sign-ins per Google account), page.js (browser pages), tests
 ├── windows/                          The Electron app, and the React UI shared with the website
 │   ├── .nvmrc                        Node.js version (24), used by CI and for development
 │   ├── package.json                  Scripts (dev, build, build:web, check, dist, dist:dev), electron-builder config

@@ -105,7 +105,9 @@ function Accounts() {
   const platform = useStore((s) => s.platform);
   const { signIn, signOut, cancelSignIn, ask } = useStore.getState();
   const disconnect = async (svc) => {
-    const ok = await ask({ title: t('account.disconnectTitle', { service: t(`service.${svc}`) }), body: t('account.disconnectBody'), options: [{ value: true, label: t('account.disconnect'), danger: true }], cancel: true });
+    const service = t(`service.${svc}`);
+    const body = svc === 'google' ? t('account.disconnectBody') : t('account.disconnectBodyLinked', { service });
+    const ok = await ask({ title: t('account.disconnectTitle', { service }), body, options: [{ value: true, label: t('account.disconnect'), danger: true }], cancel: true });
     if (ok) signOut(svc);
   };
   return (
@@ -113,7 +115,9 @@ function Accounts() {
       <div className="list">
         {['google', 'notion', 'clickup'].map((svc) => {
           const a = accounts[svc] || {};
-          const status = signingIn === svc ? t('settings.signingIn') : a.expired ? t('account.expired') : a.connected ? a.workspaceName || t('account.connected') : t('account.notConnected');
+          // Notion and ClickUp are kept per Google account (spec section 3), so Google comes first.
+          const needsGoogle = svc !== 'google' && !accounts.google?.connected && !a.connected;
+          const status = signingIn === svc ? t('settings.signingIn') : needsGoogle ? t('account.needsGoogle') : a.expired ? t('account.expired') : a.connected ? a.workspaceName || t('account.connected') : t('account.notConnected');
           return (
             <div key={svc} className="list-row">
               <PlaceIcon place={svc} />
@@ -131,7 +135,7 @@ function Accounts() {
                   {t('account.disconnect')}
                 </button>
               ) : (
-                <button type="button" className="btn small primary" disabled={!!signingIn} onClick={() => signIn(svc)}>
+                <button type="button" className="btn small primary" disabled={!!signingIn || needsGoogle} onClick={() => signIn(svc)}>
                   {a.expired ? t('account.reconnect') : t('account.connect')}
                 </button>
               )}

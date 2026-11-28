@@ -164,6 +164,15 @@ const checkService = (service) => {
 };
 
 handle('auth:accounts', () => auth.accounts());
+// Takes the Notion and ClickUp sign-ins from the Planner server; no input, answers like auth:accounts.
+handle('auth:sync', async () => {
+  try {
+    await auth.sync();
+  } catch {
+    // Offline: keep what this PC has.
+  }
+  return auth.accounts();
+});
 handle('auth:signIn', async (_event, service) => {
   try {
     return await auth.signIn(checkService(service));

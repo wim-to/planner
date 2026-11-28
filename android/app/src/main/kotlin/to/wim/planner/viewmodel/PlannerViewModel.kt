@@ -239,8 +239,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun disconnect(service: Service) {
-        accounts.disconnect(service)
-        if (service == Service.GOOGLE) viewModelScope.launch { repo.clear() } else reload()
+        viewModelScope.launch {
+            accounts.disconnect(service)
+            if (service == Service.GOOGLE) repo.clear() else reload()
+        }
     }
 
     fun markOnboarded() {

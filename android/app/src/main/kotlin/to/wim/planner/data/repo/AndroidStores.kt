@@ -143,6 +143,7 @@ class EncryptedTokenStore(context: Context) : TokenStore {
             expiresAt = read("${service.id}_expires")?.toLongOrNull(),
             label = read("${service.id}_label"),
             expired = read("${service.id}_expired") == "1",
+            server = read("${service.id}_server") == "1",
         )
     }
 
@@ -152,9 +153,14 @@ class EncryptedTokenStore(context: Context) : TokenStore {
         write("${service.id}_expires", account?.expiresAt?.toString())
         write("${service.id}_label", account?.label)
         write("${service.id}_expired", if (account?.expired == true) "1" else null)
+        write("${service.id}_server", if (account?.server == true) "1" else null)
     }
 
     override fun loadVerifier(service: Service): String? = read("${service.id}_verifier")
 
     override fun saveVerifier(service: Service, verifier: String?) = write("${service.id}_verifier", verifier)
+
+    override fun loadUnlink(service: Service): Boolean = read("${service.id}_unlink") == "1"
+
+    override fun saveUnlink(service: Service, pending: Boolean) = write("${service.id}_unlink", if (pending) "1" else null)
 }

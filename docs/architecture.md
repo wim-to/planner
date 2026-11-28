@@ -18,11 +18,12 @@ Planner on Windows and the web is one React UI (`windows/src/`) that runs in two
             │            │ /sync/ /calsync/ /auth/       │
             │  ┌─────────▼───────────────┴──────────────┴──┐
             │  │ Planner server (worker/, planner.wim.to)   │
-            ├──│ sign-in · sync docs (KV) · proxy for the   │
+            ├──│ sign-in · sync docs, Notion and ClickUp    │
+            │  │ sign-ins (KV, /tokens) · proxy for the     │
             │  │ website · calendar sync every 15 min ·     │
             │  │ serves web/dist                            │
             │  └─────────▲──────────────────────────────────┘
-            │            │ /api/notion/ /api/clickup/ /sync/ /calsync/ /auth/
+            │            │ /api/notion/ /api/clickup/ /sync/ /calsync/ /tokens /auth/
             │  ┌─────────┴───────────┐
             └──│ Website (browser)   │  same React UI, Google called directly
                └─────────────────────┘
@@ -38,7 +39,7 @@ Planner on Windows and the web is one React UI (`windows/src/`) that runs in two
 |---|---|---|
 | Main process | `windows/electron/main.cjs` | Window (size and position remembered), tray with the running timer, close to tray, start with Windows (`--hidden`), notifications, single instance, `app://` protocol, CSP, navigation and permission blocking. Registers every IPC handler through `handle()` (sender check). |
 | Network door | `windows/electron/apiRequest.cjs` | One fixed host per service (Google Calendar, Notion, ClickUp, `planner.wim.to/sync/` and `/calsync/`); adds the token the renderer never sees; renews once on 401. |
-| Sign-in | `windows/electron/auth.cjs`, `tokens.cjs` | Sign-in through the server with a local callback; tokens encrypted with `safeStorage`. |
+| Sign-in | `windows/electron/auth.cjs`, `tokens.cjs` | Sign-in through the server with a local callback; tokens encrypted with `safeStorage`; Notion and ClickUp taken from and handed to the server (`/tokens`). |
 | Preload bridge | `windows/electron/preload.cjs` | `window.plannerAPI` through `contextBridge` ([api.md](api.md)). |
 | Platform adapter | `windows/src/platform/` | The same interface on Windows and the web. |
 | Store | `windows/src/store/useStore.js` | Loading calendars, events, tasks and timers; planning, saving, undo; synced documents; notifications. |
@@ -51,7 +52,9 @@ The website build (`npm run build:web`, Vite `--mode web`) writes `web/dist`, wh
 
 ### Sign-in
 
-Every service signs in through the server, which holds the client secrets ([sign-in-setup.md](sign-in-setup.md)). Windows uses PKCE with a local `127.0.0.1` callback; the website uses PKCE with a redirect back to planner.wim.to (verifier in `sessionStorage`, tokens in `localStorage`). Google and Notion tokens are renewed on expiry or a 401; a refused renewal marks the account "sign in again".
+Every service signs in through the server, which holds the client secrets ([sign-in-setup.md](sign-in-setup.md)). Windows uses PKCE with a local `127.0.0.1` callback; the website uses PKCE with a redirect back to planner.wim.to (verifier in `sessionStorage`, tokens in `localStorage`). Google tokens are renewed on expiry or a 401; a refused renewal marks the account "sign in again".
+
+Google is signed in on each device; **Notion and ClickUp follow the Google account**. After a Notion or ClickUp sign-in the app hands the token answer to the server (`PUT /tokens/<service>`); on start, after the Google sign-in, on focus and after a 401 it takes them from there (`GET /tokens`, `POST /tokens/<service>/refresh`). The device keeps only the access token: the server keeps the refresh token, encrypted, and renews Notion itself (Notion rotates refresh tokens, so two devices renewing on their own would lock each other out). A sign-in from before this is uploaded once. **Loskoppelen** deletes it on the server, so every device loses it. Windows (`auth.cjs`), the web (`lib/webSession.js`) and Android (`data/auth/Accounts.kt`, `data/api/TokensClient.kt`) do the same ([planner-spec.md](planner-spec.md), section 3).
 
 ### Planning
 
@@ -84,6 +87,7 @@ Settings (key `calsync`, the owner's Apps Script field names) are edited in Sett
 | Local copy of data, device settings (view, open tab, first-run done) | `%APPDATA%\Planner` (the window's local storage) | `localStorage` |
 | Synced settings and planning | Server (Workers KV, per Google account) | same |
 | Calendar sync token | Server, encrypted, only while a frequency is on | same |
+| Notion and ClickUp sign-ins | Server, encrypted, per Google account (`/tokens`); on the PC only the access token | same; in the browser only the access token |
 
 The Dev build uses `%APPDATA%\Planner Dev`.
 
