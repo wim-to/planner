@@ -85,6 +85,33 @@ test('deadline buckets in time order; planned tasks collapse; done tasks hidden'
   assert.deepEqual(b[1].planned.map((t) => t.key), ['c']);
 });
 
+test('deadline buckets: tomorrow is its own group, the rest of this week before next week', () => {
+  const today = new Date(2026, 10, 25); // Wednesday
+  const tasks = [
+    { key: 'tomorrow', title: 'A', deadline: '2026-11-26' },
+    { key: 'sat', title: 'B', deadline: '2026-11-28' },
+    { key: 'sun', title: 'C', deadline: '2026-11-29' },
+    { key: 'mon', title: 'D', deadline: '2026-11-30' },
+    { key: 'nextSun', title: 'E', deadline: '2026-12-06' },
+    { key: 'later', title: 'F', deadline: '2026-12-07' },
+  ];
+  // Day view: only today is visible.
+  const day = deadlineBuckets(tasks, today, [today], 1);
+  assert.deepEqual(day.map((x) => [x.kind, x.open.map((t) => t.key)]), [
+    ['tomorrow', ['tomorrow']],
+    ['thisWeek', ['sat', 'sun']],
+    ['nextWeek', ['mon', 'nextSun']],
+    ['later', ['later']],
+  ]);
+  // Week view: tomorrow is a visible day and still called tomorrow; the week starts on Sunday here.
+  const week = deadlineBuckets(tasks, today, [0, 1, 2, 3, 4, 5, 6].map((i) => new Date(2026, 10, 22 + i)), 0);
+  assert.deepEqual(week.map((x) => x.kind), ['tomorrow', 'day', 'nextWeek', 'later']);
+  assert.deepEqual(week[2].open.map((t) => t.key), ['sun', 'mon']);
+  // Looking at next week: this week's days still come before the visible days.
+  const ahead = deadlineBuckets(tasks, today, [0, 1, 2].map((i) => new Date(2026, 10, 30 + i)), 1);
+  assert.deepEqual(ahead.map((x) => x.id), ['2026-11-26', 'thisWeek', '2026-11-30', 'nextWeek', 'later']);
+});
+
 test('overlapping blocks go side by side', () => {
   const out = layoutColumns([{ id: 1, start: 60, end: 120 }, { id: 2, start: 90, end: 150 }, { id: 3, start: 200, end: 240 }]);
   assert.deepEqual(out.map((o) => [o.id, o.col, o.cols]), [[1, 0, 2], [2, 1, 2], [3, 0, 1]]);

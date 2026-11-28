@@ -24,6 +24,7 @@ function useBuckets() {
 
 function bucketTitle(b, t, locale) {
   if (b.kind === 'overdue') return t('bucket.overdue');
+  if (b.kind === 'tomorrow') return t('bucket.tomorrow');
   if (b.kind === 'day') return capitalize(fmtDate(b.day, locale, { weekday: 'long', day: 'numeric', month: 'long' }));
   return t(`bucket.${b.kind}`);
 }
