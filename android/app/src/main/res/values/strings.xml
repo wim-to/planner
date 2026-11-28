@@ -1,213 +1,327 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Time Tracker</string>
 
-    <!-- Timer: idle -->
-    <string name="label_workspace">Workspace</string>
-    <string name="label_description">Working on…</string>
-    <string name="placeholder_description">Description</string>
-    <string name="placeholder_select_workspace">Select workspace…</string>
-    <string name="placeholder_loading">Loading…</string>
-    <string name="btn_start">Start</string>
-    <string name="btn_stop">Stop</string>
-    <string name="label_start_time">Start time</string>
-    <string name="label_end_time">End time</string>
-    <string name="time_now">Now</string>
-    <string name="hint_manual_end">Filling in an end time stops the timer.</string>
+    <!-- General -->
+    <string name="app_name">Planner</string>
+    <string name="action_add">Add</string>
+    <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_change">Change</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_close">Close</string>
+    <string name="action_connect">Connect</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_disconnect">Disconnect</string>
+    <string name="action_done">Done</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_export">Export settings</string>
+    <string name="action_import">Import settings</string>
+    <string name="action_new">New</string>
+    <string name="action_next">Next</string>
+    <string name="action_ok">OK</string>
+    <string name="action_open">Open</string>
+    <string name="action_plan">Plan</string>
+    <string name="action_retry">Try again</string>
+    <string name="action_save">Save</string>
+    <string name="action_sign_in_again">Sign in again</string>
+    <string name="action_skip">Skip</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_unplan">Back to Tasks</string>
+    <string name="menu">Menu</string>
+    <string name="none">None</string>
+    <string name="off">Off</string>
+    <string name="no_title">(no title)</string>
+    <string name="load_failed">Could not load this. Check the connection and try again.</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="color">Colour</string>
+    <string name="color_default">Calendar colour</string>
+
+    <!-- Calendar -->
+    <string name="today">Today</string>
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
+    <string name="now">Now</string>
+    <string name="view_day">Day</string>
+    <string name="view_3day">3 days</string>
+    <string name="view_week">Week</string>
+    <string name="view_month">Month</string>
+    <string name="all_day">All day</string>
+    <string name="all_day_short">All day</string>
+    <string name="day_empty">Nothing planned</string>
+    <string name="show">Show</string>
+    <string name="events">Events</string>
+    <string name="kind_event">Event</string>
+    <string name="kind_slot">Time slot</string>
+    <string name="kind_meeting">Meeting</string>
+    <string name="kind_task">Task</string>
+    <string name="time">Time</string>
+    <string name="new_event">New event</string>
+    <string name="new_slot">New time slot</string>
+    <string name="new_timer">New timer</string>
+    <string name="search">Search</string>
+    <string name="search_hint">Search tasks and events</string>
+    <string name="search_help">Searches task titles and the events of the loaded days.</string>
+    <string name="search_none">Nothing found for \"%1$s\".</string>
+
+    <!-- Event dialog -->
+    <string name="field_title">Title</string>
+    <string name="field_date">Date</string>
+    <string name="field_start">Start</string>
+    <string name="field_end">End</string>
+    <string name="field_calendar">Calendar</string>
+    <string name="field_show_as_free">Show as free</string>
+    <string name="field_location">Location</string>
+    <string name="field_description">Description</string>
+    <string name="field_project">Project</string>
+    <string name="field_name">Name</string>
+    <string name="field_link">Link</string>
+    <string name="field_deadline">Deadline</string>
+    <string name="field_status">Status</string>
+    <string name="field_people">People</string>
+    <string name="field_where">Where</string>
+    <string name="field_description_required">A description is required</string>
+    <string name="error_end_before_start">The end is before the start.</string>
+    <string name="guests">Guests: %1$s</string>
+    <string name="invitation">Invitation</string>
+    <string name="rsvp_yes">Yes</string>
+    <string name="rsvp_no">No</string>
+    <string name="rsvp_maybe">Maybe</string>
+    <string name="join_call">Join call</string>
+    <string name="slot_tasks">Tasks in this slot</string>
+    <string name="slot_no_tasks">No tasks yet. Drag a task here or add one.</string>
+    <string name="slot_add_task">Add task</string>
+    <string name="remove_from_slot">Remove from slot</string>
+    <string name="meeting_tasks">Tasks for this meeting</string>
+    <string name="meeting_no_tasks">No tasks linked. Drag a task onto the meeting.</string>
+    <string name="remove_from_meeting">Remove from meeting</string>
+    <string name="delete_event_title">Delete this event?</string>
+    <string name="notify_guests_title">Notify guests?</string>
+    <string name="notify_guests_body">This event has guests. Should Google send them an email about the change?</string>
+    <string name="notify_guests_yes">Notify</string>
+    <string name="notify_guests_no">Don\'t notify</string>
+    <string name="scope_title">Recurring event</string>
+    <string name="scope_this">This event</string>
+    <string name="scope_following">This and following events</string>
+    <string name="scope_all">All events</string>
+    <string name="open_in_google">Open in Google Calendar</string>
+
+    <!-- Tasks -->
+    <string name="tasks">Tasks</string>
+    <string name="tasks_empty">No open tasks. Everything is planned or done.</string>
+    <string name="tasks_no_projects">No projects yet. Add one in Settings.</string>
+    <string name="tasks_full_screen">Show tasks full screen</string>
+    <string name="drop_to_tasks">Drop here to take it out of the calendar</string>
+    <string name="deadline_short">Due %1$s</string>
+    <string name="group_late">Overdue</string>
+    <string name="group_today">Today</string>
+    <string name="group_tomorrow">Tomorrow</string>
+    <string name="group_next_week">This week</string>
+    <string name="group_later">Later</string>
+    <string name="group_none">No deadline</string>
+    <string name="not_planned">Not planned</string>
+    <string name="planning">Planning</string>
+    <string name="task_properties">Properties</string>
+    <string name="task_load_failed">The task could not be loaded.</string>
+    <string name="schema_failed">The database fields could not be loaded.</string>
+    <string name="open_in_notion">Open in Notion</string>
+    <string name="open_in_clickup">Open in ClickUp</string>
+    <string name="quick_add_task">New task</string>
+    <string name="quick_add_plan">Also plan it</string>
+    <string name="quick_add_no_source">Add a Notion database or a ClickUp list to a project first.</string>
+
+    <!-- Time tracking -->
+    <string name="time_entry">Time entry</string>
+    <string name="time_logged">%1$s logged</string>
+    <string name="time_logged_vs_planned">%1$s logged of %2$s planned</string>
+    <string name="timer_start">Start timer</string>
+    <string name="timer_start_for">Start timer for %1$s</string>
+    <string name="timer_stop">Stop</string>
+    <string name="timer_running_for">Running for %1$s</string>
+    <string name="timer_switch_title">Switch timer?</string>
+    <string name="timer_switch_body">\"%1$s\" is running. Stop it and start \"%2$s\"?</string>
+    <string name="timer_switch_confirm">Switch</string>
+    <string name="timer_needs_opdracht">Choose an opdracht in the app to stop this timer.</string>
+    <string name="timer_stop_failed">Stopping did not work. Check the connection.</string>
+    <string name="opdracht_title">Choose an opdracht</string>
+    <string name="delete_entry_title">Delete this time entry?</string>
+
+    <!-- Notices -->
+    <string name="notice_description_required">This project needs a description.</string>
+    <string name="notice_event_deleted">Event deleted</string>
+    <string name="notice_event_saved">Event saved</string>
+    <string name="notice_import_failed">This file could not be read.</string>
+    <string name="notice_imported">Settings imported</string>
+    <string name="notice_moved">Event moved</string>
+    <string name="notice_no_planning">This project has no planning field set up.</string>
+    <string name="notice_no_slot_calendar">Choose a calendar for time slots in Settings.</string>
+    <string name="notice_organizer_only">Only the organizer can change this event.</string>
+    <string name="notice_planned">%1$s planned on %2$s</string>
+    <string name="notice_read_only">This calendar is read-only.</string>
+    <string name="notice_responded">Answer sent</string>
+    <string name="notice_sign_in_expired">Sign in to %1$s again.</string>
+    <string name="notice_sign_in_failed">Signing in to %1$s did not work.</string>
+    <string name="notice_signed_in">Connected to %1$s</string>
+    <string name="notice_task_created">Task created</string>
+    <string name="notice_task_saved">Task saved</string>
+    <string name="notice_time_not_set_up">Time tracking is not set up for this project.</string>
+    <string name="notice_timer_saved">Time entry saved</string>
+    <string name="notice_timer_stopped">Timer stopped</string>
+    <string name="notice_unplanned">%1$s is back in Tasks</string>
+    <string name="notice_write_failed">Saving to %1$s did not work.</string>
+    <string name="notice_write_offline">You are offline. Nothing was changed.</string>
+    <string name="error_source">%1$s could not be loaded.</string>
+    <string name="error_offline_source">%1$s: offline, showing the last known data.</string>
+    <string name="error_signed_out_source">%1$s: sign in to %2$s again.</string>
 
     <!-- Settings -->
-    <string name="settings_title">Settings</string>
-    <string name="label_notion_account">Notion</string>
-    <string name="sign_in_hint">Sign in and choose the Notion pages and databases the app may use.</string>
-    <string name="btn_sign_in">Sign in with Notion</string>
-    <string name="signed_in_to">Signed in to %1$s</string>
-    <string name="btn_sign_out">Sign out</string>
-    <string name="btn_choose_pages">Choose pages</string>
-    <string name="choose_pages_hint">Sign in again to share more (or fewer) Notion pages with the app.</string>
-    <string name="toast_signed_in">Signed in to %1$s.</string>
-    <string name="toast_signed_out">Signed out of Notion.</string>
-    <string name="toast_sign_in_failed">Sign-in failed</string>
-    <string name="toast_sign_in_expired">Your Notion sign-in has expired. Sign in again in Settings.</string>
-    <string name="label_workspaces">Workspaces</string>
-    <string name="no_workspaces_yet">No workspaces yet.</string>
-    <string name="title_delete_workspace">Remove workspace</string>
-    <string name="title_delete_workspace_disabled">Stop the timer first</string>
-    <string name="action_reorder">Reorder</string>
-    <string name="action_move_up">Move up</string>
-    <string name="action_move_down">Move down</string>
-    <string name="btn_add_workspace">Add workspace</string>
-
-    <!-- Workspace modal -->
-    <string name="modal_title_add_workspace">Add workspace</string>
-    <string name="modal_title_edit_workspace">Edit workspace</string>
-    <string name="label_workspace_name">Name</string>
-    <string name="placeholder_workspace_name">My workspace</string>
-    <string name="label_time_entries_db">Time Entries database</string>
-    <string name="placeholder_select_database">Select database…</string>
-    <string name="placeholder_select">Select…</string>
-    <string name="placeholder_search">Search…</string>
-    <string name="search_no_results">No results</string>
-    <string name="dropdown_none">– None –</string>
-    <string name="btn_clear">Clear</string>
-    <string name="btn_refresh_databases">Refresh</string>
-    <string name="no_databases_found">No databases found. Connect your integration to the relevant Notion pages first.</string>
-    <string name="btn_retry">Retry</string>
-    <string name="label_time_entry_date_prop">Date range field</string>
-    <string name="label_time_entry_status_prop">Status field</string>
-    <string name="label_time_entry_status_running">Running status option</string>
-    <string name="label_time_entry_status_done">Completed status option</string>
-    <string name="loading_properties">Loading…</string>
-    <string name="section_extra_fields">Extra fields (optional)</string>
-    <string name="hint_extra_fields">Up to five more fields, filled in on the timer.</string>
-    <string name="btn_add_extra_field">Add field</string>
-    <string name="title_remove_extra_field">Remove field</string>
-    <string name="placeholder_select_field">Select field…</string>
-    <string name="label_required_field">Required</string>
-    <string name="toast_required_fields_missing">Fill in all required fields before starting.</string>
-    <string name="toast_required_before_stopping">Fill in required fields before stopping.</string>
-    <string name="label_description_required">Description required</string>
-    <string name="hint_description_required">A timer in this workspace cannot be stopped without a description.</string>
-    <string name="hint_description_optional">Left empty, the time entry is titled with its start date.</string>
-    <string name="toast_description_before_stopping">Fill in a description before stopping.</string>
-    <string name="label_workspace_rounding">Time rounding</string>
-    <string name="rounding_off">No rounding</string>
-    <string name="rounding_5">Round to nearest 5 minutes</string>
-    <string name="rounding_10">Round to nearest 10 minutes</string>
-    <string name="rounding_15">Round to nearest 15 minutes</string>
-    <string name="workspace_rounding_hint">Times you enter by hand are rounded too.</string>
-    <string name="workspace_rounding_summary">Rounding: %1$d min</string>
-    <string name="label_workspace_color">Workspace color</string>
-    <string name="label_custom_color">Custom hex</string>
-    <string name="btn_apply_color">Apply</string>
-    <string name="save_incomplete_hint">Fill in all fields before saving.</string>
-    <string name="btn_ok">OK</string>
-    <string name="btn_cancel">Cancel</string>
-    <string name="btn_save">Save</string>
-
-    <!-- Toasts / errors -->
-    <string name="toast_workspace_added">Workspace \"%1$s\" added.</string>
-    <string name="toast_workspace_saved">Workspace \"%1$s\" saved.</string>
-    <string name="toast_start_error">Could not start timer</string>
-    <string name="toast_stop_error">Could not stop timer</string>
-    <string name="toast_stop_retry">Retry</string>
-    <string name="title_dismiss">Close</string>
-    <string name="btn_back">Back</string>
-    <string name="title_settings">Settings</string>
-
-    <!-- Running timers list -->
-    <string name="running_timers_heading">Active timers</string>
-    <string name="start_new_timer">Start new timer</string>
-
-    <!-- Recent entries -->
-    <string name="recent_entries_heading">Recent time entries</string>
-    <string name="recent_entries_failed">Couldn\'t load recent time entries.</string>
-    <string name="title_delete_entry">Delete</string>
-    <string name="title_open_in_notion">Open in Notion</string>
-    <string name="title_start_from_entry">Start a new timer with these details</string>
-    <string name="confirm_delete_title">Archive this entry?</string>
-    <string name="confirm_delete_message">\"%1$s\" will be archived in Notion.</string>
-    <string name="confirm_delete_confirm">Archive</string>
-    <string name="toast_delete_error">Could not delete entry</string>
-
-    <!-- Database integration hint -->
-    <string name="hint_database_integration">Make sure this database is shared with your Notion integration.</string>
-
-    <!-- Theme -->
-    <string name="label_theme">Appearance</string>
-    <string name="theme_auto">System</string>
+    <string name="settings">Settings</string>
+    <string name="settings_synced">Synced to your other devices</string>
+    <string name="settings_accounts">Accounts</string>
+    <string name="settings_calendars">Calendars</string>
+    <string name="settings_projects">Projects</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_display">Display</string>
+    <string name="settings_backup">Backup</string>
+    <string name="account_connected">Connected</string>
+    <string name="account_disconnected">Not connected</string>
+    <string name="account_expired">Sign-in expired</string>
+    <string name="calendars_none">No calendars found.</string>
+    <string name="slot_calendar">Calendar for time slots</string>
+    <string name="slot_calendar_help">Time slots are events in this calendar.</string>
+    <string name="project_add">Add project</string>
+    <string name="project_new">New project</string>
+    <string name="project_edit">Edit project</string>
+    <string name="project_delete_title">Delete this project?</string>
+    <string name="project_hidden">Hidden</string>
+    <string name="project_hidden_help">Its tasks are not shown in Tasks or the calendar.</string>
+    <string name="sources">Task sources</string>
+    <string name="sources_none">No sources yet.</string>
+    <string name="sources_connect_first">Connect Notion or ClickUp first.</string>
+    <string name="source_add_notion">Add Notion database</string>
+    <string name="source_add_clickup">Add ClickUp location</string>
+    <string name="source_remove">Remove source</string>
+    <string name="source_mine">Only tasks assigned to me</string>
+    <string name="field_planning_property">Planning field</string>
+    <string name="field_deadline_property">Deadline field</string>
+    <string name="pick_database">Choose a database</string>
+    <string name="databases_none">No databases found. Share one with the Planner connection in Notion.</string>
+    <string name="clickup_empty">Nothing here.</string>
+    <string name="pick_this">Choose %1$s</string>
+    <string name="level_workspace">Workspace</string>
+    <string name="level_space">Space</string>
+    <string name="level_folder">Folder</string>
+    <string name="level_list">List</string>
+    <string name="time_tracking">Time tracking</string>
+    <string name="time_tracking_set_up">Set up time tracking</string>
+    <string name="time_tracking_remove">Remove time tracking</string>
+    <string name="time_database">Time entries database</string>
+    <string name="time_date_prop">Date field</string>
+    <string name="time_status_prop">Status field</string>
+    <string name="time_running_option">Status while running</string>
+    <string name="time_done_option">Status when stopped</string>
+    <string name="time_task_relation">Task relation</string>
+    <string name="time_opdracht_relation">Opdracht relation</string>
+    <string name="time_description_required">Description required</string>
+    <string name="time_rounding">Round to</string>
+    <string name="time_incomplete">Choose the database, the date field and the status field.</string>
+    <string name="theme">Theme</string>
+    <string name="theme_system">Like the phone</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="label_dynamic_color">Dynamic color</string>
-    <string name="dynamic_color_hint">Use colors from your wallpaper</string>
+    <string name="language">Language</string>
+    <string name="week_start">Week starts on</string>
+    <string name="hours">Hours shown</string>
+    <string name="hours_from">From</string>
+    <string name="hours_to">To</string>
+    <string name="place_google">Stored in Google Calendar</string>
+    <string name="place_notion">Notion</string>
+    <string name="place_clickup">ClickUp</string>
+    <string name="place_planner">Stored by Planner and synced</string>
 
-    <!-- Refresh -->
-    <string name="btn_refresh_all">Refresh</string>
+    <!-- Notifications -->
+    <string name="notifications_off">Notifications are off</string>
+    <string name="notifications_off_help">Tap to allow them in the phone settings.</string>
+    <string name="exact_alarms_off">Reminders can be a few minutes late</string>
+    <string name="exact_alarms_help">Tap to allow alarms and reminders.</string>
+    <string name="notify_events">Event and time slot reminders</string>
+    <string name="notify_events_help">When Google Calendar would remind you.</string>
+    <string name="notify_google_link">Change reminders in Google Calendar</string>
+    <string name="notify_planning">When a planned task starts</string>
+    <string name="notify_deadline">On a task\'s deadline</string>
+    <string name="notify_lead">How early</string>
+    <string name="notify_all_day_at">All-day reminders at</string>
+    <string name="notify_long_running">Timer still running after</string>
+    <string name="lead_at_time">At the time</string>
+    <string name="lead_minutes">%1$d min</string>
+    <string name="lead_hour">1 hour</string>
+    <string name="lead_day">1 day</string>
+    <string name="channel_events">Events</string>
+    <string name="channel_tasks">Tasks</string>
+    <string name="channel_timer">Running timer</string>
+    <string name="channel_timer_alert">Long-running timer</string>
+    <string name="notify_deadline_text">Deadline %1$s</string>
 
-    <!-- Edit running timer -->
-    <string name="hint_timer_title">Timer title…</string>
-    <string name="title_edit_timer">Edit timer</string>
-    <string name="btn_save_changes">Save</string>
+    <!-- Onboarding -->
+    <string name="onboarding_welcome">Welcome to Planner</string>
+    <string name="onboarding_welcome_body">Your calendar and your tasks side by side. Drag a task into the calendar to plan it.</string>
+    <string name="onboarding_google">Connect Google Calendar</string>
+    <string name="onboarding_connect">Connect %1$s</string>
+    <string name="onboarding_connected">%1$s connected</string>
+    <string name="onboarding_calendars">Which calendars?</string>
+    <string name="onboarding_calendars_body">Choose the calendars to show. You can change this later.</string>
+    <string name="onboarding_slot">Time slots</string>
+    <string name="onboarding_slot_body">A time slot reserves time for a project. Choose the calendar that holds them.</string>
+    <string name="onboarding_sources">Where are your tasks?</string>
+    <string name="onboarding_sources_body">Connect Notion, ClickUp or both. You can skip this.</string>
+    <string name="onboarding_project">Your first project</string>
+    <string name="onboarding_project_body">A project groups tasks from Notion or ClickUp under one name and colour.</string>
 
-    <!-- Notification -->
-    <string name="notification_channel_name">Timer</string>
-    <string name="notification_channel_description">Shows the active timer</string>
-    <string name="notification_action_stop">Stop</string>
+    <!-- Widgets -->
+    <string name="widget_today_name">Today</string>
+    <string name="widget_today_description">Today\'s events and tasks</string>
+    <string name="widget_next_name">Next</string>
+    <string name="widget_next_description">What comes next and the running timer</string>
+    <string name="widget_tasks_name">Tasks</string>
+    <string name="widget_tasks_description">Open tasks, with a play button</string>
+    <string name="widget_timer_name">Timer</string>
+    <string name="widget_timer_description">Start or stop the timer</string>
+    <string name="widget_week_name">Week</string>
+    <string name="widget_week_description">How busy the coming days are</string>
+    <string name="widget_week_title">This week</string>
+    <string name="widget_filter">All projects</string>
+    <string name="widget_in">in %1$s</string>
+    <string name="widget_now_busy">now</string>
+    <string name="widget_nothing_next">Nothing else today</string>
+    <string name="widget_no_timer">No timer running</string>
 
-    <!-- Presets -->
-    <string name="title_remove_preset">Remove preset</string>
-    <string name="confirm_remove_workspace_title">Remove this workspace?</string>
-    <string name="confirm_remove_workspace_body">Its presets are removed too. Your time entries stay in Notion.</string>
-    <string name="confirm_remove_preset_title">Remove this preset?</string>
-    <string name="btn_remove">Remove</string>
-
-    <!-- Timer stopped elsewhere -->
-    <string name="timer_stopped_elsewhere">Timer was stopped on another device.</string>
-
-    <!-- Deleted page dialog -->
-    <string name="deleted_page_title">Page not found in Notion</string>
-    <string name="deleted_page_body">The time entry could not be saved because the page was deleted or is no longer accessible.</string>
-    <string name="deleted_page_hint">If this entry is needed, restore the page from Notion trash or recreate it manually.</string>
-    <string name="deleted_page_confirm">Close</string>
-    <string name="toast_update_error">Could not update timer</string>
-
-    <!-- Additional New Strings -->
-    <string name="warn_already_running_title">Timer already running</string>
-    <string name="warn_already_running_body">Stop it and start the new one?</string>
-    <string name="btn_stop_and_start_new">Stop and start new</string>
-    <string name="placeholder_preset_name">e.g. Morning standup</string>
-    <string name="label_preset_name">Name</string>
-    <string name="presets_manage_title">Manage presets</string>
-    <string name="title_new_preset">New preset</string>
-    <string name="title_edit_preset">Edit preset</string>
-    <string name="hint_preset_required">Fields marked * are needed before a timer can stop. A preset can leave them empty.</string>
-    <string name="tooltip_presets_shortcuts">Top presets will be used for launcher shortcuts.</string>
-    <string name="dialog_unsaved_changes_title">Unsaved changes</string>
-    <string name="dialog_unsaved_changes_body">Save them before leaving?</string>
-    <string name="btn_discard">Discard</string>
-    <string name="dialog_time_error_title">End time is before start time</string>
-    <string name="dialog_time_error_body">Did you mean to stop the timer the next day?</string>
-    <string name="btn_edit">Edit</string>
-    <string name="btn_next_day">Next day</string>
-
-    <!-- Settings Formats -->
-    <string name="label_language">Language</string>
-    <string name="label_date_format">Date format</string>
-    <string name="label_time_format">Time format</string>
-    <string name="label_notion_actions">Notion entry actions</string>
-    <string name="label_show_notion_link">Show “Open in Notion” link on active/recent timers</string>
-    <string name="label_show_archive_action">Show archive action on active/recent timers</string>
-
-    <!-- Notion-page sync -->
-    <string name="label_sync">Sync</string>
-    <string name="label_sync_enabled">Sync settings between my devices</string>
-    <string name="sync_hint">Workspaces, presets and display options, stored on Time Tracker’s sign-in server under your Notion account. A timer started on the PC also shows its notification on your phone.</string>
-    <string name="btn_delete_sync">Delete synced settings</string>
-    <string name="confirm_delete_sync">Delete the copy on the server and stop syncing on this device?</string>
-    <string name="toast_sync_deleted">Synced settings deleted. Sync is off on this device.</string>
-
-    <string name="language_system">System</string>
-    <string name="language_en">English</string>
-    <string name="language_nl">Nederlands</string>
-    <string name="language_fr">Français</string>
-    <string name="language_de">Deutsch</string>
-    <string name="language_es">Español</string>
-    <string name="language_it">Italiano</string>
-    <string name="error_extras_load_failed">Could not load the fields for this workspace from Notion. The values shown may be incomplete.</string>
-    <string name="error_running_timers_failed">Could not load the running timers from Notion. The list may be incomplete.</string>
-    <string name="error_extras_missing_props">Some fields of this workspace can\'t be shown: they were renamed or deleted in Notion, or they link to a database that isn\'t shared with the app (Settings › Choose pages).</string>
-    <string name="app_title">Time Tracker</string>
-    <string name="title_manage_presets">Manage presets</string>
-    <string name="title_select_start_time">Select start time</string>
-    <string name="title_select_end_time">Select end time</string>
-    <string name="title_info">Information</string>
-    <string name="error_not_signed_in">Not signed in to Notion. Sign in in Settings.</string>
-    <string name="error_stop_from_notification_failed">Stopping failed. Open the app to try again</string>
-    <string name="section_expanded">Expanded</string>
-    <string name="section_collapsed">Collapsed</string>
-    <string name="label_theme_mode">Theme</string>
-    <string name="setup_connect_title">Connect to Notion</string>
-    <string name="setup_connect_body">Sign in with Notion in Settings to start tracking time.</string>
-    <string name="setup_workspace_title">Add a workspace</string>
-    <string name="setup_workspace_body">A workspace links the timer to a Notion database. Add one in Settings.</string>
-    <string name="setup_open_settings">Open settings</string>
+    <!-- Plurals -->
+    <plurals name="month_more">
+        <item quantity="one">+%1$d more</item>
+        <item quantity="other">+%1$d more</item>
+    </plurals>
+    <plurals name="errors_more">
+        <item quantity="one">and %1$d more</item>
+        <item quantity="other">and %1$d more</item>
+    </plurals>
+    <plurals name="after_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <plurals name="notify_long_running_text">
+        <item quantity="one">The timer has been running for %1$d hour.</item>
+        <item quantity="other">The timer has been running for %1$d hours.</item>
+    </plurals>
+    <plurals name="notice_followed">
+        <item quantity="one">%1$d task moved along</item>
+        <item quantity="other">%1$d tasks moved along</item>
+    </plurals>
+    <plurals name="notice_moved_tasks">
+        <item quantity="one">Event moved with %1$d task</item>
+        <item quantity="other">Event moved with %1$d tasks</item>
+    </plurals>
+    <plurals name="tasks_planned">
+        <item quantity="one">%1$d planned</item>
+        <item quantity="other">%1$d planned</item>
+    </plurals>
 </resources>

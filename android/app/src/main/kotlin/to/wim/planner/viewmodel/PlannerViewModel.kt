@@ -26,6 +26,7 @@ import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.PlanningDoc
+import to.wim.planner.data.model.SeriesScope
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimeTracking
@@ -73,12 +74,20 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     private val _notices = MutableSharedFlow<Notice>(extraBufferCapacity = 16)
     val notices: SharedFlow<Notice> = _notices.asSharedFlow()
 
+    /** A panel to open, from a notification or a widget: "event:<key>", "task:<id>", "time:<id>", "new:event|timer|task". */
+    private val _openTarget = MutableStateFlow<String?>(null)
+    val openTarget: StateFlow<String?> = _openTarget.asStateFlow()
+
+    /** Text shared to Planner (title, link): opens the new task dialog. */
+    private val _shared = MutableStateFlow<Pair<String, String?>?>(null)
+    val shared: StateFlow<Pair<String, String?>?> = _shared.asStateFlow()
+
     private var pollJob: Job? = null
     private var refreshJob: Job? = null
 
     init {
         viewModelScope.launch {
-            repo.start()
+            container.ensureStarted()
             val v = CalView.of(device.get(KEY_VIEW) ?: repo.settings.value.view)
             val anchor = device.get(KEY_ANCHOR)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
             _view.value = ViewState(v, anchor, device.get(KEY_ONBOARDED) == "1", ready = true)
@@ -117,6 +126,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Poll every 60 s while the app is in front (spec section 3 and 5). */
     fun setForeground(foreground: Boolean) {
+        container.foreground = foreground
         pollJob?.cancel()
         if (!foreground) return
         pollJob = viewModelScope.launch {
@@ -170,9 +180,45 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setAnchor(day: LocalDate) {
         if (day == _view.value.anchor) return
+        val before = visibleDays()
         _view.value = _view.value.copy(anchor = day)
         viewModelScope.launch { device.set(KEY_ANCHOR, day.toString()) }
-        reload()
+        if (visibleDays() != before) reload()
+    }
+
+    // ------------------------------------------------------------ outside entry points
+
+    fun open(target: String?) {
+        if (target != null) _openTarget.value = target
+    }
+
+    fun consumeTarget() {
+        _openTarget.value = null
+    }
+
+    /** "Delen naar Planner": the first link in [text] becomes the task's link, the rest its title. */
+    fun share(text: String?, subject: String?) {
+        val t = text?.trim().orEmpty()
+        if (t.isEmpty() && subject.isNullOrBlank()) return
+        val link = Regex("https?://\\S+").find(t)?.value
+        val rest = (link?.let { t.replace(it, "") } ?: t).trim()
+        _shared.value = (subject?.takeIf { it.isNotBlank() } ?: rest.ifEmpty { link.orEmpty() }).take(200) to link
+    }
+
+    fun consumeShared() {
+        _shared.value = null
+    }
+
+    fun undo(action: suspend () -> Unit) {
+        viewModelScope.launch { action() }
+    }
+
+    fun exactAlarmsAllowed(): Boolean = to.wim.planner.notify.Alarms.exactAllowed(getApplication())
+
+    suspend fun notificationsAsked(): Boolean = device.get(KEY_NOTIFY_ASKED) == "1"
+
+    fun markNotificationsAsked() {
+        viewModelScope.launch { device.set(KEY_NOTIFY_ASKED, "1") }
     }
 
     fun openDay(day: LocalDate) {
@@ -240,28 +286,45 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.moveEvent(e, start, start + (e.end - e.start), notify) }
     }
 
-    fun saveEvent(existing: CalEvent?, calendarId: String, draft: EventDraft, notify: Boolean, slotProject: String? = null, slotTasks: List<Task>? = null, onDone: (Boolean) -> Unit) {
+    fun saveEvent(
+        existing: CalEvent?,
+        calendarId: String,
+        draft: EventDraft,
+        notify: Boolean,
+        slotProject: String? = null,
+        slotTasks: List<Task>? = null,
+        scope: SeriesScope = SeriesScope.THIS,
+        onDone: (Boolean) -> Unit,
+    ) {
         viewModelScope.launch {
             val ok = if (existing == null) {
                 if (slotTasks != null) repo.createSlot(slotProject, draft.start, draft.end, slotTasks) != null
                 else repo.createEvent(calendarId, draft) != null
             } else {
-                repo.updateEvent(existing, draft, notify, slotProject, slotTasks)
+                repo.updateEvent(existing, draft, notify, slotProject, slotTasks, scope)
             }
             onDone(ok)
         }
     }
 
-    fun deleteEvent(e: CalEvent, notify: Boolean, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.deleteEvent(e, notify)) }
+    fun deleteEvent(e: CalEvent, notify: Boolean, scope: SeriesScope, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.deleteEvent(e, notify, scope)) }
     }
 
-    fun saveNotionTask(task: Task, props: JsonObject, updated: Task, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.updateNotionTask(task, props, updated)) }
+    fun respond(e: CalEvent, response: String) {
+        viewModelScope.launch { repo.respond(e, response) }
     }
 
-    fun saveClickUpTask(task: Task, fields: JsonObject, updated: Task, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.updateClickUpTask(task, fields, updated)) }
+    fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: LocalDate?, plan: Plan?, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.createTask(projectId, sourceKey, title, link, deadline, plan) != null) }
+    }
+
+    fun saveNotionTask(task: Task, props: JsonObject, updated: Task, revert: JsonObject?, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.updateNotionTask(task, props, updated, revert)) }
+    }
+
+    fun saveClickUpTask(task: Task, fields: JsonObject, updated: Task, revert: JsonObject?, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.updateClickUpTask(task, fields, updated, revert)) }
     }
 
     // ------------------------------------------------------------ time tracking
@@ -351,5 +414,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_ANCHOR = "anchor"
         private const val KEY_ONBOARDED = "onboarded"
         private const val KEY_OPDRACHT = "opdracht_"
+        private const val KEY_NOTIFY_ASKED = "notify_asked"
     }
 }

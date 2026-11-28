@@ -1,0 +1,502 @@
+package to.wim.planner.ui.calendar
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import to.wim.planner.R
+import to.wim.planner.data.api.GoogleCalendarClient
+import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.Overlap
+import to.wim.planner.data.model.Planning
+import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.Slots
+import to.wim.planner.data.model.Task
+import to.wim.planner.data.model.TimeEntry
+import to.wim.planner.data.model.TimeTracking
+import to.wim.planner.data.repo.PlannerState
+import to.wim.planner.ui.Format
+import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.drag.DragController
+import to.wim.planner.ui.drag.DragItem
+import to.wim.planner.ui.drag.DropHit
+import to.wim.planner.ui.drag.dragSource
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.math.roundToInt
+
+/** Everything the calendar draws. */
+data class CalendarModel(val state: PlannerState, val settings: PlannerSettings, val now: Long, val zone: ZoneId) {
+    val data get() = state.data
+
+    fun visible(e: CalEvent) = (settings.cal[e.calendarId]?.on != false || e.calendarId == settings.slotCal) && !e.declined
+
+    fun isSlot(e: CalEvent) = e.calendarId == settings.slotCal
+
+    fun eventColor(e: CalEvent): Color {
+        if (isSlot(e)) settings.project(Slots.parse(e.description, e.title, settings).projectId)?.let { return hexColor(it.color) }
+        val pref = settings.cal[e.calendarId]?.color
+        val own = e.colorId?.let { GoogleCalendarClient.EVENT_COLORS[it] }
+        return hexColor(pref ?: own ?: data.calendars.firstOrNull { it.id == e.calendarId }?.color)
+    }
+
+    fun taskColor(t: Task): Color = hexColor(settings.project(t.projectId)?.color)
+
+    fun taskVisible(t: Task) = !t.done && settings.project(t.projectId)?.hidden != true
+}
+
+/** Text colour that reads on [bg]. */
+fun onColor(bg: Color): Color = if (bg.luminance() > 0.45f) Color(0xFF1B1B1F) else Color.White
+
+private val HOUR = 52.dp
+private val GUTTER = 44.dp
+private val LANE = 7.dp
+private val SLOT_HEADER = 34.dp
+private val SLOT_ROW = 22.dp
+
+/** One block in a day column. */
+private data class Block(val key: String, val start: Long, val end: Long, val event: CalEvent? = null, val task: Task? = null)
+
+/** Day, 3-day and week view: header with dates and day totals, all-day row, hour grid. */
+@Composable
+fun TimeGrid(
+    days: List<LocalDate>,
+    model: CalendarModel,
+    drag: DragController,
+    onOpenEvent: (CalEvent) -> Unit,
+    onOpenTask: (Task) -> Unit,
+    onOpenEntry: (TimeEntry) -> Unit,
+    onCreateAt: (Long) -> Unit,
+    onOpenDay: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val zone = model.zone
+    val today = Dates.dayOf(model.now, zone)
+    val from = model.settings.hoursFrom
+    val to = model.settings.hoursTo
+    val density = LocalDensity.current
+    val hourPx = with(density) { HOUR.toPx() }
+    val gutterPx = with(density) { GUTTER.toPx() }
+    val headerPx = with(density) { SLOT_HEADER.toPx() }
+    val rowPx = with(density) { SLOT_ROW.toPx() }
+    val grid = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val allDayRow = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val m = model.state.membership
+
+    val blocksByDay = days.associateWith { day -> blocks(day, model) }
+
+    // Drop target: the hour grid turns a finger position into a time, a slot or a meeting.
+    DisposableEffect(drag, days, model) {
+        drag.register("grid") { p ->
+            val c = grid[0]?.takeIf { it.isAttached } ?: return@register null
+            val local = c.windowToLocal(p)
+            if (local.x < gutterPx || local.x > c.size.width || local.y < 0 || local.y > c.size.height) return@register null
+            val col = ((local.x - gutterPx) / ((c.size.width - gutterPx) / days.size)).toInt().coerceIn(0, days.size - 1)
+            val day = days[col]
+            val minute = from * 60 + (local.y / hourPx * 60).toInt()
+            val start = Dates.at(day, Planning.snapMinute(minute).coerceIn(0, 24 * 60 - 15), zone)
+            val dragged = (drag.item as? DragItem.TaskItem)
+            val host = if (dragged == null) null else blocksByDay[day].orEmpty().firstOrNull { b ->
+                val e = b.event ?: return@firstOrNull false
+                if (e.allDay) return@firstOrNull false
+                val top = yOf(b.start, day, from, to, zone, hourPx)
+                val bottom = yOf(b.end, day, from, to, zone, hourPx)
+                local.y in top..bottom && (model.isSlot(e) || e.guests.isNotEmpty())
+            }
+            val index = host?.let { b ->
+                val top = yOf(b.start, day, from, to, zone, hourPx)
+                val n = m.members[b.key].orEmpty().count { it.id != dragged?.task?.id }
+                ((local.y - top - headerPx) / rowPx).roundToInt().coerceIn(0, n)
+            }
+            DropHit.Time(start, host?.key, index.takeIf { host?.event?.let(model::isSlot) == true })
+        }
+        drag.register("allday") { p ->
+            val c = allDayRow[0]?.takeIf { it.isAttached } ?: return@register null
+            val local = c.windowToLocal(p)
+            if (local.x < gutterPx || local.x > c.size.width || local.y < 0 || local.y > c.size.height) return@register null
+            val col = ((local.x - gutterPx) / ((c.size.width - gutterPx) / days.size)).toInt().coerceIn(0, days.size - 1)
+            DropHit.AllDay(days[col])
+        }
+        onDispose {
+            drag.unregister("grid")
+            drag.unregister("allday")
+        }
+    }
+
+    Column(modifier) {
+        // Dates and logged time per day.
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Spacer(Modifier.width(GUTTER))
+            days.forEach { day ->
+                val total = TimeTracking.dayTotal(model.data.entries, day, model.now, zone)
+                val isToday = day == today
+                Column(
+                    Modifier.weight(1f).heightIn(min = 48.dp).clickable { onOpenDay(day) }.semantics { contentDescription = Format.dayLong(day) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(Format.dayShort(day), style = MaterialTheme.typography.labelMedium, color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Box(
+                        Modifier.size(30.dp).background(if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(day.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium, color = if (isToday) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                    }
+                    if (total > 0) Text(Format.duration(total), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        // All-day events and tasks planned for a whole day.
+        val allDay = days.map { day -> allDayItems(day, model) }
+        val hitAllDay = (drag.hit as? DropHit.AllDay)?.day
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 28.dp).onGloballyPositioned { allDayRow[0] = it }.padding(bottom = 2.dp),
+        ) {
+            Box(Modifier.width(GUTTER).padding(top = 6.dp), contentAlignment = Alignment.TopCenter) {
+                Text(stringResource(R.string.all_day_short), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            days.forEachIndexed { i, day ->
+                Column(
+                    Modifier.weight(1f).padding(horizontal = 1.dp)
+                        .background(if (hitAllDay == day) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(6.dp)),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    allDay[i].forEach { (e, t) ->
+                        val bg = e?.let(model::eventColor) ?: t?.let(model::taskColor) ?: Color.Gray
+                        val past = (e?.end ?: Dates.startOfDay(day.plusDays(1), zone)) <= model.now
+                        Text(
+                            e?.title ?: t?.title.orEmpty(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (e != null) onColor(bg) else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.fillMaxWidth().alpha(if (past) 0.5f else 1f).clip(RoundedCornerShape(4.dp))
+                                .then(if (e != null) Modifier.background(bg) else Modifier.border(1.dp, bg, RoundedCornerShape(4.dp)))
+                                .clickable { if (e != null) onOpenEvent(e) else t?.let(onOpenTask) }
+                                .then(if (t != null) Modifier.dragSource(drag) { DragItem.TaskItem(t, null) } else Modifier)
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        val scroll = rememberScrollState()
+        LaunchedEffect(Unit) {
+            // Open at the current hour when today is shown, else at the start of the day range.
+            val h = if (today in days) (Dates.minuteOfDay(model.now, zone) / 60 - 1 - from).coerceAtLeast(0) else 0
+            scroll.scrollTo((h * hourPx).toInt())
+        }
+        val outline = MaterialTheme.colorScheme.outlineVariant
+        Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            Row(
+                Modifier.fillMaxWidth().height(HOUR * (to - from)).onGloballyPositioned { grid[0] = it }
+                    .drawBehind {
+                        for (h in 0..(to - from)) {
+                            val y = h * hourPx
+                            drawLine(outline, Offset(gutterPx, y), Offset(size.width, y), 1f)
+                        }
+                        val w = (size.width - gutterPx) / days.size
+                        for (i in 1 until days.size) drawLine(outline, Offset(gutterPx + i * w, 0f), Offset(gutterPx + i * w, size.height), 1f)
+                    },
+            ) {
+                Column(Modifier.width(GUTTER).fillMaxHeight()) {
+                    for (h in from until to) {
+                        Box(Modifier.height(HOUR).fillMaxWidth().padding(end = 6.dp), contentAlignment = Alignment.TopEnd) {
+                            if (h > from) Text(Format.minuteText(h * 60), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.offset(y = (-7).dp))
+                        }
+                    }
+                }
+                days.forEach { day ->
+                    DayColumn(
+                        day = day,
+                        blocks = blocksByDay[day].orEmpty(),
+                        model = model,
+                        drag = drag,
+                        hourPx = hourPx,
+                        onOpenEvent = onOpenEvent,
+                        onOpenTask = onOpenTask,
+                        onOpenEntry = onOpenEntry,
+                        onCreateAt = onCreateAt,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun yOf(ms: Long, day: LocalDate, from: Int, to: Int, zone: ZoneId, hourPx: Float): Float {
+    val dayStart = Dates.startOfDay(day, zone)
+    val minute = ((ms - dayStart) / Dates.MINUTE).coerceIn(from * 60L, to * 60L)
+    return (minute - from * 60) / 60f * hourPx
+}
+
+private fun blocks(day: LocalDate, model: CalendarModel): List<Block> {
+    val zone = model.zone
+    val from = Dates.startOfDay(day, zone)
+    val to = Dates.startOfDay(day.plusDays(1), zone)
+    val m = model.state.membership
+    val events = model.data.events.filter { !it.allDay && model.visible(it) && it.start < to && it.end > from }
+        .map { Block(it.key, maxOf(it.start, from), minOf(it.end, to), event = it) }
+    val tasks = model.data.tasks.filter { model.taskVisible(it) && m.hostOf[it.id] == null }.mapNotNull { t ->
+        val p = Planning.planOf(t, zone) ?: return@mapNotNull null
+        if (p.allDay || p.start >= to || p.end <= from) null else Block("task:${t.id}", maxOf(p.start, from), minOf(p.end, to), task = t)
+    }
+    return (events + tasks).sortedBy { it.start }
+}
+
+private fun allDayItems(day: LocalDate, model: CalendarModel): List<Pair<CalEvent?, Task?>> {
+    val zone = model.zone
+    val from = Dates.startOfDay(day, zone)
+    val to = Dates.startOfDay(day.plusDays(1), zone)
+    val events = model.data.events.filter { it.allDay && model.visible(it) && it.start < to && it.end > from }.map { it to null }
+    val tasks = model.data.tasks.filter { model.taskVisible(it) }.mapNotNull { t ->
+        val p = Planning.planOf(t, zone) ?: return@mapNotNull null
+        if (p.allDay && p.start < to && p.end > from) null to t else null
+    }
+    return events + tasks
+}
+
+@Composable
+private fun DayColumn(
+    day: LocalDate,
+    blocks: List<Block>,
+    model: CalendarModel,
+    drag: DragController,
+    hourPx: Float,
+    onOpenEvent: (CalEvent) -> Unit,
+    onOpenTask: (Task) -> Unit,
+    onOpenEntry: (TimeEntry) -> Unit,
+    onCreateAt: (Long) -> Unit,
+    modifier: Modifier,
+) {
+    val zone = model.zone
+    val from = model.settings.hoursFrom
+    val to = model.settings.hoursTo
+    val density = LocalDensity.current
+    val placement = remember(blocks) { Overlap.place(blocks.map { Overlap.Item(it.key, it.start, it.end) }) }
+    val dayStart = Dates.startOfDay(day, zone)
+    val dayEnd = Dates.startOfDay(day.plusDays(1), zone)
+    val hit = drag.hit as? DropHit.Time
+    val hitHere = hit?.takeIf { it.start in dayStart until dayEnd }
+    fun dp(px: Float): Dp = with(density) { px.toDp() }
+
+    BoxWithConstraints(
+        modifier.pointerInput(day, from) {
+            detectTapGestures { o ->
+                val minute = from * 60 + (o.y / hourPx * 60).toInt()
+                onCreateAt(Dates.at(day, Planning.snapMinute(minute - 15).coerceIn(0, 24 * 60 - 60), zone))
+            }
+        },
+    ) {
+        val width = maxWidth - LANE
+        blocks.forEach { b ->
+            val p = placement[b.key]
+            val cols = p?.columns ?: 1
+            val col = p?.column ?: 0
+            val top = yOf(b.start, day, from, to, zone, hourPx)
+            val bottom = yOf(b.end, day, from, to, zone, hourPx)
+            val h = dp(bottom - top).coerceAtLeast(18.dp)
+            val x = width * col / cols
+            val past = b.end <= model.now
+            val box = Modifier.offset(x = x, y = dp(top)).width(width / cols).height(h).padding(1.dp).alpha(if (past) 0.5f else 1f)
+            when {
+                b.event != null -> EventBlock(
+                    b.event, model, drag, box,
+                    insertAt = hitHere?.takeIf { it.hostKey == b.key }?.index,
+                    onOpen = { onOpenEvent(b.event) },
+                    onOpenTask = onOpenTask,
+                )
+                b.task != null -> TaskBlock(b.task, model.taskColor(b.task), drag, box) { onOpenTask(b.task) }
+            }
+        }
+        // Logged time: a thin lane on the right, in the project's colour, striped while running.
+        model.data.entries.forEach { e ->
+            val end = e.end ?: model.now
+            if (e.start >= dayEnd || end <= dayStart) return@forEach
+            val top = yOf(maxOf(e.start, dayStart), day, from, to, zone, hourPx)
+            val bottom = yOf(minOf(end, dayEnd), day, from, to, zone, hourPx)
+            val color = hexColor(model.settings.project(e.projectId)?.color)
+            Box(
+                Modifier.offset(x = maxWidth - LANE + 1.dp, y = dp(top)).width(LANE - 2.dp).height(dp(bottom - top).coerceAtLeast(3.dp))
+                    .clip(RoundedCornerShape(2.dp))
+                    .drawBehind {
+                        if (e.running) {
+                            drawRect(color.copy(alpha = 0.35f))
+                            clipRect(clipOp = ClipOp.Intersect) {
+                                var y = -size.width
+                                while (y < size.height) {
+                                    drawLine(color, Offset(0f, y + size.width), Offset(size.width, y), 3f)
+                                    y += 8f
+                                }
+                            }
+                        } else {
+                            drawRect(color, size = Size(size.width, size.height))
+                        }
+                    }
+                    .clickable { onOpenEntry(e) }
+                    .semantics { contentDescription = e.description + ", " + Format.range(e.start, end) },
+            )
+        }
+        // The drop preview: a block at the snapped time with the time as a label.
+        if (hitHere != null && hitHere.hostKey == null) {
+            val len = when (val i = drag.item) {
+                is DragItem.EventItem -> i.event.end - i.event.start
+                is DragItem.TaskItem -> Planning.planOf(i.task, zone)?.takeIf { !it.allDay }?.let { it.end - it.start } ?: Dates.HOUR
+                null -> Dates.HOUR
+            }
+            val top = yOf(hitHere.start, day, from, to, zone, hourPx)
+            val bottom = yOf(hitHere.start + len, day, from, to, zone, hourPx)
+            Box(
+                Modifier.offset(y = dp(top)).width(width).height(dp(bottom - top).coerceAtLeast(18.dp)).padding(1.dp)
+                    .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(6.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(6.dp)),
+            ) {
+                Surface(color = MaterialTheme.colorScheme.inverseSurface, shape = RoundedCornerShape(4.dp), modifier = Modifier.padding(2.dp)) {
+                    Text(Format.time(hitHere.start), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp))
+                }
+            }
+        }
+        // Now line.
+        if (model.now in dayStart until dayEnd) {
+            val y = yOf(model.now, day, from, to, zone, hourPx)
+            val red = MaterialTheme.colorScheme.error
+            Box(Modifier.offset(y = dp(y) - 1.dp).fillMaxWidth().height(2.dp).background(red))
+            Box(Modifier.offset(x = (-4).dp, y = dp(y) - 5.dp).size(10.dp).background(red, CircleShape))
+        }
+    }
+}
+
+@Composable
+private fun EventBlock(
+    e: CalEvent,
+    model: CalendarModel,
+    drag: DragController,
+    modifier: Modifier,
+    insertAt: Int?,
+    onOpen: () -> Unit,
+    onOpenTask: (Task) -> Unit,
+) {
+    val bg = model.eventColor(e)
+    val fg = onColor(bg)
+    val slot = model.isSlot(e)
+    val kids = model.state.membership.members[e.key].orEmpty()
+    val icon = when {
+        slot -> Icons.AutoMirrored.Outlined.ListAlt
+        e.guests.isNotEmpty() -> Icons.Outlined.Groups
+        else -> Icons.Outlined.Event
+    }
+    val kind = stringResource(
+        when {
+            slot -> R.string.kind_slot
+            e.guests.isNotEmpty() -> R.string.kind_meeting
+            else -> R.string.kind_event
+        },
+    )
+    Column(
+        modifier.clip(RoundedCornerShape(6.dp)).background(bg)
+            .clickable(onClick = onOpen)
+            .dragSource(drag) { DragItem.EventItem(e) }
+            .semantics { contentDescription = "$kind: ${e.title}, ${Format.range(e.start, e.end)}" }
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = fg, modifier = Modifier.size(12.dp))
+            Spacer(Modifier.width(3.dp))
+            Text(e.title.ifBlank { stringResource(R.string.no_title) }, color = fg, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(Format.range(e.start, e.end), color = fg.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 1)
+        kids.forEachIndexed { i, t ->
+            if (insertAt == i) InsertionLine(fg)
+            Row(
+                Modifier.fillMaxWidth().height(SLOT_ROW).clip(RoundedCornerShape(4.dp)).background(fg.copy(alpha = 0.14f))
+                    .clickable { onOpenTask(t) }
+                    .dragSource(drag) { DragItem.TaskItem(t, e.key) }
+                    .padding(horizontal = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.TaskAlt, null, tint = fg, modifier = Modifier.size(11.dp))
+                Spacer(Modifier.width(3.dp))
+                Text(t.title, color = fg, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (insertAt != null && insertAt >= kids.size) InsertionLine(fg)
+    }
+}
+
+@Composable
+private fun InsertionLine(color: Color) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 1.dp).height(3.dp).background(color, RoundedCornerShape(2.dp)))
+}
+
+@Composable
+private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Modifier, onOpen: () -> Unit) {
+    val surface = MaterialTheme.colorScheme.surfaceContainerHigh
+    Row(
+        modifier.clip(RoundedCornerShape(6.dp)).background(surface).border(1.5.dp, color, RoundedCornerShape(6.dp))
+            .clickable(onClick = onOpen)
+            .dragSource(drag) { DragItem.TaskItem(t, null) }
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+    ) {
+        Icon(Icons.Outlined.TaskAlt, stringResource(R.string.kind_task), tint = color, modifier = Modifier.size(12.dp).padding(top = 1.dp))
+        Spacer(Modifier.width(3.dp))
+        Text(t.title, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    }
+}
