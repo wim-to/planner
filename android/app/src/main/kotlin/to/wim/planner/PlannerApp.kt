@@ -12,6 +12,7 @@ import to.wim.planner.data.api.PutResult
 import to.wim.planner.data.api.ServiceCaller
 import to.wim.planner.data.api.SyncClient
 import to.wim.planner.data.api.SyncedDoc
+import to.wim.planner.data.api.TokensClient
 import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.AuthClient
 import to.wim.planner.data.auth.Service
@@ -57,7 +58,7 @@ class PlannerApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val http = OkHttpTransport()
-        accounts = Accounts(EncryptedTokenStore(this), AuthClient(http))
+        accounts = Accounts(EncryptedTokenStore(this), AuthClient(http), TokensClient(http))
         val googleCaller = ServiceCaller(http, accounts, Service.GOOGLE)
         val notionCaller = ServiceCaller(http, accounts, Service.NOTION, extraHeaders = mapOf("Notion-Version" to NotionClient.VERSION))
         val clickupCaller = ServiceCaller(http, accounts, Service.CLICKUP, authHeader = { "Authorization" to it })

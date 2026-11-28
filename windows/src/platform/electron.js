@@ -5,6 +5,7 @@ export function createElectronPlatform(api, storage) {
     kind: 'windows',
     storage,
     accounts: () => api.accounts(),
+    syncAccounts: () => api.syncAccounts(),
     signIn: (service) => api.signIn(service),
     cancelSignIn: () => api.cancelSignIn(),
     signOut: (service) => api.signOut(service),

@@ -9,6 +9,7 @@ Defined in `windows/electron/preload.cjs`; handlers in `windows/electron/main.cj
 | Renderer call | Channel | Kind |
 |---|---|---|
 | `accounts()` | `auth:accounts`: which services are connected (never the tokens) | invoke |
+| `syncAccounts()` | `auth:sync`: takes the Notion and ClickUp sign-ins of this Google account from the Planner server (`/tokens`), then answers like `accounts()` | invoke |
 | `signIn(service)`, `cancelSignIn()`, `signOut(service)` | `auth:*`; service is `google`, `notion` or `clickup` | invoke |
 | `request(service, {method, path, query, body})` | `api:request`: `electron/apiRequest.cjs` builds the URL on the fixed host of `google`, `notion`, `clickup`, `sync` or `calsync`, adds the token and renews it once on 401 | invoke |
 | `openExternal(url)` | `shell:openExternal` (only `http(s)://` URLs) | invoke |

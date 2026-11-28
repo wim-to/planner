@@ -311,6 +311,8 @@ export default {
   'account.expired': 'Sign-in expired',
   'account.disconnectTitle': 'Disconnect {service}?',
   'account.disconnectBody': 'Planner signs out on this device. Your data at the service itself stays.',
+  'account.disconnectBodyLinked': 'Planner disconnects {service} on all your devices. Your data in {service} itself stays.',
+  'account.needsGoogle': 'Sign in with Google first',
 
   'settings.title': 'Settings',
   'settings.accounts': 'Accounts',

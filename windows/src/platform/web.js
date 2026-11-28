@@ -1,7 +1,7 @@
 // The website: sign-in by redirect (PKCE verifier kept in sessionStorage), tokens in localStorage,
 // requests through lib/webSession.js. The DOM objects are passed in so this file stays testable.
 import { createPkce, readCallback, startUrl } from '../lib/pkce.js';
-import { createWebSessions } from '../lib/webSession.js';
+import { createWebSessions, LINKED } from '../lib/webSession.js';
 
 const VERIFIER = 'planner.pkce';
 
@@ -22,7 +22,18 @@ export function createWebPlatform({ storage, session, location, history, fetchIm
     kind: 'web',
     storage,
     accounts: async () => sessions.accounts(),
+    /** Takes the Notion and ClickUp sign-ins this Google account has on the server. */
+    async syncAccounts() {
+      try {
+        await sessions.sync();
+      } catch {
+        // Offline: keep what this browser has.
+      }
+      return sessions.accounts();
+    },
     async signIn(service) {
+      // Notion and ClickUp are kept per Google account, so Google comes first.
+      if (LINKED.includes(service) && !sessions.accounts().google.connected) throw new Error('Sign-in failed (google_required)');
       const { verifier, challenge } = await createPkce(cryptoImpl);
       session.setItem(VERIFIER, JSON.stringify({ service, verifier }));
       location.assign(startUrl(origin, service, challenge));

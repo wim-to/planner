@@ -62,8 +62,8 @@ time.
 - Change how the sign-ins are stored (Windows `safeStorage`, Android `EncryptedSharedPreferences`)
   or the format of the synced settings and planning documents (every device reads them;
   `docs/planner-spec.md`, section 3).
-- Make the worker (`worker/`) store anything beyond the synced settings and planning documents and
-  the encrypted calendar sync token (`PRIVACY.md`), or change its addresses: the apps and the
+- Make the worker (`worker/`) store anything beyond the synced settings and planning documents,
+  the encrypted calendar sync token and the encrypted Notion and ClickUp sign-ins (`PRIVACY.md`), or change its addresses: the apps and the
   redirect URLs in the Google, Notion and ClickUp connection settings use them.
 - Run anything with administrator rights, or make the installer per-machine.
 

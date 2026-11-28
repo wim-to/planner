@@ -134,9 +134,13 @@ class PlannerRepository(
         }
     }
 
-    /** Pulls both synced documents (on start, on resume and every 60 s). */
+    /**
+     * Pulls both synced documents and the Notion and ClickUp sign-ins this Google account has on
+     * the server (on start, after the Google sign-in, on resume and every 60 s).
+     */
     suspend fun syncDocs() {
         if (!accounts.isConnected(Service.GOOGLE)) return
+        runCatching { accounts.syncServer() }
         try {
             _settings.value = SettingsCodec.decode(settingsSync.sync())
             _planning.value = PlanningDoc.decode(planningSync.sync())

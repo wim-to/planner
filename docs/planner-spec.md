@@ -54,7 +54,7 @@ Each device keeps a local copy (works offline), saves debounced (~1 s) after a c
 start, on window focus/app resume and every 60 s. Merge on 409: take the remote document and
 re-apply the local keys changed since the last successful sync (top-level keys for settings,
 per task id for the ClickUp plan). Device-only state (window size, current view and date, dock
-height, panel widths, tokens) is NOT in the synced document. Settings also offers
+height, panel widths, the Google sign-in) is NOT in the synced document. Settings also offers
 "Exporteren"/"Importeren" (JSON) as a backup.
 
 ```
@@ -73,6 +73,41 @@ height, panel widths, tokens) is NOT in the synced document. Settings also offer
 ```
 Planning and deadline props are guessed from names when not set (plan|gepland|inplan|schedul|
 werkdatum|do date; deadline|due|vervaldatum|einddatum|uiterlijk), editable in Settings.
+
+**Connections follow the Google account** (Wim, 2026-11-28: "alle koppelingen moeten behouden
+blijven"). Google is the identity and is signed in on each device; the Notion and ClickUp sign-ins
+are kept by the server per Google account (`worker/src/tokens.js`, KV key `tk:<googleSub>:<service>`,
+sealed with AES-GCM, key from `STATE_SECRET` with the label `planner-tokens:`). All calls take
+`Authorization: Bearer <Google access token>` like `/sync`; `<service>` is `notion` or `clickup`.
+- `PUT /tokens/<service>` with the token answer the app got from `/auth/<service>/token`
+  (`access_token, refresh_token, expires_in`, and `workspace_id, workspace_name, bot_id` for Notion)
+  → `200 {access_token, expires_at, workspace_name, workspace_id}`.
+- `GET /tokens` → `{notion: {access_token, expires_at, workspace_name, workspace_id} | null,
+  clickup: {...} | null, expired: [<service>…]}`. Refresh tokens never leave the server. A Notion
+  token that expires within 5 minutes is renewed by the server first (Notion rotates refresh tokens,
+  so only the server renews); a refused renewal deletes the entry and lists the service in `expired`.
+  At most one tokeninfo call and one renewal per request.
+- `POST /tokens/<service>/refresh` `{access_token: <the token that got a 401>}` → `200` with a fresh
+  token (or the one another device already renewed), `410` when it can't be renewed (deleted;
+  ClickUp tokens can't be renewed), `502` when Notion has trouble (the entry stays).
+- `DELETE /tokens/<service>` → `200`: disconnected on every device.
+
+The apps (web, Windows, Android, the same behaviour):
+- Notion and ClickUp can only be connected after Google (Settings shows "Meld je eerst aan met
+  Google" and a disabled Verbinden). After a sign-in the app PUTs the token answer.
+- On start, after the Google sign-in, on window focus / app resume (Android also every 60 s, with
+  the documents) the app calls `GET /tokens` and uses the server's tokens; an account is connected
+  when the server has it. The device keeps only the access token (no Notion refresh token).
+- A Notion token close to expiry is fetched again with `GET /tokens`; a Notion 401 calls
+  `POST /tokens/notion/refresh` (410 → "Aanmelding verlopen"). A ClickUp 401 only fetches
+  `GET /tokens` again and retries if another device connected with a newer token.
+- Migration: a device with a Notion or ClickUp sign-in from before this (with its own refresh token)
+  that finds none on the server uploads it once (PUT, refresh token included) and then drops the
+  refresh token. A sign-in that came from the server and is gone there was disconnected elsewhere:
+  it is removed, never uploaded back.
+- **Loskoppelen** of Notion or ClickUp → `DELETE` on the server and locally (when the server can't
+  be reached, the DELETE is sent on the next sync). Signing out of Google removes only this
+  device's copies; they come back with the next Google sign-in.
 
 ## 4. Where planning lives (the source of truth is always the external service)
 

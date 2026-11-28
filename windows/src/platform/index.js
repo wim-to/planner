@@ -1,6 +1,8 @@
 // The platform adapter: the only place the UI touches the system. Same interface on both:
 //   kind                      'windows' | 'web'
 //   accounts()                {google, notion, clickup: {connected, expired?, workspaceName?}}
+//   syncAccounts()            takes the Notion and ClickUp sign-ins of this Google account from the
+//                             Planner server (/tokens), then answers like accounts()
 //   signIn(service)           Windows: resolves when signed in; web: leaves the page for the sign-in
 //   cancelSignIn(), signOut(service)
 //   request(service, req)     {status, data}; service google | notion | clickup | sync | calsync

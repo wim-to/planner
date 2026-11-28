@@ -6,9 +6,15 @@
 //  2. Open <server>/auth/<service>/start?platform=windows&port=…&challenge=sha256(verifier).
 //  3. The browser comes back to http://127.0.0.1:<port>/callback?service=…&code=…&state=….
 //  4. Post {code, state, verifier} to <server>/auth/<service>/token and keep the tokens (tokens.cjs).
-//  5. Google tokens are renewed ~5 minutes before they expire, and Google and Notion tokens on a
-//     401 (POST {refresh_token} to /auth/<service>/refresh). If the server refuses the refresh
-//     token, the account is marked "sign in again". ClickUp tokens don't expire.
+//  5. Google tokens are renewed ~5 minutes before they expire and on a 401 (POST {refresh_token}
+//     to /auth/google/refresh). If the server refuses the refresh token, the account is marked
+//     "sign in again".
+//  6. Notion and ClickUp follow the Google account (spec section 3, "Connections"): after a
+//     sign-in the token answer is handed to the server (PUT /tokens/<service>), and on start, on
+//     focus and after a 401 the app takes them from there (GET /tokens, POST
+//     /tokens/<service>/refresh). This PC keeps only the access token; the server renews Notion
+//     (it rotates refresh tokens). A sign-in from before that is uploaded once. ClickUp tokens
+//     don't expire.
 //
 // Electron-free (browser, storage and fetch are passed in), so it is unit tested in auth.test.cjs.
 
@@ -20,6 +26,8 @@ const SIGN_IN_TIMEOUT_MS = 10 * 60 * 1000;
 const RENEW_EARLY_MS = 5 * 60 * 1000;
 const SIGN_IN_CANCELLED = 'SIGN_IN_CANCELLED';
 const REFRESHES = { google: true, notion: true, clickup: false };
+/** The sign-ins the Planner server keeps per Google account. */
+const LINKED = ['notion', 'clickup'];
 
 function createPkce(randomBytes = crypto.randomBytes) {
   const verifier = randomBytes(32).toString('base64url');
@@ -119,6 +127,28 @@ function sessionFrom(service, data, previous = {}, now = Date.now()) {
   return session;
 }
 
+/** The local session for a server answer ({access_token, expires_at, workspace_*}). */
+function linkedSession(entry) {
+  return {
+    accessToken: entry.access_token,
+    expiresAt: typeof entry.expires_at === 'number' ? entry.expires_at : null,
+    workspaceName: entry.workspace_name || '',
+    workspaceId: entry.workspace_id || null,
+    server: true,
+  };
+}
+
+/** What PUT /tokens/<service> gets for a local session (the shape of a token answer). */
+function uploadBody(session, now = Date.now()) {
+  return {
+    access_token: session.accessToken,
+    refresh_token: session.refreshToken || null,
+    expires_in: session.expiresAt ? Math.max(1, Math.round((session.expiresAt - now) / 1000)) : null,
+    workspace_id: session.workspaceId || null,
+    workspace_name: session.workspaceName || null,
+  };
+}
+
 /**
  * The sign-ins for all three services.
  *  - tokens: tokens.cjs store; flags: {get(key), set(key, value)} for the "sign in again" marks
@@ -137,6 +167,7 @@ function createAuth({
 }) {
   let pending = null;
   const refreshing = {};
+  const isLinked = (service) => LINKED.includes(service);
 
   function accounts() {
     const out = {};
@@ -149,8 +180,98 @@ function createAuth({
     return out;
   }
 
+  // ---------- the server's copy of the Notion and ClickUp sign-ins (/tokens) ----------
+
+  async function tokensCall(method, sub, body, tok) {
+    const headers = { Accept: 'application/json', Authorization: `Bearer ${tok}` };
+    if (body) headers['Content-Type'] = 'application/json';
+    let response;
+    try {
+      response = await fetchImpl(new URL(`/tokens${sub ? `/${sub}` : ''}`, authUrl), {
+        method,
+        headers,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch (err) {
+      throw new Error(`Network error reaching the Planner server: ${err.message}`, { cause: err });
+    }
+    const data = await response.json().catch(() => ({}));
+    return { status: response.status, data };
+  }
+
+  /** A /tokens call with the Google token, renewed and retried once on 401. */
+  async function serverCall(method, sub, body) {
+    const tok = await token('google');
+    if (!tok) return { status: 401, data: { error: 'not_signed_in' } };
+    const result = await tokensCall(method, sub, body, tok);
+    if (result.status !== 401) return result;
+    const renewed = await refresh('google', tok);
+    return renewed ? tokensCall(method, sub, body, renewed) : result;
+  }
+
+  function adopt(service, entry) {
+    const before = tokens.get(service);
+    const next = linkedSession(entry);
+    tokens.set(service, next);
+    flags.set(`expired.${service}`, false);
+    if (!before) onChange({ service, reason: 'signedIn' });
+    return next.accessToken;
+  }
+
+  async function upload(service, session) {
+    const { status, data } = await serverCall('PUT', service, uploadBody(session, now()));
+    if (status === 200 && data && data.access_token) {
+      adopt(service, data);
+      return true;
+    }
+    return false;
+  }
+
+  async function doSync() {
+    if (!tokens.get('google')) return false;
+    for (const service of LINKED) {
+      if (!flags.get(`unlink.${service}`)) continue;
+      const { status } = await serverCall('DELETE', service);
+      if (status !== 200) return false;
+      flags.set(`unlink.${service}`, false);
+    }
+    const { status, data } = await serverCall('GET', '');
+    if (status !== 200 || !data || typeof data !== 'object') return false;
+    for (const service of LINKED) {
+      const entry = data[service];
+      const local = tokens.get(service);
+      if (entry && typeof entry.access_token === 'string' && entry.access_token) {
+        const same = local && local.server && local.accessToken === entry.access_token && local.expiresAt === (entry.expires_at ?? null);
+        if (!same) adopt(service, entry);
+      } else if (Array.isArray(data.expired) && data.expired.includes(service)) {
+        if (local) expire(service);
+      } else if (local && !local.server) {
+        // Signed in on this PC before the server kept sign-ins: hand it over once.
+        await upload(service, local);
+      } else if (local) {
+        // Disconnected on another device.
+        tokens.set(service, null);
+        onChange({ service, reason: 'signedOut' });
+      }
+    }
+    return true;
+  }
+
+  let syncing = null;
+  /** Takes the Notion and ClickUp sign-ins from the server (start, focus, after a sign-in). */
+  function sync() {
+    if (!syncing) {
+      syncing = doSync().finally(() => {
+        syncing = null;
+      });
+    }
+    return syncing;
+  }
+
   async function signIn(service) {
     if (!Object.hasOwn(REFRESHES, service)) throw new Error('Unknown service');
+    // Notion and ClickUp are kept per Google account, so Google comes first.
+    if (isLinked(service) && !tokens.get('google')) throw new Error('Sign-in failed (google_required)');
     pending?.cancel();
     const { verifier, challenge } = createPkce();
     const listener = listenForCallback({ locale, timeoutMs });
@@ -173,6 +294,15 @@ function createAuth({
       if (status !== 200 || !data.access_token) throw new Error(`Sign-in failed (${data.error || `HTTP ${status}`})`);
       tokens.set(service, sessionFrom(service, data, {}, now()));
       flags.set(`expired.${service}`, false);
+      if (isLinked(service)) {
+        flags.set(`unlink.${service}`, false);
+        // Until the server has it, the session keeps its refresh token; sync() uploads it later.
+        try {
+          await upload(service, tokens.get(service));
+        } catch {
+          // Offline for now.
+        }
+      }
       onChange({ service, reason: 'signedIn' });
       return accounts()[service];
     } finally {
@@ -185,7 +315,19 @@ function createAuth({
     pending?.cancel();
   }
 
-  function signOut(service) {
+  async function signOut(service) {
+    if (isLinked(service)) {
+      // Disconnects every device. If the server can't be reached now, the next sync does it.
+      const done = await serverCall('DELETE', service).then(
+        (result) => result.status === 200,
+        () => false,
+      );
+      flags.set(`unlink.${service}`, !done);
+    } else {
+      // The server's Notion and ClickUp sign-ins belong to this Google account: they leave with it
+      // here and come back with the next Google sign-in.
+      for (const linked of LINKED) if (tokens.get(linked)?.server) tokens.set(linked, null);
+    }
     tokens.set(service, null);
     flags.set(`expired.${service}`, false);
     onChange({ service, reason: 'signedOut' });
@@ -197,7 +339,27 @@ function createAuth({
     onChange({ service, reason: 'expired' });
   }
 
-  async function doRefresh(service) {
+  async function doRefreshLinked(service, failedToken) {
+    const current = tokens.get(service);
+    if (!current) return null;
+    if (!current.server && !(await upload(service, current))) throw new Error(`Could not renew the ${service} sign-in`);
+    if (service === 'clickup') {
+      // ClickUp tokens don't expire; another device may have connected again with a new one.
+      await sync();
+      const latest = tokens.get(service);
+      return latest && latest.accessToken !== failedToken ? latest.accessToken : null;
+    }
+    const { status, data } = await serverCall('POST', `${service}/refresh`, failedToken ? { access_token: failedToken } : {});
+    if (status === 200 && data && data.access_token) return adopt(service, data);
+    if (status === 410) {
+      expire(service);
+      return null;
+    }
+    throw new Error(`Could not renew the ${service} sign-in (${(data && data.error) || `HTTP ${status}`})`);
+  }
+
+  async function doRefresh(service, failedToken) {
+    if (isLinked(service)) return doRefreshLinked(service, failedToken);
     const current = tokens.get(service);
     if (!current) return null;
     if (!REFRESHES[service] || !current.refreshToken) {
@@ -223,7 +385,7 @@ function createAuth({
     const current = tokens.get(service);
     if (current && failedToken && current.accessToken !== failedToken) return Promise.resolve(current.accessToken);
     if (!refreshing[service]) {
-      refreshing[service] = doRefresh(service).finally(() => {
+      refreshing[service] = doRefresh(service, failedToken).finally(() => {
         delete refreshing[service];
       });
     }
@@ -234,7 +396,17 @@ function createAuth({
   async function token(service) {
     const current = tokens.get(service);
     if (!current) return null;
-    if (current.expiresAt && current.expiresAt - now() < RENEW_EARLY_MS && REFRESHES[service]) {
+    const soon = current.expiresAt && current.expiresAt - now() < RENEW_EARLY_MS;
+    if (soon && isLinked(service)) {
+      // The server renews Notion when it hands it out.
+      try {
+        await sync();
+      } catch {
+        return current.accessToken;
+      }
+      return tokens.get(service)?.accessToken || null;
+    }
+    if (soon && REFRESHES[service]) {
       try {
         return (await refresh(service, current.accessToken)) || null;
       } catch {
@@ -247,7 +419,7 @@ function createAuth({
   /** The stored refresh token (for the server's calendar sync only; never sent to the window). */
   const refreshToken = (service) => (tokens.get(service) || {}).refreshToken || null;
 
-  return { accounts, signIn, cancelSignIn, signOut, token, refresh, refreshToken };
+  return { accounts, signIn, cancelSignIn, signOut, token, refresh, refreshToken, sync };
 }
 
-module.exports = { AUTH_SERVER_URL, SIGN_IN_CANCELLED, createAuth, createPkce, listenForCallback, sessionFrom };
+module.exports = { AUTH_SERVER_URL, LINKED, SIGN_IN_CANCELLED, createAuth, createPkce, linkedSession, listenForCallback, sessionFrom, uploadBody };

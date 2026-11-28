@@ -93,18 +93,21 @@ fun SettingsScreen(
         SectionTitle(stringResource(R.string.settings_accounts))
         listOf(Service.GOOGLE, Service.NOTION, Service.CLICKUP).forEach { s ->
             val st = accounts[s] ?: AccountState()
+            // Notion and ClickUp are kept per Google account (spec section 3), so Google comes first.
+            val needsGoogle = s.linked && st.status == AccountStatus.DISCONNECTED &&
+                accounts[Service.GOOGLE]?.status != AccountStatus.CONNECTED
             SettingRow(
                 title = Format.service(androidx.compose.ui.platform.LocalResources.current, s),
                 subtitle = when (st.status) {
                     AccountStatus.CONNECTED -> st.label ?: stringResource(R.string.account_connected)
                     AccountStatus.EXPIRED -> stringResource(R.string.account_expired)
-                    AccountStatus.DISCONNECTED -> stringResource(R.string.account_disconnected)
+                    AccountStatus.DISCONNECTED -> stringResource(if (needsGoogle) R.string.account_needs_google else R.string.account_disconnected)
                 },
             ) {
                 when (st.status) {
                     AccountStatus.CONNECTED -> TextButton(onClick = { vm.disconnect(s) }) { Text(stringResource(R.string.action_disconnect)) }
                     AccountStatus.EXPIRED -> TextButton(onClick = { onSignIn(s) }) { Text(stringResource(R.string.action_sign_in_again)) }
-                    AccountStatus.DISCONNECTED -> TextButton(onClick = { onSignIn(s) }) { Text(stringResource(R.string.action_connect)) }
+                    AccountStatus.DISCONNECTED -> TextButton(onClick = { onSignIn(s) }, enabled = !needsGoogle) { Text(stringResource(R.string.action_connect)) }
                 }
             }
         }

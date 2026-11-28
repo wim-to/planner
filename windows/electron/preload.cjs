@@ -11,6 +11,7 @@ const subscribe = (channel) => (callback) => {
 
 contextBridge.exposeInMainWorld('plannerAPI', {
   accounts: () => ipcRenderer.invoke('auth:accounts'),
+  syncAccounts: () => ipcRenderer.invoke('auth:sync'),
   signIn: (service) => ipcRenderer.invoke('auth:signIn', service),
   cancelSignIn: () => ipcRenderer.invoke('auth:cancelSignIn'),
   signOut: (service) => ipcRenderer.invoke('auth:signOut', service),

@@ -311,6 +311,8 @@ export default {
   'account.expired': 'Aanmelding verlopen',
   'account.disconnectTitle': '{service} loskoppelen?',
   'account.disconnectBody': 'Planner meldt zich af op dit toestel. Je gegevens bij de dienst zelf blijven staan.',
+  'account.disconnectBodyLinked': 'Planner koppelt {service} los op al je toestellen. Je gegevens in {service} zelf blijven staan.',
+  'account.needsGoogle': 'Meld je eerst aan met Google',
 
   'settings.title': 'Instellingen',
   'settings.accounts': 'Accounts',

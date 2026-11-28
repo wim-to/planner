@@ -7,7 +7,8 @@ safely inside an app or a web page, and only swaps each service's one-time sign-
 forwards the web version's Notion and ClickUp calls, because a web page may not call those APIs
 itself. Apart from two small documents per Google account (settings and planning, `/sync/…`,
 in Workers KV) and, for accounts that turn on automatic calendar sync, an encrypted Google renewal
-token plus the time of the last sync run (`/calsync/…`), it stores nothing. It also runs that
+token plus the time of the last sync run (`/calsync/…`), and the Notion and ClickUp sign-ins per
+Google account, encrypted (`/tokens…`, so they follow the Google account to every device), it stores nothing. It also runs that
 calendar sync every 15 minutes (a cron trigger).
 
 This is a one-time setup. Each value goes in exactly one place:
@@ -95,6 +96,7 @@ policy.
 | `POST /auth/<google\|notion>/refresh` `{refresh_token}` | Renews a token. |
 | `/api/notion/<path>`, `/api/clickup/<path>` | Web version only: forwarded to `api.notion.com/v1/<path>` and `api.clickup.com/api/v2/<path>` with the caller's `Authorization`. Refused for other websites. |
 | `GET`/`PUT /sync/<settings\|planning>` | The user's synced settings and planning (ClickUp task times, tasks linked to meetings), per Google account (`Authorization: Bearer <Google access token>`; `PUT {data, baseUpdatedAt}`, 409 when another device saved first). Workers KV binding `SYNC`, created by Wrangler on deploy. |
+| `GET /tokens`, `PUT`/`DELETE /tokens/<notion\|clickup>`, `POST /tokens/<notion\|clickup>/refresh` | The Notion and ClickUp sign-ins per Google account (`src/tokens.js`, Bearer Google access token). Kept encrypted with AES-GCM (key derived from `STATE_SECRET`) under `tk:<Google account id>:<service>` in KV. Hands out access tokens only, renews Notion itself, and `DELETE` disconnects every device. See [planner-spec.md](planner-spec.md), section 3. |
 | `PUT`/`DELETE /calsync/token`, `GET /calsync/status`, `POST /calsync/run`, `POST /calsync/clear` | Calendar sync (Agendasynchronisatie, `src/calsync.js`). Turning automatic sync on hands the worker the Google refresh token, which it keeps encrypted (key derived from `STATE_SECRET`) under `cs:u:<Google account id>` in KV; turning it off deletes it. A cron trigger (every 15 minutes, `[triggers]` in `wrangler.toml`) runs the accounts that are due. |
 | anything else | The web version (`web/public/`). |
 
