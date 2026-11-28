@@ -11,7 +11,7 @@ This is a one-time setup. Each value goes in exactly one place:
 
 | Value | Where it comes from | Where it goes |
 |---|---|---|
-| Google OAuth client ID | Google Cloud (section 1) | `worker/wrangler.toml` (`[vars]`, `GOOGLE_CLIENT_ID`): it is public |
+| Google OAuth client ID | Google Cloud (section 1), project `planner-516108`, client "Planner" | `worker/wrangler.toml` (`[vars]`, `GOOGLE_CLIENT_ID`): it is public |
 | Google OAuth client secret | Google Cloud (section 1) | Cloudflare, worker secret `GOOGLE_CLIENT_SECRET` |
 | Notion OAuth client ID | Notion (section 2) | `worker/wrangler.toml` (`NOTION_CLIENT_ID`) |
 | Notion OAuth client secret | Notion (section 2) | Cloudflare, worker secret `NOTION_CLIENT_SECRET` |
@@ -27,9 +27,9 @@ secrets: see [installation.md](installation.md).
 In the [Google Cloud console](https://console.cloud.google.com), create a project **Planner**.
 
 1. **APIs & Services → Library:** enable **Google Calendar API**.
-2. **Google Auth Platform → Branding** (the consent screen): app name Planner, support e-mail, logo
-   (`icon-512.png` from the app icon), home page `https://planner.wim.to`, privacy policy
-   `https://planner.wim.to/privacy`, authorised domain `wim.to`.
+2. **Google Auth Platform → Branding** (the consent screen): app name Planner, support e-mail,
+   home page `https://planner.wim.to`, privacy policy `https://planner.wim.to/privacy`, authorised
+   domain `wim.to`. **No logo:** uploading one makes Google require verification first.
 3. **Audience:** *External*. Then **Publish app** (status *In production*) without asking for
    verification. In *Testing*, sign-ins stop working after 7 days. Unverified, Google shows a
    "Google hasn't verified this app" warning at sign-in and allows at most 100 users, which is fine
