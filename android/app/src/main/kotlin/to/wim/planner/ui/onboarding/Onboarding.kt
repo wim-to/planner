@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -83,15 +84,17 @@ fun Onboarding(
             Column(
                 Modifier.weight(1f).widthIn(max = 560.dp).verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
                 verticalArrangement = if (current == 0) Arrangement.spacedBy(16.dp, Alignment.CenterVertically) else Arrangement.spacedBy(16.dp),
+                // The welcome group is centred; the setup steps read from the start.
+                horizontalAlignment = if (current == 0) Alignment.CenterHorizontally else Alignment.Start,
             ) {
                 when (current) {
                     0 -> {
                         Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(96.dp))
-                        Text(stringResource(R.string.onboarding_welcome), style = MaterialTheme.typography.headlineMedium)
-                        Text(stringResource(R.string.onboarding_welcome_body), style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(R.string.onboarding_welcome), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                        Text(stringResource(R.string.onboarding_welcome_body), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
                         Button(onClick = { onSignIn(Service.GOOGLE) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.onboarding_google)) }
-                        Text(stringResource(R.string.onboarding_returning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (accounts[Service.GOOGLE]?.status == AccountStatus.EXPIRED) Text(stringResource(R.string.account_expired), color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.onboarding_returning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                        if (accounts[Service.GOOGLE]?.status == AccountStatus.EXPIRED) Text(stringResource(R.string.account_expired), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                     }
                     1 -> {
                         Text(stringResource(R.string.onboarding_calendars), style = MaterialTheme.typography.headlineSmall)
@@ -142,9 +145,10 @@ fun Onboarding(
                     }
                 }
             }
-            if (current > 0) {
-                Row(Modifier.fillMaxWidth().widthIn(max = 560.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { vm.markOnboarded() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_skip)) }
+            // "Overslaan" on every step, the welcome one included (as on the web).
+            Row(Modifier.fillMaxWidth().widthIn(max = 560.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { vm.markOnboarded() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_skip)) }
+                if (current > 0) {
                     Spacer(Modifier.weight(1f))
                     if (current > 1) TextButton(onClick = { step = current - 1 }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_back)) }
                     Button(onClick = { if (current >= last) vm.markOnboarded() else step = current + 1 }, modifier = Modifier.heightIn(min = 48.dp)) {

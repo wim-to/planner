@@ -56,6 +56,7 @@
     <string name="kind_meeting">Event with guests</string>
     <string name="kind_task">Task</string>
     <string name="time">Time</string>
+    <string name="kind_timer">Timer</string>
     <string name="new_event">New event</string>
     <string name="new_timer">New timer</string>
     <string name="search">Search</string>
@@ -84,11 +85,11 @@
     <string name="rsvp_maybe">Maybe</string>
     <string name="join_call">Join call</string>
     <string name="slot_tasks">Tasks in this slot</string>
-    <string name="slot_no_tasks">No tasks yet. Add one below, or drag a task onto this time slot in the calendar.</string>
     <string name="slot_add_task">Add task</string>
     <string name="remove_from_slot">Remove from slot</string>
     <string name="meeting_tasks">Tasks for this event</string>
-    <string name="meeting_no_tasks">No tasks linked yet. Drag a task onto the event.</string>
+    <string name="meeting_no_tasks">No tasks yet.</string>
+    <string name="meeting_link_task">Link a task</string>
     <string name="remove_from_meeting">Remove from event</string>
     <string name="delete_event_title">Delete this event?</string>
     <string name="notify_guests_title">Notify guests?</string>
@@ -103,8 +104,11 @@
 
     <!-- Tasks -->
     <string name="tasks">Tasks</string>
-    <string name="tasks_empty">No open tasks. Everything is planned or done.</string>
+    <string name="tasks_empty">No open tasks.</string>
     <string name="tasks_no_projects">No projects yet. Add one in Settings.</string>
+    <string name="tasks_no_source">No task source yet. Link a Notion database or ClickUp list to a project.</string>
+    <string name="tasks_setup">Set up projects</string>
+    <string name="tasks_error">Could not load tasks</string>
     <string name="tasks_full_screen">Show tasks full screen</string>
     <string name="drop_to_tasks">Drop here to take it out of the calendar</string>
     <string name="deadline_short">Due %1$s</string>
@@ -131,14 +135,16 @@
 
     <!-- Time tracking -->
     <string name="time_logged">%1$s logged</string>
+    <string name="time_logged_unplanned">%1$s logged (not planned)</string>
     <string name="time_logged_vs_planned">%1$s logged of %2$s planned</string>
+    <string name="hour_short">h</string>
     <string name="timer_start">Start timer</string>
     <string name="timer_start_for">Start timer for %1$s</string>
     <string name="timer_stop">Stop</string>
-    <string name="timer_started_at">Started at</string>
+    <string name="timer_started_at">Start</string>
     <string name="timer_started_at_hint">Empty: now.</string>
-    <string name="timer_stop_at">Stop at</string>
-    <string name="timer_stop_at_hint">Empty: now. A time before the start is the next day.</string>
+    <string name="timer_stop_at">End</string>
+    <string name="timer_stop_at_hint">Empty: now.</string>
     <string name="timer_switch_title">Switch timer?</string>
     <string name="timer_switch_body">\"%1$s\" is running. Stop it and start \"%2$s\"?</string>
     <string name="timer_switch_confirm">Switch</string>
@@ -265,8 +271,8 @@
 
     <!-- Onboarding -->
     <string name="onboarding_welcome">Welcome to Planner</string>
-    <string name="onboarding_welcome_body">Your calendar and your tasks side by side. Drag a task into the calendar to plan it.</string>
-    <string name="onboarding_google">Connect Google Calendar</string>
+    <string name="onboarding_welcome_body">Planner puts your Notion and ClickUp tasks into your Google Calendar and tracks your time in Notion. Start with your Google account.</string>
+    <string name="onboarding_google">Sign in with Google</string>
     <string name="onboarding_returning">Used Planner before? Sign in with the same Google account: your settings come along and these steps are skipped.</string>
     <string name="onboarding_connect">Connect %1$s</string>
     <string name="onboarding_connected">%1$s connected</string>

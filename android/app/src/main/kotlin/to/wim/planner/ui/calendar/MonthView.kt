@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -153,7 +154,8 @@ fun MonthView(
                     }
                 }
             } else {
-                LazyColumn(Modifier.fillMaxSize()) {
+                // Room at the bottom, so the + button never covers the last item.
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
                     items(list, key = { it.key }) { a -> AgendaRow(a, model.now, onOpenEvent, onOpenTask) }
                 }
             }
@@ -169,8 +171,8 @@ fun AgendaRow(a: AgendaItem, now: Long, onOpenEvent: (CalEvent) -> Unit, onOpenT
             val time = if (a.allDay) stringResource(R.string.all_day) else Format.range(a.start, a.end)
             Text(if (a.tasks.isEmpty()) time else time + " · " + a.tasks.joinToString(", ") { it.title }, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
-        leadingContent = { ColorDot(hexColor(a.color), size = 12) },
-        modifier = Modifier.heightIn(min = 56.dp).alpha(if (a.end <= now) 0.5f else 1f).clickable {
+        leadingContent = { ColorDot(pastColor(hexColor(a.color), a.end <= now), size = 12) },
+        modifier = Modifier.heightIn(min = 56.dp).clickable {
             a.event?.let(onOpenEvent) ?: a.task?.let(onOpenTask)
         },
     )

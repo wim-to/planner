@@ -69,12 +69,11 @@ import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -390,7 +389,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 }
             }
             val tasks: @Composable (Modifier, Boolean) -> Unit = { mod, inSheet ->
-                TasksPanel(model, drag, openTask, play, onQuickAdd = { quickAdd = QuickAdd() }, modifier = mod) {
+                TasksPanel(model, drag, openTask, play, onQuickAdd = { quickAdd = QuickAdd() }, onSetup = { showSettings = true }, onRetry = vm::reload, modifier = mod) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -486,7 +485,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     if (fullTasks) {
         FullScreenDialog(title = stringResource(R.string.tasks), confirm = null, back = true, onDismiss = { fullTasks = false }, onConfirm = {}) {
             Box(Modifier.fillMaxWidth().heightIn(min = 400.dp, max = 2000.dp)) {
-                TasksPanel(model, drag, { taskOpen = it }, play, onQuickAdd = { quickAdd = QuickAdd() }, modifier = Modifier.fillMaxWidth().heightIn(max = 2000.dp), containerColor = MaterialTheme.colorScheme.surface)
+                TasksPanel(model, drag, { taskOpen = it }, play, onQuickAdd = { quickAdd = QuickAdd() }, onSetup = { showSettings = true }, onRetry = vm::reload, modifier = Modifier.fillMaxWidth().heightIn(max = 2000.dp), containerColor = MaterialTheme.colorScheme.surface)
             }
         }
     }
@@ -563,7 +562,7 @@ private fun FabMenu(open: Boolean, setOpen: (Boolean) -> Unit, onNew: (NewKind) 
         listOf(
             Triple(NewKind.EVENT, R.string.kind_event, Icons.Outlined.Event),
             Triple(NewKind.SLOT, R.string.kind_slot, Icons.AutoMirrored.Outlined.ListAlt),
-            Triple(NewKind.TIME, R.string.time, Icons.Outlined.Timer),
+            Triple(NewKind.TIME, R.string.kind_timer, Icons.Outlined.Timer),
         ).forEach { (kind, label, icon) ->
             AnimatedVisibility(
                 open,
@@ -603,10 +602,7 @@ private fun TimerBar(model: CalendarModel, vm: PlannerViewModel, onOpen: (TimeEn
                     style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 )
             }
-            FilledTonalIconButton(
-                onClick = { vm.stopTimer(run) },
-                colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
-            ) { Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop)) }
+            FilledIconButton(onClick = { vm.stopTimer(run) }) { Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop)) }
         }
     }
 }

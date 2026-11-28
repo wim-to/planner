@@ -74,6 +74,7 @@ import to.wim.planner.R
 import to.wim.planner.data.api.EventDraft
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.SeriesScope
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.Task
@@ -135,6 +136,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var project by rememberSaveable { mutableStateOf(slotInfo?.projectId ?: model.settings.projects.firstOrNull { !it.hidden }?.id) }
     val slotTasks = remember { mutableStateListOf<Task>().apply { existing?.let { addAll(model.state.membership.members[it.key].orEmpty()) } } }
     var picking by remember { mutableStateOf(false) }
+    var pickingMeeting by remember { mutableStateOf(false) }
     var askNotify by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
     var askScope by remember { mutableStateOf<((SeriesScope) -> Unit)?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -237,7 +239,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         }
         FormDivider()
         if (isSlot) {
-            SlotTasks(existing, slotTasks, onOpenTask, onAdd = { picking = true })
+            SlotTasks(slotTasks, onOpenTask, onAdd = { picking = true })
         } else {
             if (writable.isNotEmpty() && (existing == null || canEdit)) {
                 val c = model.data.calendars.firstOrNull { it.id == cal }
@@ -281,10 +283,24 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                         IconButton(onClick = { vm.leaveMeeting(t) }) { Icon(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.remove_from_meeting)) }
                     }
                 }
+                // Linking here does what dropping a task on the meeting does.
+                TextButton(onClick = { pickingMeeting = true }, modifier = Modifier.padding(start = FormIndent - 12.dp).heightIn(min = 48.dp)) {
+                    Icon(Icons.Rounded.Add, null, Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.meeting_link_task))
+                }
             }
         }
     }
 
+    if (pickingMeeting && existing != null) {
+        val linked = model.state.membership.members[existing.key].orEmpty().map { it.id }.toSet()
+        TaskPicker(
+            tasks = model.data.tasks.filter { t -> model.taskVisible(t) && t.id !in linked },
+            onPick = { t -> pickingMeeting = false; vm.planTask(t, Plan(existing.start, existing.end, false), existing.key) },
+            onDismiss = { pickingMeeting = false },
+        )
+    }
     if (picking) {
         TaskPicker(
             tasks = model.data.tasks.filter { t -> model.taskVisible(t) && slotTasks.none { it.id == t.id } && (project == null || t.projectId == project) },
@@ -352,14 +368,13 @@ internal fun <T> MenuRow(
 
 /** A time slot's tasks in their order, with "Taak toevoegen". */
 @Composable
-private fun SlotTasks(existing: CalEvent?, slotTasks: MutableList<Task>, onOpenTask: (Task) -> Unit, onAdd: () -> Unit) {
+private fun SlotTasks(slotTasks: MutableList<Task>, onOpenTask: (Task) -> Unit, onAdd: () -> Unit) {
     FormRow(Icons.AutoMirrored.Outlined.ListAlt) {
         Text(stringResource(R.string.slot_tasks), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.semantics { heading() })
     }
     if (slotTasks.isEmpty()) {
-        // An unsaved slot is not in the calendar yet, so nothing can be dragged onto it.
         Text(
-            stringResource(if (existing == null) R.string.slot_no_tasks_new else R.string.slot_no_tasks),
+            stringResource(R.string.slot_no_tasks_new),
             Modifier.padding(start = FormIndent, end = 16.dp, bottom = 8.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

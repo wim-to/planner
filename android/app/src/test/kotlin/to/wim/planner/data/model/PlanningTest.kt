@@ -128,4 +128,14 @@ class PlanningTest {
         assertEquals(LocalDate.parse("2026-11-23"), Dates.weekStartOf(wed, 1))
         assertEquals(LocalDate.parse("2026-11-22"), Dates.weekStartOf(wed, 7))
     }
+
+    @Test
+    fun `an empty Taken says why - no source, a load error, or nothing open`() {
+        val bare = Project("p1", "Werk", "#039BE5")
+        val withSource = bare.copy(sources = listOf(NotionSource("db1", "Taken")))
+        assertEquals(TaskGrouping.Empty.NO_SOURCE, TaskGrouping.emptyCase(emptyList(), emptySet()))
+        assertEquals(TaskGrouping.Empty.NO_SOURCE, TaskGrouping.emptyCase(listOf(bare), setOf("src:p1:x")))
+        assertEquals(TaskGrouping.Empty.ERROR, TaskGrouping.emptyCase(listOf(withSource), setOf("cal:x", "src:p1:notion:db1")))
+        assertEquals(TaskGrouping.Empty.EMPTY, TaskGrouping.emptyCase(listOf(withSource), setOf("cal:x", "time:p1")))
+    }
 }

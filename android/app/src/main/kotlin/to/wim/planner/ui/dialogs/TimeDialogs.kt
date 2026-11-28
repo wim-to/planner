@@ -137,7 +137,6 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                         vm.saveAndStop(entry, start, description, opdrachtArg, end) { ok -> saving = false; if (ok) onDismiss() }
                     },
                     enabled = valid && !saving,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Rounded.Stop, null, Modifier.size(ButtonDefaults.IconSize))
@@ -177,8 +176,8 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
             DateText(stringResource(R.string.field_date), d, Format.dayMedium(d), { day = it.toString() }, modifier = Modifier.weight(1f))
         }
         FormRow(null) {
-            Text(stringResource(R.string.field_start), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TimeText(stringResource(R.string.field_start), startMin, { startMin = it })
+            Text(stringResource(R.string.timer_started_at), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TimeText(stringResource(R.string.timer_started_at), startMin, { startMin = it })
         }
         if (entry.running) {
             FormRow(null) {
@@ -211,6 +210,7 @@ fun DeleteEntryConfirm(entry: TimeEntry, onConfirm: () -> Unit, onDismiss: () ->
             stringResource(R.string.timer_discard),
             onConfirm = onConfirm,
             onDismiss = onDismiss,
+            destructive = true,
         )
         TimeTracking.DeleteConfirm.DELETE_ENTRY -> ConfirmDialog(stringResource(R.string.delete_entry_title), entry.description, stringResource(R.string.action_delete), onConfirm = onConfirm, onDismiss = onDismiss)
     }
@@ -221,7 +221,7 @@ fun DeleteEntryConfirm(entry: TimeEntry, onConfirm: () -> Unit, onDismiss: () ->
 private fun CancelOrDiscard(entry: TimeEntry, vm: PlannerViewModel) {
     var confirm by remember { mutableStateOf(false) }
     Row {
-        TextButton(onClick = { confirm = true }) { Text(stringResource(R.string.timer_discard)) }
+        TextButton(onClick = { confirm = true }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.timer_discard)) }
         TextButton(onClick = vm::dismissPrompt) { Text(stringResource(R.string.action_cancel)) }
     }
     if (confirm) DeleteEntryConfirm(entry, onConfirm = { confirm = false; vm.discardTimer(entry) }, onDismiss = { confirm = false })
