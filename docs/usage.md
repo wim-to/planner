@@ -11,6 +11,7 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
    - **Agenda voor tijdsloten**: a separate calendar (for example "Planner") for time slots, so they stay apart from your appointments.
    - **Waar staan je taken?**: connect Notion, ClickUp or both. In Notion, choose the pages and databases Planner may use.
    - **Je eerste project**: a name, a colour and a task source (a Notion database or a ClickUp list).
+3. Already use Planner on another device? Sign in with the same Google account: your settings come along and the rest of the setup is skipped.
 
 ## 2. The calendar
 

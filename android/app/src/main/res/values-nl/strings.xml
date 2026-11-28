@@ -270,6 +270,7 @@
     <string name="onboarding_welcome">Welkom bij Planner</string>
     <string name="onboarding_welcome_body">Je agenda en je taken naast elkaar. Sleep een taak in de agenda om ze in te plannen.</string>
     <string name="onboarding_google">Google Agenda verbinden</string>
+    <string name="onboarding_returning">Gebruikte je Planner al? Meld je aan met hetzelfde Google-account, dan komen je instellingen vanzelf mee en sla je deze stappen over.</string>
     <string name="onboarding_connect">%1$s verbinden</string>
     <string name="onboarding_connected">%1$s verbonden</string>
     <string name="onboarding_calendars">Welke agenda\'s?</string>

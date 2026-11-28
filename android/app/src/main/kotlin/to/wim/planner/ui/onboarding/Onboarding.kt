@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,7 @@ import to.wim.planner.data.auth.AccountStatus
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.CalendarPref
+import to.wim.planner.data.model.FirstRun
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.ui.components.ChoiceField
 import to.wim.planner.ui.components.Place
@@ -70,6 +72,9 @@ fun Onboarding(
     var project by rememberSaveable { mutableStateOf(false) }
     val current = if (!google) 0 else step.coerceAtLeast(1)
     val last = 4
+    // A returning user: once Google is connected and the synced settings arrive, there is nothing to set up.
+    val skip = FirstRun.skipSetup(google, step, settings)
+    LaunchedEffect(skip) { if (skip) vm.markOnboarded() }
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -85,6 +90,7 @@ fun Onboarding(
                         Text(stringResource(R.string.onboarding_welcome), style = MaterialTheme.typography.headlineMedium)
                         Text(stringResource(R.string.onboarding_welcome_body), style = MaterialTheme.typography.bodyLarge)
                         Button(onClick = { onSignIn(Service.GOOGLE) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.onboarding_google)) }
+                        Text(stringResource(R.string.onboarding_returning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (accounts[Service.GOOGLE]?.status == AccountStatus.EXPIRED) Text(stringResource(R.string.account_expired), color = MaterialTheme.colorScheme.error)
                     }
                     1 -> {
