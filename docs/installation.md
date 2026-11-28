@@ -7,7 +7,7 @@
 | Planner (Windows and web) | A Google account. Notion and/or ClickUp for tasks. |
 | Windows app | Windows 10 or 11. Development: Node.js 24 LTS (as in CI) and npm. |
 | Website | A current browser. Hosting: the worker at planner.wim.to ([sign-in-setup.md](sign-in-setup.md)). |
-| Android app (Time Tracker for Notion) | Phone with Android 8.0+ (API 26). Development: Android Studio with JDK 17 or newer (CI uses Temurin 21) and SDK Platform 37. |
+| Android app | Phone with Android 8.0+ (API 26). Development: Android Studio with JDK 17 or newer (CI uses Temurin 21) and SDK Platform 37. |
 
 No environment variables or database are needed for development; sign-in goes through the server at planner.wim.to.
 
@@ -67,7 +67,7 @@ Data is stored in `%APPDATA%\Planner` (the Dev app: `%APPDATA%\Planner Dev`): th
 `.github/workflows/ci.yml` checks every pull request and every push to `main` (an outdated run of the same pull request is cancelled):
 - **Windows checks** (Linux): lint, unit tests, renderer build, website build, and an audit of the packages that ship in the app.
 - **Windows build** (Windows): builds the Dev installer, installs it silently, starts it, checks its window, uninstalls it, and attaches the installer to the run (**Checks → CI → Artifacts**).
-- **Android**: release-script tests, unit tests, lint (errors fail), debug and release builds, and `TimeTracker-<version>-debug.apk` attached to the run. It installs as *Time Tracker Dev* next to the real app. Test and lint reports are attached too.
+- **Android**: release-script tests, unit tests, lint (errors fail), debug and release builds, and `Planner-<version>-debug.apk` attached to the run. It installs as *Planner Dev* next to the real app. Test and lint reports are attached too.
 
 `.github/workflows/release.yml` builds both apps on tag pushes (`v*`) and on **Run workflow**.
 
@@ -75,7 +75,7 @@ Data is stored in `%APPDATA%\Planner` (the Dev app: `%APPDATA%\Planner Dev`): th
 - **Refuses to publish** from outside `main`, when the tag or release already exists, when the version isn't higher than the previous release, or with no commits since it.
 - **Windows job:** `npm ci`, sets the package version, lint, `npm test`, builds the installer (`dist`, or `dist:dev` for a build-only run), then installs, starts and uninstalls it with `windows/scripts/smoke-test-installer.ps1`.
 - **Android job:** decodes the keystore secret (`android/scripts/decode_keystore.py`), checks the keystore password, alias and key password (`VerifySigningKey.java`) before building, writes `android/keystore.properties`, runs the unit tests and lint, and builds with `-PappVersionName` and `-PappVersionCode`. It builds a debug APK when the secrets are missing and nothing is published.
-- **Publish job:** the only job with write access. Creates the tag and the GitHub Release with `gh release create`, attaching `Planner Setup x.y.z.exe`, `TimeTracker-x.y.z.apk` and `TimeTracker-x.y.z-mapping.txt` (R8's map, to read crash stack traces from the release build).
+- **Publish job:** the only job with write access. Creates the tag and the GitHub Release with `gh release create`, attaching `Planner Setup x.y.z.exe`, `Planner-x.y.z.apk` and `Planner-x.y.z-mapping.txt` (R8's map, to read crash stack traces from the release build).
 - **Version maths** (next version, version code, "is newer") is in `android/scripts/release_version.py`, unit tested, for both apps.
 
 Repository secrets for signing:

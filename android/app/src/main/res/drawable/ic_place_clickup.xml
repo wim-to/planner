@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ClickUp glyph: an up chevron over a smile arc, monochrome (tinted by the app). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M12,4.5l6.5,5.6 -1.6,1.8L12,7.7 7.1,11.9 5.5,10.1zM4,15.6l1.9,-1.5c1.3,1.7 3.4,2.9 6.1,2.9s4.8,-1.2 6.1,-2.9l1.9,1.5C18.3,17.9 15.4,19.5 12,19.5S5.7,17.9 4,15.6z" />
+</vector>

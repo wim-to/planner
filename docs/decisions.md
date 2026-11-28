@@ -1,5 +1,43 @@
 # Technical decisions
 
+## 2026-11-28: Android: Planner instead of Time Tracker, without Firebase
+
+The Android app is rebuilt as Planner (application ID `to.wim.planner`, Dev build
+`to.wim.planner.debug` "Planner Dev"), from the same spec as Windows and the website.
+
+- **Firebase removed.** Time Tracker used Firebase Cloud Messaging to show a timer started on the PC.
+  Planner has no push: each device loads the time entries from Notion (every 60 seconds while open,
+  every 30 minutes in the background), so the `google-services.json`, the Firebase plugin and the
+  push permissions are gone and no data goes to Firebase.
+- **Two languages.** Planner is written for nl-BE with an English translation, like the website, so
+  `values-fr`, `-de`, `-es` and `-it` were dropped. The language is a synced setting (`lang`),
+  applied by the app itself rather than by the phone's per-app language.
+- **Icon:** the chosen Planner icon (blue calendar, `icon/blauw/d-kalender-taart`) for the launcher
+  layers and `ic_launcher-playstore.png` (512 x 512) for the store listing.
+- **Rounding** of time entries reads the spec as Time Tracker does: when the timer stops, the start
+  stays and the end is rounded up to whole steps of the project's rounding minutes counted from the
+  start, at least one step.
+
+## 2026-11-28: Android: notifications without WorkManager, widgets with Glance
+
+- **Reminders** are alarms (`AlarmManager`), exact where the phone allows it. They are worked out
+  from the cached data by plain code (`Reminders.kt`, unit tested), with the same `notify` field
+  names as the web app (`events`, `taskPlanning`, `taskDeadline`, `lead`, `allDayTime`,
+  `longRunningHours`), so both read the same synced settings.
+- **Background refresh** is a periodic `JobScheduler` job (30 minutes, with a network) and a boot
+  receiver, which needs no extra library. Its job id is far above the ids WorkManager hands out
+  (WorkManager comes in with Glance and counts up from 0).
+- **The running timer** has an ongoing notification without a foreground service, as no work runs
+  while it shows. On Android 14 and later it can therefore be swiped away; it comes back on the
+  next change.
+- **Widgets use Jetpack Glance** (`androidx.glance:glance-appwidget` and `glance-material3` 1.2.0),
+  Google's Compose-style library for home-screen widgets, maintained with the rest of AndroidX.
+  Without it each of the five widgets would be hand-written RemoteViews layouts with their own list
+  adapters. The running timer in a widget is a RemoteViews `Chronometer`, so it ticks without
+  updates.
+- **No Quick Settings tile and no app-icon shortcuts** (the owner dropped them from this release).
+  Keyboard shortcuts and the tray are desktop features.
+
 ## 2026-11-28: Planner: one worker for sign-in, the API pass-through and the web version
 
 This repository starts as a copy of Time Tracker and becomes Planner. The owner chose separate

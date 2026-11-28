@@ -1,0 +1,99 @@
+package to.wim.planner.ui
+
+import android.content.res.Resources
+import to.wim.planner.R
+import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.DeadlineGroup
+import to.wim.planner.data.repo.LoadError
+import to.wim.planner.data.repo.Notice
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.time.format.TextStyle
+import java.util.Locale
+
+/** Dates, times and messages as the user reads them, in the app's language. */
+object Format {
+    private val locale: Locale get() = Locale.getDefault()
+    private val zone: ZoneId get() = ZoneId.systemDefault()
+
+    fun time(ms: Long): String = DateTimeFormatter.ofPattern("HH:mm", locale).format(Instant.ofEpochMilli(ms).atZone(zone))
+
+    fun minuteText(minute: Int): String = String.format(locale, "%02d:%02d", minute / 60, minute % 60)
+
+    fun range(start: Long, end: Long): String = time(start) + "–" + time(end)
+
+    fun dayShort(day: LocalDate): String = day.dayOfWeek.getDisplayName(TextStyle.SHORT, locale).removeSuffix(".")
+
+    fun dayLong(day: LocalDate): String = DateTimeFormatter.ofPattern("EEEE d MMMM", locale).format(day)
+
+    fun dayMedium(day: LocalDate): String = DateTimeFormatter.ofPattern("EEE d MMM", locale).format(day).replace(".", "")
+
+    fun date(day: LocalDate): String = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(day)
+
+    fun monthYear(day: LocalDate): String = DateTimeFormatter.ofPattern("LLLL yyyy", locale).format(day).replaceFirstChar { it.titlecase(locale) }
+
+    fun duration(minutes: Long): String = if (minutes >= 60) String.format(locale, "%d:%02d", minutes / 60, minutes % 60) else "$minutes min"
+
+    /** A deadline or planning value ("2026-12-01" or ISO with time) as a short label. */
+    fun value(v: String?): String {
+        val ms = Dates.parse(v, zone) ?: return ""
+        val day = Dates.dayOf(ms, zone)
+        return if (v != null && Dates.isDateOnly(v)) dayMedium(day) else dayMedium(day) + " " + time(ms)
+    }
+
+    fun group(res: Resources, g: DeadlineGroup, today: LocalDate): String = when (g) {
+        DeadlineGroup.Late -> res.getString(R.string.group_late)
+        DeadlineGroup.NextWeek -> res.getString(R.string.group_next_week)
+        DeadlineGroup.Later -> res.getString(R.string.group_later)
+        DeadlineGroup.NoDeadline -> res.getString(R.string.group_none)
+        is DeadlineGroup.Day -> when (g.day) {
+            today -> res.getString(R.string.group_today)
+            today.plusDays(1) -> res.getString(R.string.group_tomorrow)
+            else -> dayLong(g.day).replaceFirstChar { it.titlecase(locale) }
+        }
+    }
+
+    fun service(res: Resources, s: Service?): String = when (s) {
+        Service.GOOGLE -> res.getString(R.string.place_google)
+        Service.NOTION -> res.getString(R.string.place_notion)
+        Service.CLICKUP -> res.getString(R.string.place_clickup)
+        null -> res.getString(R.string.app_name)
+    }
+
+    fun loadError(res: Resources, e: LoadError): String = when {
+        e.offline -> res.getString(R.string.error_offline_source, e.label)
+        e.detail == "signed_out" -> res.getString(R.string.error_signed_out_source, e.label, service(res, e.service))
+        else -> res.getString(R.string.error_source, e.label)
+    }
+
+    /** The snackbar text for a notice; null when it needs none. */
+    fun notice(res: Resources, n: Notice): String? = when (n) {
+        is Notice.Planned -> res.getString(R.string.notice_planned, n.task.title, dayMedium(Dates.dayOf(n.start, zone)) + " " + time(n.start))
+        is Notice.Unplanned -> res.getString(R.string.notice_unplanned, n.task.title)
+        is Notice.FollowedHost -> res.getQuantityString(R.plurals.notice_followed, n.count, n.count)
+        is Notice.EventMoved -> if (n.tasks > 0) res.getQuantityString(R.plurals.notice_moved_tasks, n.tasks, n.tasks) else res.getString(R.string.notice_moved)
+        Notice.EventSaved -> res.getString(R.string.notice_event_saved)
+        is Notice.EventDeleted -> res.getString(R.string.notice_event_deleted)
+        is Notice.TaskSaved -> res.getString(R.string.notice_task_saved)
+        is Notice.TaskCreated -> res.getString(R.string.notice_task_created)
+        Notice.Responded -> res.getString(R.string.notice_responded)
+        Notice.TimerStopped -> res.getString(R.string.notice_timer_stopped)
+        Notice.TimerSaved -> res.getString(R.string.notice_timer_saved)
+        Notice.NoPlanningProperty -> res.getString(R.string.notice_no_planning)
+        Notice.ReadOnlyCalendar -> res.getString(R.string.notice_read_only)
+        Notice.OrganizerOnly -> res.getString(R.string.notice_organizer_only)
+        Notice.NoSlotCalendar -> res.getString(R.string.notice_no_slot_calendar)
+        Notice.TimeNotSetUp -> res.getString(R.string.notice_time_not_set_up)
+        Notice.DescriptionRequired -> res.getString(R.string.notice_description_required)
+        Notice.SettingsImported -> res.getString(R.string.notice_imported)
+        Notice.ImportFailed -> res.getString(R.string.notice_import_failed)
+        is Notice.WriteFailed -> if (n.offline) res.getString(R.string.notice_write_offline) else res.getString(R.string.notice_write_failed, service(res, n.service))
+        is Notice.SignInFailed -> res.getString(R.string.notice_sign_in_failed, service(res, n.service))
+        is Notice.SignedIn -> res.getString(R.string.notice_signed_in, service(res, n.service))
+        is Notice.SignInExpired -> res.getString(R.string.notice_sign_in_expired, service(res, n.service))
+    }
+}

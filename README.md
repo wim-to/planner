@@ -56,7 +56,7 @@ npm run build:web  # the website, into web/dist
 | Tests | `node:test`, ESLint, installer smoke test on Windows | `node:test` |
 
 - **External services:** Google Calendar API, Notion API, ClickUp API.
-- **Android:** `android/` still holds the Time Tracker for Notion app; Planner for Android is a separate step.
+- **Android:** Kotlin, Jetpack Compose and Material 3 (`android/`), with home-screen widgets (Glance). See [android.md](docs/android.md).
 - **CI/CD:** GitHub Actions checks every pull request (with a Dev installer to try) and publishes one release.
 - **Rules for Claude Code sessions:** [`CLAUDE.md`](CLAUDE.md). **Privacy:** [`PRIVACY.md`](PRIVACY.md).
 - **Licence:** Source available for reference; all rights reserved. See [LICENSE](LICENSE).
@@ -80,7 +80,7 @@ planner/
 │   └── scripts/        Installer smoke test
 ├── web/                Static files for the website; the build lands in web/dist
 ├── worker/             Cloudflare Worker: sign-in, sync, proxy, calendar sync, website
-└── android/            Time Tracker for Notion (not yet ported)
+└── android/            The Android app (Kotlin, Compose)
 ```
 
 Full tree: [docs/structure.md](docs/structure.md).

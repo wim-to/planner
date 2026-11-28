@@ -27,7 +27,7 @@ Android, inside `android/`:
 python3 -m unittest discover -s scripts/tests    # release scripts (version maths, keystore secret)
 ```
 
-The unit tests cover the sync payload: round trips, the shapes the Windows app writes, rejecting invalid payloads, and the JSON helpers. CI runs the script tests, unit tests and lint, then builds the debug and release APKs, so compile and R8 errors fail the check too; the release workflow runs the unit tests and lint again before the signed build. Test and lint reports are attached to every CI run (`android-reports`).
+CI runs the script tests, unit tests and lint, then builds the debug and release APKs, so compile and R8 errors fail the check too; the release workflow runs the unit tests and lint again before the signed build. Test and lint reports are attached to every CI run (`android-reports`).
 
 ## What is covered
 
@@ -56,7 +56,23 @@ All tests are unit tests. Windows and website: 98 tests across 20 files:
 | `electron/buildConfig.test.cjs` | The real app keeps its name, app ID and installer ID; the Dev build is a separate app |
 | `electron/bundlePath.test.cjs` | `app://bundle/` maps only to files inside `dist/` |
 
-Android: tests in `SyncDecisionTest` (same sync rule as Windows, reading the server's answers), `NotionSessionTest` (the same sign-in and refresh rules as Windows, the challenge, the Dev build's own app link, reading the server's answers), `SyncPayloadJsonTest`, `DescriptionAutoSaveTest` (same auto-save rule as Windows), `SetupStepTest` (same setup-screen rule as Windows), `RemoteTimerTest` (which timer from Windows the phone shows, follows or clears; its own timer is never replaced), `PushRegistrarTest` (registered while signed in with sync on, removed when sync is off or on sign-out), `RunningClockTest` (editing the start of a running timer moves its running time on screen and in the notification, as on Windows), `ShortcutIconColorTest` (launcher shortcut colour: no colour keeps the app icon, light colours are darkened just enough for the white hand, hue kept), `BackupRulesTest`, plus the release-script tests in `android/scripts/tests/` (version parsing and bumping, version codes, keystore-secret decoding).
+Android: JVM tests in `android/app/src/test/` (84 tests):
+
+| File | Covers |
+|---|---|
+| `SettingsAndMergeTest` | The synced settings document: defaults, odd values, unknown keys such as `calsync` kept, the merge rule |
+| `NotifySettingsTest` | The `notify` key with the web app's field names, rejected values, unknown keys kept |
+| `RemindersTest` | Which reminders fire when: own and calendar-default popups, hidden calendars and declined events, planned tasks with a lead, all-day items at the chosen time (a day lead the day before), deadlines, done tasks, long-running timers |
+| `SlotsTest`, `MembershipTest`, `PlanningTest` | Slot descriptions exactly as the spec; which tasks belong to a slot or meeting; planning values |
+| `RecurrenceTest` | "This and following": the old series ends before the instance, the new one keeps the rule; which id an edit goes to |
+| `AgendaTest` | Day agendas for the widgets, the next item, a day's load, search |
+| `TaskPropsTest` | Reading, writing and diffing the Notion properties the task dialog edits (the undo) |
+| `TimeTrackingTest` | Rounding and the properties written on start and stop, as Time Tracker for Notion |
+| `ApiClientsTest`, `CalendarExtrasTest` | Google, Notion and ClickUp parsing; reminders, series, video links and RSVP |
+| `AccountsTest`, `DocSyncerTest` | Sign-in and renewal; the synced documents: offline copy, save, 409 merge |
+| `BackupRulesTest` | Only the settings file is backed up; tokens and caches never |
+
+Plus the release-script tests in `android/scripts/tests/` (version parsing and bumping, version codes, keystore-secret decoding).
 
 Worker (`worker/`): 42 tests in `src/index.test.js` (sign-in start, callback and token swap for Google, Notion and ClickUp, the website and its files), `src/sync.test.js` (settings and planning documents per Google account, 409 on an older base), `src/proxy.test.js` (Notion and ClickUp pass-through for the website, nothing else) and `src/calsync.test.js` (copies, private and custom modes, buffers, labels, the schedule, clearing copies), run with `node --test` in the "Worker" CI job.
 
@@ -71,17 +87,18 @@ No coverage tool is configured.
 
 ## Manual checks
 
-For each pull request (before or after it is merged: merging only waits for green CI), install the Dev installer and/or the debug APK from the CI run (the installer installs as *Planner Dev*, the APK as *Time Tracker Dev*, each next to the real app) and follow the steps in the pull request. Before a release, also check:
+For each pull request (before or after it is merged: merging only waits for green CI), install the Dev installer and/or the debug APK from the CI run (the installer installs as *Planner Dev*, the APK as *Planner Dev*, each next to the real app) and follow the steps in the pull request. Before a release, also check:
 
 - [ ] Windows and https://planner.wim.to: sign in with Google, Notion and ClickUp; drag a task into the week; open a time slot; start and stop a timer (the Notion row gets its start, end and status).
 - [ ] Dark mode on and off: text stays readable.
-- [ ] English (Planner: Settings › Weergave › Taal; Android: Settings › System › Languages › App languages): all text is translated.
+- [ ] Android: sign in, drag a task from the Tasks sheet into the week, start and stop a timer from the notification, add the five widgets, share a link from the browser to Planner.
+- [ ] English (Settings › Weergave › Taal, on every platform): all text is translated.
 - [ ] After a release: install over the previous version. Settings and a running timer are kept; you are asked to sign in with Notion once (older versions used an API key).
 
 ## Reading a crash from a release APK
 
-Release APKs are minified. Download `TimeTracker-<version>-mapping.txt` from the matching GitHub Release and decode the trace with R8's `retrace` (Android SDK `cmdline-tools/latest/bin/retrace`):
+Release APKs are minified. Download `Planner-<version>-mapping.txt` from the matching GitHub Release and decode the trace with R8's `retrace` (Android SDK `cmdline-tools/latest/bin/retrace`):
 
 ```bash
-retrace TimeTracker-<version>-mapping.txt stacktrace.txt
+retrace Planner-<version>-mapping.txt stacktrace.txt
 ```

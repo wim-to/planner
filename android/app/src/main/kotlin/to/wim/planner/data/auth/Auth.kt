@@ -1,0 +1,120 @@
+package to.wim.planner.data.auth
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import to.wim.planner.data.api.HttpTransport
+import to.wim.planner.data.model.PlannerJson
+import to.wim.planner.data.model.jsonOf
+import to.wim.planner.data.model.l
+import to.wim.planner.data.model.s
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
+
+/** The three accounts Planner signs in to. Google is required, Notion and ClickUp are optional. */
+enum class Service(val id: String) {
+    GOOGLE("google"),
+    NOTION("notion"),
+    CLICKUP("clickup");
+
+    /** ClickUp tokens don't expire and can't be renewed. */
+    val refreshes: Boolean get() = this != CLICKUP
+
+    companion object {
+        fun of(id: String?): Service? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/**
+ * The sign-in server (`worker/`, https://planner.wim.to) holds the client secrets, which can't
+ * be kept inside an app. Flow (spec section 1):
+ *  1. Make a random verifier and open [startUrl] with sha256(verifier) in the browser.
+ *  2. The service comes back to the app as `planner://auth?service=…&code=…&state=…`
+ *     (`planner-debug://` for the Dev build).
+ *  3. POST code, state and verifier to `/auth/<service>/token`. Another app that catches the
+ *     link can't do this: it doesn't have the verifier.
+ *  4. Renew Google and Notion tokens with `/auth/<service>/refresh`.
+ */
+object AuthServer {
+    const val URL = "https://planner.wim.to"
+
+    /** Which app link the server sends the browser back to: the Dev build has its own. */
+    fun platform(packageName: String): String = if (packageName.endsWith(".debug")) "android-debug" else "android"
+
+    fun startUrl(service: Service, platform: String, challenge: String, base: String = URL): String =
+        "$base/auth/${service.id}/start?platform=${enc(platform)}&challenge=${enc(challenge)}"
+
+    private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
+}
+
+/** A random verifier (43 chars) and its sha256 challenge, both base64url without padding. */
+data class Pkce(val verifier: String, val challenge: String) {
+    companion object {
+        private val random = SecureRandom()
+        private val encoder = Base64.getUrlEncoder().withoutPadding()
+
+        fun create(): Pkce {
+            val verifier = encoder.encodeToString(ByteArray(32).also(random::nextBytes))
+            return Pkce(verifier, challengeFor(verifier))
+        }
+
+        fun challengeFor(verifier: String): String =
+            encoder.encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
+    }
+}
+
+/** What a sign-in or renewal gave. [expiresAt] is epoch ms, null when the token doesn't expire. */
+data class Tokens(
+    val accessToken: String,
+    val refreshToken: String?,
+    val expiresAt: Long?,
+    val workspaceName: String? = null,
+)
+
+sealed interface AuthResult {
+    data class Success(val tokens: Tokens) : AuthResult
+
+    /** The service refused (code used, refresh token revoked): sign in again. */
+    data class Refused(val error: String) : AuthResult
+
+    /** The server or the network had trouble: keep what we have and try later. */
+    data class Failed(val message: String) : AuthResult
+}
+
+interface AuthApi {
+    suspend fun exchange(service: Service, code: String, state: String, verifier: String): AuthResult
+
+    suspend fun refresh(service: Service, refreshToken: String): AuthResult
+}
+
+class AuthClient(private val http: HttpTransport, private val baseUrl: String = AuthServer.URL, private val clock: () -> Long = System::currentTimeMillis) : AuthApi {
+    override suspend fun exchange(service: Service, code: String, state: String, verifier: String): AuthResult =
+        post("/auth/${service.id}/token", jsonOf("code" to code, "state" to state, "verifier" to verifier))
+
+    override suspend fun refresh(service: Service, refreshToken: String): AuthResult =
+        post("/auth/${service.id}/refresh", jsonOf("refresh_token" to refreshToken))
+
+    private suspend fun post(path: String, body: JsonObject): AuthResult = try {
+        val r = http.send("POST", "$baseUrl$path", mapOf("Content-Type" to "application/json"), body.toString())
+        parse(r.code, r.body, clock())
+    } catch (e: java.io.IOException) {
+        AuthResult.Failed(e.message ?: "network")
+    }
+
+    companion object {
+        /** Turns the server's answer into an [AuthResult]. */
+        fun parse(status: Int, body: String, now: Long): AuthResult {
+            val data = runCatching { PlannerJson.parseToJsonElement(body).jsonObject }.getOrNull()
+            val access = data.s("access_token")
+            if (status == 200 && !access.isNullOrBlank()) {
+                val expires = data.l("expires_in")?.takeIf { it > 0 }
+                return AuthResult.Success(
+                    Tokens(access, data.s("refresh_token"), expires?.let { now + it * 1000 }, data.s("workspace_name")),
+                )
+            }
+            val error = data.s("error_description") ?: data.s("error") ?: "HTTP $status"
+            return if (status in 400..499) AuthResult.Refused(error) else AuthResult.Failed(error)
+        }
+    }
+}

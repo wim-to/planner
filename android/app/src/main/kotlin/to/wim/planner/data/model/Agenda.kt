@@ -1,0 +1,75 @@
+package to.wim.planner.data.model
+
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** One line of a day agenda: an event (slot or meeting with its tasks) or a loose planned task. */
+data class AgendaItem(
+    val key: String,
+    val title: String,
+    val start: Long,
+    val end: Long,
+    val allDay: Boolean,
+    val color: String?,
+    val event: CalEvent? = null,
+    val task: Task? = null,
+    /** Tasks inside a slot or a meeting. */
+    val tasks: List<Task> = emptyList(),
+    val slot: Boolean = false,
+)
+
+/** Day agendas for the widgets and the month view, and search. Plain, so it is unit tested. */
+object Agenda {
+    fun visible(e: CalEvent, s: PlannerSettings) = (s.cal[e.calendarId]?.on != false || e.calendarId == s.slotCal) && !e.declined
+
+    fun projectVisible(t: Task, s: PlannerSettings) = s.project(t.projectId)?.hidden != true
+
+    /** Events and loose tasks on [day], all-day first, then by start. */
+    fun day(
+        day: LocalDate,
+        input: ScheduleInput,
+        membership: Membership,
+        settings: PlannerSettings,
+        zone: ZoneId,
+    ): List<AgendaItem> {
+        val from = Dates.startOfDay(day, zone)
+        val to = Dates.startOfDay(day.plusDays(1), zone)
+        val calColor = { e: CalEvent -> settings.cal[e.calendarId]?.color ?: input.calendars.firstOrNull { it.id == e.calendarId }?.color }
+        val events = input.events.filter { visible(it, settings) && it.start < to && it.end > from }.map { e ->
+            val slot = e.calendarId == settings.slotCal
+            val project = if (slot) settings.project(Slots.parse(e.description, e.title, settings).projectId) else null
+            AgendaItem(e.key, e.title, e.start, e.end, e.allDay, project?.color ?: calColor(e), event = e, tasks = membership.members[e.key].orEmpty(), slot = slot)
+        }
+        val tasks = input.tasks.filter { !it.done && projectVisible(it, settings) && membership.hostOf[it.id] == null }.mapNotNull { t ->
+            val p = Planning.planOf(t, zone) ?: return@mapNotNull null
+            if (p.start >= to || p.end <= from) return@mapNotNull null
+            AgendaItem("task:${t.id}", t.title, p.start, p.end, p.allDay, settings.project(t.projectId)?.color, task = t)
+        }
+        return (events + tasks).sortedWith(compareBy({ !it.allDay }, { it.start }, { it.title.lowercase() }))
+    }
+
+    /** The next thing that has not ended yet (timed items only), for the "Volgende" widget. */
+    fun next(now: Long, input: ScheduleInput, membership: Membership, settings: PlannerSettings, zone: ZoneId): AgendaItem? {
+        val today = Dates.dayOf(now, zone)
+        return (0L..1L).asSequence().flatMap { day(today.plusDays(it), input, membership, settings, zone) }
+            .filter { !it.allDay && it.end > now }.minByOrNull { it.start }
+    }
+
+    /** Planned minutes per day (events that are busy plus loose tasks), for the week widget. */
+    fun load(day: LocalDate, input: ScheduleInput, membership: Membership, settings: PlannerSettings, zone: ZoneId): Long {
+        val from = Dates.startOfDay(day, zone)
+        val to = Dates.startOfDay(day.plusDays(1), zone)
+        return day(day, input, membership, settings, zone).filter { !it.allDay && it.event?.free != true }
+            .sumOf { (minOf(it.end, to) - maxOf(it.start, from)).coerceAtLeast(0) } / Dates.MINUTE
+    }
+
+    /** Tasks and events whose title (or a task's project name) holds every word of [query]. */
+    fun search(query: String, input: ScheduleInput, settings: PlannerSettings, limit: Int = 50): Pair<List<Task>, List<CalEvent>> {
+        val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return emptyList<Task>() to emptyList()
+        fun hit(text: String) = text.lowercase().let { t -> words.all { it in t } }
+        val tasks = input.tasks.filter { !it.done && hit(it.title + " " + settings.project(it.projectId)?.name.orEmpty()) }.take(limit)
+        val events = input.events.filter { visible(it, settings) && hit(it.title + " " + it.location) }.sortedBy { it.start }.take(limit)
+        return tasks to events
+    }
+}

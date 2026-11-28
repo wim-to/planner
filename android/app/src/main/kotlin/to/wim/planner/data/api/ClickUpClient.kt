@@ -1,0 +1,155 @@
+package to.wim.planner.data.api
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import to.wim.planner.data.model.ClickUpSource
+import to.wim.planner.data.model.PlanValues
+import to.wim.planner.data.model.Person
+import to.wim.planner.data.model.SourceKind
+import to.wim.planner.data.model.Task
+import to.wim.planner.data.model.a
+import to.wim.planner.data.model.b
+import to.wim.planner.data.model.l
+import to.wim.planner.data.model.o
+import to.wim.planner.data.model.s
+import java.net.URLEncoder
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+@Serializable
+data class CuNode(val id: String, val name: String, val level: String, val team: String)
+
+@Serializable
+data class CuStatus(val name: String, val type: String, val color: String? = null)
+
+@Serializable
+data class CuUser(val id: String, val name: String, val timezone: String? = null)
+
+/** ClickUp API v2 (spec section 2). Header `Authorization: <token>` (no "Bearer"). */
+class ClickUpClient(private val caller: ServiceCaller, private val base: String = BASE) {
+    suspend fun user(): CuUser {
+        val u = caller.obj("GET", "$base/user").o("user")
+        return CuUser(u.s("id") ?: u.l("id")?.toString().orEmpty(), u.s("username").orEmpty(), u.s("timezone"))
+    }
+
+    suspend fun teams(): List<CuNode> = caller.obj("GET", "$base/team").a("teams").mapNotNull { node(it, "workspace", null) }
+
+    suspend fun spaces(team: String): List<CuNode> =
+        caller.obj("GET", "$base/team/$team/space?archived=false").a("spaces").mapNotNull { node(it, "space", team) }
+
+    suspend fun folders(team: String, space: String): List<CuNode> =
+        caller.obj("GET", "$base/space/$space/folder?archived=false").a("folders").mapNotNull { node(it, "folder", team) }
+
+    suspend fun folderLists(team: String, folder: String): List<CuNode> =
+        caller.obj("GET", "$base/folder/$folder/list?archived=false").a("lists").mapNotNull { node(it, "list", team) }
+
+    suspend fun spaceLists(team: String, space: String): List<CuNode> =
+        caller.obj("GET", "$base/space/$space/list?archived=false").a("lists").mapNotNull { node(it, "list", team) }
+
+    suspend fun statuses(listId: String): List<CuStatus> =
+        caller.obj("GET", "$base/list/$listId").a("statuses").mapNotNull { s ->
+            val o = s as? JsonObject ?: return@mapNotNull null
+            CuStatus(o.s("status") ?: return@mapNotNull null, o.s("type") ?: "custom", o.s("color"))
+        }
+
+    suspend fun listMembers(listId: String): List<Person> =
+        caller.obj("GET", "$base/list/$listId/member").a("members").mapNotNull { m ->
+            val o = m as? JsonObject ?: return@mapNotNull null
+            Person(o.s("id") ?: o.l("id")?.toString() ?: return@mapNotNull null, o.s("username") ?: o.s("email").orEmpty(), o.s("email"))
+        }
+
+    /** Open tasks of a source (include_closed=false, subtasks=true), all pages. */
+    suspend fun tasks(source: ClickUpSource, team: String, me: String?): List<JsonObject> {
+        val out = mutableListOf<JsonObject>()
+        var page = 0
+        while (page < 20) {
+            val url = "$base/team/$team/task?" + query(source, me) + "&page=$page"
+            val r = caller.obj("GET", url)
+            r.a("tasks").forEach { (it as? JsonObject)?.let(out::add) }
+            if (r.b("last_page") != false || r.a("tasks").isEmpty()) break
+            page++
+        }
+        return out
+    }
+
+    suspend fun task(id: String): JsonObject = caller.obj("GET", "$base/task/$id")
+
+    /** A new task in a list (quick add). */
+    suspend fun createTask(listId: String, fields: JsonObject): JsonObject = caller.obj("POST", "$base/list/$listId/task", fields)
+
+    suspend fun updateTask(id: String, fields: JsonObject): JsonObject = caller.obj("PUT", "$base/task/$id", fields)
+
+    companion object {
+        const val BASE = "https://api.clickup.com/api/v2"
+
+        private fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
+
+        fun query(source: ClickUpSource, me: String?): String {
+            val parts = mutableListOf("include_closed=false", "subtasks=true")
+            when (source.level) {
+                "space" -> parts += "space_ids%5B%5D=${enc(source.id)}"
+                "folder" -> parts += "project_ids%5B%5D=${enc(source.id)}"
+                "list" -> parts += "list_ids%5B%5D=${enc(source.id)}"
+            }
+            if (source.mine && me != null) parts += "assignees%5B%5D=${enc(me)}"
+            return parts.joinToString("&")
+        }
+
+        private fun node(e: JsonElement, level: String, team: String?): CuNode? {
+            val o = e as? JsonObject ?: return null
+            val id = o.s("id") ?: return null
+            return CuNode(id, o.s("name").orEmpty(), level, team ?: id)
+        }
+
+        /**
+         * A task's deadline as a day. ClickUp stores date-only due dates at 00:00 or 04:00 in the
+         * account's time zone, so the day is read in [zone] (the account's).
+         */
+        fun dueDay(dueMs: Long?, zone: ZoneId): LocalDate? = dueMs?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+
+        /** Fields to set a due date as a whole day in the account's zone (or clear it). */
+        fun dueFields(day: LocalDate?, zone: ZoneId): JsonObject = if (day == null) {
+            JsonObject(mapOf("due_date" to kotlinx.serialization.json.JsonNull, "due_date_time" to JsonPrimitive(false)))
+        } else {
+            val ms = day.atTime(4, 0).atZone(zone).toInstant().toEpochMilli()
+            JsonObject(mapOf("due_date" to JsonPrimitive(ms), "due_date_time" to JsonPrimitive(false)))
+        }
+
+        fun parseTask(o: JsonObject, source: ClickUpSource, projectId: String, plan: PlanValues?, accountZone: ZoneId): Task? {
+            val id = o.s("id") ?: return null
+            val st = o.o("status")
+            val type = st.s("type") ?: "open"
+            if (type == "closed" || type == "done") return null
+            val due = o.l("due_date")
+            val dueDay = dueDay(due, accountZone)
+            return Task(
+                id = "cu:$id",
+                kind = SourceKind.CLICKUP,
+                url = o.s("url") ?: "https://app.clickup.com/t/$id",
+                projectId = projectId,
+                sourceKey = source.key,
+                title = o.s("name").orEmpty(),
+                status = st.s("status"),
+                statusGroup = when (type) {
+                    "open" -> "to_do"
+                    else -> "in_progress"
+                },
+                statusColor = st.s("color"),
+                planProp = "planner",
+                deadlineProp = "due_date",
+                ps = plan?.ps,
+                pe = plan?.pe,
+                deadline = dueDay?.toString(),
+                deadlineFull = dueDay?.toString(),
+                people = o.a("assignees").mapNotNull { a ->
+                    val x = a as? JsonObject ?: return@mapNotNull null
+                    Person(x.s("id") ?: x.l("id")?.toString() ?: return@mapNotNull null, x.s("username") ?: x.s("email").orEmpty(), x.s("email"))
+                },
+                listId = o.o("list").s("id"),
+            )
+        }
+    }
+}

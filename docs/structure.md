@@ -66,12 +66,11 @@ planner/
 │       │   ├── onboarding.js         First-run steps
 │       │   ├── dates.js, pkce.js, webSession.js
 │       └── locales/                  nl-BE (default), en-GB
-└── android/                          Android app: still Time Tracker for Notion, not yet ported (Gradle project root)
+└── android/                          Android app (Gradle project root)
     ├── build.gradle.kts              Plugin declarations (versions come from the catalog)
-    ├── settings.gradle.kts
-    ├── gradle.properties
+    ├── settings.gradle.kts           rootProject.name "Planner" (the APK file name prefix)
     ├── gradle/
-    │   ├── libs.versions.toml        Version catalog: AGP 9.4, Kotlin 2.4, all libraries
+    │   ├── libs.versions.toml        Version catalog: AGP 9.4, Kotlin 2.4, all libraries (Glance for widgets)
     │   └── wrapper/                  Gradle 9.8.1
     ├── gradlew, gradlew.bat
     ├── scripts/                      Release helpers, shared with the android-app template
@@ -80,34 +79,38 @@ planner/
     │   ├── VerifySigningKey.java     Checks the key password before the build
     │   └── tests/                    unittest suites for both Python scripts
     └── app/
-        ├── build.gradle.kts          App ID, versioning, signing, lint, dependencies, printApkBaseName
-        ├── google-services.json      The Firebase project (timer notifications), for both the real and the Dev app; not a secret
+        ├── build.gradle.kts          App ID to.wim.planner, versioning, signing, lint, dependencies, printApkBaseName
         ├── proguard-rules.pro        Notes on R8 (no extra keep rules needed)
-        ├── src/debug/res/values*/    Debug build only: the "Time Tracker Dev" name, in every language
-        ├── src/test/kotlin/…/        JVM unit tests (NotionSessionTest, SyncPayloadJsonTest, …)
+        ├── src/debug/res/values*/    Debug build only: the "Planner Dev" name, in every language
+        ├── src/test/kotlin/…/        JVM unit tests (see testing.md)
         └── src/main/
-            ├── AndroidManifest.xml
-            ├── kotlin/to/wim/timetracker/
-            │   ├── TimeTrackerApp.kt   Creates repositories and syncer
-            │   ├── MainActivity.kt           Compose host, navigation, shortcut + service intents
-            │   ├── ShortcutHelper.kt         Preset launcher shortcuts
-            │   ├── LocaleHelper.kt           In-app language override
+            ├── AndroidManifest.xml   Permissions, sign-in link, share target, receivers, refresh job, widgets
+            ├── kotlin/to/wim/planner/
+            │   ├── PlannerApp.kt     Creates accounts, repository and stores; starts notifications and the refresh
+            │   ├── MainActivity.kt   Compose host; sign-in links, notification and widget targets, shared text
             │   ├── data/
-            │   │   ├── api/                  NotionClient (HTTP), AuthClient (sign-in server, PKCE), SyncClient (settings sync), DeviceClient (push registration), NotionJson (JSON helpers), SyncPayloadJson (sync payload)
-            │   │   ├── models/Models.kt      Workspace, PropertyMap, Preset, ActiveTimer, SyncPayload, … (plus ShortcutIconColor: launcher shortcut colour)
-            │   │   └── repository/           SettingsRepository, NotionRepository, NotionSession (sign-in, token renewal), SettingsSyncer + SyncDecision (settings sync), PushRegistrar + RemoteTimer (timer notifications from Windows)
-            │   ├── service/
-            │   │   ├── TimerForegroundService.kt
-            │   │   └── TimerPushService.kt   Firebase messages: a timer from Windows shows its notification here
+            │   │   ├── api/          GoogleCalendarClient, NotionClient, ClickUpClient, SyncClient, Http (retries)
+            │   │   ├── auth/         Accounts and Auth: PKCE sign-in through the server, token renewal
+            │   │   ├── model/        Plain logic: Settings, Slots, Membership, Planning, TimeTracking, Reminders, Recurrence, Agenda, TaskProps, SyncMerge
+            │   │   └── repo/         PlannerRepository, DocSyncer (synced documents), AndroidStores (DataStore, tokens, offline copy), Notices
+            │   ├── notify/           Notifications, Alarms, Background (reschedule, timer notification), Receivers (reminder, Stop, boot, refresh job)
+            │   ├── widget/           Widgets.kt: the five Glance widgets and their receivers
             │   ├── ui/
-            │   │   ├── screens/              TimerScreen, SettingsScreen
-            │   │   ├── components/           WorkspaceModal, EditTimerModal, ExtraFieldInput, SearchableDropdown
-            │   │   └── theme/                Material 3 theme, workspace colours, shared design kit (Motion, Shapes, SystemBars, SettingsKit, EmptyState)
-            │   └── viewmodel/                TimerViewModel, SettingsViewModel
+            │   │   ├── calendar/     TimeGrid (day, 3 days, week), MonthView
+            │   │   ├── tasks/        TasksPanel (the Tasks sheet or pane)
+            │   │   ├── dialogs/      EventDialog, TaskDialog, TimeDialogs (time entry, new timer, quick add)
+            │   │   ├── settings/     SettingsScreen, ProjectEditor
+            │   │   ├── onboarding/   First-run steps
+            │   │   ├── drag/         Drag and drop between Tasks and the calendar
+            │   │   ├── components/   Shared rows, pickers, dialogs, place hints
+            │   │   ├── theme/        Material 3 theme
+            │   │   └── MainScreen.kt, PlannerRoot.kt, SearchScreen.kt, Format.kt
+            │   └── viewmodel/        PlannerViewModel, CalendarRange
             └── res/
-                ├── drawable/, mipmap-anydpi-v26/   Generated launcher icon layers
-                ├── values*/                        Strings (en + nl, fr, de, es, it), colours, themes
-                └── xml/                            Backup rules: only the settings file
+                ├── drawable/, mipmap-anydpi-v26/   Launcher icon layers, place and widget icons
+                ├── layout/                         The widget timer (a ticking Chronometer)
+                ├── values/, values-nl/             Strings (English, Dutch), colours, themes
+                └── xml/                            Backup rules (only the settings file), widget definitions
 ```
 
 ## Responsibilities and layers
@@ -127,10 +130,11 @@ planner/
 
 | Layer | Location | Rule |
 |---|---|---|
-| Data | `data/api`, `data/repository`, `data/models` | HTTP, persistence, caching, sync. No Compose. |
-| Logic | `viewmodel/` | Screen state as `StateFlow`; calls repositories |
-| Background | `service/` | The foreground timer notification and its Stop action |
-| UI | `ui/` | Stateless Compose functions driven by ViewModel state |
+| Data | `data/api`, `data/auth`, `data/repo` | HTTP, sign-in, persistence, caching, sync. No Compose. |
+| Plain logic | `data/model` | No Android types, so it runs on the JVM and is unit tested |
+| Logic | `viewmodel/` | Screen state as `StateFlow`; calls the repository |
+| Background | `notify/`, `widget/` | Alarms, the timer notification and its Stop, the periodic refresh, the widgets |
+| UI | `ui/` | Compose functions driven by ViewModel state |
 
 ## What should NOT go where
 

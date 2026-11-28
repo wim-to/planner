@@ -1,0 +1,421 @@
+package to.wim.planner.widget
+
+import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
+import android.widget.RemoteViews
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.glance.ColorFilter
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.GlanceTheme
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
+import androidx.glance.LocalSize
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionSendBroadcast
+import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.lazy.LazyColumn
+import androidx.glance.appwidget.lazy.items
+import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.state.updateAppWidgetState
+import androidx.glance.appwidget.updateAll
+import androidx.glance.background
+import androidx.glance.currentState
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxHeight
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
+import androidx.glance.state.GlanceStateDefinition
+import androidx.glance.state.PreferencesGlanceStateDefinition
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
+import to.wim.planner.MainActivity
+import to.wim.planner.PlannerApp
+import to.wim.planner.R
+import to.wim.planner.data.model.Agenda
+import to.wim.planner.data.model.AgendaItem
+import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.Planning
+import to.wim.planner.data.model.ScheduleInput
+import to.wim.planner.data.model.TaskGrouping
+import to.wim.planner.data.model.TimeEntry
+import to.wim.planner.data.model.TimeTracking
+import to.wim.planner.data.repo.PlannerState
+import to.wim.planner.notify.Notifications
+import to.wim.planner.notify.TimerReceiver
+import to.wim.planner.ui.Format
+import to.wim.planner.ui.components.hexColor
+import java.time.ZoneId
+
+/** Refreshes every Planner widget (after a refresh in the background or a change in the app). */
+object Widgets {
+    suspend fun updateAll(ctx: Context) {
+        runCatching {
+            TodayWidget().updateAll(ctx)
+            NextWidget().updateAll(ctx)
+            TasksWidget().updateAll(ctx)
+            TimerWidget().updateAll(ctx)
+            WeekWidget().updateAll(ctx)
+        }
+    }
+
+    fun open(ctx: Context, target: String) = actionStartActivity(
+        Intent(ctx, MainActivity::class.java).putExtra(Notifications.EXTRA_OPEN, target).setAction("open:$target")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+    )
+}
+
+private val zone: ZoneId get() = ZoneId.systemDefault()
+
+private fun input(s: PlannerState) = ScheduleInput(s.data.calendars, s.data.events, s.data.tasks, s.data.entries)
+
+private fun fixed(c: Color) = ColorProvider(c)
+
+/** The shared frame: rounded surface with the app's dynamic colours. */
+@Composable
+private fun Frame(onClick: androidx.glance.action.Action? = null, content: @Composable () -> Unit) {
+    GlanceTheme {
+        val m = GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).cornerRadius(16.dp).padding(10.dp)
+        Box(if (onClick != null) m.clickable(onClick) else m) { content() }
+    }
+}
+
+@Composable
+private fun Header(title: String, plus: androidx.glance.action.Action?, plusLabel: String) {
+    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+        if (plus != null) {
+            Image(
+                ImageProvider(R.drawable.ic_w_add),
+                plusLabel,
+                GlanceModifier.size(36.dp).padding(6.dp).cornerRadius(18.dp).background(GlanceTheme.colors.primaryContainer).clickable(plus),
+                colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimaryContainer),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Muted(text: String) {
+    Text(text, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp), maxLines = 2)
+}
+
+/** A running timer that ticks by itself (a Chronometer, no refresh every second). */
+@Composable
+private fun Chrono(e: TimeEntry) {
+    val ctx = LocalContext.current
+    val rv = RemoteViews(ctx.packageName, R.layout.widget_chronometer)
+    rv.setChronometer(R.id.chronometer, SystemClock.elapsedRealtime() - (System.currentTimeMillis() - e.start), null, true)
+    AndroidRemoteViews(rv)
+}
+
+private suspend fun started(ctx: Context): PlannerApp = (ctx.applicationContext as PlannerApp).also { it.ensureStarted() }
+
+// ------------------------------------------------------------------ 1. Vandaag
+
+class TodayWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Exact
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val app = started(context)
+        provideContent {
+            val st by app.repository.state.collectAsState()
+            val settings by app.repository.settings.collectAsState()
+            val ctx = LocalContext.current
+            val now = System.currentTimeMillis()
+            val today = Dates.dayOf(now, zone)
+            val items = Agenda.day(today, input(st), st.membership, settings, zone).filter { it.allDay || it.end > now - Dates.HOUR }
+            val small = LocalSize.current.height < 180.dp
+            Frame {
+                Column(GlanceModifier.fillMaxSize()) {
+                    Header(Format.dayLong(today).replaceFirstChar { it.titlecase() }, Widgets.open(ctx, "new:event"), ctx.getString(R.string.new_event))
+                    Spacer(GlanceModifier.height(6.dp))
+                    if (items.isEmpty()) Muted(ctx.getString(R.string.day_empty))
+                    val shown = if (small) items.take(3) else items
+                    val nowIndex = shown.indexOfFirst { !it.allDay && it.start > now }.let { if (it < 0) shown.size else it }
+                    LazyColumn {
+                        items(shown.size + 1) { i ->
+                            when {
+                                i == nowIndex -> NowMarker(ctx.getString(R.string.now))
+                                else -> AgendaLine(shown[if (i > nowIndex) i - 1 else i], now)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NowMarker(label: String) {
+    Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = TextStyle(color = GlanceTheme.colors.error, fontSize = 11.sp, fontWeight = FontWeight.Bold))
+        Spacer(GlanceModifier.width(4.dp))
+        Box(GlanceModifier.defaultWeight().height(2.dp).background(GlanceTheme.colors.error)) {}
+    }
+}
+
+@Composable
+private fun AgendaLine(a: AgendaItem, now: Long) {
+    val ctx = LocalContext.current
+    val target = a.event?.let { "event:${it.key}" } ?: a.task?.let { "task:${it.id}" } ?: ""
+    val faded = if (a.end <= now) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface
+    Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp).clickable(Widgets.open(ctx, target)), verticalAlignment = Alignment.Top) {
+        Box(GlanceModifier.width(4.dp).height(32.dp).cornerRadius(2.dp).background(fixed(hexColor(a.color)))) {}
+        Spacer(GlanceModifier.width(8.dp))
+        Column(GlanceModifier.defaultWeight()) {
+            Text(a.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = faded, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+            val time = if (a.allDay) ctx.getString(R.string.all_day) else Format.range(a.start, a.end)
+            Text(if (a.tasks.isEmpty()) time else time + " · " + a.tasks.joinToString(", ") { it.title }, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 2)
+        }
+    }
+}
+
+// ------------------------------------------------------------------ 2. Volgende
+
+class NextWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Exact
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val app = started(context)
+        provideContent {
+            val st by app.repository.state.collectAsState()
+            val settings by app.repository.settings.collectAsState()
+            val ctx = LocalContext.current
+            val now = System.currentTimeMillis()
+            val run = TimeTracking.current(st.data.entries)
+            val next = Agenda.next(now, input(st), st.membership, settings, zone)
+            Frame(onClick = Widgets.open(ctx, next?.event?.let { "event:${it.key}" } ?: next?.task?.let { "task:${it.id}" } ?: "")) {
+                Column(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    if (next == null) {
+                        Muted(ctx.getString(R.string.widget_nothing_next))
+                    } else {
+                        Text(next.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                        val mins = (next.start - now) / Dates.MINUTE
+                        val countdown = if (next.start <= now) ctx.getString(R.string.widget_now_busy) else ctx.getString(R.string.widget_in, Format.duration(mins))
+                        Muted(Format.range(next.start, next.end) + " · " + countdown)
+                    }
+                    if (run != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(GlanceModifier.size(8.dp).cornerRadius(4.dp).background(fixed(hexColor(settings.project(run.projectId)?.color)))) {}
+                            Spacer(GlanceModifier.width(6.dp))
+                            Chrono(run)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ 3. Taken
+
+private val FILTER = stringPreferencesKey("project")
+
+class TasksWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Exact
+    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val app = started(context)
+        provideContent {
+            val st by app.repository.state.collectAsState()
+            val settings by app.repository.settings.collectAsState()
+            val ctx = LocalContext.current
+            val filter = currentState<Preferences>()[FILTER]?.takeIf { f -> settings.projects.any { it.id == f } }
+            val now = System.currentTimeMillis()
+            val today = Dates.dayOf(now, zone)
+            val running = TimeTracking.current(st.data.entries) != null
+            val tasks = st.data.tasks.filter { !it.done && settings.project(it.projectId)?.hidden != true && (filter == null || it.projectId == filter) }
+            val groups = TaskGrouping.group(tasks, today, today, settings.weekStart, settings.projects.map { it.id }) { !Planning.inTaken(it, now, zone) }
+            Frame {
+                Column(GlanceModifier.fillMaxSize()) {
+                    val title = settings.project(filter)?.name ?: ctx.getString(R.string.tasks)
+                    Row(GlanceModifier.fillMaxWidth().clickable(actionRunCallback<CycleProjectAction>()), verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                        Text(ctx.getString(R.string.widget_filter), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp))
+                    }
+                    Spacer(GlanceModifier.height(6.dp))
+                    if (groups.isEmpty()) Muted(ctx.getString(R.string.tasks_empty))
+                    LazyColumn {
+                        groups.forEach { g ->
+                            item { Text(Format.group(ctx.resources, g.group, today), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.padding(top = 6.dp, bottom = 2.dp)) }
+                            items(g.open, itemId = { it.id.hashCode().toLong() }) { t ->
+                                val project = settings.project(t.projectId)
+                                Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(Widgets.open(ctx, "task:${t.id}")), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(GlanceModifier.width(4.dp).height(28.dp).cornerRadius(2.dp).background(fixed(hexColor(project?.color)))) {}
+                                    Spacer(GlanceModifier.width(8.dp))
+                                    Text(t.title, GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp), maxLines = 2)
+                                    if (project?.time?.ready == true) {
+                                        val play = if (running) Widgets.open(ctx, "play:${t.id}") else actionRunCallback<StartTimerAction>(actionParametersOf(TASK to t.id))
+                                        Image(ImageProvider(R.drawable.ic_w_play), ctx.getString(R.string.timer_start_for, t.title), GlanceModifier.size(40.dp).padding(8.dp).clickable(play), colorFilter = ColorFilter.tint(GlanceTheme.colors.primary))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val TASK = ActionParameters.Key<String>("task")
+
+/** Header tap: All projects, then each project in turn. */
+class CycleProjectAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val app = started(context)
+        val ids = app.repository.settings.value.projects.filter { !it.hidden }.map { it.id }
+        updateAppWidgetState(context, glanceId) { prefs ->
+            val cur = prefs[FILTER]
+            val next = if (cur == null) ids.firstOrNull() else ids.getOrNull(ids.indexOf(cur) + 1)
+            if (next == null) prefs.remove(FILTER) else prefs[FILTER] = next
+        }
+        TasksWidget().update(context, glanceId)
+    }
+}
+
+/** Play on a task (no other timer running): start it right away. */
+class StartTimerAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val app = started(context)
+        val task = app.repository.state.value.data.tasks.firstOrNull { it.id == parameters[TASK] } ?: return
+        if (app.repository.runningEntry() != null) return
+        app.repository.startTimer(task.projectId, task.title, task, null)
+    }
+}
+
+// ------------------------------------------------------------------ 4. Timer
+
+class TimerWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Exact
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val app = started(context)
+        provideContent {
+            val st by app.repository.state.collectAsState()
+            val settings by app.repository.settings.collectAsState()
+            val ctx = LocalContext.current
+            val run = TimeTracking.current(st.data.entries)
+            Frame {
+                Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    if (run == null) {
+                        Column(GlanceModifier.defaultWeight()) {
+                            Text(ctx.getString(R.string.time), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium))
+                            Muted(ctx.getString(R.string.widget_no_timer))
+                        }
+                        Image(
+                            ImageProvider(R.drawable.ic_w_play),
+                            ctx.getString(R.string.timer_start),
+                            GlanceModifier.size(44.dp).padding(10.dp).cornerRadius(22.dp).background(GlanceTheme.colors.primary).clickable(Widgets.open(ctx, "new:timer")),
+                            colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimary),
+                        )
+                    } else {
+                        val project = settings.project(run.projectId)
+                        Column(GlanceModifier.defaultWeight().clickable(Widgets.open(ctx, "time:${run.id}"))) {
+                            Text(run.description.ifBlank { project?.name.orEmpty() }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp), maxLines = 1)
+                            Chrono(run)
+                        }
+                        Image(
+                            ImageProvider(R.drawable.ic_w_stop),
+                            ctx.getString(R.string.timer_stop),
+                            GlanceModifier.size(44.dp).padding(10.dp).cornerRadius(22.dp).background(GlanceTheme.colors.error).clickable(
+                                actionSendBroadcast(Intent(ctx, TimerReceiver::class.java).setAction(TimerReceiver.ACTION_STOP).putExtra(TimerReceiver.EXTRA_ENTRY, run.id)),
+                            ),
+                            colorFilter = ColorFilter.tint(GlanceTheme.colors.onError),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ 5. Week
+
+class WeekWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Exact
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val app = started(context)
+        provideContent {
+            val st by app.repository.state.collectAsState()
+            val settings by app.repository.settings.collectAsState()
+            val ctx = LocalContext.current
+            val now = System.currentTimeMillis()
+            val today = Dates.dayOf(now, zone)
+            val days = (0L until 7L).map { today.plusDays(it) }
+            val loads = days.map { Agenda.load(it, input(st), st.membership, settings, zone) }
+            val counts = days.map { Agenda.day(it, input(st), st.membership, settings, zone).size }
+            val workday = ((settings.hoursTo - settings.hoursFrom) * 60).coerceAtLeast(60)
+            val barMax = (LocalSize.current.height - 70.dp).coerceAtLeast(16.dp)
+            Frame {
+                Column(GlanceModifier.fillMaxSize()) {
+                    Text(ctx.getString(R.string.widget_week_title), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium))
+                    Spacer(GlanceModifier.height(4.dp))
+                    Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
+                        days.forEachIndexed { i, d ->
+                            Column(GlanceModifier.defaultWeight().fillMaxHeight().clickable(Widgets.open(ctx, "day:$d")), horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.Bottom) {
+                                Text(if (counts[i] > 0) counts[i].toString() else "", style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp))
+                                val h = barMax * (loads[i].toFloat() / workday).coerceIn(0.04f, 1f)
+                                Box(GlanceModifier.width(14.dp).height(h).cornerRadius(4.dp).background(if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.secondaryContainer)) {}
+                                Text(Format.dayShort(d), style = TextStyle(color = if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.onSurface, fontSize = 12.sp, fontWeight = if (d == today) FontWeight.Bold else FontWeight.Normal))
+                                Text(d.dayOfMonth.toString(), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+class TodayWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = TodayWidget()
+}
+
+class NextWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = NextWidget()
+}
+
+class TasksWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = TasksWidget()
+}
+
+class TimerWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = TimerWidget()
+}
+
+class WeekWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = WeekWidget()
+}

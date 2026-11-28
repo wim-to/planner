@@ -36,7 +36,25 @@ The Windows uninstaller keeps your settings folder, so a reinstall picks up wher
 
 ## Android
 
-Planner for Android is not released yet. This policy will list what it sends, stores and which permissions it asks for before it is.
+The Android app calls the same services as above (Google Calendar, Notion, ClickUp and Planner's
+server for signing in and the two synced documents) and nothing else. It does not use the server's
+pass-through.
+
+- **Stored on the phone:** your sign-ins, encrypted with the Android Keystore
+  (`EncryptedSharedPreferences`); your settings; a copy of what was last loaded, so the app opens
+  offline; the view and date you last used; and which reminders are scheduled. Your sign-ins, the
+  copy and the reminders are never included in Android's backup or phone-to-phone transfer. Your
+  settings can be, if you turned Android's backup on. Uninstalling the app deletes everything.
+- **Reminders and widgets** are worked out on the phone from that copy. Every 30 minutes, when there
+  is a network, the app loads the coming days in the background to keep them up to date.
+- **Sharing to Planner:** text you share from another app is only used to fill in the new task.
+
+Permissions:
+
+- **Internet:** to talk to the services above.
+- **Notifications:** reminders and the running timer. You can refuse it; the app works without.
+- **Alarms and reminders** (`SCHEDULE_EXACT_ALARM`): so reminders come on the minute. Without it they can be a few minutes late.
+- **Run at startup** (`RECEIVE_BOOT_COMPLETED`): to schedule the reminders and the background refresh again after the phone restarts.
 
 If this changes, this file will be updated **before** the change is released.
 

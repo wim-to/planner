@@ -1,0 +1,149 @@
+package to.wim.planner.data.api
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import to.wim.planner.data.auth.Accounts
+import to.wim.planner.data.auth.FakeAuthApi
+import to.wim.planner.data.auth.MemoryTokenStore
+import to.wim.planner.data.auth.Service
+import to.wim.planner.data.auth.StoredAccount
+import to.wim.planner.data.model.ClickUpSource
+import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.NotionSource
+import to.wim.planner.data.model.PlanValues
+import to.wim.planner.data.model.PlannerJson
+import to.wim.planner.data.model.SourceKind
+import java.time.LocalDate
+import java.time.ZoneId
+
+class FakeHttp(private val answer: (String, String, Map<String, String>, String?) -> HttpResponse) : HttpTransport {
+    val requests = mutableListOf<String>()
+
+    override suspend fun send(method: String, url: String, headers: Map<String, String>, body: String?): HttpResponse {
+        requests += "$method $url ${headers["Authorization"]}"
+        return answer(method, url, headers, body)
+    }
+}
+
+class ApiClientsTest {
+    private val zone = ZoneId.of("Europe/Brussels")
+
+    private fun json(text: String) = PlannerJson.parseToJsonElement(text).jsonObject
+
+    @Test
+    fun `a 401 renews the token and retries once`() = runBlocking {
+        val store = MemoryTokenStore().apply { save(Service.GOOGLE, StoredAccount("old", "r", null)) }
+        val accounts = Accounts(store, FakeAuthApi())
+        val http = FakeHttp { _, _, h, _ -> if (h["Authorization"] == "Bearer old") HttpResponse(401, "") else HttpResponse(200, """{"items":[]}""") }
+        GoogleCalendarClient(ServiceCaller(http, accounts, Service.GOOGLE)).calendars()
+        assertEquals(listOf("Bearer old", "Bearer renewed"), http.requests.map { it.substringAfterLast(' ').let { t -> "Bearer $t" } })
+    }
+
+    @Test
+    fun `clickup gets the token without Bearer`() = runBlocking {
+        val store = MemoryTokenStore().apply { save(Service.CLICKUP, StoredAccount("pk", null, null)) }
+        val http = FakeHttp { _, _, _, _ -> HttpResponse(200, """{"teams":[{"id":"9","name":"Werk"}]}""") }
+        val teams = ClickUpClient(ServiceCaller(http, Accounts(store, FakeAuthApi()), Service.CLICKUP, authHeader = { "Authorization" to it })).teams()
+        assertEquals("GET https://api.clickup.com/api/v2/team pk", http.requests.single())
+        assertEquals(CuNode("9", "Werk", "workspace", "9"), teams.single())
+    }
+
+    @Test
+    fun `sync put returns the remote document on 409`() = runBlocking {
+        val store = MemoryTokenStore().apply { save(Service.GOOGLE, StoredAccount("g", "r", null)) }
+        val http = FakeHttp { _, _, _, _ -> HttpResponse(409, """{"updatedAt":5,"data":{"theme":"dark"}}""") }
+        val r = SyncClient(ServiceCaller(http, Accounts(store, FakeAuthApi()), Service.GOOGLE)).put("settings", JsonObject(emptyMap()), 1)
+        assertEquals(PutResult.Conflict(SyncedDoc(5, json("""{"theme":"dark"}"""))), r)
+        assertTrue(http.requests.single().startsWith("PUT https://planner.wim.to/sync/settings"))
+    }
+
+    @Test
+    fun `google events are parsed, cancelled ones skipped`() {
+        val e = GoogleCalendarClient.parseEvent(
+            "work",
+            json(
+                """{"id":"e1","summary":"Overleg","start":{"dateTime":"2026-11-28T10:00:00+01:00"},"end":{"dateTime":"2026-11-28T11:00:00+01:00"},
+                "transparency":"transparent","organizer":{"email":"boss@x"},
+                "attendees":[{"email":"me@x","self":true,"responseStatus":"declined"},{"email":"boss@x","organizer":true}]}""",
+            ),
+            zone,
+        )!!
+        assertEquals(Dates.HOUR, e.end - e.start)
+        assertTrue(e.free && e.declined && !e.organizerSelf)
+        assertEquals(1, e.guests.size)
+        val allDay = GoogleCalendarClient.parseEvent("work", json("""{"id":"e2","start":{"date":"2026-11-28"},"end":{"date":"2026-11-29"}}"""), zone)!!
+        assertTrue(allDay.allDay)
+        assertNull(GoogleCalendarClient.parseEvent("work", json("""{"id":"e3","status":"cancelled"}"""), zone))
+    }
+
+    @Test
+    fun `all-day event times use exclusive end dates`() {
+        val start = Dates.startOfDay(LocalDate.parse("2026-11-28"), zone)
+        val t = GoogleCalendarClient.times(start, start + Dates.DAY, true, zone)
+        assertEquals("""{"date":"2026-11-28"}""", t["start"].toString())
+        assertEquals("""{"date":"2026-11-29"}""", t["end"].toString())
+    }
+
+    private val database = json(
+        """{"id":"11111111-2222-3333-4444-555555555555","title":[{"plain_text":"Taken"}],"properties":{
+          "Naam":{"type":"title"},
+          "Status":{"type":"status","status":{"options":[{"id":"o1","name":"Te doen","color":"gray"},{"id":"o2","name":"Bezig"},{"id":"o3","name":"Klaar","color":"green"}],
+            "groups":[{"name":"To-do","option_ids":["o1"]},{"name":"In progress","option_ids":["o2"]},{"name":"Complete","option_ids":["o3"]}]}},
+          "Gepland":{"type":"date"},"Deadline":{"type":"date"},"Wie":{"type":"people"},
+          "Klant":{"type":"relation","relation":{"database_id":"abc"}}}}""",
+    )
+
+    @Test
+    fun `notion schema guesses planning and deadline and knows done options`() {
+        val sc = NotionClient.parseSchema(database)
+        assertEquals("Naam", sc.titleProp)
+        assertEquals("Gepland", sc.planning(null))
+        assertEquals("Deadline", sc.deadline(null, "Gepland"))
+        assertNull(sc.deadline("", "Gepland"))
+        assertEquals(setOf("Klaar"), sc.doneOptions)
+        assertEquals("""{"property":"Status","status":{"does_not_equal":"Klaar"}}""", NotionClient.openFilter(sc).toString())
+        assertEquals("abc", sc.prop("Klant")!!.relationDb)
+    }
+
+    @Test
+    fun `notion rows become tasks`() {
+        val sc = NotionClient.parseSchema(database)
+        val page = json(
+            """{"id":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee","url":"https://www.notion.so/Offerte-aaaaaaaabbbbccccddddeeeeeeeeeeee","properties":{
+              "Naam":{"type":"title","title":[{"plain_text":"Offerte"}]},
+              "Status":{"type":"status","status":{"name":"Bezig"}},
+              "Gepland":{"type":"date","date":{"start":"2026-11-28T10:00:00.000+01:00","end":"2026-11-28T11:00:00.000+01:00"}},
+              "Deadline":{"type":"date","date":{"start":"2026-11-30"}},
+              "Wie":{"type":"people","people":[{"id":"u1","name":"Wim"}]}}}""",
+        )
+        val t = NotionClient.parseTask(page, sc, NotionSource("db", "Taken"), "p1")!!
+        assertEquals("aaaaaaaabbbbccccddddeeeeeeeeeeee", t.id)
+        assertEquals("in_progress", t.statusGroup)
+        assertEquals("Gepland", t.planProp)
+        assertEquals("2026-11-30", t.deadline)
+        assertEquals("Wim", t.people.single().name)
+        assertEquals("notion:aaaaaaaabbbbccccddddeeeeeeeeeeee", t.meetingKey)
+    }
+
+    @Test
+    fun `clickup tasks take their planning from the planning document`() {
+        val src = ClickUpSource("list", "901", "Lijst", mine = true, team = "t1")
+        assertEquals("include_closed=false&subtasks=true&list_ids%5B%5D=901&assignees%5B%5D=42", ClickUpClient.query(src, "42"))
+        val ny = ZoneId.of("America/New_York")
+        val due = LocalDate.parse("2026-11-30").atTime(4, 0).atZone(ny).toInstant().toEpochMilli()
+        val o = json("""{"id":"86x","name":"Kostenraming","url":"https://app.clickup.com/t/86x","status":{"status":"in review","type":"custom"},"due_date":"$due","list":{"id":"901"}}""")
+        val t = ClickUpClient.parseTask(o, src, "p1", PlanValues("2026-11-28", null), ny)!!
+        assertEquals("cu:86x", t.id)
+        assertEquals(SourceKind.CLICKUP, t.kind)
+        assertEquals("2026-11-30", t.deadline)
+        assertEquals("2026-11-28", t.ps)
+        assertEquals("clickup:86x", t.meetingKey)
+        assertNull(ClickUpClient.parseTask(json("""{"id":"1","status":{"type":"closed"}}"""), src, "p1", null, ny))
+        assertEquals("""{"due_date":$due,"due_date_time":false}""", ClickUpClient.dueFields(LocalDate.parse("2026-11-30"), ny).toString())
+    }
+}
