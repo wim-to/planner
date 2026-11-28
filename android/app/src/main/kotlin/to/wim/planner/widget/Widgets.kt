@@ -65,6 +65,7 @@ import to.wim.planner.R
 import to.wim.planner.data.model.Agenda
 import to.wim.planner.data.model.AgendaItem
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.DeadlineGroup
 import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.ScheduleInput
@@ -78,6 +79,7 @@ import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.theme.DarkColors
 import to.wim.planner.ui.theme.LightColors
+import java.time.LocalDate
 import java.time.ZoneId
 
 /** Refreshes every Planner widget (after a refresh in the background or a change in the app). */
@@ -89,6 +91,8 @@ object Widgets {
             TasksWidget().updateAll(ctx)
             TimerWidget().updateAll(ctx)
             WeekWidget().updateAll(ctx)
+            PlanningWidget().updateAll(ctx)
+            OverviewWidget().updateAll(ctx)
         }
     }
 
@@ -442,6 +446,136 @@ internal fun WeekContent(st: PlannerState, settings: PlannerSettings, now: Long)
             }
         }
     }
+}
+
+// ------------------------------------------------------------------ 6. Planning
+
+/** How far the "Planning" widget looks ahead. */
+private const val PLANNING_DAYS = 14
+
+class PlanningWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Exact
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val app = started(context)
+        provideContent {
+            val st by app.repository.state.collectAsState()
+            val settings by app.repository.settings.collectAsState()
+            PlanningContent(st, settings, System.currentTimeMillis())
+        }
+    }
+}
+
+/** A day heading in a list: "Vandaag", "Morgen" or the weekday and date. */
+@Composable
+private fun DayHeading(d: LocalDate, today: LocalDate, top: Boolean) {
+    val ctx = LocalContext.current
+    val label = when (d) {
+        today -> ctx.getString(R.string.group_today)
+        today.plusDays(1) -> ctx.getString(R.string.group_tomorrow)
+        else -> Format.dayLong(d).replaceFirstChar { it.titlecase() }
+    }
+    Text(
+        label,
+        GlanceModifier.fillMaxWidth().padding(top = if (top) 0.dp else 10.dp, bottom = 2.dp).clickable(Widgets.open(ctx, "day:$d")),
+        style = TextStyle(color = if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+        maxLines = 1,
+    )
+}
+
+@Composable
+internal fun PlanningContent(st: PlannerState, settings: PlannerSettings, now: Long) {
+    val ctx = LocalContext.current
+    val today = Dates.dayOf(now, zone)
+    val days = Agenda.upcoming(now, PLANNING_DAYS, input(st), st.membership, settings, zone)
+    Frame {
+        Column(GlanceModifier.fillMaxSize()) {
+            Header(ctx.getString(R.string.widget_planning_name), Widgets.open(ctx, "new:event"), ctx.getString(R.string.new_event))
+            Spacer(GlanceModifier.height(6.dp))
+            if (days.isEmpty()) {
+                Muted(ctx.getString(R.string.widget_planning_empty))
+            } else {
+                LazyColumn {
+                    days.forEachIndexed { i, (d, items) ->
+                        item { DayHeading(d, today, i == 0) }
+                        items(items.size) { j -> AgendaLine(items[j], now) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ 7. Agenda en taken
+
+class OverviewWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Exact
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val app = started(context)
+        provideContent {
+            val st by app.repository.state.collectAsState()
+            val settings by app.repository.settings.collectAsState()
+            OverviewContent(st, settings, System.currentTimeMillis())
+        }
+    }
+}
+
+/** Today's agenda, then the open tasks that are overdue or due today. */
+@Composable
+internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: Long) {
+    val ctx = LocalContext.current
+    val today = Dates.dayOf(now, zone)
+    val items = Agenda.day(today, input(st), st.membership, settings, zone).filter { it.allDay || it.end > now }
+    val running = TimeTracking.current(st.data.entries) != null
+    val tasks = st.data.tasks.filter { !it.done && settings.project(it.projectId)?.hidden != true }
+    val due = TaskGrouping.group(tasks, today, settings.weekStart, settings.projects.map { it.id }) { true }
+        .filter { it.group == DeadlineGroup.Late || it.group == DeadlineGroup.Today }
+    Frame {
+        Column(GlanceModifier.fillMaxSize()) {
+            Header(Format.dayLong(today).replaceFirstChar { it.titlecase() }, Widgets.open(ctx, "new:event"), ctx.getString(R.string.new_event))
+            Spacer(GlanceModifier.height(6.dp))
+            LazyColumn {
+                if (items.isEmpty()) item { Muted(ctx.getString(R.string.day_empty)) }
+                items(items.size) { i -> AgendaLine(items[i], now) }
+                item {
+                    Text(
+                        ctx.getString(R.string.widget_due_tasks),
+                        GlanceModifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
+                        style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                    )
+                }
+                if (due.isEmpty()) item { Muted(ctx.getString(R.string.widget_no_due)) }
+                due.forEach { g ->
+                    items(g.open, itemId = { it.id.hashCode().toLong() }) { t ->
+                        val project = settings.project(t.projectId)
+                        Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(Widgets.open(ctx, "task:${t.id}")), verticalAlignment = Alignment.CenterVertically) {
+                            Box(GlanceModifier.width(4.dp).height(28.dp).cornerRadius(2.dp).background(fixed(hexColor(project?.color)))) {}
+                            Spacer(GlanceModifier.width(8.dp))
+                            Column(GlanceModifier.defaultWeight()) {
+                                Text(t.title, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp), maxLines = 1)
+                                if (g.group == DeadlineGroup.Late) {
+                                    Text(ctx.getString(R.string.group_late), style = TextStyle(color = GlanceTheme.colors.error, fontSize = 12.sp), maxLines = 1)
+                                }
+                            }
+                            if (project?.time?.ready == true) {
+                                val play = if (running) Widgets.open(ctx, "play:${t.id}") else actionRunCallback<StartTimerAction>(actionParametersOf(TASK to t.id))
+                                Image(ImageProvider(R.drawable.ic_w_play), ctx.getString(R.string.timer_start_for, t.title), GlanceModifier.size(40.dp).padding(8.dp).clickable(play), colorFilter = ColorFilter.tint(GlanceTheme.colors.primary))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+class PlanningWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = PlanningWidget()
+}
+
+class OverviewWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = OverviewWidget()
 }
 
 class TodayWidgetReceiver : GlanceAppWidgetReceiver() {

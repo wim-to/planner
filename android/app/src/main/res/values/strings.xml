@@ -293,6 +293,13 @@
     <string name="widget_timer_description">Start or stop the timer</string>
     <string name="widget_week_name">Week</string>
     <string name="widget_week_description">How busy the coming days are</string>
+    <string name="widget_planning_name">Planning</string>
+    <string name="widget_planning_description">Everything coming up, day by day</string>
+    <string name="widget_overview_name">Agenda and tasks</string>
+    <string name="widget_overview_description">Today\'s agenda and the tasks due today</string>
+    <string name="widget_planning_empty">Nothing planned in the next two weeks</string>
+    <string name="widget_due_tasks">Due today</string>
+    <string name="widget_no_due">No tasks due today</string>
     <string name="widget_week_title">This week</string>
     <string name="widget_filter">All projects</string>
     <string name="widget_in">in %1$s</string>

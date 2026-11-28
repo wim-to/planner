@@ -79,4 +79,6 @@ The Android app works like the website and Windows, with these differences:
   the phone does not allow exact alarms, Settings shows a row to allow them (otherwise reminders can
   be a few minutes late).
 - **Widgets:** touch and hold the home screen, choose Widgets and look for Planner: Vandaag,
-  Volgende, Taken, Timer and Week. In the Taken widget, tap the header to show another project.
+  Volgende, Taken, Timer, Week, Planning (everything in the next two weeks, scrollable) and Agenda
+  en taken (today's agenda with the tasks due today). In the Taken widget, tap the header to show
+  another project.

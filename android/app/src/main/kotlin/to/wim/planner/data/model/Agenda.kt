@@ -55,6 +55,18 @@ object Agenda {
             .filter { !it.allDay && it.end > now }.minByOrNull { it.start }
     }
 
+    /** What is coming up, day by day, for the "Planning" widget: the next [days] days from [now],
+     *  only days with something on them, and today without what has already ended. */
+    fun upcoming(now: Long, days: Int, input: ScheduleInput, membership: Membership, settings: PlannerSettings, zone: ZoneId): List<Pair<LocalDate, List<AgendaItem>>> {
+        val today = Dates.dayOf(now, zone)
+        return (0 until days).mapNotNull { i ->
+            val d = today.plusDays(i.toLong())
+            // A multi-day item shows once, on the first day it is still on.
+            val items = day(d, input, membership, settings, zone).filter { (it.allDay || it.end > now) && (i == 0 || it.start >= Dates.startOfDay(d, zone) || it.allDay) }
+            if (items.isEmpty()) null else d to items
+        }
+    }
+
     /** Planned minutes per day (events that are busy plus loose tasks), for the week widget. */
     fun load(day: LocalDate, input: ScheduleInput, membership: Membership, settings: PlannerSettings, zone: ZoneId): Long {
         val from = Dates.startOfDay(day, zone)
