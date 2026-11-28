@@ -1,10 +1,12 @@
 package to.wim.planner.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,31 +17,43 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Cloud
-import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,16 +61,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import to.wim.planner.R
+import to.wim.planner.ui.theme.readableWidth
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -91,10 +112,10 @@ fun PlaceIcon(place: Place, modifier: Modifier = Modifier) {
     }
 }
 
-/** Section heading in settings and dialogs, with an optional place icon on its right. */
+/** Section heading in settings and dialogs (Title Small, primary), with an optional place icon on its right. */
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, place: Place? = null) {
-    Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         if (place != null) {
             Spacer(Modifier.width(4.dp))
@@ -103,12 +124,14 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, place: Place? = nu
     }
 }
 
+/** A project's or calendar's colour. A [hollow] dot (outlined) marks something free or unplanned, so it never depends on colour alone. */
 @Composable
-fun ColorDot(color: Color, modifier: Modifier = Modifier, size: Int = 12) {
-    Box(modifier.size(size.dp).background(color, CircleShape))
+fun ColorDot(color: Color, modifier: Modifier = Modifier, size: Int = 12, hollow: Boolean = false) {
+    Box(modifier.size(size.dp).then(if (hollow) Modifier.border(2.dp, color, CircleShape) else Modifier.background(color, CircleShape)))
 }
 
-/** A labelled value that opens a menu of options (a read-only exposed dropdown). */
+/** A labelled value that opens a menu of options: Material's exposed dropdown menu, read-only. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T> ChoiceField(
     label: String,
@@ -120,27 +143,26 @@ fun <T> ChoiceField(
     enabled: Boolean = true,
     leading: (@Composable (T) -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
 ) {
     var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
+    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { if (enabled) open = it }, modifier = modifier.padding(contentPadding)) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = {},
+            readOnly = true,
+            enabled = enabled,
+            singleLine = true,
+            label = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     trailing?.invoke()
                 }
-                Text(value, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        DropdownMenu(open, onDismissRequest = { open = false }) {
+            },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
+            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled),
+        )
+        ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { o ->
                 DropdownMenuItem(
                     text = { Text(optionLabel(o)) },
@@ -149,13 +171,19 @@ fun <T> ChoiceField(
                         open = false
                         onChoose(o)
                     },
+                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
                 )
             }
         }
     }
 }
 
-/** A full-screen dialog (M3 pattern for editing an item on a phone): close, title, confirm action. */
+/**
+ * A full-screen dialog (M3 pattern for editing an item on a phone): close, title, confirm action.
+ * [large] gives a large top app bar that collapses on scroll (settings); [back] shows a back
+ * arrow instead of close, for a child page that saves as it goes. The content stays at most
+ * 640dp wide on a wide window.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FullScreenDialog(
@@ -164,26 +192,54 @@ fun FullScreenDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
     confirmEnabled: Boolean = true,
+    large: Boolean = false,
+    back: Boolean = false,
     actions: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        DialogBarsFollowTheme()
+        val scroll = if (large) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else TopAppBarDefaults.pinnedScrollBehavior()
+        val nav: @Composable () -> Unit = {
+            IconButton(onClick = onDismiss) {
+                if (back) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back))
+                } else {
+                    Icon(Icons.Rounded.Close, stringResource(R.string.action_close))
+                }
+            }
+        }
+        val barActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+            actions()
+            if (confirm != null) TextButton(onClick = onConfirm, enabled = confirmEnabled, modifier = Modifier.padding(end = 4.dp)) { Text(confirm) }
+        }
         Scaffold(
-            modifier = Modifier.fillMaxSize().imePadding(),
+            modifier = Modifier.fillMaxSize().imePadding().nestedScroll(scroll.nestedScrollConnection),
             topBar = {
-                TopAppBar(
-                    title = { Text(title, maxLines = 1) },
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.action_close)) }
-                    },
-                    actions = {
-                        actions()
-                        if (confirm != null) TextButton(onClick = onConfirm, enabled = confirmEnabled) { Text(confirm) }
-                    },
-                )
+                if (large) {
+                    LargeTopAppBar(title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = nav, actions = barActions, scrollBehavior = scroll)
+                } else {
+                    TopAppBar(title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = nav, actions = barActions, scrollBehavior = scroll)
+                }
             },
         ) { pad ->
-            Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) { content() }
+            Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+                Column(Modifier.readableWidth()) { content() }
+            }
+        }
+    }
+}
+
+/** A dialog's own window: status and navigation bar icons follow the app's theme, not the system's. */
+@Composable
+fun DialogBarsFollowTheme() {
+    val view = LocalView.current
+    val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    SideEffect {
+        val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
         }
     }
 }
@@ -199,24 +255,36 @@ fun ConfirmDialog(title: String, text: String?, confirm: String, onConfirm: () -
     )
 }
 
+/** Material's date picker in a dialog, the dates as UTC midnight as the picker expects. */
 @OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DatePickerDialogFor(day: LocalDate?, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+    val state = rememberDatePickerState(initialSelectedDateMillis = (day ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = {
+                state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
+                onDismiss()
+            }) { Text(stringResource(R.string.action_ok)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    ) { DatePicker(state) }
+}
+
 @Composable
 fun DatePickerButton(label: String, day: LocalDate?, text: String, onPick: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
-    OutlinedButton(onClick = { open = true }, modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $text" }) { Text(text) }
-    if (open) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = (day ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-        DatePickerDialog(
-            onDismissRequest = { open = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
-                    open = false
-                }) { Text(stringResource(R.string.action_ok)) }
-            },
-            dismissButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.action_cancel)) } },
-        ) { DatePicker(state) }
+    OutlinedButton(
+        onClick = { open = true },
+        contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+        modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $text" },
+    ) {
+        Icon(Icons.Outlined.Event, null, Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+        Text(text)
     }
+    if (open) DatePickerDialogFor(day, onPick, onDismiss = { open = false })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -224,7 +292,15 @@ fun DatePickerButton(label: String, day: LocalDate?, text: String, onPick: (Loca
 fun TimePickerButton(label: String, minute: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     val text = "%02d:%02d".format(minute / 60, minute % 60)
-    OutlinedButton(onClick = { open = true }, modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $text" }) { Text(text) }
+    OutlinedButton(
+        onClick = { open = true },
+        contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+        modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $text" },
+    ) {
+        Icon(Icons.Outlined.Schedule, null, Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+        Text(text)
+    }
     if (open) {
         val state = rememberTimePickerState(minute / 60, minute % 60, is24Hour = true)
         AlertDialog(
@@ -242,15 +318,15 @@ fun TimePickerButton(label: String, minute: Int, onPick: (Int) -> Unit, modifier
     }
 }
 
-/** A row of a label and a trailing control in settings. */
+/** A list row of a label and a trailing control in settings (ListItem paddings). */
 @Composable
 fun SettingRow(title: String, subtitle: String? = null, icon: ImageVector? = null, onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = if (subtitle != null) 72.dp else 56.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -260,5 +336,44 @@ fun SettingRow(title: String, subtitle: String? = null, icon: ImageVector? = nul
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         trailing()
+    }
+}
+
+/** A row that is one switch: tapping anywhere on it toggles, and the change applies at once. */
+@Composable
+fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subtitle: String? = null, enabled: Boolean = true, leading: (@Composable () -> Unit)? = null) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = if (subtitle != null) 72.dp else 56.dp)
+            .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        leading?.invoke()
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+/** A row that is one checkbox, with a colour dot: tapping anywhere on it toggles. */
+@Composable
+fun CheckRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, color: Color? = null) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(checked, role = Role.Checkbox, onValueChange = onChange)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Checkbox(checked, onCheckedChange = null)
+        if (color != null) ColorDot(color)
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

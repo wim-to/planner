@@ -47,6 +47,10 @@ import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.settings.ProjectEditor
 import to.wim.planner.ui.settings.newProject
 import to.wim.planner.viewmodel.PlannerViewModel
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.components.hexColor
 
 /**
  * First run: sign in to Google, choose calendars, choose the time-slot calendar, connect Notion
@@ -89,9 +93,15 @@ fun Onboarding(
                         if (calendars.isEmpty() && !loading) Text(stringResource(R.string.calendars_none))
                         calendars.forEach { c ->
                             val pref = settings.cal[c.id] ?: CalendarPref()
-                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(pref.on, { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } })
-                                Text(c.name)
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .toggleable(pref.on, role = Role.Checkbox) { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Checkbox(pref.on, onCheckedChange = null)
+                                ColorDot(hexColor(pref.color ?: c.color))
+                                Text(c.name, style = MaterialTheme.typography.bodyLarge)
                             }
                         }
                     }

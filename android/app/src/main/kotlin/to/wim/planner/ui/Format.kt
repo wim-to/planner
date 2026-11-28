@@ -36,6 +36,10 @@ object Format {
 
     fun monthYear(day: LocalDate): String = DateTimeFormatter.ofPattern("LLLL yyyy", locale).format(day).replaceFirstChar { it.titlecase(locale) }
 
+    /** The app bar title: the month, with the year only when it isn't this year. */
+    fun monthTitle(day: LocalDate, today: LocalDate): String =
+        if (day.year == today.year) DateTimeFormatter.ofPattern("LLLL", locale).format(day).replaceFirstChar { it.titlecase(locale) } else monthYear(day)
+
     fun duration(minutes: Long): String = if (minutes >= 60) String.format(locale, "%d:%02d", minutes / 60, minutes % 60) else "$minutes min"
 
     /** A deadline or planning value ("2026-12-01" or ISO with time) as a short label. */

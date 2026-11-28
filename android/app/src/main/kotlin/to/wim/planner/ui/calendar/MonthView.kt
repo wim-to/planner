@@ -1,7 +1,6 @@
 package to.wim.planner.ui.calendar
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +25,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -63,33 +67,41 @@ fun MonthView(
     Column(modifier) {
         Row(Modifier.fillMaxWidth()) {
             days.take(7).forEach { d ->
-                Text(Format.dayShort(d), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(4.dp))
+                Text(Format.dayShort(d), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
             }
         }
+        val line = MaterialTheme.colorScheme.outlineVariant
         days.chunked(7).forEach { week ->
-            Row(Modifier.fillMaxWidth().weight(1f)) {
+            // Weeks are separated by a hairline on top, not by a box around every day.
+            Row(Modifier.fillMaxWidth().weight(1f).drawBehind { drawLine(line, Offset(0f, 0f), Offset(size.width, 0f), 1f) }) {
                 week.forEach { d ->
                     val items = agendas[d].orEmpty()
                     val inMonth = d.month == month.month
+                    val isSelected = d == selected
                     Column(
-                        Modifier.weight(1f).fillMaxSize().padding(1.dp)
-                            .border(1.dp, if (d == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp))
+                        Modifier.weight(1f).fillMaxSize().padding(2.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (d == selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                             .clickable { if (d == selected) onOpenDay(d) else onSelect(d) }
-                            .semantics { contentDescription = Format.dayLong(d) }
-                            .padding(2.dp)
+                            .semantics {
+                                contentDescription = Format.dayLong(d)
+                                this.selected = isSelected
+                            }
+                            .padding(horizontal = 2.dp, vertical = 4.dp)
                             .alpha(if (inMonth) 1f else 0.5f),
-                        verticalArrangement = Arrangement.spacedBy(1.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Box(
-                            Modifier.size(22.dp).background(if (d == today) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape),
+                            Modifier.size(24.dp).background(if (d == today) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(d.dayOfMonth.toString(), style = MaterialTheme.typography.labelMedium, color = if (d == today) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
                         }
                         items.take(3).forEach { it ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 ColorDot(hexColor(it.color), size = 6)
-                                Spacer(Modifier.width(2.dp))
+                                Spacer(Modifier.width(3.dp))
                                 Text(it.title, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -98,8 +110,8 @@ fun MonthView(
                 }
             }
         }
-        HorizontalDivider()
-        Text(Format.dayLong(selected).replaceFirstChar { it.titlecase() }, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Text(Format.dayLong(selected).replaceFirstChar { it.titlecase() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp))
         val list = agendas[selected] ?: Agenda.day(selected, input, model.state.membership, model.settings, model.zone)
         if (list.isEmpty()) {
             Text(stringResource(R.string.day_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
