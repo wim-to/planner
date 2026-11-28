@@ -89,4 +89,16 @@ class SettingsAndMergeTest {
         assertEquals(p.plans, back.plans)
         assertEquals(p.meetings, back.meetings)
     }
+
+    @Test
+    fun `project colours follow Google Calendar's colours`() {
+        assertEquals(11, SettingsCodec.GOOGLE_COLORS.size)
+        assertEquals("tomato" to "#D50000", SettingsCodec.GOOGLE_COLORS.first())
+        assertEquals("#039BE5", SettingsCodec.nextProjectColor(0))
+        assertEquals("#0B8043", SettingsCodec.nextProjectColor(1))
+        assertEquals("#039BE5", SettingsCodec.nextProjectColor(11))
+        assertEquals(SettingsCodec.GOOGLE_COLORS.map { it.second }.toSet(), SettingsCodec.PROJECT_COLORS.toSet())
+        val s = SettingsCodec.decode(PlannerJson.parseToJsonElement("""{"projects":[{"id":"p","name":"x","color":"blue"}]}""").jsonObject)
+        assertEquals("#039BE5", s.projects[0].color)
+    }
 }

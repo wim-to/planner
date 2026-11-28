@@ -770,31 +770,35 @@ class PlannerRepository(
         return saveEntry(entry, s, e, description, opdrachtId, stopping = true)
     }
 
-    /** Saves an edited entry (Tijd dialog) or the stop of a running one. */
-    suspend fun saveEntry(entry: TimeEntry, start: Long, end: Long?, description: String?, opdrachtId: String?, stopping: Boolean = false): Boolean {
+    /**
+     * Saves an edited entry (Tijd dialog, running or not) or the stop of a running one. An edit
+     * writes the description, the range and, when [opdrachtId] is not null, the opdracht ("" clears
+     * it); it keeps the status. A stop also writes the done status.
+     */
+    suspend fun saveEntry(entry: TimeEntry, start: Long, end: Long?, description: String?, opdrachtId: String?, stopping: Boolean = false, quiet: Boolean = false): Boolean {
         val p = _settings.value.project(entry.projectId)
         val cfg = p?.time ?: return false
         val z = zone()
-        val st = statusType(cfg.db, cfg.status)
-        val props = if (end == null) {
-            val m = LinkedHashMap<String, JsonElement>()
-            m[cfg.date] = jsonOf("date" to mapOf("start" to Dates.offsetIso(start, z)))
-            description?.let { m[cfg.title] = TimeTracking.titleValue(it) }
-            JsonObject(m)
+        val props = if (stopping && end != null) {
+            TimeTracking.stopProperties(cfg, statusType(cfg.db, cfg.status), start, end, description, opdrachtId, z)
         } else {
-            TimeTracking.stopProperties(cfg, st, start, end, description, opdrachtId, z)
+            TimeTracking.editProperties(cfg, description ?: entry.description, start, end, opdrachtId, z)
         }
         val updated = entry.copy(
             start = start,
             end = end,
             running = end == null,
             description = description ?: entry.description,
-            opdrachtIds = opdrachtId?.let { listOf(it) } ?: entry.opdrachtIds,
+            opdrachtIds = when (opdrachtId) {
+                null -> entry.opdrachtIds
+                "" -> emptyList()
+                else -> listOf(opdrachtId)
+            },
         )
         replaceEntries { list -> list.map { if (it.id == entry.id) updated else it } }
         return try {
             notion.updatePage(entry.id, props)
-            _notices.emit(if (stopping) Notice.TimerStopped else Notice.TimerSaved)
+            if (!quiet) _notices.emit(if (stopping) Notice.TimerStopped else Notice.TimerSaved)
             true
         } catch (e: Exception) {
             replaceEntries { list -> list.map { if (it.id == entry.id) entry else it } }

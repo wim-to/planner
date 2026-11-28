@@ -74,4 +74,90 @@ class TimeTrackingTest {
         assertEquals("b", TimeTracking.pickOpdracht(listOf("a", "b"), "b"))
         assertNull(TimeTracking.pickOpdracht(listOf("a", "b"), "c"))
     }
+
+    @Test
+    fun `editing a running entry writes title and start only, no status`() {
+        val props = TimeTracking.editProperties(cfg, "Mail", at("09:05"), null, null, zone)
+        assertEquals(setOf("Naam", "Datum"), props.keys)
+        assertEquals("""{"date":{"start":"2026-11-28T09:05:00+01:00"}}""", props["Datum"].toString())
+        assertEquals("""{"title":[{"text":{"content":"Mail"}}]}""", props["Naam"].toString())
+    }
+
+    @Test
+    fun `editing a stopped entry writes the range and the opdracht, an empty one clears it`() {
+        val props = TimeTracking.editProperties(cfg, "", at("09:00"), at("09:40"), "o".repeat(32), zone)
+        assertEquals("""{"date":{"start":"2026-11-28T09:00:00+01:00","end":"2026-11-28T09:40:00+01:00"}}""", props["Datum"].toString())
+        assertEquals("""{"relation":[{"id":"${"o".repeat(32)}"}]}""", props["Opdracht"].toString())
+        assertEquals("""{"title":[]}""", props["Naam"].toString())
+        assertTrue("Status" !in props)
+        assertEquals("""{"relation":[]}""", TimeTracking.editProperties(cfg, "x", at("09:00"), null, "", zone)["Opdracht"].toString())
+        assertTrue("Opdracht" !in TimeTracking.editProperties(cfg.copy(opdracht = null), "x", at("09:00"), null, "", zone))
+    }
+
+    private val props = listOf(
+        TimeFields.Prop("Naam", "title"),
+        TimeFields.Prop("Aangemaakt", "date"),
+        TimeFields.Prop("Datum", "date"),
+        TimeFields.Prop("Soort", "select", listOf("Intern", "Extern")),
+        TimeFields.Prop("Status", "status", listOf("Nieuw", "Bezig", "Klaar")),
+        TimeFields.Prop("Taken", "relation"),
+        TimeFields.Prop("Klant", "relation"),
+    )
+
+    @Test
+    fun `the time fields are guessed from the database`() {
+        val c = TimeFields.detect("tdb", "Uren", "Naam", props)!!
+        assertEquals("Datum", c.date)
+        assertEquals("Status", c.status)
+        assertEquals("Bezig", c.running)
+        assertEquals("Klaar", c.done)
+        assertEquals("Taken", c.taskRelation)
+        assertEquals("Klant", c.opdracht)
+        assertEquals("Naam", c.title)
+        assertEquals("Uren", c.dbTitle)
+        assertTrue(c.ready)
+        assertNull(TimeFields.detect("tdb", null, "Naam", props.filter { it.type != "date" }))
+    }
+
+    @Test
+    fun `field options and another status property guess the values again`() {
+        val o = TimeFields.options(props)
+        assertEquals(listOf("Naam"), o.title)
+        assertEquals(listOf("Aangemaakt", "Datum"), o.date)
+        assertEquals(listOf("Soort", "Status"), o.status)
+        assertEquals(listOf("Intern", "Extern"), o.statusOptions["Soort"])
+        assertEquals(listOf("Taken", "Klant"), o.relation)
+        val c = TimeFields.withStatus(cfg, props, "Soort")
+        assertEquals("Soort", c.status)
+        assertEquals("Intern", c.running)
+        assertEquals("Extern", c.done)
+        assertEquals("" to "", TimeFields.withStatus(cfg, props, "Gone").let { it.running to it.done })
+    }
+
+    @Test
+    fun `a drop-down keeps the saved value and offers none for optional fields`() {
+        assertEquals(listOf("Oud", "Datum"), TimeFields.choices(listOf("Datum"), "Oud"))
+        assertEquals(listOf("Datum"), TimeFields.choices(listOf("Datum"), "Datum"))
+        assertEquals(listOf("", "Taken"), TimeFields.choices(listOf("Taken"), null, optional = true))
+    }
+
+    @Test
+    fun `stop asks for a required description first, then a missing opdracht`() {
+        val req = cfg.copy(descriptionRequired = true)
+        assertEquals(TimeTracking.StopBlocker.DESCRIPTION, TimeTracking.stopBlocker(req, " ", "o", true))
+        assertEquals(TimeTracking.StopBlocker.OPDRACHT, TimeTracking.stopBlocker(req, "Mail", null, true))
+        assertNull(TimeTracking.stopBlocker(req, "Mail", "o", true))
+        // Nothing to choose from: the stop goes ahead without one.
+        assertNull(TimeTracking.stopBlocker(cfg, "", null, false))
+        assertNull(TimeTracking.stopBlocker(null, "", null, true))
+        assertTrue(TimeTracking.stopNeedsApp(req, ""))
+        assertTrue(!TimeTracking.stopNeedsApp(cfg, ""))
+    }
+
+    @Test
+    fun `a running timer is discarded, a logged entry deleted`() {
+        val e = TimeEntry("1", "p", "", at("09:00"), null, running = true)
+        assertEquals(TimeTracking.DeleteConfirm.DISCARD_TIMER, TimeTracking.deleteConfirm(e))
+        assertEquals(TimeTracking.DeleteConfirm.DELETE_ENTRY, TimeTracking.deleteConfirm(e.copy(running = false, end = at("10:00"))))
+    }
 }

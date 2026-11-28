@@ -47,7 +47,6 @@
     <string name="view_week">Week</string>
     <string name="view_month">Month</string>
     <string name="all_day">All day</string>
-    <string name="all_day_short">All day</string>
     <string name="day_empty">Nothing planned</string>
     <string name="choose_date">Choose a date</string>
     <string name="loading">Loading…</string>
@@ -58,7 +57,6 @@
     <string name="kind_task">Task</string>
     <string name="time">Time</string>
     <string name="new_event">New event</string>
-    <string name="new_slot">New time slot</string>
     <string name="new_timer">New timer</string>
     <string name="search">Search</string>
     <string name="search_hint">Search tasks and events</string>
@@ -70,8 +68,6 @@
     <string name="field_start">Start</string>
     <string name="field_end">End</string>
     <string name="field_calendar">Calendar</string>
-    <string name="field_show_as_free">Show as free</string>
-    <string name="field_location">Location</string>
     <string name="field_description">Description</string>
     <string name="field_project">Project</string>
     <string name="field_name">Name</string>
@@ -82,14 +78,13 @@
     <string name="field_where">Where</string>
     <string name="field_description_required">A description is required</string>
     <string name="error_end_before_start">The end is before the start.</string>
-    <string name="guests">Guests: %1$s</string>
     <string name="invitation">Invitation</string>
     <string name="rsvp_yes">Yes</string>
     <string name="rsvp_no">No</string>
     <string name="rsvp_maybe">Maybe</string>
     <string name="join_call">Join call</string>
     <string name="slot_tasks">Tasks in this slot</string>
-    <string name="slot_no_tasks">No tasks yet. Drag a task here or add one.</string>
+    <string name="slot_no_tasks">No tasks yet. Add one below, or drag a task onto this time slot in the calendar.</string>
     <string name="slot_add_task">Add task</string>
     <string name="remove_from_slot">Remove from slot</string>
     <string name="meeting_tasks">Tasks for this event</string>
@@ -135,13 +130,11 @@
     <string name="quick_add_no_source">Add a Notion database or a ClickUp list to a project first.</string>
 
     <!-- Time tracking -->
-    <string name="time_entry">Time entry</string>
     <string name="time_logged">%1$s logged</string>
     <string name="time_logged_vs_planned">%1$s logged of %2$s planned</string>
     <string name="timer_start">Start timer</string>
     <string name="timer_start_for">Start timer for %1$s</string>
     <string name="timer_stop">Stop</string>
-    <string name="timer_running_for">Running for %1$s</string>
     <string name="timer_switch_title">Switch timer?</string>
     <string name="timer_switch_body">\"%1$s\" is running. Stop it and start \"%2$s\"?</string>
     <string name="timer_switch_confirm">Switch</string>
@@ -300,6 +293,41 @@
     <string name="widget_no_timer">No timer running</string>
 
     <!-- Plurals -->
+    <string name="color_tomato">Tomato</string>
+    <string name="color_flamingo">Flamingo</string>
+    <string name="color_tangerine">Tangerine</string>
+    <string name="color_banana">Banana</string>
+    <string name="color_sage">Sage</string>
+    <string name="color_basil">Basil</string>
+    <string name="color_peacock">Peacock</string>
+    <string name="color_blueberry">Blueberry</string>
+    <string name="color_lavender">Lavender</string>
+    <string name="color_grape">Grape</string>
+    <string name="color_graphite">Graphite</string>
+    <string name="color_custom">Custom colour</string>
+    <string name="color_hex">Hex code</string>
+    <string name="color_hue">Hue</string>
+    <string name="event_title_hint">Add title</string>
+    <string name="location_hint">Add location</string>
+    <string name="description_hint">Add description</string>
+    <string name="availability_busy">Busy</string>
+    <string name="availability_free">Free</string>
+    <string name="field_availability">Availability</string>
+    <string name="field_start_date">Start date</string>
+    <string name="field_end_date">End date</string>
+    <string name="slot_no_tasks_new">No tasks yet.</string>
+    <string name="opdracht">Assignment</string>
+    <string name="opdracht_none">No assignment</string>
+    <string name="timer_discard">Discard timer</string>
+    <string name="timer_discard_title">Discard timer?</string>
+    <string name="timer_discard_body">This time is not recorded: the page goes to the trash in Notion.</string>
+    <string name="timer_description_title">Description needed</string>
+    <string name="timer_needs_description">Add a description in the app to stop this timer.</string>
+    <string name="day_no_events">No events</string>
+    <string name="event_add">Add event</string>
+    <string name="time_title_prop">Description field</string>
+    <string name="time_db_change">Other database</string>
+    <string name="time_not_time_db">%1$s has no date and status field, so it cannot hold time entries.</string>
     <plurals name="month_more">
         <item quantity="one">+%1$d more</item>
         <item quantity="other">+%1$d more</item>

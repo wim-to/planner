@@ -218,11 +218,43 @@ the dates, and a "Tijd" section in the task panel (logged vs planned).
     elapsed time, actions Stop (and Open); it stops the entry in Notion itself so it works with the
     app closed; failed stop → failed state with retry. Improvement over Time Tracker: a reminder
     "Timer loopt al <n> uur" after 8 hours (setting "Herinner na", Uit / 4 / 8 / 10 uur).
+    When the project requires a description and the timer has none, Stop opens the timer in the
+    app instead (a notification can't ask for text).
   - Tapping a notification opens the event/task panel. Notifications are scheduled from the
     cached data and rescheduled after every refresh (Android: a periodic background refresh,
     ~30 min, plus on boot; exact alarms where allowed, else inexact). Settings are in the synced
     settings document (key `notify`), except the device's own on/off for the whole app, which is
     the system setting.
+- **Android main screen and forms** (Wim, 2026-11-28: "fewer words, more icons, like Google
+  Calendar"):
+  - Day header: weekday and date on one line (today's date in a filled circle), logged time beside
+    it or, in a narrow column, small below it. The all-day row only shows when a shown day has an
+    all-day item, or while a task is dragged (so it can still be dropped there); no label.
+  - Swipe sideways on the calendar (all four views) for the previous or next period; the content
+    follows the finger and slides on past a quarter of the width or with a fling. The drawer opens
+    with the menu button only. On a phone the top bar has no previous/next arrows (a wide window
+    keeps them); it has a timer button ("Nieuwe timer") while no timer runs and time tracking is
+    set up. The + button hides while the Taken sheet is pulled up and while a panel is open.
+  - Month: a chosen day without events shows "Geen afspraken" and "Afspraak toevoegen", in an area
+    of fixed height so the weeks above don't move.
+  - Afspraak and Tijdslot form as in Google Calendar: a large title without a box ("Titel
+    toevoegen"; a slot shows its project there), "Opslaan" filled in the top bar, then rows led by
+    an icon and separated by dividers: Hele dag, start date and time, end date and time, calendar
+    (dot and name) or the slot's tasks, Bezet/Beschikbaar, Locatie toevoegen, Beschrijving
+    toevoegen; for an invitation Deelnemen, Ja/Nee/Misschien and the guests. A new slot says only
+    "Nog geen taken." (nothing can be dragged onto it yet).
+  - Colours: Google Calendar's eleven event colours (Tomaat … Grafiet, in Google's order) plus
+    "Andere kleur" (hue or hex), for projects and calendars. New projects take them in the order
+    #039BE5, #0B8043, #F4511E, #8E24AA, #D50000, #3F51B5, #F6BF26, #E67C73, #33B679, #7986CB,
+    #616161; a project without a valid colour shows #039BE5. Same lists as the website.
+  - Tijd: a running entry is edited like a stopped one (description, opdracht, date, start);
+    "Stoppen" saves the edits first, "Bewaren" saves without stopping. Stop asks for a required
+    description first, then a missing opdracht; those prompts and the dialog offer "Timer
+    verwijderen" (the page goes to the trash, nothing is recorded), which is never blocked. Tapping
+    the timer bar edits it.
+  - Project editor: task sources and the time database are cards; every time field (description,
+    date, status, running and done value, task and opdracht relation) is a drop-down, guessed when
+    the database is chosen (another status field guesses its values again) and changeable later.
 - **Android widgets** (Wim, 2026-11-28: as many as useful; Jetpack Glance, M3, dynamic colour,
   resizable, light/dark, all text translated, tap opens the right screen):
   1. **Vandaag**: today's agenda (events, slots with their tasks, planned tasks) with a now marker;

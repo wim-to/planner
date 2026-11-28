@@ -68,8 +68,14 @@ The Android app works like the website and Windows, with these differences:
   screen list. On a tablet or a wide phone in landscape it is a pane next to the calendar.
 - **Plan a task:** touch and hold it, then drag it into the calendar, onto a time slot or meeting, or
   back onto Tasks. A task inside a slot or meeting can be dragged out the same way.
+- **Another day or week:** swipe the calendar left or right. The ☰ button opens the menu with the
+  views, calendars and projects.
 - **New:** the + button offers Afspraak, Tijdslot and Tijd. Tapping an empty spot in the calendar
-  makes a new event there. Pull down to refresh.
+  makes a new event there. In the month view, a day without events has **Afspraak toevoegen**. The
+  timer button at the top starts a new timer. Pull down to refresh.
+- **Timer:** tap the timer bar to change the description, opdracht, date or start; **Stoppen** saves
+  and stops, **Timer verwijderen** throws the timer away without recording it.
+- **Colours:** projects and calendars use Google Calendar's colours; **Andere kleur** picks any colour.
 - **Share to Planner:** in another app, share a link or text and pick Planner. It becomes a new task;
   choose the project, a deadline and, if you like, when to plan it.
 - **Notifications:** the first start asks to allow them. The running timer stays in the

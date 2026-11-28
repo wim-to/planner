@@ -17,9 +17,12 @@ import to.wim.planner.ui.components.hexColor
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -171,7 +174,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         confirmEnabled = loaded && !saving && !failed,
         onDismiss = onDismiss,
         onConfirm = ::save,
-        actions = { IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, task.url.toUri())) }) { Icon(Icons.Outlined.OpenInNew, stringResource(if (task.kind == SourceKind.NOTION) R.string.open_in_notion else R.string.open_in_clickup)) } },
+        actions = { IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, task.url.toUri())) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(if (task.kind == SourceKind.NOTION) R.string.open_in_notion else R.string.open_in_clickup)) } },
     ) {
         // The title gets room to wrap here instead of being cut off in the top bar.
         val project = model.settings.project(task.projectId)
@@ -229,7 +232,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                             Text(p.name, Modifier.weight(1f))
                             val v = values[p.name] as? String
                             DatePickerButton(p.name, Dates.parseDay(v), if (v == null) stringResource(R.string.none) else Format.value(v), { values[p.name] = it.toString() })
-                            if (v != null) TextButton(onClick = { values[p.name] = null }) { Text(stringResource(R.string.action_clear)) }
+                            if (v != null) IconButton(onClick = { values[p.name] = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
                         }
                         "people" -> PeopleRow(p.name, (values[p.name] as? List<*>).orEmpty().map { it.toString() }, users) { pickPeople = p.name }
                         else -> OutlinedTextField(
@@ -254,7 +257,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.field_deadline), Modifier.weight(1f))
                     DatePickerButton(stringResource(R.string.field_deadline), cuDue, cuDue?.let(Format::dayMedium) ?: stringResource(R.string.none), { cuDue = it })
-                    if (cuDue != null) TextButton(onClick = { cuDue = null }) { Text(stringResource(R.string.action_clear)) }
+                    if (cuDue != null) IconButton(onClick = { cuDue = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
                 }
                 PeopleRow(stringResource(R.string.field_people), cuPeople.toList(), users.ifEmpty { task.people }) { pickPeople = "" }
             }
@@ -277,7 +280,8 @@ private fun PeopleRow(label: String, ids: List<String>, users: List<Person>, onE
     ListItem(
         headlineContent = { Text(label) },
         supportingContent = { Text(ids.map { id -> users.firstOrNull { it.id == id }?.name ?: id }.joinToString(", ").ifEmpty { stringResource(R.string.none) }) },
-        trailingContent = { TextButton(onClick = onEdit) { Text(stringResource(R.string.action_change)) } },
+        trailingContent = { Icon(Icons.Outlined.Edit, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        modifier = Modifier.clickable(onClickLabel = stringResource(R.string.action_change), onClick = onEdit),
     )
 }
 
@@ -365,8 +369,8 @@ private fun TimeSection(task: Task, model: CalendarModel, vm: PlannerViewModel, 
         ListItem(
             headlineContent = { Text(e.description.ifBlank { task.title }) },
             supportingContent = { Text(Format.dayMedium(Dates.dayOf(e.start, model.zone)) + ", " + Format.range(e.start, e.end ?: model.now)) },
-            modifier = Modifier.heightIn(min = 56.dp).padding(0.dp),
-            trailingContent = { TextButton(onClick = { onOpenEntry(e) }) { Text(stringResource(R.string.action_edit)) } },
+            // Tapping the row edits the entry.
+            modifier = Modifier.heightIn(min = 56.dp).clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpenEntry(e) },
         )
     }
 }

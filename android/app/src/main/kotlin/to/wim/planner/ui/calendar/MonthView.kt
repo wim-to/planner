@@ -19,7 +19,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,6 +69,7 @@ fun MonthView(
     onOpenDay: (LocalDate) -> Unit,
     onOpenEvent: (CalEvent) -> Unit,
     onOpenTask: (Task) -> Unit,
+    onNewEvent: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
@@ -133,12 +139,24 @@ fun MonthView(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Text(Format.dayLong(selected).replaceFirstChar { it.titlecase() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp))
+        // Events, planned tasks and time slots of the chosen day. The area keeps its height, so the
+        // weeks above don't jump between a busy and an empty day.
         val list = agendas[selected] ?: Agenda.day(selected, input, model.state.membership, model.settings, model.zone)
-        if (list.isEmpty()) {
-            Text(stringResource(R.string.day_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        }
-        LazyColumn(Modifier.fillMaxWidth().weight(0.9f)) {
-            items(list, key = { it.key }) { a -> AgendaRow(a, model.now, onOpenEvent, onOpenTask) }
+        Box(Modifier.fillMaxWidth().weight(0.9f)) {
+            if (list.isEmpty()) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Text(stringResource(R.string.day_no_events), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { onNewEvent(selected) }, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding, modifier = Modifier.padding(top = 4.dp).heightIn(min = 48.dp)) {
+                        Icon(Icons.Rounded.Add, null, Modifier.size(ButtonDefaults.IconSize))
+                        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                        Text(stringResource(R.string.event_add))
+                    }
+                }
+            } else {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    items(list, key = { it.key }) { a -> AgendaRow(a, model.now, onOpenEvent, onOpenTask) }
+                }
+            }
         }
     }
 }

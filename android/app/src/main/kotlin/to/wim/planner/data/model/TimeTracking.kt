@@ -57,6 +57,28 @@ object TimeTracking {
         else -> null
     }
 
+    /** What keeps a timer from stopping until the user supplies it. */
+    enum class StopBlocker { DESCRIPTION, OPDRACHT }
+
+    /**
+     * What blocks a stop (web `stopBlocker`): a required description that is empty, else an
+     * opdracht the project needs, has [hasOptions] to choose from and that is not set.
+     */
+    fun stopBlocker(cfg: TimeConfig?, description: String, opdrachtId: String?, hasOptions: Boolean): StopBlocker? = when {
+        cfg == null -> null
+        cfg.descriptionRequired && description.isBlank() -> StopBlocker.DESCRIPTION
+        cfg.opdracht != null && opdrachtId.isNullOrEmpty() && hasOptions -> StopBlocker.OPDRACHT
+        else -> null
+    }
+
+    /** A stop from outside the app (notification) can't ask for a description: it has to open the app. */
+    fun stopNeedsApp(cfg: TimeConfig?, description: String): Boolean = stopBlocker(cfg, description, "-", false) == StopBlocker.DESCRIPTION
+
+    /** How deleting an entry is confirmed (web `deleteConfirmKeys`): a running timer is discarded, a logged one deleted. */
+    enum class DeleteConfirm { DISCARD_TIMER, DELETE_ENTRY }
+
+    fun deleteConfirm(entry: TimeEntry): DeleteConfirm = if (entry.running) DeleteConfirm.DISCARD_TIMER else DeleteConfirm.DELETE_ENTRY
+
     private fun statusValue(type: String, name: String): JsonElement =
         JsonObject(mapOf(type to JsonObject(mapOf("name" to JsonPrimitive(name)))))
 
@@ -103,6 +125,21 @@ object TimeTracking {
         return JsonObject(props)
     }
 
+    /**
+     * Properties for editing an entry, running or not (web `editProperties`): description, start
+     * (and end when stopped) and the opdracht. A running entry keeps its open range and its
+     * running status, so no status is written. [opdrachtId] null leaves the relation as it is; an
+     * empty string clears it. Edited times are kept as typed, without rounding.
+     */
+    fun editProperties(cfg: TimeConfig, description: String, start: Long, end: Long?, opdrachtId: String?, zone: ZoneId): JsonObject {
+        val props = LinkedHashMap<String, JsonElement>()
+        props[cfg.title] = titleValue(description)
+        val range = if (end != null) mapOf("start" to Dates.offsetIso(start, zone), "end" to Dates.offsetIso(end, zone)) else mapOf("start" to Dates.offsetIso(start, zone))
+        props[cfg.date] = jsonOf("date" to range)
+        if (cfg.opdracht != null && opdrachtId != null) props[cfg.opdracht] = relation(if (opdrachtId.isEmpty()) emptyList() else listOf(opdrachtId))
+        return JsonObject(props)
+    }
+
     /** Reads a page of the time-entries database (Notion API page object). */
     fun parseEntry(page: JsonObject, cfg: TimeConfig, projectId: String, zone: ZoneId): TimeEntry? {
         val id = page.s("id") ?: return null
@@ -125,6 +162,87 @@ object TimeTracking {
             url = page.s("url"),
         )
     }
+}
+
+/**
+ * The time database's fields in Settings (web `detectTimeConfig`, `timeFieldOptions` and
+ * `withStatus`): guessed from the database's properties when it is chosen, and changeable at any
+ * time with a drop-down per field.
+ */
+object TimeFields {
+    /** A property of the time database: its name, its Notion type and (status/select) its options. */
+    data class Prop(val name: String, val type: String, val options: List<String> = emptyList())
+
+    /** What each field can be set to. */
+    data class Options(
+        val title: List<String>,
+        val date: List<String>,
+        val status: List<String>,
+        val statusOptions: Map<String, List<String>>,
+        val relation: List<String>,
+    )
+
+    private val RUNNING = Regex("lopend|loopt|running|bezig|actief|active|in progress|gestart|started", RegexOption.IGNORE_CASE)
+    private val DONE = Regex("klaar|done|gestopt|afgerond|stopped|complete|voltooid|finished|beëindigd", RegexOption.IGNORE_CASE)
+    private val DATE = Regex("^(datum|date|tijd|time|wanneer|when|periode|period)$", RegexOption.IGNORE_CASE)
+    private val STATUS = Regex("status|staat|state", RegexOption.IGNORE_CASE)
+    private val TASK = Regex("taak|taken|task", RegexOption.IGNORE_CASE)
+    private val OPDRACHT = Regex("opdracht|assignment|job|klant|client", RegexOption.IGNORE_CASE)
+
+    private fun isStatus(p: Prop) = p.type == "status" || p.type == "select"
+
+    /**
+     * Guesses the fields of database [db] from its properties; null when it has no date or no
+     * status (or select) property. Rounding 15 minutes, description not required.
+     */
+    fun detect(db: String, dbTitle: String?, titleProp: String, props: List<Prop>): TimeConfig? {
+        val dates = props.filter { it.type == "date" }
+        val statuses = props.filter { it.type == "status" } + props.filter { it.type == "select" }
+        val date = dates.firstOrNull { DATE.matches(it.name.trim()) } ?: dates.firstOrNull() ?: return null
+        val status = statuses.firstOrNull { STATUS.containsMatchIn(it.name) } ?: statuses.firstOrNull() ?: return null
+        val (running, done) = guessValues(status.options)
+        val relations = props.filter { it.type == "relation" }
+        val task = relations.firstOrNull { TASK.containsMatchIn(it.name) }
+        val opdracht = relations.firstOrNull { it != task && OPDRACHT.containsMatchIn(it.name) }
+        return TimeConfig(
+            db = db,
+            title = titleProp.ifEmpty { props.firstOrNull { it.type == "title" }?.name.orEmpty() },
+            date = date.name,
+            status = status.name,
+            running = running,
+            done = done,
+            taskRelation = task?.name,
+            opdracht = opdracht?.name,
+            dbTitle = dbTitle,
+        )
+    }
+
+    /** The running and done values guessed from a status property's options. */
+    fun guessValues(options: List<String>): Pair<String, String> {
+        val running = options.firstOrNull { RUNNING.containsMatchIn(it) } ?: options.firstOrNull().orEmpty()
+        val done = options.firstOrNull { it != running && DONE.containsMatchIn(it) } ?: options.lastOrNull { it != running }.orEmpty()
+        return running to done
+    }
+
+    /** What each field can be set to, from the database's properties (the drop-downs). */
+    fun options(props: List<Prop>): Options {
+        fun names(vararg types: String) = props.filter { it.type in types }.map { it.name }
+        val statusOptions = props.filter(::isStatus).associate { it.name to it.options }
+        return Options(names("title"), names("date"), statusOptions.keys.toList(), statusOptions, names("relation"))
+    }
+
+    /** The config after choosing another status property: its running and done values are guessed again. */
+    fun withStatus(cfg: TimeConfig, props: List<Prop>, status: String): TimeConfig {
+        val (running, done) = props.firstOrNull { it.name == status && isStatus(it) }?.let { guessValues(it.options) } ?: ("" to "")
+        return cfg.copy(status = status, running = running, done = done)
+    }
+
+    /**
+     * The choices of a drop-down: the saved [value] first when the database no longer has it, so
+     * it stays visible, then the database's [list]; with [optional] an empty choice ("Geen") first.
+     */
+    fun choices(list: List<String>, value: String?, optional: Boolean = false): List<String> =
+        (if (optional) listOf("") else emptyList()) + (listOfNotNull(value?.takeIf { it.isNotEmpty() }) + list).distinct()
 }
 
 /** Readers for Notion property values (Notion API 2022-06-28). */
