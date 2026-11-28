@@ -362,7 +362,7 @@ fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subt
 
 /** A row that is one checkbox, with a colour dot: tapping anywhere on it toggles. */
 @Composable
-fun CheckRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, color: Color? = null, modifier: Modifier = Modifier) {
+fun CheckRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, color: Color? = null) {
     Row(
         modifier
             .fillMaxWidth()

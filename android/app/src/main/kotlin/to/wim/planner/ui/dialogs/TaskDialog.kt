@@ -6,6 +6,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.components.hexColor
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -158,19 +166,25 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     }
 
     FullScreenDialog(
-        title = task.title,
+        title = "",
         confirm = stringResource(R.string.action_save),
         confirmEnabled = loaded && !saving && !failed,
         onDismiss = onDismiss,
         onConfirm = ::save,
         actions = { IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, task.url.toUri())) }) { Icon(Icons.Outlined.OpenInNew, stringResource(if (task.kind == SourceKind.NOTION) R.string.open_in_notion else R.string.open_in_clickup)) } },
     ) {
-        Text(
-            model.settings.project(task.projectId)?.name.orEmpty(),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
+        // The title gets room to wrap here instead of being cut off in the top bar.
+        val project = model.settings.project(task.projectId)
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (project != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ColorDot(hexColor(project.color), size = 10)
+                    Spacer(Modifier.width(8.dp))
+                    Text(project.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Text(task.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+        }
         when {
             !loaded -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             failed -> Text(stringResource(R.string.task_load_failed), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
@@ -202,9 +216,14 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                                 }
                             }
                         }
-                        "checkbox" -> Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        "checkbox" -> Row(
+                            Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                                .toggleable(values[p.name] == true, role = Role.Checkbox) { values[p.name] = it }
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(p.name, Modifier.weight(1f))
-                            Checkbox(values[p.name] == true, { values[p.name] = it })
+                            Checkbox(values[p.name] == true, onCheckedChange = null)
                         }
                         "date" -> Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(p.name, Modifier.weight(1f))

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -20,11 +19,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.KeyboardReturn
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,7 +55,11 @@ import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TaskGrouping
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
+import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.theme.EmptyState
+import to.wim.planner.ui.theme.SkeletonLine
+import to.wim.planner.ui.theme.loadingSemantics
 import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragItem
 import to.wim.planner.ui.drag.DropHit
@@ -101,9 +107,9 @@ fun TasksPanel(
         Column(Modifier.fillMaxSize()) {
             header()
             when {
-                model.state.initial && model.state.loading -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                model.settings.projects.isEmpty() -> Empty(stringResource(R.string.tasks_no_projects))
-                groups.isEmpty() -> Empty(stringResource(R.string.tasks_empty))
+                model.state.initial && model.state.loading -> LoadingRows()
+                model.settings.projects.isEmpty() -> EmptyState(Icons.Outlined.FolderOpen, stringResource(R.string.tasks_no_projects))
+                groups.isEmpty() -> EmptyState(Icons.Outlined.TaskAlt, stringResource(R.string.tasks_empty))
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     item {
                         TextButton(onClick = onQuickAdd, modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp)) {
@@ -115,14 +121,7 @@ fun TasksPanel(
                     groups.forEach { g ->
                         val key = g.group.toString()
                         stickyHeader(key = "h:$key") {
-                            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                                Text(
-                                    Format.group(res, g.group, today),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = if (g.group == DeadlineGroup.Late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                )
-                            }
+                            GroupHeader(Format.group(res, g.group, today), g.open.size, late = g.group == DeadlineGroup.Late)
                         }
                         items(g.open, key = { "t:${it.id}" }) { t -> TaskRow(t, model, drag, onOpenTask, onPlay) }
                         if (g.planned.isNotEmpty()) {
@@ -158,37 +157,103 @@ fun TasksPanel(
     }
 }
 
+/** Group title with the number of open tasks in it; "Late" reads in the error colour. */
 @Composable
-private fun Empty(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))
+private fun GroupHeader(title: String, count: Int, late: Boolean) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (count > 0) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    count.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+            }
+        }
+    }
 }
 
-/** Card: project colour bar and name, title, deadline; play starts a timer for the task. */
+/** Still placeholder rows shaped like task rows while the first load runs. */
+@Composable
+private fun LoadingRows() {
+    val label = stringResource(R.string.loading)
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).loadingSemantics(label)) {
+        repeat(4) { i ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(20.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(10.dp)))
+                Spacer(Modifier.width(16.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SkeletonLine(if (i % 2 == 0) 220.dp else 170.dp)
+                    SkeletonLine(120.dp, height = 10.dp)
+                }
+            }
+        }
+    }
+}
+
+/** The status icon by status group: open, busy or done. */
+private fun statusIcon(group: String) = when (group) {
+    "in_progress", "custom" -> Icons.Outlined.Contrast
+    "complete", "done", "closed" -> Icons.Outlined.TaskAlt
+    else -> Icons.Outlined.RadioButtonUnchecked
+}
+
+/**
+ * One task: status icon in the project colour, title, then project, deadline (error colour when
+ * late) and planning; play starts a timer for the task.
+ */
 @Composable
 fun TaskRow(t: Task, model: CalendarModel, drag: DragController, onOpenTask: (Task) -> Unit, onPlay: (Task) -> Unit) {
     val project = model.settings.project(t.projectId)
     val color = hexColor(project?.color)
     val plan = Planning.planOf(t, model.zone)
+    val today = Dates.dayOf(model.now, model.zone)
+    val late = t.deadline?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }?.isBefore(today) == true
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+        Modifier.fillMaxWidth().heightIn(min = 64.dp)
             .clickable { onOpenTask(t) }
             .dragSource(drag) { DragItem.TaskItem(t, model.state.membership.hostOf[t.id]) }
-            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(4.dp).fillMaxHeight().heightIn(min = 36.dp).background(color, RoundedCornerShape(2.dp)))
-        Spacer(Modifier.width(12.dp))
+        Icon(statusIcon(t.statusGroup), t.status, Modifier.size(20.dp), tint = color)
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val bits = listOfNotNull(
-                project?.name,
-                t.deadline?.let { stringResource(R.string.deadline_short, Format.value(t.deadlineFull ?: it)) },
-                plan?.let { if (it.allDay) Format.dayMedium(Dates.dayOf(it.start, model.zone)) else Format.dayMedium(Dates.dayOf(it.start, model.zone)) + " " + Format.time(it.start) },
-            )
-            Text(bits.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val small = MaterialTheme.typography.bodySmall
+                val variant = MaterialTheme.colorScheme.onSurfaceVariant
+                if (project != null) {
+                    ColorDot(color, size = 8)
+                    Spacer(Modifier.width(6.dp))
+                    Text(project.name, style = small, color = variant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                }
+                t.deadline?.let {
+                    if (project != null) Text(" · ", style = small, color = variant)
+                    Text(
+                        stringResource(R.string.deadline_short, Format.value(t.deadlineFull ?: it)),
+                        style = small,
+                        color = if (late) MaterialTheme.colorScheme.error else variant,
+                        maxLines = 1,
+                    )
+                }
+                plan?.let {
+                    val day = Format.dayMedium(Dates.dayOf(it.start, model.zone))
+                    if (project != null || t.deadline != null) Text(" · ", style = small, color = variant)
+                    Text(if (it.allDay) day else day + " " + Format.time(it.start), style = small, color = variant, maxLines = 1)
+                }
+            }
         }
         if (project?.time?.ready == true) {
-            IconButton(onClick = { onPlay(t) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start_for, t.title)) }
+            IconButton(onClick = { onPlay(t) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start_for, t.title), tint = MaterialTheme.colorScheme.primary) }
         }
     }
 }

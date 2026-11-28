@@ -62,7 +62,6 @@
     <string name="new_timer">New timer</string>
     <string name="search">Search</string>
     <string name="search_hint">Search tasks and events</string>
-    <string name="search_help">Searches task titles and the events of the loaded days.</string>
     <string name="search_none">Nothing found for \"%1$s\".</string>
 
     <!-- Event dialog -->
@@ -189,7 +188,6 @@
     <string name="account_expired">Sign-in expired</string>
     <string name="calendars_none">No calendars found.</string>
     <string name="slot_calendar">Calendar for time slots</string>
-    <string name="slot_calendar_help">Time slots are events in this calendar.</string>
     <string name="project_add">Add project</string>
     <string name="project_new">New project</string>
     <string name="project_edit">Edit project</string>

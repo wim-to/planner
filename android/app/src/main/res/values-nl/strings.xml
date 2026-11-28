@@ -62,7 +62,6 @@
     <string name="new_timer">Nieuwe timer</string>
     <string name="search">Zoeken</string>
     <string name="search_hint">Zoek taken en afspraken</string>
-    <string name="search_help">Zoekt in de titels van taken en in de afspraken van de geladen dagen.</string>
     <string name="search_none">Niets gevonden voor \"%1$s\".</string>
 
     <!-- Event dialog -->
@@ -189,7 +188,6 @@
     <string name="account_expired">Aanmelding verlopen</string>
     <string name="calendars_none">Geen agenda\'s gevonden.</string>
     <string name="slot_calendar">Agenda voor tijdsloten</string>
-    <string name="slot_calendar_help">Tijdsloten zijn afspraken in deze agenda.</string>
     <string name="project_add">Project toevoegen</string>
     <string name="project_new">Nieuw project</string>
     <string name="project_edit">Project bewerken</string>

@@ -57,6 +57,7 @@ import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.SettingRow
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.viewmodel.PlannerViewModel
+import to.wim.planner.ui.components.SwitchRow
 
 /** A project: name, colour, task sources and time tracking. */
 @Composable
@@ -93,7 +94,7 @@ fun ProjectEditor(
             OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.field_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         }
         SettingRow(title = stringResource(R.string.color), onClick = { pickColor = true }) { ColorDot(hexColor(color), size = 24) }
-        SettingRow(title = stringResource(R.string.project_hidden), subtitle = stringResource(R.string.project_hidden_help)) { Switch(hidden, { hidden = it }) }
+        SwitchRow(title = stringResource(R.string.project_hidden), checked = hidden, onChange = { hidden = it }, subtitle = stringResource(R.string.project_hidden_help))
 
         SectionTitle(stringResource(R.string.sources))
         if (sources.isEmpty()) Text(stringResource(R.string.sources_none), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -174,7 +175,7 @@ private fun ClickUpSourceRow(src: ClickUpSource, onChange: (ClickUpSource) -> Un
         supportingContent = { Text(stringResource(R.string.place_clickup) + " · " + stringResource(levelLabel(src.level))) },
         trailingContent = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.source_remove)) } },
     )
-    SettingRow(title = stringResource(R.string.source_mine)) { Switch(src.mine, { onChange(src.copy(mine = it)) }) }
+    SwitchRow(title = stringResource(R.string.source_mine), checked = src.mine, onChange = { onChange(src.copy(mine = it)) })
     // The planning of ClickUp tasks is kept by Planner; the deadline is ClickUp's due date.
     Row(Modifier.padding(horizontal = 16.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.planning), style = MaterialTheme.typography.bodyMedium)
@@ -235,7 +236,7 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, onChange: (Tim
                 { if (it == 0) stringResource(R.string.off) else stringResource(R.string.lead_minutes, it) },
                 { onChange(t.copy(roundingMinutes = it)) },
             )
-            SettingRow(title = stringResource(R.string.time_description_required)) { Switch(t.descriptionRequired, { onChange(t.copy(descriptionRequired = it)) }) }
+            SwitchRow(title = stringResource(R.string.time_description_required), checked = t.descriptionRequired, onChange = { onChange(t.copy(descriptionRequired = it)) })
             if (!t.ready) Text(stringResource(R.string.time_incomplete), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
     }

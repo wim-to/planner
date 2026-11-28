@@ -63,6 +63,7 @@ import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.TimePickerButton
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.viewmodel.PlannerViewModel
+import androidx.compose.foundation.selection.toggleable
 
 /** What the event dialog edits: an existing event, or a new Afspraak or Tijdslot at [start]. */
 sealed interface EventTarget {
@@ -174,9 +175,12 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 }
             }
             if (!isSlot) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(allDay, enabled = canEdit, role = Role.Switch) { allDay = it },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(stringResource(R.string.all_day), Modifier.weight(1f))
-                    Switch(allDay, { allDay = it }, enabled = canEdit)
+                    Switch(allDay, onCheckedChange = null, enabled = canEdit)
                 }
             }
             if (!valid && cal.isNotEmpty()) Text(stringResource(R.string.error_end_before_start), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -218,9 +222,12 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                     leading = { ColorDot(hexColor(model.settings.cal[it.id]?.color ?: it.color)) },
                 )
             }
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(free, enabled = canEdit, role = Role.Switch) { free = it }.padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(stringResource(R.string.field_show_as_free), Modifier.weight(1f))
-                Switch(free, { free = it }, enabled = canEdit)
+                Switch(free, onCheckedChange = null, enabled = canEdit)
             }
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(location, { location = it }, label = { Text(stringResource(R.string.field_location)) }, enabled = canEdit, singleLine = true, modifier = Modifier.fillMaxWidth())

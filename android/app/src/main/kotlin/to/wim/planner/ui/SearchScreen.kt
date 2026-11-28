@@ -1,6 +1,15 @@
 package to.wim.planner.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,9 +53,13 @@ import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.data.model.Task
 import to.wim.planner.ui.calendar.CalendarModel
-import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.calendar.blockAccent
+import to.wim.planner.ui.calendar.blockFill
+import to.wim.planner.ui.components.DialogBarsFollowTheme
 import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.theme.EmptyState
+import to.wim.planner.ui.theme.readableWidth
 
 /** Search tasks and loaded events by title (spec: "Also in this release" 1). */
 @Composable
@@ -57,8 +70,9 @@ fun SearchScreen(model: CalendarModel, onOpenTask: (Task) -> Unit, onOpenEvent: 
     val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
     val (tasks, events) = Agenda.search(query, input, model.settings)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        DialogBarsFollowTheme()
         Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().readableWidth()) {
                 TextField(
                     value = query,
                     onValueChange = { query = it },
@@ -66,12 +80,17 @@ fun SearchScreen(model: CalendarModel, onOpenTask: (Task) -> Unit, onOpenEvent: 
                     singleLine = true,
                     leadingIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
                     trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) } },
-                    colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    shape = RoundedCornerShape(28.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 56.dp).focusRequester(focus),
                 )
-                when {
-                    query.isBlank() -> Text(stringResource(R.string.search_help), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    tasks.isEmpty() && events.isEmpty() -> Text(stringResource(R.string.search_none, query), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (query.isNotBlank() && tasks.isEmpty() && events.isEmpty()) {
+                    EmptyState(Icons.Outlined.SearchOff, stringResource(R.string.search_none, query))
                 }
                 LazyColumn(Modifier.fillMaxSize()) {
                     if (tasks.isNotEmpty()) item { SectionTitle(stringResource(R.string.tasks)) }
@@ -79,7 +98,7 @@ fun SearchScreen(model: CalendarModel, onOpenTask: (Task) -> Unit, onOpenEvent: 
                         ListItem(
                             headlineContent = { Text(t.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                             supportingContent = { Text(listOfNotNull(model.settings.project(t.projectId)?.name, t.deadline?.let { Format.value(it) }).joinToString(" · ")) },
-                            leadingContent = { ColorDot(hexColor(model.settings.project(t.projectId)?.color)) },
+                            leadingContent = { ResultTile(Icons.Outlined.TaskAlt, hexColor(model.settings.project(t.projectId)?.color)) },
                             modifier = Modifier.heightIn(min = 56.dp).clickable { onOpenTask(t) },
                         )
                     }
@@ -88,12 +107,20 @@ fun SearchScreen(model: CalendarModel, onOpenTask: (Task) -> Unit, onOpenEvent: 
                         ListItem(
                             headlineContent = { Text(e.title.ifBlank { stringResource(R.string.no_title) }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                             supportingContent = { Text(Format.dayMedium(Dates.dayOf(e.start, model.zone)) + if (e.allDay) "" else ", " + Format.range(e.start, e.end)) },
-                            leadingContent = { ColorDot(model.eventColor(e)) },
+                            leadingContent = { ResultTile(Icons.Outlined.Event, model.eventColor(e)) },
                             modifier = Modifier.heightIn(min = 56.dp).clickable { onOpenEvent(e) },
                         )
                     }
                 }
             }
         }
+    }
+}
+
+/** A 40dp rounded tile in the item's colour, with what kind of result it is. */
+@Composable
+private fun ResultTile(icon: ImageVector, color: Color) {
+    Box(Modifier.size(40.dp).background(blockFill(color), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(20.dp), tint = blockAccent(color))
     }
 }

@@ -6,23 +6,34 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +43,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -55,8 +71,10 @@ import to.wim.planner.ui.components.ChoiceField
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.Place
+import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.SettingRow
+import to.wim.planner.ui.components.SwitchRow
 import to.wim.planner.ui.components.TimePickerButton
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.viewmodel.PlannerViewModel
@@ -86,9 +104,13 @@ fun SettingsScreen(
         vm.emit(if (text != null && vm.repo.importSettings(text)) Notice.SettingsImported else Notice.ImportFailed)
     }
 
-    FullScreenDialog(title = stringResource(R.string.settings), confirm = null, onDismiss = onDismiss, onConfirm = {}) {
+    FullScreenDialog(title = stringResource(R.string.settings), confirm = null, onDismiss = onDismiss, onConfirm = {}, large = true, back = true) {
         // Everything below is stored in Planner's own synced settings.
-        SectionTitle(stringResource(R.string.settings_synced), place = Place.PLANNER)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            PlaceIcon(Place.PLANNER)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.settings_synced), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
 
         SectionTitle(stringResource(R.string.settings_accounts))
         listOf(Service.GOOGLE, Service.NOTION, Service.CLICKUP).forEach { s ->
@@ -113,11 +135,17 @@ fun SettingsScreen(
         if (calendars.isEmpty()) Text(stringResource(R.string.calendars_none), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         calendars.forEach { c ->
             val pref = settings.cal[c.id] ?: CalendarPref()
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(pref.on, { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } })
-                Text(c.name, Modifier.weight(1f))
-                IconButton(onClick = { colorFor = c.id }) { ColorDot(hexColor(pref.color ?: c.color), size = 20) }
-            }
+            val colorLabel = stringResource(R.string.color) + ": " + c.name
+            SwitchRow(
+                title = c.name,
+                checked = pref.on,
+                onChange = { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } },
+                leading = {
+                    IconButton(onClick = { colorFor = c.id }, modifier = Modifier.semantics { contentDescription = colorLabel }) {
+                        ColorDot(hexColor(pref.color ?: c.color), size = 20)
+                    }
+                },
+            )
         }
         SectionTitle(stringResource(R.string.slot_calendar), place = Place.GOOGLE)
         ChoiceField(
@@ -127,13 +155,12 @@ fun SettingsScreen(
             optionLabel = { it?.name ?: stringResource(R.string.none) },
             onChoose = { c -> vm.updateSettings { it.copy(slotCal = c?.id) } },
         )
-        Text(stringResource(R.string.slot_calendar_help), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         SectionTitle(stringResource(R.string.settings_projects))
         settings.projects.forEachIndexed { i, p ->
             SettingRow(title = p.name.ifBlank { stringResource(R.string.no_title) }, subtitle = p.sources.joinToString(", ") { it.title }.ifEmpty { null }, onClick = { editing = p }) {
-                Row {
-                    ColorDot(hexColor(p.color), Modifier.padding(top = 16.dp, end = 8.dp), size = 16)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ColorDot(hexColor(p.color), Modifier.padding(end = 8.dp), size = 16)
                     IconButton(onClick = { vm.updateSettings { s -> s.copy(projects = s.projects.toMutableList().apply { add(i - 1, removeAt(i)) }) } }, enabled = i > 0) {
                         Icon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.move_up))
                     }
@@ -151,17 +178,17 @@ fun SettingsScreen(
         NotifySection(settings.notify, vm)
 
         SectionTitle(stringResource(R.string.settings_display))
-        ChoiceField(
+        SegmentedChoice(
             label = stringResource(R.string.theme),
-            value = stringResource(themeLabel(settings.theme)),
             options = listOf("system", "light", "dark"),
+            selected = settings.theme.takeIf { it == "light" || it == "dark" } ?: "system",
             optionLabel = { stringResource(themeLabel(it)) },
             onChoose = { t -> vm.updateSettings { it.copy(theme = t) } },
         )
-        ChoiceField(
+        SegmentedChoice(
             label = stringResource(R.string.language),
-            value = if (settings.lang == "en") "English" else "Nederlands",
             options = listOf("nl", "en"),
+            selected = if (settings.lang == "en") "en" else "nl",
             optionLabel = { if (it == "en") "English" else "Nederlands" },
             onChoose = { l -> vm.updateSettings { it.copy(lang = l) } },
         )
@@ -182,6 +209,7 @@ fun SettingsScreen(
                 optionLabel = { Format.minuteText(it * 60) },
                 onChoose = { h -> vm.updateSettings { it.copy(hoursFrom = h, hoursTo = maxOf(it.hoursTo, h + 1)) } },
                 modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(0.dp),
             )
             ChoiceField(
                 label = stringResource(R.string.hours_to),
@@ -190,14 +218,24 @@ fun SettingsScreen(
                 optionLabel = { Format.minuteText(it * 60) },
                 onChoose = { h -> vm.updateSettings { it.copy(hoursTo = h) } },
                 modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(0.dp),
             )
         }
 
         SectionTitle(stringResource(R.string.settings_backup))
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { export.launch("planner-settings.json") }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_export)) }
-            OutlinedButton(onClick = { import.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_import)) }
+            OutlinedButton(onClick = { export.launch("planner-settings.json") }, modifier = Modifier.heightIn(min = 48.dp), contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
+                Icon(Icons.Outlined.FileUpload, null, Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text(stringResource(R.string.action_export))
+            }
+            OutlinedButton(onClick = { import.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.heightIn(min = 48.dp), contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
+                Icon(Icons.Outlined.FileDownload, null, Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text(stringResource(R.string.action_import))
+            }
         }
+        Spacer(Modifier.size(24.dp))
     }
 
     editing?.let { p ->
@@ -229,6 +267,23 @@ fun newProject(settings: PlannerSettings) = Project(
     color = SettingsCodec.PALETTE[settings.projects.size % SettingsCodec.PALETTE.size],
 )
 
+/** A short set of exclusive options shown at once: a label above a segmented button row. */
+@Composable
+private fun <T> SegmentedChoice(label: String, options: List<T>, selected: T, optionLabel: @Composable (T) -> String, onChoose: (T) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 8.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { i, o ->
+                SegmentedButton(
+                    selected = o == selected,
+                    onClick = { onChoose(o) },
+                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                ) { Text(optionLabel(o), maxLines = 1) }
+            }
+        }
+    }
+}
+
 private fun themeLabel(t: String) = when (t) {
     "light" -> R.string.theme_light
     "dark" -> R.string.theme_dark
@@ -251,15 +306,13 @@ private fun NotifySection(n: NotifySettings, vm: PlannerViewModel) {
             context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri()))
         })
     }
-    SettingRow(title = stringResource(R.string.notify_events), subtitle = stringResource(R.string.notify_events_help)) {
-        Switch(n.events, { v -> set { it.copy(events = v) } })
-    }
+    SwitchRow(title = stringResource(R.string.notify_events), checked = n.events, onChange = { v -> set { it.copy(events = v) } }, subtitle = stringResource(R.string.notify_events_help))
     SettingRow(title = stringResource(R.string.notify_google_link), icon = Icons.Outlined.OpenInNew, onClick = {
         context.startActivity(Intent(Intent.ACTION_VIEW, "https://calendar.google.com/calendar/r/settings".toUri()))
     })
-    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-    SettingRow(title = stringResource(R.string.notify_planning)) { Switch(n.taskPlanning, { v -> set { it.copy(taskPlanning = v) } }) }
-    SettingRow(title = stringResource(R.string.notify_deadline)) { Switch(n.taskDeadline, { v -> set { it.copy(taskDeadline = v) } }) }
+    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    SwitchRow(title = stringResource(R.string.notify_planning), checked = n.taskPlanning, onChange = { v -> set { it.copy(taskPlanning = v) } })
+    SwitchRow(title = stringResource(R.string.notify_deadline), checked = n.taskDeadline, onChange = { v -> set { it.copy(taskDeadline = v) } })
     ChoiceField(
         label = stringResource(R.string.notify_lead),
         value = leadLabel(n.lead),
@@ -270,7 +323,7 @@ private fun NotifySection(n: NotifySettings, vm: PlannerViewModel) {
     SettingRow(title = stringResource(R.string.notify_all_day_at)) {
         TimePickerButton(stringResource(R.string.notify_all_day_at), n.allDayMinute, { m -> set { it.copy(allDayTime = Format.minuteText(m)) } })
     }
-    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
     ChoiceField(
         label = stringResource(R.string.notify_long_running),
         value = longLabel(n.longRunningHours),
@@ -298,10 +351,17 @@ fun ColorPicker(current: String?, onPick: (String?) -> Unit, onDismiss: () -> Un
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.color)) },
         text = {
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val name = stringResource(R.string.color)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 SettingsCodec.PALETTE.forEach { c ->
-                    IconButton(onClick = { onPick(c) }) {
-                        ColorDot(hexColor(c), size = if (c.equals(current, true)) 32 else 26)
+                    val on = c.equals(current, true)
+                    val color = hexColor(c)
+                    IconButton(onClick = { onPick(c) }, modifier = Modifier.semantics { contentDescription = name; selected = on }) {
+                        Box(contentAlignment = Alignment.Center) {
+                            ColorDot(color, size = 32)
+                            // The chosen colour carries a check, so it doesn't rely on size or colour alone.
+                            if (on) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = if (color.luminance() > 0.45f) Color.Black else Color.White)
+                        }
                     }
                 }
             }

@@ -305,3 +305,32 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   thin bar beside each day.
 - Side panels open on the right and close with Esc; anything that changes other people's
   calendars (guests) or removes data asks first; most changes offer Ongedaan maken.
+
+### Planner on Android
+
+Planner's Android app (`android/`) follows the Material 3 rules above with its own seed
+`#2D7FF9` and no Dynamic color, so it looks the same as Windows and the web on every phone.
+
+- Top app bar: menu, the month as the title (the year only when it isn't this year) as a button
+  that opens a date picker, Vandaag, previous, next, search. On wide windows (840dp and up) the
+  view switch (Dag / 3 dagen / Week / Maand) is a segmented button in the bar; on a phone it is
+  in the drawer, where the chosen view has a filled icon.
+- Calendar blocks are tonal: the calendar or project colour mixed into the surface (20% light,
+  38% dark) with a thin border in the colour and onSurface text, so text reads on any colour.
+  Time slots use a lighter tint and a dashed border; events shown as free have a dashed border;
+  planned tasks are a plain surface with a 1.5dp border in the project colour. Today is a primary
+  circle; the current time is an error-coloured line with a dot.
+- Month: weeks are separated by a hairline, not a box per day; the chosen day is a
+  secondaryContainer tile with 12dp corners.
+- Tasks: rows show a status icon (open, busy, done) in the project colour, the title, then the
+  project's dot and name, the deadline (error colour when late) and the planning. Group headings
+  are Title Small with the number of open tasks. Loading shows still placeholder rows; no
+  projects or no open tasks show the shared empty state.
+- The + button opens a menu of extended FABs over a scrim; it closes with back, a tap outside or
+  the button itself (which turns into a close button). The running timer is a secondaryContainer
+  bar with the time in tabular figures.
+- Settings: a large top app bar with back; switches and checkboxes take the whole row; Theme and
+  Language are segmented buttons; the chosen colour in the colour picker carries a check.
+- Search: a rounded search field; results start with a 40dp tile in the item's colour with a task
+  or event icon.
+- Widgets use the app's own light and dark colour schemes on a rounded surface.
