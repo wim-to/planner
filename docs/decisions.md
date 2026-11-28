@@ -393,3 +393,43 @@ idempotent, so a large first sync simply continues on the next run; leftovers ar
 a run that read every source completely. "Kopieën wissen" deletes only the sync's own copies (the
 Apps Script deleted every event in the destination). Considered: keeping the Apps Script (a second
 place to maintain, settings not in Planner).
+
+## Planner: one React UI for Windows and the website (2026-11-28)
+
+The Windows app and the website share one React UI (`windows/src/`), built twice by Vite: the
+default mode for Electron and `--mode web` into `web/dist`, which the worker serves. The UI reaches
+the system only through `src/platform/` (Electron: `window.plannerAPI`; web: `platform/web.js`), so
+the screens, the store and the logic are the same code. The website's CSP allows only
+`www.googleapis.com` besides its own origin: Google Calendar accepts browser calls, Notion and
+ClickUp go through the worker's pass-through. The Electron CSP stays `connect-src 'self'`; all
+network calls go through the main process (`electron/apiRequest.cjs`, a fixed host per service).
+Considered: a separate web app (two UIs to keep the same).
+
+## Planner: only Dutch (nl-BE) and English (en-GB) (2026-11-28)
+
+Planner ships in nl-BE (the default) and en-GB. Time Tracker's French, German, Spanish and Italian
+were not carried over: every text is new, and the owner uses Dutch. `src/i18n.test.js` checks that
+both files have the same keys and placeholders, that every key the code uses exists, and that no
+text has an em dash.
+
+## Planner: what Time Tracker's Windows app parts were dropped (2026-11-28)
+
+The Windows app no longer has Time Tracker's small always-on-top timer window, presets, the
+`--preset=` argument, timer notifications to phones (Firebase) or the old settings sync per Notion
+user. Timers keep working with Time Tracker's rules (same Notion properties), so both apps adopt
+each other's running timer; the tray shows the running timer and can stop it. Closing the window
+keeps Planner in the tray; **Start bij aanmelden** starts it hidden (`--hidden`).
+
+## Planner: automatic updates on Windows postponed (2026-11-28)
+
+Automatic updates (electron-updater, reading GitHub releases) were not added: they need a new
+dependency and a new network host (github.com), and both need the owner's approval first
+(CLAUDE.md). Updates are installed by downloading the new installer, as before.
+
+## Planner: calendar sync settings keep the Apps Script field names (2026-11-28)
+
+The calendar sync settings in the synced `calsync` key keep the owner's Apps Script names in
+capitals (`DESTINATION_CALENDAR_ID`, `SYNC_DAYS`, `SYNC_TAG`, `SOURCES`), unlike the rest of the
+settings, so the worker's port reads them unchanged and existing copies keep their label. A new
+destination adopts a label (`Sync-NNNNN:`) already found in its copies instead of making a second
+set. The section is hidden on screens of 599 px and narrower: it is a desk task with many fields.

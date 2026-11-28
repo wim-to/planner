@@ -285,3 +285,23 @@ app apart from their package (and `R` import) lines. Copy a change to the other 
   terms (Subtitle workspace title as a drop-down button, the time in Title Large on a card with
   Start or Stop as the card's action, a card with every field; presets made and edited from
   Manage presets), so the two apps are recognisably the same.
+
+### Planner on Windows and the web
+
+The bullets above describe the Time Tracker for Notion Android app still in `android/`. Planner's
+Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
+
+- Segoe UI Variable, 4 to 8 px corner radius, accent `#2D7FF9`; text and fills on the accent use
+  `#1A66D9` (white on it is 5.3:1). Light and dark follow the system unless chosen in Settings.
+  Every text pair in `src/index.css` is checked for 4.5:1.
+- The icon is d-kalender-taart: a calendar page with a pie-chart slice.
+- Layout: a top bar (brand, Vandaag, arrows, the period as the page title, the running timer,
+  views, search, new, settings), the calendar, and a Taken / Tijd sidebar from 900 px; under 900
+  px the sidebar becomes a dock at the bottom that folds away. Under 600 px the top bar wraps the
+  period onto its own row and the view switch becomes a list.
+- A block takes its calendar's colour, or its project's colour for tasks and time slots. Kinds of
+  appointment are told apart by an icon (plain, meeting with guests, time slot with its tasks), not
+  by colour alone. Past blocks are faded; the current time is a red line; tracked time shows as a
+  thin bar beside each day.
+- Side panels open on the right and close with Esc; anything that changes other people's
+  calendars (guests) or removes data asks first; most changes offer Ongedaan maken.
