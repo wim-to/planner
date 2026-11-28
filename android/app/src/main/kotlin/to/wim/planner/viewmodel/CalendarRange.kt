@@ -1,0 +1,42 @@
+package to.wim.planner.viewmodel
+
+import to.wim.planner.data.model.Dates
+import java.time.LocalDate
+
+/** The calendar views (spec section 6). [id] is the value in the settings document. */
+enum class CalView(val id: String, val days: Int) {
+    DAY("day", 1),
+    THREE_DAYS("3day", 3),
+    WEEK("week", 7),
+    MONTH("month", 42);
+
+    companion object {
+        fun of(id: String?): CalView = entries.firstOrNull { it.id == id } ?: WEEK
+    }
+}
+
+/** Which days a view shows around [anchor]. Plain, so it is unit tested. */
+object CalendarRange {
+    /** First day shown: the day itself (day, 3 days), its week (week) or the week holding the 1st (month). */
+    fun firstDay(view: CalView, anchor: LocalDate, weekStart: Int): LocalDate = when (view) {
+        CalView.DAY, CalView.THREE_DAYS -> anchor
+        CalView.WEEK -> Dates.weekStartOf(anchor, weekStart)
+        CalView.MONTH -> Dates.weekStartOf(anchor.withDayOfMonth(1), weekStart)
+    }
+
+    fun days(view: CalView, anchor: LocalDate, weekStart: Int): List<LocalDate> {
+        val first = firstDay(view, anchor, weekStart)
+        return (0 until view.days).map { first.plusDays(it.toLong()) }
+    }
+
+    /** The anchor one step back or forward: a day, three days, a week or a month. */
+    fun step(view: CalView, anchor: LocalDate, forward: Boolean): LocalDate {
+        val n = if (forward) 1L else -1L
+        return when (view) {
+            CalView.DAY -> anchor.plusDays(n)
+            CalView.THREE_DAYS -> anchor.plusDays(3 * n)
+            CalView.WEEK -> anchor.plusWeeks(n)
+            CalView.MONTH -> anchor.withDayOfMonth(1).plusMonths(n)
+        }
+    }
+}

@@ -1,0 +1,178 @@
+package to.wim.planner.data.api
+
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import to.wim.planner.data.model.Attendee
+import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.CalendarInfo
+import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.a
+import to.wim.planner.data.model.b
+import to.wim.planner.data.model.jsonOf
+import to.wim.planner.data.model.o
+import to.wim.planner.data.model.s
+import java.net.URLEncoder
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** What to write for an event: Planner only sends the fields it changes. */
+data class EventDraft(
+    val title: String,
+    val start: Long,
+    val end: Long,
+    val allDay: Boolean,
+    val description: String? = null,
+    val location: String? = null,
+    val free: Boolean = false,
+)
+
+/** Google Calendar v3 (spec section 2). */
+class GoogleCalendarClient(private val caller: ServiceCaller, private val base: String = BASE) {
+    suspend fun calendars(): List<CalendarInfo> {
+        val out = mutableListOf<CalendarInfo>()
+        var page: String? = null
+        var n = 0
+        do {
+            val url = "$base/users/me/calendarList?maxResults=250" + (page?.let { "&pageToken=${enc(it)}" } ?: "")
+            val r = caller.obj("GET", url)
+            r.a("items").forEach { (it as? JsonObject)?.let(::parseCalendar)?.let(out::add) }
+            page = r.s("nextPageToken")
+        } while (page != null && ++n < 5)
+        return out
+    }
+
+    suspend fun events(calendarId: String, from: Long, to: Long, zone: ZoneId): List<CalEvent> {
+        val out = mutableListOf<CalEvent>()
+        var page: String? = null
+        var n = 0
+        do {
+            val url = "$base/calendars/${enc(calendarId)}/events?singleEvents=true&orderBy=startTime&maxResults=250" +
+                "&timeMin=${enc(Dates.offsetIso(from, zone))}&timeMax=${enc(Dates.offsetIso(to, zone))}" +
+                EVENT_TYPES.joinToString("") { "&eventTypes=$it" } +
+                (page?.let { "&pageToken=${enc(it)}" } ?: "")
+            val r = caller.obj("GET", url)
+            r.a("items").forEach { item -> (item as? JsonObject)?.let { parseEvent(calendarId, it, zone) }?.let(out::add) }
+            page = r.s("nextPageToken")
+        } while (page != null && ++n < 8)
+        return out
+    }
+
+    /** One event, or null when it was deleted (404/410 or status cancelled). */
+    suspend fun event(calendarId: String, eventId: String, zone: ZoneId): CalEvent? = try {
+        parseEvent(calendarId, caller.obj("GET", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}"), zone)
+    } catch (e: ApiException) {
+        if (e.notFound) null else throw e
+    }
+
+    suspend fun insert(calendarId: String, draft: EventDraft, zone: ZoneId): CalEvent? =
+        parseEvent(calendarId, caller.obj("POST", "$base/calendars/${enc(calendarId)}/events?sendUpdates=none", body(draft, zone)), zone)
+
+    /** Patches the given fields. [sendUpdates] is "none" unless the user chose to notify guests. */
+    suspend fun patch(calendarId: String, eventId: String, fields: JsonObject, zone: ZoneId, sendUpdates: String = "none"): CalEvent? =
+        parseEvent(
+            calendarId,
+            caller.obj("PATCH", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}?sendUpdates=${enc(sendUpdates)}", fields),
+            zone,
+        )
+
+    suspend fun delete(calendarId: String, eventId: String, sendUpdates: String = "none") {
+        try {
+            caller.call("DELETE", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}?sendUpdates=${enc(sendUpdates)}")
+        } catch (e: ApiException) {
+            if (!e.notFound) throw e
+        }
+    }
+
+    companion object {
+        const val BASE = "https://www.googleapis.com/calendar/v3"
+        val EVENT_TYPES = listOf("default", "outOfOffice", "focusTime", "fromGmail")
+
+        private fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
+
+        fun times(start: Long, end: Long, allDay: Boolean, zone: ZoneId): Map<String, JsonElement> =
+            if (allDay) {
+                val s = Dates.dayOf(start, zone)
+                val e = Dates.dayOf(end - 1, zone).plusDays(1).let { if (it <= s) s.plusDays(1) else it }
+                mapOf("start" to jsonOf("date" to s.toString()), "end" to jsonOf("date" to e.toString()))
+            } else {
+                mapOf(
+                    "start" to jsonOf("dateTime" to Dates.offsetIso(start, zone), "timeZone" to zone.id),
+                    "end" to jsonOf("dateTime" to Dates.offsetIso(end, zone), "timeZone" to zone.id),
+                )
+            }
+
+        fun body(d: EventDraft, zone: ZoneId): JsonObject {
+            val m = LinkedHashMap<String, JsonElement>()
+            m["summary"] = JsonPrimitive(d.title)
+            m.putAll(times(d.start, d.end, d.allDay, zone))
+            d.description?.let { m["description"] = JsonPrimitive(it) }
+            d.location?.let { m["location"] = JsonPrimitive(it) }
+            m["transparency"] = JsonPrimitive(if (d.free) "transparent" else "opaque")
+            return JsonObject(m)
+        }
+
+        fun parseCalendar(o: JsonObject): CalendarInfo? {
+            val id = o.s("id") ?: return null
+            return CalendarInfo(
+                id = id,
+                name = o.s("summaryOverride") ?: o.s("summary") ?: id,
+                color = o.s("backgroundColor"),
+                accessRole = o.s("accessRole") ?: "reader",
+                primary = o.b("primary") ?: false,
+            )
+        }
+
+        fun parseEvent(calendarId: String, o: JsonObject, zone: ZoneId): CalEvent? {
+            val id = o.s("id") ?: return null
+            if (o.s("status") == "cancelled") return null
+            val sd = o.o("start").s("date")
+            val ed = o.o("end").s("date")
+            val allDay = sd != null
+            val start = if (allDay) Dates.parse(sd, zone) else Dates.parse(o.o("start").s("dateTime"), zone)
+            start ?: return null
+            val end = if (allDay) {
+                (ed?.let { Dates.parse(it, zone) } ?: Dates.startOfDay(LocalDate.parse(sd).plusDays(1), zone))
+            } else {
+                Dates.parse(o.o("end").s("dateTime"), zone) ?: (start + Dates.HOUR)
+            }
+            val attendees = o.a("attendees").mapNotNull { a ->
+                val x = a as? JsonObject ?: return@mapNotNull null
+                Attendee(
+                    email = x.s("email").orEmpty(),
+                    name = x.s("displayName"),
+                    self = x.b("self") ?: false,
+                    resource = x.b("resource") ?: false,
+                    organizer = x.b("organizer") ?: false,
+                    response = x.s("responseStatus"),
+                )
+            }
+            val organizer = o.o("organizer")
+            return CalEvent(
+                calendarId = calendarId,
+                id = id,
+                title = o.s("summary").orEmpty(),
+                description = o.s("description").orEmpty(),
+                location = o.s("location").orEmpty(),
+                start = start,
+                end = maxOf(end, start),
+                allDay = allDay,
+                startDate = sd,
+                endDate = ed,
+                free = o.s("transparency") == "transparent",
+                colorId = o.s("colorId"),
+                eventType = o.s("eventType") ?: "default",
+                attendees = attendees,
+                organizerSelf = organizer == null || organizer.b("self") == true || organizer.s("email") == calendarId,
+                htmlLink = o.s("htmlLink"),
+                recurring = o.s("recurringEventId") != null,
+            )
+        }
+
+        /** Google's fixed event colours (colorId 1-11). */
+        val EVENT_COLORS = mapOf(
+            "1" to "#7986CB", "2" to "#33B679", "3" to "#8E24AA", "4" to "#E67C73", "5" to "#F6BF26", "6" to "#F4511E",
+            "7" to "#039BE5", "8" to "#616161", "9" to "#3F51B5", "10" to "#0B8043", "11" to "#D50000",
+        )
+    }
+}

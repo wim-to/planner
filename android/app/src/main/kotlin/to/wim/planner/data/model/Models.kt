@@ -1,0 +1,112 @@
+package to.wim.planner.data.model
+
+import kotlinx.serialization.Serializable
+
+/** A Google calendar from `users/me/calendarList`. */
+@Serializable
+data class CalendarInfo(
+    val id: String,
+    val name: String,
+    val color: String? = null,
+    /** owner, writer, reader or freeBusyReader. */
+    val accessRole: String = "reader",
+    val primary: Boolean = false,
+) {
+    val writable: Boolean get() = accessRole == "owner" || accessRole == "writer"
+}
+
+@Serializable
+data class Attendee(
+    val email: String,
+    val name: String? = null,
+    val self: Boolean = false,
+    val resource: Boolean = false,
+    val organizer: Boolean = false,
+    /** needsAction, declined, tentative, accepted. */
+    val response: String? = null,
+)
+
+/** One event from `calendars/{id}/events` (singleEvents=true). */
+@Serializable
+data class CalEvent(
+    val calendarId: String,
+    val id: String,
+    val title: String,
+    val description: String = "",
+    val location: String = "",
+    /** Start and end in epoch ms; for an all-day event the end is the exclusive next day at 00:00. */
+    val start: Long,
+    val end: Long,
+    val allDay: Boolean = false,
+    /** Exact Google values, so an all-day event keeps its dates. */
+    val startDate: String? = null,
+    val endDate: String? = null,
+    val free: Boolean = false,
+    val colorId: String? = null,
+    val eventType: String = "default",
+    val attendees: List<Attendee> = emptyList(),
+    val organizerSelf: Boolean = true,
+    val htmlLink: String? = null,
+    val recurring: Boolean = false,
+) {
+    val key: String get() = "$calendarId|$id"
+    val guests: List<Attendee> get() = attendees.filter { !it.self && !it.resource }
+    val declined: Boolean get() = attendees.any { it.self && it.response == "declined" }
+}
+
+enum class SourceKind { NOTION, CLICKUP }
+
+@Serializable
+data class Person(val id: String, val name: String, val email: String? = null)
+
+/** A Notion page or ClickUp task as Planner shows it. */
+@Serializable
+data class Task(
+    /** Notion: page id as 32 lowercase hex; ClickUp: "cu:" + task id. Matches what a slot description holds. */
+    val id: String,
+    val kind: SourceKind,
+    val url: String,
+    val projectId: String,
+    /** [TaskSource.key] of the source it came from. */
+    val sourceKey: String,
+    val title: String,
+    val status: String? = null,
+    /** Notion status group (to_do, in_progress, complete) or ClickUp status type (open, custom, done, closed). */
+    val statusGroup: String = "to_do",
+    val statusColor: String? = null,
+    /** Notion: the date property that holds the planning; null when the database has none. ClickUp: "planner". */
+    val planProp: String? = null,
+    val deadlineProp: String? = null,
+    /** Planning start and end: ISO date-time, or YYYY-MM-DD for all day (end then is the last day). */
+    val ps: String? = null,
+    val pe: String? = null,
+    /** Deadline as YYYY-MM-DD, and the full value when it has a time. */
+    val deadline: String? = null,
+    val deadlineFull: String? = null,
+    val people: List<Person> = emptyList(),
+    /** ClickUp list id (statuses and members are per list). */
+    val listId: String? = null,
+) {
+    val rawId: String get() = if (kind == SourceKind.CLICKUP) id.removePrefix("cu:") else id
+
+    /** Key of this task in the synced `planning` document's `meetings`. */
+    val meetingKey: String get() = (if (kind == SourceKind.CLICKUP) "clickup:" else "notion:") + rawId
+
+    val done: Boolean get() = statusGroup == "complete" || statusGroup == "done" || statusGroup == "closed"
+}
+
+/** A time entry page in a project's time-entries database. */
+@Serializable
+data class TimeEntry(
+    val id: String,
+    val projectId: String,
+    val description: String,
+    val start: Long,
+    /** Null while running. */
+    val end: Long? = null,
+    val running: Boolean = false,
+    /** Related Notion task page ids (32 hex). */
+    val taskIds: List<String> = emptyList(),
+    val opdrachtIds: List<String> = emptyList(),
+    val url: String? = null,
+)

@@ -1,0 +1,231 @@
+package to.wim.planner.data.model
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * The synced settings document (spec section 3), the same JSON on web, Windows and Android.
+ * Every level keeps the object it was read from ([raw]), so keys another app added survive a
+ * save from this one.
+ */
+data class PlannerSettings(
+    val theme: String = "system",
+    val lang: String = "nl",
+    val weekStart: Int = 1,
+    val hoursFrom: Int = 7,
+    val hoursTo: Int = 20,
+    val view: String = "week",
+    val cal: Map<String, CalendarPref> = emptyMap(),
+    val slotCal: String? = null,
+    val projects: List<Project> = emptyList(),
+    val groupByProject: Boolean = false,
+    val raw: JsonObject = JsonObject(emptyMap()),
+) {
+    fun project(id: String?): Project? = projects.firstOrNull { it.id == id }
+
+    fun projectByName(name: String?): Project? {
+        val n = name?.trim()?.lowercase() ?: return null
+        if (n.isEmpty()) return null
+        return projects.firstOrNull { it.name.trim().lowercase() == n }
+    }
+}
+
+data class CalendarPref(val on: Boolean = true, val color: String? = null, val raw: JsonObject = JsonObject(emptyMap()))
+
+data class Project(
+    val id: String,
+    val name: String,
+    val color: String,
+    val hidden: Boolean = false,
+    val sources: List<TaskSource> = emptyList(),
+    val time: TimeConfig? = null,
+    val raw: JsonObject = JsonObject(emptyMap()),
+)
+
+sealed interface TaskSource {
+    val title: String
+    val raw: JsonObject
+
+    /** Stable key for errors and caches. */
+    val key: String
+}
+
+data class NotionSource(
+    val db: String,
+    override val title: String,
+    val planning: String? = null,
+    val deadline: String? = null,
+    override val raw: JsonObject = JsonObject(emptyMap()),
+) : TaskSource {
+    override val key: String get() = "notion:$db"
+}
+
+data class ClickUpSource(
+    /** workspace, space, folder or list. */
+    val level: String,
+    val id: String,
+    override val title: String,
+    /** Only tasks assigned to the signed-in user. */
+    val mine: Boolean = false,
+    /** The workspace (team) the space, folder or list belongs to; needed to query its tasks. */
+    val team: String? = null,
+    override val raw: JsonObject = JsonObject(emptyMap()),
+) : TaskSource {
+    override val key: String get() = "clickup:$level:$id"
+}
+
+data class TimeConfig(
+    val db: String,
+    val title: String,
+    val date: String,
+    val status: String,
+    val running: String,
+    val done: String,
+    val taskRelation: String? = null,
+    val opdracht: String? = null,
+    val roundingMinutes: Int = 15,
+    val descriptionRequired: Boolean = false,
+    /** Display name of the database (not in the spec; kept for Settings). */
+    val dbTitle: String? = null,
+    val raw: JsonObject = JsonObject(emptyMap()),
+) {
+    val ready: Boolean get() = db.isNotBlank() && date.isNotBlank() && status.isNotBlank() && running.isNotBlank() && done.isNotBlank()
+}
+
+object SettingsCodec {
+    val ROUNDING = listOf(0, 5, 10, 15, 30)
+
+    fun decode(doc: JsonObject?): PlannerSettings {
+        val d = doc ?: JsonObject(emptyMap())
+        val hours = d.o("hours")
+        val cal = d.o("cal")?.mapNotNull { (id, v) ->
+            val o = v as? JsonObject ?: return@mapNotNull null
+            id to CalendarPref(on = o.b("on") ?: true, color = o.s("color")?.takeIf(::isHex), raw = o)
+        }?.toMap().orEmpty()
+        val from = (hours.i("from") ?: 7).coerceIn(0, 23)
+        val to = (hours.i("to") ?: 20).coerceIn(from + 1, 24)
+        return PlannerSettings(
+            theme = d.s("theme")?.takeIf { it in listOf("system", "light", "dark") } ?: "system",
+            lang = d.s("lang")?.lowercase()?.substringBefore('-')?.takeIf { it in listOf("nl", "en") } ?: "nl",
+            weekStart = (d.i("weekStart") ?: 1).let { if (it == 0) 7 else it }.coerceIn(1, 7),
+            hoursFrom = from,
+            hoursTo = to,
+            view = d.s("view")?.takeIf { it in VIEWS } ?: "week",
+            cal = cal,
+            slotCal = d.s("slotCal")?.takeIf { it.isNotBlank() },
+            projects = d.a("projects").mapNotNull { decodeProject(it as? JsonObject) },
+            groupByProject = d.b("groupByProject") ?: false,
+            raw = d,
+        )
+    }
+
+    val VIEWS = listOf("day", "3day", "week", "month")
+
+    private fun decodeProject(o: JsonObject?): Project? {
+        if (o == null) return null
+        val id = o.s("id") ?: return null
+        return Project(
+            id = id,
+            name = o.s("name").orEmpty(),
+            color = o.s("color")?.takeIf(::isHex) ?: "#2D7FF9",
+            hidden = o.b("hidden") ?: false,
+            sources = o.a("sources").mapNotNull { decodeSource(it as? JsonObject) },
+            time = decodeTime(o.o("time")),
+            raw = o,
+        )
+    }
+
+    private fun decodeSource(o: JsonObject?): TaskSource? {
+        if (o == null) return null
+        return when (o.s("type")) {
+            "notion" -> o.s("db")?.let { NotionSource(it, o.s("title").orEmpty(), o.s("planning"), o.s("deadline"), o) }
+            "clickup" -> {
+                val level = o.s("level")?.takeIf { it in listOf("workspace", "space", "folder", "list") } ?: return null
+                o.s("id")?.let { ClickUpSource(level, it, o.s("title").orEmpty(), o.b("mine") ?: false, o.s("team"), o) }
+            }
+            else -> null
+        }
+    }
+
+    private fun decodeTime(o: JsonObject?): TimeConfig? {
+        if (o == null) return null
+        val db = o.s("db") ?: return null
+        return TimeConfig(
+            db = db,
+            title = o.s("title").orEmpty(),
+            date = o.s("date").orEmpty(),
+            status = o.s("status").orEmpty(),
+            running = o.s("running").orEmpty(),
+            done = o.s("done").orEmpty(),
+            taskRelation = o.s("taskRelation")?.takeIf { it.isNotBlank() },
+            opdracht = o.s("opdracht")?.takeIf { it.isNotBlank() },
+            roundingMinutes = (o.i("roundingMinutes") ?: 15).takeIf { it in ROUNDING } ?: 15,
+            descriptionRequired = o.b("descriptionRequired") ?: false,
+            dbTitle = o.s("dbTitle"),
+            raw = o,
+        )
+    }
+
+    fun encode(s: PlannerSettings): JsonObject = overlay(
+        s.raw,
+        mapOf(
+            "v" to JsonPrimitive(1),
+            "theme" to JsonPrimitive(s.theme),
+            "lang" to JsonPrimitive(s.lang),
+            "weekStart" to JsonPrimitive(s.weekStart),
+            "hours" to overlay(s.raw.o("hours") ?: JsonObject(emptyMap()), mapOf("from" to JsonPrimitive(s.hoursFrom), "to" to JsonPrimitive(s.hoursTo))),
+            "view" to JsonPrimitive(s.view),
+            "cal" to JsonObject(s.cal.mapValues { (_, c) -> overlay(c.raw, mapOf("on" to JsonPrimitive(c.on), "color" to (c.color?.let(::JsonPrimitive) ?: JsonNull))) }),
+            "slotCal" to (s.slotCal?.let(::JsonPrimitive) ?: JsonNull),
+            "projects" to JsonArray(s.projects.map(::encodeProject)),
+            "groupByProject" to JsonPrimitive(s.groupByProject),
+        ),
+    )
+
+    private fun encodeProject(p: Project): JsonObject = overlay(
+        p.raw,
+        mapOf(
+            "id" to JsonPrimitive(p.id),
+            "name" to JsonPrimitive(p.name),
+            "color" to JsonPrimitive(p.color),
+            "hidden" to JsonPrimitive(p.hidden),
+            "sources" to JsonArray(p.sources.map(::encodeSource)),
+            "time" to (p.time?.let(::encodeTime) ?: JsonNull),
+        ),
+    )
+
+    private fun str(v: String?): JsonElement = v?.let(::JsonPrimitive) ?: JsonNull
+
+    private fun encodeSource(src: TaskSource): JsonObject = when (src) {
+        is NotionSource -> overlay(
+            src.raw,
+            mapOf("type" to JsonPrimitive("notion"), "db" to JsonPrimitive(src.db), "title" to JsonPrimitive(src.title), "planning" to str(src.planning), "deadline" to str(src.deadline)),
+        )
+        is ClickUpSource -> overlay(
+            src.raw,
+            mapOf(
+                "type" to JsonPrimitive("clickup"), "level" to JsonPrimitive(src.level), "id" to JsonPrimitive(src.id),
+                "title" to JsonPrimitive(src.title), "mine" to JsonPrimitive(src.mine), "team" to src.team?.let(::JsonPrimitive),
+            ),
+        )
+    }
+
+    private fun encodeTime(t: TimeConfig): JsonObject = overlay(
+        t.raw,
+        mapOf(
+            "db" to JsonPrimitive(t.db), "title" to JsonPrimitive(t.title), "date" to JsonPrimitive(t.date),
+            "status" to JsonPrimitive(t.status), "running" to JsonPrimitive(t.running), "done" to JsonPrimitive(t.done),
+            "taskRelation" to str(t.taskRelation), "opdracht" to str(t.opdracht),
+            "roundingMinutes" to JsonPrimitive(t.roundingMinutes), "descriptionRequired" to JsonPrimitive(t.descriptionRequired),
+            "dbTitle" to t.dbTitle?.let(::JsonPrimitive),
+        ),
+    )
+
+    fun isHex(value: String): Boolean = Regex("^#[0-9a-fA-F]{6}$").matches(value)
+
+    /** Colours offered for projects and calendars (readable as a 4 px bar and behind white text). */
+    val PALETTE = listOf("#2D7FF9", "#3949AB", "#00796B", "#2E7D32", "#B5531C", "#C2185B", "#7B1FA2", "#5D4037", "#455A64", "#AD1457")
+}

@@ -4,15 +4,12 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
-    // Reads app/google-services.json (the Firebase project, for timer notifications pushed from
-    // Windows; see docs/decisions.md). That file holds no secrets.
-    alias(libs.plugins.google.services)
 }
 
 // App identity: the only place to change the package / application ID. Phones treat a
 // different ID as a different app (no update, no data carried over), so never change it
-// again. It was com.impca201.notiontimetracker up to v1.8.x (see docs/decisions.md).
-val appId = "to.wim.timetracker"
+// once Planner is released (see docs/decisions.md).
+val appId = "to.wim.planner"
 
 // Versioning
 //  - Release builds: the release workflow passes -PappVersionName=X.Y.Z and
@@ -79,8 +76,9 @@ android {
         targetSdk = 37
         versionCode = appVersion.code
         versionName = appVersion.name
-        // The app link "Sign in with Notion" comes back on (AndroidManifest.xml, worker/src/auth.js).
-        manifestPlaceholders["authScheme"] = "timetrackerfornotion"
+        // The app link every sign-in (Google, Notion, ClickUp) comes back on
+        // (AndroidManifest.xml, worker/src/oauth.js APP_LINKS).
+        manifestPlaceholders["authScheme"] = "planner"
     }
 
     signingConfigs {
@@ -97,10 +95,10 @@ android {
     buildTypes {
         debug {
             // Lets a pull request's debug APK be installed next to the released app, as
-            // "Time Tracker Dev" (src/debug/res), with its own settings and API key.
+            // "Planner Dev" (src/debug/res), with its own settings and sign-ins.
             applicationIdSuffix = ".debug"
             // Its own sign-in link, so signing in on the Dev build never opens the released app.
-            manifestPlaceholders["authScheme"] = "timetrackerfornotion-debug"
+            manifestPlaceholders["authScheme"] = "planner-debug"
         }
         release {
             isMinifyEnabled = true
@@ -123,7 +121,7 @@ android {
     }
 
     androidResources {
-        localeFilters += listOf("en", "nl", "fr", "de", "es", "it")
+        localeFilters += listOf("en", "nl")
     }
 
     lint {
@@ -155,15 +153,6 @@ dependencies {
 
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
-
-    // Push messages from the sign-in server: a timer started on Windows shows its notification here.
-    implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.messaging)
-    constraints {
-        // Firebase (Play services) brings in Fragment 1.1, which breaks registerForActivityResult
-        // (the notification permission request); lint refuses it. Not a new library: only its version.
-        implementation(libs.androidx.fragment)
-    }
 
     testImplementation(libs.junit)
 }

@@ -1,0 +1,355 @@
+package to.wim.planner.viewmodel
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import to.wim.planner.PlannerApp
+import to.wim.planner.data.api.EventDraft
+import to.wim.planner.data.auth.AccountEvent
+import to.wim.planner.data.auth.AccountState
+import to.wim.planner.data.auth.AuthServer
+import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.Plan
+import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.PlanningDoc
+import to.wim.planner.data.model.Task
+import to.wim.planner.data.model.TimeEntry
+import to.wim.planner.data.model.TimeTracking
+import to.wim.planner.data.repo.Notice
+import to.wim.planner.data.repo.PlannerState
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** Device-only view state (spec: not in the synced document). */
+data class ViewState(
+    val view: CalView = CalView.THREE_DAYS,
+    val anchor: LocalDate = LocalDate.now(),
+    val onboarded: Boolean = false,
+    val ready: Boolean = false,
+)
+
+/** A timer that waits for the user: switch from the running one, or choose an opdracht at Stop. */
+sealed interface TimerPrompt {
+    data class Switch(val running: TimeEntry, val projectId: String, val description: String, val task: Task?) : TimerPrompt
+
+    data class PickOpdracht(val entry: TimeEntry, val options: List<Pair<String, String>>, val then: (() -> Unit)?) : TimerPrompt
+}
+
+class PlannerViewModel(app: Application) : AndroidViewModel(app) {
+    private val container = app as PlannerApp
+    val repo = container.repository
+    private val accounts = container.accounts
+    private val device = container.device
+    private val zone: ZoneId get() = ZoneId.systemDefault()
+
+    val settings: StateFlow<PlannerSettings> = repo.settings
+    val planning: StateFlow<PlanningDoc> = repo.planning
+    val state: StateFlow<PlannerState> = repo.state
+    val accountStates: StateFlow<Map<Service, AccountState>> = accounts.states
+
+    private val _view = MutableStateFlow(ViewState())
+    val view: StateFlow<ViewState> = _view.asStateFlow()
+
+    private val _now = MutableStateFlow(System.currentTimeMillis())
+    val now: StateFlow<Long> = _now.asStateFlow()
+
+    private val _prompt = MutableStateFlow<TimerPrompt?>(null)
+    val prompt: StateFlow<TimerPrompt?> = _prompt.asStateFlow()
+
+    private val _notices = MutableSharedFlow<Notice>(extraBufferCapacity = 16)
+    val notices: SharedFlow<Notice> = _notices.asSharedFlow()
+
+    private var pollJob: Job? = null
+    private var refreshJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            repo.start()
+            val v = CalView.of(device.get(KEY_VIEW) ?: repo.settings.value.view)
+            val anchor = device.get(KEY_ANCHOR)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
+            _view.value = ViewState(v, anchor, device.get(KEY_ONBOARDED) == "1", ready = true)
+            if (accounts.isConnected(Service.GOOGLE)) {
+                repo.syncDocs()
+                if (repo.settings.value.projects.isNotEmpty()) markOnboarded()
+                reload()
+            }
+        }
+        viewModelScope.launch { repo.notices.collect { _notices.emit(it) } }
+        viewModelScope.launch {
+            accounts.events.collect { e ->
+                when (e) {
+                    is AccountEvent.SignedIn -> {
+                        _notices.emit(Notice.SignedIn(e.service))
+                        if (e.service == Service.GOOGLE) {
+                            repo.syncDocs()
+                            if (repo.settings.value.projects.isNotEmpty()) markOnboarded()
+                        }
+                        reload()
+                    }
+                    is AccountEvent.SignInFailed -> _notices.emit(Notice.SignInFailed(e.service, e.message))
+                    is AccountEvent.Expired -> _notices.emit(Notice.SignInExpired(e.service))
+                }
+            }
+        }
+        viewModelScope.launch {
+            while (isActive) {
+                _now.value = System.currentTimeMillis()
+                delay(if (repo.runningEntry() != null) 1000 else 30_000)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ lifecycle and loading
+
+    /** Poll every 60 s while the app is in front (spec section 3 and 5). */
+    fun setForeground(foreground: Boolean) {
+        pollJob?.cancel()
+        if (!foreground) return
+        pollJob = viewModelScope.launch {
+            while (isActive) {
+                // On resume and then every minute; the first load after start is done by init.
+                if (_view.value.ready && accounts.isConnected(Service.GOOGLE)) {
+                    repo.syncDocs()
+                    reloadNow()
+                }
+                delay(60_000)
+            }
+        }
+    }
+
+    fun visibleDays(): List<LocalDate> {
+        val v = _view.value
+        return CalendarRange.days(v.view, v.anchor, settings.value.weekStart)
+    }
+
+    /** Reloads the visible range (pull to refresh, view or date change). */
+    fun reload() {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch { reloadNow() }
+    }
+
+    private suspend fun reloadNow() {
+        val days = visibleDays()
+        val from = Dates.startOfDay(days.first(), zone)
+        val to = Dates.startOfDay(days.last().plusDays(1), zone)
+        repo.refresh(from, to)
+    }
+
+    fun pullToRefresh() {
+        viewModelScope.launch {
+            repo.syncDocs()
+            reloadNow()
+        }
+    }
+
+    // ------------------------------------------------------------ view and date
+
+    fun setView(v: CalView) {
+        _view.value = _view.value.copy(view = v)
+        viewModelScope.launch { device.set(KEY_VIEW, v.id) }
+        reload()
+    }
+
+    fun step(forward: Boolean) = setAnchor(CalendarRange.step(_view.value.view, _view.value.anchor, forward))
+
+    fun today() = setAnchor(LocalDate.now())
+
+    fun setAnchor(day: LocalDate) {
+        if (day == _view.value.anchor) return
+        _view.value = _view.value.copy(anchor = day)
+        viewModelScope.launch { device.set(KEY_ANCHOR, day.toString()) }
+        reload()
+    }
+
+    fun openDay(day: LocalDate) {
+        _view.value = _view.value.copy(anchor = day, view = CalView.DAY)
+        viewModelScope.launch {
+            device.set(KEY_ANCHOR, day.toString())
+            device.set(KEY_VIEW, CalView.DAY.id)
+        }
+        reload()
+    }
+
+    // ------------------------------------------------------------ accounts and onboarding
+
+    fun signInUrl(service: Service): String = accounts.beginSignIn(service, AuthServer.platform(getApplication<Application>().packageName))
+
+    fun completeSignIn(service: String?, code: String?, state: String?, error: String?) {
+        container.appScope.launch { accounts.completeSignIn(service, code, state, error) }
+    }
+
+    fun disconnect(service: Service) {
+        accounts.disconnect(service)
+        if (service == Service.GOOGLE) viewModelScope.launch { repo.clear() } else reload()
+    }
+
+    fun markOnboarded() {
+        _view.value = _view.value.copy(onboarded = true)
+        viewModelScope.launch { device.set(KEY_ONBOARDED, "1") }
+    }
+
+    fun updateSettings(transform: (PlannerSettings) -> PlannerSettings) {
+        val before = settings.value
+        repo.updateSettings(transform)
+        val after = settings.value
+        if (before.projects != after.projects || before.cal != after.cal || before.slotCal != after.slotCal) reload()
+    }
+
+    // ------------------------------------------------------------ planning
+
+    fun planTask(task: Task, plan: Plan?, hostKey: String? = null, index: Int? = null) {
+        viewModelScope.launch { repo.planTask(task, plan, hostKey, index) }
+    }
+
+    /** Plans a task by dropping it at [start] (snapped); a slot or meeting under the finger takes it in. */
+    fun dropTask(task: Task, start: Long, hostKey: String?, index: Int?) {
+        val host = hostKey?.let { k -> state.value.data.events.firstOrNull { it.key == k } }
+        val old = to.wim.planner.data.model.Planning.planOf(task, zone)
+        val length = old?.takeIf { !it.allDay }?.let { it.end - it.start } ?: Dates.HOUR
+        val plan = if (host != null) Plan(host.start, host.end, false) else Plan(start, start + length, false)
+        planTask(task, plan, host?.key, index)
+    }
+
+    fun planAllDay(task: Task, day: LocalDate) {
+        planTask(task, Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), true))
+    }
+
+    fun unplan(task: Task) = planTask(task, null)
+
+    fun leaveMeeting(task: Task) = repo.leaveMeeting(task)
+
+    fun reorderSlot(slotKey: String, ids: List<String>) {
+        viewModelScope.launch { repo.reorderSlot(slotKey, ids) }
+    }
+
+    fun moveEvent(e: CalEvent, start: Long, notify: Boolean) {
+        viewModelScope.launch { repo.moveEvent(e, start, start + (e.end - e.start), notify) }
+    }
+
+    fun saveEvent(existing: CalEvent?, calendarId: String, draft: EventDraft, notify: Boolean, slotProject: String? = null, slotTasks: List<Task>? = null, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = if (existing == null) {
+                if (slotTasks != null) repo.createSlot(slotProject, draft.start, draft.end, slotTasks) != null
+                else repo.createEvent(calendarId, draft) != null
+            } else {
+                repo.updateEvent(existing, draft, notify, slotProject, slotTasks)
+            }
+            onDone(ok)
+        }
+    }
+
+    fun deleteEvent(e: CalEvent, notify: Boolean, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.deleteEvent(e, notify)) }
+    }
+
+    fun saveNotionTask(task: Task, props: JsonObject, updated: Task, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.updateNotionTask(task, props, updated)) }
+    }
+
+    fun saveClickUpTask(task: Task, fields: JsonObject, updated: Task, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.updateClickUpTask(task, fields, updated)) }
+    }
+
+    // ------------------------------------------------------------ time tracking
+
+    fun running(): TimeEntry? = TimeTracking.current(state.value.data.entries)
+
+    /** Starts a timer; asks "Timer wisselen?" when another one runs. */
+    fun startTimer(projectId: String, description: String, task: Task?) {
+        val run = running()
+        if (run != null) {
+            _prompt.value = TimerPrompt.Switch(run, projectId, description, task)
+            return
+        }
+        viewModelScope.launch { startNow(projectId, description, task) }
+    }
+
+    private suspend fun startNow(projectId: String, description: String, task: Task?) {
+        val cfg = settings.value.project(projectId)?.time
+        if (cfg?.descriptionRequired == true && description.isBlank()) {
+            _notices.emit(Notice.DescriptionRequired)
+            return
+        }
+        val remembered = task?.let { device.get(KEY_OPDRACHT + it.id) }
+        val opdracht = if (cfg?.opdracht != null && task != null) {
+            TimeTracking.pickOpdracht(repo.opdrachtOptions(projectId, task).map { it.first }, remembered)
+        } else null
+        repo.startTimer(projectId, description, task, opdracht)
+    }
+
+    fun confirmSwitch() {
+        val p = _prompt.value as? TimerPrompt.Switch ?: return
+        _prompt.value = null
+        stopTimer(p.running) { viewModelScope.launch { startNow(p.projectId, p.description, p.task) } }
+    }
+
+    fun dismissPrompt() {
+        _prompt.value = null
+    }
+
+    /** Stops [entry]; when the project needs an opdracht and none is set, asks for one first. */
+    fun stopTimer(entry: TimeEntry, then: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            val cfg = settings.value.project(entry.projectId)?.time
+            if (cfg?.opdracht != null && entry.opdrachtIds.isEmpty()) {
+                val task = entry.taskIds.firstOrNull()?.let { id -> state.value.data.tasks.firstOrNull { it.id == id } }
+                val options = repo.opdrachtOptions(entry.projectId, task)
+                val remembered = task?.let { device.get(KEY_OPDRACHT + it.id) }
+                val pick = TimeTracking.pickOpdracht(options.map { it.first }, remembered)
+                if (pick == null && options.isNotEmpty()) {
+                    _prompt.value = TimerPrompt.PickOpdracht(entry, options, then)
+                    return@launch
+                }
+                if (repo.stopTimer(entry, pick)) then?.invoke()
+                return@launch
+            }
+            if (repo.stopTimer(entry, null)) then?.invoke()
+        }
+    }
+
+    fun stopWithOpdracht(opdrachtId: String) {
+        val p = _prompt.value as? TimerPrompt.PickOpdracht ?: return
+        _prompt.value = null
+        viewModelScope.launch {
+            p.entry.taskIds.firstOrNull()?.let { device.set(KEY_OPDRACHT + it, opdrachtId) }
+            if (repo.stopTimer(p.entry, opdrachtId)) p.then?.invoke()
+        }
+    }
+
+    fun saveEntry(entry: TimeEntry, start: Long, end: Long?, description: String, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.saveEntry(entry, start, end, description, null)) }
+    }
+
+    fun deleteEntry(entry: TimeEntry, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.deleteEntry(entry)) }
+    }
+
+    fun emit(n: Notice) {
+        viewModelScope.launch { _notices.emit(n) }
+    }
+
+    suspend fun lastOpdracht(taskId: String): String? = device.get(KEY_OPDRACHT + taskId)
+
+    suspend fun storedLanguage(): String = repo.settings.first().lang
+
+    companion object {
+        private const val KEY_VIEW = "view"
+        private const val KEY_ANCHOR = "anchor"
+        private const val KEY_ONBOARDED = "onboarded"
+        private const val KEY_OPDRACHT = "opdracht_"
+    }
+}
