@@ -197,6 +197,25 @@ the dates, and a "Tijd" section in the task panel (logged vs planned).
   5. **Week**: 4×2+ seven-day overview with dots/bars per day and the day's load.
   Widgets refresh with the background refresh and right after changes in the app; the running
   timer ticks via Chronometer-style text, not by refreshing every second.
+- **Also in this release** (proposed to Wim 2026-11-28, default in unless he strikes one):
+  1. Search tasks and events (desktop Ctrl+K / Cmd+K palette; Android search bar in the top app bar).
+  2. Desktop keyboard shortcuts like Google Calendar: D/X/W/M views, T today, J/K or arrows
+     prev/next, N new appointment, / or Ctrl+K search, Esc closes the panel, ? shows the list.
+  3. Recurring events: editing or deleting asks "Deze afspraak / Deze en volgende / Alle afspraken"
+     (instance id vs recurringEventId; "this and following" splits the series via RRULE UNTIL).
+  4. Undo: after a drag, unplan, delete or status change a snackbar "Ongedaan maken" (6 s) reverts it.
+  5. Quick add task: "+ Taak" in Taken (choose source Notion DB / ClickUp list of a project, title,
+     optional deadline/planning). Android share target "Delen naar Planner": shared text/link →
+     new task dialog prefilled (title = text or page title, URL in the task's URL/description).
+  6. Invitations: in the Afspraak panel for an event with guests where you are an attendee:
+     Ja / Nee / Misschien (writes only your own responseStatus, sendUpdates=all as Google does for
+     RSVPs) and an "Deelnemen" button for hangoutLink / conferenceData entry points.
+  7. Windows: tray icon with the running timer (start/stop, open), "Start bij aanmelden" setting,
+     automatic updates (electron-updater from GitHub releases, as Time Tracker).
+  8. Android: Quick Settings tile "Timer" (start/stop) and app shortcuts (Nieuwe afspraak, Timer
+     starten, Zoeken).
+  9. First run: a short guided setup (sign in to Google → choose calendars → choose or note the
+     time-slot calendar → connect Notion/ClickUp → first project). Skippable, never shown again.
 - **"Where is this stored" icons** (Wim, 2026-11-28: icon only, no sentences): a small muted
   monochrome icon (16 px) of the place where a setting's data lives, right of the heading. No
   popover, no help text; its accessible label (and desktop hover title) is only the place's name
