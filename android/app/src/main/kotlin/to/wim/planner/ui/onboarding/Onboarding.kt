@@ -73,10 +73,11 @@ fun Onboarding(
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            LinearProgressIndicator(progress = { current / last.toFloat() }, modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp))
+            // Progress only once the setup steps start; the welcome screen stands on its own, centred.
+            if (current > 0) LinearProgressIndicator(progress = { current / last.toFloat() }, modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp))
             Column(
                 Modifier.weight(1f).widthIn(max = 560.dp).verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = if (current == 0) Arrangement.spacedBy(16.dp, Alignment.CenterVertically) else Arrangement.spacedBy(16.dp),
             ) {
                 when (current) {
                     0 -> {
@@ -110,7 +111,7 @@ fun Onboarding(
                         Text(stringResource(R.string.onboarding_slot_body))
                         SectionTitle(stringResource(R.string.slot_calendar), Modifier.padding(0.dp), place = Place.GOOGLE)
                         ChoiceField(
-                            label = stringResource(R.string.slot_calendar),
+                            label = stringResource(R.string.field_calendar),
                             value = calendars.firstOrNull { it.id == settings.slotCal }?.name ?: stringResource(R.string.none),
                             options = listOf<CalendarInfo?>(null) + calendars.filter { it.writable },
                             optionLabel = { it?.name ?: stringResource(R.string.none) },

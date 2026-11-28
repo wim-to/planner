@@ -116,6 +116,7 @@
     <string name="group_late">Te laat</string>
     <string name="group_today">Vandaag</string>
     <string name="group_tomorrow">Morgen</string>
+    <string name="group_this_week">Deze week</string>
     <string name="group_next_week">Volgende week</string>
     <string name="group_later">Later</string>
     <string name="group_none">Geen deadline</string>
@@ -226,7 +227,7 @@
     <string name="time_rounding">Afronden op</string>
     <string name="time_incomplete">Kies de database, het datumveld en het statusveld.</string>
     <string name="theme">Thema</string>
-    <string name="theme_system">Zoals de telefoon</string>
+    <string name="theme_system">Systeem</string>
     <string name="theme_light">Licht</string>
     <string name="theme_dark">Donker</string>
     <string name="language">Taal</string>

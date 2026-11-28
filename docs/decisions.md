@@ -522,3 +522,10 @@ tasks, time entries, a running timer, offline and not-connected states) in light
 - Segmented controls in panels are as wide as their options (they looked like an empty extra
   option), search marks a slot as **Tijdslot**, and the first onboarding step has its buttons in the
   same place as the other steps.
+
+## Planner Android: dates in nl-BE and en-GB (2026-11-28)
+
+The Android app set its language as a bare `nl` or `en`. Without a region, Android's date picker
+started its weeks on Sunday and formatted dates the American way in English. The app now uses
+`nl-BE` and `en-GB`, as Windows and the website already do, and the date picker also takes the
+first day of the week from Planner's own setting.

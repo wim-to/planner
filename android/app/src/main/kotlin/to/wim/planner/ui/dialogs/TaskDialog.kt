@@ -318,11 +318,9 @@ private fun PlanningSection(task: Task, model: CalendarModel, vm: PlannerViewMod
         return
     }
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            plan?.let { if (it.allDay) Format.dayLong(Dates.dayOf(it.start, zone)) else Format.dayMedium(Dates.dayOf(it.start, zone)) + ", " + Format.range(it.start, it.end) } ?: stringResource(R.string.not_planned),
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The buttons below show the planning; only say so when there is none yet.
+        if (plan == null) Text(stringResource(R.string.not_planned), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             DatePickerButton(stringResource(R.string.field_date), day, Format.dayMedium(day), { day = it })
             if (!allDay) {
                 TimePickerButton(stringResource(R.string.field_start), startMin, { m -> val len = endMin - startMin; startMin = m; endMin = (m + len).coerceAtMost(24 * 60) })

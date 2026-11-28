@@ -36,9 +36,29 @@ object Format {
 
     fun monthYear(day: LocalDate): String = DateTimeFormatter.ofPattern("LLLL yyyy", locale).format(day).replaceFirstChar { it.titlecase(locale) }
 
-    /** The app bar title: the month, with the year only when it isn't this year. */
-    fun monthTitle(day: LocalDate, today: LocalDate): String =
-        if (day.year == today.year) DateTimeFormatter.ofPattern("LLLL", locale).format(day).replaceFirstChar { it.titlecase(locale) } else monthYear(day)
+    /** The app bar title: the month, with the year only when it isn't this year; [short] abbreviates the month for narrow phones. */
+    fun monthTitle(day: LocalDate, today: LocalDate, short: Boolean = false): String {
+        val month = if (short) "LLL" else "LLLL"
+        val pattern = if (day.year == today.year) month else "$month yyyy"
+        return DateTimeFormatter.ofPattern(pattern, locale).format(day).replace(".", "").replaceFirstChar { it.titlecase(locale) }
+    }
+
+    /**
+     * When the next item happens, for the "Volgende" widget: the time with "nu" while it runs or a countdown in its
+     * last hour, the time alone later today, "Morgen" or the day before the time on a later day.
+     */
+    fun nextWhen(start: Long, end: Long, now: Long, nowWord: String, inMinutes: (String) -> String, tomorrow: String): String {
+        val range = range(start, end)
+        val days = java.time.temporal.ChronoUnit.DAYS.between(Dates.dayOf(now, zone), Dates.dayOf(start, zone))
+        val minutes = (start - now) / Dates.MINUTE
+        return when {
+            start <= now -> "$range · $nowWord"
+            days == 0L && minutes < 60 -> "$range · " + inMinutes(duration(minutes.coerceAtLeast(1)))
+            days == 0L -> range
+            days == 1L -> "$tomorrow · $range"
+            else -> dayMedium(Dates.dayOf(start, zone)) + " · " + range
+        }
+    }
 
     fun duration(minutes: Long): String = if (minutes >= 60) String.format(locale, "%d:%02d", minutes / 60, minutes % 60) else "$minutes min"
 
@@ -51,6 +71,7 @@ object Format {
 
     fun group(res: Resources, g: DeadlineGroup, today: LocalDate): String = when (g) {
         DeadlineGroup.Late -> res.getString(R.string.group_late)
+        DeadlineGroup.ThisWeek -> res.getString(R.string.group_this_week)
         DeadlineGroup.NextWeek -> res.getString(R.string.group_next_week)
         DeadlineGroup.Later -> res.getString(R.string.group_later)
         DeadlineGroup.NoDeadline -> res.getString(R.string.group_none)

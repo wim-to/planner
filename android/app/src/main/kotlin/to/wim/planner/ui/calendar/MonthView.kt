@@ -4,11 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -47,6 +49,9 @@ import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.hexColor
 import java.time.LocalDate
+
+/** Height of one item line in a month cell (text plus spacing). */
+private val MONTH_LINE = 18.dp
 
 /** Month: six weeks of days with their first items; the chosen day's agenda below. */
 @Composable
@@ -98,14 +103,30 @@ fun MonthView(
                         ) {
                             Text(d.dayOfMonth.toString(), style = MaterialTheme.typography.labelMedium, color = if (d == today) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
                         }
-                        items.take(3).forEach { it ->
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                ColorDot(hexColor(it.color), size = 6)
-                                Spacer(Modifier.width(3.dp))
-                                Text(it.title, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // Only the lines that fit the cell; the rest becomes "+N meer", never a line cut in half.
+                        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                            val fit = (maxHeight / MONTH_LINE).toInt().coerceAtLeast(0)
+                            val shown = if (items.size <= fit) items.size else (fit - 1).coerceAtLeast(0)
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                items.take(shown).forEach { it ->
+                                    Row(Modifier.fillMaxWidth().height(MONTH_LINE - 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        ColorDot(hexColor(it.color), size = 6)
+                                        Spacer(Modifier.width(3.dp))
+                                        Text(it.title, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                if (items.size > shown && fit > 0) {
+                                    Text(
+                                        pluralStringResource(R.plurals.month_more, items.size - shown, items.size - shown),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Clip,
+                                        modifier = Modifier.height(MONTH_LINE - 2.dp),
+                                    )
+                                }
                             }
                         }
-                        if (items.size > 3) Text(pluralStringResource(R.plurals.month_more, items.size - 3, items.size - 3), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

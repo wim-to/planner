@@ -2,6 +2,7 @@ package to.wim.planner.ui.dialogs
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -78,7 +79,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(model.settings.project(entry.projectId)?.name.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(description, { description = it }, label = { Text(stringResource(R.string.field_description)) }, modifier = Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DatePickerButton(stringResource(R.string.field_date), d, Format.dayMedium(d), { day = it.toString() })
                 TimePickerButton(stringResource(R.string.field_start), startMin, { startMin = it })
                 if (!entry.running) TimePickerButton(stringResource(R.string.field_end), endMin, { endMin = it })
@@ -230,7 +231,7 @@ fun QuickAddDialog(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, 
                 Switch(plan, onCheckedChange = null)
             }
             if (plan) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     DatePickerButton(stringResource(R.string.field_date), day, Format.dayMedium(day), { day = it })
                     TimePickerButton(stringResource(R.string.field_start), startMin, { startMin = it })
                 }

@@ -163,7 +163,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             if (!isSlot) {
                 OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.field_title)) }, enabled = canEdit, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DatePickerButton(stringResource(R.string.field_date), d, Format.dayMedium(d), { day = it.toString() })
                 if (!allDay) {
                     TimePickerButton(stringResource(R.string.field_start), startMin, { m ->

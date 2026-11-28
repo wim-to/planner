@@ -32,6 +32,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -50,7 +51,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -58,13 +58,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -77,10 +81,13 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import to.wim.planner.R
+import to.wim.planner.ui.theme.ReadableWidth
 import to.wim.planner.ui.theme.readableWidth
+
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.Locale
 
 /** "#RRGGBB" to a colour; [fallback] when it isn't one. */
 fun hexColor(hex: String?, fallback: Color = Color(0xFF2D7FF9)): Color {
@@ -199,6 +206,8 @@ fun FullScreenDialog(
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         DialogBarsFollowTheme()
+        // On a wide window the content is a centred column; a large title at the window's edge would sit apart from it.
+        val large = large && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } <= ReadableWidth + 96.dp
         val scroll = if (large) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else TopAppBarDefaults.pinnedScrollBehavior()
         val nav: @Composable () -> Unit = {
             IconButton(onClick = onDismiss) {
@@ -255,11 +264,27 @@ fun ConfirmDialog(title: String, text: String?, confirm: String, onConfirm: () -
     )
 }
 
+/** The first day of the week from the settings (1 = Monday … 7 = Sunday), for the date pickers. */
+val LocalWeekStart = staticCompositionLocalOf { 1 }
+
+private val FW = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
 /** Material's date picker in a dialog, the dates as UTC midnight as the picker expects. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DatePickerDialogFor(day: LocalDate?, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
-    val state = rememberDatePickerState(initialSelectedDateMillis = (day ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    // The picker takes its first weekday from the locale; the "fw" keyword sets Planner's own.
+    val base = LocalConfiguration.current.locales[0]
+    val weekStart = LocalWeekStart.current
+    val locale = remember(base, weekStart) {
+        Locale.Builder().setLocale(base).setUnicodeLocaleKeyword("fw", FW[(weekStart - 1).coerceIn(0, 6)]).build()
+    }
+    val state = remember(locale) {
+        DatePickerState(
+            locale = locale,
+            initialSelectedDateMillis = (day ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        )
+    }
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
@@ -272,12 +297,15 @@ fun DatePickerDialogFor(day: LocalDate?, onPick: (LocalDate) -> Unit, onDismiss:
     ) { DatePicker(state) }
 }
 
+/** Tighter than Material's icon-button padding so date, start and end fit on one line on a small phone. */
+private val PickerPadding = PaddingValues(start = 12.dp, end = 16.dp)
+
 @Composable
 fun DatePickerButton(label: String, day: LocalDate?, text: String, onPick: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     OutlinedButton(
         onClick = { open = true },
-        contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+        contentPadding = PickerPadding,
         modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $text" },
     ) {
         Icon(Icons.Outlined.Event, null, Modifier.size(ButtonDefaults.IconSize))
@@ -294,7 +322,7 @@ fun TimePickerButton(label: String, minute: Int, onPick: (Int) -> Unit, modifier
     val text = "%02d:%02d".format(minute / 60, minute % 60)
     OutlinedButton(
         onClick = { open = true },
-        contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+        contentPadding = PickerPadding,
         modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $text" },
     ) {
         Icon(Icons.Outlined.Schedule, null, Modifier.size(ButtonDefaults.IconSize))
@@ -320,7 +348,14 @@ fun TimePickerButton(label: String, minute: Int, onPick: (Int) -> Unit, modifier
 
 /** A list row of a label and a trailing control in settings (ListItem paddings). */
 @Composable
-fun SettingRow(title: String, subtitle: String? = null, icon: ImageVector? = null, onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
+fun SettingRow(
+    title: String,
+    subtitle: String? = null,
+    icon: ImageVector? = null,
+    onClick: (() -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: @Composable () -> Unit = {},
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -331,6 +366,7 @@ fun SettingRow(title: String, subtitle: String? = null, icon: ImageVector? = nul
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        leading?.invoke()
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
