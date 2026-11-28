@@ -51,3 +51,14 @@ export function sessionFrom(service, data, previous = {}, now = Date.now()) {
   }
   return session;
 }
+
+/**
+ * A short, safe reason for a failed sign-in, shown with the error so a problem can be traced:
+ * the OAuth error code ("invalid_client", "access_denied", "verifier_missing", "HTTP 502"), or null.
+ */
+export function signInReason(error) {
+  const text = String((error && error.message) || error || '');
+  const inParens = /\(([^()]{1,40})\)\s*$/.exec(text);
+  const code = (inParens ? inParens[1] : text).trim();
+  return /^[A-Za-z0-9_ .-]{1,40}$/.test(code) ? code : null;
+}
