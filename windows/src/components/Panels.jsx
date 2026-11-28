@@ -1,0 +1,529 @@
+// The side panel (a full-screen sheet on a phone): Afspraak, Tijdslot, Taak, Tijd, and the
+// "new" chooser. Every drag in the calendar has a keyboard way here too (the Planning fields).
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowDown16Regular, ArrowUp16Regular, Delete16Regular, Dismiss20Regular, Open16Regular, Play16Filled, Video16Regular } from '@fluentui/react-icons';
+import { useStore } from '../store/useStore.js';
+import { addMinutes, hm, parseAny, ymd } from '../lib/dates.js';
+import { DEFAULT_TASK_MINUTES, meetingTasks, parseSlot, taskTimes } from '../lib/planning.js';
+import { propText } from '../lib/notion.js';
+import { Field, IconButton, PlaceIcon, Segmented, useDuration, useT } from './ui.jsx';
+import { NewTimerDialog, StopDialog } from './Time.jsx';
+
+const join = (date, time) => {
+  const [y, m, d] = date.split('-').map(Number);
+  const [h, mi] = (time || '00:00').split(':').map(Number);
+  return new Date(y, m - 1, d, h, mi);
+};
+
+function Shell({ title, onClose, children, foot }) {
+  const t = useT();
+  return (
+    <aside className="panel" role="dialog" aria-label={title}>
+      <div className="panel-head">
+        <h2 className="ellipsis">{title}</h2>
+        <IconButton label={t('common.close')} onClick={onClose}>
+          <Dismiss20Regular />
+        </IconButton>
+      </div>
+      <div className="panel-body">{children}</div>
+      {foot && <div className="panel-foot">{foot}</div>}
+    </aside>
+  );
+}
+
+/** Date + start + end (+ whole day) editor; onChange({start, end, allDay}). */
+function TimeFields({ value, onChange, allowAllDay = true }) {
+  const t = useT();
+  const { start, end, allDay } = value;
+  const set = (patch) => onChange({ ...value, ...patch });
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <div className="grid2">
+        <Field label={t('event.date')}>
+          <input
+            className="input"
+            type="date"
+            value={ymd(start)}
+            onChange={(e) => {
+              if (!e.target.value) return;
+              const s = join(e.target.value, hm(start));
+              set({ start: s, end: new Date(s.getTime() + (end - start)) });
+            }}
+          />
+        </Field>
+        {!allDay && (
+          <div className="row" style={{ alignItems: 'flex-end' }}>
+            <Field label={t('event.from')}>
+              <input
+                className="input"
+                type="time"
+                step="900"
+                value={hm(start)}
+                onChange={(e) => {
+                  if (!e.target.value) return;
+                  const s = join(ymd(start), e.target.value);
+                  set({ start: s, end: new Date(s.getTime() + (end - start)) });
+                }}
+              />
+            </Field>
+            <Field label={t('event.to')}>
+              <input className="input" type="time" step="900" value={hm(end)} onChange={(e) => e.target.value && set({ end: join(ymd(start), e.target.value) })} />
+            </Field>
+          </div>
+        )}
+      </div>
+      {allowAllDay && (
+        <label className="check">
+          <input type="checkbox" checked={allDay} onChange={(e) => set({ allDay: e.target.checked, end: e.target.checked ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1) : addMinutes(join(ymd(start), '09:00'), 60), start: e.target.checked ? new Date(start.getFullYear(), start.getMonth(), start.getDate()) : join(ymd(start), '09:00') })} />
+          {t('event.allDay')}
+        </label>
+      )}
+    </div>
+  );
+}
+
+function TaskPicker({ exclude, onPick, label }) {
+  const t = useT();
+  const tasks = useStore((s) => s.tasks);
+  const list = useMemo(() => Object.values(tasks).flatMap((v) => v.list).filter((x) => !exclude.includes(x.key)), [tasks, exclude]);
+  return (
+    <Field label={label}>
+      <select className="input" value="" onChange={(e) => e.target.value && onPick(list.find((x) => x.key === e.target.value))}>
+        <option value="">{t('slot.chooseTask')}</option>
+        {list.map((x) => (
+          <option key={x.key} value={x.key}>
+            {x.title}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
+function EventPanel({ calId, id, onClose }) {
+  const t = useT();
+  const ev = useStore((s) => s.events.find((e) => e.calId === calId && e.id === id));
+  const calendars = useStore((s) => s.calendars);
+  const settings = useStore((s) => s.settings);
+  const meetings = useStore((s) => s.planning.meetings);
+  const tasksMap = useStore((s) => s.tasks);
+  const { saveEvent, deleteEvent, respond, slotItems, reorderSlot, removeFromSlot, addToSlot, writeSlot, linkMeeting, unlinkMeeting, openPanel, platform } = useStore.getState();
+  const [form, setForm] = useState(null);
+  useEffect(() => {
+    if (ev) setForm({ title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, calId: ev.calId, transparency: ev.transparency, description: ev.description });
+  }, [ev]);
+  if (!ev || !form) return <Shell title={t('event.title')} onClose={onClose}><p className="muted">{t('event.gone')}</p></Shell>;
+  const cal = calendars.find((c) => c.id === ev.calId);
+  const isSlot = ev.calId === settings.slotCal && !ev.hasGuests && !ev.allDay;
+  const canEdit = (cal ? cal.writable : true) && (ev.organizerSelf || !ev.hasGuests);
+  const writable = calendars.filter((c) => c.writable);
+  const byKey = Object.fromEntries(Object.values(tasksMap).flatMap((v) => v.list).map((x) => [x.key, x]));
+  const linked = ev.hasGuests ? meetingTasks(meetings, ev, byKey) : [];
+  const items = isSlot ? slotItems(ev) : [];
+  const projectName = isSlot ? parseSlot(ev.description, ev.title).project : null;
+  const amAttendee = ev.attendees.some((a) => a.self) && !ev.organizerSelf;
+  const save = async () => {
+    const changes = { title: form.title, transparency: form.transparency, calId: form.calId };
+    if (form.start.getTime() !== ev.start.getTime() || form.end.getTime() !== ev.end.getTime() || form.allDay !== ev.allDay) Object.assign(changes, { start: form.start, end: form.end, allDay: form.allDay });
+    if (!isSlot && form.description !== ev.description) changes.description = form.description;
+    await saveEvent(ev, changes);
+  };
+  const kind = isSlot ? t('kind.slot') : ev.hasGuests ? t('kind.meeting') : t('kind.event');
+  return (
+    <Shell
+      title={kind}
+      onClose={onClose}
+      foot={
+        <>
+          {canEdit && (
+            <button type="button" className="btn primary" onClick={save}>
+              {t('common.save')}
+            </button>
+          )}
+          {ev.htmlLink && (
+            <button type="button" className="btn subtle" onClick={() => platform.openExternal(ev.htmlLink)}>
+              <Open16Regular /> {t('event.openGoogle')}
+            </button>
+          )}
+          <span className="grow" />
+          {canEdit && (
+            <button type="button" className="btn subtle danger" onClick={() => deleteEvent(ev)}>
+              <Delete16Regular /> {t('common.delete')}
+            </button>
+          )}
+        </>
+      }
+    >
+      <Field label={t('event.name')}>
+        <input className="input" value={form.title} disabled={!canEdit || isSlot} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+      </Field>
+      {isSlot && (
+        <Field label={t('task.project')}>
+          <select className="input" value={projectName || ''} onChange={(e) => writeSlot(ev, items, e.target.value)}>
+            {!settings.projects.some((p) => p.name === projectName) && <option value={projectName || ''}>{projectName || t('slot.noProject')}</option>}
+            {settings.projects.map((p) => (
+              <option key={p.id} value={p.name}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      {canEdit ? <TimeFields value={form} onChange={(v) => setForm({ ...form, ...v })} allowAllDay={!isSlot} /> : <p style={{ margin: 0 }}>{ev.start.toLocaleString()} – {ev.end.toLocaleTimeString()}</p>}
+      {canEdit && (
+        <div className="grid2">
+          <Field label={t('event.calendar')}>
+            <select className="input" value={form.calId} onChange={(e) => setForm({ ...form, calId: e.target.value })} disabled={ev.hasGuests && !ev.organizerSelf}>
+              {writable.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <div className="field">
+            <span className="field-label">{t('event.showAs')}</span>
+            <Segmented label={t('event.showAs')} value={form.transparency} options={[['opaque', t('event.busy')], ['transparent', t('event.free')]]} onChange={(v) => setForm({ ...form, transparency: v })} />
+          </div>
+        </div>
+      )}
+      {ev.joinLink && (
+        <button type="button" className="btn" onClick={() => platform.openExternal(ev.joinLink)} style={{ alignSelf: 'flex-start' }}>
+          <Video16Regular /> {t('event.join')}
+        </button>
+      )}
+      {amAttendee && (
+        <div className="field">
+          <span className="field-label">{t('event.going')}</span>
+          <Segmented label={t('event.going')} value={ev.selfResponse} options={[['accepted', t('rsvp.yes')], ['declined', t('rsvp.no')], ['tentative', t('rsvp.maybe')]]} onChange={(v) => respond(ev, v)} />
+        </div>
+      )}
+      {ev.hasGuests && <p className="muted small" style={{ margin: 0 }}>{t('event.guests', { n: ev.attendees.filter((a) => !a.self).length })}</p>}
+      {!isSlot && canEdit && (
+        <Field label={t('event.description')}>
+          <textarea className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        </Field>
+      )}
+      {isSlot && (
+        <section className="stack" style={{ gap: 8 }}>
+          <h3 className="section-title">{t('slot.tasks')}</h3>
+          {items.length ? (
+            <ol className="list" style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+              {items.map((it, i) => (
+                <li key={it.key} className="list-row">
+                  <span className="muted small">{i + 1}.</span>
+                  <button type="button" className="btn subtle grow" style={{ justifyContent: 'flex-start' }} onClick={() => it.task && openPanel({ type: 'task', key: it.key })}>
+                    <span className="ellipsis">{it.title || t('slot.unknownTask')}</span>
+                  </button>
+                  <IconButton label={t('slot.up')} disabled={i === 0} onClick={() => reorderSlot(ev, items.map((x, j) => (j === i - 1 ? items[i] : j === i ? items[i - 1] : x)))}>
+                    <ArrowUp16Regular />
+                  </IconButton>
+                  <IconButton label={t('slot.down')} disabled={i === items.length - 1} onClick={() => reorderSlot(ev, items.map((x, j) => (j === i ? items[i + 1] : j === i + 1 ? items[i] : x)))}>
+                    <ArrowDown16Regular />
+                  </IconButton>
+                  <IconButton label={t('slot.remove')} onClick={() => removeFromSlot(it.task || it, ev)}>
+                    <Dismiss20Regular />
+                  </IconButton>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="muted" style={{ margin: 0 }}>{t('slot.empty')}</p>
+          )}
+          <TaskPicker exclude={items.map((x) => x.key)} onPick={(task) => addToSlot(task, ev, items.length)} label={t('slot.add')} />
+        </section>
+      )}
+      {ev.hasGuests && (
+        <section className="stack" style={{ gap: 8 }}>
+          <h3 className="section-title">
+            {t('meeting.tasks')} <PlaceIcon place="planner" />
+          </h3>
+          {linked.length ? (
+            <div className="list">
+              {linked.map((task) => (
+                <div key={task.key} className="list-row">
+                  <button type="button" className="btn subtle grow" style={{ justifyContent: 'flex-start' }} onClick={() => openPanel({ type: 'task', key: task.key })}>
+                    <span className="ellipsis">{task.title}</span>
+                  </button>
+                  <IconButton label={t('slot.remove')} onClick={() => unlinkMeeting(task.key)}>
+                    <Dismiss20Regular />
+                  </IconButton>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="muted" style={{ margin: 0 }}>{t('meeting.empty')}</p>
+          )}
+          <TaskPicker exclude={linked.map((x) => x.key)} onPick={(task) => linkMeeting(task, ev)} label={t('meeting.add')} />
+        </section>
+      )}
+    </Shell>
+  );
+}
+
+function TaskPanel({ taskKey, onClose }) {
+  const t = useT();
+  const dur = useDuration();
+  const task = useStore((s) => s.findTask(taskKey));
+  const schemas = useStore((s) => s.schemas);
+  const entries = useStore((s) => s.entries);
+  const { updateTask, setPlanning, unplan, clickupStatuses, platform, projectOfTask } = useStore.getState();
+  const [title, setTitle] = useState(task ? task.title : '');
+  const [statuses, setStatuses] = useState([]);
+  const [plan, setPlan] = useState(null);
+  const [timer, setTimer] = useState(false);
+  useEffect(() => {
+    if (!task) return;
+    setTitle(task.title);
+    const tt = taskTimes(task);
+    setPlan(tt ? { start: tt.start, end: tt.allDay ? tt.start : tt.end, allDay: tt.allDay } : null);
+  }, [task]);
+  useEffect(() => {
+    if (task && task.src === 'clickup' && task.listId) clickupStatuses(task.listId).then(setStatuses, () => setStatuses([]));
+  }, [task, clickupStatuses]);
+  if (!task) return <Shell title={t('task.panel')} onClose={onClose}><p className="muted">{t('task.gone')}</p></Shell>;
+  const project = projectOfTask(task);
+  const schema = task.src === 'notion' ? schemas[task.db] : null;
+  const statusOptions = task.src === 'notion' ? ((schema && schema.props.find((p) => p.type === 'status')) || { options: [] }).options.map((o) => o.name) : statuses.map((s) => s.name);
+  const logged = entries.filter((e) => e.taskIds.includes(task.id) || e.taskKey === task.key).reduce((m, e) => m + ((e.end || new Date()) - e.start) / 60000, 0);
+  const tt = taskTimes(task);
+  const plannedMin = tt && !tt.allDay ? (tt.end - tt.start) / 60000 : 0;
+  const simpleProps = task.src === 'notion' ? Object.entries(task.properties || {}).filter(([name, p]) => !['title', 'status', 'date', 'relation', 'formula', 'rollup', 'created_by', 'last_edited_by', 'created_time', 'last_edited_time', 'files', 'button', 'unique_id', 'verification'].includes(p.type) && name !== task.planningProp && propText(p)) : [];
+  const savePlan = () => {
+    if (!plan) return;
+    if (plan.allDay) setPlanning(task, ymd(plan.start), null);
+    else useStore.getState().planAt(task, plan.start, Math.max(15, Math.round((plan.end - plan.start) / 60000)));
+  };
+  return (
+    <Shell
+      title={t('task.panel')}
+      onClose={onClose}
+      foot={
+        <>
+          <button type="button" className="btn subtle" onClick={() => platform.openExternal(task.url)}>
+            <Open16Regular /> {t(task.src === 'notion' ? 'task.openNotion' : 'task.openClickUp')}
+          </button>
+          {project && project.time && (
+            <button type="button" className="btn" onClick={() => setTimer(true)}>
+              <Play16Filled /> {t('timer.start')}
+            </button>
+          )}
+        </>
+      }
+    >
+      <Field label={t('task.title')}>
+        <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={() => title !== task.title && title.trim() && updateTask(task, { title })} />
+      </Field>
+      <div className="row muted small">
+        <span className="sq" style={{ '--c': project ? project.color : undefined }} aria-hidden="true" />
+        {project ? project.name : ''} · {t(`service.${task.src}`)}
+      </div>
+      <div className="grid2">
+        {statusOptions.length > 0 && (
+          <Field label={t('task.status')}>
+            <select className="input" value={task.status ? task.status.name : ''} onChange={(e) => updateTask(task, { status: e.target.value })}>
+              {statusOptions.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {(task.src === 'clickup' || task.deadlineProp) && (
+          <Field label={t('task.deadline')}>
+            <input className="input" type="date" value={task.deadline ? ymd(parseAny(task.deadline)) : ''} onChange={(e) => updateTask(task, { deadline: e.target.value || null })} />
+          </Field>
+        )}
+      </div>
+      {task.assignees && task.assignees.length > 0 && <p className="small" style={{ margin: 0 }}>{t('task.people')}: {task.assignees.join(', ')}</p>}
+      {simpleProps.map(([name, p]) => (
+        <div key={name} className="small">
+          <span className="muted">{name}: </span>
+          {propText(p)}
+        </div>
+      ))}
+      <section className="stack" style={{ gap: 8 }}>
+        <h3 className="section-title">
+          {t('task.planning')} <PlaceIcon place={task.src === 'notion' ? 'notion' : 'planner'} />
+        </h3>
+        {plan ? (
+          <>
+            <TimeFields value={plan} onChange={setPlan} />
+            <div className="row wrap">
+              <button type="button" className="btn primary" onClick={savePlan}>
+                {t('task.savePlanning')}
+              </button>
+              <button type="button" className="btn subtle" onClick={() => unplan(task)}>
+                {t('task.unplan')}
+              </button>
+            </div>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="btn"
+            style={{ alignSelf: 'flex-start' }}
+            onClick={() => {
+              const s = new Date();
+              s.setMinutes(Math.ceil(s.getMinutes() / 15) * 15, 0, 0);
+              setPlan({ start: s, end: addMinutes(s, DEFAULT_TASK_MINUTES), allDay: false });
+            }}
+          >
+            {t('task.plan')}
+          </button>
+        )}
+      </section>
+      {project && project.time && (
+        <section className="stack" style={{ gap: 4 }}>
+          <h3 className="section-title">{t('time.section')}</h3>
+          <p style={{ margin: 0 }}>{t('time.loggedVsPlanned', { logged: dur(logged), planned: plannedMin ? dur(plannedMin) : t('time.notPlanned') })}</p>
+        </section>
+      )}
+      {timer && <NewTimerDialog task={task} onClose={() => setTimer(false)} />}
+    </Shell>
+  );
+}
+
+function TimePanel({ id, onClose }) {
+  const t = useT();
+  const entry = useStore((s) => s.entries.find((e) => e.id === id));
+  const project = useStore((s) => (entry ? s.settings.projects.find((p) => p.id === entry.projectId) : null));
+  const { saveEntry, deleteEntry, stopTimer, platform } = useStore.getState();
+  const [form, setForm] = useState(null);
+  useEffect(() => {
+    if (entry) setForm({ description: entry.description, start: entry.start, end: entry.end || new Date(), allDay: false });
+  }, [entry]);
+  if (!entry || !form) return <Shell title={t('time.entry')} onClose={onClose}><p className="muted">{t('time.gone')}</p></Shell>;
+  return (
+    <Shell
+      title={t('time.entry')}
+      onClose={onClose}
+      foot={
+        <>
+          {entry.running ? (
+            <button type="button" className="btn primary" onClick={() => stopTimer(entry, { description: form.description })}>
+              {t('timer.stop')}
+            </button>
+          ) : (
+            <button type="button" className="btn primary" onClick={() => saveEntry(entry, form)}>
+              {t('common.save')}
+            </button>
+          )}
+          <button type="button" className="btn subtle" onClick={() => platform.openExternal(entry.url)}>
+            <Open16Regular /> {t('task.openNotion')}
+          </button>
+          <span className="grow" />
+          <button type="button" className="btn subtle danger" onClick={() => deleteEntry(entry)}>
+            <Delete16Regular /> {t('common.delete')}
+          </button>
+        </>
+      }
+    >
+      <Field label={t('time.description')}>
+        <input className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+      </Field>
+      <p className="muted small" style={{ margin: 0 }}>{project ? project.name : ''}</p>
+      {!entry.running && <TimeFields value={form} onChange={(v) => setForm({ ...form, ...v })} allowAllDay={false} />}
+    </Shell>
+  );
+}
+
+/** "+": Afspraak / Tijdslot / Tijd for a chosen (or the next) time. */
+function NewPanel({ start, end, onClose }) {
+  const t = useT();
+  const calendars = useStore((s) => s.calendars);
+  const settings = useStore((s) => s.settings);
+  const { createEvent, createSlot, createEntry, openPanel } = useStore.getState();
+  const writable = calendars.filter((c) => c.writable);
+  const timeProjects = settings.projects.filter((p) => p.time);
+  const [kind, setKind] = useState('event');
+  const [title, setTitle] = useState('');
+  const [calId, setCalId] = useState((writable.find((c) => c.primary) || writable[0] || {}).id || '');
+  const [projectName, setProjectName] = useState((settings.projects[0] || {}).name || '');
+  const [timeProject, setTimeProject] = useState((timeProjects[0] || {}).id || '');
+  const [when, setWhen] = useState(() => {
+    if (start) return { start: new Date(start), end: new Date(end), allDay: false };
+    const s = new Date();
+    s.setMinutes(Math.ceil(s.getMinutes() / 15) * 15, 0, 0);
+    return { start: s, end: addMinutes(s, 60), allDay: false };
+  });
+  const submit = async (e) => {
+    e.preventDefault();
+    let made = null;
+    if (kind === 'event') made = await createEvent({ calId, title: title || t('event.untitled'), ...when });
+    if (kind === 'slot') made = await createSlot({ start: when.start, end: when.end, projectName });
+    if (kind === 'time') made = await createEntry({ projectId: timeProject, description: title, start: when.start, end: when.end });
+    if (made && made.id && kind !== 'time') openPanel({ type: 'event', calId: made.calId, id: made.id });
+    else if (made) onClose();
+  };
+  return (
+    <Shell title={t('new.title')} onClose={onClose}>
+      <form className="stack" onSubmit={submit}>
+        <Segmented label={t('new.kind')} value={kind} options={[['event', t('kind.event')], ['slot', t('kind.slot')], ...(timeProjects.length ? [['time', t('kind.time')]] : [])]} onChange={setKind} />
+        {kind !== 'slot' && (
+          <Field label={kind === 'time' ? t('time.description') : t('event.name')}>
+            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
+          </Field>
+        )}
+        {kind === 'event' && (
+          <Field label={t('event.calendar')}>
+            <select className="input" value={calId} onChange={(e) => setCalId(e.target.value)}>
+              {writable.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {kind === 'slot' && (
+          <>
+            {!settings.slotCal && <p className="error-line">{t('slot.noCalendar')}</p>}
+            <Field label={t('task.project')}>
+              <select className="input" value={projectName} onChange={(e) => setProjectName(e.target.value)}>
+                {settings.projects.map((p) => (
+                  <option key={p.id} value={p.name}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </>
+        )}
+        {kind === 'time' && (
+          <Field label={t('task.project')}>
+            <select className="input" value={timeProject} onChange={(e) => setTimeProject(e.target.value)}>
+              {timeProjects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        <TimeFields value={when} onChange={setWhen} allowAllDay={kind === 'event'} />
+        <div className="row">
+          <button type="submit" className="btn primary" disabled={(kind === 'event' && !calId) || (kind === 'slot' && !settings.slotCal)}>
+            {t('new.create')}
+          </button>
+        </div>
+      </form>
+    </Shell>
+  );
+}
+
+export function Panel() {
+  const panel = useStore((s) => s.panel);
+  const close = useStore((s) => s.closePanel);
+  const entry = useStore((s) => (panel && panel.type === 'stop' ? s.entries.find((e) => e.id === panel.entryId) : null));
+  if (!panel) return null;
+  if (panel.type === 'event') return <EventPanel key={`${panel.calId}:${panel.id}`} calId={panel.calId} id={panel.id} onClose={close} />;
+  if (panel.type === 'task') return <TaskPanel key={panel.key} taskKey={panel.key} onClose={close} />;
+  if (panel.type === 'time') return <TimePanel key={panel.id} id={panel.id} onClose={close} />;
+  if (panel.type === 'new') return <NewPanel start={panel.start} end={panel.end} onClose={close} />;
+  if (panel.type === 'newTimer') return <NewTimerDialog onClose={close} />;
+  if (panel.type === 'stop' && entry) return <StopDialog entry={entry} onClose={close} />;
+  return null;
+}
+

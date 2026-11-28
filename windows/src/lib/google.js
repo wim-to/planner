@@ -36,6 +36,7 @@ export function fromGoogle(item, calId) {
     end,
     allDay,
     attendees,
+    rawAttendees: item.attendees || [],
     hasGuests: attendees.some((a) => !a.self),
     selfDeclined: attendees.some((a) => a.self && a.responseStatus === 'declined'),
     status: item.status || 'confirmed',
@@ -53,9 +54,12 @@ export function fromGoogle(item, calId) {
   };
 }
 
+const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** Google start/end; the time zone is included because recurring events need it. */
 export function toGoogleTimes(start, end, allDay) {
   if (allDay) return { start: { date: ymd(start) }, end: { date: ymd(end) } };
-  return { start: { dateTime: offsetISO(start) }, end: { dateTime: offsetISO(end) } };
+  return { start: { dateTime: offsetISO(start), timeZone: zone() }, end: { dateTime: offsetISO(end), timeZone: zone() } };
 }
 
 export function createGoogle(request) {

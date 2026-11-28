@@ -66,7 +66,7 @@ export function createWebPlatform({ storage, session, location, history, fetchIm
       const answer = readCallback(location.search);
       if (!answer) return null;
       history.replaceState(null, '', '/');
-      let saved = null;
+      let saved;
       try {
         saved = JSON.parse(session.getItem(VERIFIER) || 'null');
       } catch {

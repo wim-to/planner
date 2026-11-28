@@ -16,7 +16,7 @@ test('rounding: start and end to the nearest step, at least one step', () => {
 });
 
 const schema = {
-  title: 'Naam',
+  title: 'Tijdregistratie',
   props: [
     { name: 'Naam', type: 'title' },
     { name: 'Aangemaakt', type: 'created_time' },

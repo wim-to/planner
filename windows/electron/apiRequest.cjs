@@ -16,7 +16,7 @@ const NOTION_VERSION = '2022-06-28';
 const METHODS = {
   google: ['GET', 'POST', 'PATCH', 'DELETE'],
   notion: ['GET', 'POST', 'PATCH'],
-  clickup: ['GET', 'PUT'],
+  clickup: ['GET', 'PUT', 'POST'],
   sync: ['GET', 'PUT'],
   calsync: ['GET', 'PUT', 'POST', 'DELETE'],
 };
@@ -81,7 +81,7 @@ function createApi({ auth, fetchImpl = (...args) => fetch(...args) }) {
     if (service === 'notion') headers['Notion-Version'] = NOTION_VERSION;
     const response = await fetchImpl(buildUrl(service, clean.path, clean.query), { method: clean.method, headers, body: clean.body });
     const text = await response.text();
-    let data = null;
+    let data;
     try {
       data = text ? JSON.parse(text) : null;
     } catch {

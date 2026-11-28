@@ -1,0 +1,222 @@
+import { useEffect, useRef, useState } from 'react';
+import { Cloud16Regular, Dismiss20Regular } from '@fluentui/react-icons';
+import { useStore } from '../store/useStore.js';
+import { intlLocale, translate } from '../i18n.js';
+
+export function useT() {
+  const lang = useStore((s) => s.settings.lang);
+  return (key, vars) => translate(lang, key, vars);
+}
+export function useLocale() {
+  return intlLocale(useStore((s) => s.settings.lang));
+}
+
+export function IconButton({ label, children, ...rest }) {
+  return (
+    <button type="button" className="icon-btn" aria-label={label} title={label} {...rest}>
+      {children}
+    </button>
+  );
+}
+
+export function Field({ label, children, place }) {
+  return (
+    <label className="field">
+      <span className="row">
+        {label}
+        {place}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+export function Segmented({ label, value, options, onChange }) {
+  return (
+    <div className="seg" role="radiogroup" aria-label={label}>
+      {options.map(([v, l]) => (
+        <button key={String(v)} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}>
+          {l}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ---- "where is this stored": icon only, the accessible name is the place ----
+const glyphs = {
+  google: (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <rect x="1.5" y="2.5" width="13" height="12" rx="2" fill="none" stroke="currentColor" />
+      <path d="M1.5 6h13M5 1v3M11 1v3" stroke="currentColor" />
+      <text x="8" y="13" textAnchor="middle" fontSize="6" fontWeight="700" fill="currentColor">31</text>
+    </svg>
+  ),
+  notion: (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <rect x="2" y="1.5" width="12" height="13" rx="2" fill="none" stroke="currentColor" />
+      <path d="M5.5 11.5v-7l5 7v-7" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+    </svg>
+  ),
+  clickup: (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M2.5 11.5c3.5 3.2 7.5 3.2 11 0M3.5 7.5 8 3.5l4.5 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
+};
+export function PlaceIcon({ place }) {
+  const t = useT();
+  const name = t(`place.${place}`);
+  return (
+    <span className="place" role="img" aria-label={name} title={name}>
+      {place === 'planner' ? <Cloud16Regular aria-hidden="true" /> : glyphs[place]}
+    </span>
+  );
+}
+
+/** A modal dialog: focus moves in, Escape closes, focus returns. */
+export function Dialog({ title, onClose, children, className = '', labelledBy }) {
+  const ref = useRef(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  useEffect(() => {
+    const prev = document.activeElement;
+    const el = ref.current;
+    const first = el && el.querySelector('input, select, textarea, button.primary, button');
+    if (first) first.focus();
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        closeRef.current();
+      }
+      if (e.key === 'Tab' && el) {
+        const items = [...el.querySelectorAll('button, input, select, textarea, a[href], [tabindex="0"]')].filter((x) => !x.disabled);
+        if (!items.length) return;
+        if (e.shiftKey && document.activeElement === items[0]) {
+          e.preventDefault();
+          items[items.length - 1].focus();
+        } else if (!e.shiftKey && document.activeElement === items[items.length - 1]) {
+          e.preventDefault();
+          items[0].focus();
+        }
+      }
+    };
+    el.addEventListener('keydown', onKey);
+    return () => {
+      el.removeEventListener('keydown', onKey);
+      if (prev && prev.focus) prev.focus();
+    };
+  }, []);
+  return (
+    <div className={`scrim ${className}`} onPointerDown={(e) => e.target === e.currentTarget && closeRef.current()}>
+      <div className="dialog" role="dialog" aria-modal="true" aria-label={labelledBy ? undefined : title} aria-labelledby={labelledBy} ref={ref}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function Confirm() {
+  const confirm = useStore((s) => s.confirm);
+  const answer = useStore((s) => s.answer);
+  const t = useT();
+  if (!confirm) return null;
+  return (
+    <Dialog title={confirm.title} onClose={() => answer(null)} labelledBy="confirm-title">
+      <h2 id="confirm-title">{confirm.title}</h2>
+      {confirm.body && <p className="muted" style={{ margin: 0 }}>{confirm.body}</p>}
+      <div className="acts">
+        {confirm.cancel && (
+          <button type="button" className="btn subtle" onClick={() => answer(null)}>
+            {t('common.cancel')}
+          </button>
+        )}
+        {[...confirm.options].reverse().map((o) => (
+          <button key={String(o.value)} type="button" className={`btn ${o.primary ? 'primary' : ''} ${o.danger ? 'danger' : ''}`} onClick={() => answer(o.value)}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </Dialog>
+  );
+}
+
+export function Toasts() {
+  const toasts = useStore((s) => s.toasts);
+  const undoEntry = useStore((s) => s.undoEntry);
+  const undo = useStore((s) => s.undo);
+  const t = useT();
+  return (
+    <div className="toasts" role="status" aria-live="polite">
+      {toasts.map((x) => (
+        <div key={x.id} className={`toast ${x.kind}`}>
+          <span>{x.text}</span>
+          <IconButton label={t('common.close')} onClick={() => useStore.setState((s) => ({ toasts: s.toasts.filter((y) => y.id !== x.id) }))}>
+            <Dismiss20Regular />
+          </IconButton>
+        </div>
+      ))}
+      {undoEntry && (
+        <div className="toast">
+          <span>{undoEntry.label}</span>
+          <button type="button" className="btn small primary" onClick={undo}>
+            {t('undo.action')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** "2 u 05" / "2 h 05" for minutes. */
+export function useDuration() {
+  const t = useT();
+  return (minutes) => {
+    const m = Math.max(0, Math.round(minutes));
+    const h = Math.floor(m / 60);
+    return h ? t('time.hm', { h, m: String(m % 60).padStart(2, '0') }) : t('time.m', { m });
+  };
+}
+
+export function fmtTime(d, locale) {
+  return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+}
+export function fmtDate(d, locale, opts = { weekday: 'short', day: 'numeric', month: 'short' }) {
+  return d.toLocaleDateString(locale, opts);
+}
+
+/** True while the media query matches (layout breakpoints: 900 and 600 px). */
+export function useMedia(query) {
+  const [match, setMatch] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const on = () => setMatch(m.matches);
+    on();
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, [query]);
+  return match;
+}
+
+/** The app icon (calendar with a pie), drawn inline so both builds have it. */
+export function BrandMark({ size = 24 }) {
+  return (
+    <svg width={size} height={size} viewBox="27 27 54 54" aria-hidden="true">
+      <defs>
+        <linearGradient id="brand-g" x1="30" y1="26" x2="78" y2="81" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#62C6FF" />
+          <stop offset="0.5" stopColor="#2D7FF9" />
+          <stop offset="1" stopColor="#1F4FD1" />
+        </linearGradient>
+      </defs>
+      <g transform="translate(54 54) scale(0.7965) translate(-54 -53)">
+        <path d="M37,32H38V29.5A3.5,3.5 0 0 1 45,29.5V32H63V29.5A3.5,3.5 0 0 1 70,29.5V32H71A6,6 0 0 1 77,38V74A6,6 0 0 1 71,80H37A6,6 0 0 1 31,74V38A6,6 0 0 1 37,32Z" fill="url(#brand-g)" />
+        <path d="M54,57L54,42A15,15 0 0 1 64.61,67.61Z" fill="#FFFFFF" fillOpacity="0.35" />
+        <path d="M54,57L62.49,65.49" fill="none" stroke="#FFFFFF" strokeWidth="5" strokeLinecap="round" />
+        <circle cx="54" cy="57" r="3.8" fill="#FFFFFF" />
+      </g>
+    </svg>
+  );
+}

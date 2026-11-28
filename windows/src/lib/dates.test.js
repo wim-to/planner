@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, clock, isoWeek, offsetISO, parseAny, shiftAnchor, snapMinutes, viewRange, weekday, ymd } from './dates.js';
+import { addDays, clock, isoWeek, offsetISO, parseAny, periodTitle, shiftAnchor, snapMinutes, viewRange, weekday, ymd } from './dates.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -43,4 +43,14 @@ test('helpers: snap, iso week, clock, addDays over DST', () => {
   assert.equal(isoWeek(new Date(2026, 10, 28)), 48);
   assert.equal(clock(3723000), '01:02:03');
   assert.equal(addDays(new Date(2026, 9, 24, 10), 1).getHours(), 10);
+});
+
+test('periodTitle names the shown period', () => {
+  const anchor = new Date(2026, 10, 25);
+  assert.match(periodTitle('month', anchor, viewRange('month', anchor).days, 'nl-BE'), /november 2026/);
+  const week = viewRange('week', anchor, 1).days;
+  assert.match(periodTitle('week', anchor, week, 'en-GB'), /^23 – 29 Nov 2026$/);
+  const across = viewRange('week', new Date(2026, 11, 31), 1).days;
+  assert.match(periodTitle('week', new Date(2026, 11, 31), across, 'en-GB'), /^28 Dec 2026 – 3 Jan 2027$/);
+  assert.match(periodTitle('day', anchor, [anchor], 'en-GB'), /Wednesday/);
 });

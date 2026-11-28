@@ -6,17 +6,23 @@ import { createGoogle, toGoogleTimes } from '../lib/google.js';
 import { createNotion, dateValue } from '../lib/notion.js';
 import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
-import { defaultSettings, newProject, normalizeSettings } from '../lib/settings.js';
+import { defaultSettings, newProject, normalizeSettings, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, offsetISO, parseYMD, viewRange, ymd } from '../lib/dates.js';
-import { checkMeetingLink, linkToMeeting, parseSlot, planRange, slotDescription, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, linkToMeeting, parseSlot, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
 import { entryFromPage, pickOpdracht, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
+import { createUndo, rsvpAttendees } from '../lib/commands.js';
+import { endSeriesBefore, followingRecurrence, shiftSeriesTimes } from '../lib/recurring.js';
+import { buildSchedule, createNotifier, normalizeNotify } from '../lib/notify.js';
 import { translate } from '../i18n.js';
 
 const POLL_MS = 60000;
 let docs = { settings: null, planning: null };
 let api = null;
 let pollTimer = null;
+const undo = createUndo();
+let notifier = null;
+const notifyTargets = new Map();
 
 const normalizePlanning = (x) => ({ ...(x && typeof x === 'object' ? x : {}), plans: { ...(x && x.plans) }, meetings: { ...(x && x.meetings) } });
 export const sourceId = (project, i) => `${project.id}#${i}`;
@@ -117,6 +123,11 @@ export const useStore = create((set, get) => {
         for (const svc of ['google', 'notion', 'clickup']) if (accounts[svc].expired) toast(t('toast.expired', { service: t(`service.${svc}`) }), 'error');
       });
       platform.onFocus(() => get().refreshAll({ quiet: true }));
+      platform.onTrayAction((action) => {
+        const running = get().running();
+        if (action === 'stop' && running) get().stopTimer(running);
+        if (action === 'start') set({ panel: { type: 'newTimer' } });
+      });
       set({ ready: true });
       if (get().accounts.google.connected) await get().afterGoogle();
       clearInterval(pollTimer);
@@ -134,6 +145,7 @@ export const useStore = create((set, get) => {
       if (!get().accounts.google.connected) return;
       await Promise.all([docs.settings.pull(), docs.planning.pull()]);
       await Promise.all([get().loadTime(), get().loadEvents({ quiet: true })]);
+      get().scheduleNotifications();
     },
 
     async refreshAll({ quiet = false } = {}) {
@@ -141,6 +153,7 @@ export const useStore = create((set, get) => {
       if (quiet) await Promise.all([docs.settings.pull(), docs.planning.pull()]);
       await Promise.all([get().loadEvents({ quiet }), get().loadTasks(), get().loadTime()]);
       await get().reconcileMeetings();
+      get().scheduleNotifications();
     },
 
     // ---------- accounts ----------
@@ -276,8 +289,16 @@ export const useStore = create((set, get) => {
       });
     },
 
+    /** For a repeating event: 'this' | 'following' | 'all', or null when cancelled. */
+    askScope(ev, verb) {
+      if (!ev.recurringEventId) return Promise.resolve('this');
+      return get().ask({ title: t(`recurring.${verb}Title`), options: [{ value: 'this', label: t('recurring.this'), primary: true }, { value: 'following', label: t('recurring.following') }, { value: 'all', label: t('recurring.all') }], cancel: true });
+    },
+
     /** Saves an event change; for an event with guests, asks whether to notify them first. */
     async saveEvent(ev, changes) {
+      const scope = changes.noUndo ? 'this' : await get().askScope(ev, 'edit');
+      if (!scope) return null;
       let sendUpdates = 'none';
       if (ev.hasGuests) {
         const choice = await get().ask({ title: t('notify.title'), body: t('notify.body'), options: [{ value: 'none', label: t('notify.no'), primary: true }, { value: 'all', label: t('notify.yes') }], cancel: true });
@@ -289,24 +310,114 @@ export const useStore = create((set, get) => {
         if (changes.title !== undefined) body.summary = changes.title;
         if (changes.description !== undefined) body.description = changes.description;
         if (changes.transparency !== undefined) body.transparency = changes.transparency;
-        if (changes.start) Object.assign(body, toGoogleTimes(changes.start, changes.end, changes.allDay ?? ev.allDay));
+        const allDay = changes.allDay ?? ev.allDay;
+        if (changes.start) Object.assign(body, toGoogleTimes(changes.start, changes.end, allDay));
+        if (scope !== 'this') {
+          const series = await api.google.event(ev.calId, ev.recurringEventId);
+          if (!series) throw new Error(t('recurring.seriesGone'));
+          if (scope === 'all') {
+            if (changes.start) {
+              const shifted = shiftSeriesTimes(series, ev, changes.start, changes.end);
+              Object.assign(body, toGoogleTimes(shifted.start, shifted.end, allDay));
+            }
+            await api.google.patch(ev.calId, series.id, body, sendUpdates);
+          } else {
+            await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, ev.start, series.allDay) }, sendUpdates);
+            await api.google.insert(changes.calId || ev.calId, {
+              summary: body.summary ?? series.title,
+              description: body.description ?? series.description,
+              location: series.location,
+              transparency: body.transparency ?? series.transparency,
+              attendees: series.rawAttendees,
+              recurrence: followingRecurrence(series.recurrence),
+              ...toGoogleTimes(changes.start || ev.start, changes.end || ev.end, allDay),
+            });
+          }
+          await get().loadEvents({ quiet: true });
+          set({ panel: null });
+          return true;
+        }
         let saved = Object.keys(body).length ? await api.google.patch(ev.calId, ev.id, body, sendUpdates) : ev;
         if (changes.calId && changes.calId !== ev.calId) saved = await api.google.move(ev.calId, ev.id, changes.calId);
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
         if (get().panel && get().panel.type === 'event' && get().panel.id === ev.id) set({ panel: { type: 'event', calId: saved.calId, id: saved.id } });
         if (changes.start && parseSlot(ev.description).keys.length && saved.calId === get().settings.slotCal) await get().planSlotTasks(saved);
+        if (changes.start && !changes.noUndo) get().pushUndo(t('undo.moved'), () => get().saveEvent(saved, { start: ev.start, end: ev.end, allDay: ev.allDay, noUndo: true }));
         await get().reconcileMeetings();
         return saved;
       });
     },
 
-    async deleteEvent(ev) {
-      const ok = await get().ask({ title: t('event.deleteTitle'), body: ev.hasGuests ? t('event.deleteGuests') : t('event.deleteBody', { title: ev.title || t('event.untitled') }), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
-      if (!ok) return;
-      await get().eventWrite(async () => {
-        await api.google.remove(ev.calId, ev.id, 'none');
-        set((s) => ({ events: s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)), panel: null }));
+    /** Your own answer to an invitation (Google sends the update, as it does for RSVPs). */
+    async respond(ev, response) {
+      return get().eventWrite(async () => {
+        const saved = await api.google.patch(ev.calId, ev.id, { attendees: rsvpAttendees(ev.rawAttendees, response) }, 'all');
+        set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
+        return saved;
       });
+    },
+
+    async deleteEvent(ev) {
+      let scope = 'this';
+      if (ev.recurringEventId) {
+        scope = await get().askScope(ev, 'delete');
+        if (!scope) return;
+      } else {
+        const ok = await get().ask({ title: t('event.deleteTitle'), body: ev.hasGuests ? t('event.deleteGuests') : t('event.deleteBody', { title: ev.title || t('event.untitled') }), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
+        if (!ok) return;
+      }
+      await get().eventWrite(async () => {
+        if (scope === 'this') await api.google.remove(ev.calId, ev.id, 'none');
+        else {
+          const series = await api.google.event(ev.calId, ev.recurringEventId);
+          if (!series) throw new Error(t('recurring.seriesGone'));
+          if (scope === 'all') await api.google.remove(ev.calId, series.id, 'none');
+          else await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, ev.start, series.allDay) }, 'none');
+        }
+        set((s) => ({ events: s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)), panel: null }));
+        if (scope !== 'this') await get().loadEvents({ quiet: true });
+        else if (!ev.recurringEventId && !ev.hasGuests) get().pushUndo(t('undo.deleted'), () => get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, transparency: ev.transparency, description: ev.description }));
+      });
+    },
+
+    // ---------- undo ----------
+    undoEntry: null,
+    pushUndo(label, revert) {
+      const e = undo.push(label, revert);
+      set({ undoEntry: { id: e.id, label } });
+      setTimeout(() => {
+        if (get().undoEntry && get().undoEntry.id === e.id) set({ undoEntry: null });
+      }, 6000);
+    },
+    async undo() {
+      const e = get().undoEntry;
+      set({ undoEntry: null });
+      if (e) await undo.undo(e.id);
+    },
+
+    // ---------- notifications ----------
+    notifySettings: () => normalizeNotify(get().settings.notify),
+    scheduleNotifications() {
+      const { platform } = get();
+      if (!platform) return;
+      if (!notifier) {
+        notifier = createNotifier({
+          show: (item) => {
+            const lang = get().settings.lang;
+            const when = new Date(item.when || item.at);
+            const time = item.allDay ? t('notifyMsg.today') : when.toLocaleTimeString(lang === 'en' ? 'en-GB' : 'nl-BE', { hour: '2-digit', minute: '2-digit' });
+            const body = item.kind === 'longRunning' ? t('notifyMsg.longRunning', { n: item.hours }) : t(`notifyMsg.${item.kind}`, { time });
+            notifyTargets.set(item.id, item.target);
+            platform.notify({ id: item.id, title: item.title || t('event.untitled'), body });
+          },
+        });
+        platform.onNotificationClick((id) => {
+          const target = notifyTargets.get(id);
+          if (target) set({ panel: target });
+        });
+      }
+      const s = get();
+      notifier.update(buildSchedule({ events: s.events, tasks: allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), notify: s.settings.notify, now: Date.now() }));
     },
 
     // ---------- tasks ----------
@@ -388,15 +499,28 @@ export const useStore = create((set, get) => {
         return false;
       }
     },
-    planAt(task, start, minutes, allDay = false) {
+    async planAt(task, start, minutes, allDay = false) {
       const r = allDay ? planRange(start, null, true) : planRange(start, addMinutes(start, minutes));
-      return get().setPlanning(task, r.ps, r.pe);
+      const prev = { ps: task.ps, pe: task.pe };
+      const ok = await get().setPlanning(task, r.ps, r.pe);
+      if (ok) get().pushUndo(t('undo.planned'), () => get().setPlanning(findTask(task.key) || task, prev.ps, prev.pe));
+      return ok;
     },
     /** Off the calendar: no planning, out of its slot and meeting. */
     async unplan(task) {
       await get().removeFromAllSlots(task);
-      if (get().planning.meetings[task.key]) get().unlinkMeeting(task.key);
-      await get().setPlanning(task, null, null);
+      const link = get().planning.meetings[task.key];
+      if (link) get().unlinkMeeting(task.key);
+      const prev = { ps: task.ps, pe: task.pe };
+      if (await get().setPlanning(task, null, null))
+        get().pushUndo(t('undo.unplanned'), async () => {
+          await get().setPlanning(findTask(task.key) || task, prev.ps, prev.pe);
+          if (link) {
+            const planning = { ...get().planning, meetings: { ...get().planning.meetings, [task.key]: link } };
+            set({ planning });
+            docs.planning.change(planning);
+          }
+        });
     },
     async updateTask(task, changes) {
       try {
@@ -423,10 +547,43 @@ export const useStore = create((set, get) => {
         const patch = { ...changes };
         if (changes.status !== undefined) patch.status = { ...(task.status || {}), name: changes.status };
         patchTask(task.key, patch);
+        if (changes.status !== undefined && !changes.noUndo && task.status) get().pushUndo(t('undo.status'), () => get().updateTask(findTask(task.key) || task, { status: task.status.name, noUndo: true }));
         return true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
         return false;
+      }
+    },
+    /** "+ Taak": a new task in a project's Notion database or ClickUp list. */
+    async createTask({ projectId, sourceIndex, title, deadline = null, ps = null, pe = null }) {
+      const project = get().settings.projects.find((p) => p.id === projectId);
+      const src = project && project.sources[sourceIndex];
+      if (!src || !title.trim()) return null;
+      try {
+        if (src.type === 'notion') {
+          const schema = await get().schemaFor(src.db);
+          const fields = sourceFields(src, schema.props.filter((p) => p.type === 'date').map((p) => p.name));
+          const props = { [schema.titleProp]: { title: [{ type: 'text', text: { content: title.trim() } }] } };
+          if (deadline && fields.deadline) props[fields.deadline] = dateValue(deadline, null);
+          if (ps && fields.planning) props[fields.planning] = dateValue(ps, pe);
+          await api.notion.create(src.db, props);
+        } else {
+          if (src.level !== 'list') throw new Error(t('quickAdd.needList'));
+          const { user } = await get().ensureClickUp();
+          const created = await api.clickup.create(src.id, { name: title.trim(), ...(deadline ? dueToClickUp(deadline, user.timezone) : {}), ...(src.mine && user.id ? { assignees: [user.id] } : {}) });
+          if (ps && created && created.id) {
+            const planning = structuredClone(get().planning);
+            planning.plans[created.id] = { ps, pe: pe || null };
+            set({ planning });
+            docs.planning.change(planning);
+          }
+        }
+        await get().loadTasks();
+        toast(t('quickAdd.done'));
+        return true;
+      } catch (e) {
+        toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+        return null;
       }
     },
     clickupStatuses: (listId) => api.clickup.statuses(listId),
@@ -704,6 +861,13 @@ export const useStore = create((set, get) => {
     // ---------- helpers for views ----------
     dayRange: (d) => ({ start: dayStart(d), end: addDays(dayStart(d), 1) }),
   };
+});
+
+// The tray (Windows) shows the running timer.
+useStore.subscribe((s, prev) => {
+  if (s.entries === prev.entries || !s.platform) return;
+  const r = s.entries.find((e) => e.running);
+  s.platform.setTimerState(r ? { running: true, description: r.description, startedAt: r.start.getTime() } : { running: false });
 });
 
 // Re-apply ClickUp plans whenever the planning document changes (another device saved).

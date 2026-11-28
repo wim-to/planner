@@ -137,7 +137,7 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
       body: req.body !== undefined ? JSON.stringify(req.body) : undefined,
     });
     const text = await response.text();
-    let data = null;
+    let data;
     try {
       data = text ? JSON.parse(text) : null;
     } catch {

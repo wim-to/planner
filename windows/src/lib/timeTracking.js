@@ -46,7 +46,8 @@ export function detectTimeConfig(schema) {
   const relations = of('relation');
   const taskRelation = relations.find((p) => TASK_RE.test(p.name)) || null;
   const opdracht = relations.find((p) => p !== taskRelation && OPDRACHT_RE.test(p.name)) || null;
-  return { title: schema.title || '', date: date.name, status: status.name, running, done, taskRelation: taskRelation ? taskRelation.name : null, opdracht: opdracht ? opdracht.name : null };
+  const titleProp = schema.titleProp || (props.find((p) => p.type === 'title') || {}).name || '';
+  return { title: titleProp, date: date.name, status: status.name, running, done, taskRelation: taskRelation ? taskRelation.name : null, opdracht: opdracht ? opdracht.name : null };
 }
 
 const statusValue = (type, name) => (type === 'select' ? { select: { name } } : { status: { name } });

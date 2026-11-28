@@ -71,3 +71,15 @@ export function clock(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${p2(Math.floor(s / 3600))}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}`;
 }
+
+/** The heading of the shown period: "november 2026", "23 – 29 nov. 2026", one long day. */
+export function periodTitle(view, anchor, days, locale) {
+  if (view === 'month') return dayStart(anchor).toLocaleDateString(locale, { month: 'long', year: 'numeric' });
+  const first = days[0];
+  const last = days[days.length - 1];
+  if (days.length === 1) return first.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
+  const end = last.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
+  if (first.getMonth() === last.getMonth()) return `${first.getDate()} – ${end}`;
+  const sameYear = first.getFullYear() === last.getFullYear();
+  return `${first.toLocaleDateString(locale, { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) })} – ${end}`;
+}
