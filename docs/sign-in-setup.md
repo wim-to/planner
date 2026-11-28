@@ -5,7 +5,8 @@ Planner signs in to Google (Calendar), Notion and ClickUp through a small Cloudf
 safely inside an app or a web page, and only swaps each service's one-time sign-in code for a token
 (and renews Google and Notion tokens). The same worker serves the web version (`web/public/`) and
 forwards the web version's Notion and ClickUp calls, because a web page may not call those APIs
-itself. It stores nothing.
+itself. Apart from two small documents per Google account (settings and ClickUp planning, `/sync/…`,
+in Workers KV) it stores nothing.
 
 This is a one-time setup. Each value goes in exactly one place:
 
@@ -91,6 +92,7 @@ policy.
 | `POST /auth/<service>/token` `{code, state, verifier}` | Swaps the code for tokens. |
 | `POST /auth/<google\|notion>/refresh` `{refresh_token}` | Renews a token. |
 | `/api/notion/<path>`, `/api/clickup/<path>` | Web version only: forwarded to `api.notion.com/v1/<path>` and `api.clickup.com/api/v2/<path>` with the caller's `Authorization`. Refused for other websites. |
+| `GET`/`PUT /sync/<settings\|clickup-plan>` | The user's synced settings and ClickUp planning, per Google account (`Authorization: Bearer <Google access token>`; `PUT {data, baseUpdatedAt}`, 409 when another device saved first). Workers KV binding `SYNC`, created by Wrangler on deploy. |
 | anything else | The web version (`web/public/`). |
 
 ## If a secret leaks
