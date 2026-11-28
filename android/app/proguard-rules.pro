@@ -10,3 +10,8 @@
 # Glance brings WorkManager 2.7 with Room 2.2, which creates its database class (WorkDatabase_Impl)
 # by name. R8 full mode removed that constructor, so the release build crashed at start-up.
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
+
+# WorkManager 2.7 (also from Glance) creates its input mergers by name with a no-argument
+# constructor. R8 full mode removed it, so the widgets' update job never ran and every widget
+# stayed on its loading spinner.
+-keep class * extends androidx.work.InputMerger { <init>(); }
