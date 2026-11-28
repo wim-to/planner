@@ -9,7 +9,7 @@ import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { defaultSettings, newProject, normalizeSettings, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, offsetISO, parseYMD, viewRange, ymd } from '../lib/dates.js';
 import { checkMeetingLink, linkToMeeting, parseSlot, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
-import { entryFromPage, pickOpdracht, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
+import { editProperties, entryFromPage, pickOpdracht, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
@@ -800,15 +800,11 @@ export const useStore = create((set, get) => {
         return false;
       }
     },
-    async saveEntry(entry, { description, start, end }) {
+    async saveEntry(entry, { description, start, end, opdrachtId }) {
       const project = get().settings.projects.find((p) => p.id === entry.projectId);
       if (!project || !project.time) return false;
-      const cfg = project.time;
       try {
-        await api.notion.update(entry.id, {
-          [cfg.title]: { title: [{ type: 'text', text: { content: description || '' } }] },
-          [cfg.date]: { date: end ? { start: offsetISO(start), end: offsetISO(end) } : { start: offsetISO(start) } },
-        });
+        await api.notion.update(entry.id, editProperties(project.time, { description, start, end: entry.running ? null : end, opdrachtId }));
         await get().loadTime();
         return true;
       } catch (e) {

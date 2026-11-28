@@ -1,7 +1,7 @@
 // Taken: deadline buckets in time order, planned tasks behind "N ingepland", the Tonen filter,
 // "+ Taak" and the full-screen board. The list is also the drop target to unplan a task.
 import { useMemo, useState } from 'react';
-import { Add16Regular, Board20Regular, Dismiss20Regular, ErrorCircle16Regular, Filter20Regular, Play16Filled } from '@fluentui/react-icons';
+import { Add16Regular, ArrowMaximize20Regular, ArrowMinimize20Regular, ErrorCircle16Regular, Play16Filled } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { deadlineBuckets } from '../lib/planning.js';
 import { parseAny, isDateOnly } from '../lib/dates.js';
@@ -139,7 +139,6 @@ export function TaskList({ board = false }) {
 export function TasksToolbar() {
   const t = useT();
   const setDevice = useStore((s) => s.setDevice);
-  const [filter, setFilter] = useState(false);
   const [add, setAdd] = useState(false);
   return (
     <div className="row" style={{ padding: '8px 12px 0' }}>
@@ -147,13 +146,9 @@ export function TasksToolbar() {
         <Add16Regular /> {t('quickAdd.button')}
       </button>
       <span className="grow" />
-      <IconButton label={t('filter.title')} onClick={() => setFilter(true)}>
-        <Filter20Regular />
-      </IconButton>
       <IconButton label={t('board.open')} onClick={() => setDevice({ board: true })}>
-        <Board20Regular />
+        <ArrowMaximize20Regular />
       </IconButton>
-      {filter && <FilterDialog onClose={() => setFilter(false)} />}
       {add && <QuickAdd onClose={() => setAdd(false)} />}
     </div>
   );
@@ -162,37 +157,23 @@ export function TasksToolbar() {
 export function Board() {
   const t = useT();
   const setDevice = useStore((s) => s.setDevice);
+  const [add, setAdd] = useState(false);
   return (
     <div className="board" role="region" aria-label={t('board.title')}>
       <div className="row" style={{ padding: '10px 12px', borderBottom: '1px solid var(--border)', background: 'var(--surface)' }}>
         <h2 style={{ fontSize: 16 }} className="grow">
           {t('board.title')}
         </h2>
-        <TasksToolbarInline />
+        <button type="button" className="btn small" onClick={() => setAdd(true)}>
+          <Add16Regular /> {t('quickAdd.button')}
+        </button>
         <IconButton label={t('board.close')} onClick={() => setDevice({ board: false })}>
-          <Dismiss20Regular />
+          <ArrowMinimize20Regular />
         </IconButton>
       </div>
       <TaskList board />
-    </div>
-  );
-}
-
-function TasksToolbarInline() {
-  const t = useT();
-  const [filter, setFilter] = useState(false);
-  const [add, setAdd] = useState(false);
-  return (
-    <>
-      <button type="button" className="btn small" onClick={() => setAdd(true)}>
-        <Add16Regular /> {t('quickAdd.button')}
-      </button>
-      <IconButton label={t('filter.title')} onClick={() => setFilter(true)}>
-        <Filter20Regular />
-      </IconButton>
-      {filter && <FilterDialog onClose={() => setFilter(false)} />}
       {add && <QuickAdd onClose={() => setAdd(false)} />}
-    </>
+    </div>
   );
 }
 

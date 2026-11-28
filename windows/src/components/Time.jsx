@@ -1,7 +1,7 @@
 // Tijd: the running timer, a new timer, the day's entries, and the stop dialog when Notion needs
 // an opdracht or a description first.
 import { useEffect, useState } from 'react';
-import { ErrorCircle16Regular, Play16Filled, Stop16Filled } from '@fluentui/react-icons';
+import { ErrorCircle16Regular, Play16Filled, Stop16Filled, Timer20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { clock, sameDay } from '../lib/dates.js';
 import { Dialog, Field, IconButton, capitalize, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
@@ -11,13 +11,21 @@ export function TimerChip() {
   const running = useStore((s) => s.entries.find((e) => e.running));
   const stopTimer = useStore((s) => s.stopTimer);
   const openPanel = useStore((s) => s.openPanel);
+  const canTrack = useStore((s) => s.accounts.notion.connected && s.settings.projects.some((p) => p.time));
   const [, tick] = useState(0);
   useEffect(() => {
     if (!running) return undefined;
     const id = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(id);
   }, [running]);
-  if (!running) return null;
+  if (!running) {
+    // No timer running: a new one is always one click away in the top bar.
+    return canTrack ? (
+      <IconButton label={t('timer.new')} onClick={() => openPanel({ type: 'newTimer' })}>
+        <Timer20Regular />
+      </IconButton>
+    ) : null;
+  }
   return (
     <div className="timer-chip" role="timer" aria-label={t('timer.running')}>
       <span className="pulse" aria-hidden="true" />

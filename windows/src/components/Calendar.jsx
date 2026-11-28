@@ -139,14 +139,15 @@ function TimeGrid({ days }) {
                 setView('day');
               }}
             >
-              <div className="dname">{d.toLocaleDateString(locale, { weekday: 'short' })}</div>
-              <div className="dnum">{d.getDate()}</div>
+              <span className="dname">{d.toLocaleDateString(locale, { weekday: 'short' })}</span>
+              <span className="dnum">{d.getDate()}</span>
             </button>
-            {totals[ymd(d)] ? <div className="total" title={t('time.loggedToday')}>{dur(totals[ymd(d)])}</div> : null}
+            {totals[ymd(d)] ? <span className="total" title={t('time.loggedToday')}>{dur(totals[ymd(d)])}</span> : null}
           </div>
         ))}
       </div>
-      <div className="allday" style={{ gridTemplateColumns: cols }}>
+      {/* Only when a shown day has an all-day item, or while a task is dragged (to plan it for the whole day). */}
+      <div className={`allday ${blocks.some((b) => b.allDay.length) ? '' : 'empty'}`} style={{ gridTemplateColumns: cols }}>
         <div className="gutter-label">{t('cal.allDay')}</div>
         {days.map((d, i) => (
           <AllDayCell key={ymd(d)} day={d} items={blocks[i].allDay} />

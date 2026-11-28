@@ -154,20 +154,25 @@ Task link: relation to the Notion task when `taskRelation` is set. `opdracht` re
 is required at Stop (auto-filled when the task/opdracht has exactly one active option; else
 picker, remembering the last one per task). Only one running timer; starting another asks
 "Timer wisselen?". Poll every 60 s; a running page made by any app is adopted. Logged entries
+"Nieuwe timer" sits in the top bar while no timer runs (the running timer chip takes its place).
+A running entry can be edited like a stopped one (description, opdracht, date, start); Stop saves
+the edits first. Logged entries
 show as a thin lane on the right of each day column (striped while running), day totals under
 the dates, and a "Tijd" section in the task panel (logged vs planned).
 
 ## 6. Screens and behaviour (reference: planner-shadcn artifact; Android: mockups canvas)
 
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
-  overlapping events side by side, all-day row, past items at half opacity, kind icon per event
+  overlapping events side by side, an all-day row only when a shown day has an all-day item (or
+  while a task is dragged), day headers on one line (weekday, date, logged time), past items at half opacity, kind icon per event
   (afspraak / with guests / tijdslot), slot events in project colour with their task list.
 - **Taken** (tasks): grouped by deadline into periods relative to today, in time order: Te laat,
   Vandaag, Morgen, Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende
   maand, Later, Zonder deadline. Each period starts where the one before ends (so at the end of a week
   or month some are empty), the groups don't depend on the calendar view, and empty groups are hidden;
   planned tasks collapse behind "N ingepland". Card = title,
-  project colour bar + name, deadline. Filter "Tonen" (calendars + projects). Desktop ≥900 px:
+  project colour bar + name, deadline. Filter "Tonen" (calendars + projects) sits in the top bar
+  next to search (it changes the whole view) with a dot while something is hidden. Desktop ≥900 px:
   right sidebar with tabs Taken / Tijd; below that a dock under the calendar; phone: bottom sheet.
   Full-screen Taken board option.
 - **Plan by dragging** a task onto the calendar (creates the planning), into a slot (adds to it),

@@ -50,6 +50,20 @@ export function detectTimeConfig(schema) {
   return { title: titleProp, date: date.name, status: status.name, running, done, taskRelation: taskRelation ? taskRelation.name : null, opdracht: opdracht ? opdracht.name : null };
 }
 
+/** What each time-tracking field can be set to, from a database schema (the settings drop-downs). */
+export function timeFieldOptions(schema) {
+  const props = (schema && schema.props) || [];
+  const names = (...types) => props.filter((p) => types.includes(p.type)).map((p) => p.name);
+  const statusOptions = Object.fromEntries(props.filter((p) => p.type === 'status' || p.type === 'select').map((p) => [p.name, (p.options || []).map((o) => o.name)]));
+  return { title: names('title'), date: names('date'), status: Object.keys(statusOptions), statusOptions, relation: names('relation') };
+}
+
+/** The config after choosing another status property: its running and done values are guessed again. */
+export function withStatus(cfg, schema, status) {
+  const guess = detectTimeConfig({ ...schema, props: (schema.props || []).filter((p) => !(p.type === 'status' || p.type === 'select') || p.name === status) });
+  return { ...cfg, status, running: guess ? guess.running : '', done: guess ? guess.done : '' };
+}
+
 const statusValue = (type, name) => (type === 'select' ? { select: { name } } : { status: { name } });
 const relation = (ids) => ({ relation: ids.map((id) => ({ id })) });
 
@@ -74,6 +88,20 @@ export function stopProperties(cfg, statusType, { start, end, description, opdra
   };
   if (description !== undefined) props[cfg.title] = { title: [{ type: 'text', text: { content: description } }] };
   if (cfg.opdracht && opdrachtId) props[cfg.opdracht] = relation([opdrachtId]);
+  return props;
+}
+
+/**
+ * Properties for editing an entry, running or not: description, start (and end when stopped) and
+ * the opdracht. A running entry keeps its open range and its running status. Edited times are kept
+ * as typed, without rounding.
+ */
+export function editProperties(cfg, { description, start, end = null, opdrachtId }) {
+  const props = {
+    [cfg.title]: { title: [{ type: 'text', text: { content: description || '' } }] },
+    [cfg.date]: { date: end ? { start: offsetISO(start), end: offsetISO(end) } : { start: offsetISO(start) } },
+  };
+  if (cfg.opdracht && opdrachtId !== undefined) props[cfg.opdracht] = relation(opdrachtId ? [opdrachtId] : []);
   return props;
 }
 

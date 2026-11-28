@@ -28,7 +28,7 @@ test('projects: bad sources dropped, duplicates dropped, time config cleaned', (
   assert.equal(s.projects.length, 1);
   const p = s.projects[0];
   assert.equal(p.name, 'Werk');
-  assert.equal(p.color, '#2D7FF9');
+  assert.equal(p.color, '#039BE5');
   assert.deepEqual(p.sources[0], { type: 'notion', db: 'd1', title: '', planning: null, deadline: null });
   assert.deepEqual(p.sources[1], { type: 'clickup', level: 'list', id: '5', title: '', mine: true });
   assert.equal(p.sources.length, 2);

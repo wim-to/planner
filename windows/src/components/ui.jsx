@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Cloud16Regular, Dismiss20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { intlLocale, translate } from '../i18n.js';
+import { GOOGLE_COLORS } from '../lib/settings.js';
 
 export function useT() {
   const lang = useStore((s) => s.settings.lang);
@@ -236,3 +237,50 @@ export function BrandMark({ size = 24 }) {
 
 /** First letter upper case (Dutch day names are lower case). */
 export const capitalize = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+
+/** A colour from Google Calendar's palette, or any other colour. Shows the current colour. */
+export function ColorPicker({ value, onChange, label }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => (e.type === 'keydown' ? e.key === 'Escape' : ref.current && !ref.current.contains(e.target)) && setOpen(false);
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [open]);
+  const current = (value || '').toLowerCase();
+  return (
+    <span className="color-menu" ref={ref}>
+      <button type="button" className="color-pick" style={{ '--c': value }} aria-label={label} title={label} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)} />
+      {open && (
+        <span className="color-pop" role="radiogroup" aria-label={label}>
+          {GOOGLE_COLORS.map(([name, c]) => (
+            <button
+              key={c}
+              type="button"
+              role="radio"
+              aria-checked={current === c.toLowerCase()}
+              aria-label={t(`color.${name}`)}
+              title={t(`color.${name}`)}
+              className="color-pick"
+              style={{ '--c': c }}
+              onClick={() => {
+                onChange(c);
+                setOpen(false);
+              }}
+            />
+          ))}
+          <label className="color-other" title={t('color.other')}>
+            <input type="color" value={value} aria-label={t('color.other')} onChange={(e) => onChange(e.target.value)} />
+            <span>{t('color.other')}</span>
+          </label>
+        </span>
+      )}
+    </span>
+  );
+}

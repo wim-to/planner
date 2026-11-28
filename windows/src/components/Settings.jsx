@@ -2,14 +2,14 @@
 // notifications, calendar sync (desktop and web), Windows start-up and the JSON backup.
 // Everything except accounts and "Start bij aanmelden" is in the synced settings document.
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown16Regular, ArrowLeft20Regular, ArrowUp16Regular, ChevronRight16Regular, Delete16Regular, Open16Regular } from '@fluentui/react-icons';
+import { ArrowDown16Regular, ArrowLeft20Regular, ArrowSwap16Regular, ArrowUp16Regular, ChevronRight16Regular, Delete16Regular, Open16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { PROJECT_COLORS, ROUNDING, VIEWS, exportSettings, importSettings, sourceFields } from '../lib/settings.js';
+import { ROUNDING, VIEWS, exportSettings, importSettings, sourceFields } from '../lib/settings.js';
 import { LEADS, LONG_RUNNING, normalizeNotify } from '../lib/notify.js';
 import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
-import { detectTimeConfig } from '../lib/timeTracking.js';
+import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
 import { dateProps } from '../lib/notion.js';
-import { Dialog, Field, IconButton, PlaceIcon, Segmented, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
+import { ColorPicker, Dialog, Field, IconButton, PlaceIcon, Segmented, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
 
 const GOOGLE_REMINDERS = 'https://calendar.google.com/calendar/r/settings';
 
@@ -170,7 +170,7 @@ export function CalendarList() {
             <input type="checkbox" checked={calOn(c.id)} onChange={(e) => setCal(c.id, { on: e.target.checked })} />
             <span className="ellipsis">{c.name}</span>
           </label>
-          <input type="color" className="swatch" value={calColor(c.id)} aria-label={t('settings.calColor', { name: c.name })} onChange={(e) => setCal(c.id, { color: e.target.value })} />
+          <ColorPicker value={calColor(c.id)} label={t('settings.calColor', { name: c.name })} onChange={(color) => setCal(c.id, { color })} />
         </div>
       ))}
     </div>
@@ -306,12 +306,8 @@ export function ProjectEditor({ project: p, onDeleted, compact = false }) {
           <input className="input" defaultValue={p.name} onBlur={(e) => e.target.value.trim() && updateProject(p.id, (x) => ({ ...x, name: e.target.value.trim() }))} />
         </Field>
         <div className="field">
-          <span id={`pc-${p.id}`}>{t('settings.projectColor')}</span>
-          <div className="row wrap" role="radiogroup" aria-labelledby={`pc-${p.id}`}>
-            {PROJECT_COLORS.map((c, i) => (
-              <button key={c} type="button" role="radio" aria-checked={p.color.toLowerCase() === c.toLowerCase()} aria-label={t('settings.colorN', { n: i + 1 })} className="color-pick" style={{ '--c': c }} onClick={() => updateProject(p.id, (x) => ({ ...x, color: c }))} />
-            ))}
-          </div>
+          <span>{t('settings.projectColor')}</span>
+          <ColorPicker value={p.color} label={t('settings.projectColorOf', { name: p.name })} onChange={(color) => updateProject(p.id, (x) => ({ ...x, color }))} />
         </div>
       </div>
       {!compact && <Check label={t('settings.projectHidden')} checked={p.hidden} onChange={(v) => updateProject(p.id, (x) => ({ ...x, hidden: v }))} />}
@@ -589,34 +585,81 @@ function TimeTracking({ project: p, onChanged }) {
   }
   const c = p.time;
   return (
-    <div className="stack" style={{ gap: 8 }}>
-      <p className="small" style={{ margin: 0 }}>
-        <strong>{c.dbTitle || t('settings.timeDb')}</strong>
-        <br />
-        <span className="muted">{t('settings.timeFields', { date: c.date, status: c.status, running: c.running, done: c.done })}</span>
-      </p>
-      <div className="grid2">
-        <Field label={t('settings.rounding')}>
-          <Select value={String(c.roundingMinutes)} onChange={(v) => set({ roundingMinutes: Number(v) })} options={ROUNDING.map((m) => [String(m), m ? t('settings.minutes', { n: m }) : t('settings.noRounding')])} />
-        </Field>
-      </div>
-      <Check label={t('settings.descriptionRequired')} checked={c.descriptionRequired} onChange={(v) => set({ descriptionRequired: v })} />
-      <div className="row wrap">
-        <button type="button" className="btn small" disabled={!notion} onClick={() => setPicker(true)}>
-          {t('settings.otherTimeDb')}
-        </button>
-        <button
-          type="button"
-          className="btn small subtle"
-          onClick={() => {
-            updateProject(p.id, (x) => ({ ...x, time: null }));
-            onChanged();
-          }}
-        >
-          {t('settings.timeOff')}
-        </button>
+    <div className="list">
+      <div className="card-s" style={{ padding: 10, gap: 8 }}>
+        <div className="row">
+          <PlaceIcon place="notion" />
+          <strong className="grow ellipsis">{c.dbTitle || t('settings.timeDb')}</strong>
+          <IconButton label={t('settings.otherTimeDb')} disabled={!notion} onClick={() => setPicker(true)}>
+            <ArrowSwap16Regular />
+          </IconButton>
+          <IconButton
+            label={t('settings.timeOff')}
+            onClick={() => {
+              updateProject(p.id, (x) => ({ ...x, time: null }));
+              onChanged();
+            }}
+          >
+            <Delete16Regular />
+          </IconButton>
+        </div>
+        <TimeFieldsEditor cfg={c} set={set} />
+        <div className="grid2">
+          <Field label={t('settings.rounding')}>
+            <Select value={String(c.roundingMinutes)} onChange={(v) => set({ roundingMinutes: Number(v) })} options={ROUNDING.map((m) => [String(m), m ? t('settings.minutes', { n: m }) : t('settings.noRounding')])} />
+          </Field>
+        </div>
+        <Check label={t('settings.descriptionRequired')} checked={c.descriptionRequired} onChange={(v) => set({ descriptionRequired: v })} />
       </div>
       {picker && <NotionPicker title={t('settings.chooseTimeDb')} onClose={() => setPicker(false)} onPick={pick} />}
+    </div>
+  );
+}
+
+/** The time database's fields, pre-filled from what was detected and changeable at any time. */
+function TimeFieldsEditor({ cfg, set }) {
+  const t = useT();
+  const schemaFor = useStore((s) => s.schemaFor);
+  const [schema, setSchema] = useState(null);
+  useEffect(() => {
+    let live = true;
+    schemaFor(cfg.db).then(
+      (x) => live && setSchema(x),
+      () => live && setSchema({ props: [] }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [cfg.db, schemaFor]);
+  if (!schema) return <p className="muted small" style={{ margin: 0 }}>{t('common.loading')}</p>;
+  const o = timeFieldOptions(schema);
+  // Keep the saved value in the list even when the schema no longer has it.
+  const opts = (list, value, optional = false) => [...(optional ? [['', t('settings.none')]] : []), ...[...new Set([...(value ? [value] : []), ...list])].map((n) => [n, n])];
+  const values = o.statusOptions[cfg.status] || [];
+  const place = <PlaceIcon place="notion" />;
+  return (
+    <div className="grid2">
+      <Field label={t('settings.timeTitleProp')} place={place}>
+        <Select value={cfg.title || ''} onChange={(v) => set({ title: v })} options={opts(o.title, cfg.title)} />
+      </Field>
+      <Field label={t('settings.timeDateProp')} place={place}>
+        <Select value={cfg.date || ''} onChange={(v) => set({ date: v })} options={opts(o.date, cfg.date)} />
+      </Field>
+      <Field label={t('settings.timeStatusProp')} place={place}>
+        <Select value={cfg.status || ''} onChange={(v) => set(withStatus(cfg, schema, v))} options={opts(o.status, cfg.status)} />
+      </Field>
+      <Field label={t('settings.timeRunning')} place={place}>
+        <Select value={cfg.running || ''} onChange={(v) => set({ running: v })} options={opts(values, cfg.running)} />
+      </Field>
+      <Field label={t('settings.timeDone')} place={place}>
+        <Select value={cfg.done || ''} onChange={(v) => set({ done: v })} options={opts(values, cfg.done)} />
+      </Field>
+      <Field label={t('settings.timeTaskProp')} place={place}>
+        <Select value={cfg.taskRelation || ''} onChange={(v) => set({ taskRelation: v || null })} options={opts(o.relation, cfg.taskRelation, true)} />
+      </Field>
+      <Field label={t('time.opdracht')} place={place}>
+        <Select value={cfg.opdracht || ''} onChange={(v) => set({ opdracht: v || null })} options={opts(o.relation, cfg.opdracht, true)} />
+      </Field>
     </div>
   );
 }

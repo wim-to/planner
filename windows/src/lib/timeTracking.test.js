@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { detectTimeConfig, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, totalsByDay } from './timeTracking.js';
+import { detectTimeConfig, editProperties, timeFieldOptions, withStatus, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, totalsByDay } from './timeTracking.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (h, m) => new Date(2026, 10, 28, h, m);
@@ -69,4 +69,27 @@ test('opdracht: the only option, else the remembered one, else ask', () => {
 test('day totals count running entries until now', () => {
   const totals = totalsByDay([{ start: at(9, 0), end: at(10, 0) }, { start: at(11, 0), running: true }], at(11, 30), (d) => d.getDate());
   assert.deepEqual(totals, { 28: 90 });
+});
+
+test('editing an entry: a running one keeps its open range, a stopped one gets both ends', () => {
+  const running = editProperties(cfg, { description: 'Offerte', start: at(9, 7), opdrachtId: 'o1' });
+  assert.deepEqual(running.Datum, { date: { start: '2026-11-28T09:07:00+01:00' } });
+  assert.deepEqual(running.Opdracht, { relation: [{ id: 'o1' }] });
+  assert.equal(running.Status, undefined);
+  const stopped = editProperties(cfg, { description: 'Offerte', start: at(9, 7), end: at(10, 38) });
+  assert.deepEqual(stopped.Datum, { date: { start: '2026-11-28T09:07:00+01:00', end: '2026-11-28T10:38:00+01:00' } });
+  assert.equal(stopped.Opdracht, undefined);
+  assert.deepEqual(editProperties(cfg, { description: '', start: at(9, 0), opdrachtId: null }).Opdracht, { relation: [] });
+});
+
+test('time-tracking fields can be changed in the settings: the options come from the schema', () => {
+  const o = timeFieldOptions(schema);
+  assert.deepEqual(o.date, ['Datum']);
+  assert.deepEqual(o.status, ['Status']);
+  assert.deepEqual(o.statusOptions.Status, ['Lopend', 'Gestopt']);
+  assert.deepEqual(o.relation, ['Taak', 'Opdracht']);
+  const two = { ...schema, props: [...schema.props, { name: 'Fase', type: 'select', options: [{ name: 'Bezig' }, { name: 'Klaar' }] }] };
+  const next = withStatus(cfg, two, 'Fase');
+  assert.deepEqual([next.status, next.running, next.done], ['Fase', 'Bezig', 'Klaar']);
+  assert.equal(next.date, 'Datum');
 });

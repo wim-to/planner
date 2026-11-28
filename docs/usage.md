@@ -31,10 +31,10 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 
 ## 4. Tracking time
 
-- Press ▶ next to a task, or **Nieuwe timer** in the **Tijd** tab, to start a timer. It is a row in the project's Notion time-tracking database, the same as Time Tracker for Notion, so a timer started in either app shows in both.
-- The running timer is shown at the top; ■ stops it. If the project asks for a description, Planner asks for it at stop.
+- Press ▶ next to a task, the timer button in the top bar, or **Nieuwe timer** in the **Tijd** tab, to start a timer. It is a row in the project's Notion time-tracking database, the same as Time Tracker for Notion, so a timer started in either app shows in both.
+- The running timer is shown at the top; ■ stops it. Click it to change its description, opdracht or start time. If the project asks for a description, Planner asks for it at stop.
 - The **Tijd** tab shows what you tracked per day.
-- Set up time tracking per project: **Instellingen › Projecten › Bewerken › Tijdregistratie**, then choose the database, rounding and whether a description is required.
+- Set up time tracking per project: **Instellingen › Projecten › Bewerken › Tijdregistratie**, then choose the database. Planner fills in its fields (description, date, status, running and stopped value, task link, opdracht); change any of them later in the same box. Also set rounding and whether a description is required.
 
 ## 5. Search and keyboard
 
@@ -44,7 +44,8 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 ## 6. Settings
 
 - **Accounts**: connect or disconnect (**Loskoppelen**) Google, Notion and ClickUp.
-- **Agenda's**: which calendars to show, their colours, and the calendar for time slots.
+- **Agenda's**: which calendars to show, their colours (Google Calendar's colours, or any other), and the calendar for time slots.
+- **Tonen** (the filter button in the top bar) hides calendars and projects; it shows a dot while something is hidden.
 - **Projecten**: name, colour, task sources and time tracking per project; order with the arrows.
 - **Weergave**: theme, language, first day of the week, default view, the hours a day shows.
 - **Meldingen**: reminders for appointments (from Google Calendar), for planned tasks and deadlines (how long before, and at what time for whole-day items), and when a timer runs for many hours. On the website reminders only come while Planner is open in the browser.

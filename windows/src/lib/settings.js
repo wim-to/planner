@@ -5,7 +5,22 @@
 export const VIEWS = ['day', '3day', 'week', 'month'];
 export const ROUNDING = [0, 5, 10, 15, 30];
 /** Project colours: muted tones that stay readable as a tint on light and dark backgrounds. */
-export const PROJECT_COLORS = ['#2D7FF9', '#2E8B57', '#C2410C', '#B7791F', '#7C3AED', '#BE185D', '#0E7490', '#6B7280', '#8B5E34', '#DC2626'];
+/** Google Calendar's event colours, in Google's order, so the Planner looks like the calendar it writes to. */
+export const GOOGLE_COLORS = [
+  ['tomato', '#D50000'],
+  ['flamingo', '#E67C73'],
+  ['tangerine', '#F4511E'],
+  ['banana', '#F6BF26'],
+  ['sage', '#33B679'],
+  ['basil', '#0B8043'],
+  ['peacock', '#039BE5'],
+  ['blueberry', '#3F51B5'],
+  ['lavender', '#7986CB'],
+  ['grape', '#8E24AA'],
+  ['graphite', '#616161'],
+];
+/** The colours new projects get in turn: neighbours differ clearly. */
+export const PROJECT_COLORS = ['#039BE5', '#0B8043', '#F4511E', '#8E24AA', '#D50000', '#3F51B5', '#F6BF26', '#E67C73', '#33B679', '#7986CB', '#616161'];
 
 export function defaultSettings() {
   return {
