@@ -478,3 +478,9 @@ capitals (`DESTINATION_CALENDAR_ID`, `SYNC_DAYS`, `SYNC_TAG`, `SOURCES`), unlike
 settings, so the worker's port reads them unchanged and existing copies keep their label. A new
 destination adopts a label (`Sync-NNNNN:`) already found in its copies instead of making a second
 set. The section is hidden on screens of 599 px and narrower: it is a desk task with many fields.
+
+## Planner: Cloudflare Web Analytics on the website (2026-11-28)
+
+Cloudflare adds its Web Analytics script to planner.wim.to (a setting of the wim.to zone, not of
+this repository). The owner chose to keep it. It counts page views without cookies; the privacy
+policy says so. The Windows and Android apps have no analytics.

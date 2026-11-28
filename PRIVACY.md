@@ -2,7 +2,7 @@
 
 _Last updated: 2026-11-28_
 
-Planner (web, Windows and Android) plans your Notion and ClickUp tasks in your Google Calendar and tracks your time in Notion. It has no analytics, advertising or crash reporting. The same text is on the website: `web/public/privacy.html` (https://planner.wim.to/privacy.html).
+Planner (web, Windows and Android) plans your Notion and ClickUp tasks in your Google Calendar and tracks your time in Notion. The apps have no analytics, advertising or crash reporting. The website counts visits with Cloudflare Web Analytics (see below). The same text is on the website: `web/public/privacy.html` (https://planner.wim.to/privacy.html).
 
 ## What Planner reads and changes
 
@@ -22,6 +22,7 @@ A small Cloudflare Worker run for this app (`worker/`).
 - *Web version:* a web page may not call Notion's or ClickUp's API directly, so the web version sends those calls through the server (`/api/notion/`, `/api/clickup/`), which forwards them with your own sign-in and passes the answer back. It does not keep or log them. The Windows app calls Notion and ClickUp directly.
 - *Your settings across devices:* the server keeps two small documents per Google account: your Planner settings (projects, colours, which calendars, databases and lists to use, notification and calendar sync choices) and your planning (the dates you planned ClickUp tasks on, and which tasks you added to which meeting, by task and event id). They hold no task contents, events, time entries or sign-in tokens.
 - *Calendar sync (only if you turn it on):* to copy events between your calendars on a schedule while no app is open, the server keeps your Google renewal token, encrypted, and uses it only to read your chosen source calendars and write copies into your chosen destination calendar. It keeps the time and the counts of the last run, never the events. Setting **Automatisch synchroniseren** to **Uit** deletes the token.
+- *Visit counts (website only):* the website at planner.wim.to uses Cloudflare Web Analytics, which counts page views and load times without cookies and without following you across sites. It sees no tasks, events or sign-ins. The Windows and Android apps don't use it.
 - Cloudflare, which runs it, sees the requests like any web host does (for example your IP address), under [Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/).
 
 ## What Planner stores on your device
