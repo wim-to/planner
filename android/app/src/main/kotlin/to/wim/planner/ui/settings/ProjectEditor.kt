@@ -1,6 +1,19 @@
 package to.wim.planner.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.text.style.TextOverflow
+import to.wim.planner.data.model.TimeFields
+import to.wim.planner.ui.theme.AppShapes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -81,6 +94,8 @@ fun ProjectEditor(
     var addClickUp by remember { mutableStateOf(false) }
     var pickTimeDb by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var notTimeDb by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     FullScreenDialog(
         title = stringResource(if (isNew) R.string.project_new else R.string.project_edit),
@@ -104,9 +119,9 @@ fun ProjectEditor(
                 is ClickUpSource -> ClickUpSourceRow(src, onChange = { sources[i] = it }, onRemove = { sources.removeAt(i) })
             }
         }
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { addNotion = true }, enabled = notionConnected, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.source_add_notion)) }
-            OutlinedButton(onClick = { addClickUp = true }, enabled = clickUpConnected, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.source_add_clickup)) }
+        FlowRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            AddButton(stringResource(R.string.source_add_notion), enabled = notionConnected) { addNotion = true }
+            AddButton(stringResource(R.string.source_add_clickup), enabled = clickUpConnected) { addClickUp = true }
         }
         if (!notionConnected || !clickUpConnected) {
             Text(stringResource(R.string.sources_connect_first), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -116,18 +131,26 @@ fun ProjectEditor(
         SectionTitle(stringResource(R.string.time_tracking), place = Place.NOTION)
         val t = time
         if (t == null) {
-            TextButton(onClick = { pickTimeDb = true }, enabled = notionConnected, modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.time_tracking_set_up)) }
+            Row(Modifier.padding(horizontal = 8.dp)) { AddButton(stringResource(R.string.time_tracking_set_up), enabled = notionConnected) { pickTimeDb = true } }
         } else {
-            TimeConfigEditor(t, vm, onChange = { time = it }, onPickDb = { pickTimeDb = true }, onRemove = { time = null })
+            TimeConfigEditor(t, vm, notionConnected, onChange = { time = it }, onPickDb = { pickTimeDb = true }, onRemove = { time = null })
         }
+        notTimeDb?.let { Text(stringResource(R.string.time_not_time_db, it), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }
 
     if (pickColor) ColorPicker(color, onPick = { c -> c?.let { color = it }; pickColor = false }, onDismiss = { pickColor = false }, allowDefault = false)
     if (addNotion) DatabasePicker(vm, onPick = { db -> sources.add(NotionSource(db.id, db.title)); addNotion = false }, onDismiss = { addNotion = false })
     if (pickTimeDb) {
         DatabasePicker(vm, onPick = { db ->
-            time = (time ?: TimeConfig(db = db.id, title = "", date = "", status = "", running = "", done = "")).copy(db = db.id, dbTitle = db.title)
             pickTimeDb = false
+            // The fields are guessed from the database; each one can be changed below.
+            scope.launch {
+                val sc = runCatching { vm.repo.schema(db.id) }.getOrNull()
+                val guess = sc?.let { TimeFields.detect(db.id, db.title, it.titleProp, it.timeProps()) }
+                notTimeDb = if (sc != null && guess == null) db.title.ifBlank { db.id } else null
+                if (guess != null) time = guess
+                if (sc == null) time = TimeConfig(db = db.id, title = "", date = "", status = "", running = "", done = "", dbTitle = db.title)
+            }
         }, onDismiss = { pickTimeDb = false })
     }
     if (addClickUp) ClickUpPicker(vm, onPick = { node -> sources.add(ClickUpSource(node.level, node.id, node.name, mine = false, team = node.team)); addClickUp = false }, onDismiss = { addClickUp = false })
@@ -136,52 +159,86 @@ fun ProjectEditor(
     }
 }
 
+/** A task source or the time database: a card with its place, name and actions on top, its fields below. */
+@Composable
+private fun SourceCard(place: Place, title: String, subtitle: String?, actions: @Composable () -> Unit, content: @Composable () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = AppShapes.Item, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Column(Modifier.padding(bottom = 8.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                PlaceIcon(place)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                actions()
+            }
+            content()
+        }
+    }
+}
+
+private val CardField = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+
+@Composable
+private fun AddButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding, modifier = Modifier.heightIn(min = 48.dp)) {
+        Icon(Icons.Rounded.Add, null, Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+        Text(label)
+    }
+}
+
 @Composable
 private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, onChange: (NotionSource) -> Unit, onRemove: () -> Unit) {
     var schema by remember(src.db) { mutableStateOf<NotionSchema?>(null) }
     LaunchedEffect(src.db) { schema = runCatching { vm.repo.schema(src.db) }.getOrNull() }
-    ListItem(
-        headlineContent = { Text(src.title.ifBlank { src.db }) },
-        supportingContent = { Text(stringResource(R.string.place_notion)) },
-        trailingContent = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.source_remove)) } },
-    )
-    val sc = schema
-    if (sc != null) {
-        val plan = sc.planning(src.planning)
-        ChoiceField(
-            label = stringResource(R.string.field_planning_property),
-            value = plan ?: stringResource(R.string.none),
-            options = sc.dates,
-            optionLabel = { it },
-            onChoose = { onChange(src.copy(planning = it)) },
-            trailing = { PlaceIcon(Place.NOTION) },
-            modifier = Modifier.padding(start = 16.dp),
-        )
-        ChoiceField(
-            label = stringResource(R.string.field_deadline_property),
-            value = sc.deadline(src.deadline, plan)?.ifEmpty { null } ?: stringResource(R.string.none),
-            options = listOf("") + sc.dates.filter { it != plan },
-            optionLabel = { it.ifEmpty { stringResource(R.string.none) } },
-            onChoose = { onChange(src.copy(deadline = it)) },
-            modifier = Modifier.padding(start = 16.dp),
-        )
+    SourceCard(
+        Place.NOTION,
+        src.title.ifBlank { src.db },
+        null,
+        actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.source_remove)) } },
+    ) {
+        val sc = schema
+        if (sc != null) {
+            val plan = sc.planning(src.planning)
+            ChoiceField(
+                label = stringResource(R.string.field_planning_property),
+                value = plan ?: stringResource(R.string.none),
+                options = sc.dates,
+                optionLabel = { it },
+                onChoose = { onChange(src.copy(planning = it)) },
+                contentPadding = CardField,
+            )
+            ChoiceField(
+                label = stringResource(R.string.field_deadline_property),
+                value = sc.deadline(src.deadline, plan)?.ifEmpty { null } ?: stringResource(R.string.none),
+                options = listOf("") + sc.dates.filter { it != plan },
+                optionLabel = { it.ifEmpty { stringResource(R.string.none) } },
+                onChoose = { onChange(src.copy(deadline = it)) },
+                contentPadding = CardField,
+            )
+        }
     }
 }
 
 @Composable
 private fun ClickUpSourceRow(src: ClickUpSource, onChange: (ClickUpSource) -> Unit, onRemove: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(src.title) },
-        supportingContent = { Text(stringResource(R.string.place_clickup) + " · " + stringResource(levelLabel(src.level))) },
-        trailingContent = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.source_remove)) } },
-    )
-    SwitchRow(title = stringResource(R.string.source_mine), checked = src.mine, onChange = { onChange(src.copy(mine = it)) })
-    // The planning of ClickUp tasks is kept by Planner; the deadline is ClickUp's due date.
-    Row(Modifier.padding(horizontal = 16.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.planning), style = MaterialTheme.typography.bodyMedium)
-        PlaceIcon(Place.PLANNER)
-        Text("   " + stringResource(R.string.field_deadline), style = MaterialTheme.typography.bodyMedium)
-        PlaceIcon(Place.CLICKUP)
+    SourceCard(
+        Place.CLICKUP,
+        src.title,
+        stringResource(levelLabel(src.level)),
+        actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.source_remove)) } },
+    ) {
+        SwitchRow(title = stringResource(R.string.source_mine), checked = src.mine, onChange = { onChange(src.copy(mine = it)) })
+        // The planning of ClickUp tasks is kept by Planner; the deadline is ClickUp's due date.
+        Row(Modifier.padding(horizontal = 16.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.planning), style = MaterialTheme.typography.bodyMedium)
+            PlaceIcon(Place.PLANNER)
+            Spacer(Modifier.width(16.dp))
+            Text(stringResource(R.string.field_deadline), style = MaterialTheme.typography.bodyMedium)
+            PlaceIcon(Place.CLICKUP)
+        }
     }
 }
 
@@ -192,53 +249,86 @@ private fun levelLabel(level: String) = when (level) {
     else -> R.string.level_list
 }
 
+private fun NotionSchema.timeProps() = props.map { TimeFields.Prop(it.name, it.type, it.options.map { o -> o.name }) }
+
+/**
+ * The time database in a card (change it, or turn time tracking off) with every field as a
+ * drop-down, pre-filled from what was guessed and changeable at any time; then rounding and
+ * "description required".
+ */
 @Composable
-private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, onChange: (TimeConfig) -> Unit, onPickDb: () -> Unit, onRemove: () -> Unit) {
+private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnected: Boolean, onChange: (TimeConfig) -> Unit, onPickDb: () -> Unit, onRemove: () -> Unit) {
     var schema by remember(t.db) { mutableStateOf<NotionSchema?>(null) }
     var failed by remember(t.db) { mutableStateOf(false) }
+    val current by rememberUpdatedState(t)
+    val change by rememberUpdatedState(onChange)
     LaunchedEffect(t.db) {
         val sc = runCatching { vm.repo.schema(t.db) }.getOrNull()
         failed = sc == null
         schema = sc
         if (sc != null) {
-            // Fill the obvious choices once, the user can change them.
-            val status = sc.prop(t.status) ?: sc.props.firstOrNull { it.type == "status" } ?: sc.props.firstOrNull { it.type == "select" }
-            onChange(
-                t.copy(
-                    title = t.title.ifBlank { sc.titleProp },
-                    date = t.date.ifBlank { sc.dates.firstOrNull().orEmpty() },
-                    status = t.status.ifBlank { status?.name.orEmpty() },
-                    dbTitle = sc.name,
-                ),
+            // Fill what is still empty (an older or unfinished setup) with the guess, once.
+            val c = current
+            val guess = TimeFields.detect(c.db, sc.name, sc.titleProp, sc.timeProps())
+            val status = c.status.ifBlank { guess?.status.orEmpty() }
+            val values = sc.timeProps().firstOrNull { it.name == status }?.let { TimeFields.guessValues(it.options) } ?: ("" to "")
+            val filled = c.copy(
+                title = c.title.ifBlank { sc.titleProp },
+                date = c.date.ifBlank { guess?.date.orEmpty() },
+                status = status,
+                running = c.running.ifBlank { values.first },
+                done = c.done.ifBlank { values.second },
+                dbTitle = sc.name,
             )
+            if (filled != c) change(filled)
         }
     }
-    SettingRow(title = t.dbTitle ?: t.db, subtitle = stringResource(R.string.time_database), onClick = onPickDb) {
-        IconButton(onClick = onRemove) { Icon(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.time_tracking_remove)) }
-    }
-    val sc = schema
-    when {
-        failed -> Text(stringResource(R.string.schema_failed), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
-        sc == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        else -> {
-            val statusOpts = sc.prop(t.status)?.options.orEmpty().map { it.name }
-            val relations = sc.props.filter { it.type == "relation" }.map { it.name }
-            ChoiceField(stringResource(R.string.time_date_prop), t.date.ifEmpty { stringResource(R.string.none) }, sc.dates, { it }, { onChange(t.copy(date = it)) })
-            ChoiceField(stringResource(R.string.time_status_prop), t.status.ifEmpty { stringResource(R.string.none) }, sc.props.filter { it.type == "status" || it.type == "select" }.map { it.name }, { it }, { onChange(t.copy(status = it, running = "", done = "")) })
-            ChoiceField(stringResource(R.string.time_running_option), t.running.ifEmpty { stringResource(R.string.none) }, statusOpts, { it }, { onChange(t.copy(running = it)) })
-            ChoiceField(stringResource(R.string.time_done_option), t.done.ifEmpty { stringResource(R.string.none) }, statusOpts, { it }, { onChange(t.copy(done = it)) })
-            ChoiceField(stringResource(R.string.time_task_relation), t.taskRelation ?: stringResource(R.string.none), listOf<String?>(null) + relations, { it ?: stringResource(R.string.none) }, { onChange(t.copy(taskRelation = it)) })
-            ChoiceField(stringResource(R.string.time_opdracht_relation), t.opdracht ?: stringResource(R.string.none), listOf<String?>(null) + relations, { it ?: stringResource(R.string.none) }, { onChange(t.copy(opdracht = it)) })
-            ChoiceField(
-                stringResource(R.string.time_rounding),
-                if (t.roundingMinutes == 0) stringResource(R.string.off) else stringResource(R.string.lead_minutes, t.roundingMinutes),
-                SettingsCodec.ROUNDING,
-                { if (it == 0) stringResource(R.string.off) else stringResource(R.string.lead_minutes, it) },
-                { onChange(t.copy(roundingMinutes = it)) },
-            )
-            SwitchRow(title = stringResource(R.string.time_description_required), checked = t.descriptionRequired, onChange = { onChange(t.copy(descriptionRequired = it)) })
-            if (!t.ready) Text(stringResource(R.string.time_incomplete), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+    SourceCard(
+        Place.NOTION,
+        t.dbTitle ?: t.db,
+        stringResource(R.string.time_database),
+        actions = {
+            IconButton(onClick = onPickDb, enabled = notionConnected) { Icon(Icons.Outlined.SwapHoriz, stringResource(R.string.time_db_change)) }
+            IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.time_tracking_remove)) }
+        },
+    ) {
+        val sc = schema
+        when {
+            failed -> Text(stringResource(R.string.schema_failed), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
+            sc == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            else -> {
+                val props = sc.timeProps()
+                val o = TimeFields.options(props)
+                val none = stringResource(R.string.none)
+                @Composable
+                fun field(label: Int, value: String?, list: List<String>, optional: Boolean = false, set: (String) -> Unit) = ChoiceField(
+                    label = stringResource(label),
+                    value = value?.ifEmpty { null } ?: none,
+                    options = TimeFields.choices(list, value, optional),
+                    optionLabel = { it.ifEmpty { none } },
+                    onChoose = set,
+                    contentPadding = CardField,
+                )
+                field(R.string.time_title_prop, t.title, o.title) { onChange(t.copy(title = it)) }
+                field(R.string.time_date_prop, t.date, o.date) { onChange(t.copy(date = it)) }
+                field(R.string.time_status_prop, t.status, o.status) { onChange(TimeFields.withStatus(t, props, it)) }
+                val values = o.statusOptions[t.status].orEmpty()
+                field(R.string.time_running_option, t.running, values) { onChange(t.copy(running = it)) }
+                field(R.string.time_done_option, t.done, values) { onChange(t.copy(done = it)) }
+                field(R.string.time_task_relation, t.taskRelation, o.relation, optional = true) { onChange(t.copy(taskRelation = it.ifEmpty { null })) }
+                field(R.string.time_opdracht_relation, t.opdracht, o.relation, optional = true) { onChange(t.copy(opdracht = it.ifEmpty { null })) }
+            }
         }
+        ChoiceField(
+            stringResource(R.string.time_rounding),
+            if (t.roundingMinutes == 0) stringResource(R.string.off) else stringResource(R.string.lead_minutes, t.roundingMinutes),
+            SettingsCodec.ROUNDING,
+            { if (it == 0) stringResource(R.string.off) else stringResource(R.string.lead_minutes, it) },
+            { onChange(t.copy(roundingMinutes = it)) },
+            contentPadding = CardField,
+        )
+        SwitchRow(title = stringResource(R.string.time_description_required), checked = t.descriptionRequired, onChange = { onChange(t.copy(descriptionRequired = it)) })
+        if (!t.ready && sc != null) Text(stringResource(R.string.time_incomplete), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     }
 }
 

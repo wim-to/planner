@@ -47,7 +47,13 @@ object Background {
         Alarms.schedule(app, reminders)
         val run = TimeTracking.current(d.entries)
         if (run != null) {
-            Notifications.showTimer(app, run, settings.project(run.projectId)?.name, problem?.takeIf { it.first == run.id }?.second)
+            Notifications.showTimer(
+                app,
+                run,
+                settings.project(run.projectId)?.name,
+                problem?.takeIf { it.first == run.id }?.second,
+                stopOpensApp = TimeTracking.stopNeedsApp(settings.project(run.projectId)?.time, run.description),
+            )
         } else {
             problem = null
             Notifications.hideTimer(app)
@@ -80,6 +86,12 @@ object Background {
         val settings = repo.settings.value
         val cfg = settings.project(entry.projectId)?.time
         val projectName = settings.project(entry.projectId)?.name
+        // A required description can only be typed in the app.
+        if (TimeTracking.stopNeedsApp(cfg, entry.description)) {
+            problem = entry.id to app.getString(R.string.timer_needs_description)
+            Notifications.showTimer(app, entry, projectName, problem?.second, stopOpensApp = true)
+            return
+        }
         var opdracht: String? = null
         if (cfg?.opdracht != null && entry.opdrachtIds.isEmpty()) {
             val task = entry.taskIds.firstOrNull()?.let { id -> repo.state.value.data.tasks.firstOrNull { it.id == id } }

@@ -10,6 +10,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.WorkOutline
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import to.wim.planner.ui.components.DateText
+import to.wim.planner.ui.components.FormIndent
+import to.wim.planner.ui.components.FormRow
+import to.wim.planner.ui.components.PlainField
+import to.wim.planner.ui.components.TimeText
+import to.wim.planner.ui.components.OptionalTime
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -53,50 +71,160 @@ import to.wim.planner.viewmodel.TimerPrompt
 import java.time.LocalDate
 import androidx.compose.foundation.selection.toggleable
 
-/** Tijd: edit a logged entry (description, day, start, end), stop a running one, or delete it. */
+/**
+ * Tijd: edit a time entry, running or logged, laid out like the event form: description, project,
+ * opdracht (when the project has that relation), date, start and (when stopped) end. A running
+ * entry has "Stoppen", which saves the edits first; Bewaren saves without stopping.
+ */
 @Composable
 fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit) {
     val zone = model.zone
+    val project = model.settings.project(entry.projectId)
+    val cfg = project?.time
+    val opdracht0 = entry.opdrachtIds.firstOrNull().orEmpty()
     var description by rememberSaveable { mutableStateOf(entry.description) }
     var day by rememberSaveable { mutableStateOf(Dates.dayOf(entry.start, zone).toString()) }
     var startMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(entry.start, zone)) }
     var endMin by rememberSaveable { mutableIntStateOf(entry.end?.let { Dates.minuteOfDay(it, zone) } ?: Dates.minuteOfDay(model.now, zone)) }
+    var opdracht by rememberSaveable { mutableStateOf(opdracht0) }
+    // "Stoppen om" of a running timer; null stops now.
+    var stopMin by rememberSaveable { mutableStateOf<Int?>(null) }
+    var options by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    LaunchedEffect(entry.projectId) { if (cfg?.opdracht != null) options = vm.opdrachtOptions(entry) }
     val d = LocalDate.parse(day)
-    val valid = entry.running || endMin > startMin
+    val start = Dates.at(d, startMin, zone)
+    val valid = if (entry.running) start <= model.now else endMin > startMin
+    // Only a changed opdracht is written; "" clears it.
+    val opdrachtArg = opdracht.takeIf { cfg?.opdracht != null && it != opdracht0 }
+    val required = cfg?.descriptionRequired == true
     FullScreenDialog(
-        title = stringResource(R.string.time_entry),
+        title = "",
         confirm = stringResource(R.string.action_save),
         confirmEnabled = valid && !saving,
+        filledConfirm = true,
         onDismiss = onDismiss,
         onConfirm = {
             saving = true
-            vm.saveEntry(entry, Dates.at(d, startMin, zone), if (entry.running) null else Dates.at(d, endMin, zone), description) { ok -> saving = false; if (ok) onDismiss() }
+            vm.saveEntry(entry, start, if (entry.running) null else Dates.at(d, endMin, zone), description, opdrachtArg) { ok -> saving = false; if (ok) onDismiss() }
         },
-        actions = { IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_delete)) } },
+        actions = {
+            // A running timer is discarded, never blocked by what a stop would require.
+            val label = stringResource(if (TimeTracking.deleteConfirm(entry) == TimeTracking.DeleteConfirm.DISCARD_TIMER) R.string.timer_discard else R.string.action_delete)
+            IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, label) }
+        },
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(model.settings.project(entry.projectId)?.name.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedTextField(description, { description = it }, label = { Text(stringResource(R.string.field_description)) }, modifier = Modifier.fillMaxWidth())
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                DatePickerButton(stringResource(R.string.field_date), d, Format.dayMedium(d), { day = it.toString() })
-                TimePickerButton(stringResource(R.string.field_start), startMin, { startMin = it })
-                if (!entry.running) TimePickerButton(stringResource(R.string.field_end), endMin, { endMin = it })
-            }
-            if (!valid) Text(stringResource(R.string.error_end_before_start), color = MaterialTheme.colorScheme.error)
-            if (entry.running) {
-                Text(stringResource(R.string.timer_running_for, TimeTracking.clock(model.now - entry.start)), style = MaterialTheme.typography.titleMedium)
-                Button(onClick = { vm.stopTimer(entry) { }; onDismiss() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.timer_stop)) }
+        PlainField(
+            description,
+            { description = it },
+            stringResource(if (required) R.string.field_description_required else R.string.description_hint),
+            Modifier.fillMaxWidth().padding(start = FormIndent, end = 16.dp),
+            style = MaterialTheme.typography.headlineSmall,
+            singleLine = false,
+        )
+        if (entry.running) {
+            FormRow(Icons.Outlined.Timer) {
+                Text(
+                    TimeTracking.clock(model.now - start),
+                    Modifier.weight(1f).semantics { contentDescription = "" },
+                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                )
+                Button(
+                    onClick = {
+                        saving = true
+                        val end = stopMin?.let { TimeTracking.stopAt(start, it, System.currentTimeMillis(), zone) }
+                        vm.saveAndStop(entry, start, description, opdrachtArg, end) { ok -> saving = false; if (ok) onDismiss() }
+                    },
+                    enabled = valid && !saving,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Rounded.Stop, null, Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.timer_stop))
+                }
             }
         }
+        FormDivider()
+        FormRow(null, leading = { ColorDot(hexColor(project?.color), size = 14) }) {
+            Text(project?.name.orEmpty(), style = MaterialTheme.typography.bodyLarge)
+        }
+        if (cfg?.opdracht != null) {
+            val list = options
+            val name = list?.firstOrNull { it.first == opdracht }?.second
+            MenuRow(
+                icon = Icons.Outlined.WorkOutline,
+                label = stringResource(R.string.opdracht),
+                options = listOf("") + list.orEmpty().map { it.first },
+                optionLabel = { id -> if (id.isEmpty()) stringResource(R.string.none) else list?.firstOrNull { it.first == id }?.second.orEmpty() },
+                onChoose = { opdracht = it },
+                enabled = list != null,
+            ) {
+                Text(
+                    when {
+                        opdracht.isEmpty() -> stringResource(R.string.opdracht_none)
+                        name != null -> name
+                        else -> "…"
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (opdracht.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+        FormDivider()
+        FormRow(Icons.Outlined.Schedule) {
+            DateText(stringResource(R.string.field_date), d, Format.dayMedium(d), { day = it.toString() }, modifier = Modifier.weight(1f))
+        }
+        FormRow(null) {
+            Text(stringResource(R.string.field_start), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TimeText(stringResource(R.string.field_start), startMin, { startMin = it })
+        }
+        if (entry.running) {
+            FormRow(null) {
+                OptionalTime(stringResource(R.string.timer_stop_at), stringResource(R.string.timer_stop_at_hint), stopMin, Dates.minuteOfDay(model.now, zone)) { stopMin = it }
+            }
+        }
+        if (!entry.running) {
+            FormRow(null) {
+                Text(stringResource(R.string.field_end), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TimeText(stringResource(R.string.field_end), endMin, { endMin = it })
+            }
+        }
+        if (!valid) Text(stringResource(R.string.error_end_before_start), Modifier.padding(start = FormIndent, end = 16.dp), color = MaterialTheme.colorScheme.error)
     }
     if (confirmDelete) {
-        ConfirmDialog(stringResource(R.string.delete_entry_title), entry.description, stringResource(R.string.action_delete), onConfirm = {
+        DeleteEntryConfirm(entry, onConfirm = {
             confirmDelete = false
             vm.deleteEntry(entry) { ok -> if (ok) onDismiss() }
         }, onDismiss = { confirmDelete = false })
     }
+}
+
+/** "Timer verwijderen?" for a running timer (nothing is recorded), "Tijd verwijderen?" for a logged entry. */
+@Composable
+fun DeleteEntryConfirm(entry: TimeEntry, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    when (TimeTracking.deleteConfirm(entry)) {
+        TimeTracking.DeleteConfirm.DISCARD_TIMER -> ConfirmDialog(
+            stringResource(R.string.timer_discard_title),
+            stringResource(R.string.timer_discard_body),
+            stringResource(R.string.timer_discard),
+            onConfirm = onConfirm,
+            onDismiss = onDismiss,
+        )
+        TimeTracking.DeleteConfirm.DELETE_ENTRY -> ConfirmDialog(stringResource(R.string.delete_entry_title), entry.description, stringResource(R.string.action_delete), onConfirm = onConfirm, onDismiss = onDismiss)
+    }
+}
+
+/** Cancel and "Timer verwijderen" side by side, for a prompt that blocks a stop. */
+@Composable
+private fun CancelOrDiscard(entry: TimeEntry, vm: PlannerViewModel) {
+    var confirm by remember { mutableStateOf(false) }
+    Row {
+        TextButton(onClick = { confirm = true }) { Text(stringResource(R.string.timer_discard)) }
+        TextButton(onClick = vm::dismissPrompt) { Text(stringResource(R.string.action_cancel)) }
+    }
+    if (confirm) DeleteEntryConfirm(entry, onConfirm = { confirm = false; vm.discardTimer(entry) }, onDismiss = { confirm = false })
 }
 
 /** A new timer without a task: omschrijving and project (opdracht is asked at Stop when needed). */
@@ -105,6 +233,8 @@ fun NewTimerDialog(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> 
     val projects = model.settings.projects.filter { it.time?.ready == true }
     var description by rememberSaveable { mutableStateOf("") }
     var project by rememberSaveable { mutableStateOf(projects.firstOrNull()?.id) }
+    // "Begonnen om"; null starts now.
+    var since by rememberSaveable { mutableStateOf<Int?>(null) }
     val required = model.settings.project(project)?.time?.descriptionRequired == true
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -129,12 +259,19 @@ fun NewTimerDialog(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> 
                         onChoose = { project = it.id },
                         leading = { ColorDot(hexColor(it.color)) },
                     )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OptionalTime(stringResource(R.string.timer_started_at), stringResource(R.string.timer_started_at_hint), since, Dates.minuteOfDay(model.now, model.zone)) { since = it }
+                    }
                 }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { project?.let { vm.startTimer(it, description.trim(), null) }; onDismiss() },
+                onClick = {
+                    val start = since?.let { TimeTracking.startAt(it, System.currentTimeMillis(), model.zone) }
+                    project?.let { vm.startTimer(it, description.trim(), null, start) }
+                    onDismiss()
+                },
                 enabled = project != null && (!required || description.isNotBlank()),
             ) { Text(stringResource(R.string.timer_start)) }
         },
@@ -170,7 +307,25 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
                     }
                 },
                 confirmButton = { TextButton(onClick = { pick?.let(vm::stopWithOpdracht) }, enabled = pick != null) { Text(stringResource(R.string.timer_stop)) } },
-                dismissButton = { TextButton(onClick = vm::dismissPrompt) { Text(stringResource(R.string.action_cancel)) } },
+                dismissButton = { CancelOrDiscard(prompt.entry, vm) },
+            )
+        }
+        is TimerPrompt.NeedDescription -> {
+            var text by rememberSaveable { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = vm::dismissPrompt,
+                title = { Text(stringResource(R.string.timer_description_title)) },
+                text = {
+                    OutlinedTextField(
+                        text,
+                        { text = it },
+                        label = { Text(stringResource(R.string.field_description_required)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
+                confirmButton = { TextButton(onClick = { vm.stopWithDescription(text) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.timer_stop)) } },
+                dismissButton = { CancelOrDiscard(prompt.entry, vm) },
             )
         }
     }
@@ -224,7 +379,7 @@ fun QuickAddDialog(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, 
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.field_deadline), Modifier.weight(1f))
                 DatePickerButton(stringResource(R.string.field_deadline), deadline, deadline?.let(Format::dayMedium) ?: stringResource(R.string.none), { deadline = it })
-                if (deadline != null) TextButton(onClick = { deadline = null }) { Text(stringResource(R.string.action_clear)) }
+                if (deadline != null) IconButton(onClick = { deadline = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
             }
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(plan, role = Role.Switch) { plan = it }, verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.quick_add_plan), Modifier.weight(1f))

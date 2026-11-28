@@ -213,58 +213,32 @@ fun TimeGrid(
     }
 
     Column(modifier) {
-        // Dates and logged time per day.
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        // Weekday, date (today in a filled circle) and logged time on one line per day.
+        Row(Modifier.fillMaxWidth()) {
             Spacer(Modifier.width(GUTTER))
             days.forEach { day ->
                 val total = TimeTracking.dayTotal(model.data.entries, day, model.now, zone)
-                val isToday = day == today
-                Column(
-                    Modifier.weight(1f).heightIn(min = 48.dp).clickable { onOpenDay(day) }.semantics { contentDescription = Format.dayLong(day) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(Format.dayShort(day), style = MaterialTheme.typography.labelMedium, color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                    Box(
-                        Modifier.size(30.dp).background(if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(day.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium, color = if (isToday) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
-                    }
-                    if (total > 0) Text(Format.duration(total), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                DayHeader(day, day == today, total, Modifier.weight(1f)) { onOpenDay(day) }
             }
         }
-        // All-day events and tasks planned for a whole day.
+        // All-day events and tasks planned for a whole day: only when there are any, or while a
+        // task is dragged so it can be dropped on a day.
         val allDay = days.map { day -> allDayItems(day, model) }
         val hitAllDay = (drag.hit as? DropHit.AllDay)?.day
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 28.dp).onGloballyPositioned { allDayRow[0] = it }.padding(bottom = 2.dp),
-        ) {
-            Box(Modifier.width(GUTTER).padding(top = 6.dp), contentAlignment = Alignment.TopCenter) {
-                Text(stringResource(R.string.all_day_short), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-            }
-            days.forEachIndexed { i, day ->
-                Column(
-                    Modifier.weight(1f).padding(horizontal = 1.dp)
-                        .background(if (hitAllDay == day) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(6.dp)),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    allDay[i].forEach { (e, t) ->
-                        val color = e?.let(model::eventColor) ?: t?.let(model::taskColor) ?: MaterialTheme.colorScheme.outline
-                        val fill = if (e != null) blockFill(color) else MaterialTheme.colorScheme.surfaceContainerLowest
-                        val past = (e?.end ?: Dates.startOfDay(day.plusDays(1), zone)) <= model.now
-                        Text(
-                            e?.title ?: t?.title.orEmpty(),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.fillMaxWidth().alpha(if (past) 0.5f else 1f).clip(RoundedCornerShape(4.dp))
-                                .background(fill).border(if (e != null) 1.dp else 1.5.dp, color, RoundedCornerShape(4.dp))
-                                .clickable { if (e != null) onOpenEvent(e) else t?.let(onOpenTask) }
-                                .then(if (t != null) Modifier.dragSource(drag) { DragItem.TaskItem(t, null) } else Modifier)
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                        )
+        val draggingTask = drag.item is DragItem.TaskItem
+        if (allDay.any { it.isNotEmpty() } || draggingTask) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = if (draggingTask) 32.dp else 0.dp).onGloballyPositioned { allDayRow[0] = it }.padding(bottom = 2.dp),
+            ) {
+                Spacer(Modifier.width(GUTTER))
+                days.forEachIndexed { i, day ->
+                    Column(
+                        Modifier.weight(1f).padding(horizontal = 1.dp)
+                            .then(if (draggingTask) Modifier.heightIn(min = 30.dp).dashedBorder(MaterialTheme.colorScheme.outline, 6.dp) else Modifier)
+                            .background(if (hitAllDay == day) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(6.dp)),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        allDay[i].forEach { (e, t) -> AllDayChip(e, t, day, model, drag, onOpenEvent, onOpenTask) }
                     }
                 }
             }
@@ -313,6 +287,78 @@ fun TimeGrid(
             }
         }
     }
+}
+
+/** "za 28" on one line, today's date in a filled circle; the logged time beside it, or below on a narrow column. */
+@Composable
+private fun DayHeader(day: LocalDate, isToday: Boolean, total: Long, modifier: Modifier, onClick: () -> Unit) {
+    val primary = MaterialTheme.colorScheme.primary
+    BoxWithConstraints(
+        modifier.heightIn(min = 40.dp).clickable(onClick = onClick).semantics(mergeDescendants = true) {
+            contentDescription = Format.dayLong(day) + if (total > 0) ", " + Format.duration(total) else ""
+        }.padding(top = 8.dp, bottom = 4.dp),
+        // Top-aligned, so the dates line up when only some days show their logged time below.
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        val roomy = maxWidth >= 88.dp
+        val weekday = @Composable {
+            Text(
+                Format.dayShort(day),
+                style = if (maxWidth < 52.dp) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                color = if (isToday) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+        val logged = @Composable { if (total > 0) Text(Format.duration(total), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false) }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                weekday()
+                Box(Modifier.size(24.dp).background(if (isToday) primary else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
+                    Text(
+                        day.dayOfMonth.toString(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isToday) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                if (roomy && total > 0) {
+                    Spacer(Modifier.width(4.dp))
+                    logged()
+                }
+            }
+            if (!roomy) logged()
+        }
+    }
+}
+
+@Composable
+private fun AllDayChip(
+    e: CalEvent?,
+    t: Task?,
+    day: LocalDate,
+    model: CalendarModel,
+    drag: DragController,
+    onOpenEvent: (CalEvent) -> Unit,
+    onOpenTask: (Task) -> Unit,
+) {
+    val zone = model.zone
+    val color = e?.let(model::eventColor) ?: t?.let(model::taskColor) ?: MaterialTheme.colorScheme.outline
+    val fill = if (e != null) blockFill(color) else MaterialTheme.colorScheme.surfaceContainerLowest
+    val past = (e?.end ?: Dates.startOfDay(day.plusDays(1), zone)) <= model.now
+    Text(
+        e?.title ?: t?.title.orEmpty(),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.fillMaxWidth().alpha(if (past) 0.5f else 1f).clip(RoundedCornerShape(4.dp))
+            .background(fill).border(if (e != null) 1.dp else 1.5.dp, color, RoundedCornerShape(4.dp))
+            .clickable { if (e != null) onOpenEvent(e) else t?.let(onOpenTask) }
+            .then(if (t != null) Modifier.dragSource(drag) { DragItem.TaskItem(t, null) } else Modifier)
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+    )
 }
 
 private fun yOf(ms: Long, day: LocalDate, from: Int, to: Int, zone: ZoneId, hourPx: Float): Float {

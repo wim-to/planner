@@ -260,7 +260,7 @@ fun SettingsScreen(
 fun newProject(settings: PlannerSettings) = Project(
     id = "p" + UUID.randomUUID().toString().replace("-", "").take(10),
     name = "",
-    color = SettingsCodec.PALETTE[settings.projects.size % SettingsCodec.PALETTE.size],
+    color = SettingsCodec.nextProjectColor(settings.projects.size),
 )
 
 /** A short set of exclusive options shown at once: a label above a segmented button row. */
@@ -339,30 +339,3 @@ private fun leadLabel(m: Int): String = when (m) {
 
 @Composable
 private fun longLabel(h: Int): String = if (h == 0) stringResource(R.string.off) else pluralStringResource(R.plurals.after_hours, h, h)
-
-/** The project palette, or the calendar's own colour (null). */
-@Composable
-fun ColorPicker(current: String?, onPick: (String?) -> Unit, onDismiss: () -> Unit, allowDefault: Boolean = true) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.color)) },
-        text = {
-            val name = stringResource(R.string.color)
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                SettingsCodec.PALETTE.forEach { c ->
-                    val on = c.equals(current, true)
-                    val color = hexColor(c)
-                    IconButton(onClick = { onPick(c) }, modifier = Modifier.semantics { contentDescription = name; selected = on }) {
-                        Box(contentAlignment = Alignment.Center) {
-                            ColorDot(color, size = 32)
-                            // The chosen colour carries a check, so it doesn't rely on size or colour alone.
-                            if (on) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = if (color.luminance() > 0.45f) Color.Black else Color.White)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { if (allowDefault) TextButton(onClick = { onPick(null) }) { Text(stringResource(R.string.color_default)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
-}

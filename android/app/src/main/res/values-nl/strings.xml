@@ -47,7 +47,6 @@
     <string name="view_week">Week</string>
     <string name="view_month">Maand</string>
     <string name="all_day">Hele dag</string>
-    <string name="all_day_short">Hele dag</string>
     <string name="day_empty">Niets gepland</string>
     <string name="choose_date">Kies een datum</string>
     <string name="loading">Laden…</string>
@@ -58,7 +57,6 @@
     <string name="kind_task">Taak</string>
     <string name="time">Tijd</string>
     <string name="new_event">Nieuwe afspraak</string>
-    <string name="new_slot">Nieuw tijdslot</string>
     <string name="new_timer">Nieuwe timer</string>
     <string name="search">Zoeken</string>
     <string name="search_hint">Zoek taken en afspraken</string>
@@ -70,8 +68,6 @@
     <string name="field_start">Begin</string>
     <string name="field_end">Einde</string>
     <string name="field_calendar">Agenda</string>
-    <string name="field_show_as_free">Tonen als beschikbaar</string>
-    <string name="field_location">Locatie</string>
     <string name="field_description">Beschrijving</string>
     <string name="field_project">Project</string>
     <string name="field_name">Naam</string>
@@ -82,14 +78,13 @@
     <string name="field_where">Waar</string>
     <string name="field_description_required">Een omschrijving is verplicht</string>
     <string name="error_end_before_start">Het einde ligt voor het begin.</string>
-    <string name="guests">Genodigden: %1$s</string>
     <string name="invitation">Uitnodiging</string>
     <string name="rsvp_yes">Ja</string>
     <string name="rsvp_no">Nee</string>
     <string name="rsvp_maybe">Misschien</string>
     <string name="join_call">Deelnemen</string>
     <string name="slot_tasks">Taken in dit tijdslot</string>
-    <string name="slot_no_tasks">Nog geen taken. Sleep een taak hierheen of voeg er een toe.</string>
+    <string name="slot_no_tasks">Nog geen taken. Voeg er hieronder een toe, of sleep een taak naar dit tijdslot in de agenda.</string>
     <string name="slot_add_task">Taak toevoegen</string>
     <string name="remove_from_slot">Uit tijdslot halen</string>
     <string name="meeting_tasks">Taken voor deze afspraak</string>
@@ -135,13 +130,15 @@
     <string name="quick_add_no_source">Voeg eerst een Notion-database of ClickUp-lijst toe aan een project.</string>
 
     <!-- Time tracking -->
-    <string name="time_entry">Tijdregistratie</string>
     <string name="time_logged">%1$s geregistreerd</string>
     <string name="time_logged_vs_planned">%1$s geregistreerd van %2$s gepland</string>
     <string name="timer_start">Timer starten</string>
     <string name="timer_start_for">Timer starten voor %1$s</string>
     <string name="timer_stop">Stoppen</string>
-    <string name="timer_running_for">Loopt al %1$s</string>
+    <string name="timer_started_at">Begonnen om</string>
+    <string name="timer_started_at_hint">Leeg: nu.</string>
+    <string name="timer_stop_at">Stoppen om</string>
+    <string name="timer_stop_at_hint">Leeg: nu. Een tijd vóór de start valt de dag erna.</string>
     <string name="timer_switch_title">Timer wisselen?</string>
     <string name="timer_switch_body">\"%1$s\" loopt. Stoppen en \"%2$s\" starten?</string>
     <string name="timer_switch_confirm">Wisselen</string>
@@ -308,6 +305,41 @@
     <string name="widget_no_timer">Geen timer actief</string>
 
     <!-- Plurals -->
+    <string name="color_tomato">Tomaat</string>
+    <string name="color_flamingo">Flamingo</string>
+    <string name="color_tangerine">Mandarijn</string>
+    <string name="color_banana">Banaan</string>
+    <string name="color_sage">Salie</string>
+    <string name="color_basil">Basilicum</string>
+    <string name="color_peacock">Pauw</string>
+    <string name="color_blueberry">Bosbes</string>
+    <string name="color_lavender">Lavendel</string>
+    <string name="color_grape">Druif</string>
+    <string name="color_graphite">Grafiet</string>
+    <string name="color_custom">Andere kleur</string>
+    <string name="color_hex">Hexcode</string>
+    <string name="color_hue">Tint</string>
+    <string name="event_title_hint">Titel toevoegen</string>
+    <string name="location_hint">Locatie toevoegen</string>
+    <string name="description_hint">Beschrijving toevoegen</string>
+    <string name="availability_busy">Bezet</string>
+    <string name="availability_free">Beschikbaar</string>
+    <string name="field_availability">Beschikbaarheid</string>
+    <string name="field_start_date">Startdatum</string>
+    <string name="field_end_date">Einddatum</string>
+    <string name="slot_no_tasks_new">Nog geen taken.</string>
+    <string name="opdracht">Opdracht</string>
+    <string name="opdracht_none">Geen opdracht</string>
+    <string name="timer_discard">Timer verwijderen</string>
+    <string name="timer_discard_title">Timer verwijderen?</string>
+    <string name="timer_discard_body">Deze tijd wordt niet geregistreerd: de pagina gaat in Notion naar de prullenbak.</string>
+    <string name="timer_description_title">Omschrijving nodig</string>
+    <string name="timer_needs_description">Vul in de app een omschrijving in om deze timer te stoppen.</string>
+    <string name="day_no_events">Geen afspraken</string>
+    <string name="event_add">Afspraak toevoegen</string>
+    <string name="time_title_prop">Veld voor de omschrijving</string>
+    <string name="time_db_change">Andere database</string>
+    <string name="time_not_time_db">%1$s heeft geen datum- en statusveld en kan dus geen tijden bevatten.</string>
     <plurals name="month_more">
         <item quantity="one">+%1$d meer</item>
         <item quantity="other">+%1$d meer</item>
