@@ -11,26 +11,29 @@ function memStore() {
 function setup(search, fetchImpl = async () => ({ status: 200, json: async () => ({ access_token: 'tok', refresh_token: 'r', expires_in: 3600 }) })) {
   const session = memStore();
   const local = memStore();
+  const clock = { t: 1_000_000 };
   const assigned = [];
   const replaced = [];
   const location = { origin: 'https://planner.wim.to', search, assign: (u) => assigned.push(u) };
   const history = { replaceState: (...a) => replaced.push(a) };
-  const p = createWebPlatform({ storage: localJson(local), session, location, history, fetchImpl });
-  return { p, session, local, assigned, replaced };
+  const p = createWebPlatform({ storage: localJson(local), pending: session, location, history, fetchImpl, now: () => clock.t });
+  return { p, session, local, assigned, replaced, clock };
 }
 
-test('sign-in leaves for the start page and keeps the verifier for this tab only', async () => {
+test('sign-in leaves for the start page and keeps the verifier with the time it was made', async () => {
   const { p, session, assigned } = setup('');
   p.signIn('google');
   await new Promise((r) => setTimeout(r, 20));
   assert.match(assigned[0], /^https:\/\/planner\.wim\.to\/auth\/google\/start\?platform=web&challenge=/);
-  assert.equal(JSON.parse(session.getItem('planner.pkce')).service, 'google');
+  const saved = JSON.parse(session.getItem('planner.pkce'));
+  assert.equal(saved.service, 'google');
+  assert.equal(saved.at, 1_000_000);
 });
 
 test('the callback is redeemed with the kept verifier and the address is cleaned', async () => {
   const posted = [];
   const { p, session, local, replaced } = setup('?service=google&code=C&state=S', async (url, init) => (posted.push(JSON.parse(init.body)), { status: 200, json: async () => ({ access_token: 'tok', expires_in: 60 }) }));
-  session.setItem('planner.pkce', JSON.stringify({ service: 'google', verifier: 'V' }));
+  session.setItem('planner.pkce', JSON.stringify({ service: 'google', verifier: 'V', at: 1_000_000 - 60_000 }));
   assert.deepEqual(await p.completeSignIn(), { service: 'google' });
   assert.deepEqual(posted[0], { code: 'C', state: 'S', verifier: 'V' });
   assert.equal(replaced.length, 1);
@@ -43,4 +46,14 @@ test('a callback without a matching verifier or with an error is refused', async
   assert.deepEqual(await setup('?service=notion&code=C&state=S').p.completeSignIn(), { service: 'notion', error: 'verifier_missing' });
   assert.deepEqual(await setup('?service=notion&error=access_denied').p.completeSignIn(), { service: 'notion', error: 'access_denied' });
   assert.equal(await setup('').p.completeSignIn(), null);
+});
+
+test('a verifier older than 15 minutes, or without a time, is refused', async () => {
+  const old = setup('?service=notion&code=C&state=S');
+  old.session.setItem('planner.pkce', JSON.stringify({ service: 'notion', verifier: 'V', at: 1_000_000 - 16 * 60_000 }));
+  assert.deepEqual(await old.p.completeSignIn(), { service: 'notion', error: 'verifier_missing' });
+  assert.equal(old.session.getItem('planner.pkce'), null);
+  const untimed = setup('?service=notion&code=C&state=S');
+  untimed.session.setItem('planner.pkce', JSON.stringify({ service: 'notion', verifier: 'V' }));
+  assert.deepEqual(await untimed.p.completeSignIn(), { service: 'notion', error: 'verifier_missing' });
 });

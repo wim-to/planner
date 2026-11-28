@@ -1,11 +1,14 @@
-// The website: sign-in by redirect (PKCE verifier kept in sessionStorage), tokens in localStorage,
-// requests through lib/webSession.js. The DOM objects are passed in so this file stays testable.
+// The website: sign-in by redirect, tokens in localStorage, requests through lib/webSession.js.
+// The PKCE verifier waits in `pending` (localStorage) for at most 15 minutes, so the answer still
+// works when the service sends the browser back in another tab (Notion can do that through its app).
+// The DOM objects are passed in so this file stays testable.
 import { createPkce, readCallback, startUrl } from '../lib/pkce.js';
 import { createWebSessions, LINKED } from '../lib/webSession.js';
 
 const VERIFIER = 'planner.pkce';
+const VERIFIER_TTL = 15 * 60 * 1000;
 
-export function createWebPlatform({ storage, session, location, history, fetchImpl, cryptoImpl = globalThis.crypto }) {
+export function createWebPlatform({ storage, pending, location, history, fetchImpl, cryptoImpl = globalThis.crypto, now = Date.now }) {
   const listeners = new Set();
   const focusListeners = new Set();
   const clickListeners = new Set();
@@ -35,7 +38,7 @@ export function createWebPlatform({ storage, session, location, history, fetchIm
       // Notion and ClickUp are kept per Google account, so Google comes first.
       if (LINKED.includes(service) && !sessions.accounts().google.connected) throw new Error('Sign-in failed (google_required)');
       const { verifier, challenge } = await createPkce(cryptoImpl);
-      session.setItem(VERIFIER, JSON.stringify({ service, verifier }));
+      pending.setItem(VERIFIER, JSON.stringify({ service, verifier, at: now() }));
       location.assign(startUrl(origin, service, challenge));
       return new Promise(() => {});
     },
@@ -83,13 +86,14 @@ export function createWebPlatform({ storage, session, location, history, fetchIm
       history.replaceState(null, '', '/');
       let saved;
       try {
-        saved = JSON.parse(session.getItem(VERIFIER) || 'null');
+        saved = JSON.parse(pending.getItem(VERIFIER) || 'null');
       } catch {
         saved = null;
       }
-      session.removeItem(VERIFIER);
+      pending.removeItem(VERIFIER);
       if (answer.error) return { service: answer.service, error: answer.error };
-      if (!saved || saved.service !== answer.service) return { service: answer.service, error: 'verifier_missing' };
+      const fresh = saved && typeof saved.at === 'number' && now() - saved.at >= 0 && now() - saved.at < VERIFIER_TTL;
+      if (!fresh || saved.service !== answer.service) return { service: answer.service, error: 'verifier_missing' };
       try {
         await sessions.redeem(answer.service, answer, saved.verifier);
         return { service: answer.service };
