@@ -197,7 +197,7 @@ the dates, and a "Tijd" section in the task panel (logged vs planned).
   5. **Week**: 4×2+ seven-day overview with dots/bars per day and the day's load.
   Widgets refresh with the background refresh and right after changes in the app; the running
   timer ticks via Chronometer-style text, not by refreshing every second.
-- **Also in this release** (proposed to Wim 2026-11-28, default in unless he strikes one):
+- **Also in this release** (Wim, 2026-11-28: all except the Android tile/shortcuts):
   1. Search tasks and events (desktop Ctrl+K / Cmd+K palette; Android search bar in the top app bar).
   2. Desktop keyboard shortcuts like Google Calendar: D/X/W/M views, T today, J/K or arrows
      prev/next, N new appointment, / or Ctrl+K search, Esc closes the panel, ? shows the list.
@@ -212,8 +212,7 @@ the dates, and a "Tijd" section in the task panel (logged vs planned).
      RSVPs) and an "Deelnemen" button for hangoutLink / conferenceData entry points.
   7. Windows: tray icon with the running timer (start/stop, open), "Start bij aanmelden" setting,
      automatic updates (electron-updater from GitHub releases, as Time Tracker).
-  8. Android: Quick Settings tile "Timer" (start/stop) and app shortcuts (Nieuwe afspraak, Timer
-     starten, Zoeken).
+  8. (dropped by Wim: no Quick Settings tile, no app-icon shortcuts.)
   9. First run: a short guided setup (sign in to Google → choose calendars → choose or note the
      time-slot calendar → connect Notion/ClickUp → first project). Skippable, never shown again.
 - **"Where is this stored" icons** (Wim, 2026-11-28: icon only, no sentences): a small muted
