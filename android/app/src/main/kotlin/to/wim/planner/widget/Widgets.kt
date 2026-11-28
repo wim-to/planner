@@ -51,6 +51,7 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.material3.ColorProviders
 import androidx.glance.state.GlanceStateDefinition
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
@@ -73,6 +74,8 @@ import to.wim.planner.notify.Notifications
 import to.wim.planner.notify.TimerReceiver
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.theme.DarkColors
+import to.wim.planner.ui.theme.LightColors
 import java.time.ZoneId
 
 /** Refreshes every Planner widget (after a refresh in the background or a change in the app). */
@@ -99,11 +102,14 @@ private fun input(s: PlannerState) = ScheduleInput(s.data.calendars, s.data.even
 
 private fun fixed(c: Color) = ColorProvider(c)
 
-/** The shared frame: rounded surface with the app's dynamic colours. */
+/** The app's own light and dark colour schemes, so a widget matches the app on every Android version. */
+private val WidgetColors = ColorProviders(light = LightColors, dark = DarkColors)
+
+/** The shared frame: a rounded surface in the app's colours, light or dark with the system. */
 @Composable
 private fun Frame(onClick: androidx.glance.action.Action? = null, content: @Composable () -> Unit) {
-    GlanceTheme {
-        val m = GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).cornerRadius(16.dp).padding(10.dp)
+    GlanceTheme(colors = WidgetColors) {
+        val m = GlanceModifier.fillMaxSize().background(GlanceTheme.colors.surface).cornerRadius(20.dp).padding(12.dp)
         Box(if (onClick != null) m.clickable(onClick) else m) { content() }
     }
 }
@@ -116,7 +122,7 @@ private fun Header(title: String, plus: androidx.glance.action.Action?, plusLabe
             Image(
                 ImageProvider(R.drawable.ic_w_add),
                 plusLabel,
-                GlanceModifier.size(36.dp).padding(6.dp).cornerRadius(18.dp).background(GlanceTheme.colors.primaryContainer).clickable(plus),
+                GlanceModifier.size(40.dp).cornerRadius(20.dp).background(GlanceTheme.colors.primaryContainer).padding(8.dp).clickable(plus),
                 colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimaryContainer),
             )
         }

@@ -46,7 +46,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -102,8 +106,35 @@ data class CalendarModel(val state: PlannerState, val settings: PlannerSettings,
     fun taskVisible(t: Task) = !t.done && settings.project(t.projectId)?.hidden != true
 }
 
-/** Text colour that reads on [bg]. */
-fun onColor(bg: Color): Color = if (bg.luminance() > 0.45f) Color(0xFF1B1B1F) else Color.White
+/**
+ * The fill of a block in [color]: the colour mixed into the surface (20% in light, 38% in dark), so
+ * onSurface text reads on it whatever the calendar or project colour is. [amount] scales the mix
+ * (time slots use a lighter tint).
+ */
+@Composable
+fun blockFill(color: Color, amount: Float = 1f): Color {
+    val surface = MaterialTheme.colorScheme.surface
+    val dark = surface.luminance() < 0.5f
+    return lerp(surface, color, (if (dark) 0.38f else 0.20f) * amount)
+}
+
+/** An icon tint in [color] pulled toward onSurface so it stays visible on the tonal fill. */
+@Composable
+fun blockAccent(color: Color): Color = lerp(color, MaterialTheme.colorScheme.onSurface, 0.3f)
+
+/** A dashed rounded outline: time slots and events that leave the time free. */
+fun Modifier.dashedBorder(color: Color, radius: Dp, width: Dp = 1.dp): Modifier = drawBehind {
+    val w = width.toPx()
+    drawRoundRect(
+        color,
+        topLeft = Offset(w / 2, w / 2),
+        size = Size(size.width - w, size.height - w),
+        cornerRadius = CornerRadius(radius.toPx()),
+        style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
+    )
+}
+
+private val BLOCK_RADIUS = 6.dp
 
 private val HOUR = 52.dp
 private val GUTTER = 44.dp
@@ -218,16 +249,17 @@ fun TimeGrid(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     allDay[i].forEach { (e, t) ->
-                        val bg = e?.let(model::eventColor) ?: t?.let(model::taskColor) ?: Color.Gray
+                        val color = e?.let(model::eventColor) ?: t?.let(model::taskColor) ?: MaterialTheme.colorScheme.outline
+                        val fill = if (e != null) blockFill(color) else MaterialTheme.colorScheme.surfaceContainerLowest
                         val past = (e?.end ?: Dates.startOfDay(day.plusDays(1), zone)) <= model.now
                         Text(
                             e?.title ?: t?.title.orEmpty(),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (e != null) onColor(bg) else MaterialTheme.colorScheme.onSurface,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.fillMaxWidth().alpha(if (past) 0.5f else 1f).clip(RoundedCornerShape(4.dp))
-                                .then(if (e != null) Modifier.background(bg) else Modifier.border(1.dp, bg, RoundedCornerShape(4.dp)))
+                                .background(fill).border(if (e != null) 1.dp else 1.5.dp, color, RoundedCornerShape(4.dp))
                                 .clickable { if (e != null) onOpenEvent(e) else t?.let(onOpenTask) }
                                 .then(if (t != null) Modifier.dragSource(drag) { DragItem.TaskItem(t, null) } else Modifier)
                                 .padding(horizontal = 4.dp, vertical = 2.dp),
@@ -407,7 +439,7 @@ private fun DayColumn(
             Box(
                 Modifier.offset(y = dp(top)).width(width).height(dp(bottom - top).coerceAtLeast(18.dp)).padding(1.dp)
                     .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(6.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(6.dp)),
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(BLOCK_RADIUS)),
             ) {
                 Surface(color = MaterialTheme.colorScheme.inverseSurface, shape = RoundedCornerShape(4.dp), modifier = Modifier.padding(2.dp)) {
                     Text(Format.time(hitHere.start), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp))
@@ -434,9 +466,13 @@ private fun EventBlock(
     onOpen: () -> Unit,
     onOpenTask: (Task) -> Unit,
 ) {
-    val bg = model.eventColor(e)
-    val fg = onColor(bg)
+    val color = model.eventColor(e)
     val slot = model.isSlot(e)
+    val fg = MaterialTheme.colorScheme.onSurface
+    val accent = blockAccent(color)
+    val fill = blockFill(color, if (slot) 0.45f else 1f)
+    val shape = RoundedCornerShape(BLOCK_RADIUS)
+    val outline = if (slot || e.free) Modifier.dashedBorder(color, BLOCK_RADIUS) else Modifier.border(1.dp, color.copy(alpha = 0.6f), shape)
     val kids = model.state.membership.members[e.key].orEmpty()
     val icon = when {
         slot -> Icons.AutoMirrored.Outlined.ListAlt
@@ -451,33 +487,33 @@ private fun EventBlock(
         },
     )
     Column(
-        modifier.clip(RoundedCornerShape(6.dp)).background(bg)
+        modifier.clip(shape).background(fill).then(outline)
             .clickable(onClick = onOpen)
             .dragSource(drag) { DragItem.EventItem(e) }
             .semantics { contentDescription = "$kind: ${e.title}, ${Format.range(e.start, e.end)}" }
             .padding(horizontal = 4.dp, vertical = 2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = fg, modifier = Modifier.size(12.dp))
-            Spacer(Modifier.width(3.dp))
+            Icon(icon, null, tint = accent, modifier = Modifier.size(12.dp))
+            Spacer(Modifier.width(4.dp))
             Text(e.title.ifBlank { stringResource(R.string.no_title) }, color = fg, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(Format.range(e.start, e.end), color = fg.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 1)
+        Text(Format.range(e.start, e.end), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, maxLines = 1)
         kids.forEachIndexed { i, t ->
-            if (insertAt == i) InsertionLine(fg)
+            if (insertAt == i) InsertionLine(MaterialTheme.colorScheme.primary)
             Row(
-                Modifier.fillMaxWidth().height(SLOT_ROW).clip(RoundedCornerShape(4.dp)).background(fg.copy(alpha = 0.14f))
+                Modifier.fillMaxWidth().height(SLOT_ROW).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.7f))
                     .clickable { onOpenTask(t) }
                     .dragSource(drag) { DragItem.TaskItem(t, e.key) }
                     .padding(horizontal = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Outlined.TaskAlt, null, tint = fg, modifier = Modifier.size(11.dp))
+                Icon(Icons.Outlined.TaskAlt, null, tint = accent, modifier = Modifier.size(11.dp))
                 Spacer(Modifier.width(3.dp))
                 Text(t.title, color = fg, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (insertAt != null && insertAt >= kids.size) InsertionLine(fg)
+        if (insertAt != null && insertAt >= kids.size) InsertionLine(MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -488,15 +524,16 @@ private fun InsertionLine(color: Color) {
 
 @Composable
 private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Modifier, onOpen: () -> Unit) {
-    val surface = MaterialTheme.colorScheme.surfaceContainerHigh
+    val surface = MaterialTheme.colorScheme.surfaceContainerLowest
+    val shape = RoundedCornerShape(BLOCK_RADIUS)
     Row(
-        modifier.clip(RoundedCornerShape(6.dp)).background(surface).border(1.5.dp, color, RoundedCornerShape(6.dp))
+        modifier.clip(shape).background(surface).border(1.5.dp, color, shape)
             .clickable(onClick = onOpen)
             .dragSource(drag) { DragItem.TaskItem(t, null) }
             .padding(horizontal = 4.dp, vertical = 2.dp),
     ) {
-        Icon(Icons.Outlined.TaskAlt, stringResource(R.string.kind_task), tint = color, modifier = Modifier.size(12.dp).padding(top = 1.dp))
-        Spacer(Modifier.width(3.dp))
+        Icon(Icons.Outlined.TaskAlt, stringResource(R.string.kind_task), tint = blockAccent(color), modifier = Modifier.size(12.dp).padding(top = 1.dp))
+        Spacer(Modifier.width(4.dp))
         Text(t.title, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }

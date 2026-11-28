@@ -50,6 +50,7 @@ import to.wim.planner.ui.components.hexColor
 import to.wim.planner.viewmodel.PlannerViewModel
 import to.wim.planner.viewmodel.TimerPrompt
 import java.time.LocalDate
+import androidx.compose.foundation.selection.toggleable
 
 /** Tijd: edit a logged entry (description, day, start, end), stop a running one, or delete it. */
 @Composable
@@ -224,9 +225,9 @@ fun QuickAddDialog(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, 
                 DatePickerButton(stringResource(R.string.field_deadline), deadline, deadline?.let(Format::dayMedium) ?: stringResource(R.string.none), { deadline = it })
                 if (deadline != null) TextButton(onClick = { deadline = null }) { Text(stringResource(R.string.action_clear)) }
             }
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(plan, role = Role.Switch) { plan = it }, verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.quick_add_plan), Modifier.weight(1f))
-                Switch(plan, { plan = it })
+                Switch(plan, onCheckedChange = null)
             }
             if (plan) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

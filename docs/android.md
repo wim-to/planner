@@ -39,6 +39,9 @@ Google account, and the two synced documents.
   Alle afspraken". "This and following" ends the old series just before the instance (RRULE UNTIL)
   and starts a new one with the same rule.
 - **Undo:** moving or deleting an event and saving a task show a snackbar with Undo for 6 seconds.
+- **Moving around:** tap the month in the top bar to jump to any date. The view (Dag, 3 dagen,
+  Week, Maand) is chosen in the menu, or on a wide screen (tablet, unfolded phone) with the
+  segmented buttons in the top bar.
 
 ## Notifications and the background
 

@@ -13,7 +13,7 @@ import androidx.core.view.WindowCompat
 
 // Material 3 tonal palette from the brand seed #2D7FF9 (the blue of the app icon). Dynamic
 // colour is off: the project colours on the calendar are read against these neutral surfaces.
-private val Light = lightColorScheme(
+internal val LightColors = lightColorScheme(
     primary = Color(0xFF2B5BB5),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFD9E2FF),
@@ -50,7 +50,7 @@ private val Light = lightColorScheme(
     surfaceContainerHighest = Color(0xFFE1E2E9),
 )
 
-private val Dark = darkColorScheme(
+internal val DarkColors = darkColorScheme(
     primary = Color(0xFFB0C6FF),
     onPrimary = Color(0xFF002D6E),
     primaryContainer = Color(0xFF1F4594),
@@ -105,5 +105,5 @@ fun PlannerTheme(theme: String = "system", content: @Composable () -> Unit) {
             }
         }
     }
-    MaterialTheme(colorScheme = if (dark) Dark else Light, content = content)
+    MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, content = content)
 }
