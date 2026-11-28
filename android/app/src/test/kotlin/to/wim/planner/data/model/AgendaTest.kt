@@ -45,6 +45,20 @@ class AgendaTest {
     }
 
     @Test
+    fun `upcoming skips empty days, ended items and repeats of an item that runs past midnight`() {
+        val tomorrow = day.plusDays(1)
+        val night = CalEvent("work", "night", "Nacht", start = at("23:00"), end = at("01:00", tomorrow))
+        val i = input(
+            listOf(event("gone", "08:00", "09:00"), night, CalEvent("work", "later", "Later", start = at("10:00", day.plusDays(3)), end = at("11:00", day.plusDays(3)))),
+            emptyList(),
+        )
+        val up = Agenda.upcoming(at("12:00"), 7, i, membership(i), settings, zone)
+        assertEquals(listOf(day, day.plusDays(3)), up.map { it.first })
+        assertEquals(listOf("work|night"), up[0].second.map { it.key })
+        assertTrue(Agenda.upcoming(at("12:00"), 2, i, membership(i), settings, zone).none { it.first == day.plusDays(3) })
+    }
+
+    @Test
     fun `next is the first timed item that has not ended`() {
         val i = input(listOf(event("a", "09:00", "10:00"), event("b", "13:00", "14:00")), emptyList())
         assertEquals("work|a", Agenda.next(at("09:30"), i, membership(i), settings, zone)?.key)

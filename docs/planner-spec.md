@@ -238,6 +238,11 @@ the dates, and a "Tijd" section in the task panel (logged vs planned).
   4. **Timer**: 2×1 start/stop with elapsed time and description/project; when idle, a start
      button that opens the new-timer dialog (as Time Tracker's widget, if any; else new).
   5. **Week**: 4×2+ seven-day overview with dots/bars per day and the day's load.
+  6. **Planning** (Wim, 2026-11-28, like Google Agenda's Planning widget): a scrollable list of
+     everything in the next 14 days, per day (only days with something on them), "+" for a new
+     appointment; tap a day heading to open that day.
+  7. **Agenda en taken**: today's agenda, then the open tasks that are overdue or due today, with
+     the play button.
   Widgets refresh with the background refresh and right after changes in the app; the running
   timer ticks via Chronometer-style text, not by refreshing every second.
 - **Also in this release** (Wim, 2026-11-28: all except the Android tile/shortcuts):
