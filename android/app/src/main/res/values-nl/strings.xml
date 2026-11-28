@@ -135,6 +135,10 @@
     <string name="timer_start">Timer starten</string>
     <string name="timer_start_for">Timer starten voor %1$s</string>
     <string name="timer_stop">Stoppen</string>
+    <string name="timer_started_at">Begonnen om</string>
+    <string name="timer_started_at_hint">Leeg: nu.</string>
+    <string name="timer_stop_at">Stoppen om</string>
+    <string name="timer_stop_at_hint">Leeg: nu. Een tijd vóór de start valt de dag erna.</string>
     <string name="timer_switch_title">Timer wisselen?</string>
     <string name="timer_switch_body">\"%1$s\" loopt. Stoppen en \"%2$s\" starten?</string>
     <string name="timer_switch_confirm">Wisselen</string>

@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -446,6 +447,29 @@ fun TimeText(label: String, minute: Int, onPick: (Int) -> Unit, modifier: Modifi
         contentAlignment = Alignment.CenterEnd,
     ) { Text(text, style = MaterialTheme.typography.bodyLarge) }
     if (open) TimePickerDialogFor(label, minute, onPick, onDismiss = { open = false })
+}
+
+/**
+ * An optional time in a form row: [label] with [hint] below it, and the time (or "--:--" while
+ * empty) that opens the time picker at [suggest]. A set time has a clear button to empty it again.
+ */
+@Composable
+fun RowScope.OptionalTime(label: String, hint: String, minute: Int?, suggest: Int, onPick: (Int?) -> Unit) {
+    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (minute == null) {
+        var open by remember { mutableStateOf(false) }
+        Box(
+            Modifier.heightIn(min = 48.dp).clickable(onClickLabel = label) { open = true }.padding(horizontal = 8.dp).semantics { contentDescription = "$label: $hint" },
+            contentAlignment = Alignment.CenterEnd,
+        ) { Text("--:--", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (open) TimePickerDialogFor(label, suggest, { onPick(it) }, onDismiss = { open = false })
+    } else {
+        TimeText(label, minute, { onPick(it) })
+        IconButton(onClick = { onPick(null) }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
+    }
 }
 
 /** A list row of a label and a trailing control in settings (ListItem paddings). */

@@ -67,7 +67,7 @@ Android: JVM tests in `android/app/src/test/` (96 tests):
 | `RecurrenceTest` | "This and following": the old series ends before the instance, the new one keeps the rule; which id an edit goes to |
 | `AgendaTest` | Day agendas for the widgets, the next item, a day's load, search |
 | `TaskPropsTest` | Reading, writing and diffing the Notion properties the task dialog edits (the undo) |
-| `TimeTrackingTest` | Rounding and the properties written on start, stop and edit (running or not, opdracht cleared), as Time Tracker for Notion; what blocks a stop (description, then opdracht); discard vs delete; the time fields guessed from a database and the drop-down choices |
+| `TimeTrackingTest` | Rounding and the properties written on start, stop and edit (running or not, opdracht cleared), as Time Tracker for Notion; what blocks a stop (description, then opdracht); discard vs delete; "Begonnen om" (yesterday when later than now) and "Stoppen om" (next day when before the start); the time fields guessed from a database and the drop-down choices |
 | `ApiClientsTest`, `CalendarExtrasTest` | Google, Notion and ClickUp parsing; reminders, series, video links and RSVP |
 | `AccountsTest`, `ServerAccountsTest`, `TokensClientTest`, `DocSyncerTest` | Sign-in and renewal; Notion and ClickUp from the server (`/tokens`) as on the web and Windows; the synced documents: offline copy, save, 409 merge |
 | `BackupRulesTest` | Only the settings file is backed up; tokens and caches never |

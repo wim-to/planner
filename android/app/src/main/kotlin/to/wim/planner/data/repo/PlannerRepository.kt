@@ -744,11 +744,14 @@ class PlannerRepository(
         return sc?.prop(prop)?.type ?: "status"
     }
 
-    /** Starts a timer (the running one, if any, has to be stopped first by the caller). */
-    suspend fun startTimer(projectId: String, description: String, task: Task?, opdrachtId: String?): TimeEntry? {
+    /**
+     * Starts a timer (the running one, if any, has to be stopped first by the caller), now or at
+     * [start] ("Begonnen om").
+     */
+    suspend fun startTimer(projectId: String, description: String, task: Task?, opdrachtId: String?, start: Long? = null): TimeEntry? {
         val p = _settings.value.project(projectId)
         val cfg = p?.time?.takeIf { it.ready } ?: return null.also { _notices.emit(Notice.TimeNotSetUp) }
-        val now = clock()
+        val now = start ?: clock()
         val z = zone()
         val taskId = task?.takeIf { it.kind == SourceKind.NOTION }?.id
         return try {
@@ -763,10 +766,11 @@ class PlannerRepository(
         }
     }
 
-    suspend fun stopTimer(entry: TimeEntry, opdrachtId: String?, description: String? = null): Boolean {
+    /** Stops [entry] now or at [end] ("Stoppen om"), rounded the same way. */
+    suspend fun stopTimer(entry: TimeEntry, opdrachtId: String?, description: String? = null, end: Long? = null): Boolean {
         val p = _settings.value.project(entry.projectId)
         val cfg = p?.time ?: return false
-        val (s, e) = TimeTracking.stopTimes(entry.start, clock(), cfg.roundingMinutes)
+        val (s, e) = TimeTracking.stopTimes(entry.start, end ?: clock(), cfg.roundingMinutes)
         return saveEntry(entry, s, e, description, opdrachtId, stopping = true)
     }
 

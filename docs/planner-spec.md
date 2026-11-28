@@ -153,7 +153,10 @@ and status = running option while running; on stop date `{start, end}` (end roun
 Task link: relation to the Notion task when `taskRelation` is set. `opdracht` relation, when set,
 is required at Stop (auto-filled when the task/opdracht has exactly one active option; else
 picker, remembering the last one per task). Only one running timer; starting another asks
-"Timer wisselen?". Poll every 60 s; a running page made by any app is adopted. Logged entries
+"Timer wisselen?". A new timer can take "Begonnen om" (HH:MM, the latest such moment not after
+now, so a later time is yesterday; empty = now) and a running one "Stoppen om" (the first such
+moment after the start, so an earlier time is the next day; empty = now; rounded like a normal
+stop, kept through the stop questions). Poll every 60 s; a running page made by any app is adopted. Logged entries
 show as a thin lane on the right of each day column (striped while running), day totals under
 the dates, and a "Tijd" section in the task panel (logged vs planned).
 

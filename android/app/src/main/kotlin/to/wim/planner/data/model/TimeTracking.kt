@@ -79,6 +79,26 @@ object TimeTracking {
 
     fun deleteConfirm(entry: TimeEntry): DeleteConfirm = if (entry.running) DeleteConfirm.DISCARD_TIMER else DeleteConfirm.DELETE_ENTRY
 
+    /**
+     * "Begonnen om" of a new timer: the latest moment at [minuteOfDay] not after [now]. Null (left
+     * empty) means now; a time later than now is yesterday (the timer started before midnight).
+     */
+    fun startAt(minuteOfDay: Int?, now: Long, zone: ZoneId): Long {
+        if (minuteOfDay == null) return now
+        val today = Dates.at(Dates.dayOf(now, zone), minuteOfDay, zone)
+        return if (today > now) Dates.at(Dates.dayOf(now, zone).minusDays(1), minuteOfDay, zone) else today
+    }
+
+    /**
+     * "Stoppen om" of a running timer: the first moment at [minuteOfDay] after [start]. Null (left
+     * empty) means now; a time before the start is the next day.
+     */
+    fun stopAt(start: Long, minuteOfDay: Int?, now: Long, zone: ZoneId): Long {
+        if (minuteOfDay == null) return now
+        val same = Dates.at(Dates.dayOf(start, zone), minuteOfDay, zone)
+        return if (same <= start) Dates.at(Dates.dayOf(start, zone).plusDays(1), minuteOfDay, zone) else same
+    }
+
     private fun statusValue(type: String, name: String): JsonElement =
         JsonObject(mapOf(type to JsonObject(mapOf("name" to JsonPrimitive(name)))))
 

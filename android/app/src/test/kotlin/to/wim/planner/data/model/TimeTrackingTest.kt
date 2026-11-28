@@ -160,4 +160,24 @@ class TimeTrackingTest {
         assertEquals(TimeTracking.DeleteConfirm.DISCARD_TIMER, TimeTracking.deleteConfirm(e))
         assertEquals(TimeTracking.DeleteConfirm.DELETE_ENTRY, TimeTracking.deleteConfirm(e.copy(running = false, end = at("10:00"))))
     }
+
+    private fun on(day: String, hhmm: String): Long =
+        Dates.at(LocalDate.parse(day), hhmm.substringBefore(':').toInt() * 60 + hhmm.substringAfter(':').toInt(), zone)
+
+    @Test
+    fun `a typed start time is the latest such moment not after now`() {
+        val now = on("2026-11-28", "10:30")
+        assertEquals(now, TimeTracking.startAt(null, now, zone))
+        assertEquals(on("2026-11-28", "09:15"), TimeTracking.startAt(9 * 60 + 15, now, zone))
+        assertEquals(on("2026-11-27", "23:00"), TimeTracking.startAt(23 * 60, now, zone))
+    }
+
+    @Test
+    fun `a chosen stop time is the first such moment after the start`() {
+        val start = on("2026-11-28", "22:00")
+        val now = on("2026-11-29", "09:00")
+        assertEquals(now, TimeTracking.stopAt(start, null, now, zone))
+        assertEquals(on("2026-11-28", "23:30"), TimeTracking.stopAt(start, 23 * 60 + 30, now, zone))
+        assertEquals(on("2026-11-29", "01:00"), TimeTracking.stopAt(start, 60, now, zone))
+    }
 }

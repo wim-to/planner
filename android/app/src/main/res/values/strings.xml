@@ -135,6 +135,10 @@
     <string name="timer_start">Start timer</string>
     <string name="timer_start_for">Start timer for %1$s</string>
     <string name="timer_stop">Stop</string>
+    <string name="timer_started_at">Started at</string>
+    <string name="timer_started_at_hint">Empty: now.</string>
+    <string name="timer_stop_at">Stop at</string>
+    <string name="timer_stop_at_hint">Empty: now. A time before the start is the next day.</string>
     <string name="timer_switch_title">Switch timer?</string>
     <string name="timer_switch_body">\"%1$s\" is running. Stop it and start \"%2$s\"?</string>
     <string name="timer_switch_confirm">Switch</string>

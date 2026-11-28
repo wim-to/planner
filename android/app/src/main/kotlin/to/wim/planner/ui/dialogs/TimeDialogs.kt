@@ -27,6 +27,7 @@ import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
 import to.wim.planner.ui.components.PlainField
 import to.wim.planner.ui.components.TimeText
+import to.wim.planner.ui.components.OptionalTime
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -86,6 +87,8 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
     var startMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(entry.start, zone)) }
     var endMin by rememberSaveable { mutableIntStateOf(entry.end?.let { Dates.minuteOfDay(it, zone) } ?: Dates.minuteOfDay(model.now, zone)) }
     var opdracht by rememberSaveable { mutableStateOf(opdracht0) }
+    // "Stoppen om" of a running timer; null stops now.
+    var stopMin by rememberSaveable { mutableStateOf<Int?>(null) }
     var options by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -130,7 +133,8 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                 Button(
                     onClick = {
                         saving = true
-                        vm.saveAndStop(entry, start, description, opdrachtArg) { ok -> saving = false; if (ok) onDismiss() }
+                        val end = stopMin?.let { TimeTracking.stopAt(start, it, System.currentTimeMillis(), zone) }
+                        vm.saveAndStop(entry, start, description, opdrachtArg, end) { ok -> saving = false; if (ok) onDismiss() }
                     },
                     enabled = valid && !saving,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
@@ -175,6 +179,11 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
         FormRow(null) {
             Text(stringResource(R.string.field_start), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
             TimeText(stringResource(R.string.field_start), startMin, { startMin = it })
+        }
+        if (entry.running) {
+            FormRow(null) {
+                OptionalTime(stringResource(R.string.timer_stop_at), stringResource(R.string.timer_stop_at_hint), stopMin, Dates.minuteOfDay(model.now, zone)) { stopMin = it }
+            }
         }
         if (!entry.running) {
             FormRow(null) {
@@ -224,6 +233,8 @@ fun NewTimerDialog(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> 
     val projects = model.settings.projects.filter { it.time?.ready == true }
     var description by rememberSaveable { mutableStateOf("") }
     var project by rememberSaveable { mutableStateOf(projects.firstOrNull()?.id) }
+    // "Begonnen om"; null starts now.
+    var since by rememberSaveable { mutableStateOf<Int?>(null) }
     val required = model.settings.project(project)?.time?.descriptionRequired == true
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -248,12 +259,19 @@ fun NewTimerDialog(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> 
                         onChoose = { project = it.id },
                         leading = { ColorDot(hexColor(it.color)) },
                     )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OptionalTime(stringResource(R.string.timer_started_at), stringResource(R.string.timer_started_at_hint), since, Dates.minuteOfDay(model.now, model.zone)) { since = it }
+                    }
                 }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { project?.let { vm.startTimer(it, description.trim(), null) }; onDismiss() },
+                onClick = {
+                    val start = since?.let { TimeTracking.startAt(it, System.currentTimeMillis(), model.zone) }
+                    project?.let { vm.startTimer(it, description.trim(), null, start) }
+                    onDismiss()
+                },
                 enabled = project != null && (!required || description.isNotBlank()),
             ) { Text(stringResource(R.string.timer_start)) }
         },
