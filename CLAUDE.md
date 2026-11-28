@@ -1,9 +1,12 @@
 # Rules for Claude Code sessions in this repository
 
-Time Tracker (published in stores as "Time Tracker for Notion"): a Windows desktop app (Electron, `windows/`), an Android app
-(`android/`) and the "Sign in with Notion" Cloudflare Worker (`worker/`) in one repository,
-built from the same rules as the `windows-electron-app` and `android-app` templates (private repositories). The owner is **not a developer
-and does not review code**. CI, tests, lint and these rules are the safety net. Follow them every
+Planner: plans Notion and ClickUp tasks in Google Calendar and tracks time in Notion. A Windows
+desktop app (Electron, `windows/`) and a website (the same React UI built with `npm run build:web`
+into `web/dist`), the Planner server at planner.wim.to (Cloudflare Worker, `worker/`), and, until it
+is ported, the Time Tracker for Notion Android app (`android/`), all in one repository, built from the
+same rules as the `windows-electron-app` and `android-app` templates (private repositories). The
+product rules for every platform are in `docs/planner-spec.md`. The owner is **not a developer and
+does not review code**. CI, tests, lint and these rules are the safety net. Follow them every
 time.
 
 ## Workflow
@@ -27,8 +30,9 @@ time.
    `.github/pull_request_template.md`): what changed and why, in words a non-developer
    understands, and **exactly what to click on the PC / tap on the phone to test it**, step by
    step, with what they should see. The owner tests with the files from the pull request's CI
-   run (Checks → CI → Artifacts): the Dev installer installs as "Time Tracker Dev",
-   the debug APK as "Time Tracker Dev", each next to the real app with its own settings.
+   run (Checks → CI → Artifacts): the Dev installer installs as "Planner Dev",
+   the debug APK as "Time Tracker Dev", each next to the real app with its own settings. The
+   website is tried at https://planner.wim.to after the worker is deployed.
 4. **Testing on the phone or PC does not block merging.** The owner doesn't review code, so green CI is
    what a pull request needs to be merged. The owner tries the change afterwards with the test steps
    from the description (the debug APK or Dev installer stays on the pull request's CI run, and every push to
@@ -44,18 +48,21 @@ time.
   Content Security Policy (`windows/vite.config.js`), navigation/permission blocking and the
   `isTrustedSender` IPC check in `windows/electron/main.cjs`, or the Electron fuses in
   `windows/package.json`.
-- Add network access beyond the Notion API (`api.notion.com`), the sign-in server
-  (`timetracker.wim.to`, `worker/`) and Firebase Cloud Messaging for timer notifications only
-  (Android app and worker, see `docs/decisions.md`), telemetry, analytics, crash
-  reporting or ads, or Android permissions beyond the ones in `PRIVACY.md`.
+- Add network access beyond Google Calendar (`www.googleapis.com`), the Notion API
+  (`api.notion.com`), the ClickUp API (`api.clickup.com`) and the Planner server (`planner.wim.to`,
+  `worker/`); for the Android app until it is ported, the Notion API, `timetracker.wim.to` and
+  Firebase Cloud Messaging for timer notifications only (see `docs/decisions.md`). No telemetry,
+  analytics, crash reporting or ads, and no Android permissions beyond the ones in `PRIVACY.md`.
 - Add dependencies (npm packages, libraries or Gradle plugins). Prefer what is already there.
   If one is needed, say why and check it is widely used and maintained.
 - Change `appId`/`name` in `windows/package.json` or `appId` in `android/app/build.gradle.kts`.
   Both apps are released: Windows would install a second app, phones would refuse to update.
-- Change how the Notion sign-in is stored (Windows `safeStorage`, Android `EncryptedSharedPreferences`)
-  or the format of the synced settings payload (both apps read it; `docs/api.md`).
-- Make the worker (`worker/`) store anything beyond the synced settings, or change its addresses:
-  both apps and the redirect URL in Notion's connection settings use them.
+- Change how the sign-ins are stored (Windows `safeStorage`, Android `EncryptedSharedPreferences`)
+  or the format of the synced settings and planning documents (every device reads them;
+  `docs/planner-spec.md`, section 3).
+- Make the worker (`worker/`) store anything beyond the synced settings and planning documents and
+  the encrypted calendar sync token (`PRIVACY.md`), or change its addresses: the apps and the
+  redirect URLs in the Google, Notion and ClickUp connection settings use them.
 - Run anything with administrator rights, or make the installer per-machine.
 
 ## Never commit
@@ -66,7 +73,8 @@ passwords, Notion API keys or `.env` files.
 ## Code rules
 
 - **Windows** (`windows/`): React + Vite UI in `src/`, Electron main process and preload in
-  `electron/`. The UI reaches the system only through `window.notionAPI` (`electron/preload.cjs`);
+  `electron/`. The UI reaches the system only through `src/platform/` (`window.plannerAPI` from
+  `electron/preload.cjs` on Windows, `platform/web.js` on the website);
   every IPC handler goes through `handle()` (sender check) and validates its input. Logic lives in
   plain modules (`src/lib/`, `electron/*.cjs` without Electron imports) with `*.test.js(x)` /
   `*.test.cjs` next to them (`node --test`).

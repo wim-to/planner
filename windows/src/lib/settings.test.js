@@ -1,0 +1,54 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { defaultSettings, exportSettings, guessDateProps, importSettings, newProject, normalizeSettings, sourceFields } from './settings.js';
+
+test('garbage becomes the default document', () => {
+  assert.deepEqual(normalizeSettings(null), defaultSettings());
+  assert.deepEqual(normalizeSettings([1, 2]), defaultSettings());
+});
+
+test('invalid values fall back; unknown keys (like calsync) stay', () => {
+  const s = normalizeSettings({ theme: 'pink', lang: 'en', hours: { from: 20, to: 7 }, view: 'year', calsync: { frequency: 15, jobs: [] }, future: 1 });
+  assert.equal(s.theme, 'system');
+  assert.equal(s.lang, 'en');
+  assert.deepEqual(s.hours, { from: 7, to: 20 });
+  assert.equal(s.view, 'week');
+  assert.deepEqual(s.calsync, { frequency: 15, jobs: [] });
+  assert.equal(s.future, 1);
+});
+
+test('projects: bad sources dropped, duplicates dropped, time config cleaned', () => {
+  const s = normalizeSettings({
+    projects: [
+      { id: 'a', name: ' Werk ', color: 'red', sources: [{ type: 'notion', db: 'd1' }, { type: 'clickup', level: 'list', id: 5 }, { type: 'jira' }], time: { db: 't', roundingMinutes: 7 } },
+      { id: 'a', name: 'dup' },
+      { name: 'no id' },
+    ],
+  });
+  assert.equal(s.projects.length, 1);
+  const p = s.projects[0];
+  assert.equal(p.name, 'Werk');
+  assert.equal(p.color, '#2D7FF9');
+  assert.deepEqual(p.sources[0], { type: 'notion', db: 'd1', title: '', planning: null, deadline: null });
+  assert.deepEqual(p.sources[1], { type: 'clickup', level: 'list', id: '5', title: '', mine: true });
+  assert.equal(p.sources.length, 2);
+  assert.equal(p.time.roundingMinutes, 15);
+  assert.equal(p.time.descriptionRequired, false);
+});
+
+test('planning and deadline properties are guessed from their names', () => {
+  assert.deepEqual(guessDateProps(['Aangemaakt', 'Gepland', 'Deadline']), { planning: 'Gepland', deadline: 'Deadline' });
+  assert.deepEqual(guessDateProps(['Do Date', 'Due']), { planning: 'Do Date', deadline: 'Due' });
+  assert.deepEqual(guessDateProps(['Datum']), { planning: 'Datum', deadline: null });
+  assert.deepEqual(sourceFields({ planning: 'Datum', deadline: 'Datum' }, ['Datum', 'Einddatum']), { planning: 'Datum', deadline: null });
+  assert.deepEqual(sourceFields({ planning: 'Weg' }, ['Planning', 'Vervaldatum']), { planning: 'Planning', deadline: 'Vervaldatum' });
+});
+
+test('export and import round-trip; other files are refused', () => {
+  const s = normalizeSettings({ theme: 'dark', projects: [newProject(defaultSettings(), 'A')] });
+  assert.deepEqual(importSettings(exportSettings(s)), s);
+  assert.equal(importSettings(JSON.stringify({ theme: 'light' })).theme, 'light');
+  assert.throws(() => importSettings('{"hello": 1}'));
+  assert.throws(() => importSettings('{"v": 2, "theme": "dark"}'));
+  assert.throws(() => importSettings('not json'));
+});

@@ -1,0 +1,405 @@
+// The calendar: Day / 3 days / Week (time grid) and Month. Events, slots with their tasks,
+// meetings with their linked tasks, loose planned tasks, the now line and the time lane.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarLtr16Regular, People16Regular, TaskListLtr20Regular } from '@fluentui/react-icons';
+import { useStore } from '../store/useStore.js';
+import { dayStart, minutesOfDay, sameDay, viewRange, weekday, ymd, parseYMD } from '../lib/dates.js';
+import { DEFAULT_TASK_MINUTES, atMinutes, dayBlocks, insertIndex, minutesAt, snapStart } from '../lib/planning.js';
+import { totalsByDay } from '../lib/timeTracking.js';
+import { startDrag, useDropTarget } from '../dnd.js';
+import { fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+
+export function useVisibleData() {
+  const events = useStore((s) => s.events);
+  const tasksMap = useStore((s) => s.tasks);
+  const settings = useStore((s) => s.settings);
+  const calOn = useStore((s) => s.calOn);
+  const planning = useStore((s) => s.planning);
+  return useMemo(() => {
+    const hiddenProjects = new Set(settings.projects.filter((p) => p.hidden).map((p) => p.id));
+    const tasks = Object.values(tasksMap)
+      .flatMap((v) => v.list)
+      .filter((t) => !hiddenProjects.has(t.projectId));
+    const seen = new Set();
+    const unique = tasks.filter((t) => !seen.has(t.key) && seen.add(t.key));
+    return { events: events.filter((e) => calOn(e.calId) && e.status !== 'cancelled'), tasks: unique, meetings: planning.meetings, slotCal: settings.slotCal };
+    // calOn reads settings.cal
+  }, [events, tasksMap, settings, calOn, planning]);
+}
+
+export function useColors() {
+  const settings = useStore((s) => s.settings);
+  const calColor = useStore((s) => s.calColor);
+  return useMemo(() => {
+    const byId = Object.fromEntries(settings.projects.map((p) => [p.id, p]));
+    const byName = Object.fromEntries(settings.projects.map((p) => [p.name.toLowerCase(), p]));
+    return {
+      project: (id) => byId[id] || null,
+      taskColor: (task) => (byId[task.projectId] || {}).color || '#6B7280',
+      blockColor: (b) => {
+        if (b.type === 'task') return (byId[b.task.projectId] || {}).color || '#6B7280';
+        if (b.kind === 'slot' && b.project && byName[b.project.toLowerCase()]) return byName[b.project.toLowerCase()].color;
+        return calColor(b.event.calId);
+      },
+    };
+  }, [settings, calColor]);
+}
+
+export function Calendar() {
+  const view = useStore((s) => s.device.view || s.settings.view);
+  const anchor = useStore((s) => s.device.anchor);
+  const weekStart = useStore((s) => s.settings.weekStart);
+  const range = viewRange(view, parseYMD(anchor), weekStart);
+  if (view === 'month') return <MonthGrid days={range.days} anchor={parseYMD(anchor)} />;
+  return <TimeGrid days={range.days} />;
+}
+
+function kindIcon(kind) {
+  if (kind === 'slot') return <TaskListLtr20Regular style={{ fontSize: 14 }} aria-hidden="true" />;
+  if (kind === 'meeting') return <People16Regular style={{ fontSize: 14 }} aria-hidden="true" />;
+  return <CalendarLtr16Regular style={{ fontSize: 14 }} aria-hidden="true" />;
+}
+
+function useHourHeight(scroller, hours) {
+  const [h, setH] = useState(48);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const fit = () => setH(Math.max(40, Math.floor((el.clientHeight - 12) / Math.max(1, hours.to - hours.from))));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [scroller, hours.from, hours.to]);
+  return h;
+}
+
+function TimeGrid({ days }) {
+  const t = useT();
+  const locale = useLocale();
+  const dur = useDuration();
+  const hours = useStore((s) => s.settings.hours);
+  const entries = useStore((s) => s.entries);
+  const now = useStore((s) => s.now);
+  const setAnchor = useStore((s) => s.setAnchor);
+  const setView = useStore((s) => s.setView);
+  const data = useVisibleData();
+  const scroller = useRef(null);
+  const hourH = useHourHeight(scroller, hours);
+  const cols = `56px repeat(${days.length}, minmax(0, 1fr))`;
+  const totals = useMemo(() => totalsByDay(entries, new Date(now), ymd), [entries, now]);
+  const blocks = useMemo(() => days.map((d) => dayBlocks({ day: d, ...data })), [days, data]);
+  const today = new Date(now);
+
+  useEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = Math.max(0, hours.from * hourH - 10);
+  }, [hours.from, hourH, days.length]);
+
+  return (
+    <div className="cal-grid" style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1, '--hour': `${hourH}px` }}>
+      <div className="grid-head" style={{ gridTemplateColumns: cols }}>
+        <div />
+        {days.map((d) => (
+          <div key={ymd(d)} className={`day-head ${sameDay(d, today) ? 'today' : ''}`}>
+            <button
+              type="button"
+              aria-label={d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}
+              onClick={() => {
+                setAnchor(d);
+                setView('day');
+              }}
+            >
+              <div className="dname">{d.toLocaleDateString(locale, { weekday: 'short' })}</div>
+              <div className="dnum">{d.getDate()}</div>
+            </button>
+            {totals[ymd(d)] ? <div className="total" title={t('time.loggedToday')}>{dur(totals[ymd(d)])}</div> : null}
+          </div>
+        ))}
+      </div>
+      <div className="allday" style={{ gridTemplateColumns: cols }}>
+        <div className="gutter-label">{t('cal.allDay')}</div>
+        {days.map((d, i) => (
+          <AllDayCell key={ymd(d)} day={d} items={blocks[i].allDay} />
+        ))}
+      </div>
+      <div className="scroller" ref={scroller}>
+        <div className="grid-body" style={{ gridTemplateColumns: cols, height: 24 * hourH }}>
+          <div className="hours" aria-hidden="true">
+            {Array.from({ length: 23 }, (_, i) => (
+              <div key={i} className="hour-label" style={{ top: (i + 1) * hourH }}>
+                {String(i + 1).padStart(2, '0')}:00
+              </div>
+            ))}
+          </div>
+          {days.map((d, i) => (
+            <DayColumn key={ymd(d)} day={d} blocks={blocks[i].timed} hourH={hourH} today={sameDay(d, today)} now={today} entries={entries} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AllDayCell({ day, items }) {
+  const planAt = useStore((s) => s.planAt);
+  const ref = useDropTarget({
+    accepts: (p) => p.type === 'task',
+    onDrop: (_pt, p) => planAt(p.task, day, 0, true),
+  });
+  return (
+    <div className="cell" ref={ref}>
+      {items.map((b) => (
+        <BlockChip key={b.id} block={b} />
+      ))}
+    </div>
+  );
+}
+
+function BlockChip({ block }) {
+  const colors = useColors();
+  const openPanel = useStore((s) => s.openPanel);
+  const t = useT();
+  const title = block.type === 'task' ? block.task.title : block.event.title || t('event.untitled');
+  const open = () => openPanel(block.type === 'task' ? { type: 'task', key: block.task.key } : { type: 'event', calId: block.event.calId, id: block.event.id });
+  return (
+    <button
+      type="button"
+      className="chip-ev"
+      style={{ '--c': colors.blockColor(block), borderStyle: block.type === 'task' ? 'dashed' : 'solid' }}
+      onPointerDown={(e) => (block.type === 'task' ? startDrag(e, { type: 'task', task: block.task }, { label: title, onClick: open, source: e.currentTarget }) : null)}
+      onClick={block.type === 'task' ? undefined : open}
+      onKeyDown={(e) => block.type === 'task' && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}
+    >
+      {title}
+    </button>
+  );
+}
+
+function DayColumn({ day, blocks, hourH, today, now, entries }) {
+  const t = useT();
+  const locale = useLocale();
+  const planAt = useStore((s) => s.planAt);
+  const saveEvent = useStore((s) => s.saveEvent);
+  const openPanel = useStore((s) => s.openPanel);
+  const project = useColors().project;
+  const [hint, setHint] = useState(null);
+  const [sel, setSel] = useState(null);
+  const colRef = useRef(null);
+
+  const minutesFor = (pt, el) => minutesAt(pt.y - el.getBoundingClientRect().top, hourH, 0);
+  const ref = useDropTarget({
+    accepts: (p) => p.type === 'task' || p.type === 'event',
+    onHover: (pt, p, el) => {
+      const duration = p.type === 'event' ? p.duration : DEFAULT_TASK_MINUTES;
+      const start = snapStart(minutesFor(pt, el) - (p.offset || 0), duration);
+      setHint({ start, duration });
+    },
+    onLeave: () => setHint(null),
+    onDrop: (pt, p, el) => {
+      setHint(null);
+      const duration = p.type === 'event' ? p.duration : p.task.pe && p.task.ps ? Math.max(15, Math.round((new Date(p.task.pe) - new Date(p.task.ps)) / 60000)) || DEFAULT_TASK_MINUTES : DEFAULT_TASK_MINUTES;
+      const start = atMinutes(day, snapStart(minutesFor(pt, el) - (p.offset || 0), duration));
+      if (p.type === 'task') planAt(p.task, start, p.task.ps && p.task.pe && p.task.ps.length > 10 ? duration : DEFAULT_TASK_MINUTES);
+      else saveEvent(p.ev, { start, end: new Date(start.getTime() + duration * 60000), allDay: false });
+    },
+  });
+  const setRefs = (el) => {
+    ref.current = el;
+    colRef.current = el;
+  };
+
+  // Drag on empty grid: select a range, then choose Afspraak / Tijdslot / Tijd.
+  const onPointerDown = (e) => {
+    if (e.target !== e.currentTarget || e.button !== 0 || e.pointerType === 'touch') return;
+    const el = e.currentTarget;
+    const startMin = minutesAt(e.clientY - el.getBoundingClientRect().top, hourH, 0);
+    let endMin = startMin + 30;
+    setSel({ start: startMin, end: endMin });
+    const move = (ev) => {
+      const m = minutesAt(ev.clientY - el.getBoundingClientRect().top, hourH, 0);
+      endMin = Math.max(m, startMin + 15);
+      setSel({ start: startMin, end: endMin });
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      setSel(null);
+      openPanel({ type: 'new', start: atMinutes(day, startMin).getTime(), end: atMinutes(day, endMin).getTime() });
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  const dayEntries = entries.filter((en) => en.start && sameDay(en.start, day));
+  return (
+    <div className={`col ${today ? 'today' : ''}`} ref={setRefs} onPointerDown={onPointerDown} aria-label={day.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })} role="group">
+      {blocks.map((b) => (
+        <Block key={b.id} block={b} hourH={hourH} now={now} />
+      ))}
+      <div className="time-lane" aria-label={t('time.lane')}>
+        {dayEntries.map((en) => {
+          const end = en.end || (en.running ? now : en.start);
+          const top = (minutesOfDay(en.start) / 60) * hourH;
+          const h = Math.max(4, ((end - en.start) / 3600000) * hourH);
+          return (
+            <button
+              key={en.id}
+              type="button"
+              className={`time-bar ${en.running ? 'running' : ''}`}
+              style={{ top, height: h, '--c': (project(en.projectId) || {}).color }}
+              title={`${en.description || t('timer.noDescription')} ${fmtTime(en.start, locale)}`}
+              aria-label={`${t('time.entry')}: ${en.description || t('timer.noDescription')}`}
+              onClick={() => openPanel({ type: 'time', id: en.id })}
+            />
+          );
+        })}
+      </div>
+      {today && <div className="now-line" style={{ top: (minutesOfDay(now) / 60) * hourH }} aria-hidden="true" />}
+      {hint && <div className="drop-hint" style={{ top: (hint.start / 60) * hourH, height: (hint.duration / 60) * hourH }} />}
+      {sel && (
+        <div className="ghost-sel" style={{ top: (sel.start / 60) * hourH, height: ((sel.end - sel.start) / 60) * hourH }}>
+          {fmtTime(atMinutes(day, sel.start), locale)} – {fmtTime(atMinutes(day, sel.end), locale)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Block({ block, hourH, now }) {
+  const t = useT();
+  const locale = useLocale();
+  const colors = useColors();
+  const openPanel = useStore((s) => s.openPanel);
+  const addToSlot = useStore((s) => s.addToSlot);
+  const linkMeeting = useStore((s) => s.linkMeeting);
+  const calendars = useStore((s) => s.calendars);
+  const [ins, setIns] = useState(null);
+  const listRef = useRef(null);
+  const isEvent = block.type === 'event';
+  const ev = block.event;
+  const title = isEvent ? ev.title || t('event.untitled') : block.task.title;
+  const start = isEvent ? ev.start : new Date(block.task.ps);
+  const end = isEvent ? ev.end : block.task.pe ? new Date(block.task.pe) : new Date(start.getTime() + DEFAULT_TASK_MINUTES * 60000);
+  const short = end - start <= 35 * 60000;
+  const writable = isEvent ? (calendars.find((c) => c.id === ev.calId) || {}).writable !== false && (ev.organizerSelf || !ev.hasGuests) : true;
+  const width = 100 / block.cols;
+  const style = {
+    top: (block.start / 60) * hourH,
+    height: Math.max(20, ((block.end - block.start) / 60) * hourH - 2),
+    left: `calc(${block.col * width}% + 2px)`,
+    width: `calc(${width}% - 10px)`,
+    '--c': colors.blockColor(block),
+  };
+  const ref = useDropTarget({
+    accepts: (p) => p.type === 'task' && isEvent && (block.kind === 'slot' || block.kind === 'meeting'),
+    onHover: (pt) => {
+      if (block.kind !== 'slot' || !listRef.current) return setIns(null);
+      const rows = [...listRef.current.querySelectorAll('li')].map((li) => {
+        const r = li.getBoundingClientRect();
+        return { top: r.top, height: r.height };
+      });
+      setIns(insertIndex(pt.y, rows));
+    },
+    onLeave: () => setIns(null),
+    onDrop: (_pt, p) => {
+      const at = ins;
+      setIns(null);
+      if (block.kind === 'slot') addToSlot(p.task, ev, at);
+      else linkMeeting(p.task, ev);
+    },
+  });
+  const open = () => openPanel(isEvent ? { type: 'event', calId: ev.calId, id: ev.id } : { type: 'task', key: block.task.key });
+  const dragOk = isEvent ? writable && !ev.allDay : true;
+  const onPointerDown = (e) => {
+    e.stopPropagation();
+    if (!dragOk) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const offset = Math.round((((e.clientY - rect.top) / hourH) * 60) / 15) * 15;
+    const duration = Math.round((end - start) / 60000);
+    startDrag(e, isEvent ? { type: 'event', ev, offset, duration } : { type: 'task', task: block.task, offset }, { label: title, onClick: open, source: e.currentTarget });
+  };
+  const past = end < now;
+  const tasks = block.tasks || [];
+  return (
+    <div
+      ref={ref}
+      className={`block ${block.type === 'task' ? 'task' : ''} ${past ? 'past' : ''} ${short ? 'short' : ''}`}
+      style={style}
+      role="button"
+      tabIndex={0}
+      aria-label={`${title}, ${fmtTime(start, locale)} – ${fmtTime(end, locale)}${block.kind === 'slot' ? `, ${t('kind.slot')}` : block.kind === 'meeting' ? `, ${t('kind.meeting')}` : ''}`}
+      onPointerDown={onPointerDown}
+      onClick={dragOk ? undefined : open}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}
+    >
+      <div className="bt">
+        {isEvent && kindIcon(block.kind)}
+        <span className="ellipsis">{title}</span>
+      </div>
+      <div className="bm">{short ? fmtTime(start, locale) : `${fmtTime(start, locale)} – ${fmtTime(end, locale)}`}</div>
+      {tasks.length > 0 && (
+        <ol ref={listRef}>
+          {tasks.map((task, i) => (
+            <li key={task.key}>
+              {ins === i && <div className="ins" />}
+              {task.missing ? task.title || t('slot.unknownTask') : task.title}
+            </li>
+          ))}
+          {ins === tasks.length && <div className="ins" />}
+        </ol>
+      )}
+      {block.kind === 'slot' && !tasks.length && ins !== null && <div className="ins" />}
+    </div>
+  );
+}
+
+function MonthGrid({ days, anchor }) {
+  const locale = useLocale();
+  const t = useT();
+  const weekStart = useStore((s) => s.settings.weekStart);
+  const setAnchor = useStore((s) => s.setAnchor);
+  const setView = useStore((s) => s.setView);
+  const now = useStore((s) => s.now);
+  const data = useVisibleData();
+  const heads = days.slice(0, 7);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+      <div className="grid-head" style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' }}>
+        {heads.map((d) => (
+          <div key={weekday(d, weekStart)} className="day-head">
+            <div className="dname">{d.toLocaleDateString(locale, { weekday: 'short' })}</div>
+          </div>
+        ))}
+      </div>
+      <div className="month">
+        {days.map((d) => (
+          <MonthCell key={ymd(d)} day={d} other={d.getMonth() !== anchor.getMonth()} today={sameDay(d, new Date(now))} data={data} onOpenDay={() => (setAnchor(d), setView('day'))} t={t} locale={locale} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function MonthCell({ day, other, today, data, onOpenDay, t, locale }) {
+  const planAt = useStore((s) => s.planAt);
+  const ref = useDropTarget({ accepts: (p) => p.type === 'task', onDrop: (_pt, p) => planAt(p.task, dayStart(day), 0, true) });
+  const { allDay, timed } = useMemo(() => dayBlocks({ day, ...data }), [day, data]);
+  const items = [...allDay, ...timed.sort((a, b) => a.start - b.start)];
+  const shown = items.slice(0, 3);
+  return (
+    <div className={`mcell ${other ? 'other' : ''} ${today ? 'today' : ''}`} ref={ref}>
+      <button type="button" className="mnum" onClick={onOpenDay} aria-label={day.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}>
+        {day.getDate()}
+      </button>
+      {shown.map((b) => (
+        <BlockChip key={b.id} block={b} />
+      ))}
+      {items.length > 3 && (
+        <button type="button" className="planned-toggle" onClick={onOpenDay}>
+          {t('cal.more', { n: items.length - 3 })}
+        </button>
+      )}
+    </div>
+  );
+}
+

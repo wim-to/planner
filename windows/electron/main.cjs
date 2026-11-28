@@ -1,139 +1,39 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, nativeTheme, net, protocol, safeStorage, screen, shell, systemPreferences } = require('electron');
-const os = require('os');
+// Planner for Windows: the Electron main process. It shows the one Planner window, holds the
+// sign-ins (tokens.cjs, auth.cjs) and makes every network call for the window (apiRequest.cjs),
+// so the page itself never sees a token and can only reach the four fixed hosts.
+const { app, BrowserWindow, Menu, Notification, Tray, ipcMain, nativeImage, nativeTheme, net, protocol, safeStorage, screen, shell, systemPreferences } = require('electron');
 const path = require('path');
-const zlib = require('zlib');
 const { pathToFileURL } = require('url');
 const Store = require('electron-store');
-const notion = require('./notionClient.cjs');
-const { createTokenStore } = require('./notionTokens.cjs');
-const { createNotionSession } = require('./notionAuth.cjs');
-const { createSettingsSync, isSyncPayload } = require('./settingsSync.cjs');
-const { createTimerPush, timerChange } = require('./timerPush.cjs');
+const { createTokenStore } = require('./tokens.cjs');
+const { createAuth } = require('./auth.cjs');
+const { createApi } = require('./apiRequest.cjs');
+const { restoreBounds } = require('./windowState.cjs');
+const { cleanNotification, cleanTimerState, menuItems, tooltip } = require('./tray.cjs');
 const { APP_ORIGIN, APP_SCHEME, resolveBundlePath } = require('./bundlePath.cjs');
-const { resolveDataFolder } = require('./dataFolder.cjs');
 
-// Before anything reads or writes the settings folder: carry over the folder from when the
-// app was called "Time Tracker for Notion" (dataFolder.cjs).
-{
-  const dataFolder = resolveDataFolder({ appData: app.getPath('appData'), appName: app.getName(), fs: require('fs') });
-  if (dataFolder !== app.getPath('userData')) app.setPath('userData', dataFolder);
-}
+// encryptionKey only obfuscates the file; the sign-ins inside are encrypted with DPAPI (tokens.cjs).
+const store = new Store({ encryptionKey: 'planner-local-config-v1', defaults: { window: null, locale: 'nl' } });
 
-// ---- Minimal PNG encoder (for the coloured tray icon) ----
+let mainWindow = null;
+let tray = null;
+let quitting = false;
+let timerState = { running: false };
+// Started by Windows at sign-in ("Starten bij aanmelden"): stay in the tray until opened.
+const startHidden = process.argv.includes('--hidden');
 
-const CRC_TABLE = (() => {
-  const table = new Int32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    table[n] = c;
-  }
-  return table;
-})();
-
-function crc32(buf) {
-  let c = 0xffffffff;
-  for (const byte of buf) c = CRC_TABLE[(c ^ byte) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-function pngChunk(type, data) {
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length);
-  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(body));
-  return Buffer.concat([len, body, crc]);
-}
-
-function encodePNG(width, height, rgba) {
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; ihdr[9] = 6;
-  const raw = Buffer.alloc(height * (1 + width * 4));
-  for (let y = 0; y < height; y++) {
-    rgba.copy(raw, y * (1 + width * 4) + 1, y * width * 4, (y + 1) * width * 4);
-  }
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    pngChunk('IHDR', ihdr),
-    pngChunk('IDAT', zlib.deflateSync(raw, { level: 9 })),
-    pngChunk('IEND', Buffer.alloc(0)),
-  ]);
-}
-
-// Default running colour when the workspace has none: the app icon's red.
-const DEFAULT_TIMER_COLOR = '#E53935';
-
-/** The tray icon while a timer runs: the app's stopwatch with its dial in the
- *  running timer's workspace colour, shaded top to bottom like the app icon.
- *  tray-template.png has a black dial and white hand; each pixel's grey level
- *  says how far it sits toward white, so any colour can be painted in. */
-function makeColoredTrayIcon(hexColor) {
-  const rgb = [1, 3, 5].map((i) => parseInt(hexColor.slice(i, i + 2), 16));
-  if (hexColor.length !== 7 || rgb.some(isNaN)) return null;
-  const template = nativeImage.createFromPath(assetPath('tray-template.png'));
-  if (template.isEmpty()) return null;
-  const { width, height } = template.getSize();
-  // Grey pixels read the same in BGRA and RGBA, so the bitmap's channel order
-  // doesn't matter here.
-  const src = template.toBitmap();
-  const mix = (from, to, t) => from.map((v, i) => v + (to[i] - v) * t);
-  const top = mix(rgb, [255, 255, 255], 0.2);
-  const bottom = mix(rgb, [0, 0, 0], 0.15);
-  const out = Buffer.alloc(width * height * 4);
-  for (let y = 0; y < height; y++) {
-    const dial = mix(top, bottom, y / (height - 1));
-    for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 4;
-      const toWhite = src[i + 1] / 255;
-      const [r, g, b] = mix(dial, [250, 250, 250], toWhite);
-      out[i] = Math.round(r); out[i + 1] = Math.round(g); out[i + 2] = Math.round(b);
-      out[i + 3] = src[i + 3];
-    }
-  }
-  return nativeImage.createFromBuffer(encodePNG(width, height, out));
-}
-
-// encryptionKey obfuscates the config file at rest (it is not a hard security
-// boundary: anyone with access to this source can derive it). The Notion sign-in itself is
-// additionally encrypted with Windows' DPAPI, see notionTokens.cjs.
-const store = new Store({
-  encryptionKey: 'notion-timer-local-config-v1',
-  defaults: {
-    alwaysOnTop: true,
-    startWithWindows: false,
-    workspaces: [],
-    lastUsedWorkspaceId: null,
-    activeTimer: null,
-    theme: 'auto',
-    syncEnabled: true,
-    settingsUpdatedAt: null,
-    lastSyncedUpdatedAt: null,
-  },
-});
-
-// The Notion sign-in, encrypted at rest (see notionTokens.cjs). Only notionSession reads it;
-// the renderer is told whether it is signed in and to which workspace, never the token.
-const notionTokens = createTokenStore(store, safeStorage);
-const notionSession = createNotionSession({
-  tokens: notionTokens,
-  // Only ever the sign-in server's own https address (notionAuth.cjs).
+const tokens = createTokenStore(store, safeStorage);
+const auth = createAuth({
+  tokens,
+  flags: { get: (key) => store.get(`flags.${key}`), set: (key, value) => store.set(`flags.${key}`, value) },
+  // Only ever the sign-in server's own https address (auth.cjs).
   openBrowser: (url) => shell.openExternal(url),
-  locale: () => {
-    const stored = store.get('locale');
-    return !stored || stored === 'system' ? app.getLocale() : stored;
-  },
-  // Signed in, signed out, or Notion no longer accepts the sign-in: the UI follows.
-  onChange: (reason) => mainWindow?.webContents.send('auth:changed', { account: notionSession.account(), reason }),
+  locale: () => store.get('locale') || app.getLocale(),
+  onChange: (change) => mainWindow?.webContents.send('auth:changed', { ...change, accounts: auth.accounts() }),
 });
-const settingsSync = createSettingsSync({ auth: notionSession });
-// Phones signed in to the same Notion user show the running timer (timerPush.cjs), only while sync is on.
-const timerPush = createTimerPush({ auth: notionSession, enabled: () => store.get('syncEnabled') !== false });
+const api = createApi({ auth, fetchImpl: (...args) => net.fetch(...args) });
 
 // The UI is served from app://bundle/ instead of file:// (Electron security checklist).
-// Must be registered before the app is ready.
 protocol.registerSchemesAsPrivileged([
   { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
@@ -162,60 +62,10 @@ function on(channel, listener) {
   });
 }
 
-let mainWindow = null;
-let tray = null;
-let timerRunning = false;
-let timerColor = null;
-let isQuitting = false;
-let cachedWorkspaces = [];
-
-// Tray menu strings live in the main process, where the renderer's i18n is not
-// available. Keyed by language subtag so both this app's tags ('nl-BE') and the
-// Android app's ('nl') resolve to the same entry.
-const TRAY_STRINGS = {
-  en: { open: 'Open', stopTimer: 'Stop timer', quit: 'Quit' },
-  nl: { open: 'Openen', stopTimer: 'Timer stoppen', quit: 'Afsluiten' },
-  fr: { open: 'Ouvrir', stopTimer: 'Arrêter le minuteur', quit: 'Quitter' },
-  de: { open: 'Öffnen', stopTimer: 'Timer stoppen', quit: 'Beenden' },
-  es: { open: 'Abrir', stopTimer: 'Detener temporizador', quit: 'Salir' },
-  it: { open: 'Apri', stopTimer: 'Ferma timer', quit: 'Esci' },
-};
-
-/** Picks a tray string set for a locale tag, falling back to English. */
-function trayStringsFor(locale) {
-  const lang = String(locale || '').toLowerCase().split(/[-_]/)[0];
-  return TRAY_STRINGS[lang] || TRAY_STRINGS.en;
-}
-
-// Starts on the Windows display language; the renderer overrides it with the
-// language chosen in Settings as soon as it has loaded them.
-let trayStrings = TRAY_STRINGS.en;
-
 const assetPath = (name) => path.join(__dirname, '..', 'assets', name);
+const THEME_SOURCES = { system: 'system', light: 'light', dark: 'dark' };
+const background = () => (nativeTheme.shouldUseDarkColors ? '#1c1c1c' : '#f7f7f7');
 
-// ---- Fluent appearance: Mica, light/dark and accent colour ----
-
-// The app's theme setting maps onto Electron's native theme, which drives the
-// Mica tint, the title bar and the renderer's prefers-color-scheme.
-const THEME_SOURCES = { auto: 'system', light: 'light', dark: 'dark' };
-
-function applyNativeTheme(theme) {
-  nativeTheme.themeSource = THEME_SOURCES[theme] || 'system';
-}
-
-// Mica needs Windows 11 22H2 (build 22621) or later. Elsewhere the window gets
-// an opaque Fluent background instead.
-const useMica = (() => {
-  if (process.platform !== 'win32') return false;
-  const build = Number(os.release().split('.')[2]);
-  return Number.isFinite(build) && build >= 22621;
-})();
-
-function fallbackBackground() {
-  return nativeTheme.shouldUseDarkColors ? '#202020' : '#f3f3f3';
-}
-
-/** The Windows accent colour as '#rrggbb', or null when unavailable. */
 function accentColor() {
   try {
     const rgba = systemPreferences.getAccentColor();
@@ -225,27 +75,24 @@ function accentColor() {
   }
 }
 
+function saveBounds() {
+  if (!mainWindow) return;
+  const maximized = mainWindow.isMaximized();
+  const bounds = maximized ? mainWindow.getNormalBounds() : mainWindow.getBounds();
+  store.set('window', { ...bounds, maximized });
+}
+
 function createWindow() {
-  const startHidden = process.argv.includes('--hidden');
-  applyNativeTheme(store.get('theme'));
-  // Sized for the timer screen: the time, Start/Stop and the details card with a couple of extra
-  // fields fit without scrolling (the lists below scroll). The size is the content area, so the
-  // title bar doesn't eat into it; on a short screen it shrinks to fit.
-  const workArea = screen.getPrimaryDisplay().workAreaSize;
+  const areas = screen.getAllDisplays().map((d) => d.workArea);
+  const primary = screen.getPrimaryDisplay().workArea;
+  const bounds = restoreBounds(store.get('window'), [primary, ...areas.filter((a) => a !== primary)]);
   mainWindow = new BrowserWindow({
-    width: 340,
-    height: Math.min(620, workArea.height - 40),
-    useContentSize: true,
-    ...(useMica
-      ? { backgroundMaterial: 'mica', backgroundColor: '#00000000' }
-      : { backgroundColor: fallbackBackground() }),
-    resizable: false,
-    maximizable: false,
-    fullscreenable: false,
+    ...bounds,
+    minWidth: 360,
+    minHeight: 480,
+    backgroundColor: background(),
     autoHideMenuBar: true,
-    alwaysOnTop: store.get('alwaysOnTop'),
-    show: !startHidden,
-    // The .ico carries every size, so Windows picks a sharp one for the taskbar and title bar
+    show: false,
     icon: assetPath(process.platform === 'win32' ? 'icon.ico' : 'icon-256.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -255,9 +102,12 @@ function createWindow() {
       sandbox: true,
     },
   });
+  if (bounds.maximized) mainWindow.maximize();
+  mainWindow.once('ready-to-show', () => {
+    if (!startHidden) mainWindow.show();
+  });
 
-  // The window only ever shows the bundled UI. Links go through
-  // shell:openExternal, so block in-window navigation and new windows.
+  // The window only ever shows the bundled UI. Links go through shell:openExternal.
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
   mainWindow.webContents.on('will-attach-webview', (event) => event.preventDefault());
@@ -265,305 +115,165 @@ function createWindow() {
   mainWindow.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   mainWindow.webContents.session.setPermissionCheckHandler(() => false);
 
-  // Appearance is passed in the URL so the first paint already uses it.
-  const query = {};
-  if (useMica) query.mica = '1';
+  const query = new URLSearchParams();
   const accent = accentColor();
-  if (accent) query.accent = accent;
-
+  if (accent) query.set('accent', accent);
   if (process.env.VITE_DEV_SERVER_URL) {
     const url = new URL(process.env.VITE_DEV_SERVER_URL);
-    for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
+    for (const [key, value] of query) url.searchParams.set(key, value);
     mainWindow.loadURL(url.toString());
   } else {
-    mainWindow.loadURL(`${APP_ORIGIN}/index.html?${new URLSearchParams(query)}`);
+    mainWindow.loadURL(`${APP_ORIGIN}/index.html?${query}`);
   }
 
-  // Closing the window minimises to tray instead of quitting
+  let saveTimer = null;
+  const later = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveBounds, 500);
+  };
+  mainWindow.on('resize', later);
+  mainWindow.on('move', later);
   mainWindow.on('close', (event) => {
-    if (!isQuitting) {
+    saveBounds();
+    // Closing keeps Planner in the tray (timer, notifications); Afsluiten in the tray menu quits.
+    if (!quitting && tray) {
       event.preventDefault();
       mainWindow.hide();
     }
   });
-}
-
-function trayIcon() {
-  if (!timerRunning) return nativeImage.createFromPath(assetPath('tray-idle.png'));
-  return (
-    (timerColor && makeColoredTrayIcon(timerColor)) ||
-    makeColoredTrayIcon(DEFAULT_TIMER_COLOR) ||
-    nativeImage.createFromPath(assetPath('tray-idle.png'))
-  );
-}
-
-function rebuildTrayMenu() {
-  const items = [
-    { label: trayStrings.open, click: () => showWindow() },
-  ];
-  if (timerRunning) {
-    items.push({
-      label: trayStrings.stopTimer,
-      click: () => {
-        showWindow();
-        mainWindow.webContents.send('tray:stop-timer');
-      },
-    });
-  }
-  // Preset quick-start items, always available, even while a timer is
-  // running. If one is, the renderer shows the "stop & start new" dialog
-  // instead of silently starting a second timer.
-  const presetItems = [];
-  for (const ws of cachedWorkspaces) {
-    for (const preset of (ws.presets || [])) {
-      presetItems.push({ workspace: ws, preset });
-    }
-  }
-  if (presetItems.length > 0) {
-    items.push({ type: 'separator' });
-    for (const { workspace, preset } of presetItems.slice(0, 10)) {
-      items.push({
-        label: `▶ ${preset.name}`,
-        click: () => {
-          showWindow();
-          mainWindow.webContents.send('tray:apply-preset', { workspaceId: workspace.id, preset });
-        },
-      });
-    }
-  }
-  items.push({ type: 'separator' });
-  items.push({
-    label: trayStrings.quit,
-    click: () => {
-      isQuitting = true;
-      app.quit();
-    },
+  mainWindow.on('focus', () => mainWindow.webContents.send('window:focus'));
+  mainWindow.on('closed', () => {
+    mainWindow = null;
   });
-  tray.setContextMenu(Menu.buildFromTemplate(items));
-}
-
-function createTray() {
-  tray = new Tray(trayIcon());
-  tray.setToolTip('Time Tracker');
-  tray.on('click', () => showWindow());
-  rebuildTrayMenu();
 }
 
 function showWindow() {
-  if (!mainWindow) return;
+  if (!mainWindow) createWindow();
+  if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
 }
 
-function applyPresetById(presetId) {
-  for (const ws of cachedWorkspaces) {
-    const preset = (ws.presets || []).find((p) => p.id === presetId);
-    if (preset) {
-      showWindow();
-      mainWindow?.webContents.send('tray:apply-preset', { workspaceId: ws.id, preset });
-      return;
-    }
-  }
-}
+// ---- IPC: accounts and the network door ----
 
+const SERVICES = ['google', 'notion', 'clickup'];
+const checkService = (service) => {
+  if (!SERVICES.includes(service)) throw new Error('Unknown service');
+  return service;
+};
 
-
-// ---- IPC handlers ----
-
-// The renderer never sees the Notion sign-in, only whether there is one (auth:get).
-handle('store:get', () => notionTokens.forRenderer(store.store));
-
-handle('store:set', (_event, data) => {
-  const previousTimer = store.get('activeTimer');
-  for (const [key, value] of Object.entries(data)) {
-    if (notionTokens.PROTECTED_FIELDS.includes(key)) {
-      // Only notionTokens may write the sign-in.
-      continue;
-    } else if (value === undefined) {
-      // undefined means "remove this key", used by schema migrations
-      store.delete(key);
-    } else {
-      store.set(key, value);
-    }
-  }
-  if ('activeTimer' in data) timerPush.send(timerChange(previousTimer, store.get('activeTimer')));
-  return notionTokens.forRenderer(store.store);
-});
-
-// "Sign in with Notion": opens the browser and resolves once the user is back (notionAuth.cjs).
-handle('auth:get', () => notionSession.account());
-handle('auth:signIn', async () => {
+handle('auth:accounts', () => auth.accounts());
+handle('auth:signIn', async (_event, service) => {
   try {
-    return await notionSession.signIn();
+    return await auth.signIn(checkService(service));
   } finally {
     // The browser had the focus; bring the app back.
     showWindow();
   }
 });
-handle('auth:cancelSignIn', () => notionSession.cancelSignIn());
-handle('auth:signOut', () => notionSession.signOut());
+handle('auth:cancelSignIn', () => auth.cancelSignIn());
+handle('auth:signOut', (_event, service) => auth.signOut(checkService(service)));
+// apiRequest.cjs validates service, method, path, query and body.
+handle('api:request', (_event, service, req) => api.request(service, req));
 
-handle('notion:searchDatabases', () =>
-  notion.searchDatabases(notionSession)
-);
-
-handle('notion:getDatabaseSchema', (_event, dbId) =>
-  notion.getDatabaseSchema(notionSession, dbId)
-);
-
-handle('notion:fetchDatabasePages', (_event, dbId) =>
-  notion.fetchDatabasePages(notionSession, dbId)
-);
-
-handle('notion:listUsers', () => notion.listUsers(notionSession));
-
-handle('notion:create', (_event, params) =>
-  notion.createTimeEntry(notionSession, params)
-);
-
-handle('notion:stop', (_event, params) =>
-  notion.stopTimeEntry(notionSession, params)
-);
-
-handle('notion:fetchRunningTimers', (_event, dbId, statusProp, statusRunning, dateProp) =>
-  notion.fetchRunningTimers(notionSession, dbId, statusProp, statusRunning, dateProp)
-);
-
-handle('notion:fetchRecentEntries', (_event, dbId, statusProp, statusDone, dateProp) =>
-  notion.fetchRecentEntries(notionSession, dbId, statusProp, statusDone, dateProp)
-);
-
-handle('notion:deletePage', (_event, pageId) =>
-  notion.deletePage(notionSession, pageId)
-);
-
-handle('notion:updatePage', (_event, pageId, properties) =>
-  notion.updatePageProperties(notionSession, pageId, properties)
-);
-
-handle('notion:getPageProperties', (_event, pageId) =>
-  notion.getPageProperties(notionSession, pageId)
-);
-
-// Settings sync with the sign-in server (settingsSync.cjs). The renderer decides pull or push.
-handle('sync:get', () => settingsSync.get());
-handle('sync:put', (_event, payload) => {
-  if (!isSyncPayload(payload)) throw new Error('Invalid settings payload');
-  return settingsSync.put(payload);
-});
-handle('sync:delete', () => settingsSync.remove());
-
-// Only web links (Notion page URLs), never file:// or other protocol handlers.
+// Only web links (Notion, ClickUp, Google Calendar pages), never file:// or other protocols.
 handle('shell:openExternal', (_event, url) => {
-  if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return;
+  if (typeof url !== 'string' || !/^https:\/\//i.test(url)) return;
   return shell.openExternal(url);
 });
 
-handle('window:alwaysOnTop', (_event, value) => {
-  store.set('alwaysOnTop', value);
-  if (mainWindow) mainWindow.setAlwaysOnTop(value);
-  return value;
+on('app:setTheme', (_event, theme) => {
+  nativeTheme.themeSource = THEME_SOURCES[theme] || 'system';
+  mainWindow?.setBackgroundColor(background());
+});
+on('app:setLocale', (_event, value) => {
+  if (value === 'nl' || value === 'en') store.set('locale', value);
+  updateTray();
 });
 
-handle('window:startWithWindows', (_event, value) => {
-  store.set('startWithWindows', value);
-  if (app.isPackaged) {
-    app.setLoginItemSettings({ openAtLogin: value, args: value ? ['--hidden'] : [] });
+// ---- Tray, notifications, start at sign-in ----
+
+const autostart = () => app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin;
+function setAutostart(value) {
+  app.setLoginItemSettings({ openAtLogin: !!value, args: value ? ['--hidden'] : [] });
+}
+const locale = () => (store.get('locale') === 'en' ? 'en' : 'nl');
+
+function trayAction(id) {
+  if (id === 'quit') {
+    quitting = true;
+    app.quit();
+    return;
   }
-  return value;
-});
-
-on('window:setTheme', (_event, theme) => {
-  applyNativeTheme(theme);
-  if (mainWindow && !useMica) mainWindow.setBackgroundColor(fallbackBackground());
-});
-
-// Renderer reports timer state so the tray icon/menu can reflect it
-on('timer:state', (_event, data) => {
-  timerRunning = typeof data === 'object' ? !!data.running : !!data;
-  timerColor = typeof data === 'object' ? (data.color || null) : null;
-  if (tray) {
-    tray.setImage(trayIcon());
-    rebuildTrayMenu();
+  if (id === 'autostart') {
+    setAutostart(!autostart());
+    updateTray();
+    return;
   }
-});
+  showWindow();
+  if (id === 'start' || id === 'stop') mainWindow?.webContents.send('tray:action', id);
+}
 
-// Renderer notifies that settings changed (presets added, language switched,
-// a newer configuration pulled in from the sync page, …)
-on('settings:changed', () => {
-  cachedWorkspaces = store.get('workspaces') || [];
-  const storedLocale = store.get('locale');
-  trayStrings = trayStringsFor(
-    !storedLocale || storedLocale === 'system' ? app.getLocale() : storedLocale
-  );
-  if (tray) rebuildTrayMenu();
+function updateTray() {
+  if (!tray) return;
+  tray.setToolTip(tooltip(timerState, locale()));
+  const template = menuItems(timerState, { locale: locale(), autostart: autostart() }).map((item) => (item.type === 'separator' ? { type: 'separator' } : { label: item.label, type: item.type || 'normal', checked: item.checked, click: () => trayAction(item.id) }));
+  tray.setContextMenu(Menu.buildFromTemplate(template));
+}
+
+function createTray() {
+  tray = new Tray(nativeImage.createFromPath(assetPath('icon.ico')));
+  tray.on('click', () => showWindow());
+  updateTray();
+  // The tooltip shows the running time.
+  setInterval(() => timerState.running && updateTray(), 60000);
+}
+
+on('timer:state', (_event, state) => {
+  timerState = cleanTimerState(state);
+  updateTray();
+});
+on('notify:show', (_event, data) => {
+  const n = cleanNotification(data);
+  if (!n || !Notification.isSupported()) return;
+  const note = new Notification({ title: n.title, body: n.body, icon: assetPath('icon-256.png') });
+  note.on('click', () => {
+    showWindow();
+    mainWindow?.webContents.send('notify:click', n.id);
+  });
+  note.show();
+});
+handle('app:getAutostart', () => autostart());
+on('app:setAutostart', (_event, value) => {
+  setAutostart(value === true);
+  updateTray();
 });
 
 // ---- App lifecycle ----
 
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) {
+if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', (_event, argv) => {
-    const presetArg = argv.find((a) => a.startsWith('--preset='));
-    if (presetArg) {
-      applyPresetById(presetArg.slice('--preset='.length));
-    } else {
-      showWindow();
-    }
-  });
-
+  app.on('second-instance', () => showWindow());
   app.whenReady().then(() => {
-    // API keys from before "Sign in with Notion" are no longer used.
-    notionTokens.removeLegacyApiKey();
     const distDir = path.join(__dirname, '..', 'dist');
     protocol.handle(APP_SCHEME, (request) => {
       const file = resolveBundlePath(distDir, request.url);
       if (!file) return new Response('Not found', { status: 404 });
       return net.fetch(pathToFileURL(file).toString());
     });
-
-    // The stored language wins; 'system' (or nothing stored) follows Windows.
-    const storedLocale = store.get('locale');
-    trayStrings = trayStringsFor(
-      !storedLocale || storedLocale === 'system' ? app.getLocale() : storedLocale
-    );
-    cachedWorkspaces = store.get('workspaces') || [];
-
-    if (app.isPackaged) {
-      const startWithWindows = store.get('startWithWindows') === true;
-      app.setLoginItemSettings({ openAtLogin: startWithWindows, args: startWithWindows ? ['--hidden'] : [] });
-    }
-
     createWindow();
     createTray();
-
-    nativeTheme.on('updated', () => {
-      if (mainWindow && !useMica) mainWindow.setBackgroundColor(fallbackBackground());
-    });
     if (process.platform === 'win32') {
       systemPreferences.on('accent-color-changed', () => {
         const accent = accentColor();
         if (mainWindow && accent) mainWindow.webContents.send('appearance:accent', accent);
       });
     }
-
-    // Handle --preset arg when launched fresh (app was not already running)
-    const presetArg = process.argv.find((a) => a.startsWith('--preset='));
-    if (presetArg) {
-      mainWindow.webContents.once('did-finish-load', () => {
-        applyPresetById(presetArg.slice('--preset='.length));
-      });
-    }
   });
 }
 
 app.on('before-quit', () => {
-  isQuitting = true;
+  quitting = true;
 });
-
-// Keep running in the tray even when all windows are closed
-app.on('window-all-closed', () => {
-  if (isQuitting) app.quit();
-});
+app.on('window-all-closed', () => app.quit());
