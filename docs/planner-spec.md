@@ -143,6 +143,14 @@ the dates, and a "Tijd" section in the task panel (logged vs planned).
 - **Settings**: accounts (Google, Notion, ClickUp: connect / disconnect / status), calendars
   (on, colour, slot calendar), projects (name, colour, order, task sources, time tracking),
   display (theme, hours, week start, language), export/import.
+- **Agendasynchronisatie** (calendar sync settings; Wim, 2026-11-28: an advanced function, desktop
+  and web only, NOT on Android or the phone layout ≤599 px). Same fields and names as the artifact
+  (`/mnt/project-files/planner-shadcn/src/c14.js`, settings key `calsync`:
+  `{frequency, jobs:[{destination, days, tag, sources:[{id, syncMode, skipFreeEvents, titleMode,
+  titleContent, strip*, color, transparencyOverride, visibilityOverride, buffer*}]}]}`), stored in
+  the synced settings document. As in the artifact, only the settings are kept; the copying itself
+  is not part of this release. Android never shows it and must keep the `calsync` key untouched
+  when it merges and saves settings.
 - **"Where is this stored" icons** (Wim, 2026-11-28: icon only, no sentences): a small muted
   monochrome icon (16 px) of the place where a setting's data lives, right of the heading. No
   popover, no help text; its accessible label (and desktop hover title) is only the place's name
