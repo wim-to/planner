@@ -1,10 +1,10 @@
 # Checks every change, following the windows-electron-app and android-app templates:
-#  - "Windows checks" (Linux, fast): lint, unit tests, UI build, dependency audit.
+#  - "Windows checks" (Linux, fast): lint, unit tests, UI build, website build, dependency audit.
 #  - "Windows build": builds the Dev installer, installs, starts and uninstalls it on a real
 #    Windows machine, and attaches it to the run so it can be tested on a PC.
 #  - "Android": release-script tests, unit tests, lint, debug + release builds, and the debug
 #    APK attached to the run so it can be tested on a phone.
-#  - "Worker": unit tests of the "Sign in with Notion" Cloudflare Worker (worker/).
+#  - "Worker": unit tests of the Planner Cloudflare Worker (worker/: sign-in, sync, website).
 name: CI
 
 on:
@@ -52,10 +52,13 @@ jobs:
       - name: Build the UI
         run: npm run build
 
+      - name: Build the website (web/dist, served by the worker)
+        run: npm run build:web
+
       - name: Audit the dependencies that ship in the app
         run: npm audit --omit=dev --audit-level=high
 
-  # Builds the "Time Tracker Dev" installer, which installs next to the real app with
+  # Builds the "Planner Dev" installer, which installs next to the real app with
   # its own settings, and checks on a real Windows machine that it installs, starts and uninstalls.
   windows-installer:
     name: Windows build
@@ -121,11 +124,11 @@ jobs:
             echo "artifact=release/$name"
           } >> "$GITHUB_OUTPUT"
           echo "### Dev installer: \`$name\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "Download it from **Artifacts** below. It installs as *Time Tracker Dev*, next to your real app, with its own settings." >> "$GITHUB_STEP_SUMMARY"
+          echo "Download it from **Artifacts** below. It installs as *Planner Dev*, next to your real app, with its own settings." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install, start and uninstall it
         shell: pwsh
-        run: ./scripts/smoke-test-installer.ps1 -Installer '${{ steps.installer.outputs.path }}' -ProductName 'Time Tracker Dev' -WindowTitle 'Time Tracker'
+        run: ./scripts/smoke-test-installer.ps1 -Installer '${{ steps.installer.outputs.path }}' -ProductName 'Planner Dev' -WindowTitle 'Planner'
 
       - name: Upload the installer
         uses: actions/upload-artifact@v7

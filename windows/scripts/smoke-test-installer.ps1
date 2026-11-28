@@ -8,7 +8,7 @@
 
 .EXAMPLE
   ./scripts/smoke-test-installer.ps1 -Installer '../release/Time Tracker Dev Setup 1.0.0.exe' `
-    -ProductName 'Time Tracker Dev' -WindowTitle 'Time Tracker'
+    -ProductName 'Planner Dev' -WindowTitle 'Planner'
 #>
 param(
   [Parameter(Mandatory)] [string] $Installer,

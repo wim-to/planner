@@ -173,7 +173,7 @@ jobs:
             case "$file" in *__uninstaller*) ;; *) [ -e "$file" ] && name="$(basename "$file")" && break ;; esac
           done
           [ -n "$name" ] || { echo "::error::No installer found in release/"; exit 1; }
-          product="Time Tracker"
+          product="Planner"
           if [ "$PUBLISH" != "true" ]; then product="$product Dev"; fi
           {
             echo "path=../release/$name"
@@ -184,7 +184,7 @@ jobs:
 
       - name: Install, start and uninstall it
         shell: pwsh
-        run: ./scripts/smoke-test-installer.ps1 -Installer '${{ steps.installer.outputs.path }}' -ProductName '${{ steps.installer.outputs.product }}' -WindowTitle 'Time Tracker'
+        run: ./scripts/smoke-test-installer.ps1 -Installer '${{ steps.installer.outputs.path }}' -ProductName '${{ steps.installer.outputs.product }}' -WindowTitle 'Planner'
 
       - name: Upload the installer
         uses: actions/upload-artifact@v7
@@ -347,7 +347,7 @@ jobs:
           gh release create "$TAG" release-files/* \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "Time Tracker for Notion $VERSION" \
+            --title "Planner $VERSION" \
             --generate-notes "${notes_from[@]}" \
             --latest
           echo "### Published [$TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG)" >> "$GITHUB_STEP_SUMMARY"
