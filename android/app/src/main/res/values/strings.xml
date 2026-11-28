@@ -116,7 +116,7 @@
     <string name="group_late">Overdue</string>
     <string name="group_today">Today</string>
     <string name="group_tomorrow">Tomorrow</string>
-    <string name="group_next_week">This week</string>
+    <string name="group_next_week">Next week</string>
     <string name="group_later">Later</string>
     <string name="group_none">No deadline</string>
     <string name="not_planned">Not planned</string>
@@ -252,7 +252,7 @@
     <string name="notify_lead">Before</string>
     <string name="notify_all_day_at">All-day items at</string>
     <string name="notify_long_running">Remind after</string>
-    <string name="lead_at_time">At the time itself</string>
+    <string name="lead_at_time">At the time</string>
     <string name="lead_minutes">%1$d min</string>
     <string name="lead_hour">1 hour</string>
     <string name="lead_day">1 day</string>
