@@ -1,7 +1,7 @@
 // The side panel (a full-screen sheet on a phone): Afspraak, Tijdslot, Taak, Tijd, and the
 // "new" chooser. Every drag in the calendar has a keyboard way here too (the Planning fields).
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown16Regular, ArrowUp16Regular, Delete16Regular, Dismiss20Regular, Open16Regular, Play16Filled, Video16Regular } from '@fluentui/react-icons';
+import { ArrowDown16Regular, ArrowUp16Regular, Delete20Regular, Dismiss20Regular, Open16Regular, Play16Filled, Video16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { addMinutes, hm, parseAny, ymd } from '../lib/dates.js';
 import { DEFAULT_TASK_MINUTES, meetingTasks, parseSlot, taskTimes } from '../lib/planning.js';
@@ -149,9 +149,9 @@ function EventPanel({ calId, id, onClose }) {
           )}
           <span className="grow" />
           {canEdit && (
-            <button type="button" className="btn subtle danger" onClick={() => deleteEvent(ev)}>
-              <Delete16Regular /> {t('common.delete')}
-            </button>
+            <IconButton label={t('common.delete')} className="icon-btn danger" onClick={() => deleteEvent(ev)}>
+              <Delete20Regular />
+            </IconButton>
           )}
         </>
       }
@@ -302,14 +302,14 @@ function TaskPanel({ taskKey, onClose }) {
       onClose={onClose}
       foot={
         <>
-          <button type="button" className="btn subtle" onClick={() => platform.openExternal(task.url)}>
-            <Open16Regular /> {t(task.src === 'notion' ? 'task.openNotion' : 'task.openClickUp')}
-          </button>
           {project && project.time && (
             <button type="button" className="btn" onClick={() => setTimer(true)}>
               <Play16Filled /> {t('timer.start')}
             </button>
           )}
+          <button type="button" className="btn subtle" onClick={() => platform.openExternal(task.url)}>
+            <Open16Regular /> {t(task.src === 'notion' ? 'task.openNotion' : 'task.openClickUp')}
+          </button>
         </>
       }
     >
@@ -416,9 +416,9 @@ function TimePanel({ id, onClose }) {
             <Open16Regular /> {t('task.openNotion')}
           </button>
           <span className="grow" />
-          <button type="button" className="btn subtle danger" onClick={() => deleteEntry(entry)}>
-            <Delete16Regular /> {t('common.delete')}
-          </button>
+          <IconButton label={t('common.delete')} className="icon-btn danger" onClick={() => deleteEntry(entry)}>
+            <Delete20Regular />
+          </IconButton>
         </>
       }
     >

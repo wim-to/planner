@@ -6,7 +6,7 @@ import { useStore } from '../store/useStore.js';
 import { deadlineBuckets } from '../lib/planning.js';
 import { parseAny, parseYMD, viewRange, isDateOnly } from '../lib/dates.js';
 import { startDrag, useDropTarget } from '../dnd.js';
-import { Dialog, Field, IconButton, capitalize, fmtDate, fmtTime, useLocale, useT } from './ui.jsx';
+import { Dialog, Field, IconButton, PlaceIcon, capitalize, fmtDate, fmtTime, useLocale, useT } from './ui.jsx';
 import { useColors, useVisibleData } from './Calendar.jsx';
 
 function useBuckets() {
@@ -24,6 +24,8 @@ function useBuckets() {
 
 function bucketTitle(b, t, locale) {
   if (b.kind === 'overdue') return t('bucket.overdue');
+  if (b.kind === 'today') return t('bucket.today');
+  if (b.kind === 'tomorrow') return t('bucket.tomorrow');
   if (b.kind === 'day') return capitalize(fmtDate(b.day, locale, { weekday: 'long', day: 'numeric', month: 'long' }));
   return t(`bucket.${b.kind}`);
 }
@@ -96,20 +98,31 @@ function SourceErrors() {
   const settings = useStore((s) => s.settings);
   const accounts = useStore((s) => s.accounts);
   const errors = [];
+  const off = [];
   for (const p of settings.projects) {
     p.sources.forEach((src, i) => {
       const v = tasks[`${p.id}#${i}`];
-      if (!accounts[src.type]?.connected) errors.push(t('tasks.notConnected', { source: src.title || t(`service.${src.type}`), service: t(`service.${src.type}`) }));
-      else if (v && v.error) errors.push(t('tasks.sourceError', { source: src.title || t(`service.${src.type}`), error: v.error }));
+      if (!accounts[src.type]?.connected) {
+        if (!off.includes(src.type)) off.push(src.type);
+      } else if (v && v.error) errors.push({ text: t('tasks.sourceError', { source: src.title || t(`service.${src.type}`), error: v.error }), detail: v.error });
     });
   }
-  if (!errors.length) return null;
+  if (!errors.length && !off.length) return null;
   return (
-    <div className="stack" style={{ gap: 4, marginBottom: 10 }}>
+    <div className="stack" style={{ gap: 6, marginBottom: 10 }}>
+      {off.map((svc) => (
+        <div key={svc} className="source-off">
+          <PlaceIcon place={svc} />
+          <span className="grow">{t('tasks.serviceOff', { service: t(`service.${svc}`) })}</span>
+          <button type="button" className="btn small" onClick={() => useStore.setState({ settingsOpen: true })}>
+            {t('account.connect')}
+          </button>
+        </div>
+      ))}
       {errors.map((e) => (
-        <div key={e} className="error-line">
+        <div key={e.text} className="error-line" title={e.detail}>
           <ErrorCircle16Regular aria-hidden="true" style={{ flex: 'none', marginTop: 2 }} />
-          <span>{e}</span>
+          <span>{e.text}</span>
         </div>
       ))}
     </div>
