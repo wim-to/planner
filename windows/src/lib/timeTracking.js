@@ -164,3 +164,23 @@ export function deleteConfirmKeys(entry) {
     ? { title: 'timer.discardTitle', body: 'timer.discardBody', action: 'timer.discard' }
     : { title: 'time.deleteTitle', body: 'time.deleteBody', action: 'common.delete' };
 }
+
+/** "HH:MM" as the latest such moment not after `now`: a start time typed for a new timer. Empty
+ *  means now. A time later than now is yesterday (the timer started before midnight). */
+export function startAt(hhmm, now = new Date()) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || '');
+  if (!m) return now;
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Number(m[1]), Number(m[2]));
+  if (d > now) d.setDate(d.getDate() - 1);
+  return d;
+}
+
+/** "HH:MM" as the first such moment after `start`: the chosen end of a running timer. Empty
+ *  means now. A time before the start is the next day. */
+export function stopAt(start, hhmm, now = new Date()) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || '');
+  if (!m) return now;
+  const d = new Date(start.getFullYear(), start.getMonth(), start.getDate(), Number(m[1]), Number(m[2]));
+  if (d <= start) d.setDate(d.getDate() + 1);
+  return d;
+}

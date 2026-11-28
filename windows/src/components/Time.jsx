@@ -5,6 +5,7 @@ import { Delete16Regular, ErrorCircle16Regular, Play16Filled, Stop16Filled, Time
 import { useStore } from '../store/useStore.js';
 import { clock, sameDay } from '../lib/dates.js';
 import { Dialog, Field, IconButton, capitalize, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+import { startAt } from '../lib/timeTracking.js';
 
 export function TimerChip() {
   const t = useT();
@@ -126,11 +127,12 @@ export function NewTimerDialog({ onClose, task = null }) {
   const [projectId, setProjectId] = useState((task && projects.some((p) => p.id === task.projectId) && task.projectId) || (projects[0] || {}).id || '');
   const [description, setDescription] = useState(task ? task.title : '');
   const [opdracht, setOpdracht] = useState('');
+  const [since, setSince] = useState('');
   const project = projects.find((p) => p.id === projectId);
   const options = useOpdrachtOptions(project);
   const submit = async (e) => {
     e.preventDefault();
-    if (await startTimer({ projectId, description, task, opdrachtId: opdracht || (options && options.length === 1 ? options[0].id : null) })) onClose();
+    if (await startTimer({ projectId, description, task, start: since ? startAt(since) : null, opdrachtId: opdracht || (options && options.length === 1 ? options[0].id : null) })) onClose();
   };
   return (
     <Dialog title={t('timer.new')} onClose={onClose} labelledBy="nt-title">
@@ -147,6 +149,9 @@ export function NewTimerDialog({ onClose, task = null }) {
               </option>
             ))}
           </select>
+        </Field>
+        <Field label={t('timer.startedAt')} hint={t('timer.startedAtHint')}>
+          <input className="input" type="time" step="300" value={since} onChange={(e) => setSince(e.target.value)} />
         </Field>
         {project && project.time.opdracht && (
           <Field label={t('time.opdracht')}>
@@ -173,7 +178,7 @@ export function NewTimerDialog({ onClose, task = null }) {
   );
 }
 
-export function StopDialog({ entry, onClose }) {
+export function StopDialog({ entry, end = null, onClose }) {
   const t = useT();
   const project = useStore((s) => s.settings.projects.find((p) => p.id === entry.projectId));
   const stopTimer = useStore((s) => s.stopTimer);
@@ -184,7 +189,7 @@ export function StopDialog({ entry, onClose }) {
   const needDesc = project && project.time.descriptionRequired;
   const submit = async (e) => {
     e.preventDefault();
-    if (await stopTimer(entry, { description, opdrachtId: opdracht || null })) onClose();
+    if (await stopTimer(entry, { description, opdrachtId: opdracht || null, end })) onClose();
   };
   return (
     <Dialog title={t('timer.stopTitle')} onClose={onClose} labelledBy="st-title">

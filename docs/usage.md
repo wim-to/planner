@@ -31,8 +31,8 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 
 ## 4. Tracking time
 
-- Press ▶ next to a task, the timer button in the top bar, or **Nieuwe timer** in the **Tijd** tab, to start a timer. It is a row in the project's Notion time-tracking database, the same as Time Tracker for Notion, so a timer started in either app shows in both.
-- The running timer is shown at the top; ■ stops it. Click it to change its description, opdracht or start time. If the project asks for a description, Planner asks for it at stop.
+- Press ▶ next to a task, the timer button in the top bar, or **Nieuwe timer** in the **Tijd** tab, to start a timer. Forgot to start it? Fill in **Begonnen om**. It is a row in the project's Notion time-tracking database, the same as Time Tracker for Notion, so a timer started in either app shows in both.
+- The running timer is shown at the top; ■ stops it. Click it to change its description, opdracht or start time, or fill in **Stoppen om** to stop it at an earlier time. If the project asks for a description, Planner asks for it at stop. **Timer verwijderen** cancels a running timer, also when required fields are empty.
 - The **Tijd** tab shows what you tracked per day.
 - Set up time tracking per project: **Instellingen › Projecten › Bewerken › Tijdregistratie**, then choose the database. Planner fills in its fields (description, date, status, running and stopped value, task link, opdracht); change any of them later in the same box. Also set rounding and whether a description is required.
 

@@ -736,7 +736,7 @@ export const useStore = create((set, get) => {
     projectOfTask: (task) => get().settings.projects.find((p) => p.id === task.projectId) || null,
 
     /** Starts a timer; another running timer is stopped first after "Timer wisselen?". */
-    async startTimer({ projectId, description, task = null, opdrachtId = null }) {
+    async startTimer({ projectId, description, task = null, opdrachtId = null, start = null }) {
       const project = get().settings.projects.find((p) => p.id === projectId);
       if (!project || !project.time) {
         toast(t('timer.noConfig'), 'error');
@@ -753,7 +753,7 @@ export const useStore = create((set, get) => {
       const statusType = get().timeStatusType[project.id] || 'status';
       const taskPageId = task && task.src === 'notion' ? task.id : null;
       try {
-        const page = await api.notion.create(cfg.db, startProperties(cfg, statusType, { description: description ?? (task ? task.title : ''), start: new Date(), taskPageId, opdrachtId }));
+        const page = await api.notion.create(cfg.db, startProperties(cfg, statusType, { description: description ?? (task ? task.title : ''), start: start || new Date(), taskPageId, opdrachtId }));
         const entry = { ...entryFromPage(page, cfg, project.id), taskKey: task ? task.key : null };
         set((s) => ({ entries: [...s.entries.filter((e) => e.id !== entry.id), entry] }));
         return true;
@@ -763,7 +763,7 @@ export const useStore = create((set, get) => {
       }
     },
     /** Stops a timer. Returns false when the stop needs input (the stop dialog opens). */
-    async stopTimer(entry, { description, opdrachtId } = {}) {
+    async stopTimer(entry, { description, opdrachtId, end = null } = {}) {
       const project = get().settings.projects.find((p) => p.id === entry.projectId);
       if (!project || !project.time) return false;
       const cfg = project.time;
@@ -783,11 +783,11 @@ export const useStore = create((set, get) => {
         }
       }
       if (stopBlocker(cfg, { description: desc, opdrachtId: opdracht })) {
-        set({ panel: { type: 'stop', entryId: entry.id } });
+        set({ panel: { type: 'stop', entryId: entry.id, end: end ? end.getTime() : null } });
         return false;
       }
       try {
-        await api.notion.update(entry.id, stopProperties(cfg, get().timeStatusType[project.id] || 'status', { start: entry.start, end: new Date(), description: desc, opdrachtId: opdracht }));
+        await api.notion.update(entry.id, stopProperties(cfg, get().timeStatusType[project.id] || 'status', { start: entry.start, end: end || new Date(), description: desc, opdrachtId: opdracht }));
         if (opdracht) {
           const mem = get().platform.storage.get('planner.opdracht') || {};
           mem[entry.taskIds[0] || 'none'] = opdracht;

@@ -185,6 +185,10 @@ export default {
   'timer.discard': 'Timer verwijderen',
   'timer.discardTitle': 'Timer verwijderen?',
   'timer.discardBody': 'Deze tijd wordt niet geregistreerd: de pagina gaat in Notion naar de prullenbak.',
+  'timer.startedAt': 'Begonnen om',
+  'timer.startedAtHint': 'Leeg: nu.',
+  'timer.stopAt': 'Stoppen om',
+  'timer.stopAtHint': 'Leeg: nu. Een tijd vóór de start valt de dag erna.',
   'timer.stopTitle': 'Timer stoppen',
   'timer.stopNeeds': 'Notion heeft nog een paar gegevens nodig.',
 

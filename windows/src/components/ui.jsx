@@ -20,7 +20,7 @@ export function IconButton({ label, children, ...rest }) {
   );
 }
 
-export function Field({ label, children, place }) {
+export function Field({ label, children, place, hint }) {
   return (
     <label className="field">
       <span className="row">
@@ -28,6 +28,7 @@ export function Field({ label, children, place }) {
         {place}
       </span>
       {children}
+      {hint && <small className="field-hint">{hint}</small>}
     </label>
   );
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteConfirmKeys, detectTimeConfig, editProperties, timeFieldOptions, withStatus, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, totalsByDay } from './timeTracking.js';
+import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, totalsByDay } from './timeTracking.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (h, m) => new Date(2026, 10, 28, h, m);
@@ -97,4 +97,19 @@ test('time-tracking fields can be changed in the settings: the options come from
 test('deleting a running timer asks to discard it; a past entry to delete it', () => {
   assert.equal(deleteConfirmKeys({ running: true }).action, 'timer.discard');
   assert.equal(deleteConfirmKeys({ running: false }).title, 'time.deleteTitle');
+});
+
+test('a typed start time is the latest such moment not after now', () => {
+  const now = new Date(2026, 10, 28, 10, 30);
+  assert.equal(startAt('', now), now);
+  assert.deepEqual(startAt('09:15', now), new Date(2026, 10, 28, 9, 15));
+  assert.deepEqual(startAt('23:00', now), new Date(2026, 10, 27, 23, 0));
+});
+
+test('a chosen stop time is the first such moment after the start', () => {
+  const start = new Date(2026, 10, 28, 22, 0);
+  const now = new Date(2026, 10, 29, 9, 0);
+  assert.equal(stopAt(start, '', now), now);
+  assert.deepEqual(stopAt(start, '23:30', now), new Date(2026, 10, 28, 23, 30));
+  assert.deepEqual(stopAt(start, '01:00', now), new Date(2026, 10, 29, 1, 0));
 });

@@ -8,6 +8,7 @@ import { DEFAULT_TASK_MINUTES, meetingTasks, parseSlot, taskTimes } from '../lib
 import { propText } from '../lib/notion.js';
 import { Field, IconButton, PlaceIcon, Segmented, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
 import { NewTimerDialog, StopDialog, useOpdrachtOptions } from './Time.jsx';
+import { stopAt } from '../lib/timeTracking.js';
 
 const join = (date, time) => {
   const [y, m, d] = date.split('-').map(Number);
@@ -397,7 +398,7 @@ function TimePanel({ id, onClose }) {
   const options = useOpdrachtOptions(project);
   const [form, setForm] = useState(null);
   useEffect(() => {
-    if (entry) setForm({ description: entry.description, start: entry.start, end: entry.end || new Date(), allDay: false, opdrachtId: entry.opdrachtIds[0] || '' });
+    if (entry) setForm({ description: entry.description, start: entry.start, end: entry.end || new Date(), allDay: false, opdrachtId: entry.opdrachtIds[0] || '', stopAt: '' });
   }, [entry]);
   if (!entry || !form) return <Shell title={t('time.entry')} onClose={onClose}><p className="muted">{t('time.gone')}</p></Shell>;
   // A running entry is edited like a past one, only without an end; "Stop" saves the edits first.
@@ -409,7 +410,7 @@ function TimePanel({ id, onClose }) {
       foot={
         <>
           {entry.running && (
-            <button type="button" className="btn primary" onClick={async () => (await saveEntry(entry, fields)) && stopTimer({ ...entry, description: form.description, start: form.start }, { description: form.description, opdrachtId: fields.opdrachtId || undefined })}>
+            <button type="button" className="btn primary" onClick={async () => (await saveEntry(entry, fields)) && stopTimer({ ...entry, description: form.description, start: form.start }, { description: form.description, opdrachtId: fields.opdrachtId || undefined, end: form.stopAt ? stopAt(form.start, form.stopAt) : null })}>
               <Stop16Filled /> {t('timer.stop')}
             </button>
           )}
@@ -443,6 +444,11 @@ function TimePanel({ id, onClose }) {
         </Field>
       )}
       <TimeFields value={form} onChange={(v) => setForm({ ...form, ...v })} allowAllDay={false} open={entry.running} />
+      {entry.running && (
+        <Field label={t('timer.stopAt')} hint={t('timer.stopAtHint')}>
+          <input className="input" type="time" step="300" value={form.stopAt} onChange={(e) => setForm({ ...form, stopAt: e.target.value })} />
+        </Field>
+      )}
     </Shell>
   );
 }
@@ -541,7 +547,7 @@ export function Panel() {
   if (panel.type === 'time') return <TimePanel key={panel.id} id={panel.id} onClose={close} />;
   if (panel.type === 'new') return <NewPanel start={panel.start} end={panel.end} onClose={close} />;
   if (panel.type === 'newTimer') return <NewTimerDialog onClose={close} />;
-  if (panel.type === 'stop' && entry) return <StopDialog entry={entry} onClose={close} />;
+  if (panel.type === 'stop' && entry) return <StopDialog entry={entry} end={panel.end ? new Date(panel.end) : null} onClose={close} />;
   return null;
 }
 

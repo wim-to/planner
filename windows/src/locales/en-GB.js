@@ -185,6 +185,10 @@ export default {
   'timer.discard': 'Discard timer',
   'timer.discardTitle': 'Discard timer?',
   'timer.discardBody': 'This time is not recorded: the page goes to the trash in Notion.',
+  'timer.startedAt': 'Started at',
+  'timer.startedAtHint': 'Empty: now.',
+  'timer.stopAt': 'Stop at',
+  'timer.stopAtHint': 'Empty: now. A time before the start is the next day.',
   'timer.stopTitle': 'Stop timer',
   'timer.stopNeeds': 'Notion needs a few more details.',
 
