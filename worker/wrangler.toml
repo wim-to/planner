@@ -26,4 +26,4 @@ not_found_handling = "single-page-application"
 # list on every deploy.
 GOOGLE_CLIENT_ID = "191412597968-bkgf7ihs66rtvib5ob3bilg66guvpahn.apps.googleusercontent.com"
 NOTION_CLIENT_ID = "426d872b-594c-8113-aa33-0037aff02d71"
-CLICKUP_CLIENT_ID = ""
+CLICKUP_CLIENT_ID = "I1G28CD2NR11YWRLHOXNXPZ7G8X5W1XN"
