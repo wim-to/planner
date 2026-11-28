@@ -2,8 +2,8 @@
 
 Planner: plans Notion and ClickUp tasks in Google Calendar and tracks time in Notion. A Windows
 desktop app (Electron, `windows/`) and a website (the same React UI built with `npm run build:web`
-into `web/dist`), the Planner server at planner.wim.to (Cloudflare Worker, `worker/`), and, until it
-is ported, the Time Tracker for Notion Android app (`android/`), all in one repository, built from the
+into `web/dist`), the Planner server at planner.wim.to (Cloudflare Worker, `worker/`) and the
+Android app (Kotlin, Compose, `android/`), all in one repository, built from the
 same rules as the `windows-electron-app` and `android-app` templates (private repositories). The
 product rules for every platform are in `docs/planner-spec.md`. The owner is **not a developer and
 does not review code**. CI, tests, lint and these rules are the safety net. Follow them every
@@ -31,7 +31,7 @@ time.
    understands, and **exactly what to click on the PC / tap on the phone to test it**, step by
    step, with what they should see. The owner tests with the files from the pull request's CI
    run (Checks → CI → Artifacts): the Dev installer installs as "Planner Dev",
-   the debug APK as "Time Tracker Dev", each next to the real app with its own settings. The
+   the debug APK as "Planner Dev", each next to the real app with its own settings. The
    website is tried at https://planner.wim.to after the worker is deployed.
 4. **Testing on the phone or PC does not block merging.** The owner doesn't review code, so green CI is
    what a pull request needs to be merged. The owner tries the change afterwards with the test steps
@@ -51,8 +51,8 @@ time.
 - Add network access beyond Google Calendar (`www.googleapis.com`), the Notion API
   (`api.notion.com`), the ClickUp API (`api.clickup.com`), the Planner server (`planner.wim.to`,
   `worker/`) and, for the Windows app's automatic updates only, GitHub Releases of this repository
-  (`github.com`, `*.githubusercontent.com`, see `docs/decisions.md`); for the Android app until it is ported, the Notion API, `timetracker.wim.to` and
-  Firebase Cloud Messaging for timer notifications only (see `docs/decisions.md`). No telemetry,
+  (`github.com`, `*.githubusercontent.com`, see `docs/decisions.md`). No Firebase or other push
+  service. No telemetry,
   analytics, crash reporting or ads, and no Android permissions beyond the ones in `PRIVACY.md`.
 - Add dependencies (npm packages, libraries or Gradle plugins). Prefer what is already there.
   If one is needed, say why and check it is widely used and maintained.
@@ -80,11 +80,11 @@ passwords, Notion API keys or `.env` files.
   plain modules (`src/lib/`, `electron/*.cjs` without Electron imports) with `*.test.js(x)` /
   `*.test.cjs` next to them (`node --test`).
 - **Android** (`android/`): Kotlin + Jetpack Compose + Material 3, single `app` module, ViewModels
-  in `viewmodel/`, Notion calls only in `data/api/`. Logic in plain Kotlin classes without Android
+  in `viewmodel/`, network calls (Google, Notion, ClickUp, the Planner server) only in `data/api/`. Logic in plain Kotlin classes without Android
   types so it runs on the JVM.
 - **Every logic change gets new or updated unit tests**, in the app it touches.
-- **Android stored data and backup:** settings go in the DataStore `notion_settings` (Android backs
-  it up); the Notion sign-in and device-only state go in another file (never backed up). See
+- **Android stored data and backup:** settings go in the DataStore `planner_settings` (Android backs
+  it up); the sign-ins, caches and device-only state go in other files (never backed up). See
   `docs/architecture.md`, "Data storage".
 - **All user-visible text is translated.** Windows: `windows/src/locales/` (every language file).
   Android: `values/strings.xml` and **every** `values-xx/strings.xml`. Never hard-code text.

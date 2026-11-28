@@ -1,0 +1,242 @@
+package to.wim.planner.data.api
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import to.wim.planner.data.model.NotionProps
+import to.wim.planner.data.model.NotionSource
+import to.wim.planner.data.model.Person
+import to.wim.planner.data.model.SourceKind
+import to.wim.planner.data.model.Slots
+import to.wim.planner.data.model.Task
+import to.wim.planner.data.model.a
+import to.wim.planner.data.model.jsonOf
+import to.wim.planner.data.model.o
+import to.wim.planner.data.model.s
+
+@Serializable
+data class SelectOption(val name: String, val color: String? = null, val group: String? = null)
+
+@Serializable
+data class PropDef(val name: String, val type: String, val options: List<SelectOption> = emptyList(), val relationDb: String? = null)
+
+/** A Notion database's schema, reduced to what Planner uses. */
+@Serializable
+data class NotionSchema(
+    val id: String,
+    val name: String,
+    val titleProp: String,
+    val statusProp: String?,
+    val statusType: String?,
+    val props: List<PropDef>,
+) {
+    val dates: List<String> get() = props.filter { it.type == "date" }.map { it.name }
+    val statusOptions: List<SelectOption> get() = props.firstOrNull { it.name == statusProp }?.options.orEmpty()
+    val doneOptions: Set<String> get() = statusOptions.filter { it.group == "complete" }.map { it.name }.toSet()
+
+    fun prop(name: String?): PropDef? = props.firstOrNull { it.name == name }
+
+    /** Planning property: the chosen one, else guessed from the names (spec section 3). */
+    fun planning(chosen: String?): String? =
+        chosen?.takeIf { it in dates } ?: dates.firstOrNull { PLAN.containsMatchIn(it) } ?: dates.firstOrNull()
+
+    fun deadline(chosen: String?, planning: String?): String? =
+        if (chosen == "") null else chosen?.takeIf { it in dates } ?: dates.firstOrNull { it != planning && DEADLINE.containsMatchIn(it) }
+
+    companion object {
+        val PLAN = Regex("plan|gepland|inplan|schedul|werkdatum|do date", RegexOption.IGNORE_CASE)
+        val DEADLINE = Regex("deadline|due|vervaldatum|einddatum|uiterlijk", RegexOption.IGNORE_CASE)
+    }
+}
+
+@Serializable
+data class DatabaseHit(val id: String, val title: String)
+
+/** Notion API (`Notion-Version: 2022-06-28`, spec section 2). Android calls it directly. */
+class NotionClient(private val caller: ServiceCaller, private val base: String = BASE) {
+    suspend fun searchDatabases(query: String): List<DatabaseHit> {
+        val body = jsonOf(
+            "query" to query,
+            "filter" to mapOf("property" to "object", "value" to "database"),
+            "page_size" to 50,
+        )
+        return caller.obj("POST", "$base/search", body).a("results").mapNotNull { r ->
+            val o = r as? JsonObject ?: return@mapNotNull null
+            val id = o.s("id") ?: return@mapNotNull null
+            DatabaseHit(id, o.a("title").joinToString("") { (it as? JsonObject).s("plain_text").orEmpty() }.ifBlank { "Database" })
+        }
+    }
+
+    suspend fun schema(databaseId: String): NotionSchema = parseSchema(caller.obj("GET", "$base/databases/${dashless(databaseId)}"))
+
+    /** All pages matching [filter], following Notion's paging (at most [maxPages] pages of 100). */
+    suspend fun query(databaseId: String, filter: JsonElement?, sorts: JsonElement? = null, maxPages: Int = 10): List<JsonObject> {
+        val out = mutableListOf<JsonObject>()
+        var cursor: String? = null
+        var n = 0
+        do {
+            val m = LinkedHashMap<String, JsonElement>()
+            m["page_size"] = JsonPrimitive(100)
+            filter?.let { m["filter"] = it }
+            sorts?.let { m["sorts"] = it }
+            cursor?.let { m["start_cursor"] = JsonPrimitive(it) }
+            val r = caller.obj("POST", "$base/databases/${dashless(databaseId)}/query", JsonObject(m))
+            r.a("results").forEach { (it as? JsonObject)?.let(out::add) }
+            cursor = if (r["has_more"] == JsonPrimitive(true)) r.s("next_cursor") else null
+        } while (cursor != null && ++n < maxPages)
+        return out
+    }
+
+    suspend fun page(pageId: String): JsonObject = caller.obj("GET", "$base/pages/${dashless(pageId)}")
+
+    suspend fun updatePage(pageId: String, properties: JsonObject): JsonObject =
+        caller.obj("PATCH", "$base/pages/${dashless(pageId)}", JsonObject(mapOf("properties" to properties)))
+
+    suspend fun archivePage(pageId: String) {
+        caller.obj("PATCH", "$base/pages/${dashless(pageId)}", JsonObject(mapOf("archived" to JsonPrimitive(true))))
+    }
+
+    suspend fun createPage(databaseId: String, properties: JsonObject, link: String? = null): JsonObject =
+        caller.obj(
+            "POST",
+            "$base/pages",
+            JsonObject(
+                buildMap {
+                    put("parent", jsonOf("database_id" to dashless(databaseId)))
+                    put("properties", properties)
+                    if (link != null) put("children", linkBlock(link))
+                },
+            ),
+        )
+
+    suspend fun users(): List<Person> {
+        val out = mutableListOf<Person>()
+        var cursor: String? = null
+        var n = 0
+        do {
+            val r = caller.obj("GET", "$base/users?page_size=100" + (cursor?.let { "&start_cursor=$it" } ?: ""))
+            r.a("results").forEach { u ->
+                val o = u as? JsonObject ?: return@forEach
+                if (o.s("type") == "person") out += Person(o.s("id") ?: return@forEach, o.s("name").orEmpty(), o.o("person").s("email"))
+            }
+            cursor = if (r["has_more"] == JsonPrimitive(true)) r.s("next_cursor") else null
+        } while (cursor != null && ++n < 5)
+        return out
+    }
+
+    companion object {
+        const val BASE = "https://api.notion.com/v1"
+        const val VERSION = "2022-06-28"
+
+        fun dashless(id: String) = id.replace("-", "")
+
+        fun parseSchema(db: JsonObject): NotionSchema {
+            val props = db.o("properties")?.map { (name, v) ->
+                val o = v as? JsonObject ?: JsonObject(emptyMap())
+                val type = o.s("type").orEmpty()
+                val options = when (type) {
+                    "status" -> statusOptions(o.o("status"))
+                    "select", "multi_select" -> o.o(type).a("options").mapNotNull { x ->
+                        (x as? JsonObject)?.let { SelectOption(it.s("name") ?: return@mapNotNull null, it.s("color")) }
+                    }
+                    else -> emptyList()
+                }
+                PropDef(name, type, options, o.o("relation").s("database_id"))
+            }.orEmpty()
+            val title = props.firstOrNull { it.type == "title" }?.name ?: "Name"
+            val status = props.firstOrNull { it.type == "status" }
+            return NotionSchema(
+                id = dashless(db.s("id").orEmpty()),
+                name = db.a("title").joinToString("") { (it as? JsonObject).s("plain_text").orEmpty() }.ifBlank { "Database" },
+                titleProp = title,
+                statusProp = status?.name,
+                statusType = status?.type,
+                props = props,
+            )
+        }
+
+        /** Status options with their group as to_do / in_progress / complete. */
+        private fun statusOptions(status: JsonObject?): List<SelectOption> {
+            val opts = status.a("options").mapNotNull { x -> (x as? JsonObject)?.let { Triple(it.s("id"), it.s("name"), it.s("color")) } }
+            val groups = status.a("groups").mapNotNull { it as? JsonObject }
+            val groupOf = HashMap<String, String>()
+            groups.forEachIndexed { i, g ->
+                val name = g.s("name").orEmpty().lowercase()
+                val key = when {
+                    Regex("complete|done|voltooid|klaar|afgerond").containsMatchIn(name) -> "complete"
+                    Regex("progress|bezig|gang").containsMatchIn(name) -> "in_progress"
+                    Regex("to.?do|te doen|not started").containsMatchIn(name) -> "to_do"
+                    i == groups.lastIndex && groups.size >= 3 -> "complete"
+                    i == 0 -> "to_do"
+                    else -> "in_progress"
+                }
+                g.a("option_ids").forEach { id -> (id as? JsonPrimitive)?.content?.let { groupOf[it] = key } }
+            }
+            return opts.mapNotNull { (id, name, color) -> name?.let { SelectOption(it, color, groupOf[id] ?: "to_do") } }
+        }
+
+        /** Filter for open tasks: status is none of the "complete" options. */
+        fun openFilter(schema: NotionSchema): JsonElement? {
+            val sp = schema.statusProp ?: return null
+            val type = schema.statusType ?: "status"
+            val done = schema.doneOptions
+            if (done.isEmpty()) return null
+            val parts = done.map { jsonOf("property" to sp, type to mapOf("does_not_equal" to it)) }
+            return if (parts.size == 1) parts[0] else jsonOf("and" to parts)
+        }
+
+        /** Maps a database row to a [Task] of [projectId]. */
+        fun parseTask(page: JsonObject, schema: NotionSchema, source: NotionSource, projectId: String): Task? {
+            val id = Slots.notionId(page.s("id").orEmpty()) ?: return null
+            val props = page.o("properties")
+            val plan = schema.planning(source.planning)
+            val dl = schema.deadline(source.deadline, plan)
+            val status = schema.statusProp?.let { props.o(it)?.o(schema.statusType ?: "status").s("name") }
+            val opt = schema.statusOptions.firstOrNull { it.name == status }
+            val planDate = plan?.let { props.o(it)?.o("date") }
+            val dlDate = dl?.let { props.o(it)?.o("date") }
+            val people = props?.values?.mapNotNull { it as? JsonObject }?.filter { it.s("type") == "people" }?.flatMap { p ->
+                p.a("people").mapNotNull { u -> (u as? JsonObject)?.let { Person(it.s("id") ?: return@mapNotNull null, it.s("name").orEmpty()) } }
+            }.orEmpty()
+            return Task(
+                id = id,
+                kind = SourceKind.NOTION,
+                url = page.s("url") ?: "https://www.notion.so/$id",
+                projectId = projectId,
+                sourceKey = source.key,
+                title = NotionProps.plainText(props.o(schema.titleProp)).ifBlank { "" },
+                status = status,
+                statusGroup = opt?.group ?: "to_do",
+                statusColor = opt?.color,
+                planProp = plan,
+                deadlineProp = dl,
+                ps = planDate.s("start"),
+                pe = planDate.s("end"),
+                deadline = dlDate.s("start")?.take(10),
+                deadlineFull = dlDate.s("start"),
+                people = people,
+            )
+        }
+
+        /** Date property value: {date: {start, end}} or {date: null} to clear it. */
+        fun dateValue(start: String?, end: String?): JsonObject =
+            JsonObject(mapOf("date" to if (start == null) JsonNull else jsonOf("start" to start, "end" to end)))
+
+        /** A page body with one paragraph holding [link] (a shared link for a new task). */
+        fun linkBlock(link: String): kotlinx.serialization.json.JsonArray = kotlinx.serialization.json.JsonArray(
+            listOf(
+                jsonOf(
+                    "object" to "block",
+                    "type" to "paragraph",
+                    "paragraph" to mapOf("rich_text" to listOf(mapOf("type" to "text", "text" to mapOf("content" to link.take(2000), "link" to (if (link.startsWith("http")) mapOf("url" to link) else null))))),
+                ),
+            ),
+        )
+
+        fun titleValue(text: String): JsonObject =
+            JsonObject(mapOf("title" to JsonArray(listOf(jsonOf("text" to mapOf("content" to text))))))
+    }
+}

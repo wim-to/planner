@@ -1,0 +1,152 @@
+package to.wim.planner.ui.onboarding
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import to.wim.planner.R
+import to.wim.planner.data.auth.AccountState
+import to.wim.planner.data.auth.AccountStatus
+import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.CalendarInfo
+import to.wim.planner.data.model.CalendarPref
+import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.ui.components.ChoiceField
+import to.wim.planner.ui.components.Place
+import to.wim.planner.ui.components.SectionTitle
+import to.wim.planner.ui.settings.ProjectEditor
+import to.wim.planner.ui.settings.newProject
+import to.wim.planner.viewmodel.PlannerViewModel
+
+/**
+ * First run: sign in to Google, choose calendars, choose the time-slot calendar, connect Notion
+ * or ClickUp, make a first project. Everything after Google can be skipped; never shown again.
+ */
+@Composable
+fun Onboarding(
+    vm: PlannerViewModel,
+    settings: PlannerSettings,
+    calendars: List<CalendarInfo>,
+    accounts: Map<Service, AccountState>,
+    loading: Boolean,
+    onSignIn: (Service) -> Unit,
+) {
+    val google = accounts[Service.GOOGLE]?.status == AccountStatus.CONNECTED
+    var step by rememberSaveable { mutableIntStateOf(0) }
+    var project by rememberSaveable { mutableStateOf(false) }
+    val current = if (!google) 0 else step.coerceAtLeast(1)
+    val last = 4
+
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            LinearProgressIndicator(progress = { current / last.toFloat() }, modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp))
+            Column(
+                Modifier.weight(1f).widthIn(max = 560.dp).verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                when (current) {
+                    0 -> {
+                        Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(96.dp))
+                        Text(stringResource(R.string.onboarding_welcome), style = MaterialTheme.typography.headlineMedium)
+                        Text(stringResource(R.string.onboarding_welcome_body), style = MaterialTheme.typography.bodyLarge)
+                        Button(onClick = { onSignIn(Service.GOOGLE) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.onboarding_google)) }
+                        if (accounts[Service.GOOGLE]?.status == AccountStatus.EXPIRED) Text(stringResource(R.string.account_expired), color = MaterialTheme.colorScheme.error)
+                    }
+                    1 -> {
+                        Text(stringResource(R.string.onboarding_calendars), style = MaterialTheme.typography.headlineSmall)
+                        Text(stringResource(R.string.onboarding_calendars_body))
+                        if (calendars.isEmpty() && loading) CircularProgressIndicator()
+                        if (calendars.isEmpty() && !loading) Text(stringResource(R.string.calendars_none))
+                        calendars.forEach { c ->
+                            val pref = settings.cal[c.id] ?: CalendarPref()
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(pref.on, { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } })
+                                Text(c.name)
+                            }
+                        }
+                    }
+                    2 -> {
+                        Text(stringResource(R.string.onboarding_slot), style = MaterialTheme.typography.headlineSmall)
+                        Text(stringResource(R.string.onboarding_slot_body))
+                        SectionTitle(stringResource(R.string.slot_calendar), Modifier.padding(0.dp), place = Place.GOOGLE)
+                        ChoiceField(
+                            label = stringResource(R.string.slot_calendar),
+                            value = calendars.firstOrNull { it.id == settings.slotCal }?.name ?: stringResource(R.string.none),
+                            options = listOf<CalendarInfo?>(null) + calendars.filter { it.writable },
+                            optionLabel = { it?.name ?: stringResource(R.string.none) },
+                            onChoose = { c -> vm.updateSettings { it.copy(slotCal = c?.id) } },
+                        )
+                    }
+                    3 -> {
+                        Text(stringResource(R.string.onboarding_sources), style = MaterialTheme.typography.headlineSmall)
+                        Text(stringResource(R.string.onboarding_sources_body))
+                        listOf(Service.NOTION to R.string.place_notion, Service.CLICKUP to R.string.place_clickup).forEach { (s, label) ->
+                            val on = accounts[s]?.status == AccountStatus.CONNECTED
+                            OutlinedButton(onClick = { onSignIn(s) }, enabled = !on, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text(if (on) stringResource(R.string.onboarding_connected, stringResource(label)) else stringResource(R.string.onboarding_connect, stringResource(label)))
+                            }
+                        }
+                    }
+                    else -> {
+                        Text(stringResource(R.string.onboarding_project), style = MaterialTheme.typography.headlineSmall)
+                        Text(stringResource(R.string.onboarding_project_body))
+                        settings.projects.forEach { Text("• " + it.name) }
+                        Button(onClick = { project = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.project_add)) }
+                    }
+                }
+            }
+            if (current > 0) {
+                Row(Modifier.fillMaxWidth().widthIn(max = 560.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { vm.markOnboarded() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_skip)) }
+                    Spacer(Modifier.weight(1f))
+                    if (current > 1) TextButton(onClick = { step = current - 1 }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_back)) }
+                    Button(onClick = { if (current >= last) vm.markOnboarded() else step = current + 1 }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(if (current >= last) R.string.action_done else R.string.action_next))
+                    }
+                }
+            }
+        }
+    }
+    if (project) {
+        ProjectEditor(
+            project = newProject(settings),
+            isNew = true,
+            vm = vm,
+            notionConnected = accounts[Service.NOTION]?.status == AccountStatus.CONNECTED,
+            clickUpConnected = accounts[Service.CLICKUP]?.status == AccountStatus.CONNECTED,
+            onSave = { p -> vm.updateSettings { it.copy(projects = it.projects + p) }; project = false },
+            onDelete = { project = false },
+            onDismiss = { project = false },
+        )
+    }
+}

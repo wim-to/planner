@@ -206,7 +206,7 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk "dist/${base}-debug.apk"
           echo "path=android/dist/${base}-debug.apk" >> "$GITHUB_OUTPUT"
           echo "### Debug APK: \`${base}-debug.apk\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "Download it from **Artifacts** at the bottom of this page and install it on your phone. It installs as *Time Tracker Dev*, next to your real app." >> "$GITHUB_STEP_SUMMARY"
+          echo "Download it from **Artifacts** at the bottom of this page and install it on your phone. It installs as *Planner Dev*, next to your real app." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7

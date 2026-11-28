@@ -1,0 +1,355 @@
+package to.wim.planner.ui.dialogs
+
+import android.content.Intent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import to.wim.planner.R
+import to.wim.planner.data.api.ClickUpClient
+import to.wim.planner.data.api.CuStatus
+import to.wim.planner.data.api.NotionSchema
+import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.Person
+import to.wim.planner.data.model.Plan
+import to.wim.planner.data.model.Planning
+import to.wim.planner.data.model.SourceKind
+import to.wim.planner.data.model.Task
+import to.wim.planner.data.model.TaskProps
+import to.wim.planner.data.model.TimeEntry
+import to.wim.planner.data.model.TimeTracking
+import to.wim.planner.data.model.o
+import to.wim.planner.ui.Format
+import to.wim.planner.ui.calendar.CalendarModel
+import to.wim.planner.ui.components.ChoiceField
+import to.wim.planner.ui.components.DatePickerButton
+import to.wim.planner.ui.components.FullScreenDialog
+import to.wim.planner.ui.components.SectionTitle
+import to.wim.planner.ui.components.TimePickerButton
+import to.wim.planner.viewmodel.PlannerViewModel
+
+/** Taak: status, deadline, people and other simple properties, then Planning, then Tijd. */
+@Composable
+fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry) -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val zone = model.zone
+    // Notion: the page's own properties. ClickUp: statuses and members of the list.
+    var schema by remember { mutableStateOf<NotionSchema?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val before = remember { mutableStateMapOf<String, Any?>() }
+    val values = remember { mutableStateMapOf<String, Any?>() }
+    var users by remember { mutableStateOf<List<Person>>(emptyList()) }
+    var statuses by remember { mutableStateOf<List<CuStatus>>(emptyList()) }
+    var cuStatus by remember { mutableStateOf(task.status) }
+    var cuDue by remember { mutableStateOf(Dates.parseDay(task.deadline)) }
+    var cuPeople by remember { mutableStateOf(task.people.map { it.id }.toSet()) }
+    var saving by remember { mutableStateOf(false) }
+    var pickPeople by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(task.id) {
+        if (task.kind == SourceKind.NOTION) {
+            val sc = vm.repo.schemaFor(task)
+            val page = vm.repo.notionPage(task)
+            if (sc == null || page == null) {
+                failed = true
+            } else {
+                schema = sc
+                sc.props.filter { it.type in TaskProps.EDITABLE && it.name != task.planProp }.forEach { p ->
+                    val v = TaskProps.read(p.type, page.o("properties").o(p.name))
+                    before[p.name] = v
+                    values[p.name] = v
+                }
+                if (sc.props.any { it.type == "people" }) users = vm.repo.notionUsers()
+            }
+        } else {
+            statuses = vm.repo.clickUpStatuses(task)
+            users = vm.repo.clickUpMembers(task)
+        }
+        loaded = true
+    }
+
+    val types = schema?.props?.filter { it.name in values.keys }?.associate { it.name to it.type }.orEmpty()
+
+    fun save() {
+        saving = true
+        if (task.kind == SourceKind.NOTION) {
+            val (fwd, back) = TaskProps.diff(types, before.toMap(), values.toMap())
+            if (fwd.isEmpty()) return onDismiss()
+            val st = schema?.statusProp?.let { values[it] as? String } ?: task.status
+            val opt = schema?.statusOptions?.firstOrNull { it.name == st }
+            val dl = task.deadlineProp?.let { values[it] as? String }
+            val updated = task.copy(
+                status = st,
+                statusGroup = opt?.group ?: task.statusGroup,
+                statusColor = opt?.color ?: task.statusColor,
+                deadline = dl?.take(10),
+                deadlineFull = dl,
+            )
+            vm.saveNotionTask(task, fwd, updated, back) { ok -> saving = false; if (ok) onDismiss() }
+        } else {
+            val fwd = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
+            val back = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
+            if (cuStatus != task.status && cuStatus != null) {
+                fwd["status"] = JsonPrimitive(cuStatus)
+                task.status?.let { back["status"] = JsonPrimitive(it) }
+            }
+            val oldDue = Dates.parseDay(task.deadline)
+            if (cuDue != oldDue) {
+                fwd.putAll(ClickUpClient.dueFields(cuDue, vm.repo.clickUpZone()))
+                back.putAll(ClickUpClient.dueFields(oldDue, vm.repo.clickUpZone()))
+            }
+            val oldPeople = task.people.map { it.id }.toSet()
+            if (cuPeople != oldPeople) {
+                fun ids(s: Set<String>) = JsonArray(s.mapNotNull { it.toLongOrNull()?.let(::JsonPrimitive) })
+                fwd["assignees"] = JsonObject(mapOf("add" to ids(cuPeople - oldPeople), "rem" to ids(oldPeople - cuPeople)))
+                back["assignees"] = JsonObject(mapOf("add" to ids(oldPeople - cuPeople), "rem" to ids(cuPeople - oldPeople)))
+            }
+            if (fwd.isEmpty()) return onDismiss()
+            val st = statuses.firstOrNull { it.name == cuStatus }
+            val updated = task.copy(
+                status = cuStatus,
+                statusGroup = st?.type ?: task.statusGroup,
+                statusColor = st?.color ?: task.statusColor,
+                deadline = cuDue?.toString(),
+                deadlineFull = cuDue?.toString(),
+                people = users.filter { it.id in cuPeople }.ifEmpty { task.people.filter { it.id in cuPeople } },
+            )
+            vm.saveClickUpTask(task, JsonObject(fwd), updated, JsonObject(back)) { ok -> saving = false; if (ok) onDismiss() }
+        }
+    }
+
+    FullScreenDialog(
+        title = task.title,
+        confirm = stringResource(R.string.action_save),
+        confirmEnabled = loaded && !saving && !failed,
+        onDismiss = onDismiss,
+        onConfirm = ::save,
+        actions = { IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, task.url.toUri())) }) { Icon(Icons.Outlined.OpenInNew, stringResource(if (task.kind == SourceKind.NOTION) R.string.open_in_notion else R.string.open_in_clickup)) } },
+    ) {
+        Text(
+            model.settings.project(task.projectId)?.name.orEmpty(),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        when {
+            !loaded -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            failed -> Text(stringResource(R.string.task_load_failed), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
+            task.kind == SourceKind.NOTION -> schema?.let { sc ->
+                SectionTitle(stringResource(R.string.task_properties))
+                // Status and deadline first, then the rest in schema order.
+                val order = sc.props.filter { it.name in values.keys }.sortedBy {
+                    when (it.name) {
+                        sc.statusProp -> 0
+                        task.deadlineProp -> 1
+                        else -> 2
+                    }
+                }
+                order.forEach { p ->
+                    when (p.type) {
+                        "status", "select" -> ChoiceField(
+                            label = p.name,
+                            value = (values[p.name] as? String) ?: stringResource(R.string.none),
+                            options = listOf<String?>(null) + p.options.map { it.name },
+                            optionLabel = { it ?: stringResource(R.string.none) },
+                            onChoose = { values[p.name] = it },
+                        )
+                        "multi_select" -> Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            Text(p.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val chosen = (values[p.name] as? List<*>).orEmpty().map { it.toString() }
+                                p.options.forEach { o ->
+                                    FilterChip(o.name in chosen, { values[p.name] = if (o.name in chosen) chosen - o.name else chosen + o.name }, label = { Text(o.name) })
+                                }
+                            }
+                        }
+                        "checkbox" -> Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(p.name, Modifier.weight(1f))
+                            Checkbox(values[p.name] == true, { values[p.name] = it })
+                        }
+                        "date" -> Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(p.name, Modifier.weight(1f))
+                            val v = values[p.name] as? String
+                            DatePickerButton(p.name, Dates.parseDay(v), if (v == null) stringResource(R.string.none) else Format.value(v), { values[p.name] = it.toString() })
+                            if (v != null) TextButton(onClick = { values[p.name] = null }) { Text(stringResource(R.string.action_clear)) }
+                        }
+                        "people" -> PeopleRow(p.name, (values[p.name] as? List<*>).orEmpty().map { it.toString() }, users) { pickPeople = p.name }
+                        else -> OutlinedTextField(
+                            (values[p.name] as? String).orEmpty(),
+                            { values[p.name] = it },
+                            label = { Text(p.name) },
+                            singleLine = p.type != "rich_text",
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+            else -> {
+                SectionTitle(stringResource(R.string.task_properties))
+                ChoiceField(
+                    label = stringResource(R.string.field_status),
+                    value = cuStatus ?: stringResource(R.string.none),
+                    options = statuses,
+                    optionLabel = { it.name },
+                    onChoose = { cuStatus = it.name },
+                )
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.field_deadline), Modifier.weight(1f))
+                    DatePickerButton(stringResource(R.string.field_deadline), cuDue, cuDue?.let(Format::dayMedium) ?: stringResource(R.string.none), { cuDue = it })
+                    if (cuDue != null) TextButton(onClick = { cuDue = null }) { Text(stringResource(R.string.action_clear)) }
+                }
+                PeopleRow(stringResource(R.string.field_people), cuPeople.toList(), users.ifEmpty { task.people }) { pickPeople = "" }
+            }
+        }
+        PlanningSection(task, model, vm)
+        TimeSection(task, model, vm, onOpenEntry)
+    }
+
+    pickPeople?.let { prop ->
+        val chosen = if (task.kind == SourceKind.NOTION) (values[prop] as? List<*>).orEmpty().map { it.toString() }.toSet() else cuPeople
+        PeoplePicker(users.ifEmpty { task.people }, chosen, onDone = { picked ->
+            if (task.kind == SourceKind.NOTION) values[prop] = picked.toList() else cuPeople = picked
+            pickPeople = null
+        }, onDismiss = { pickPeople = null })
+    }
+}
+
+@Composable
+private fun PeopleRow(label: String, ids: List<String>, users: List<Person>, onEdit: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(label) },
+        supportingContent = { Text(ids.map { id -> users.firstOrNull { it.id == id }?.name ?: id }.joinToString(", ").ifEmpty { stringResource(R.string.none) }) },
+        trailingContent = { TextButton(onClick = onEdit) { Text(stringResource(R.string.action_change)) } },
+    )
+}
+
+@Composable
+private fun PeoplePicker(users: List<Person>, chosen: Set<String>, onDone: (Set<String>) -> Unit, onDismiss: () -> Unit) {
+    var picked by remember { mutableStateOf(chosen) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.field_people)) },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                items(users.size) { i ->
+                    val u = users[i]
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(u.id in picked, { picked = if (it) picked + u.id else picked - u.id })
+                        Text(u.name)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onDone(picked) }) { Text(stringResource(R.string.action_ok)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
+/** Planning: day, start and end (or all day); "Inplannen" writes it, "Terug naar Taken" clears it. */
+@Composable
+private fun PlanningSection(task: Task, model: CalendarModel, vm: PlannerViewModel) {
+    val zone = model.zone
+    val plan = Planning.planOf(task, zone)
+    var day by remember(task.ps) { mutableStateOf(plan?.let { Dates.dayOf(it.start, zone) } ?: Dates.dayOf(model.now, zone)) }
+    var allDay by remember(task.ps) { mutableStateOf(plan?.allDay ?: false) }
+    var startMin by remember(task.ps) { mutableIntStateOf(plan?.takeIf { !it.allDay }?.let { Dates.minuteOfDay(it.start, zone) } ?: 9 * 60) }
+    var endMin by remember(task.ps) { mutableIntStateOf(plan?.takeIf { !it.allDay }?.let { Dates.minuteOfDay(it.end, zone).let { m -> if (m == 0) 24 * 60 else m } } ?: 10 * 60) }
+    SectionTitle(stringResource(R.string.planning))
+    if (task.planProp == null) {
+        Text(stringResource(R.string.notice_no_planning), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            plan?.let { if (it.allDay) Format.dayLong(Dates.dayOf(it.start, zone)) else Format.dayMedium(Dates.dayOf(it.start, zone)) + ", " + Format.range(it.start, it.end) } ?: stringResource(R.string.not_planned),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            DatePickerButton(stringResource(R.string.field_date), day, Format.dayMedium(day), { day = it })
+            if (!allDay) {
+                TimePickerButton(stringResource(R.string.field_start), startMin, { m -> val len = endMin - startMin; startMin = m; endMin = (m + len).coerceAtMost(24 * 60) })
+                TimePickerButton(stringResource(R.string.field_end), endMin.coerceAtMost(24 * 60 - 1), { endMin = it })
+            }
+        }
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.all_day), Modifier.weight(1f))
+            Switch(allDay, { allDay = it })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = {
+                    val p = if (allDay) Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), true) else Plan(Dates.at(day, startMin, zone), Dates.at(day, endMin, zone), false)
+                    vm.planTask(task, p)
+                },
+                enabled = allDay || endMin > startMin,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(stringResource(R.string.action_plan)) }
+            if (plan != null) OutlinedButton(onClick = { vm.unplan(task) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_unplan)) }
+        }
+    }
+}
+
+/** Tijd: logged time for this task against what is planned, its entries, and a play button. */
+@Composable
+private fun TimeSection(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry) -> Unit) {
+    val project = model.settings.project(task.projectId)
+    if (project?.time?.ready != true) return
+    val entries = model.data.entries.filter { task.id in it.taskIds }.sortedByDescending { it.start }
+    val logged = TimeTracking.minutes(entries, model.now)
+    val planned = Planning.planOf(task, model.zone)?.takeIf { !it.allDay }?.let { (it.end - it.start) / Dates.MINUTE }
+    SectionTitle(stringResource(R.string.time))
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (planned != null) stringResource(R.string.time_logged_vs_planned, Format.duration(logged), Format.duration(planned)) else stringResource(R.string.time_logged, Format.duration(logged)),
+            Modifier.weight(1f),
+        )
+        IconButton(onClick = { vm.startTimer(task.projectId, task.title, task) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start_for, task.title)) }
+    }
+    entries.take(10).forEach { e ->
+        ListItem(
+            headlineContent = { Text(e.description.ifBlank { task.title }) },
+            supportingContent = { Text(Format.dayMedium(Dates.dayOf(e.start, model.zone)) + ", " + Format.range(e.start, e.end ?: model.now)) },
+            modifier = Modifier.heightIn(min = 56.dp).padding(0.dp),
+            trailingContent = { TextButton(onClick = { onOpenEntry(e) }) { Text(stringResource(R.string.action_edit)) } },
+        )
+    }
+}

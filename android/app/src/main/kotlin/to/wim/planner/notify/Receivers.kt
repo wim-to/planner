@@ -1,0 +1,84 @@
+package to.wim.planner.notify
+
+import android.app.job.JobParameters
+import android.app.job.JobService
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import to.wim.planner.PlannerApp
+
+/** An alarm went off: show its notification (only when the thing it is about still exists). */
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val r = Alarms.decode(intent.getStringExtra(EXTRA_REMINDER)) ?: return
+        Notifications.showReminder(context, r)
+    }
+
+    companion object {
+        const val EXTRA_REMINDER = "reminder"
+    }
+}
+
+/**
+ * Stop (or retry stopping) the running timer from its notification. It writes to Notion itself,
+ * so it works with the app closed; a failed stop shows a failed state with Retry.
+ */
+class TimerReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != ACTION_STOP) return
+        val id = intent.getStringExtra(EXTRA_ENTRY) ?: return
+        val app = context.applicationContext as PlannerApp
+        val done = goAsync()
+        app.appScope.launch {
+            try {
+                Background.stopTimer(app, id)
+            } finally {
+                done.finish()
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_STOP = "to.wim.planner.STOP_TIMER"
+        const val EXTRA_ENTRY = "entry"
+    }
+}
+
+/** After a restart or an update: schedule the refresh and the alarms again. */
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        val app = context.applicationContext as PlannerApp
+        val done = goAsync()
+        app.appScope.launch {
+            try {
+                Alarms.scheduleRefresh(app)
+                app.ensureStarted()
+                Background.update(app)
+            } finally {
+                done.finish()
+            }
+        }
+    }
+}
+
+/** The periodic background refresh (~30 min). */
+class RefreshJob : JobService() {
+    private var job: Job? = null
+
+    override fun onStartJob(params: JobParameters): Boolean {
+        val app = applicationContext as PlannerApp
+        job = app.appScope.launch {
+            val ok = runCatching { Background.refresh(app) }.isSuccess
+            jobFinished(params, !ok)
+        }
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters): Boolean {
+        job?.cancel()
+        return true
+    }
+}

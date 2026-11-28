@@ -1,0 +1,73 @@
+package to.wim.planner.data.model
+
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
+
+/**
+ * Date and time helpers shared by the data layer. Times are epoch milliseconds, days are
+ * [LocalDate]; the time zone is always passed in so the rules are tested with a fixed zone.
+ */
+object Dates {
+    const val MINUTE = 60_000L
+    const val HOUR = 60 * MINUTE
+    const val DAY = 24 * HOUR
+
+    /** True for a date-only value such as `2026-11-28` (an all-day planning or a deadline). */
+    fun isDateOnly(value: String): Boolean = value.length <= 10
+
+    /** Local ISO time with offset and seconds, as Notion and Google expect: `2026-11-28T14:15:00+01:00`. */
+    fun offsetIso(ms: Long, zone: ZoneId): String =
+        OffsetDateTime.ofInstant(Instant.ofEpochMilli(ms), zone)
+            .truncatedTo(ChronoUnit.SECONDS)
+            .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+
+    /** Parses a date, a date-time with offset or `Z`, or a local date-time (read in [zone]). */
+    fun parse(value: String?, zone: ZoneId): Long? {
+        val text = value?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        return runCatching {
+            when {
+                isDateOnly(text) -> LocalDate.parse(text).atStartOfDay(zone).toInstant().toEpochMilli()
+                text.endsWith("Z") || Regex("""[+-]\d{2}:?\d{2}$""").containsMatchIn(text.substring(10)) ->
+                    OffsetDateTime.parse(normalizeOffset(text)).toInstant().toEpochMilli()
+                else -> LocalDateTime.parse(text).atZone(zone).toInstant().toEpochMilli()
+            }
+        }.getOrNull()
+    }
+
+    private fun normalizeOffset(text: String): String {
+        // "+0100" -> "+01:00" (ClickUp and some Notion values leave out the colon).
+        val m = Regex("""([+-]\d{2})(\d{2})$""").find(text) ?: return text
+        return text.substring(0, m.range.first) + m.groupValues[1] + ":" + m.groupValues[2]
+    }
+
+    fun parseDay(value: String?): LocalDate? =
+        value?.takeIf { it.length >= 10 }?.let { runCatching { LocalDate.parse(it.substring(0, 10)) }.getOrNull() }
+
+    fun dayOf(ms: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+
+    fun startOfDay(day: LocalDate, zone: ZoneId): Long = day.atStartOfDay(zone).toInstant().toEpochMilli()
+
+    /** Minutes since midnight of [ms] in [zone]. */
+    fun minuteOfDay(ms: Long, zone: ZoneId): Int {
+        val t = Instant.ofEpochMilli(ms).atZone(zone)
+        return t.hour * 60 + t.minute
+    }
+
+    fun at(day: LocalDate, minuteOfDay: Int, zone: ZoneId): Long =
+        day.atStartOfDay(zone).plusMinutes(minuteOfDay.toLong()).toInstant().toEpochMilli()
+
+    /** First day of the week that holds [day]; [weekStart] 1 = Monday ... 7 = Sunday (spec: weekStart). */
+    fun weekStartOf(day: LocalDate, weekStart: Int): LocalDate =
+        day.with(TemporalAdjusters.previousOrSame(DayOfWeek.of(weekStart.coerceIn(1, 7))))
+
+    /** ISO week number, as the calendar header shows it. */
+    fun isoWeek(day: LocalDate): Int = day.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)
+}
