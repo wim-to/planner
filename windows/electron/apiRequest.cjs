@@ -1,0 +1,104 @@
+// The one network door for the Planner window: the renderer asks for "service + path + query +
+// body", this module checks the request, builds the URL on a fixed host per service, adds the
+// sign-in token (which the renderer never sees) and retries once with a renewed token on 401.
+//
+// Hosts (and nothing else): Google Calendar, the Notion API, the ClickUp API and the Planner
+// server's /sync/ documents. Electron-free, unit tested in apiRequest.test.cjs.
+
+const BASES = {
+  google: 'https://www.googleapis.com/calendar/v3/',
+  notion: 'https://api.notion.com/v1/',
+  clickup: 'https://api.clickup.com/api/v2/',
+  sync: 'https://planner.wim.to/sync/',
+};
+const NOTION_VERSION = '2022-06-28';
+const METHODS = {
+  google: ['GET', 'POST', 'PATCH', 'DELETE'],
+  notion: ['GET', 'POST', 'PATCH'],
+  clickup: ['GET', 'PUT'],
+  sync: ['GET', 'PUT'],
+};
+const SYNC_DOCS = ['settings', 'planning'];
+const MAX_BODY = 512 * 1024;
+// Percent-encoded path characters; no "?", "#", backslash or spaces.
+const PATH_RE = /^[A-Za-z0-9\-._~%@:+!$&'()*,;=/]+$/;
+
+function isScalar(v) {
+  return typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v));
+}
+
+/** Throws when `req` is not something the app is allowed to send. Returns a clean copy. */
+function validate(service, req) {
+  if (!Object.hasOwn(BASES, service)) throw new Error('Unknown service');
+  if (!req || typeof req !== 'object') throw new Error('Invalid request');
+  const method = String(req.method || 'GET').toUpperCase();
+  if (!METHODS[service].includes(method)) throw new Error('Method not allowed');
+  const path = req.path;
+  if (typeof path !== 'string' || !path || path.length > 600 || !PATH_RE.test(path)) throw new Error('Invalid path');
+  if (path.startsWith('/') || path.split('/').some((part) => part === '..' || part === '.' || part === '')) throw new Error('Invalid path');
+  if (service === 'sync' && !SYNC_DOCS.includes(path)) throw new Error('Invalid path');
+  const query = {};
+  if (req.query != null) {
+    if (typeof req.query !== 'object' || Array.isArray(req.query)) throw new Error('Invalid query');
+    for (const [key, value] of Object.entries(req.query)) {
+      if (!/^[A-Za-z0-9_[\]]+$/.test(key)) throw new Error('Invalid query');
+      if (value == null) continue;
+      if (Array.isArray(value) ? !value.every(isScalar) : !isScalar(value)) throw new Error('Invalid query');
+      query[key] = value;
+    }
+  }
+  let body;
+  if (req.body !== undefined) {
+    if (method === 'GET' || method === 'DELETE') throw new Error('Body not allowed');
+    if (!req.body || typeof req.body !== 'object') throw new Error('Invalid body');
+    body = JSON.stringify(req.body);
+    if (body.length > MAX_BODY) throw new Error('Body too large');
+  }
+  return { method, path, query, body };
+}
+
+function buildUrl(service, path, query) {
+  const url = new URL(path, BASES[service]);
+  for (const [key, value] of Object.entries(query || {})) {
+    for (const v of Array.isArray(value) ? value : [value]) url.searchParams.append(key, String(v));
+  }
+  return url.toString();
+}
+
+/** createApi({auth, fetchImpl}).request(service, req) -> {status, data} */
+function createApi({ auth, fetchImpl = (...args) => fetch(...args) }) {
+  async function send(service, clean, token) {
+    const headers = { Accept: 'application/json' };
+    if (clean.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (service === 'clickup') headers.Authorization = token;
+    else headers.Authorization = `Bearer ${token}`;
+    if (service === 'notion') headers['Notion-Version'] = NOTION_VERSION;
+    const response = await fetchImpl(buildUrl(service, clean.path, clean.query), { method: clean.method, headers, body: clean.body });
+    const text = await response.text();
+    let data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = { message: text.slice(0, 300) };
+    }
+    return { status: response.status, data };
+  }
+
+  async function request(service, req) {
+    const clean = validate(service, req);
+    const account = service === 'sync' ? 'google' : service;
+    const token = await auth.token(account);
+    if (!token) return { status: 401, data: { error: 'not_signed_in' } };
+    let result = await send(service, clean, token);
+    if (result.status === 401 && account !== 'clickup') {
+      const renewed = await auth.refresh(account, token);
+      if (!renewed) return { status: 401, data: { error: 'not_signed_in' } };
+      result = await send(service, clean, renewed);
+    }
+    return result;
+  }
+
+  return { request };
+}
+
+module.exports = { BASES, NOTION_VERSION, buildUrl, createApi, validate };

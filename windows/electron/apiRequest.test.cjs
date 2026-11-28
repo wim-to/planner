@@ -1,0 +1,75 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { buildUrl, createApi, validate } = require('./apiRequest.cjs');
+
+test('builds URLs on the fixed host per service, with repeated query keys', () => {
+  assert.equal(
+    buildUrl('google', 'calendars/a%40b.com/events', { singleEvents: true, eventTypes: ['default', 'focusTime'] }),
+    'https://www.googleapis.com/calendar/v3/calendars/a%40b.com/events?singleEvents=true&eventTypes=default&eventTypes=focusTime',
+  );
+  assert.equal(buildUrl('notion', 'databases/abc/query', {}), 'https://api.notion.com/v1/databases/abc/query');
+  assert.equal(buildUrl('clickup', 'team/1/task', { 'list_ids[]': ['9'] }), 'https://api.clickup.com/api/v2/team/1/task?list_ids%5B%5D=9');
+  assert.equal(buildUrl('sync', 'planning', {}), 'https://planner.wim.to/sync/planning');
+});
+
+test('refuses anything outside the allowed shape', () => {
+  assert.throws(() => validate('evil', { path: 'x' }));
+  assert.throws(() => validate('notion', { method: 'DELETE', path: 'pages/x' }));
+  assert.throws(() => validate('notion', { path: '../oauth/token' }));
+  assert.throws(() => validate('notion', { path: '/pages' }));
+  assert.throws(() => validate('notion', { path: 'pages?x=1' }));
+  assert.throws(() => validate('google', { path: 'https://evil.example/x' }));
+  assert.throws(() => validate('google', { path: '//evil.example/x' }));
+  assert.throws(() => validate('sync', { path: 'other' }));
+  assert.throws(() => validate('google', { path: 'x', query: { a: { b: 1 } } }));
+  assert.throws(() => validate('google', { method: 'GET', path: 'x', body: {} }));
+  assert.throws(() => validate('notion', { method: 'POST', path: 'x', body: { big: 'a'.repeat(600000) } }));
+  assert.equal(validate('sync', { method: 'put', path: 'settings', body: { data: {} } }).method, 'PUT');
+});
+
+function fakeAuth(tokens) {
+  return {
+    calls: [],
+    token: async (s) => tokens[s] || null,
+    async refresh(s) {
+      this.calls.push(s);
+      tokens[s] = tokens[`${s}New`] || null;
+      return tokens[s];
+    },
+  };
+}
+
+test('adds the token per service (ClickUp without Bearer, Notion with its version)', async () => {
+  const seen = [];
+  const api = createApi({
+    auth: fakeAuth({ notion: 'n1', clickup: 'c1', google: 'g1' }),
+    fetchImpl: async (url, init) => {
+      seen.push({ url, init });
+      return { status: 200, text: async () => '{"ok":true}' };
+    },
+  });
+  assert.deepEqual(await api.request('notion', { method: 'POST', path: 'search', body: { a: 1 } }), { status: 200, data: { ok: true } });
+  await api.request('clickup', { path: 'user' });
+  await api.request('sync', { path: 'settings' });
+  assert.equal(seen[0].init.headers.Authorization, 'Bearer n1');
+  assert.equal(seen[0].init.headers['Notion-Version'], '2022-06-28');
+  assert.equal(seen[0].init.body, '{"a":1}');
+  assert.equal(seen[1].init.headers.Authorization, 'c1');
+  assert.equal(seen[2].init.headers.Authorization, 'Bearer g1', 'sync uses the Google sign-in');
+});
+
+test('renews once on 401 and retries; without a sign-in it answers 401 without calling out', async () => {
+  const auth = fakeAuth({ google: 'old', googleNew: 'new' });
+  const used = [];
+  const api = createApi({
+    auth,
+    fetchImpl: async (_url, init) => {
+      used.push(init.headers.Authorization);
+      return { status: init.headers.Authorization === 'Bearer new' ? 200 : 401, text: async () => '{}' };
+    },
+  });
+  assert.equal((await api.request('google', { path: 'users/me/calendarList' })).status, 200);
+  assert.deepEqual(used, ['Bearer old', 'Bearer new']);
+  const none = createApi({ auth: fakeAuth({}), fetchImpl: async () => assert.fail('no call') });
+  assert.equal((await none.request('notion', { path: 'users' })).status, 401);
+});
