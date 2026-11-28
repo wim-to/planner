@@ -1,1541 +1,876 @@
+// The app state and every action (zustand). Data comes from the external services; the store keeps
+// a local cache so the app opens offline, and writes go straight to the service of record
+// (Notion, Google Calendar, ClickUp) or to the synced Planner documents.
 import { create } from 'zustand';
-import { computeStartTime, computeEndTime } from '../lib/rounding.js';
-import { toNotionDateTime, fallbackDescription, isFallbackDescription } from '../lib/format.js';
-import { t, setLocale } from '../lib/i18n.js';
-import { errorMessage, isSignInCancelled } from '../lib/errors.js';
-import { withPresetTitles, needsPresetTitles } from '../lib/presets.js';
-import { syncDecision } from '../lib/syncDecision.js';
-import { countMissingExtraProps } from '../lib/schema.js';
-import { WRITABLE_EXTRA_TYPES, emptyValueFor, buildPropertyValue, parsePropertyValue, coerceInputValue } from '../lib/notionValues.js';
+import { createGoogle, toGoogleTimes } from '../lib/google.js';
+import { createNotion, dateValue } from '../lib/notion.js';
+import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
+import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
+import { defaultSettings, newProject, normalizeSettings, sourceFields } from '../lib/settings.js';
+import { addDays, addMinutes, dayStart, offsetISO, parseYMD, viewRange, ymd } from '../lib/dates.js';
+import { checkMeetingLink, linkToMeeting, parseSlot, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
+import { entryFromPage, pickOpdracht, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
+import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
+import { createUndo, rsvpAttendees } from '../lib/commands.js';
+import { endSeriesBefore, followingRecurrence, shiftSeriesTimes } from '../lib/recurring.js';
+import { buildSchedule, createNotifier, normalizeNotify } from '../lib/notify.js';
+import { translate } from '../i18n.js';
 
-const api = window.notionAPI;
+const POLL_MS = 60000;
+let docs = { settings: null, planning: null };
+let api = null;
+let pollTimer = null;
+const undo = createUndo();
+let notifier = null;
+const notifyTargets = new Map();
 
-// Set once applyTheme has subscribed to OS light/dark changes.
-let followingSystemTheme = false;
+const normalizePlanning = (x) => ({ ...(x && typeof x === 'object' ? x : {}), plans: { ...(x && x.plans) }, meetings: { ...(x && x.meetings) } });
+export const sourceId = (project, i) => `${project.id}#${i}`;
+const errText = (e) => (e && e.message) || String(e);
+const DEVICE_KEY = 'planner.device';
+const CACHE_KEY = 'planner.cache';
 
-const idleTimer = {
-  running: false,
-  notionPageId: null,
-  roundedStart: null,
-  startISO: null,
-  rawStart: null,
-  propertyMap: null,
-  elapsedSeconds: 0,
-  tickInterval: null,
-};
-
-// ---- Migration from the pre-workspace schema ----
-
-const migratePropertyMap = (old) => {
-  if (!old) return {};
-  if (old.timeEntryTitleProp !== undefined) return old;
-  return {
-    timeEntryTitleProp: old.tijdsTitleProp ?? '',
-    timeEntryDateProp: old.tijdsTijdProp ?? '',
-    timeEntryStatusProp: old.tijdsStatusProp ?? '',
-    timeEntryStatusRunning: old.tijdsStatusRunning ?? '',
-    timeEntryStatusDone: old.tijdsStatusDone ?? '',
-    timeEntryRelationProp: old.tijdsRelationProp ?? '',
-  };
-};
-
-const migrateActiveTimer = (at) => {
-  if (!at) return null;
-  if (at.workspaceId !== undefined) return at;
-  return {
-    notionPageId: at.notionPageId,
-    roundedStart: at.roundedStart,
-    rawStart: at.rawStart,
-    workspaceId: at.projectId ?? null,
-    projectId: at.deelprojectId ?? null,
-    projectName: at.deelprojectName ?? '',
-    description: at.description ?? '',
-    propertyMap: migratePropertyMap(at.propertyMap),
-  };
-};
-
-// How long a locally-stopped timer is hidden from the running-timer list while
-// Notion's query catches up.
-const RECENTLY_STOPPED_TTL_MS = 60_000;
-
-// pageId -> when it was started on this device. The same lag works the other
-// way: a page created a moment ago can be missing from the running-timer query,
-// which read as "stopped elsewhere" and cleared the timer that was just started.
-const recentlyStarted = new Map();
-const wasJustStarted = (pageId) => {
-  const ts = recentlyStarted.get(pageId);
-  if (ts === undefined) return false;
-  if (Date.now() - ts < RECENTLY_STOPPED_TTL_MS) return true;
-  recentlyStarted.delete(pageId);
-  return false;
-};
-
-let toastSeq = 0;
-// React StrictMode deliberately runs mount effects twice in development. Keep
-// initialization process-wide so that this does not register duplicate tray
-// listeners or start multiple auto-refresh intervals.
-let initialized = false;
-// The in-flight loadExtraFields() of the selected workspace, so a start can
-// wait for its field definitions.
-let extrasLoadPromise = null;
-
-/**
- * The input definitions for a workspace's extra properties: the live Notion type of each
- * configured property plus the options it can be set to. Used by the timer form and the
- * preset editor. `missing` counts configured fields the app can't show (lib/schema.js).
- * Throws when Notion can't be reached.
- */
-export async function fetchExtraFieldDefs(workspace) {
-  if (!(workspace?.extraProps?.length)) return { defs: [], missing: 0 };
-  const schema = await api.getDatabaseSchema(workspace.timeEntriesDbId);
-  let users = null;
-  const defs = [];
-  for (const { propName: name, required } of workspace.extraProps) {
-    const prop = schema?.[name];
-    if (!prop || !WRITABLE_EXTRA_TYPES.includes(prop.type)) continue;
-    const def = { name, type: prop.type, options: [], required: !!required };
-    if (prop.type === 'select' || prop.type === 'multi_select' || prop.type === 'status') {
-      def.options = (prop[prop.type]?.options ?? []).map((o) => ({ name: o.name }));
-    } else if (prop.type === 'people') {
-      users = users ?? (await api.listUsers());
-      def.options = users;
-    } else if (prop.type === 'relation' && prop.relation?.database_id) {
-      def.options = await api.fetchDatabasePages(prop.relation.database_id);
-    }
-    defs.push(def);
-  }
-  return { defs, missing: countMissingExtraProps(workspace.extraProps, schema, WRITABLE_EXTRA_TYPES) };
+function readDevice(storage) {
+  const d = storage.get(DEVICE_KEY) || {};
+  return { view: d.view || null, anchor: d.anchor || ymd(new Date()), tab: d.tab === 'time' ? 'time' : 'tasks', board: false, dockOpen: d.dockOpen !== false };
 }
 
-export const useStore = create((set, get) => ({
-  // Settings
-  /** False until the stored settings have been read, so the setup screen doesn't flash at start. */
-  settingsLoaded: false,
-  /** The signed-in Notion workspace ({ workspaceName }), or null. The token stays in the main process. */
-  notionAccount: null,
-  /** True while the browser is open for "Sign in with Notion". */
-  signingIn: false,
-  workspaces: [],
-  alwaysOnTop: true,
-  startWithWindows: false,
-  // Global toggles for the per-entry Notion actions on active/recent timers.
-  showNotionLink: true,
-  showArchiveAction: true,
-
-  // Settings sync through the sign-in server. Device-only switch; on by default.
-  syncEnabled: true,
-  settingsUpdatedAt: null,
-  lastSyncedUpdatedAt: null,
-  syncing: false,
-  syncError: null,
-
-  // UI
-  view: 'timer',
-  toasts: [],
-  isStarting: false,
-  isStopping: false,
-  theme: 'auto',
-  showAlreadyRunningWarning: false,
-  pendingStartAction: null,
-
-  // Session state
-  selectedWorkspaceId: null,
-  selectedProjectId: null,
-  description: '',
-  extraFieldDefs: [],
-  extrasLoading: false,
-  /** Configured extra fields the app can't show (missing in the schema or not writable). */
-  extrasMissing: 0,
-  extraValues: {},
-
-  // Timer state
-  timer: { ...idleTimer },
-
-  // Running timers from Notion
-  runningTimers: [],
-  runningTimersLoading: false,
-  // pageId -> timestamp of timers stopped locally. Notion's running-timer query
-  // can briefly still return a just-stopped entry (replication lag); we ignore
-  // those so the app doesn't re-adopt them (which would re-colour the tray icon).
-  recentlyStopped: {},
-  recentEntries: [],
-  recentEntriesLoading: false,
-  // True when the last load failed and there is nothing to show, so the list can say so.
-  recentEntriesFailed: false,
-  deleteConfirm: null,
-
-  // Deleted-page dialog: { notionPageId, title, startISO }
-  deletedPageInfo: null,
-
-  setView: (view) => set({ view }),
-  setDescription: (description) => set({ description }),
-  setExtraValue: (name, value) =>
-    set((s) => ({ extraValues: { ...s.extraValues, [name]: value } })),
-
-  getRoundingMinutes: () => {
-    const ws = get().workspaces.find((w) => w.id === get().selectedWorkspaceId);
-    return ws?.roundingMinutes ?? 15;
-  },
-
-  addToast: (toast) => {
-    const id = ++toastSeq;
-    set((state) => ({ toasts: [...state.toasts, { id, ...toast }] }));
-    if (!toast.sticky) {
-      setTimeout(() => get().dismissToast(id), 6000);
-    }
-    return id;
-  },
-  dismissToast: (id) =>
-    set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
-
-  // ---- Init / settings ----
-
-  init: async () => {
-    if (initialized) return;
-    initialized = true;
-
-    const settings = await api.getSettings();
-    const notionAccount = (await api.getNotionAccount?.()) ?? null;
-
-    const hasLegacy =
-      (settings.projects?.length ?? 0) > 0 && !(settings.workspaces?.length);
-    const rawWorkspaces = hasLegacy
-      ? settings.projects.map((p) => ({
-          id: p.id,
-          name: p.name,
-          timeEntriesDbId: p.tijdsregistratiesDbId,
-          projectsDbId: p.deelprojectenDbId,
-          roundingEnabled: settings.roundingEnabled ?? true,
-          propertyMap: migratePropertyMap(p.propertyMap),
-        }))
-      : settings.workspaces ?? [];
-
-    const workspaces = rawWorkspaces.map((ws) => {
-      const extraProps = (ws.extraProps || []).map((ep) =>
-        typeof ep === 'string' ? { propName: ep, defaultValue: null } : ep
-      );
-      const roundingMinutes =
-        ws.roundingMinutes !== undefined
-          ? ws.roundingMinutes
-          : ws.roundingEnabled === false
-          ? 0
-          : 15;
-      return withPresetTitles({ ...ws, extraProps, roundingMinutes });
+export const useStore = create((set, get) => {
+  const t = (key, vars) => translate(get().settings.lang, key, vars);
+  const toast = (text, kind = 'info') => {
+    const id = Math.random().toString(36).slice(2);
+    set((s) => ({ toasts: [...s.toasts, { id, text, kind }] }));
+    setTimeout(() => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) })), kind === 'error' ? 8000 : 4500);
+  };
+  const saveDevice = () => {
+    const s = get();
+    s.platform?.storage.set(DEVICE_KEY, { view: s.device.view, anchor: s.device.anchor, tab: s.device.tab, dockOpen: s.device.dockOpen });
+  };
+  const saveCache = () => {
+    const s = get();
+    s.platform?.storage.set(CACHE_KEY, { calendars: s.calendars, tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { list: v.list }])), cu: s.cu });
+  };
+  const patchTask = (key, changes) =>
+    set((s) => {
+      const tasks = {};
+      for (const [sid, v] of Object.entries(s.tasks)) tasks[sid] = { ...v, list: v.list.map((x) => (x.key === key ? { ...x, ...changes } : x)) };
+      return { tasks };
     });
+  const allTasks = () => Object.values(get().tasks).flatMap((v) => v.list);
+  const findTask = (key) => allTasks().find((x) => x.key === key) || null;
+  const range = () => {
+    const s = get();
+    return viewRange(s.device.view || s.settings.view, parseYMD(s.device.anchor), s.settings.weekStart);
+  };
 
-    const lastUsedWorkspaceId =
-      settings.lastUsedWorkspaceId ?? settings.lastUsedProjectId ?? null;
-    const activeTimer = migrateActiveTimer(settings.activeTimer);
+  return {
+    platform: null,
+    ready: false,
+    settings: defaultSettings(),
+    planning: emptyPlanning(),
+    syncStatus: 'saved',
+    device: { view: null, anchor: ymd(new Date()), tab: 'tasks', board: false, dockOpen: true },
+    accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false } },
+    signingIn: null,
+    calendars: [],
+    calError: null,
+    events: [],
+    eventErrors: {},
+    loadingEvents: false,
+    tasks: {},
+    schemas: {},
+    cu: { user: null, teams: [] },
+    entries: [],
+    timeErrors: {},
+    timeStatusType: {},
+    panel: null,
+    confirm: null,
+    settingsOpen: false,
+    toasts: [],
+    now: Date.now(),
+    toast,
 
-    const needsMigrationSave =
-      hasLegacy ||
-      settings.projects !== undefined ||
-      rawWorkspaces.some(
-        (ws) =>
-          ws.roundingMinutes === undefined ||
-          (ws.extraProps || []).some((ep) => typeof ep === 'string') ||
-          needsPresetTitles(ws)
-      );
-    if (needsMigrationSave) {
-      // The tray menu lists preset titles, so it's rebuilt once they're on disk.
-      Promise.resolve(api.saveSettings({
-        workspaces,
-        lastUsedWorkspaceId,
-        activeTimer,
-        projects: undefined,
-        lastUsedProjectId: undefined,
-        roundingEnabled: undefined,
-      })).then(() => api.notifySettingsChanged?.());
-    }
-
-    // Settings used to sync through a Notion page; they now sync through the sign-in server.
-    // The page is no longer read. "Last synced" referred to that page, so it is forgotten too.
-    const oldSyncPage = settings.syncPageId !== undefined;
-    if (oldSyncPage) {
-      api.saveSettings({
-        syncPageId: undefined,
-        syncPageTitle: undefined,
-        syncPageUrl: undefined,
-        lastSyncedUpdatedAt: undefined,
+    // ---------- start ----------
+    async init(platform) {
+      api = { google: createGoogle(platform.request), notion: createNotion(platform.request), clickup: createClickUp(platform.request), calsync: createCalsyncClient(platform.request) };
+      const device = readDevice(platform.storage);
+      const cache = platform.storage.get(CACHE_KEY) || {};
+      set({ platform, device, calendars: cache.calendars || [], tasks: Object.fromEntries(Object.entries(cache.tasks || {}).map(([k, v]) => [k, { list: v.list || [], error: null, loading: false }])), cu: cache.cu || { user: null, teams: [] } });
+      const docOpts = (name, kind, initial, normalize, key) => ({
+        name,
+        kind,
+        initial,
+        normalize,
+        storage: platform.storage,
+        request: (method, body) => platform.request('sync', { method, path: name, ...(body ? { body } : {}) }),
+        onData: (data) => {
+          set({ [key]: data });
+          if (key === 'settings') platform.setTheme(data.theme);
+        },
+        onStatus: (syncStatus) => set({ syncStatus }),
       });
-    }
+      docs.settings = createSyncDoc(docOpts('settings', 'settings', defaultSettings(), normalizeSettings, 'settings'));
+      docs.planning = createSyncDoc(docOpts('planning', 'planning', emptyPlanning(), normalizePlanning, 'planning'));
+      set({ settings: docs.settings.get(), planning: docs.planning.get() });
+      platform.setTheme(get().settings.theme);
 
-    const activeLocale = settings.locale || 'system';
-    setLocale(activeLocale);
-
-    set({
-      settingsLoaded: true,
-      notionAccount,
-      workspaces,
-      alwaysOnTop: settings.alwaysOnTop !== false,
-      startWithWindows: settings.startWithWindows === true,
-      showNotionLink: settings.showNotionLink !== false,
-      showArchiveAction: settings.showArchiveAction !== false,
-      theme: settings.theme || 'auto',
-      locale: activeLocale,
-      dateFormat: settings.dateFormat || 'DD/MM/YYYY',
-      timeFormat: settings.timeFormat || '24h',
-      syncEnabled: settings.syncEnabled !== false,
-      settingsUpdatedAt: settings.settingsUpdatedAt || null,
-      lastSyncedUpdatedAt: oldSyncPage ? null : settings.lastSyncedUpdatedAt || null,
-    });
-
-    if (!notionAccount || !workspaces.length) {
-      set({ view: 'settings' });
-    }
-
-    if (activeTimer && activeTimer.notionPageId) {
-      set({ description: activeTimer.description || '', view: 'timer' });
-      if (activeTimer.workspaceId) {
-        await get().selectWorkspace(activeTimer.workspaceId, activeTimer);
-        set({ selectedProjectId: activeTimer.projectId || null });
-      }
-      get().beginTicking({
-        pageId: activeTimer.notionPageId,
-        roundedStart: new Date(activeTimer.roundedStart),
-        startISO: activeTimer.roundedStart,
-        rawStart: new Date(activeTimer.rawStart || activeTimer.roundedStart),
-        propertyMap: activeTimer.propertyMap,
+      const signIn = await platform.completeSignIn();
+      if (signIn && signIn.error) toast(t('toast.signInFailed', { service: t(`service.${signIn.service}`) }), 'error');
+      set({ accounts: await platform.accounts() });
+      platform.onAuthChanged(async () => {
+        const accounts = await platform.accounts();
+        set({ accounts });
+        for (const svc of ['google', 'notion', 'clickup']) if (accounts[svc].expired) toast(t('toast.expired', { service: t(`service.${svc}`) }), 'error');
       });
-    } else if (lastUsedWorkspaceId) {
-      const exists = workspaces.some((w) => w.id === lastUsedWorkspaceId);
-      if (exists) get().selectWorkspace(lastUsedWorkspaceId);
-    }
-
-    if (notionAccount && workspaces.length) {
-      get().loadRunningTimers();
-      get().loadRecentEntries();
-    }
-
-    if (notionAccount && settings.syncEnabled !== false) {
-      get().syncNow();
-    }
-
-    get().applyTheme();
-
-    // Signed out elsewhere (Settings) or Notion no longer accepts the sign-in.
-    api.onAuthChanged?.(({ account, reason }) => {
-      set({ notionAccount: account ?? null });
-      if (reason === 'expired') {
-        get().addToast({ type: 'error', message: t('toastSignInExpired'), sticky: true });
-      }
-    });
-
-    // Tray preset shortcuts
-    if (api.onTrayApplyPreset) {
-      api.onTrayApplyPreset(({ workspaceId, preset }) => {
-        get().applyPreset(workspaceId, preset);
+      platform.onFocus(() => get().refreshAll({ quiet: true }));
+      platform.onTrayAction((action) => {
+        const running = get().running();
+        if (action === 'stop' && running) get().stopTimer(running);
+        if (action === 'start') set({ panel: { type: 'newTimer' } });
       });
-    }
+      set({ ready: true });
+      if (get().accounts.google.connected) await get().afterGoogle();
+      clearInterval(pollTimer);
+      pollTimer = setInterval(() => get().poll(), POLL_MS);
+      setInterval(() => set({ now: Date.now() }), 15000);
+    },
 
-    // 60s auto-refresh
-    setInterval(() => {
-      const s = get();
-      if (s.notionAccount && s.workspaces.length) {
-        get().loadRunningTimers();
-        get().loadRecentEntries();
-      }
-      if (s.notionAccount && s.syncEnabled) {
-        get().syncNow();
-      }
-    }, 60_000);
-  },
+    async afterGoogle() {
+      await Promise.all([docs.settings.pull(), docs.planning.pull()]);
+      await get().loadCalendars();
+      await get().refreshAll();
+    },
 
-  /** "Sign in with Notion": opens the browser and waits until the user is back. */
-  signIn: async () => {
-    if (get().signingIn) return;
-    set({ signingIn: true });
-    try {
-      const notionAccount = await api.signIn();
-      set({ notionAccount });
-      get().addToast({ type: 'success', message: t('toastSignedIn').replace('{workspace}', notionAccount?.workspaceName || 'Notion') });
-      get().refreshAll();
-    } catch (err) {
-      if (!isSignInCancelled(err)) {
-        get().addToast({ type: 'error', message: `${t('toastSignInFailed')}: ${errorMessage(err)}` });
-      }
-    } finally {
-      set({ signingIn: false });
-    }
-  },
+    async poll() {
+      if (!get().accounts.google.connected) return;
+      await Promise.all([docs.settings.pull(), docs.planning.pull()]);
+      await Promise.all([get().loadTime(), get().loadEvents({ quiet: true })]);
+      get().scheduleNotifications();
+    },
 
-  cancelSignIn: () => api.cancelSignIn(),
+    async refreshAll({ quiet = false } = {}) {
+      if (!get().accounts.google.connected) return;
+      if (quiet) await Promise.all([docs.settings.pull(), docs.planning.pull()]);
+      await Promise.all([get().loadEvents({ quiet }), get().loadTasks(), get().loadTime()]);
+      await get().reconcileMeetings();
+      get().scheduleNotifications();
+    },
 
-  signOut: async () => {
-    await api.signOut();
-    set({ notionAccount: null });
-    get().addToast({ type: 'success', message: t('toastSignedOut') });
-  },
-
-  // Bumped whenever a synced field (workspaces/presets, theme, locale, formats,
-  // Notion-action toggles) changes, so syncNow() knows this device has local
-  // edits that need pushing.
-  touchSettingsUpdatedAt: () => {
-    const ts = new Date().toISOString();
-    set({ settingsUpdatedAt: ts });
-    api.saveSettings({ settingsUpdatedAt: ts });
-  },
-
-  addWorkspace: async (workspace) => {
-    const workspaces = [...get().workspaces, workspace];
-    await api.saveSettings({ workspaces });
-    set({ workspaces });
-    api.notifySettingsChanged?.();
-    get().touchSettingsUpdatedAt();
-  },
-
-  updateWorkspace: async (updatedWorkspace) => {
-    const workspaces = get().workspaces.map((w) =>
-      w.id === updatedWorkspace.id ? updatedWorkspace : w
-    );
-    await api.saveSettings({ workspaces });
-    set({ workspaces });
-    api.notifySettingsChanged?.();
-    get().touchSettingsUpdatedAt();
-    if (get().selectedWorkspaceId === updatedWorkspace.id) {
-      get().selectWorkspace(updatedWorkspace.id);
-    }
-  },
-
-  moveWorkspace: async (id, direction) => {
-    const workspaces = [...get().workspaces];
-    const idx = workspaces.findIndex((w) => w.id === id);
-    const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
-    if (swapIdx < 0 || swapIdx >= workspaces.length) return;
-    [workspaces[idx], workspaces[swapIdx]] = [workspaces[swapIdx], workspaces[idx]];
-    await api.saveSettings({ workspaces });
-    set({ workspaces });
-    get().touchSettingsUpdatedAt();
-  },
-
-  deleteWorkspace: async (workspaceId) => {
-    const workspaces = get().workspaces.filter((w) => w.id !== workspaceId);
-    await api.saveSettings({ workspaces });
-    const patch = { workspaces };
-    if (get().selectedWorkspaceId === workspaceId) {
-      Object.assign(patch, {
-        selectedWorkspaceId: null,
-        selectedProjectId: null,
-      });
-      await api.saveSettings({ lastUsedWorkspaceId: null });
-    }
-    set(patch);
-    api.notifySettingsChanged?.();
-    get().touchSettingsUpdatedAt();
-  },
-
-  /**
-   * Creates a preset (no `presetId`) at the end of the workspace's list, or replaces the
-   * preset with that id in place, keeping its position. From the preset editor.
-   */
-  savePreset: async ({ workspaceId, presetId, name, pageTitle, extraValues }) => {
-    const state = get();
-    // The title is what the preset chip shows, so it's required.
-    if (!workspaceId || !name?.trim()) return;
-    const preset = {
-      id: presetId || Math.random().toString(36).substring(2, 9),
-      name: name.trim(),
-      pageTitle: (pageTitle || '').trim(),
-      extraValues: { ...extraValues },
-    };
-    const workspaces = state.workspaces.map((w) => {
-      if (w.id !== workspaceId) return w;
-      const presets = w.presets || [];
-      return {
-        ...w,
-        presets: presetId
-          ? presets.map((p) => (p.id === presetId ? preset : p))
-          : [...presets, preset],
-      };
-    });
-    await api.saveSettings({ workspaces });
-    set({ workspaces });
-    api.notifySettingsChanged?.();
-    get().touchSettingsUpdatedAt();
-  },
-
-  deletePreset: async (workspaceId, presetId) => {
-    const state = get();
-    const workspaces = state.workspaces.map((w) => {
-      if (w.id === workspaceId) {
-        return {
-          ...w,
-          presets: (w.presets || []).filter((p) => p.id !== presetId)
-        };
-      }
-      return w;
-    });
-    await api.saveSettings({ workspaces });
-    set({ workspaces });
-    api.notifySettingsChanged?.();
-    get().touchSettingsUpdatedAt();
-  },
-
-  movePresetUp: async (workspaceId, presetId) => {
-    const state = get();
-    const workspaces = state.workspaces.map((w) => {
-      if (w.id === workspaceId) {
-        const presets = [...(w.presets || [])];
-        const idx = presets.findIndex((p) => p.id === presetId);
-        if (idx > 0) {
-          [presets[idx], presets[idx - 1]] = [presets[idx - 1], presets[idx]];
-          return { ...w, presets };
-        }
-      }
-      return w;
-    });
-    // Update state first so the reorder is visible immediately, then persist.
-    set({ workspaces });
-    api.notifySettingsChanged?.();
-    await api.saveSettings({ workspaces });
-    get().touchSettingsUpdatedAt();
-  },
-
-  movePresetDown: async (workspaceId, presetId) => {
-    const state = get();
-    const workspaces = state.workspaces.map((w) => {
-      if (w.id === workspaceId) {
-        const presets = [...(w.presets || [])];
-        const idx = presets.findIndex((p) => p.id === presetId);
-        if (idx >= 0 && idx < presets.length - 1) {
-          [presets[idx], presets[idx + 1]] = [presets[idx + 1], presets[idx]];
-          return { ...w, presets };
-        }
-      }
-      return w;
-    });
-    // Update state first so the reorder is visible immediately, then persist.
-    set({ workspaces });
-    api.notifySettingsChanged?.();
-    await api.saveSettings({ workspaces });
-    get().touchSettingsUpdatedAt();
-  },
-
-  toggleAlwaysOnTop: async (value) => {
-    await api.setAlwaysOnTop(value);
-    set({ alwaysOnTop: value });
-  },
-
-  toggleStartWithWindows: async (value) => {
-    await api.setStartWithWindows(value);
-    set({ startWithWindows: value });
-  },
-
-  setShowNotionLink: async (value) => {
-    await api.saveSettings({ showNotionLink: value });
-    set({ showNotionLink: value });
-    get().touchSettingsUpdatedAt();
-  },
-
-  setShowArchiveAction: async (value) => {
-    await api.saveSettings({ showArchiveAction: value });
-    set({ showArchiveAction: value });
-    get().touchSettingsUpdatedAt();
-  },
-
-  setLocale: async (locale) => {
-    await api.saveSettings({ locale });
-    setLocale(locale);
-    set({ locale });
-    // The tray menu is built in the main process and has its own copy of the
-    // strings, so it has to be told the language changed.
-    api.notifySettingsChanged?.();
-    get().touchSettingsUpdatedAt();
-  },
-
-  setDateFormat: async (dateFormat) => {
-    await api.saveSettings({ dateFormat });
-    set({ dateFormat });
-    get().touchSettingsUpdatedAt();
-  },
-
-  setTimeFormat: async (timeFormat) => {
-    await api.saveSettings({ timeFormat });
-    set({ timeFormat });
-    get().touchSettingsUpdatedAt();
-  },
-
-  // ---- Workspace / project selection ----
-
-  selectWorkspace: async (workspaceId, activeOverride = null) => {
-    const state = get();
-    const workspace = state.workspaces.find((w) => w.id === workspaceId);
-
-    const active = activeOverride || (state.timer.running && state.timer.workspaceId === workspaceId
-      ? { description: state.description, projectId: state.selectedProjectId, extraValues: state.extraValues }
-      : null);
-
-    const description = active ? (active.description || '') : '';
-    const selectedProjectId = active ? (active.projectId || null) : null;
-    const extraValues = active ? (active.extraValues || {}) : {};
-
-    set({
-      selectedWorkspaceId: workspaceId,
-      selectedProjectId,
-      description,
-      extraFieldDefs: [],
-      extraValues,
-      extrasLoading: !!workspace && (workspace.extraProps?.length ?? 0) > 0,
-      extrasMissing: 0,
-    });
-    api.saveSettings({ lastUsedWorkspaceId: workspaceId });
-    if (!workspace) return;
-    const promise = get().loadExtraFields(workspace, active);
-    extrasLoadPromise = promise;
-    await promise;
-  },
-
-  loadExtraFields: async (workspace, active = null) => {
-    if (!(workspace.extraProps?.length)) return;
-    try {
-      const { defs, missing } = await fetchExtraFieldDefs(workspace);
-      if (get().selectedWorkspaceId !== workspace.id) return;
-      const extraValues = { ...active?.extraValues };
-      for (const def of defs) {
-        if (extraValues[def.name] === undefined) {
-          extraValues[def.name] = emptyValueFor(def.type);
-        }
-      }
-      set({ extraFieldDefs: defs, extraValues, extrasLoading: false, extrasMissing: missing });
-    } catch (err) {
-      if (get().selectedWorkspaceId !== workspace.id) return;
-      set({ extrasLoading: false });
-      get().addToast({ type: 'error', message: `${t('errorLoadingExtras')}: ${errorMessage(err)}` });
-    }
-  },
-
-  // ---- Timer ----
-
-  /**
-   * Starts a timer now, or at `startAt` (a Date) when the user picked a start time on the
-   * idle screen for a timer they forgot to start. A time later than now is taken as
-   * yesterday's. Anything else (a click event, no argument) starts now.
-   */
-  startTimer: async (startAt) => {
-    if (get().timer.running || get().isStarting) return;
-    set({ isStarting: true });
-
-    // The field definitions decide which extra properties get written, so a
-    // start fired while they are still loading (preset, tray/shortcut, recent
-    // entry "play") waits for them; otherwise every extra value is silently
-    // dropped from the new entry.
-    await waitForExtraFields(get);
-    const state = get();
-
-    const workspace = state.workspaces.find((w) => w.id === state.selectedWorkspaceId);
-    if (!workspace) {
-      set({ isStarting: false });
-      return;
-    }
-
-    const now = new Date();
-    let rawStart = startAt instanceof Date && !isNaN(startAt) ? startAt : now;
-    if (rawStart > now) rawStart = new Date(rawStart.getTime() - 24 * 3600 * 1000);
-    const startISO = toNotionDateTime(rawStart);
-    // An empty description becomes the start date on the Notion page; the
-    // description input stays empty so nothing is pre-filled for the user.
-    const description = state.description.trim();
-    const title = description || fallbackDescription(rawStart, state.dateFormat);
-
-    const extra = {};
-    for (const def of state.extraFieldDefs) {
-      const value = buildPropertyValue(def.type, state.extraValues[def.name]);
-      if (value) extra[def.name] = value;
-    }
-
-    let pageId;
-    try {
-      ({ pageId } = await api.createTimeEntry({
-        dbId: workspace.timeEntriesDbId,
-        title,
-        startISO,
-        projectId: state.selectedProjectId,
-        props: workspace.propertyMap,
-        extra,
-      }));
-    } catch (err) {
-      set({ isStarting: false });
-      state.addToast({ type: 'error', message: `${t('toastStartError')}: ${errorMessage(err)}` });
-      return;
-    }
-    recentlyStarted.set(pageId, Date.now());
-
-    api.saveSettings({
-      activeTimer: {
-        notionPageId: pageId,
-        roundedStart: startISO,
-        rawStart: rawStart.toISOString(),
-        workspaceId: workspace.id,
-        projectId: state.selectedProjectId,
-        projectName: '',
-        description,
-        propertyMap: workspace.propertyMap,
-        extraValues: state.extraValues,
-      },
-    });
-    get().beginTicking({
-      pageId,
-      roundedStart: rawStart,
-      startISO,
-      rawStart,
-      propertyMap: workspace.propertyMap,
-    });
-    set({ isStarting: false, description });
-    get().loadRunningTimers();
-    get().loadRecentEntries();
-  },
-
-  /**
-   * Applies a preset: sets workspace, description, and extra values, then starts
-   * the timer immediately.
-   */
-  applyPreset: async (workspaceId, preset) => {
-    const action = async () => {
-      const state = get();
-      if (state.selectedWorkspaceId !== workspaceId) {
-        await get().selectWorkspace(workspaceId);
-      }
-      // A field load still in flight would reset extraValues when it lands,
-      // wiping the preset's values merged in below.
-      await waitForExtraFields(get);
-      set({ description: preset.pageTitle || '' });
-      if (preset.extraValues && Object.keys(preset.extraValues).length > 0) {
-        const types = Object.fromEntries(get().extraFieldDefs.map((def) => [def.name, def.type]));
-        const values = Object.fromEntries(
-          Object.entries(preset.extraValues).map(([name, value]) => [
-            name,
-            types[name] ? coerceInputValue(types[name], value) : value,
-          ])
-        );
-        set({ extraValues: { ...get().extraValues, ...values } });
-      }
-      await get().startTimer();
-    };
-
-    if (get().timer.running) {
-      set({
-        showAlreadyRunningWarning: true,
-        pendingStartAction: async () => {
-          const stopped = await get()._stopActivePage();
-          if (!stopped) return;
-          await action();
-        }
-      });
-    } else {
-      await action();
-    }
-  },
-
-  /**
-   * "Play" on a recent entry: starts a new timer in the same workspace, with
-   * the same description, connected project and extra field values as that
-   * entry, but starting now, with no end. Mirrors applyPreset's flow, except
-   * the project/extra values are read from the source Notion page (its own
-   * schema-backed source of truth) rather than from a saved preset.
-   */
-  startFromRecentEntry: async (entry) => {
-    const action = async () => {
-      const state = get();
-      if (state.selectedWorkspaceId !== entry.workspaceId) {
-        await get().selectWorkspace(entry.workspaceId);
-      }
-      await waitForExtraFields(get);
-
-      const workspace = get().workspaces.find((w) => w.id === entry.workspaceId);
-      // Bail out rather than starting an unrelated timer in whatever workspace
-      // happens to still be selected.
-      if (!workspace) return;
-
-      const description = isFallbackDescription(entry.title, new Date(entry.startISO), get().dateFormat)
-        ? ''
-        : entry.title;
-      set({ description });
-
+    // ---------- accounts ----------
+    async signIn(service) {
+      const { platform } = get();
+      set({ signingIn: service });
       try {
-        const props = await api.getPageProperties(entry.pageId);
-        const pm = workspace.propertyMap;
-        const relProp = pm?.timeEntryRelationProp;
-        const projectId = relProp ? parsePropertyValue('relation', props[relProp]) || null : null;
+        await platform.signIn(service);
+        set({ accounts: await platform.accounts() });
+        if (service === 'google') await get().afterGoogle();
+        else await get().loadTasks();
+      } catch (e) {
+        if (!/CANCELLED/.test(errText(e))) toast(t('toast.signInFailed', { service: t(`service.${service}`) }), 'error');
+      } finally {
+        set({ signingIn: null });
+      }
+    },
+    cancelSignIn: () => get().platform.cancelSignIn(),
+    async signOut(service) {
+      await get().platform.signOut(service);
+      set({ accounts: await get().platform.accounts() });
+      if (service !== 'google') set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).filter(([sid]) => !get().sourceOf(sid) || get().sourceOf(sid).type !== service)) }));
+      saveCache();
+    },
+    sourceOf(sid) {
+      const [pid, i] = sid.split('#');
+      const p = get().settings.projects.find((x) => x.id === pid);
+      return p ? p.sources[Number(i)] : null;
+    },
 
-        const extraValues = {};
-        if (workspace.extraProps?.length && workspace.timeEntriesDbId) {
-          const schema = await api.getDatabaseSchema(workspace.timeEntriesDbId).catch(() => ({}));
-          for (const { propName: name } of workspace.extraProps) {
-            const type = schema?.[name]?.type;
-            if (!type || !WRITABLE_EXTRA_TYPES.includes(type)) continue;
-            extraValues[name] = parsePropertyValue(type, props[name]);
+    // ---------- settings ----------
+    updateSettings(fn) {
+      const before = get().settings;
+      const next = normalizeSettings(fn(structuredClone(before)));
+      set({ settings: next });
+      docs.settings.change(next);
+      if (next.theme !== before.theme) get().platform.setTheme(next.theme);
+      if (next.lang !== before.lang) get().platform.setLocale(next.lang);
+      return next;
+    },
+    flushSettings: () => docs.settings.flush(),
+    addProject(name) {
+      let id;
+      get().updateSettings((s) => {
+        const p = newProject(s, name);
+        id = p.id;
+        s.projects.push(p);
+        return s;
+      });
+      return id;
+    },
+
+    // ---------- view ----------
+    setView(view) {
+      set((s) => ({ device: { ...s.device, view } }));
+      saveDevice();
+      get().loadEvents();
+      get().loadTime();
+    },
+    setAnchor(date) {
+      set((s) => ({ device: { ...s.device, anchor: ymd(date) } }));
+      saveDevice();
+      get().loadEvents();
+      get().loadTime();
+    },
+    setDevice(patch) {
+      set((s) => ({ device: { ...s.device, ...patch } }));
+      saveDevice();
+    },
+    range,
+    openPanel: (panel) => set({ panel }),
+    closePanel: () => set({ panel: null }),
+    ask: (confirm) => new Promise((resolve) => set({ confirm: { ...confirm, resolve } })),
+    answer(value) {
+      const c = get().confirm;
+      set({ confirm: null });
+      if (c) c.resolve(value);
+    },
+
+    // ---------- calendars and events ----------
+    async loadCalendars() {
+      try {
+        const calendars = await api.google.calendars();
+        set({ calendars, calError: null });
+        saveCache();
+      } catch (e) {
+        set({ calError: errText(e) });
+      }
+    },
+    calOn(id) {
+      const c = get().settings.cal[id];
+      return c ? c.on !== false : true;
+    },
+    calColor(id) {
+      const c = get().settings.cal[id];
+      return (c && c.color) || (get().calendars.find((x) => x.id === id) || {}).color || '#2D7FF9';
+    },
+    async loadEvents({ quiet = false } = {}) {
+      const { calendars, settings } = get();
+      if (!calendars.length) return;
+      const r = range();
+      const from = addDays(r.start, -1);
+      const to = addDays(r.end, 1);
+      if (!quiet) set({ loadingEvents: true });
+      const wanted = calendars.filter((c) => get().calOn(c.id) || c.id === settings.slotCal);
+      const results = await Promise.all(wanted.map((c) => api.google.events(c.id, from, to).then((list) => ({ id: c.id, list }), (e) => ({ id: c.id, error: errText(e) }))));
+      const events = [];
+      const eventErrors = {};
+      for (const res of results) {
+        if (res.error) {
+          eventErrors[res.id] = res.error;
+          events.push(...get().events.filter((ev) => ev.calId === res.id));
+        } else events.push(...res.list);
+      }
+      set({ events, eventErrors, loadingEvents: false, loadedRange: { from, to } });
+    },
+
+    eventWrite: async (fn) => {
+      try {
+        return await fn();
+      } catch (e) {
+        toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+        await get().loadEvents({ quiet: true });
+        return null;
+      }
+    },
+
+    async createEvent({ calId, title, start, end, allDay = false, transparency, description }) {
+      return get().eventWrite(async () => {
+        const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(start, end, allDay), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}) });
+        set((s) => ({ events: [...s.events, ev] }));
+        return ev;
+      });
+    },
+
+    /** For a repeating event: 'this' | 'following' | 'all', or null when cancelled. */
+    askScope(ev, verb) {
+      if (!ev.recurringEventId) return Promise.resolve('this');
+      return get().ask({ title: t(`recurring.${verb}Title`), options: [{ value: 'this', label: t('recurring.this'), primary: true }, { value: 'following', label: t('recurring.following') }, { value: 'all', label: t('recurring.all') }], cancel: true });
+    },
+
+    /** Saves an event change; for an event with guests, asks whether to notify them first. */
+    async saveEvent(ev, changes) {
+      const scope = changes.noUndo ? 'this' : await get().askScope(ev, 'edit');
+      if (!scope) return null;
+      let sendUpdates = 'none';
+      if (ev.hasGuests) {
+        const choice = await get().ask({ title: t('notify.title'), body: t('notify.body'), options: [{ value: 'none', label: t('notify.no'), primary: true }, { value: 'all', label: t('notify.yes') }], cancel: true });
+        if (!choice) return null;
+        sendUpdates = choice;
+      }
+      return get().eventWrite(async () => {
+        const body = {};
+        if (changes.title !== undefined) body.summary = changes.title;
+        if (changes.description !== undefined) body.description = changes.description;
+        if (changes.transparency !== undefined) body.transparency = changes.transparency;
+        const allDay = changes.allDay ?? ev.allDay;
+        if (changes.start) Object.assign(body, toGoogleTimes(changes.start, changes.end, allDay));
+        if (scope !== 'this') {
+          const series = await api.google.event(ev.calId, ev.recurringEventId);
+          if (!series) throw new Error(t('recurring.seriesGone'));
+          if (scope === 'all') {
+            if (changes.start) {
+              const shifted = shiftSeriesTimes(series, ev, changes.start, changes.end);
+              Object.assign(body, toGoogleTimes(shifted.start, shifted.end, allDay));
+            }
+            await api.google.patch(ev.calId, series.id, body, sendUpdates);
+          } else {
+            await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, ev.start, series.allDay) }, sendUpdates);
+            await api.google.insert(changes.calId || ev.calId, {
+              summary: body.summary ?? series.title,
+              description: body.description ?? series.description,
+              location: series.location,
+              transparency: body.transparency ?? series.transparency,
+              attendees: series.rawAttendees,
+              recurrence: followingRecurrence(series.recurrence),
+              ...toGoogleTimes(changes.start || ev.start, changes.end || ev.end, allDay),
+            });
+          }
+          await get().loadEvents({ quiet: true });
+          set({ panel: null });
+          return true;
+        }
+        let saved = Object.keys(body).length ? await api.google.patch(ev.calId, ev.id, body, sendUpdates) : ev;
+        if (changes.calId && changes.calId !== ev.calId) saved = await api.google.move(ev.calId, ev.id, changes.calId);
+        set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
+        if (get().panel && get().panel.type === 'event' && get().panel.id === ev.id) set({ panel: { type: 'event', calId: saved.calId, id: saved.id } });
+        if (changes.start && parseSlot(ev.description).keys.length && saved.calId === get().settings.slotCal) await get().planSlotTasks(saved);
+        if (changes.start && !changes.noUndo) get().pushUndo(t('undo.moved'), () => get().saveEvent(saved, { start: ev.start, end: ev.end, allDay: ev.allDay, noUndo: true }));
+        await get().reconcileMeetings();
+        return saved;
+      });
+    },
+
+    /** Your own answer to an invitation (Google sends the update, as it does for RSVPs). */
+    async respond(ev, response) {
+      return get().eventWrite(async () => {
+        const saved = await api.google.patch(ev.calId, ev.id, { attendees: rsvpAttendees(ev.rawAttendees, response) }, 'all');
+        set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
+        return saved;
+      });
+    },
+
+    async deleteEvent(ev) {
+      let scope = 'this';
+      if (ev.recurringEventId) {
+        scope = await get().askScope(ev, 'delete');
+        if (!scope) return;
+      } else {
+        const ok = await get().ask({ title: t('event.deleteTitle'), body: ev.hasGuests ? t('event.deleteGuests') : t('event.deleteBody', { title: ev.title || t('event.untitled') }), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
+        if (!ok) return;
+      }
+      await get().eventWrite(async () => {
+        if (scope === 'this') await api.google.remove(ev.calId, ev.id, 'none');
+        else {
+          const series = await api.google.event(ev.calId, ev.recurringEventId);
+          if (!series) throw new Error(t('recurring.seriesGone'));
+          if (scope === 'all') await api.google.remove(ev.calId, series.id, 'none');
+          else await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, ev.start, series.allDay) }, 'none');
+        }
+        set((s) => ({ events: s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)), panel: null }));
+        if (scope !== 'this') await get().loadEvents({ quiet: true });
+        else if (!ev.recurringEventId && !ev.hasGuests) get().pushUndo(t('undo.deleted'), () => get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, transparency: ev.transparency, description: ev.description }));
+      });
+    },
+
+    // ---------- undo ----------
+    undoEntry: null,
+    pushUndo(label, revert) {
+      const e = undo.push(label, revert);
+      set({ undoEntry: { id: e.id, label } });
+      setTimeout(() => {
+        if (get().undoEntry && get().undoEntry.id === e.id) set({ undoEntry: null });
+      }, 6000);
+    },
+    async undo() {
+      const e = get().undoEntry;
+      set({ undoEntry: null });
+      if (e) await undo.undo(e.id);
+    },
+
+    // ---------- notifications ----------
+    notifySettings: () => normalizeNotify(get().settings.notify),
+    scheduleNotifications() {
+      const { platform } = get();
+      if (!platform) return;
+      if (!notifier) {
+        notifier = createNotifier({
+          show: (item) => {
+            const lang = get().settings.lang;
+            const when = new Date(item.when || item.at);
+            const time = item.allDay ? t('notifyMsg.today') : when.toLocaleTimeString(lang === 'en' ? 'en-GB' : 'nl-BE', { hour: '2-digit', minute: '2-digit' });
+            const body = item.kind === 'longRunning' ? t('notifyMsg.longRunning', { n: item.hours }) : t(`notifyMsg.${item.kind}`, { time });
+            notifyTargets.set(item.id, item.target);
+            platform.notify({ id: item.id, title: item.title || t('event.untitled'), body });
+          },
+        });
+        platform.onNotificationClick((id) => {
+          const target = notifyTargets.get(id);
+          if (target) set({ panel: target });
+        });
+      }
+      const s = get();
+      notifier.update(buildSchedule({ events: s.events, tasks: allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), notify: s.settings.notify, now: Date.now() }));
+    },
+
+    // ---------- tasks ----------
+    async ensureClickUp() {
+      const cu = get().cu;
+      if (cu.user && cu.teams.length) return cu;
+      const [user, teams] = await Promise.all([api.clickup.user(), api.clickup.teams()]);
+      set({ cu: { user, teams } });
+      return { user, teams };
+    },
+    async schemaFor(dbId, force = false) {
+      const cached = get().schemas[dbId];
+      if (cached && !force) return cached;
+      const schema = await api.notion.schema(dbId);
+      set((s) => ({ schemas: { ...s.schemas, [dbId]: schema } }));
+      return schema;
+    },
+    async loadTasks() {
+      const { settings, accounts } = get();
+      const jobs = [];
+      for (const p of settings.projects) {
+        p.sources.forEach((src, i) => {
+          const sid = sourceId(p, i);
+          if (!accounts[src.type]?.connected) return;
+          jobs.push(
+            (async () => {
+              set((s) => ({ tasks: { ...s.tasks, [sid]: { list: s.tasks[sid]?.list || [], error: null, loading: true } } }));
+              try {
+                let list;
+                if (src.type === 'notion') {
+                  const schema = await get().schemaFor(src.db, true);
+                  list = await api.notion.tasks(src, schema, p.id);
+                } else {
+                  const { user, teams } = await get().ensureClickUp();
+                  const raw = await api.clickup.tasks(src, { userId: user.id, teams });
+                  const plans = get().planning.plans;
+                  list = raw.map((x) => taskFromClickUp(x, { projectId: p.id, plans, tz: user.timezone })).filter((x) => !x.done);
+                }
+                set((s) => ({ tasks: { ...s.tasks, [sid]: { list, error: null, loading: false } } }));
+              } catch (e) {
+                set((s) => ({ tasks: { ...s.tasks, [sid]: { list: s.tasks[sid]?.list || [], error: errText(e), loading: false } } }));
+              }
+            })(),
+          );
+        });
+      }
+      await Promise.all(jobs);
+      const valid = new Set(settings.projects.flatMap((p) => p.sources.map((_, i) => sourceId(p, i))));
+      set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).filter(([k]) => valid.has(k))) }));
+      saveCache();
+    },
+    allTasks,
+    findTask,
+    /** ClickUp plans come from the synced document: keep the task list in step with it. */
+    applyPlans() {
+      const plans = get().planning.plans;
+      set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { ...v, list: v.list.map((x) => (x.src === 'clickup' ? { ...x, ps: plans[x.id]?.ps || null, pe: plans[x.id]?.pe || null } : x)) }])) }));
+    },
+
+    /** Writes a task's planning where it lives: Notion's planning property or Planner's plan. */
+    async setPlanning(task, ps, pe) {
+      const prev = { ps: task.ps, pe: task.pe };
+      patchTask(task.key, { ps, pe });
+      try {
+        if (task.src === 'notion') {
+          if (!task.planningProp) throw new Error(t('task.noPlanningProp'));
+          await api.notion.update(task.id, { [task.planningProp]: dateValue(ps, pe) });
+        } else {
+          const planning = structuredClone(get().planning);
+          if (ps) planning.plans[task.id] = { ps, pe: pe || null };
+          else delete planning.plans[task.id];
+          set({ planning });
+          docs.planning.change(planning);
+        }
+        return true;
+      } catch (e) {
+        patchTask(task.key, prev);
+        toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+        return false;
+      }
+    },
+    async planAt(task, start, minutes, allDay = false) {
+      const r = allDay ? planRange(start, null, true) : planRange(start, addMinutes(start, minutes));
+      const prev = { ps: task.ps, pe: task.pe };
+      const ok = await get().setPlanning(task, r.ps, r.pe);
+      if (ok) get().pushUndo(t('undo.planned'), () => get().setPlanning(findTask(task.key) || task, prev.ps, prev.pe));
+      return ok;
+    },
+    /** Off the calendar: no planning, out of its slot and meeting. */
+    async unplan(task) {
+      await get().removeFromAllSlots(task);
+      const link = get().planning.meetings[task.key];
+      if (link) get().unlinkMeeting(task.key);
+      const prev = { ps: task.ps, pe: task.pe };
+      if (await get().setPlanning(task, null, null))
+        get().pushUndo(t('undo.unplanned'), async () => {
+          await get().setPlanning(findTask(task.key) || task, prev.ps, prev.pe);
+          if (link) {
+            const planning = { ...get().planning, meetings: { ...get().planning.meetings, [task.key]: link } };
+            set({ planning });
+            docs.planning.change(planning);
+          }
+        });
+    },
+    async updateTask(task, changes) {
+      try {
+        if (task.src === 'notion') {
+          const props = {};
+          if (changes.title !== undefined) {
+            const schema = await get().schemaFor(task.db);
+            props[schema.titleProp] = { title: [{ type: 'text', text: { content: changes.title } }] };
+          }
+          if (changes.status !== undefined) {
+            const schema = await get().schemaFor(task.db);
+            const st = schema.props.find((p) => p.type === 'status');
+            if (st) props[st.name] = { status: { name: changes.status } };
+          }
+          if (changes.deadline !== undefined && task.deadlineProp) props[task.deadlineProp] = dateValue(changes.deadline || null, null);
+          await api.notion.update(task.id, props);
+        } else {
+          const body = {};
+          if (changes.title !== undefined) body.name = changes.title;
+          if (changes.status !== undefined) body.status = changes.status;
+          if (changes.deadline !== undefined) Object.assign(body, dueToClickUp(changes.deadline || null, get().cu.user?.timezone));
+          await api.clickup.update(task.id, body);
+        }
+        const patch = { ...changes };
+        if (changes.status !== undefined) patch.status = { ...(task.status || {}), name: changes.status };
+        patchTask(task.key, patch);
+        if (changes.status !== undefined && !changes.noUndo && task.status) get().pushUndo(t('undo.status'), () => get().updateTask(findTask(task.key) || task, { status: task.status.name, noUndo: true }));
+        return true;
+      } catch (e) {
+        toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+        return false;
+      }
+    },
+    /** "+ Taak": a new task in a project's Notion database or ClickUp list. */
+    async createTask({ projectId, sourceIndex, title, deadline = null, ps = null, pe = null }) {
+      const project = get().settings.projects.find((p) => p.id === projectId);
+      const src = project && project.sources[sourceIndex];
+      if (!src || !title.trim()) return null;
+      try {
+        if (src.type === 'notion') {
+          const schema = await get().schemaFor(src.db);
+          const fields = sourceFields(src, schema.props.filter((p) => p.type === 'date').map((p) => p.name));
+          const props = { [schema.titleProp]: { title: [{ type: 'text', text: { content: title.trim() } }] } };
+          if (deadline && fields.deadline) props[fields.deadline] = dateValue(deadline, null);
+          if (ps && fields.planning) props[fields.planning] = dateValue(ps, pe);
+          await api.notion.create(src.db, props);
+        } else {
+          if (src.level !== 'list') throw new Error(t('quickAdd.needList'));
+          const { user } = await get().ensureClickUp();
+          const created = await api.clickup.create(src.id, { name: title.trim(), ...(deadline ? dueToClickUp(deadline, user.timezone) : {}), ...(src.mine && user.id ? { assignees: [user.id] } : {}) });
+          if (ps && created && created.id) {
+            const planning = structuredClone(get().planning);
+            planning.plans[created.id] = { ps, pe: pe || null };
+            set({ planning });
+            docs.planning.change(planning);
           }
         }
-        set({ selectedProjectId: projectId, extraValues });
-      } catch {
-        // Fall back to whatever selectWorkspace() already set (empty/active values),
-        // the timer can still be started, just without the restored project/extras.
+        await get().loadTasks();
+        toast(t('quickAdd.done'));
+        return true;
+      } catch (e) {
+        toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+        return null;
       }
+    },
+    clickupStatuses: (listId) => api.clickup.statuses(listId),
+    notionSearch: (q) => api.notion.searchDatabases(q),
+    notionSchema: (db) => get().schemaFor(db, true),
+    notionOptions: (db) => api.notion.activeOptions(db),
+    clickupApi: () => api.clickup,
+    googleSearch: (calId, q) => api.google.search(calId, q),
 
-      await get().startTimer();
-    };
+    // ---------- slots ----------
+    slotItems(ev) {
+      const parsed = parseSlot(ev.description, ev.title);
+      return parsed.items.map((it) => {
+        const task = findTask(it.key);
+        return task ? { key: it.key, title: task.title, url: task.url, task } : it;
+      });
+    },
+    async writeSlot(ev, items, projectName) {
+      const name = projectName ?? parseSlot(ev.description, ev.title).project;
+      const description = slotDescription(name, items);
+      return get().eventWrite(async () => {
+        const saved = await api.google.patch(ev.calId, ev.id, { description, ...(projectName !== undefined ? { summary: projectName } : {}) }, 'none');
+        set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
+        return saved;
+      });
+    },
+    async addToSlot(task, ev, index) {
+      const items = get().slotItems(ev).filter((x) => x.key !== task.key);
+      for (const other of get().events.filter((x) => x.calId === get().settings.slotCal && x.id !== ev.id)) {
+        if (parseSlot(other.description).keys.includes(task.key)) await get().writeSlot(other, get().slotItems(other).filter((x) => x.key !== task.key));
+      }
+      items.splice(index == null ? items.length : Math.min(index, items.length), 0, { key: task.key, title: task.title, url: task.url });
+      const saved = await get().writeSlot(ev, items);
+      if (saved) await get().setPlanning(task, offsetISO(ev.start), offsetISO(ev.end));
+    },
+    async reorderSlot(ev, items) {
+      await get().writeSlot(ev, items);
+    },
+    async removeFromSlot(task, ev) {
+      await get().writeSlot(ev, get().slotItems(ev).filter((x) => x.key !== task.key));
+    },
+    async removeFromAllSlots(task) {
+      for (const ev of get().events.filter((x) => x.calId === get().settings.slotCal)) {
+        if (parseSlot(ev.description).keys.includes(task.key)) await get().removeFromSlot(task, ev);
+      }
+    },
+    /** A slot moved: its tasks follow. */
+    async planSlotTasks(ev) {
+      for (const key of parseSlot(ev.description).keys) {
+        const task = findTask(key);
+        if (task) await get().setPlanning(task, offsetISO(ev.start), offsetISO(ev.end));
+      }
+    },
+    async createSlot({ start, end, projectName }) {
+      const calId = get().settings.slotCal;
+      if (!calId) {
+        toast(t('slot.noCalendar'), 'error');
+        return null;
+      }
+      return get().createEvent({ calId, title: projectName || t('slot.title'), start, end, description: slotDescription(projectName || '', []) });
+    },
 
-    if (get().timer.running) {
-      set({
-        showAlreadyRunningWarning: true,
-        pendingStartAction: async () => {
-          const stopped = await get()._stopActivePage();
-          if (!stopped) return;
-          await action();
+    // ---------- meetings (explicit links in the planning document) ----------
+    async linkMeeting(task, ev) {
+      const { meetings, plan } = linkToMeeting(get().planning.meetings, task, ev);
+      const planning = { ...get().planning, meetings };
+      set({ planning });
+      docs.planning.change(planning);
+      await get().removeFromAllSlots(task);
+      await get().setPlanning(task, plan.ps, plan.pe);
+    },
+    unlinkMeeting(key) {
+      const planning = { ...get().planning, meetings: unlinkFromMeeting(get().planning.meetings, key) };
+      set({ planning });
+      docs.planning.change(planning);
+    },
+    /** After loading: planning follows moved meetings; links to gone meetings are dropped. */
+    async reconcileMeetings() {
+      const links = Object.entries(get().planning.meetings || {});
+      if (!links.length) return;
+      const { eventErrors } = get();
+      for (const [key, link] of links) {
+        const task = findTask(key);
+        let ev = get().events.find((x) => x.calId === link.cal && x.id === link.ev);
+        if (!ev) {
+          // Not in the loaded weeks: ask Google for that one event (moved far away, or gone).
+          if (eventErrors[link.cal]) continue;
+          try {
+            ev = await api.google.event(link.cal, link.ev);
+          } catch {
+            continue;
+          }
         }
-      });
-    } else {
-      await action();
-    }
-  },
-
-  onConfirmAlreadyRunning: () => {
-    set({ showAlreadyRunningWarning: false });
-    const action = get().pendingStartAction;
-    set({ pendingStartAction: null });
-    if (action) action();
-  },
-
-  onCancelAlreadyRunning: () => {
-    set({ showAlreadyRunningWarning: false, pendingStartAction: null });
-  },
-
-  // Only reachable while a timer is running; stops it (via the confirmation
-  // dialog) and drops back to the idle form so a fresh timer can be composed.
-  onPlusButtonClicked: () => {
-    if (!get().timer.running) return;
-    set({
-      showAlreadyRunningWarning: true,
-      pendingStartAction: async () => {
-        const stopped = await get()._stopActivePage();
-        if (!stopped) return;
-        get().loadRunningTimers();
-        get().loadRecentEntries();
+        const check = checkMeetingLink(ev, task);
+        if (check.action === 'drop') get().unlinkMeeting(key);
+        else if (check.action === 'move' && task) await get().setPlanning(task, check.ps, check.pe);
       }
-    });
-  },
+    },
 
-  beginTicking: ({ pageId, roundedStart, startISO, rawStart, propertyMap }) => {
-    // Starting/restoring a timer replaces the existing ticker. This is also a
-    // safety net for callers switching directly between running entries.
-    const previousInterval = get().timer.tickInterval;
-    if (previousInterval) clearInterval(previousInterval);
-    const tickInterval = setInterval(() => {
-      set((s) => ({
-        timer: {
-          ...s.timer,
-          elapsedSeconds: Math.floor((Date.now() - s.timer.rawStart.getTime()) / 1000),
-        },
-      }));
-    }, 1000);
-    set({
-      timer: {
-        running: true,
-        notionPageId: pageId,
-        roundedStart,
-        startISO,
-        rawStart,
-        propertyMap,
-        elapsedSeconds: Math.floor((Date.now() - rawStart.getTime()) / 1000),
-        tickInterval,
-        workspaceId: get().selectedWorkspaceId,
-      },
-    });
-    const ws = get().workspaces.find((w) => w.id === get().selectedWorkspaceId);
-    api.setTimerRunning(true, ws?.color?.trim() || null);
-  },
-
-  updateStartTime: async (newStart) => {
-    const state = get();
-    if (!state.timer.running) return;
-    const startISO = toNotionDateTime(newStart);
-    const pm = state.timer.propertyMap;
-    set((s) => ({
-      timer: {
-        ...s.timer,
-        roundedStart: newStart,
-        startISO,
-        rawStart: newStart,
-        elapsedSeconds: Math.max(0, Math.floor((Date.now() - newStart.getTime()) / 1000)),
-      },
-    }));
-    api.saveSettings({
-      activeTimer: {
-        notionPageId: state.timer.notionPageId,
-        roundedStart: startISO,
-        rawStart: newStart.toISOString(),
-        workspaceId: state.selectedWorkspaceId,
-        projectId: state.selectedProjectId,
-        projectName: '',
-        description: state.description,
-        propertyMap: pm,
-      },
-    });
-
-    if (!pm?.timeEntryDateProp) return;
-    try {
-      await api.updatePage(state.timer.notionPageId, {
-        [pm.timeEntryDateProp]: { date: { start: startISO, end: null } },
-      });
-    } catch (err) {
-      const msg = errorMessage(err);
-      if (isPageDeletedError(msg)) {
-        get()._showDeletedPageDialog(state.timer);
+    // ---------- time tracking ----------
+    timeProjects: () => get().settings.projects.filter((p) => p.time && get().accounts.notion.connected),
+    async loadTime() {
+      const projects = get().timeProjects();
+      if (!projects.length) {
+        set({ entries: [], timeErrors: {} });
         return;
       }
-      get().addToast({ type: 'error', message: `${t('toastUpdateError')}: ${msg}` });
-    }
-  },
-
-  /**
-   * Stops the currently active timer's Notion page and clears the local
-   * "active" slot (tray reset to idle). Does not touch `runningTimers` or
-   * decide what happens next; callers do that (promote another running
-   * timer, leave idle, or immediately start a new one). Returns true on
-   * success, false if the write failed (a toast/dialog is shown either way).
-   */
-  _stopActivePage: async (manualEnd = null) => {
-    const { timer, addToast } = get();
-    if (!timer.running) return true;
-
-    // The timer's own workspace decides the rounding, not whichever one the
-    // picker happens to be showing.
-    const timerWorkspace = get().workspaces.find((w) => w.id === timer.workspaceId);
-    const rm = timerWorkspace?.roundingMinutes ?? get().getRoundingMinutes();
-    const rounding = rm > 0;
-    const rawStart = new Date(timer.rawStart);
-    if (manualEnd && manualEnd.getTime() < rawStart.getTime()) {
-      addToast({ type: 'error', message: t('toastEndBeforeStart') });
-      return false;
-    }
-    const roundedStart = rounding ? computeStartTime(rawStart, rm) : rawStart;
-    const endTime = rounding
-      ? computeEndTime(roundedStart, manualEnd ?? new Date(), rm)
-      : manualEnd ?? new Date();
-
-    try {
-      await api.stopTimeEntry({
-        pageId: timer.notionPageId,
-        startISO: toNotionDateTime(roundedStart),
-        endISO: toNotionDateTime(endTime),
-        props: timer.propertyMap,
-      });
-    } catch (err) {
-      const msg = errorMessage(err);
-      if (isPageDeletedError(msg)) {
-        get()._showDeletedPageDialog(timer);
-        return false;
-      }
-      addToast({
-        type: 'error',
-        sticky: true,
-        message: `${t('toastStopError')}: ${msg}`,
-        action: { label: t('toastStopRetry'), run: () => get().stopTimer(manualEnd) },
-      });
-      return false;
-    }
-
-    clearInterval(timer.tickInterval);
-    get()._markStopped(timer.notionPageId);
-    api.saveSettings({ activeTimer: null });
-    api.setTimerRunning(false);
-
-    const extraValues = {};
-    for (const def of get().extraFieldDefs) {
-      extraValues[def.name] = emptyValueFor(def.type);
-    }
-    set({ timer: { ...idleTimer }, description: '', extraValues });
-    return true;
-  },
-
-  stopTimer: async (manualEnd = null) => {
-    const { timer, isStopping } = get();
-    if (isStopping || !timer.running) return;
-    set({ isStopping: true });
-
-    const stoppedPageId = timer.notionPageId;
-    const ok = await get()._stopActivePage(manualEnd);
-    set({ isStopping: false });
-    if (!ok) return;
-
-    const remainingRunning = get().runningTimers.filter((x) => x.pageId !== stoppedPageId);
-    set({ runningTimers: remainingRunning });
-    if (remainingRunning.length > 0) {
-      get().loadRunningTimer(remainingRunning[0]);
-    }
-    get().loadRunningTimers();
-    get().loadRecentEntries();
-  },
-
-  // ---- Running timers loaded from Notion ----
-
-  loadRunningTimers: async () => {
-    const { workspaces, notionAccount, runningTimersLoading } = get();
-    if (!notionAccount || !workspaces.length || runningTimersLoading) return;
-
-    set({ runningTimersLoading: true });
-    const allRunning = [];
-    // Workspaces whose query failed (offline, waking from sleep, rate limited).
-    // Their result is unknown, not empty: a failed query used to read as
-    // "nothing running", which cleared the active timer as "stopped elsewhere"
-    // on every network blip.
-    const failedWorkspaceIds = new Set();
-
-    for (const ws of workspaces) {
-      const pm = ws.propertyMap;
-      if (!ws.timeEntriesDbId || !pm?.timeEntryStatusProp || !pm?.timeEntryStatusRunning) continue;
-      try {
-        const pages = await api.fetchRunningTimers(
-          ws.timeEntriesDbId,
-          pm.timeEntryStatusProp,
-          pm.timeEntryStatusRunning,
-          pm.timeEntryDateProp,
-        );
-        for (const page of pages) {
-          allRunning.push({ ...page, workspaceId: ws.id, workspaceName: ws.name, propertyMap: pm });
-        }
-      } catch {
-        // Keep what was last known for this workspace (same as the Android app).
-        failedWorkspaceIds.add(ws.id);
-        allRunning.push(...get().runningTimers.filter((rt) => rt.workspaceId === ws.id));
-      }
-    }
-
-    allRunning.sort((a, b) => new Date(b.startISO) - new Date(a.startISO));
-
-    // Drop entries that were just stopped locally (Notion replication lag), and
-    // prune the guard map of anything older than its TTL.
-    const now = Date.now();
-    const recentlyStopped = {};
-    for (const [pid, ts] of Object.entries(get().recentlyStopped)) {
-      if (now - ts < RECENTLY_STOPPED_TTL_MS) recentlyStopped[pid] = ts;
-    }
-    const visibleRunning = allRunning.filter((rt) => !recentlyStopped[rt.pageId]);
-
-    // Merge deltas into the existing list instead of replacing it wholesale, so
-    // entries that are still running keep their identity/position (no flicker or
-    // momentary disappearance while switching timers).
-    set({ runningTimersLoading: false, runningTimers: mergeById(get().runningTimers, visibleRunning), recentlyStopped });
-
-    // If the active timer is no longer running in Notion (stopped elsewhere), clear it
-    const activeTimer = get().timer;
-    if (activeTimer.running && activeTimer.notionPageId) {
-      const stillRunning = visibleRunning.some((rt) => rt.pageId === activeTimer.notionPageId);
-      if (failedWorkspaceIds.has(activeTimer.workspaceId) || wasJustStarted(activeTimer.notionPageId)) {
-        // Couldn't check, or Notion's query hasn't caught up with a timer
-        // started here yet, keep it running until the next refresh.
-      } else if (!stillRunning) {
-        clearInterval(activeTimer.tickInterval);
-        api.saveSettings({ activeTimer: null });
-        api.setTimerRunning(false);
-        set({ timer: { ...idleTimer }, description: '', selectedProjectId: null });
-        get().addToast({ type: 'info', message: t('timerStoppedElsewhere') });
-      } else {
-        get().refreshActiveTimerFieldsFromNotion(activeTimer.notionPageId, get().selectedWorkspaceId, activeTimer.propertyMap);
-      }
-    } else if (!activeTimer.running && visibleRunning.length > 0) {
-      get().loadRunningTimer(visibleRunning[0]);
-    }
-  },
-
-  _markStopped: (pageId) => {
-    if (!pageId) return;
-    set((s) => ({ recentlyStopped: { ...s.recentlyStopped, [pageId]: Date.now() } }));
-  },
-
-  loadRecentEntries: async () => {
-    const { workspaces, notionAccount, recentEntriesLoading } = get();
-    if (!notionAccount || !workspaces.length || recentEntriesLoading) return;
-
-    set({ recentEntriesLoading: true });
-    const allRecent = [];
-    let failed = false;
-    for (const ws of workspaces) {
-      const pm = ws.propertyMap;
-      if (!ws.timeEntriesDbId || !pm?.timeEntryStatusProp || !pm?.timeEntryStatusDone) continue;
-      try {
-        const pages = await api.fetchRecentEntries(
-          ws.timeEntriesDbId,
-          pm.timeEntryStatusProp,
-          pm.timeEntryStatusDone,
-          pm.timeEntryDateProp,
-        );
-        for (const page of pages) {
-          allRecent.push({ ...page, workspaceId: ws.id, workspaceName: ws.name, propertyMap: pm });
-        }
-      } catch {
-        failed = true;
-      }
-    }
-    allRecent.sort((a, b) => (b.endISO || b.startISO || '').localeCompare(a.endISO || a.startISO || ''));
-    const top = allRecent.slice(0, 15);
-    // Merge deltas (keeping existing entries' identity), then re-apply the recent
-    // ordering so newly completed entries surface without a full list reload.
-    const merged = mergeById(get().recentEntries, top)
-      .filter((r) => top.some((x) => x.pageId === r.pageId))
-      .sort((a, b) => (b.endISO || b.startISO || '').localeCompare(a.endISO || a.startISO || ''));
-    set({ recentEntriesLoading: false, recentEntries: merged, recentEntriesFailed: failed && merged.length === 0 });
-  },
-
-  confirmDelete: (entry, context) => set({ deleteConfirm: { pageId: entry.pageId, title: entry.title, context } }),
-  cancelDelete: () => set({ deleteConfirm: null }),
-
-  deleteEntry: async () => {
-    const { deleteConfirm } = get();
-    if (!deleteConfirm) return;
-    const { pageId, context } = deleteConfirm;
-    set({ deleteConfirm: null });
-    try {
-      await api.deletePage(pageId);
-      get()._markStopped(pageId);
-      if (context === 'active') {
-        const { timer } = get();
-        if (timer.tickInterval) clearInterval(timer.tickInterval);
-        api.saveSettings({ activeTimer: null });
-        api.setTimerRunning(false);
-        set((s) => ({
-          timer: { ...idleTimer },
-          runningTimers: s.runningTimers.filter((r) => r.pageId !== pageId),
-        }));
-      } else if (context === 'running') {
-        set((s) => ({ runningTimers: s.runningTimers.filter((r) => r.pageId !== pageId) }));
-      } else {
-        set((s) => ({ recentEntries: s.recentEntries.filter((r) => r.pageId !== pageId) }));
-      }
-      get().loadRunningTimers();
-      get().loadRecentEntries();
-    } catch (err) {
-      get().addToast({ type: 'error', message: `${t('toastDeleteError')}: ${errorMessage(err)}` });
-    }
-  },
-
-  openNotionPage: (url) => { api.openExternal(url); },
-
-  loadRunningTimer: async (rt) => {
-    const state = get();
-
-    if (state.timer.running && state.timer.tickInterval) {
-      clearInterval(state.timer.tickInterval);
-    }
-
-    // Only switch workspace when actually needed; this avoids resetting extraFieldDefs/extraValues
-    if (state.selectedWorkspaceId !== rt.workspaceId) {
-      await get().selectWorkspace(rt.workspaceId);
-    }
-
-    // A title this app generated for an empty description reads back as an
-    // empty description, so the input is never pre-filled with a date.
-    const description = isFallbackDescription(rt.title, new Date(rt.startISO), get().dateFormat)
-      ? ''
-      : rt.title;
-
-    api.saveSettings({
-      activeTimer: {
-        notionPageId: rt.pageId,
-        roundedStart: rt.startISO,
-        rawStart: rt.startISO,
-        workspaceId: rt.workspaceId,
-        projectId: null,
-        projectName: '',
-        description,
-        propertyMap: rt.propertyMap,
-      },
-    });
-
-    // Only update description; leave runningTimers untouched so the list stays stable.
-    // The active/inactive styling is derived from timer.notionPageId, not the list order.
-    set({ description });
-
-    get().beginTicking({
-      pageId: rt.pageId,
-      roundedStart: new Date(rt.startISO),
-      startISO: rt.startISO,
-      rawStart: new Date(rt.startISO),
-      propertyMap: rt.propertyMap,
-    });
-
-    // The running-timers list only carries title/start/url, so fetch the page's
-    // full properties to restore its connected project and extra field values.
-    await get().refreshActiveTimerFieldsFromNotion(rt.pageId, rt.workspaceId, rt.propertyMap);
-  },
-
-  /**
-   * Re-reads the active timer's connected project and extra field values straight
-   * from its Notion page, so Notion stays the source of truth instead of whatever
-   * was last cached locally (e.g. if the page was edited directly in Notion, or
-   * from another device, while this device had it loaded). Called when a running
-   * timer is first loaded, and on every subsequent sync (manual refresh, 60s
-   * auto-refresh) while it's still the active one.
-   */
-  refreshActiveTimerFieldsFromNotion: async (pageId, workspaceId, propertyMap) => {
-    const workspace = get().workspaces.find((w) => w.id === workspaceId);
-    if (!workspace) return;
-    try {
-      const props = await api.getPageProperties(pageId);
-      if (get().timer.notionPageId !== pageId) return;
-
-      const relProp = propertyMap?.timeEntryRelationProp;
-      const projectId = relProp ? parsePropertyValue('relation', props[relProp]) || null : null;
-      let projectName = '';
-      if (projectId && workspace.projectsDbId) {
-        const pages = await api.fetchDatabasePages(workspace.projectsDbId).catch(() => []);
-        projectName = pages.find((p) => p.id === projectId)?.name ?? '';
-      }
-
-      // Don't rely on the store's extraFieldDefs; it may still belong to a
-      // different workspace or not have finished loading yet. Fetch the live
-      // schema directly, same as loadExtraFields does, to get the real type
-      // for each configured extra field.
-      const extraValues = {};
-      if (workspace.extraProps?.length && workspace.timeEntriesDbId) {
-        const schema = await api.getDatabaseSchema(workspace.timeEntriesDbId).catch(() => ({}));
-        for (const { propName: name } of workspace.extraProps) {
-          const type = schema?.[name]?.type;
-          if (!type || !WRITABLE_EXTRA_TYPES.includes(type)) continue;
-          extraValues[name] = parsePropertyValue(type, props[name]);
-        }
-      }
-
-      if (get().timer.notionPageId !== pageId) return;
-      set({ selectedProjectId: projectId, extraValues });
-      const { timer: current } = get();
-      api.saveSettings({
-        activeTimer: {
-          notionPageId: pageId,
-          roundedStart: current.startISO,
-          rawStart: current.rawStart?.toISOString?.() ?? current.startISO,
-          workspaceId,
-          projectId,
-          projectName,
-          description: get().description,
-          propertyMap,
-          extraValues,
-        },
-      });
-    } catch {
-      // Keep whatever values were already loaded on failure; the timer itself
-      // is already usable.
-    }
-  },
-
-  stopOtherRunningTimer: async (rt) => {
-    const ws = get().workspaces.find((w) => w.id === rt.workspaceId);
-    const rm = ws?.roundingMinutes ?? 15;
-    const rounding = rm > 0;
-    const rawStart = new Date(rt.startISO);
-    const roundedStart = rounding ? computeStartTime(rawStart, rm) : rawStart;
-    const endTime = rounding ? computeEndTime(roundedStart, new Date(), rm) : new Date();
-    try {
-      await api.stopTimeEntry({
-        pageId: rt.pageId,
-        startISO: toNotionDateTime(roundedStart),
-        endISO: toNotionDateTime(endTime),
-        props: rt.propertyMap,
-      });
-      get()._markStopped(rt.pageId);
-      set((s) => ({ runningTimers: s.runningTimers.filter((x) => x.pageId !== rt.pageId) }));
-      get().loadRunningTimers();
-      get().loadRecentEntries();
-    } catch (err) {
-      get().addToast({ type: 'error', message: `${t('toastStopError')}: ${errorMessage(err)}` });
-    }
-  },
-
-  // ---- Theme ----
-
-  setTheme: async (theme) => {
-    await api.saveSettings({ theme });
-    set({ theme });
-    get().applyTheme();
-    get().touchSettingsUpdatedAt();
-  },
-
-  applyTheme: () => {
-    const { theme } = get();
-    // Keeps the Mica backdrop and native controls in the same mode as the UI.
-    api.setNativeTheme?.(theme);
-    // "auto" resolves to the system mode here, so the CSS only has to know
-    // about the explicit light/dark classes.
-    const mq = typeof window.matchMedia === 'function'
-      ? window.matchMedia('(prefers-color-scheme: dark)')
-      : null;
-    if (mq && !followingSystemTheme) {
-      followingSystemTheme = true;
-      mq.addEventListener('change', () => get().applyTheme());
-    }
-    const dark = theme === 'dark' || (theme !== 'light' && (mq ? mq.matches : true));
-    const root = document.documentElement;
-    root.classList.add(dark ? 'dark' : 'light');
-    root.classList.remove(dark ? 'light' : 'dark');
-  },
-
-  // ---- Refresh ----
-
-  refreshAll: () => {
-    const s = get();
-    if (s.notionAccount && s.syncEnabled) {
-      get().syncNow();
-    }
-    get().loadRunningTimers();
-    get().loadRecentEntries();
-  },
-
-  // ---- Settings sync (sign-in server) ----
-
-  /** Turns syncing on or off on this device. Turning it on syncs straight away. */
-  setSyncEnabled: async (syncEnabled) => {
-    await api.saveSettings({ syncEnabled });
-    set({ syncEnabled, syncError: null });
-    if (syncEnabled) get().syncNow();
-  },
-
-  /** Deletes the copy on the server and stops syncing on this device. */
-  deleteSyncedSettings: async () => {
-    try {
-      await api.deleteSyncedSettings();
-      await api.saveSettings({ syncEnabled: false, lastSyncedUpdatedAt: undefined });
-      set({ syncEnabled: false, lastSyncedUpdatedAt: null, syncError: null });
-      get().addToast({ type: 'success', message: t('toastSyncDeleted') });
-    } catch (err) {
-      get().addToast({ type: 'error', message: errorMessage(err) });
-    }
-  },
-
-  /** Pull or push, whichever side is newer (lib/syncDecision.js, same rule as Android). */
-  syncNow: async () => {
-    const state = get();
-    if (!state.notionAccount || !state.syncEnabled || state.syncing) return;
-    set({ syncing: true, syncError: null });
-    try {
-      const remote = await api.getSyncedSettings();
-      const local = get();
-      const decision = syncDecision(
-        {
-          settingsUpdatedAt: local.settingsUpdatedAt,
-          lastSyncedUpdatedAt: local.lastSyncedUpdatedAt,
-          hasSettings: local.workspaces.length > 0,
-        },
-        remote
+      const r = range();
+      const entries = [];
+      const timeErrors = {};
+      await Promise.all(
+        projects.map(async (p) => {
+          const cfg = p.time;
+          try {
+            const schema = await get().schemaFor(cfg.db);
+            const statusProp = schema.props.find((x) => x.name === cfg.status);
+            const statusType = statusProp ? statusProp.type : 'status';
+            set((s) => ({ timeStatusType: { ...s.timeStatusType, [p.id]: statusType } }));
+            const filter = {
+              or: [
+                { and: [{ property: cfg.date, date: { on_or_after: ymd(addDays(r.start, -1)) } }, { property: cfg.date, date: { before: ymd(addDays(r.end, 1)) } }] },
+                { property: cfg.status, [statusType]: { equals: cfg.running } },
+              ],
+            };
+            const pages = await api.notion.queryAll(cfg.db, { filter }, 5);
+            entries.push(...pages.filter((pg) => !pg.archived).map((pg) => entryFromPage(pg, cfg, p.id)).filter((e) => e.start));
+          } catch (e) {
+            timeErrors[p.id] = errText(e);
+            entries.push(...get().entries.filter((x) => x.projectId === p.id));
+          }
+        }),
       );
-      if (decision === 'pull') {
-        await pullSyncPayload(set, get, remote);
-      } else if (decision === 'push') {
-        // Settings from before sync existed have no timestamp yet.
-        const updatedAt = local.settingsUpdatedAt || new Date().toISOString();
-        const result = await api.putSyncedSettings(buildSyncPayload(local, updatedAt));
-        if (result.accepted) {
-          await api.saveSettings({ settingsUpdatedAt: updatedAt, lastSyncedUpdatedAt: updatedAt });
-          set({ settingsUpdatedAt: updatedAt, lastSyncedUpdatedAt: updatedAt });
-        } else if (result.payload) {
-          // Another device was faster with newer settings.
-          await pullSyncPayload(set, get, result.payload);
-        }
-      }
-      set({ syncing: false });
-    } catch (err) {
-      set({ syncing: false, syncError: errorMessage(err) });
-    }
-  },
+      set({ entries, timeErrors });
+    },
+    running: () => get().entries.find((e) => e.running) || null,
+    projectOfTask: (task) => get().settings.projects.find((p) => p.id === task.projectId) || null,
 
-  // ---- Edit running timer ----
-
-  /** Writes the running entry's details. Resolves true once Notion has them. */
-  updateTimerDetails: async (projectId, description, extraValues) => {
-    const state = get();
-    if (!state.timer.running) return false;
-    const pm = state.timer.propertyMap;
-    // The description may be cleared; the page itself never gets an empty title
-    // (that shows up as "Untitled" in Notion), so it falls back to the entry's
-    // start date, same as when the timer was started without a description.
-    const newDescription = description.trim();
-    const startDate = state.timer.rawStart
-      ? new Date(state.timer.rawStart)
-      : new Date(state.timer.startISO || Date.now());
-    const newTitle = newDescription || fallbackDescription(startDate, state.dateFormat);
-
-    const properties = {};
-    if (pm?.timeEntryTitleProp) {
-      properties[pm.timeEntryTitleProp] = {
-        title: [{ text: { content: newTitle } }],
-      };
-    }
-    // The timer view has no project picker, so a null projectId means "not
-    // known on this device", not "cleared"; writing an empty relation here
-    // wiped the page's project link on every description/extra-field save.
-    // When the same property is configured as an extra field, that field is
-    // the single source of truth. (Same rules as the Android app.)
-    const relProp = pm?.timeEntryRelationProp;
-    const relationIsExtraField = state.extraFieldDefs.some((def) => def.name === relProp);
-    if (relProp && !relationIsExtraField && projectId) {
-      properties[relProp] = { relation: [{ id: projectId }] };
-    }
-    for (const def of state.extraFieldDefs) {
-      const value = buildPropertyValue(def.type, extraValues[def.name]);
-      if (value) properties[def.name] = value;
-      else if (value === null && def.type !== 'checkbox') {
-        // Explicitly clear optional fields when set to empty
-        properties[def.name] = buildEmptyNotionValue(def.type);
-      }
-    }
-
-    try {
-      await api.updatePage(state.timer.notionPageId, properties);
-    } catch (err) {
-      const msg = errorMessage(err);
-      if (isPageDeletedError(msg)) {
-        get()._showDeletedPageDialog(state.timer);
+    /** Starts a timer; another running timer is stopped first after "Timer wisselen?". */
+    async startTimer({ projectId, description, task = null, opdrachtId = null }) {
+      const project = get().settings.projects.find((p) => p.id === projectId);
+      if (!project || !project.time) {
+        toast(t('timer.noConfig'), 'error');
         return false;
       }
-      get().addToast({ type: 'error', message: `${t('toastUpdateError')}: ${msg}` });
-      return false;
-    }
+      const current = get().running();
+      if (current) {
+        const ok = await get().ask({ title: t('timer.switchTitle'), body: t('timer.switchBody', { title: current.description || t('timer.noDescription') }), options: [{ value: true, label: t('timer.switch'), primary: true }], cancel: true });
+        if (!ok) return false;
+        const stopped = await get().stopTimer(current, {});
+        if (!stopped) return false;
+      }
+      const cfg = project.time;
+      const statusType = get().timeStatusType[project.id] || 'status';
+      const taskPageId = task && task.src === 'notion' ? task.id : null;
+      try {
+        const page = await api.notion.create(cfg.db, startProperties(cfg, statusType, { description: description ?? (task ? task.title : ''), start: new Date(), taskPageId, opdrachtId }));
+        const entry = { ...entryFromPage(page, cfg, project.id), taskKey: task ? task.key : null };
+        set((s) => ({ entries: [...s.entries.filter((e) => e.id !== entry.id), entry] }));
+        return true;
+      } catch (e) {
+        toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+        return false;
+      }
+    },
+    /** Stops a timer. Returns false when the stop needs input (the stop dialog opens). */
+    async stopTimer(entry, { description, opdrachtId } = {}) {
+      const project = get().settings.projects.find((p) => p.id === entry.projectId);
+      if (!project || !project.time) return false;
+      const cfg = project.time;
+      let opdracht = opdrachtId ?? entry.opdrachtIds[0] ?? null;
+      const desc = description ?? entry.description;
+      if (cfg.opdracht && !opdracht) {
+        try {
+          const schema = await get().schemaFor(cfg.db);
+          const rel = schema.props.find((x) => x.name === cfg.opdracht);
+          if (rel && rel.relationDb) {
+            const options = await api.notion.activeOptions(rel.relationDb);
+            const remembered = (get().platform.storage.get('planner.opdracht') || {})[entry.taskIds[0] || 'none'];
+            opdracht = pickOpdracht(options, remembered);
+          }
+        } catch {
+          opdracht = null;
+        }
+      }
+      if (stopBlocker(cfg, { description: desc, opdrachtId: opdracht })) {
+        set({ panel: { type: 'stop', entryId: entry.id } });
+        return false;
+      }
+      try {
+        await api.notion.update(entry.id, stopProperties(cfg, get().timeStatusType[project.id] || 'status', { start: entry.start, end: new Date(), description: desc, opdrachtId: opdracht }));
+        if (opdracht) {
+          const mem = get().platform.storage.get('planner.opdracht') || {};
+          mem[entry.taskIds[0] || 'none'] = opdracht;
+          get().platform.storage.set('planner.opdracht', mem);
+        }
+        await get().loadTime();
+        return true;
+      } catch (e) {
+        toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+        return false;
+      }
+    },
+    async saveEntry(entry, { description, start, end }) {
+      const project = get().settings.projects.find((p) => p.id === entry.projectId);
+      if (!project || !project.time) return false;
+      const cfg = project.time;
+      try {
+        await api.notion.update(entry.id, {
+          [cfg.title]: { title: [{ type: 'text', text: { content: description || '' } }] },
+          [cfg.date]: { date: end ? { start: offsetISO(start), end: offsetISO(end) } : { start: offsetISO(start) } },
+        });
+        await get().loadTime();
+        return true;
+      } catch (e) {
+        toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+        return false;
+      }
+    },
+    async createEntry({ projectId, description, start, end, opdrachtId = null }) {
+      const project = get().settings.projects.find((p) => p.id === projectId);
+      if (!project || !project.time) return false;
+      const cfg = project.time;
+      const statusType = get().timeStatusType[project.id] || 'status';
+      try {
+        const props = { ...startProperties(cfg, statusType, { description, start, opdrachtId }), ...stopProperties({ ...cfg, roundingMinutes: 0 }, statusType, { start, end, opdrachtId }) };
+        await api.notion.create(cfg.db, props);
+        await get().loadTime();
+        return true;
+      } catch (e) {
+        toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+        return false;
+      }
+    },
+    async deleteEntry(entry) {
+      const ok = await get().ask({ title: t('time.deleteTitle'), body: t('time.deleteBody'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
+      if (!ok) return;
+      try {
+        await api.notion.archive(entry.id);
+        set((s) => ({ entries: s.entries.filter((e) => e.id !== entry.id), panel: null }));
+      } catch (e) {
+        toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+      }
+    },
 
-    // The timer may have been stopped or switched while the write was in
-    // flight; don't put its values back into the (now idle/other) form.
-    if (get().timer.notionPageId !== state.timer.notionPageId) return true;
+    // ---------- calendar sync (runs on the server) ----------
+    calsync: () => normalizeCalsync(get().settings.calsync),
+    async setCalsync(fn) {
+      const before = get().calsync();
+      const next = normalizeCalsync(fn(structuredClone(before)));
+      get().updateSettings((s) => ({ ...s, calsync: next }));
+      const action = tokenAction(before.frequency, next.frequency);
+      try {
+        if (action === 'enable') await api.calsync.enable();
+        if (action === 'disable') await api.calsync.disable();
+      } catch (e) {
+        toast(t('calsync.tokenFailed', { error: errText(e) }), 'error');
+      }
+      return next;
+    },
+    calsyncApi: () => api.calsync,
+    async runCalsync() {
+      const saved = await docs.settings.flush();
+      if (!saved) {
+        toast(t('calsync.notSaved'), 'error');
+        return;
+      }
+      try {
+        const r = await api.calsync.run();
+        toast(t('calsync.result', { created: r.created || 0, updated: r.updated || 0, deleted: r.deleted || 0 }) + (r.incomplete ? ` ${t('calsync.incomplete')}` : ''));
+      } catch (e) {
+        toast(e.code === 'busy' ? t('calsync.busy') : t('calsync.runFailed', { error: errText(e) }), 'error');
+      }
+    },
 
-    set({
-      description: newDescription,
-      selectedProjectId: projectId,
-      extraValues,
-    });
-    const updatedTimer = {
-      notionPageId: state.timer.notionPageId,
-      roundedStart: state.timer.startISO,
-      rawStart: state.timer.rawStart?.toISOString?.() ?? state.timer.startISO,
-      workspaceId: state.selectedWorkspaceId,
-      projectId,
-      projectName: '',
-      description: newDescription,
-      propertyMap: pm,
-      extraValues,
-    };
-    api.saveSettings({ activeTimer: updatedTimer });
-
-    // Refresh to ensure consistency
-    get().loadRunningTimers();
-    get().loadRecentEntries();
-    return true;
-  },
-
-  // ---- Deleted page handling ----
-
-  _showDeletedPageDialog: (timer) => {
-    set({
-      isStopping: false,
-      deletedPageInfo: {
-        notionPageId: timer.notionPageId,
-        title: get().description || '',
-        startISO: timer.startISO || timer.roundedStart || null,
-      },
-    });
-  },
-
-  dismissDeletedPage: () => {
-    const { deletedPageInfo, timer } = get();
-    if (!deletedPageInfo) return;
-    // Clear the active timer locally
-    if (timer.running) {
-      clearInterval(timer.tickInterval);
-      api.saveSettings({ activeTimer: null });
-      api.setTimerRunning(false);
-      set({ timer: { ...idleTimer }, deletedPageInfo: null });
-    } else {
-      set({ deletedPageInfo: null });
-    }
-    get().loadRunningTimers();
-    get().loadRecentEntries();
-  },
-}));
-
-// ---- Helpers ----
-
-/** Resolves once the selected workspace's extra-field definitions are loaded. */
-async function waitForExtraFields(get) {
-  if (get().extrasLoading && extrasLoadPromise) {
-    await extrasLoadPromise.catch(() => {});
-  }
-}
-
-/** Builds the payload written to the sync page's code block. Excludes the
- * Notion API key and device-local toggles (alwaysOnTop, startWithWindows). */
-function buildSyncPayload(state, updatedAt) {
-  return {
-    updatedAt,
-    workspaces: state.workspaces,
-    theme: state.theme,
-    locale: state.locale,
-    dateFormat: state.dateFormat,
-    timeFormat: state.timeFormat,
-    showNotionLink: state.showNotionLink,
-    showArchiveAction: state.showArchiveAction,
+    // ---------- helpers for views ----------
+    dayRange: (d) => ({ start: dayStart(d), end: addDays(dayStart(d), 1) }),
   };
-}
+});
 
-/** Takes the server's settings and remembers that this device is in step with them. */
-async function pullSyncPayload(set, get, remote) {
-  applySyncPayload(set, get, remote);
-  await api.saveSettings({ settingsUpdatedAt: remote.updatedAt, lastSyncedUpdatedAt: remote.updatedAt });
-  set({ settingsUpdatedAt: remote.updatedAt, lastSyncedUpdatedAt: remote.updatedAt });
-}
+// The tray (Windows) shows the running timer.
+useStore.subscribe((s, prev) => {
+  if (s.entries === prev.entries || !s.platform) return;
+  const r = s.entries.find((e) => e.running);
+  s.platform.setTimerState(r ? { running: true, description: r.description, startedAt: r.start.getTime() } : { running: false });
+});
 
-/** Applies a fetched sync payload to local state and persists it. */
-function applySyncPayload(set, get, payload) {
-  const patch = { workspaces: (payload.workspaces || []).map(withPresetTitles) };
-  if (payload.theme !== undefined) patch.theme = payload.theme;
-  if (payload.locale !== undefined) { setLocale(payload.locale); patch.locale = payload.locale; }
-  if (payload.dateFormat !== undefined) patch.dateFormat = payload.dateFormat;
-  if (payload.timeFormat !== undefined) patch.timeFormat = payload.timeFormat;
-  if (payload.showNotionLink !== undefined) patch.showNotionLink = payload.showNotionLink;
-  if (payload.showArchiveAction !== undefined) patch.showArchiveAction = payload.showArchiveAction;
-  // A pulled payload can carry different workspaces, presets and language,
-  // all three are baked into the tray menu, so it is rebuilt once the main
-  // process has the new values on disk.
-  Promise.resolve(api.saveSettings(patch)).then(() => api.notifySettingsChanged?.());
-  set(patch);
-  get().applyTheme();
-}
-
-/**
- * Merges `incoming` into `current` keyed by pageId: existing entries keep their
- * position and are updated in place, entries no longer present are dropped, and
- * genuinely new entries are appended. This avoids clearing and fully reloading
- * the list on every refresh.
- */
-function mergeById(current, incoming) {
-  const incomingById = new Map(incoming.map((x) => [x.pageId, x]));
-  const merged = current
-    .filter((x) => incomingById.has(x.pageId))
-    .map((x) => ({ ...x, ...incomingById.get(x.pageId) }));
-  const existingIds = new Set(merged.map((x) => x.pageId));
-  for (const item of incoming) {
-    if (!existingIds.has(item.pageId)) merged.push(item);
-  }
-  return merged;
-}
-
-function isPageDeletedError(msg) {
-  const lower = (msg || '').toLowerCase();
-  return (
-    lower.includes('404') ||
-    lower.includes('not_found') ||
-    lower.includes('object_not_found') ||
-    lower.includes('could not find page') ||
-    lower.includes('page not found')
-  );
-}
-
-function buildEmptyNotionValue(type) {
-  switch (type) {
-    case 'rich_text': return { rich_text: [] };
-    case 'select': return { select: null };
-    case 'multi_select': return { multi_select: [] };
-    case 'url': return { url: null };
-    case 'email': return { email: null };
-    case 'phone_number': return { phone_number: null };
-    case 'number': return { number: null };
-    case 'date': return { date: null };
-    case 'relation': return { relation: [] };
-    default: return null;
-  }
-}
+// Re-apply ClickUp plans whenever the planning document changes (another device saved).
+useStore.subscribe((s, prev) => {
+  if (s.planning !== prev.planning && s.planning.plans !== prev.planning.plans) s.applyPlans();
+});

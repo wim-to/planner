@@ -1,12 +1,52 @@
 # Interfaces
 
-The project exposes no HTTP API of its own. These are the interfaces it depends on or offers:
+## Planner (Windows and website)
 
-1. [Notion REST API calls](#1-notion-rest-api-calls): what both apps send to Notion
-2. [Synced settings format](#2-synced-settings-format): the contract between the Windows and Android apps
-3. [Windows IPC bridge](#3-windows-ipc-bridge-windownotionapi): renderer ↔ main process
-4. [Windows command-line arguments](#4-windows-command-line-arguments)
-5. [Android intents](#5-android-intents)
+### Windows IPC bridge (`window.plannerAPI`)
+
+Defined in `windows/electron/preload.cjs`; handlers in `windows/electron/main.cjs`. Every channel is registered through `handle()` / `on()`, which reject or ignore messages that don't come from the app's own page (`app://bundle/…`, or the Vite dev server during `npm run dev`), and every handler checks its input.
+
+| Renderer call | Channel | Kind |
+|---|---|---|
+| `accounts()` | `auth:accounts`: which services are connected (never the tokens) | invoke |
+| `signIn(service)`, `cancelSignIn()`, `signOut(service)` | `auth:*`; service is `google`, `notion` or `clickup` | invoke |
+| `request(service, {method, path, query, body})` | `api:request`: `electron/apiRequest.cjs` builds the URL on the fixed host of `google`, `notion`, `clickup`, `sync` or `calsync`, adds the token and renews it once on 401 | invoke |
+| `openExternal(url)` | `shell:openExternal` (only `http(s)://` URLs) | invoke |
+| `getAutostart()`, `setAutostart(bool)` | `app:getAutostart` / `app:setAutostart` (start with Windows, `--hidden`) | invoke / send |
+| `setTheme(theme)`, `setLocale(locale)` | `app:setTheme`, `app:setLocale` (window frame, tray texts) | send |
+| `setTimerState(state)` | `timer:state` (tray tooltip and menu) | send |
+| `notify({id, title, body, target})` | `notify:show` (Windows notification) | send |
+| `onAuthChanged`, `onFocus`, `onAccentColorChanged`, `onNotificationClick`, `onTrayAction` | `auth:changed`, `window:focus`, `appearance:accent`, `notify:click`, `tray:action` | main → renderer |
+
+The website offers the same interface from `src/platform/web.js` (tokens in `localStorage`, requests through `lib/webSession.js`).
+
+### Windows command-line arguments
+
+| Argument | Effect |
+|---|---|
+| `--hidden` | Start in the tray without showing the window (used by **Start bij aanmelden**) |
+
+### Planner server (`worker/`, https://planner.wim.to)
+
+| Request | What it does |
+|---|---|
+| `GET /auth/<google\|notion\|clickup>/start?platform=<windows\|web\|android>&challenge=…` (+ `port` on Windows) | Signs the state and sends the browser to the service's consent page |
+| `GET /auth/<service>/callback` | Back to the app: `127.0.0.1:<port>` on Windows, the website on the web |
+| `POST /auth/<service>/token` `{code, state, verifier}`, `POST /auth/<service>/refresh` `{refresh_token}` | Swap the code or renew, with the client secret the app never sees |
+| `GET` / `PUT /sync/<settings\|planning>` | The synced documents per Google account (`Authorization: Bearer <Google token>`); a `PUT` based on an older version gets 409 with the newer copy |
+| `/api/notion/…`, `/api/clickup/…` | Website only: passed on to api.notion.com/v1 and api.clickup.com/api/v2 with the caller's token; nothing kept |
+| `PUT` / `DELETE /calsync/token`, `GET /calsync/status`, `POST /calsync/run`, `POST /calsync/clear {calendarId}` | Calendar sync (`worker/src/calsync.js`): turn the scheduled run on or off, last run, run now, remove copies |
+| anything else | The website (`web/dist`) |
+
+Setup and secrets: [sign-in-setup.md](sign-in-setup.md). The settings and planning documents: [planner-spec.md](planner-spec.md), section 3.
+
+## Time Tracker for Notion (Android, until it is ported)
+
+The interfaces below belong to the Time Tracker for Notion app in `android/` and its server at timetracker.wim.to.
+
+1. [Notion REST API calls](#1-notion-rest-api-calls): what the app sends to Notion
+2. [Synced settings format](#2-synced-settings-format)
+3. [Android intents](#5-android-intents)
 
 ## 1. Notion REST API calls
 
@@ -104,45 +144,6 @@ Rules both apps follow:
 - **Locale tags differ per app:** Windows writes `en-GB` and `nl-BE`, Android writes `en` and `nl`. Both map any tag by its language subtag.
 - **Preset values:** each app normalizes the other's value shapes when reading them.
 - **Never included:** the Notion sign-in and device-only settings (including whether sync is on).
-
-## 3. Windows IPC bridge (`window.notionAPI`)
-
-Defined in `windows/electron/preload.cjs`; handlers live in `windows/electron/main.cjs`.
-
-| Renderer call | Channel | Kind |
-|---|---|---|
-| `getSettings()` / `saveSettings(patch)` | `store:get` / `store:set` | invoke |
-| `searchDatabases`, `getDatabaseSchema`, `fetchDatabasePages`, `listUsers` | `notion:*` | invoke |
-| `createTimeEntry`, `stopTimeEntry`, `updatePage`, `getPageProperties`, `deletePage` | `notion:create`, `notion:stop`, `notion:updatePage`, … | invoke |
-| `fetchRunningTimers`, `fetchRecentEntries` | `notion:*` | invoke |
-| `getNotionAccount()`, `signIn()`, `cancelSignIn()`, `signOut()` | `auth:*` | invoke |
-| `onAuthChanged(cb)` | `auth:changed` (signed in, signed out, sign-in expired) | main → renderer |
-| `getSyncedSettings()`, `putSyncedSettings(payload)`, `deleteSyncedSettings()` | `sync:*` (payload checked in the main process) | invoke |
-| `openExternal(url)` | `shell:openExternal` (only `http(s)://` URLs) | invoke |
-| `setAlwaysOnTop(bool)`, `setStartWithWindows(bool)` | `window:*` | invoke |
-| `setNativeTheme(theme)` | `window:setTheme` | send |
-| `setTimerRunning(running, color)` | `timer:state` (tray icon + menu) | send |
-| `notifySettingsChanged()` | `settings:changed` (rebuild tray menu) | send |
-| `onTrayStopTimer(cb)`, `onTrayApplyPreset(cb)`, `onAccentColorChanged(cb)` | `tray:stop-timer`, `tray:apply-preset`, `appearance:accent` | main → renderer |
-
-The main process adds the Notion token to every `notion:*` call. The renderer never receives it: `auth:get` only says whether it is signed in and to which workspace. On disk the sign-in is stored encrypted (`notionAuthEncrypted`); `store:get` leaves it out and `store:set` refuses to write it.
-
-Every channel is registered through `handle()` / `on()` in `main.cjs`, which reject or ignore messages that don't come from the app's own page (`app://bundle/…`, or the Vite dev server during `npm run dev`).
-
-## 4. Windows command-line arguments
-
-| Argument | Effect |
-|---|---|
-| `--hidden` | Start in the tray without showing the window (used by **Start with Windows**) |
-| `--preset=<presetId>` | Start that preset's timer. If the app is already running, the single-instance handler forwards it to the running instance. |
-
-Example desktop shortcut target:
-
-```bat
-"%LOCALAPPDATA%\Programs\time-tracker\Time Tracker.exe" --preset=3f2c…
-```
-
-The installation folder is `time-tracker` for new installs, `notion-timer` when updated from v1.8 or older; right-click the Start menu entry → Open file location to see it. Preset ids are visible in `%APPDATA%\Time Tracker\config.json` (obfuscated; the API key inside is encrypted).
 
 ## 5. Android intents
 

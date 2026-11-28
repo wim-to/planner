@@ -4,7 +4,7 @@
 //  - /sync/<settings|planning>          settings and planning per Google account (sync.js, KV)
 //  - /calsync/...                       calendar sync: copies events between calendars (calsync.js,
 //                                       also run every 15 minutes by the cron trigger)
-//  - everything else                    the web version itself (static files in ../web/public)
+//  - everything else                    the web version itself (../web/dist, built from windows/)
 // Client IDs are in wrangler.toml (public). Secrets, set in the Cloudflare dashboard and never in this
 // repository: GOOGLE_CLIENT_SECRET, NOTION_CLIENT_SECRET, CLICKUP_CLIENT_SECRET and STATE_SECRET.
 // See docs/sign-in-setup.md.

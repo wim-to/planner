@@ -1,0 +1,85 @@
+// Date helpers in local time. Days are plain Date objects at local midnight; "ymd" is YYYY-MM-DD.
+
+export const p2 = (n) => String(n).padStart(2, '0');
+export const ymd = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+export const hm = (d) => `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+export const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+export const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds());
+export const addMinutes = (d, m) => new Date(d.getTime() + m * 60000);
+export const minutesOfDay = (d) => d.getHours() * 60 + d.getMinutes();
+export const sameDay = (a, b) => ymd(a) === ymd(b);
+
+export function parseYMD(s) {
+  const [y, m, d] = String(s).slice(0, 10).split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+/** A Notion/ClickUp/Google date value: YYYY-MM-DD is a local day, anything longer is a moment. */
+export const parseAny = (s) => (!s ? null : String(s).length > 10 ? new Date(s) : parseYMD(s));
+export const isDateOnly = (s) => typeof s === 'string' && s.length === 10;
+
+/** Local time with the UTC offset, seconds kept: 2026-11-28T09:30:00+01:00. */
+export function offsetISO(d) {
+  const o = -d.getTimezoneOffset();
+  const sign = o >= 0 ? '+' : '-';
+  return `${ymd(d)}T${hm(d)}:${p2(d.getSeconds())}${sign}${p2(Math.floor(Math.abs(o) / 60))}:${p2(Math.abs(o) % 60)}`;
+}
+
+/** Weekday with Monday = 0 (weekStart 1) or Sunday = 0 (weekStart 0). */
+export const weekday = (d, weekStart = 1) => (d.getDay() - weekStart + 7) % 7;
+
+export function isoWeek(d) {
+  const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 3 - ((d.getDay() + 6) % 7));
+  const jan4 = new Date(t.getFullYear(), 0, 4);
+  return 1 + Math.round(((t - jan4) / 864e5 - 3 + ((jan4.getDay() + 6) % 7)) / 7);
+}
+
+/** The days a view shows around `anchor`: {start, days: Date[]}. */
+export function viewRange(view, anchor, weekStart = 1) {
+  const a = dayStart(anchor);
+  let start;
+  let n;
+  if (view === 'day') [start, n] = [a, 1];
+  else if (view === '3day') [start, n] = [a, 3];
+  else if (view === 'week') [start, n] = [addDays(a, -weekday(a, weekStart)), 7];
+  else {
+    const first = new Date(a.getFullYear(), a.getMonth(), 1);
+    const last = new Date(a.getFullYear(), a.getMonth() + 1, 0);
+    start = addDays(first, -weekday(first, weekStart));
+    const end = addDays(last, 6 - weekday(last, weekStart));
+    n = Math.round((end - start) / 864e5) + 1;
+  }
+  return { start, end: addDays(start, n), days: Array.from({ length: n }, (_, i) => addDays(start, i)) };
+}
+
+/** The anchor after pressing next (dir 1) or previous (dir -1). */
+export function shiftAnchor(view, anchor, dir) {
+  if (view === 'month') return new Date(anchor.getFullYear(), anchor.getMonth() + dir, 1);
+  return addDays(dayStart(anchor), dir * (view === 'day' ? 1 : view === '3day' ? 3 : 7));
+}
+
+/** Rounds minutes to the nearest step (15 by default). */
+export const snapMinutes = (m, step = 15) => Math.round(m / step) * step;
+
+/** "1 u 05" style duration text pieces: {h, m}. */
+export function splitDuration(ms) {
+  const total = Math.max(0, Math.round(ms / 60000));
+  return { h: Math.floor(total / 60), m: total % 60 };
+}
+
+export function clock(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${p2(Math.floor(s / 3600))}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}`;
+}
+
+/** The heading of the shown period: "november 2026", "23 – 29 nov. 2026", one long day. */
+export function periodTitle(view, anchor, days, locale) {
+  if (view === 'month') return dayStart(anchor).toLocaleDateString(locale, { month: 'long', year: 'numeric' });
+  const first = days[0];
+  const last = days[days.length - 1];
+  if (days.length === 1) return first.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
+  const end = last.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
+  if (first.getMonth() === last.getMonth()) return `${first.getDate()} – ${end}`;
+  const sameYear = first.getFullYear() === last.getFullYear();
+  return `${first.toLocaleDateString(locale, { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) })} – ${end}`;
+}

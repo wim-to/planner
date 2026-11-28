@@ -1,0 +1,53 @@
+// PKCE helpers for the web version's sign-in (the Windows app does this in electron/auth.cjs).
+// Web Crypto only, so it runs in the browser and in Node.js tests.
+
+export const AUTH_SERVER = 'https://planner.wim.to';
+export const SERVICES = ['google', 'notion', 'clickup'];
+
+function base64url(bytes) {
+  let binary = '';
+  for (const b of new Uint8Array(bytes)) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** A random 43-character verifier and its S256 challenge. */
+export async function createPkce(cryptoImpl = globalThis.crypto) {
+  const verifier = base64url(cryptoImpl.getRandomValues(new Uint8Array(32)));
+  const challenge = base64url(await cryptoImpl.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  return { verifier, challenge };
+}
+
+/** The sign-in start page for the web version (same origin as the page). */
+export function startUrl(origin, service, challenge) {
+  if (!SERVICES.includes(service)) throw new Error('Unknown service');
+  const url = new URL(`/auth/${service}/start`, origin);
+  url.searchParams.set('platform', 'web');
+  url.searchParams.set('challenge', challenge);
+  return url.toString();
+}
+
+/** The sign-in answer in the page address after the server sent the browser back, or null. */
+export function readCallback(search) {
+  const params = new URLSearchParams(search);
+  const service = params.get('service');
+  if (!SERVICES.includes(service)) return null;
+  const error = params.get('error');
+  if (error) return { service, error };
+  const code = params.get('code');
+  const state = params.get('state');
+  return code && state ? { service, code, state } : null;
+}
+
+/** The stored session for a token answer (same shape as electron/auth.cjs). */
+export function sessionFrom(service, data, previous = {}, now = Date.now()) {
+  const session = {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token || previous.refreshToken || null,
+    expiresAt: typeof data.expires_in === 'number' ? now + data.expires_in * 1000 : null,
+  };
+  if (service === 'notion') {
+    session.workspaceName = data.workspace_name || previous.workspaceName || '';
+    session.workspaceId = data.workspace_id || previous.workspaceId || null;
+  }
+  return session;
+}

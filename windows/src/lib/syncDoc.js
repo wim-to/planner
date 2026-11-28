@@ -1,0 +1,177 @@
+// A synced document (spec section 3): a local copy that works offline, a debounced save, a pull
+// on start / focus / every minute, and the 409 merge. Two kinds:
+//   'settings': conflicts are merged per top-level key;
+//   'planning': {plans, meetings}, merged per key inside plans and meetings.
+// No DOM imports: storage, the request function and the timers are passed in.
+
+const SECTIONS = ['plans', 'meetings'];
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The keys that differ between two versions of a document. */
+export function changedKeys(kind, before, after) {
+  const a = before || {};
+  const b = after || {};
+  const out = [];
+  if (kind === 'planning') {
+    for (const section of SECTIONS) {
+      const sa = a[section] || {};
+      const sb = b[section] || {};
+      for (const k of new Set([...Object.keys(sa), ...Object.keys(sb)])) {
+        if (!same(sa[k], sb[k])) out.push(`${section}:${k}`);
+      }
+    }
+    return out;
+  }
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (!same(a[k], b[k])) out.push(k);
+  }
+  return out;
+}
+
+/** The remote document with the local values of the dirty keys put back on top. */
+export function mergeDoc(kind, remote, local, dirty) {
+  const r = remote && typeof remote === 'object' ? remote : {};
+  const l = local || {};
+  if (kind === 'planning') {
+    const out = { ...r };
+    for (const section of SECTIONS) out[section] = { ...(r[section] || {}) };
+    for (const key of dirty) {
+      const i = key.indexOf(':');
+      const section = key.slice(0, i);
+      const k = key.slice(i + 1);
+      if (!SECTIONS.includes(section)) continue;
+      const v = (l[section] || {})[k];
+      if (v === undefined) delete out[section][k];
+      else out[section][k] = v;
+    }
+    return out;
+  }
+  const out = { ...r };
+  for (const k of dirty) {
+    if (l[k] === undefined) delete out[k];
+    else out[k] = l[k];
+  }
+  return out;
+}
+
+export const emptyPlanning = () => ({ plans: {}, meetings: {} });
+
+/**
+ * request(method, body) -> {status, data}: GET/PUT /sync/<name>.
+ * storage: {get(key), set(key, value)}. onData(data, {remote}) after a pull or merge changed it.
+ * onStatus('saved'|'saving'|'offline'|'error').
+ */
+export function createSyncDoc({ name, kind, request, storage, initial, normalize = (x) => x, onData = () => {}, onStatus = () => {}, debounceMs = 1000, setTimer = setTimeout, clearTimer = clearTimeout }) {
+  const key = `planner.sync.${name}`;
+  const saved = storage.get(key);
+  const state = {
+    data: normalize(saved && saved.data ? saved.data : initial),
+    base: (saved && saved.base) || 0,
+    dirty: (saved && saved.dirty) || {},
+  };
+  let rev = Object.values(state.dirty).reduce((m, r) => Math.max(m, r), 0);
+  let timer = null;
+  let busy = null;
+
+  const persist = () => storage.set(key, { data: state.data, base: state.base, dirty: state.dirty });
+  const dirtyKeys = () => Object.keys(state.dirty);
+
+  function change(next) {
+    const keys = changedKeys(kind, state.data, next);
+    if (!keys.length) return;
+    rev += 1;
+    for (const k of keys) state.dirty[k] = rev;
+    state.data = next;
+    persist();
+    schedule();
+  }
+
+  function schedule() {
+    if (timer) clearTimer(timer);
+    timer = setTimer(() => {
+      timer = null;
+      push();
+    }, debounceMs);
+  }
+
+  function adopt(remoteData, updatedAt) {
+    const merged = normalize(mergeDoc(kind, remoteData, state.data, dirtyKeys()));
+    const changed = !same(merged, state.data);
+    state.data = merged;
+    state.base = updatedAt || 0;
+    persist();
+    if (changed) onData(state.data, { remote: true });
+  }
+
+  async function run(fn) {
+    while (busy) await busy.catch(() => {});
+    busy = fn();
+    try {
+      return await busy;
+    } finally {
+      busy = null;
+    }
+  }
+
+  async function pushOnce() {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const sentRev = rev;
+      onStatus('saving');
+      const res = await request('PUT', { data: state.data, baseUpdatedAt: state.base });
+      if (res.status === 200 && res.data && res.data.updatedAt) {
+        state.base = res.data.updatedAt;
+        for (const [k, r] of Object.entries(state.dirty)) if (r <= sentRev) delete state.dirty[k];
+        persist();
+        onStatus('saved');
+        return true;
+      }
+      if (res.status === 409 && res.data) {
+        adopt(res.data.data, res.data.updatedAt);
+        continue;
+      }
+      onStatus(res.status === 0 || res.status >= 500 ? 'offline' : 'error');
+      return false;
+    }
+    onStatus('error');
+    return false;
+  }
+
+  function push() {
+    if (!dirtyKeys().length) return Promise.resolve(true);
+    return run(pushOnce).catch(() => {
+      onStatus('offline');
+      return false;
+    });
+  }
+
+  function pull() {
+    return run(async () => {
+      const res = await request('GET');
+      if (res.status === 200 && res.data) {
+        if (res.data.updatedAt !== state.base) adopt(res.data.data, res.data.updatedAt);
+      } else if (res.status !== 404) {
+        onStatus(res.status === 401 ? 'error' : 'offline');
+        return false;
+      }
+      if (dirtyKeys().length) return pushOnce();
+      onStatus('saved');
+      return true;
+    }).catch(() => {
+      onStatus('offline');
+      return false;
+    });
+  }
+
+  return {
+    get: () => state.data,
+    change,
+    pull,
+    push,
+    flush: () => {
+      if (timer) clearTimer(timer);
+      timer = null;
+      return push();
+    },
+    isDirty: () => dirtyKeys().length > 0,
+  };
+}

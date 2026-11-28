@@ -1,21 +1,14 @@
-import React from 'react';
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import App from './App.jsx';
 import './index.css';
+import { App } from './App.jsx';
+import { createPlatform } from './platform/index.js';
+import { useStore } from './store/useStore.js';
 
-// Appearance from the main process (see createWindow): whether the window has
-// a Mica backdrop, and the Windows accent colour.
-const params = new URLSearchParams(window.location.search);
-const root = document.documentElement;
-if (params.get('mica') === '1') root.classList.add('mica');
-const setAccent = (color) => {
-  if (/^#[0-9a-f]{6}$/i.test(color || '')) root.style.setProperty('--fl-accent-base', color);
-};
-setAccent(params.get('accent'));
-window.notionAPI?.onAccentColorChanged?.(setAccent);
+useStore.getState().init(createPlatform());
 
 createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
+  <StrictMode>
     <App />
-  </React.StrictMode>
+  </StrictMode>,
 );

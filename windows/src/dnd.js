@@ -1,0 +1,127 @@
+// Pointer-based drag and drop (mouse, pen and touch). A drag starts after the pointer moved 6 px
+// (touch: after a 350 ms hold), shows a small label under the pointer and asks the drop target
+// under it. Targets register with useDropTarget(handlers); the innermost target wins.
+import { useEffect, useRef } from 'react';
+
+const targets = new Map();
+let nextId = 1;
+let active = null;
+
+export function useDropTarget(handlers) {
+  const ref = useRef(null);
+  const h = useRef(handlers);
+  h.current = handlers;
+  useEffect(() => {
+    const id = String(nextId++);
+    targets.set(id, h);
+    if (ref.current) ref.current.dataset.dropId = id;
+    return () => targets.delete(id);
+  }, []);
+  return ref;
+}
+
+function targetAt(x, y) {
+  for (const el of document.elementsFromPoint(x, y)) {
+    const id = el.dataset && el.dataset.dropId;
+    if (id && targets.has(id)) return { id, el, handlers: targets.get(id).current };
+  }
+  return null;
+}
+
+/** Call from onPointerDown. payload: {type, ...}; label: text under the pointer; onClick: no drag. */
+export function startDrag(e, payload, { label, onClick, source } = {}) {
+  if (e.button !== 0 && e.pointerType === 'mouse') return;
+  const startX = e.clientX;
+  const startY = e.clientY;
+  const touch = e.pointerType === 'touch';
+  let dragging = false;
+  let ghost = null;
+  let over = null;
+  let holdTimer = null;
+  let cancelled = false;
+
+  const begin = () => {
+    dragging = true;
+    active = payload;
+    ghost = document.createElement('div');
+    ghost.className = 'drag-ghost';
+    ghost.textContent = label || '';
+    document.body.appendChild(ghost);
+    if (source) source.classList.add('dragging');
+    document.body.style.userSelect = 'none';
+  };
+  const point = (ev) => ({ x: ev.clientX, y: ev.clientY });
+  const move = (ev) => {
+    if (cancelled) return;
+    if (!dragging) {
+      const far = Math.abs(ev.clientX - startX) + Math.abs(ev.clientY - startY) > 6;
+      if (touch) {
+        if (far) cleanup(); // a scroll, not a drag
+        return;
+      }
+      if (!far) return;
+      begin();
+    }
+    ev.preventDefault();
+    ghost.style.left = `${ev.clientX + 12}px`;
+    ghost.style.top = `${ev.clientY + 12}px`;
+    const t = targetAt(ev.clientX, ev.clientY);
+    if (over && (!t || t.id !== over.id)) {
+      over.el.classList.remove('drop-target');
+      over.handlers.onLeave && over.handlers.onLeave();
+    }
+    if (t) {
+      const accepts = !t.handlers.accepts || t.handlers.accepts(payload);
+      if (accepts) {
+        t.el.classList.add('drop-target');
+        t.handlers.onHover && t.handlers.onHover(point(ev), payload, t.el);
+        over = t;
+      } else over = null;
+    } else over = null;
+  };
+  const up = (ev) => {
+    const wasDragging = dragging;
+    const target = over;
+    cleanup();
+    if (!wasDragging) {
+      if (onClick && !cancelled) onClick(ev);
+      return;
+    }
+    if (target) target.handlers.onDrop && target.handlers.onDrop(point(ev), payload, target.el);
+  };
+  const key = (ev) => {
+    if (ev.key === 'Escape') {
+      cancelled = true;
+      if (over) over.handlers.onLeave && over.handlers.onLeave();
+      over = null;
+      cleanup();
+    }
+  };
+  function cleanup() {
+    clearTimeout(holdTimer);
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', cancel);
+    window.removeEventListener('keydown', key);
+    if (ghost) ghost.remove();
+    if (over) {
+      over.el.classList.remove('drop-target');
+      over.handlers.onLeave && over.handlers.onLeave();
+    }
+    if (source) source.classList.remove('dragging');
+    document.body.style.userSelect = '';
+    active = null;
+    over = null;
+  }
+  const cancel = () => {
+    cancelled = true;
+    cleanup();
+  };
+  if (touch) holdTimer = setTimeout(() => !cancelled && begin(), 350);
+  window.addEventListener('pointermove', move, { passive: false });
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', cancel);
+  window.addEventListener('keydown', key);
+}
+
+export const isDragging = () => !!active;

@@ -1,64 +1,30 @@
+// The only bridge between the Planner page and the system (window.plannerAPI). The page asks for
+// accounts and for API requests by service and path; the main process adds the tokens and checks
+// every request (apiRequest.cjs). No token ever reaches the page.
 const { contextBridge, ipcRenderer } = require('electron');
 
-// A preset can be sent (desktop shortcut with --preset=…) before the renderer
-// has loaded its settings and subscribed; queue it instead of dropping it.
-const pendingPresets = [];
-let presetCallback = null;
-ipcRenderer.on('tray:apply-preset', (_event, data) => {
-  if (presetCallback) presetCallback(data);
-  else pendingPresets.push(data);
-});
+const subscribe = (channel) => (callback) => {
+  const listener = (_event, data) => callback(data);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+};
 
-contextBridge.exposeInMainWorld('notionAPI', {
-  getSettings: () => ipcRenderer.invoke('store:get'),
-  getNotionAccount: () => ipcRenderer.invoke('auth:get'),
-  signIn: () => ipcRenderer.invoke('auth:signIn'),
+contextBridge.exposeInMainWorld('plannerAPI', {
+  accounts: () => ipcRenderer.invoke('auth:accounts'),
+  signIn: (service) => ipcRenderer.invoke('auth:signIn', service),
   cancelSignIn: () => ipcRenderer.invoke('auth:cancelSignIn'),
-  signOut: () => ipcRenderer.invoke('auth:signOut'),
-  onAuthChanged: (callback) => {
-    const listener = (_event, data) => callback(data);
-    ipcRenderer.on('auth:changed', listener);
-    return () => ipcRenderer.removeListener('auth:changed', listener);
-  },
-  saveSettings: (data) => ipcRenderer.invoke('store:set', data),
-  searchDatabases: () => ipcRenderer.invoke('notion:searchDatabases'),
-  getDatabaseSchema: (dbId) => ipcRenderer.invoke('notion:getDatabaseSchema', dbId),
-  fetchDatabasePages: (dbId) => ipcRenderer.invoke('notion:fetchDatabasePages', dbId),
-  listUsers: () => ipcRenderer.invoke('notion:listUsers'),
-  createTimeEntry: (params) => ipcRenderer.invoke('notion:create', params),
-  stopTimeEntry: (params) => ipcRenderer.invoke('notion:stop', params),
-  fetchRunningTimers: (dbId, statusProp, statusRunning, dateProp) =>
-    ipcRenderer.invoke('notion:fetchRunningTimers', dbId, statusProp, statusRunning, dateProp),
-  fetchRecentEntries: (dbId, statusProp, statusDone, dateProp) =>
-    ipcRenderer.invoke('notion:fetchRecentEntries', dbId, statusProp, statusDone, dateProp),
-  deletePage: (pageId) => ipcRenderer.invoke('notion:deletePage', pageId),
-  updatePage: (pageId, properties) => ipcRenderer.invoke('notion:updatePage', pageId, properties),
-  getPageProperties: (pageId) => ipcRenderer.invoke('notion:getPageProperties', pageId),
-  getSyncedSettings: () => ipcRenderer.invoke('sync:get'),
-  putSyncedSettings: (payload) => ipcRenderer.invoke('sync:put', payload),
-  deleteSyncedSettings: () => ipcRenderer.invoke('sync:delete'),
+  signOut: (service) => ipcRenderer.invoke('auth:signOut', service),
+  request: (service, req) => ipcRenderer.invoke('api:request', service, req),
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
-  setAlwaysOnTop: (val) => ipcRenderer.invoke('window:alwaysOnTop', val),
-  setStartWithWindows: (val) => ipcRenderer.invoke('window:startWithWindows', val),
-  setNativeTheme: (theme) => ipcRenderer.send('window:setTheme', theme),
-  onAccentColorChanged: (callback) => {
-    const listener = (_event, color) => callback(color);
-    ipcRenderer.on('appearance:accent', listener);
-    return () => ipcRenderer.removeListener('appearance:accent', listener);
-  },
-  setTimerRunning: (running, color) => ipcRenderer.send('timer:state', { running, color: color || null }),
-  notifySettingsChanged: () => ipcRenderer.send('settings:changed'),
-  onTrayStopTimer: (callback) => {
-    const listener = () => callback();
-    ipcRenderer.on('tray:stop-timer', listener);
-    return () => ipcRenderer.removeListener('tray:stop-timer', listener);
-  },
-  onTrayApplyPreset: (callback) => {
-    presetCallback = callback;
-    // Deliver anything that arrived before the renderer finished loading.
-    for (const data of pendingPresets.splice(0)) callback(data);
-    return () => {
-      if (presetCallback === callback) presetCallback = null;
-    };
-  },
+  setTheme: (theme) => ipcRenderer.send('app:setTheme', theme),
+  setLocale: (locale) => ipcRenderer.send('app:setLocale', locale),
+  onAuthChanged: subscribe('auth:changed'),
+  onFocus: subscribe('window:focus'),
+  onAccentColorChanged: subscribe('appearance:accent'),
+  setTimerState: (state) => ipcRenderer.send('timer:state', state),
+  notify: (notification) => ipcRenderer.send('notify:show', notification),
+  onNotificationClick: subscribe('notify:click'),
+  onTrayAction: subscribe('tray:action'),
+  getAutostart: () => ipcRenderer.invoke('app:getAutostart'),
+  setAutostart: (value) => ipcRenderer.send('app:setAutostart', value),
 });

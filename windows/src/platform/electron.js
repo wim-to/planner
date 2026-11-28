@@ -1,0 +1,33 @@
+// Windows: everything goes through window.plannerAPI (electron/preload.cjs). Tokens stay in the
+// main process.
+export function createElectronPlatform(api, storage) {
+  return {
+    kind: 'windows',
+    storage,
+    accounts: () => api.accounts(),
+    signIn: (service) => api.signIn(service),
+    cancelSignIn: () => api.cancelSignIn(),
+    signOut: (service) => api.signOut(service),
+    async request(service, req) {
+      try {
+        return await api.request(service, req);
+      } catch (e) {
+        return { status: 0, data: { error: String((e && e.message) || e) } };
+      }
+    },
+    openExternal: (url) => api.openExternal(url),
+    setTheme: (theme) => api.setTheme(theme),
+    setLocale: (lang) => api.setLocale(lang),
+    onAuthChanged: (cb) => api.onAuthChanged(cb),
+    onFocus: (cb) => api.onFocus(cb),
+    completeSignIn: async () => null,
+    setTimerState: (state) => api.setTimerState(state),
+    notify: (n) => api.notify(n),
+    notifyPermission: async () => 'granted',
+    requestNotifyPermission: async () => 'granted',
+    onNotificationClick: (cb) => api.onNotificationClick(cb),
+    onTrayAction: (cb) => api.onTrayAction(cb),
+    getAutostart: () => api.getAutostart(),
+    setAutostart: (value) => api.setAutostart(value),
+  };
+}

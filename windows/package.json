@@ -1,8 +1,8 @@
 {
-  "name": "time-tracker",
-  "productName": "Time Tracker",
+  "name": "planner",
+  "productName": "Planner",
   "version": "1.0.0",
-  "description": "Floating time-tracking widget that creates and manages time registrations in Notion",
+  "description": "Plans Notion and ClickUp tasks into Google Calendar and tracks time in Notion",
   "author": "Wim Vandonck",
   "license": "UNLICENSED",
   "private": true,
@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
     "build": "vite build",
-    "icons": "node scripts/generate-icons.cjs",
+    "build:web": "vite build --mode web",
     "test": "node --test \"src/**/*.test.js\" \"electron/**/*.test.cjs\"",
     "lint": "eslint .",
     "check": "npm run lint && npm test && npm run build",
@@ -42,8 +42,8 @@
     "zustand": "^5.0.0"
   },
   "build": {
-    "appId": "to.wim.timetracker",
-    "productName": "Time Tracker",
+    "appId": "to.wim.planner",
+    "productName": "Planner",
     "directories": {
       "output": "../release"
     },
@@ -59,7 +59,7 @@
       "icon": "assets/icon.ico"
     },
     "nsis": {
-      "guid": "d912b892-eaac-5f68-a366-61f0aee8954e",
+      "guid": "cb2cc6b7-6cc8-5e98-81b8-b1db2f18f1b7",
       "oneClick": true,
       "perMachine": false,
       "deleteAppDataOnUninstall": false

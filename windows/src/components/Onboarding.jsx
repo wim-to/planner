@@ -1,0 +1,151 @@
+// First run: a short guided setup. Every step can be skipped; "Overslaan" ends it for good.
+import { useState } from 'react';
+import { useStore } from '../store/useStore.js';
+import { STEPS, advance, skip } from '../lib/onboarding.js';
+import { BrandMark, Confirm, PlaceIcon, Toasts, useT } from './ui.jsx';
+import { CalendarList, ProjectEditor, SlotCalendarField } from './Settings.jsx';
+
+export function Onboarding({ step, onChange }) {
+  const t = useT();
+  const name = STEPS[step];
+  const next = () => onChange(advance(step));
+  return (
+    <div className="welcome">
+      <main className="card-s" aria-labelledby="ob-title">
+        <div className="steps" aria-hidden="true">
+          {STEPS.map((s, i) => (
+            <span key={s} className={i <= step ? 'on' : ''} />
+          ))}
+        </div>
+        <p className="muted small" style={{ margin: 0 }}>{t('onboarding.progress', { n: step + 1, total: STEPS.length })}</p>
+        {name === 'google' && <GoogleStep next={next} />}
+        {name === 'calendars' && <CalendarsStep />}
+        {name === 'slot' && <SlotStep />}
+        {name === 'tasks' && <TasksStep />}
+        {name === 'project' && <ProjectStep />}
+        <div className="row">
+          <button type="button" className="btn subtle" onClick={() => onChange(skip())}>
+            {t('onboarding.skip')}
+          </button>
+          <span className="grow" />
+          {name !== 'google' && (
+            <button type="button" className="btn primary" onClick={next}>
+              {step === STEPS.length - 1 ? t('onboarding.finish') : t('onboarding.next')}
+            </button>
+          )}
+        </div>
+      </main>
+      <Confirm />
+      <Toasts />
+    </div>
+  );
+}
+
+function GoogleStep({ next }) {
+  const t = useT();
+  const connected = useStore((s) => s.accounts.google.connected);
+  const signingIn = useStore((s) => s.signingIn);
+  const signIn = useStore((s) => s.signIn);
+  return (
+    <>
+      <div className="row">
+        <BrandMark size={40} />
+        <h1 id="ob-title">{t('onboarding.welcome')}</h1>
+      </div>
+      <p style={{ margin: 0 }}>{t('onboarding.intro')}</p>
+      <div>
+        {connected ? (
+          <button type="button" className="btn primary" onClick={next}>
+            {t('onboarding.next')}
+          </button>
+        ) : (
+          <button type="button" className="btn primary" disabled={signingIn === 'google'} onClick={() => signIn('google')}>
+            {signingIn === 'google' ? t('settings.signingIn') : t('signin.google')}
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+function CalendarsStep() {
+  const t = useT();
+  return (
+    <>
+      <h1 id="ob-title">{t('onboarding.calendarsTitle')}</h1>
+      <p className="muted" style={{ margin: 0 }}>{t('onboarding.calendarsBody')}</p>
+      <div style={{ maxHeight: 320, overflow: 'auto' }}>
+        <CalendarList />
+      </div>
+    </>
+  );
+}
+
+function SlotStep() {
+  const t = useT();
+  return (
+    <>
+      <h1 id="ob-title">{t('onboarding.slotTitle')}</h1>
+      <p className="muted" style={{ margin: 0 }}>{t('onboarding.slotBody')}</p>
+      <SlotCalendarField />
+    </>
+  );
+}
+
+function TasksStep() {
+  const t = useT();
+  const accounts = useStore((s) => s.accounts);
+  const signingIn = useStore((s) => s.signingIn);
+  const signIn = useStore((s) => s.signIn);
+  return (
+    <>
+      <h1 id="ob-title">{t('onboarding.tasksTitle')}</h1>
+      <p className="muted" style={{ margin: 0 }}>{t('onboarding.tasksBody')}</p>
+      <div className="list">
+        {['notion', 'clickup'].map((svc) => (
+          <div key={svc} className="list-row">
+            <PlaceIcon place={svc} />
+            <span className="grow">{t(`service.${svc}`)}</span>
+            {accounts[svc].connected ? (
+              <span className="muted small">{accounts[svc].workspaceName || t('account.connected')}</span>
+            ) : (
+              <button type="button" className="btn small" disabled={!!signingIn} onClick={() => signIn(svc)}>
+                {signingIn === svc ? t('settings.signingIn') : t('account.connect')}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function ProjectStep() {
+  const t = useT();
+  const projects = useStore((s) => s.settings.projects);
+  const addProject = useStore((s) => s.addProject);
+  const [name, setName] = useState('');
+  const project = projects[0];
+  return (
+    <>
+      <h1 id="ob-title">{t('onboarding.projectTitle')}</h1>
+      <p className="muted" style={{ margin: 0 }}>{t('onboarding.projectBody')}</p>
+      {project ? (
+        <ProjectEditor project={project} compact />
+      ) : (
+        <form
+          className="row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim()) addProject(name.trim());
+          }}
+        >
+          <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('settings.newProject')} aria-label={t('settings.newProject')} />
+          <button type="submit" className="btn" disabled={!name.trim()}>
+            {t('settings.addProject')}
+          </button>
+        </form>
+      )}
+    </>
+  );
+}

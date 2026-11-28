@@ -2,7 +2,7 @@
 
 ## Running the tests
 
-Windows app (Node's built-in test runner, no extra framework):
+Windows app and website (one UI; Node's built-in test runner, no extra framework):
 
 ```bash
 cd windows
@@ -10,13 +10,14 @@ npm ci
 npm test            # node --test, unit tests in src/ and electron/
 npm run lint        # ESLint
 npm run check       # lint + unit tests + build
+npm run build:web   # the website into ../web/dist (CI builds it too)
 ```
 
-The tests import only pure modules and the Zustand store with a stubbed `window.notionAPI`, so they run without Electron. On a fresh checkout, `npm install --ignore-scripts` is enough and skips downloading the Electron binary.
+The tests import only plain modules (`src/lib/`, `src/platform/web.js` with stand-in DOM objects, the Electron-free `electron/*.cjs`), so they run without Electron or a browser. On a fresh checkout, `npm install --ignore-scripts` is enough and skips downloading the Electron binary.
 
 CI (`.github/workflows/ci.yml`) runs lint and `npm test` on every pull request and push to `main`, and the release workflow runs them again before building the installer. A failing test blocks the merge and the release.
 
-**Installer smoke test (Windows, in CI).** On every pull request and before every release, `windows/scripts/smoke-test-installer.ps1` installs the installer silently on a Windows machine, checks the Start menu shortcut, starts the installed app with all Electron fuses on, waits for its window (titled *Time Tracker*), checks it doesn't crash, and uninstalls it. Pull requests use the *Dev* installer, which is attached to the run so it can be tried by hand without touching the real app.
+**Installer smoke test (Windows, in CI).** On every pull request and before every release, `windows/scripts/smoke-test-installer.ps1` installs the installer silently on a Windows machine, checks the Start menu shortcut, starts the installed app with all Electron fuses on, waits for its window (titled *Planner*), checks it doesn't crash, and uninstalls it. Pull requests use the *Dev* installer, which is attached to the run so it can be tried by hand without touching the real app.
 
 Android, inside `android/`:
 
@@ -30,49 +31,51 @@ The unit tests cover the sync payload: round trips, the shapes the Windows app w
 
 ## What is covered
 
-All tests are unit tests. Windows: 45 tests across 8 files:
+All tests are unit tests. Windows and website: 98 tests across 20 files:
 
 | File | Covers |
 |---|---|
-| `src/lib/rounding.test.js` | Round to nearest 5/10/15 at, below and above the midpoint; exact boundaries; minimum duration at stop |
-| `src/lib/format.test.js` | Fallback title per date format; recognising generated titles in any format; leaving real descriptions alone |
-| `src/lib/notionValues.test.js` | Building Notion values for every writable type; empty values omitted; number parsing; reading preset values saved by the Android app |
-| `src/lib/color.test.js` | Light/dark workspace colour variants reach ~3:1 contrast; extremes (white, black, yellow) stay usable and recognisable |
-| `src/lib/presets.test.js` | Untitled presets get their description or the workspace name; workspaces without presets are untouched |
-| `src/lib/descriptionAutoSave.test.js` | A running timer's description is auto-saved only when it really changed; spaces and an emptied field don't trigger a save |
-| `src/lib/setupStep.test.js` | Which setup screen the timer shows: sign in when not signed in, add a workspace without one, nothing once both are set or while settings load |
-| `src/lib/schema.test.js` | Which configured extra fields count as missing (not in the schema, or not writable), for the warning on the timer screen (same rule as Android) |
-| `src/lib/syncDecision.test.js` | Settings sync: pull newer server settings, push unsynced local edits, fill an empty server, never push from an empty new install |
-| `electron/settingsSync.test.cjs` | Sync server calls with the Notion token; a refused push returns the newer copy; 401 renews the token once; errors; payload check for IPC |
-| `electron/timerPush.test.cjs` | Which saves of the active timer reach the phones (start, new start time or description, switching timers, stop; nothing for an unchanged save); sends with the Notion token, renews it once on 401, nothing while sync is off or signed out, in order, a network error is swallowed |
-| `src/lib/errors.test.js` | IPC noise is stripped; "not signed in" becomes a readable message; a cancelled sign-in is recognised |
-| `src/store/useStore.test.js` | `init()` is idempotent under React StrictMode (no double interval); a failed running-timer query keeps the active timer |
-| `electron/notionTokens.test.cjs` | The sign-in is saved encrypted, plain fallback without encryption, signing out clears it, an undecryptable one reads as signed out, an old API key is deleted, the renderer never sees a token |
-| `electron/notionAuth.test.cjs` | Sign-in opens the server with a local port and swaps the code with the matching verifier; Cancel on Notion's page, cancel from the app, a refused code and the listener timeout; one refresh for several failing requests; a refused refresh signs out, a server problem keeps the sign-in |
-| `electron/notionClient.test.cjs` | A 401 renews the token once and retries; no renewal means "not signed in"; no loop on a second 401; nothing is sent without a sign-in |
-| `electron/bundlePath.test.cjs` | `app://bundle/` maps only to files inside `dist/`; `../` and encoded tricks, other schemes and hosts are refused |
+| `src/i18n.test.js` | nl-BE and en-GB have the same keys and placeholders; no em dashes or empty strings; every key the code uses exists; placeholders and the Dutch fallback |
+| `src/lib/dates.test.js` | Local-time ISO with offset, date-only days, week and month ranges, the period title |
+| `src/lib/planning.test.js` | Time-slot descriptions written and read exactly as the spec; meeting links; deadline buckets; day layout and drag snapping |
+| `src/lib/settings.test.js` | The synced settings document: defaults, cleaning, unknown keys kept, projects and guessed properties |
+| `src/lib/syncDoc.test.js` | Offline copy, changed keys, debounced save, 409 merge, pull without losing unsaved keys |
+| `src/lib/timeTracking.test.js` | Rounding, schema detection, start and stop write the same properties as Time Tracker for Notion, required fields |
+| `src/lib/clients.test.js` | Google, Notion and ClickUp clients: paging, guests never notified by default, done tasks, task fields |
+| `src/lib/calsync.test.js` | Sync label (adopting an existing `Sync-NNNNN:`), settings with the Apps Script field names, token on/off with the frequency, run and clear calls |
+| `src/lib/notify.test.js` | Which reminders fire when: own and calendar-default popups, all-day items, planned tasks and deadlines, long-running timers |
+| `src/lib/commands.test.js` | Search, shortcuts (never while typing), undo window, RSVP and join links, "this event / this and following / all" edits of recurring events (`recurring.js`) |
+| `src/lib/onboarding.test.js` | First-run steps, going back without Google, skip and finish |
+| `src/lib/webSession.test.js` | Web sign-in (PKCE, start page, callback), addresses (Google direct, Notion/ClickUp through the server), renewal |
+| `src/platform/web.test.js` | Redirect sign-in keeps the verifier per tab; the callback is redeemed and the address cleaned; forged callbacks refused |
+| `electron/apiRequest.test.cjs` | Fixed host per service, refused shapes, the token per service, one renewal on 401 |
+| `electron/auth.test.cjs` | Windows sign-in through the server and a local callback, renewal, "sign in again" |
+| `electron/tokens.test.cjs` | Sign-ins encrypted at rest, plain fallback, unreadable ones count as signed out |
+| `electron/tray.test.cjs` | Tray menu and tooltip with and without a running timer |
+| `electron/windowState.test.cjs` | Window size and position restored only on a screen that still exists |
+| `electron/buildConfig.test.cjs` | The real app keeps its name, app ID and installer ID; the Dev build is a separate app |
+| `electron/bundlePath.test.cjs` | `app://bundle/` maps only to files inside `dist/` |
 
 Android: tests in `SyncDecisionTest` (same sync rule as Windows, reading the server's answers), `NotionSessionTest` (the same sign-in and refresh rules as Windows, the challenge, the Dev build's own app link, reading the server's answers), `SyncPayloadJsonTest`, `DescriptionAutoSaveTest` (same auto-save rule as Windows), `SetupStepTest` (same setup-screen rule as Windows), `RemoteTimerTest` (which timer from Windows the phone shows, follows or clears; its own timer is never replaced), `PushRegistrarTest` (registered while signed in with sync on, removed when sync is off or on sign-out), `RunningClockTest` (editing the start of a running timer moves its running time on screen and in the notification, as on Windows), `ShortcutIconColorTest` (launcher shortcut colour: no colour keeps the app icon, light colours are darkened just enough for the white hand, hue kept), `BackupRulesTest`, plus the release-script tests in `android/scripts/tests/` (version parsing and bumping, version codes, keystore-secret decoding).
 
-Worker (`worker/`): `src/index.test.js`, `src/sync.test.js` and `src/push.test.js` run with `node --test` in the "Worker" CI job: start refuses bad parameters, callback goes only to the app that started (local port on Windows, the matching app link on Android) and refuses forged or expired states, the code is only swapped with the right verifier, refresh passes `invalid_grant` on, pages follow the browser language; settings are kept per Notion workspace and user, an older push is refused with the stored copy, delete works, expired tokens get 401 and API keys 403, bad and oversized payloads are refused, Notion is asked once per token. Timer notifications (`push.test.js`): a timer reaches only the phones of that Notion user, at high priority for both a start and a stop; phones are kept once, at most 10, removed on unregister, when Firebase reports them gone, and with the synced settings; the Google access token is reused; without the Firebase key nothing is sent; bad input and missing sign-ins are refused; the JWT is checked against the key.
+Worker (`worker/`): 42 tests in `src/index.test.js` (sign-in start, callback and token swap for Google, Notion and ClickUp, the website and its files), `src/sync.test.js` (settings and planning documents per Google account, 409 on an older base), `src/proxy.test.js` (Notion and ClickUp pass-through for the website, nothing else) and `src/calsync.test.js` (copies, private and custom modes, buffers, labels, the schedule, clearing copies), run with `node --test` in the "Worker" CI job.
 
 ## Strategy
 
-- **Pure logic lives in `src/lib/` and gets unit tests.** Rounding, formatting and value conversion are where silent data errors would end up in the user's Notion database. They are kept free of I/O so `node --test` can cover them.
-- **Cross-app compatibility is tested where it can break silently.** For example, preset values synced from Android must parse in the Windows app.
-- **Regression tests for the store** pin down bugs that lost data or duplicated work: a cleared timer after a failed query, and double initialisation.
-- **Security-relevant main-process logic is split into Electron-free modules** (`apiKey.cjs`, `bundlePath.cjs`) so it can be unit tested.
-- **Not covered by unit tests:** the rest of the Electron main process (the installer smoke test only checks that it starts), `notionClient.cjs`, React views, and the Android app beyond the sync payload (Android lint checks API use, translations and accessibility). These are verified manually, and the `NOTION_API_BASE_URL` override exists to point the desktop app at a mock Notion server for that purpose.
+- **Logic lives in `src/lib/` and gets unit tests.** Slot descriptions, dates, rounding and the synced documents are where silent data errors would end up in the user's calendar, Notion or ClickUp. The API clients take the network as a parameter, so `node --test` covers them with fake answers.
+- **Compatibility is tested where it can break silently:** time entries use the same properties as Time Tracker for Notion, slot descriptions match the spec, calendar sync uses the owner's Apps Script field names.
+- **Security-relevant main-process logic is split into Electron-free modules** (`apiRequest.cjs`, `tokens.cjs`, `bundlePath.cjs`) so it can be unit tested.
+- **Not covered by unit tests:** `main.cjs` (the installer smoke test only checks that it starts), the store and the React components. They were checked by driving the website build in a browser against mocked Google, Notion, ClickUp and server answers (desktop 1440 x 900 and phone 390 x 844, light and dark); see the pull request for the screenshots.
 
 No coverage tool is configured.
 
 ## Manual checks
 
-For each pull request (before or after it is merged: merging only waits for green CI), install the Dev installer and/or the debug APK from the CI run (both install next to the real apps, as *Time Tracker Dev* and *Time Tracker Dev*) and follow the steps in the pull request. Before a release, also check:
+For each pull request (before or after it is merged: merging only waits for green CI), install the Dev installer and/or the debug APK from the CI run (the installer installs as *Planner Dev*, the APK as *Time Tracker Dev*, each next to the real app) and follow the steps in the pull request. Before a release, also check:
 
-- [ ] Start and stop a timer on each platform; the Notion row gets its start, end and status.
+- [ ] Windows and https://planner.wim.to: sign in with Google, Notion and ClickUp; drag a task into the week; open a time slot; start and stop a timer (the Notion row gets its start, end and status).
 - [ ] Dark mode on and off: text stays readable.
-- [ ] Another language (Windows: Settings › Language; Android: Settings › System › Languages › App languages): all text is translated.
+- [ ] English (Planner: Settings › Weergave › Taal; Android: Settings › System › Languages › App languages): all text is translated.
 - [ ] After a release: install over the previous version. Settings and a running timer are kept; you are asked to sign in with Notion once (older versions used an API key).
 
 ## Reading a crash from a release APK

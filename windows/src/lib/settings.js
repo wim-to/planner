@@ -1,0 +1,141 @@
+// The synced settings document (docs/planner-spec.md, section 3) and its migration. Every device
+// reads and writes the same shape; unknown keys (for example `calsync`, or keys a newer app adds)
+// are kept as they are so no device throws away another device's settings.
+
+export const VIEWS = ['day', '3day', 'week', 'month'];
+export const ROUNDING = [0, 5, 10, 15, 30];
+/** Project colours: muted tones that stay readable as a tint on light and dark backgrounds. */
+export const PROJECT_COLORS = ['#2D7FF9', '#2E8B57', '#C2410C', '#B7791F', '#7C3AED', '#BE185D', '#0E7490', '#6B7280', '#8B5E34', '#DC2626'];
+
+export function defaultSettings() {
+  return {
+    v: 1,
+    theme: 'system',
+    lang: 'nl',
+    weekStart: 1,
+    hours: { from: 7, to: 20 },
+    view: 'week',
+    cal: {},
+    slotCal: null,
+    projects: [],
+    groupByProject: false,
+  };
+}
+
+const isHex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+const str = (v, fallback = '') => (typeof v === 'string' ? v : fallback);
+const strOrNull = (v) => (typeof v === 'string' && v ? v : null);
+const int = (v, min, max, fallback) => (Number.isInteger(v) && v >= min && v <= max ? v : fallback);
+
+function normalizeSource(s) {
+  if (!s || typeof s !== 'object') return null;
+  if (s.type === 'notion' && typeof s.db === 'string' && s.db) {
+    return { ...s, type: 'notion', db: s.db, title: str(s.title), planning: strOrNull(s.planning), deadline: strOrNull(s.deadline) };
+  }
+  if (s.type === 'clickup' && ['workspace', 'space', 'folder', 'list'].includes(s.level) && s.id != null) {
+    return { ...s, type: 'clickup', level: s.level, id: String(s.id), title: str(s.title), mine: s.mine !== false };
+  }
+  return null;
+}
+
+function normalizeTime(t) {
+  if (!t || typeof t !== 'object' || typeof t.db !== 'string' || !t.db) return null;
+  return {
+    ...t,
+    db: t.db,
+    title: str(t.title),
+    date: str(t.date),
+    status: str(t.status),
+    running: str(t.running),
+    done: str(t.done),
+    taskRelation: strOrNull(t.taskRelation),
+    opdracht: strOrNull(t.opdracht),
+    roundingMinutes: ROUNDING.includes(t.roundingMinutes) ? t.roundingMinutes : 15,
+    descriptionRequired: t.descriptionRequired === true,
+  };
+}
+
+function normalizeProject(p, i) {
+  if (!p || typeof p !== 'object' || typeof p.id !== 'string' || !p.id) return null;
+  return {
+    ...p,
+    id: p.id,
+    name: str(p.name).trim() || `Project ${i + 1}`,
+    color: isHex(p.color) ? p.color : PROJECT_COLORS[i % PROJECT_COLORS.length],
+    hidden: p.hidden === true,
+    sources: (Array.isArray(p.sources) ? p.sources : []).map(normalizeSource).filter(Boolean),
+    time: normalizeTime(p.time),
+  };
+}
+
+/** Any stored, synced or imported value -> a valid settings document (v1). */
+export function normalizeSettings(input) {
+  const d = defaultSettings();
+  const x = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+  const out = { ...x, v: 1 };
+  out.theme = ['system', 'light', 'dark'].includes(x.theme) ? x.theme : d.theme;
+  out.lang = x.lang === 'en' ? 'en' : 'nl';
+  out.weekStart = x.weekStart === 0 ? 0 : 1;
+  const from = int(x.hours?.from, 0, 23, d.hours.from);
+  const to = int(x.hours?.to, 1, 24, d.hours.to);
+  out.hours = to > from ? { from, to } : d.hours;
+  out.view = VIEWS.includes(x.view) ? x.view : d.view;
+  out.cal = {};
+  if (x.cal && typeof x.cal === 'object') {
+    for (const [id, c] of Object.entries(x.cal)) {
+      if (!c || typeof c !== 'object') continue;
+      out.cal[id] = { ...c, on: c.on !== false, color: isHex(c.color) ? c.color : null };
+    }
+  }
+  out.slotCal = strOrNull(x.slotCal);
+  const seen = new Set();
+  out.projects = (Array.isArray(x.projects) ? x.projects : [])
+    .map(normalizeProject)
+    .filter((p) => p && !seen.has(p.id) && seen.add(p.id));
+  out.groupByProject = x.groupByProject === true;
+  return out;
+}
+
+const PLAN_RE = /plan|gepland|inplan|schedul|werkdatum|do date/i;
+const DEADLINE_RE = /deadline|due|vervaldatum|einddatum|uiterlijk/i;
+
+/** Guesses the planning and deadline date properties from their names (spec section 3). */
+export function guessDateProps(dateProps) {
+  const planning = dateProps.find((n) => PLAN_RE.test(n)) || dateProps[0] || null;
+  const deadline = dateProps.find((n) => n !== planning && DEADLINE_RE.test(n)) || null;
+  return { planning, deadline };
+}
+
+/** The planning and deadline properties a Notion source uses: the chosen ones, else the guess. */
+export function sourceFields(source, dateProps) {
+  const guess = guessDateProps(dateProps);
+  const planning = source.planning && dateProps.includes(source.planning) ? source.planning : guess.planning;
+  let deadline = source.deadline && dateProps.includes(source.deadline) ? source.deadline : guess.deadline;
+  if (deadline === planning) deadline = null;
+  return { planning, deadline };
+}
+
+export const newId = () => Math.random().toString(36).slice(2, 10);
+
+export function newProject(settings, name) {
+  return {
+    id: newId(),
+    name,
+    color: PROJECT_COLORS[settings.projects.length % PROJECT_COLORS.length],
+    hidden: false,
+    sources: [],
+    time: null,
+  };
+}
+
+/** The JSON for "Exporteren". */
+export const exportSettings = (settings) => JSON.stringify({ planner: 'settings', exportedAt: new Date().toISOString(), data: settings }, null, 2);
+
+/** Reads an "Importeren" file: the export format, or a bare settings document. Throws on garbage. */
+export function importSettings(text) {
+  const parsed = JSON.parse(text);
+  const data = parsed && parsed.planner === 'settings' ? parsed.data : parsed;
+  if (!data || typeof data !== 'object' || Array.isArray(data) || (data.v !== undefined && data.v !== 1)) throw new Error('Not a Planner settings file');
+  if (!Array.isArray(data.projects) && !data.cal && !data.theme) throw new Error('Not a Planner settings file');
+  return normalizeSettings(data);
+}

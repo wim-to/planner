@@ -1,0 +1,1035 @@
+// Instellingen: accounts, calendars, projects (task sources and time tracking), display,
+// notifications, calendar sync (desktop and web), Windows start-up and the JSON backup.
+// Everything except accounts and "Start bij aanmelden" is in the synced settings document.
+import { useEffect, useRef, useState } from 'react';
+import { ArrowDown16Regular, ArrowLeft20Regular, ArrowUp16Regular, ChevronRight16Regular, Delete16Regular, Open16Regular } from '@fluentui/react-icons';
+import { useStore } from '../store/useStore.js';
+import { PROJECT_COLORS, ROUNDING, VIEWS, exportSettings, importSettings, sourceFields } from '../lib/settings.js';
+import { LEADS, LONG_RUNNING, normalizeNotify } from '../lib/notify.js';
+import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
+import { detectTimeConfig } from '../lib/timeTracking.js';
+import { dateProps } from '../lib/notion.js';
+import { Dialog, Field, IconButton, PlaceIcon, Segmented, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
+
+const GOOGLE_REMINDERS = 'https://calendar.google.com/calendar/r/settings';
+
+export function Settings() {
+  const t = useT();
+  const phone = useMedia('(max-width: 599px)');
+  const syncStatus = useStore((s) => s.syncStatus);
+  const close = () => useStore.setState({ settingsOpen: false });
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    const prev = document.activeElement;
+    el.querySelector('button').focus();
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !useStore.getState().confirm && !el.querySelector('.scrim')) {
+        e.stopPropagation();
+        useStore.setState({ settingsOpen: false });
+      }
+    };
+    el.addEventListener('keydown', onKey);
+    return () => {
+      el.removeEventListener('keydown', onKey);
+      if (prev && prev.focus) prev.focus();
+    };
+  }, []);
+  return (
+    <div className="page" role="dialog" aria-modal="true" aria-labelledby="settings-title" ref={ref}>
+      <div className="page-inner">
+        <div className="row">
+          <IconButton label={t('common.close')} onClick={close}>
+            <ArrowLeft20Regular />
+          </IconButton>
+          <h1 id="settings-title" style={{ fontSize: 22 }} className="row">
+            {t('settings.title')}
+            <PlaceIcon place="planner" />
+          </h1>
+          <span className="grow" />
+          <span className="muted small" aria-live="polite">
+            {t(`syncStatus.${syncStatus}`)}
+          </span>
+        </div>
+        <Accounts />
+        <Calendars />
+        <Projects />
+        <Display />
+        <Notifications />
+        {!phone && <CalendarSync />}
+        <WindowsStart />
+        <Backup />
+      </div>
+    </div>
+  );
+}
+
+function Section({ id, title, place, children }) {
+  return (
+    <section className="card-s" id={id} aria-labelledby={`${id}-t`}>
+      <h2 id={`${id}-t`}>
+        {title}
+        {place && <PlaceIcon place={place} />}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Check({ label, checked, onChange, disabled }) {
+  return (
+    <label className="check">
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      {label}
+    </label>
+  );
+}
+
+function Select({ value, onChange, options, label, ...rest }) {
+  return (
+    <select className="input" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} {...rest}>
+      {options.map(([v, l]) => (
+        <option key={String(v)} value={v}>
+          {l}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+// ---------------- accounts ----------------
+function Accounts() {
+  const t = useT();
+  const accounts = useStore((s) => s.accounts);
+  const signingIn = useStore((s) => s.signingIn);
+  const platform = useStore((s) => s.platform);
+  const { signIn, signOut, cancelSignIn, ask } = useStore.getState();
+  const disconnect = async (svc) => {
+    const ok = await ask({ title: t('account.disconnectTitle', { service: t(`service.${svc}`) }), body: t('account.disconnectBody'), options: [{ value: true, label: t('account.disconnect'), danger: true }], cancel: true });
+    if (ok) signOut(svc);
+  };
+  return (
+    <Section id="s-accounts" title={t('settings.accounts')}>
+      <div className="list">
+        {['google', 'notion', 'clickup'].map((svc) => {
+          const a = accounts[svc] || {};
+          const status = signingIn === svc ? t('settings.signingIn') : a.expired ? t('account.expired') : a.connected ? a.workspaceName || t('account.connected') : t('account.notConnected');
+          return (
+            <div key={svc} className="list-row">
+              <PlaceIcon place={svc} />
+              <span className="grow">
+                <strong>{t(`service.${svc}`)}</strong>
+                <br />
+                <span className={`small ${a.expired ? 'text-danger' : 'muted'}`}>{status}</span>
+              </span>
+              {signingIn === svc && platform.kind === 'windows' ? (
+                <button type="button" className="btn small" onClick={cancelSignIn}>
+                  {t('common.cancel')}
+                </button>
+              ) : a.connected && !a.expired ? (
+                <button type="button" className="btn small" onClick={() => disconnect(svc)}>
+                  {t('account.disconnect')}
+                </button>
+              ) : (
+                <button type="button" className="btn small primary" disabled={!!signingIn} onClick={() => signIn(svc)}>
+                  {a.expired ? t('account.reconnect') : t('account.connect')}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </Section>
+  );
+}
+
+// ---------------- calendars ----------------
+export function CalendarList() {
+  const t = useT();
+  const calendars = useStore((s) => s.calendars);
+  const calError = useStore((s) => s.calError);
+  const calOn = useStore((s) => s.calOn);
+  const calColor = useStore((s) => s.calColor);
+  useStore((s) => s.settings.cal);
+  const { updateSettings, loadEvents } = useStore.getState();
+  const setCal = (id, patch) => {
+    updateSettings((s) => ({ ...s, cal: { ...s.cal, [id]: { ...(s.cal[id] || {}), ...patch } } }));
+    loadEvents({ quiet: true });
+  };
+  if (calError) return <p className="error-line">{t('settings.calError', { error: calError })}</p>;
+  if (!calendars.length) return <p className="muted">{t('common.loading')}</p>;
+  return (
+    <div className="list">
+      {calendars.map((c) => (
+        <div key={c.id} className="list-row">
+          <label className="check grow">
+            <input type="checkbox" checked={calOn(c.id)} onChange={(e) => setCal(c.id, { on: e.target.checked })} />
+            <span className="ellipsis">{c.name}</span>
+          </label>
+          <input type="color" className="swatch" value={calColor(c.id)} aria-label={t('settings.calColor', { name: c.name })} onChange={(e) => setCal(c.id, { color: e.target.value })} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function SlotCalendarField() {
+  const t = useT();
+  const calendars = useStore((s) => s.calendars);
+  const slotCal = useStore((s) => s.settings.slotCal);
+  const updateSettings = useStore((s) => s.updateSettings);
+  const writable = calendars.filter((c) => c.writable);
+  return (
+    <Field label={t('settings.slotCal')} place={<PlaceIcon place="google" />}>
+      <Select
+        value={slotCal || ''}
+        onChange={(v) => {
+          updateSettings((s) => ({ ...s, slotCal: v || null }));
+          useStore.getState().loadEvents({ quiet: true });
+        }}
+        options={[['', t('settings.slotCalNone')], ...writable.map((c) => [c.id, c.name])]}
+      />
+    </Field>
+  );
+}
+
+function Calendars() {
+  const t = useT();
+  const google = useStore((s) => s.accounts.google.connected);
+  const loadCalendars = useStore((s) => s.loadCalendars);
+  if (!google) return null;
+  return (
+    <Section id="s-cals" title={t('settings.calendars')}>
+      <CalendarList />
+      <SlotCalendarField />
+      <p className="muted small" style={{ margin: 0 }}>{t('settings.slotCalHelp')}</p>
+      <div>
+        <button type="button" className="btn small" onClick={loadCalendars}>
+          {t('settings.reloadCalendars')}
+        </button>
+      </div>
+    </Section>
+  );
+}
+
+// ---------------- projects ----------------
+const updateProject = (id, fn) => useStore.getState().updateSettings((s) => ({ ...s, projects: s.projects.map((p) => (p.id === id ? fn(structuredClone(p)) : p)) }));
+
+function Projects() {
+  const t = useT();
+  const projects = useStore((s) => s.settings.projects);
+  const { addProject, updateSettings, loadTasks } = useStore.getState();
+  const [open, setOpen] = useState(null);
+  const [name, setName] = useState('');
+  const move = (i, d) =>
+    updateSettings((s) => {
+      const list = [...s.projects];
+      const [p] = list.splice(i, 1);
+      list.splice(i + d, 0, p);
+      return { ...s, projects: list };
+    });
+  return (
+    <Section id="s-projects" title={t('settings.projects')}>
+      {projects.length > 0 && (
+        <div className="list">
+          {projects.map((p, i) => (
+            <div key={p.id}>
+              <div className="list-row">
+                <span className="sq" style={{ '--c': p.color }} aria-hidden="true" />
+                <span className="grow ellipsis">
+                  {p.name}
+                  <span className="muted small"> {t(p.sources.length === 1 ? 'settings.sourceCount1' : 'settings.sourceCount', { n: p.sources.length })}{p.time ? `, ${t('settings.timeOn')}` : ''}</span>
+                </span>
+                <IconButton label={t('settings.moveUp', { name: p.name })} disabled={i === 0} onClick={() => move(i, -1)}>
+                  <ArrowUp16Regular />
+                </IconButton>
+                <IconButton label={t('settings.moveDown', { name: p.name })} disabled={i === projects.length - 1} onClick={() => move(i, 1)}>
+                  <ArrowDown16Regular />
+                </IconButton>
+                <button type="button" className="btn small" aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>
+                  {open === p.id ? t('common.close') : t('settings.edit')}
+                </button>
+              </div>
+              {open === p.id && (
+                <div style={{ padding: '0 10px 10px' }}>
+                  <ProjectEditor project={p} onDeleted={() => setOpen(null)} />
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      <form
+        className="row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!name.trim()) return;
+          setOpen(addProject(name.trim()));
+          setName('');
+          loadTasks();
+        }}
+      >
+        <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('settings.newProject')} aria-label={t('settings.newProject')} />
+        <button type="submit" className="btn" disabled={!name.trim()}>
+          {t('settings.addProject')}
+        </button>
+      </form>
+    </Section>
+  );
+}
+
+export function ProjectEditor({ project: p, onDeleted, compact = false }) {
+  const t = useT();
+  const accounts = useStore((s) => s.accounts);
+  const { ask, updateSettings, loadTasks, loadTime } = useStore.getState();
+  const [picker, setPicker] = useState(null);
+  const remove = async () => {
+    const ok = await ask({ title: t('settings.deleteProjectTitle', { name: p.name }), body: t('settings.deleteProjectBody'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
+    if (!ok) return;
+    updateSettings((s) => ({ ...s, projects: s.projects.filter((x) => x.id !== p.id) }));
+    loadTasks();
+    if (onDeleted) onDeleted();
+  };
+  const addSource = (src) => {
+    updateProject(p.id, (x) => ({ ...x, sources: [...x.sources, src] }));
+    setPicker(null);
+    loadTasks();
+  };
+  return (
+    <div className="sub">
+      <div className="grid2">
+        <Field label={t('settings.projectName')}>
+          <input className="input" defaultValue={p.name} onBlur={(e) => e.target.value.trim() && updateProject(p.id, (x) => ({ ...x, name: e.target.value.trim() }))} />
+        </Field>
+        <div className="field">
+          <span id={`pc-${p.id}`}>{t('settings.projectColor')}</span>
+          <div className="row wrap" role="radiogroup" aria-labelledby={`pc-${p.id}`}>
+            {PROJECT_COLORS.map((c, i) => (
+              <button key={c} type="button" role="radio" aria-checked={p.color.toLowerCase() === c.toLowerCase()} aria-label={t('settings.colorN', { n: i + 1 })} className="color-pick" style={{ '--c': c }} onClick={() => updateProject(p.id, (x) => ({ ...x, color: c }))} />
+            ))}
+          </div>
+        </div>
+      </div>
+      {!compact && <Check label={t('settings.projectHidden')} checked={p.hidden} onChange={(v) => updateProject(p.id, (x) => ({ ...x, hidden: v }))} />}
+
+      <h3>{t('settings.sources')}</h3>
+      {p.sources.map((src, i) => (
+        <SourceRow key={`${src.type}:${src.db || src.id}`} project={p} index={i} src={src} />
+      ))}
+      {!p.sources.length && <p className="muted small" style={{ margin: 0 }}>{t('settings.noSources')}</p>}
+      <div className="row wrap">
+        <button type="button" className="btn small" disabled={!accounts.notion.connected} onClick={() => setPicker('notion')}>
+          {t('settings.addNotion')}
+        </button>
+        <button type="button" className="btn small" disabled={!accounts.clickup.connected} onClick={() => setPicker('clickup')}>
+          {t('settings.addClickUp')}
+        </button>
+      </div>
+      {picker === 'notion' && <NotionPicker title={t('settings.addNotion')} onClose={() => setPicker(null)} onPick={(db) => addSource({ type: 'notion', db: db.id, title: db.title, planning: null, deadline: null })} />}
+      {picker === 'clickup' && <ClickUpPicker onClose={() => setPicker(null)} onPick={(level, item) => addSource({ type: 'clickup', level, id: item.id, title: item.name, mine: true })} />}
+
+      {!compact && (
+        <>
+          <h3 className="row">
+            {t('settings.timeTracking')}
+            <PlaceIcon place="notion" />
+          </h3>
+          <TimeTracking project={p} onChanged={loadTime} />
+          <div>
+            <button type="button" className="btn small danger" onClick={remove}>
+              <Delete16Regular /> {t('settings.deleteProject')}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function SourceRow({ project, index, src }) {
+  const t = useT();
+  const removeSource = () => {
+    updateProject(project.id, (x) => ({ ...x, sources: x.sources.filter((_, i) => i !== index) }));
+    useStore.getState().loadTasks();
+  };
+  return (
+    <div className="card-s" style={{ padding: 10, gap: 8 }}>
+      <div className="row">
+        <PlaceIcon place={src.type} />
+        <strong className="grow ellipsis">{src.title || t(`service.${src.type}`)}</strong>
+        {src.type === 'clickup' && <span className="muted small">{t(`clickup.${src.level}`)}</span>}
+        <IconButton label={t('settings.removeSource', { name: src.title })} onClick={removeSource}>
+          <Delete16Regular />
+        </IconButton>
+      </div>
+      {src.type === 'notion' ? <NotionFields project={project} index={index} src={src} /> : <ClickUpFields project={project} index={index} src={src} />}
+    </div>
+  );
+}
+
+function NotionFields({ project, index, src }) {
+  const t = useT();
+  const schemaFor = useStore((s) => s.schemaFor);
+  const [props, setProps] = useState(null);
+  useEffect(() => {
+    let live = true;
+    schemaFor(src.db).then(
+      (schema) => {
+        if (live) setProps(dateProps(schema));
+      },
+      () => {
+        if (live) setProps([]);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [src.db, schemaFor]);
+  if (!props) return <p className="muted small" style={{ margin: 0 }}>{t('common.loading')}</p>;
+  const guess = sourceFields({}, props);
+  const set = (key, v) => {
+    updateProject(project.id, (x) => ({ ...x, sources: x.sources.map((s, i) => (i === index ? { ...s, [key]: v || null } : s)) }));
+    useStore.getState().loadTasks();
+  };
+  const opts = (auto) => [['', auto ? t('settings.auto', { name: auto }) : t('settings.none')], ...props.map((n) => [n, n])];
+  return (
+    <div className="grid2">
+      <Field label={t('settings.planningProp')} place={<PlaceIcon place="notion" />}>
+        <Select value={src.planning || ''} onChange={(v) => set('planning', v)} options={opts(guess.planning)} />
+      </Field>
+      <Field label={t('settings.deadlineProp')} place={<PlaceIcon place="notion" />}>
+        <Select value={src.deadline || ''} onChange={(v) => set('deadline', v)} options={opts(guess.deadline)} />
+      </Field>
+    </div>
+  );
+}
+
+function ClickUpFields({ project, index, src }) {
+  const t = useT();
+  return (
+    <>
+      <div className="row wrap small muted">
+        <span className="row">
+          {t('task.planning')} <PlaceIcon place="planner" />
+        </span>
+        <span className="row">
+          {t('task.deadline')} <PlaceIcon place="clickup" />
+        </span>
+      </div>
+      <Check
+        label={t('settings.mine')}
+        checked={src.mine}
+        onChange={(v) => {
+          updateProject(project.id, (x) => ({ ...x, sources: x.sources.map((s, i) => (i === index ? { ...s, mine: v } : s)) }));
+          useStore.getState().loadTasks();
+        }}
+      />
+    </>
+  );
+}
+
+export function NotionPicker({ title, onClose, onPick }) {
+  const t = useT();
+  const notionSearch = useStore((s) => s.notionSearch);
+  const [q, setQ] = useState('');
+  const [list, setList] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    let live = true;
+    const id = setTimeout(() => {
+      notionSearch(q).then(
+        (r) => {
+          if (!live) return;
+          setList(r);
+          setError(null);
+        },
+        (e) => {
+          if (live) setError(e.message || String(e));
+        },
+      );
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(id);
+    };
+  }, [q, notionSearch]);
+  return (
+    <Dialog title={title} onClose={onClose} labelledBy="np-title">
+      <h2 id="np-title">{title}</h2>
+      <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('settings.searchNotion')} aria-label={t('settings.searchNotion')} />
+      {error && <p className="error-line">{error}</p>}
+      <div className="list" style={{ maxHeight: 320, overflow: 'auto' }}>
+        {(list || []).map((db) => (
+          <button key={db.id} type="button" className="result" onClick={() => onPick(db)}>
+            <PlaceIcon place="notion" />
+            <span className="grow ellipsis">{db.title}</span>
+          </button>
+        ))}
+        {list && !list.length && <p className="empty">{t('settings.notionNone')}</p>}
+        {!list && !error && <p className="empty">{t('common.loading')}</p>}
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>{t('settings.notionShare')}</p>
+      <div className="acts">
+        <button type="button" className="btn subtle" onClick={onClose}>
+          {t('common.cancel')}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Workspace → space → folder → list; any level can be chosen. */
+function ClickUpPicker({ onClose, onPick }) {
+  const t = useT();
+  const [path, setPath] = useState([]);
+  const [items, setItems] = useState(null);
+  const [error, setError] = useState(null);
+  const last = path[path.length - 1];
+  useEffect(() => {
+    let live = true;
+    const api = useStore.getState().clickupApi();
+    setItems(null);
+    (async () => {
+      try {
+        let list;
+        if (!last) list = (await api.teams()).map((x) => ({ ...x, level: 'workspace' }));
+        else if (last.level === 'workspace') list = (await api.spaces(last.id)).map((x) => ({ ...x, level: 'space' }));
+        else if (last.level === 'space') {
+          const [folders, lists] = await Promise.all([api.folders(last.id), api.folderlessLists(last.id)]);
+          list = [...folders.map((x) => ({ ...x, level: 'folder' })), ...lists.map((x) => ({ ...x, level: 'list' }))];
+        } else list = (await api.lists(last.id)).map((x) => ({ ...x, level: 'list' }));
+        if (live) setItems(list);
+      } catch (e) {
+        if (live) setError(e.message || String(e));
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [last]);
+  return (
+    <Dialog title={t('settings.addClickUp')} onClose={onClose} labelledBy="cu-title">
+      <h2 id="cu-title">{t('settings.addClickUp')}</h2>
+      <nav className="row wrap small" aria-label={t('clickup.path')}>
+        <button type="button" className="btn subtle small" onClick={() => setPath([])}>
+          {t('clickup.workspaces')}
+        </button>
+        {path.map((x, i) => (
+          <span key={x.id} className="row">
+            <ChevronRight16Regular aria-hidden="true" />
+            <button type="button" className="btn subtle small" onClick={() => setPath(path.slice(0, i + 1))}>
+              {x.name}
+            </button>
+          </span>
+        ))}
+      </nav>
+      {last && (
+        <button type="button" className="btn primary" onClick={() => onPick(last.level, last)}>
+          {t('clickup.choose', { level: t(`clickup.${last.level}`), name: last.name })}
+        </button>
+      )}
+      {error && <p className="error-line">{error}</p>}
+      <div className="list" style={{ maxHeight: 320, overflow: 'auto' }}>
+        {(items || []).map((x) => (
+          <button key={`${x.level}:${x.id}`} type="button" className="result" onClick={() => (x.level === 'list' ? onPick('list', x) : setPath([...path, x]))}>
+            <span className="chip">{t(`clickup.${x.level}`)}</span>
+            <span className="grow ellipsis">{x.name}</span>
+            {x.level !== 'list' && <ChevronRight16Regular aria-hidden="true" />}
+          </button>
+        ))}
+        {items && !items.length && <p className="empty">{t('clickup.empty')}</p>}
+        {!items && !error && <p className="empty">{t('common.loading')}</p>}
+      </div>
+      <div className="acts">
+        <button type="button" className="btn subtle" onClick={onClose}>
+          {t('common.cancel')}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+function TimeTracking({ project: p, onChanged }) {
+  const t = useT();
+  const notion = useStore((s) => s.accounts.notion.connected);
+  const { notionSchema, toast } = useStore.getState();
+  const [picker, setPicker] = useState(false);
+  const pick = async (db) => {
+    setPicker(false);
+    try {
+      const schema = await notionSchema(db.id);
+      const cfg = detectTimeConfig(schema);
+      if (!cfg) {
+        toast(t('settings.notTimeDb', { name: db.title }), 'error');
+        return;
+      }
+      updateProject(p.id, (x) => ({ ...x, time: { db: db.id, dbTitle: db.title, ...cfg, roundingMinutes: 15, descriptionRequired: false } }));
+      onChanged();
+    } catch (e) {
+      toast(t('toast.saveFailed', { error: e.message || String(e) }), 'error');
+    }
+  };
+  const set = (patch) => {
+    updateProject(p.id, (x) => ({ ...x, time: { ...x.time, ...patch } }));
+    onChanged();
+  };
+  if (!p.time) {
+    return (
+      <div>
+        <button type="button" className="btn small" disabled={!notion} onClick={() => setPicker(true)}>
+          {t('settings.chooseTimeDb')}
+        </button>
+        {picker && <NotionPicker title={t('settings.chooseTimeDb')} onClose={() => setPicker(false)} onPick={pick} />}
+      </div>
+    );
+  }
+  const c = p.time;
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <p className="small" style={{ margin: 0 }}>
+        <strong>{c.dbTitle || t('settings.timeDb')}</strong>
+        <br />
+        <span className="muted">{t('settings.timeFields', { date: c.date, status: c.status, running: c.running, done: c.done })}</span>
+      </p>
+      <div className="grid2">
+        <Field label={t('settings.rounding')}>
+          <Select value={String(c.roundingMinutes)} onChange={(v) => set({ roundingMinutes: Number(v) })} options={ROUNDING.map((m) => [String(m), m ? t('settings.minutes', { n: m }) : t('settings.noRounding')])} />
+        </Field>
+      </div>
+      <Check label={t('settings.descriptionRequired')} checked={c.descriptionRequired} onChange={(v) => set({ descriptionRequired: v })} />
+      <div className="row wrap">
+        <button type="button" className="btn small" disabled={!notion} onClick={() => setPicker(true)}>
+          {t('settings.otherTimeDb')}
+        </button>
+        <button
+          type="button"
+          className="btn small subtle"
+          onClick={() => {
+            updateProject(p.id, (x) => ({ ...x, time: null }));
+            onChanged();
+          }}
+        >
+          {t('settings.timeOff')}
+        </button>
+      </div>
+      {picker && <NotionPicker title={t('settings.chooseTimeDb')} onClose={() => setPicker(false)} onPick={pick} />}
+    </div>
+  );
+}
+
+// ---------------- display ----------------
+function Display() {
+  const t = useT();
+  const s = useStore((x) => x.settings);
+  const { updateSettings, setView } = useStore.getState();
+  const set = (patch) => updateSettings((x) => ({ ...x, ...patch }));
+  const hours = Array.from({ length: 25 }, (_, h) => [String(h), `${String(h).padStart(2, '0')}:00`]);
+  return (
+    <Section id="s-display" title={t('settings.display')}>
+      <div className="field">
+        <span id="theme-l">{t('settings.theme')}</span>
+        <div>
+          <Segmented label={t('settings.theme')} value={s.theme} onChange={(v) => set({ theme: v })} options={[['system', t('theme.system')], ['light', t('theme.light')], ['dark', t('theme.dark')]]} />
+        </div>
+      </div>
+      <div className="grid2">
+        <Field label={t('settings.language')}>
+          <Select value={s.lang} onChange={(v) => set({ lang: v })} options={[['nl', 'Nederlands'], ['en', 'English']]} />
+        </Field>
+        <Field label={t('settings.weekStart')}>
+          <Select value={String(s.weekStart)} onChange={(v) => set({ weekStart: Number(v) })} options={[['1', t('settings.monday')], ['0', t('settings.sunday')]]} />
+        </Field>
+        <Field label={t('settings.defaultView')}>
+          <Select
+            value={s.view}
+            onChange={(v) => {
+              set({ view: v });
+              setView(v);
+            }}
+            options={VIEWS.map((v) => [v, t(`view.${v}`)])}
+          />
+        </Field>
+        <Field label={t('settings.hoursFrom')}>
+          <Select value={String(s.hours.from)} onChange={(v) => set({ hours: { ...s.hours, from: Number(v) } })} options={hours.slice(0, s.hours.to)} />
+        </Field>
+        <Field label={t('settings.hoursTo')}>
+          <Select value={String(s.hours.to)} onChange={(v) => set({ hours: { ...s.hours, to: Number(v) } })} options={hours.slice(s.hours.from + 1)} />
+        </Field>
+      </div>
+    </Section>
+  );
+}
+
+// ---------------- notifications ----------------
+function Notifications() {
+  const t = useT();
+  const raw = useStore((s) => s.settings.notify);
+  const platform = useStore((s) => s.platform);
+  const { updateSettings, scheduleNotifications } = useStore.getState();
+  const n = normalizeNotify(raw);
+  const [perm, setPerm] = useState(null);
+  useEffect(() => {
+    platform.notifyPermission().then(setPerm);
+  }, [platform]);
+  const set = (patch) => {
+    updateSettings((s) => ({ ...s, notify: { ...normalizeNotify(s.notify), ...patch } }));
+    scheduleNotifications();
+  };
+  const leadLabel = (m) => (m === 0 ? t('notifySet.atTime') : m === 60 ? t('notifySet.hour') : m === 1440 ? t('notifySet.day') : t('settings.minutes', { n: m }));
+  return (
+    <Section id="s-notify" title={t('notifySet.title')}>
+      {platform.kind === 'web' && perm !== 'granted' && (
+        <div className="sub">
+          <p className="small" style={{ margin: 0 }}>{perm === 'denied' ? t('notifySet.denied') : perm === 'unsupported' ? t('notifySet.unsupported') : t('notifySet.webOnly')}</p>
+          {perm === 'default' && (
+            <div>
+              <button type="button" className="btn small primary" onClick={() => platform.requestNotifyPermission().then(setPerm)}>
+                {t('notifySet.allow')}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      <h3>{t('notifySet.events')}</h3>
+      <Check label={t('notifySet.eventsSwitch')} checked={n.events} onChange={(v) => set({ events: v })} />
+      <div>
+        <button type="button" className="btn small subtle" onClick={() => platform.openExternal(GOOGLE_REMINDERS)}>
+          <Open16Regular /> {t('notifySet.googleLink')}
+        </button>
+      </div>
+      <h3>{t('notifySet.tasks')}</h3>
+      <Check label={t('notifySet.planning')} checked={n.taskPlanning} onChange={(v) => set({ taskPlanning: v })} />
+      <Check label={t('notifySet.deadline')} checked={n.taskDeadline} onChange={(v) => set({ taskDeadline: v })} />
+      <div className="grid2">
+        <Field label={t('notifySet.lead')}>
+          <Select value={String(n.lead)} onChange={(v) => set({ lead: Number(v) })} options={LEADS.map((m) => [String(m), leadLabel(m)])} />
+        </Field>
+        <Field label={t('notifySet.allDay')}>
+          <input className="input" type="time" value={n.allDayTime} onChange={(e) => e.target.value && set({ allDayTime: e.target.value })} />
+        </Field>
+      </div>
+      <h3>{t('notifySet.time')}</h3>
+      <div className="grid2">
+        <Field label={t('notifySet.longRunning')}>
+          <Select value={String(n.longRunningHours)} onChange={(v) => set({ longRunningHours: Number(v) })} options={LONG_RUNNING.map((h) => [String(h), h ? t('notifySet.hours', { n: h }) : t('notifySet.off')])} />
+        </Field>
+      </div>
+    </Section>
+  );
+}
+
+// ---------------- calendar sync ----------------
+function CalendarSync() {
+  const t = useT();
+  const locale = useLocale();
+  const raw = useStore((s) => s.settings.calsync);
+  const calendars = useStore((s) => s.calendars);
+  const google = useStore((s) => s.accounts.google.connected);
+  const { setCalsync, calsyncApi, runCalsync, ask, toast, googleSearch } = useStore.getState();
+  const c = normalizeCalsync(raw);
+  const [status, setStatus] = useState(null);
+  const [open, setOpen] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const changed = useRef(false);
+
+  const loadStatus = () =>
+    calsyncApi()
+      .status()
+      .then(setStatus, () => setStatus({ error: true }));
+  useEffect(() => {
+    if (google)
+      useStore
+        .getState()
+        .calsyncApi()
+        .status()
+        .then(setStatus, () => setStatus({ error: true }));
+    return () => {
+      // Leaving the section after a change: the server copies with the saved settings.
+      if (changed.current && useStore.getState().calsync().frequency > 0) useStore.getState().runCalsync();
+    };
+  }, [google]);
+  if (!google) return null;
+
+  const edit = async (fn) => {
+    changed.current = true;
+    await setCalsync(fn);
+  };
+  const setJob = (j, patch) => edit((x) => ({ ...x, jobs: x.jobs.map((J, i) => (i === j ? { ...J, ...patch } : J)) }));
+  const setSource = (j, id, patch) => edit((x) => ({ ...x, jobs: x.jobs.map((J, i) => (i === j ? { ...J, SOURCES: J.SOURCES.map((s) => (s.id === id ? { ...s, ...patch } : s)) } : J)) }));
+  const calName = (id) => (calendars.find((x) => x.id === id) || {}).name || id;
+  const writable = calendars.filter((x) => x.writable);
+
+  const chooseDestination = async (j, calId) => {
+    const job = c.jobs[j];
+    const tag = await tagForDestination(job, calId, (id) => googleSearch(id, 'Sync-'));
+    await setJob(j, { DESTINATION_CALENDAR_ID: calId, SYNC_TAG: tag, SOURCES: job.SOURCES.filter((s) => s.id !== calId) });
+  };
+  const removeJob = async (j) => {
+    const job = c.jobs[j];
+    const ok = await ask({ title: t('calsync.removeTitle'), body: t('calsync.removeBody', { name: job.DESTINATION_CALENDAR_ID ? calName(job.DESTINATION_CALENDAR_ID) : t('calsync.thisCalendar') }), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
+    if (!ok) return;
+    setOpen(null);
+    await edit((x) => ({ ...x, jobs: x.jobs.filter((_, i) => i !== j) }));
+  };
+  const clearCopies = async (j) => {
+    const job = c.jobs[j];
+    const ok = await ask({ title: t('calsync.clearTitle'), body: t('calsync.clearBody', { name: calName(job.DESTINATION_CALENDAR_ID) }), options: [{ value: true, label: t('calsync.clear'), danger: true }], cancel: true });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const r = await calsyncApi().clear(job.DESTINATION_CALENDAR_ID);
+      toast(t('calsync.cleared', { n: r.deleted }) + (r.more ? ` ${t('calsync.incomplete')}` : ''));
+      useStore.getState().loadEvents({ quiet: true });
+    } catch (e) {
+      toast(t('calsync.runFailed', { error: e.message || String(e) }), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const runNow = async () => {
+    setBusy(true);
+    changed.current = false;
+    await runCalsync();
+    setBusy(false);
+    loadStatus();
+    useStore.getState().loadEvents({ quiet: true });
+  };
+  const reenable = async () => {
+    try {
+      await calsyncApi().enable();
+      loadStatus();
+    } catch (e) {
+      toast(t('calsync.tokenFailed', { error: e.message || String(e) }), 'error');
+    }
+  };
+  const freqLabel = (f) => t(`calsync.freq${f}`);
+  const reauth = needsReauth(status) || (status && c.frequency > 0 && status.enabled === false);
+
+  return (
+    <Section id="s-calsync" title={t('calsync.title')}>
+      <p className="muted small" style={{ margin: 0 }}>{t('calsync.intro')}</p>
+      <div className="grid2">
+        <Field label={t('calsync.frequency')}>
+          <Select value={String(c.frequency)} onChange={(v) => edit((x) => ({ ...x, frequency: Number(v) }))} options={FREQUENCIES.map((f) => [String(f), freqLabel(f)])} />
+        </Field>
+      </div>
+      {status && status.lastRun && <p className="muted small" style={{ margin: 0 }}>{t('calsync.last', { time: `${fmtDate(new Date(status.lastRun), locale)} ${fmtTime(new Date(status.lastRun), locale)}` })}</p>}
+      {reauth && (
+        <div className="sub">
+          <p className="small" style={{ margin: 0 }}>{t('calsync.reauthBody')}</p>
+          <div>
+            <button type="button" className="btn small primary" onClick={reenable}>
+              {t('calsync.reauth')}
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="list">
+        {c.jobs.map((J, j) => {
+          const dest = J.DESTINATION_CALENDAR_ID;
+          const others = calendars.filter((x) => x.id !== dest);
+          return (
+            <div key={J.SYNC_TAG + j}>
+              <div className="list-row">
+                <span className="grow">
+                  {dest ? calName(dest) : t('calsync.noDestination')}
+                  <br />
+                  <span className="muted small">{t(J.SOURCES.length === 1 ? 'calsync.summary1' : 'calsync.summary', { n: J.SOURCES.length, days: J.SYNC_DAYS })}</span>
+                </span>
+                <button type="button" className="btn small" aria-expanded={open === j} onClick={() => setOpen(open === j ? null : j)}>
+                  {open === j ? t('common.close') : t('settings.edit')}
+                </button>
+              </div>
+              {open === j && (
+                <div className="sub" style={{ margin: '0 10px 10px' }}>
+                  <div className="grid2">
+                    <Field label={t('calsync.destination')} place={<PlaceIcon place="google" />}>
+                      <Select value={dest} onChange={(v) => chooseDestination(j, v)} options={[['', t('calsync.chooseCalendar')], ...writable.map((x) => [x.id, x.name])]} />
+                    </Field>
+                    <Field label={t('calsync.days')}>
+                      <input className="input" type="number" min="1" max="365" inputMode="numeric" defaultValue={J.SYNC_DAYS} onBlur={(e) => setJob(j, { SYNC_DAYS: Number(e.target.value) || 90 })} />
+                    </Field>
+                  </div>
+                  <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 6 }}>
+                    <legend className="section-title">{t('calsync.sources')}</legend>
+                    {others.map((x) => {
+                      const s = J.SOURCES.find((y) => y.id === x.id);
+                      return (
+                        <div key={x.id}>
+                          <Check label={x.name} checked={!!s} onChange={(on) => setJob(j, { SOURCES: on ? [...J.SOURCES, newSource(x.id)] : J.SOURCES.filter((y) => y.id !== x.id) })} />
+                          {s && <SyncSource s={s} onChange={(patch) => setSource(j, s.id, patch)} />}
+                        </div>
+                      );
+                    })}
+                  </fieldset>
+                  <div className="row wrap">
+                    <button type="button" className="btn small danger" onClick={() => removeJob(j)}>
+                      {t('calsync.remove')}
+                    </button>
+                    <span className="grow" />
+                    <button type="button" className="btn small" disabled={!dest || busy} onClick={() => clearCopies(j)}>
+                      {t('calsync.clear')}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="row wrap">
+        <button
+          type="button"
+          className="btn small"
+          onClick={async () => {
+            await edit((x) => ({ ...x, jobs: [...x.jobs, newJob()] }));
+            setOpen(c.jobs.length);
+          }}
+        >
+          {t('calsync.add')}
+        </button>
+        <span className="grow" />
+        <button type="button" className="btn small primary" disabled={busy || !c.jobs.some((J) => J.DESTINATION_CALENDAR_ID && J.SOURCES.length)} onClick={runNow}>
+          {t('calsync.runNow')}
+        </button>
+      </div>
+    </Section>
+  );
+}
+
+function SyncSource({ s, onChange }) {
+  const t = useT();
+  const priv = s.syncMode === 'private';
+  const custom = s.syncMode === 'custom';
+  const num = (v, max) => Math.min(max, Math.max(0, parseInt(v, 10) || 0));
+  const buffer = (label, h, m) => (
+    <div className="field">
+      <span>{label}</span>
+      <div className="row">
+        <input className="input" type="number" min="0" max="24" inputMode="numeric" style={{ width: 72 }} value={s[h]} aria-label={t('calsync.bufferHours', { label })} onChange={(e) => onChange({ [h]: num(e.target.value, 24) })} />
+        <span>{t('calsync.h')}</span>
+        <input className="input" type="number" min="0" max="59" inputMode="numeric" style={{ width: 72 }} value={s[m]} aria-label={t('calsync.bufferMinutes', { label })} onChange={(e) => onChange({ [m]: num(e.target.value, 59) })} />
+        <span>{t('calsync.min')}</span>
+      </div>
+    </div>
+  );
+  return (
+    <div className="sub" style={{ marginLeft: 24, background: 'var(--surface)' }}>
+      <div className="field">
+        <span>{t('calsync.mode')}</span>
+        <div>
+          <Segmented label={t('calsync.mode')} value={s.syncMode} onChange={(v) => onChange({ syncMode: v })} options={[['full', t('calsync.full')], ['private', t('calsync.private')], ['custom', t('calsync.custom')]]} />
+        </div>
+        {priv && <span className="muted small">{t('calsync.privateNote')}</span>}
+      </div>
+      <Check label={t('calsync.skipFree')} checked={s.skipFreeEvents} onChange={(v) => onChange({ skipFreeEvents: v })} />
+      <div className="grid2">
+        {!priv && (
+          <Field label={t('calsync.color')}>
+            <Select value={s.color} onChange={(v) => onChange({ color: v })} options={[['', t('calsync.colorCalendar')], ...EVENT_COLORS.map((c) => [c, t(`calsync.color${c}`)])]} />
+          </Field>
+        )}
+        <Field label={t('calsync.transparency')}>
+          <Select value={s.transparencyOverride} onChange={(v) => onChange({ transparencyOverride: v })} options={[['', t('calsync.asSource')], ['busy', t('calsync.alwaysBusy')], ['free', t('calsync.alwaysFree')]]} />
+        </Field>
+        {!priv && (
+          <Field label={t('calsync.visibility')}>
+            <Select value={s.visibilityOverride} onChange={(v) => onChange({ visibilityOverride: v })} options={[['', t('calsync.visDefault')], ['source', t('calsync.asSource')], ['private', t('calsync.alwaysPrivate')], ['public', t('calsync.alwaysPublic')]]} />
+          </Field>
+        )}
+      </div>
+      {custom && (
+        <>
+          <div className="grid2">
+            <Field label={t('calsync.titleMode')}>
+              <Select value={s.titleMode} onChange={(v) => onChange({ titleMode: v })} options={[['keep', t('calsync.keep')], ['prefix', t('calsync.prefix')], ['replace', t('calsync.replace')]]} />
+            </Field>
+            {s.titleMode !== 'keep' && (
+              <Field label={s.titleMode === 'prefix' ? t('calsync.prefixText') : t('calsync.fixedTitle')}>
+                <input className="input" defaultValue={s.titleContent} onBlur={(e) => onChange({ titleContent: e.target.value })} />
+              </Field>
+            )}
+          </div>
+          <Check label={t('calsync.stripDescription')} checked={s.stripDescription} onChange={(v) => onChange({ stripDescription: v })} />
+          <Check label={t('calsync.stripLocation')} checked={s.stripLocation} onChange={(v) => onChange({ stripLocation: v })} />
+          <Check label={t('calsync.stripAttachments')} checked={s.stripAttachments} onChange={(v) => onChange({ stripAttachments: v })} />
+        </>
+      )}
+      <div className="grid2">
+        {buffer(t('calsync.before'), 'bufferBeforeH', 'bufferBeforeM')}
+        {buffer(t('calsync.after'), 'bufferAfterH', 'bufferAfterM')}
+      </div>
+    </div>
+  );
+}
+
+// ---------------- Windows ----------------
+function WindowsStart() {
+  const t = useT();
+  const platform = useStore((s) => s.platform);
+  const [on, setOn] = useState(null);
+  useEffect(() => {
+    if (platform.kind === 'windows') platform.getAutostart().then(setOn);
+  }, [platform]);
+  if (platform.kind !== 'windows' || on === null) return null;
+  return (
+    <Section id="s-windows" title={t('settings.windows')}>
+      <Check
+        label={t('settings.autostart')}
+        checked={on}
+        onChange={(v) => {
+          platform.setAutostart(v);
+          setOn(v);
+        }}
+      />
+      <p className="muted small" style={{ margin: 0 }}>{t('settings.trayHelp')}</p>
+    </Section>
+  );
+}
+
+// ---------------- backup ----------------
+function Backup() {
+  const t = useT();
+  const { ask, updateSettings, toast, loadTasks, loadEvents } = useStore.getState();
+  const file = useRef(null);
+  const doExport = () => {
+    const blob = new Blob([exportSettings(useStore.getState().settings)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `planner-instellingen-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const doImport = async (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    let data;
+    try {
+      data = importSettings(await f.text());
+    } catch {
+      toast(t('backup.bad'), 'error');
+      return;
+    }
+    const ok = await ask({ title: t('backup.confirmTitle'), body: t('backup.confirmBody'), options: [{ value: true, label: t('backup.import'), primary: true }], cancel: true });
+    if (!ok) return;
+    updateSettings(() => data);
+    loadTasks();
+    loadEvents({ quiet: true });
+    toast(t('backup.done'));
+  };
+  return (
+    <Section id="s-backup" title={t('backup.title')}>
+      <p className="muted small" style={{ margin: 0 }}>{t('backup.body')}</p>
+      <div className="row wrap">
+        <button type="button" className="btn small" onClick={doExport}>
+          {t('backup.export')}
+        </button>
+        <button type="button" className="btn small" onClick={() => file.current.click()}>
+          {t('backup.import')}
+        </button>
+        <input ref={file} type="file" accept="application/json,.json" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={doImport} />
+      </div>
+    </Section>
+  );
+}

@@ -1,0 +1,19 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { cleanNotification, cleanTimerState, menuItems, tooltip } = require('./tray.cjs');
+
+test('the tray shows the running timer and offers stop; idle offers start', () => {
+  const timer = cleanTimerState({ running: true, description: 'Offerte', startedAt: 0 });
+  assert.equal(tooltip(timer, 'nl', 65 * 60000), 'Timer loopt 1:05: Offerte');
+  assert.deepEqual(menuItems(timer, { locale: 'en', autostart: true }).map((i) => i.id || i.type), ['open', 'stop', 'separator', 'autostart', 'separator', 'quit']);
+  assert.equal(menuItems({ running: false }, { locale: 'nl' })[1].id, 'start');
+  assert.equal(menuItems({ running: false }, { locale: 'nl', autostart: true })[3].checked, true);
+  assert.equal(tooltip(cleanTimerState(null), 'nl'), 'Planner');
+});
+
+test('what the window sends is cleaned', () => {
+  assert.deepEqual(cleanTimerState({ running: 'yes' }), { running: false });
+  assert.equal(cleanTimerState({ running: true, description: 'x'.repeat(500), startedAt: 5 }).description.length, 120);
+  assert.equal(cleanNotification({ id: 1, title: 'x' }), null);
+  assert.deepEqual(cleanNotification({ id: 'a', title: 'T', body: 7 }), { id: 'a', title: 'T', body: '' });
+});
