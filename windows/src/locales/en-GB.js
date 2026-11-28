@@ -117,6 +117,8 @@ export default {
   'undo.unplanned': 'Removed from the plan',
   'undo.status': 'Status changed',
   'undo.action': 'Undo',
+  'update.ready': 'Version {version} is ready.',
+  'update.restart': 'Restart',
 
   'notifyMsg.today': 'today',
   'notifyMsg.longRunning': 'Timer has been running for {n} hours',

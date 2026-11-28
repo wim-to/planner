@@ -49,8 +49,10 @@ time.
   `isTrustedSender` IPC check in `windows/electron/main.cjs`, or the Electron fuses in
   `windows/package.json`.
 - Add network access beyond Google Calendar (`www.googleapis.com`), the Notion API
-  (`api.notion.com`), the ClickUp API (`api.clickup.com`) and the Planner server (`planner.wim.to`,
-  `worker/`), for every app. No Firebase or other push service (see `docs/decisions.md`). No telemetry,
+  (`api.notion.com`), the ClickUp API (`api.clickup.com`), the Planner server (`planner.wim.to`,
+  `worker/`) and, for the Windows app's automatic updates only, GitHub Releases of this repository
+  (`github.com`, `*.githubusercontent.com`, see `docs/decisions.md`). No Firebase or other push
+  service. No telemetry,
   analytics, crash reporting or ads, and no Android permissions beyond the ones in `PRIVACY.md`.
 - Add dependencies (npm packages, libraries or Gradle plugins). Prefer what is already there.
   If one is needed, say why and check it is widely used and maintained.

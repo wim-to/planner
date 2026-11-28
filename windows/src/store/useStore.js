@@ -87,6 +87,7 @@ export const useStore = create((set, get) => {
     confirm: null,
     settingsOpen: false,
     toasts: [],
+    updateReady: null,
     now: Date.now(),
     toast,
 
@@ -128,6 +129,8 @@ export const useStore = create((set, get) => {
         if (action === 'stop' && running) get().stopTimer(running);
         if (action === 'start') set({ panel: { type: 'newTimer' } });
       });
+      platform.onUpdateReady((version) => set({ updateReady: version }));
+      platform.updateReady().then((version) => version && set({ updateReady: version }), () => {});
       set({ ready: true });
       if (get().accounts.google.connected) await get().afterGoogle();
       clearInterval(pollTimer);

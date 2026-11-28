@@ -458,11 +458,18 @@ user. Timers keep working with Time Tracker's rules (same Notion properties), so
 each other's running timer; the tray shows the running timer and can stop it. Closing the window
 keeps Planner in the tray; **Start bij aanmelden** starts it hidden (`--hidden`).
 
-## Planner: automatic updates on Windows postponed (2026-11-28)
+## Planner: automatic updates on Windows (2026-11-28)
 
-Automatic updates (electron-updater, reading GitHub releases) were not added: they need a new
-dependency and a new network host (github.com), and both need the owner's approval first
-(CLAUDE.md). Updates are installed by downloading the new installer, as before.
+The owner asked for automatic updates. The installed Windows app uses **electron-updater** (part of
+electron-builder, which the app already uses; widely used and maintained) with the GitHub provider:
+it reads the public releases of `wimvdon/planner` on github.com and downloads the installer from
+GitHub's release storage (`objects.githubusercontent.com` / `release-assets.githubusercontent.com`).
+It checks 30 seconds after start and every 6 hours, downloads in the background, shows "Versie x is
+klaar" with **Herstarten**, and otherwise installs when Planner quits. The Dev build and `npm run dev`
+never check (`electron/updater.cjs`). The release attaches `latest.yml` and the `.blockmap`; the
+installer is named `Planner-Setup-x.y.z.exe` without spaces, because GitHub renames assets with
+spaces and `latest.yml` would point to a file that is not there. The website needs nothing: it is
+always the newest version. Android still updates by installing the new APK.
 
 ## Planner: calendar sync settings keep the Apps Script field names (2026-11-28)
 

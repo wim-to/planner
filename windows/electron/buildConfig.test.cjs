@@ -21,3 +21,12 @@ test('the Dev build is a separate app that never replaces the real one', () => {
   assert.notEqual(dev.nsis.guid, pkg.build.nsis.guid);
   assert.equal(dev.nsis.perMachine, false);
 });
+
+test('the real app updates from the GitHub releases, the Dev build never', () => {
+  assert.deepEqual(pkg.build.publish, [{ provider: 'github', owner: 'wimvdon', repo: 'planner' }]);
+  // No spaces: GitHub renames assets with spaces, and latest.yml would point to a missing file.
+  assert.equal(pkg.build.nsis.artifactName, 'Planner-Setup-${version}.${ext}');
+  assert.equal(dev.publish, null);
+  assert.ok(!/\s/.test(dev.nsis.artifactName));
+  assert.ok(pkg.dependencies['electron-updater']);
+});

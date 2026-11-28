@@ -147,9 +147,22 @@ export function Toasts() {
   const toasts = useStore((s) => s.toasts);
   const undoEntry = useStore((s) => s.undoEntry);
   const undo = useStore((s) => s.undo);
+  const updateReady = useStore((s) => s.updateReady);
+  const platform = useStore((s) => s.platform);
   const t = useT();
   return (
     <div className="toasts" role="status" aria-live="polite">
+      {updateReady && (
+        <div className="toast">
+          <span>{t('update.ready', { version: updateReady })}</span>
+          <button type="button" className="btn small primary" onClick={() => platform.installUpdate()}>
+            {t('update.restart')}
+          </button>
+          <IconButton label={t('common.close')} onClick={() => useStore.setState({ updateReady: null })}>
+            <Dismiss20Regular />
+          </IconButton>
+        </div>
+      )}
       {toasts.map((x) => (
         <div key={x.id} className={`toast ${x.kind}`}>
           <span>{x.text}</span>

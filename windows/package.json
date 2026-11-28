@@ -20,7 +20,8 @@
     "dist:dir": "npm run build && electron-builder --win --dir"
   },
   "dependencies": {
-    "electron-store": "^8.2.0"
+    "electron-store": "^8.2.0",
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -62,7 +63,8 @@
       "guid": "cb2cc6b7-6cc8-5e98-81b8-b1db2f18f1b7",
       "oneClick": true,
       "perMachine": false,
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Planner-Setup-${version}.${ext}"
     },
     "electronFuses": {
       "runAsNode": false,
@@ -72,7 +74,14 @@
       "enableEmbeddedAsarIntegrityValidation": true,
       "onlyLoadAppFromAsar": true,
       "grantFileProtocolExtraPrivileges": false
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "wimvdon",
+        "repo": "planner"
+      }
+    ]
   },
   "engines": {
     "node": ">=24"
