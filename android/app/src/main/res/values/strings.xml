@@ -270,6 +270,7 @@
     <string name="onboarding_welcome">Welcome to Planner</string>
     <string name="onboarding_welcome_body">Your calendar and your tasks side by side. Drag a task into the calendar to plan it.</string>
     <string name="onboarding_google">Connect Google Calendar</string>
+    <string name="onboarding_returning">Used Planner before? Sign in with the same Google account: your settings come along and these steps are skipped.</string>
     <string name="onboarding_connect">Connect %1$s</string>
     <string name="onboarding_connected">%1$s connected</string>
     <string name="onboarding_calendars">Which calendars?</string>

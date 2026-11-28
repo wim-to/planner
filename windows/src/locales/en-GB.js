@@ -459,6 +459,7 @@ export default {
   'onboarding.finish': 'Done',
   'onboarding.welcome': 'Welcome to Planner',
   'onboarding.intro': 'Planner puts your Notion and ClickUp tasks into your Google Calendar and tracks your time in Notion. Start with your Google account.',
+  'onboarding.returning': 'Used Planner before? Sign in with the same Google account: your settings come along and these steps are skipped.',
   'onboarding.calendarsTitle': 'Which calendars do you want to see?',
   'onboarding.calendarsBody': 'You can change this later with "Show" or in Settings.',
   'onboarding.slotTitle': 'Calendar for time slots',

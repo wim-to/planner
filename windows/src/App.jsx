@@ -42,11 +42,20 @@ export function App() {
   useEffect(() => {
     if (ready && platform) setOnboarding(platform.storage.get(ONBOARDING_KEY) || {});
   }, [ready, platform]);
-  const step = onboarding ? currentStep(onboarding, accounts) : null;
+  const settings = useStore((s) => s.settings);
+  const step = onboarding ? currentStep(onboarding, accounts, settings) : null;
   const saveOnboarding = (next) => {
     platform.storage.set(ONBOARDING_KEY, next);
     setOnboarding(next);
   };
+  // A returning user who just signed in: remember the setup as done on this device.
+  const returning = !!(onboarding && !onboarding.done && step === null);
+  useEffect(() => {
+    if (returning) {
+      platform.storage.set(ONBOARDING_KEY, { done: true });
+      setOnboarding({ done: true });
+    }
+  }, [returning, platform]);
 
   useShortcuts({ blocked: step !== null || settingsOpen || palette || help, openSearch: () => setPalette(true), openHelp: () => setHelp(true) });
 

@@ -52,6 +52,7 @@ function GoogleStep() {
         <h1 id="ob-title">{t('onboarding.welcome')}</h1>
       </div>
       <p style={{ margin: 0 }}>{t('onboarding.intro')}</p>
+      <p className="muted small" style={{ margin: 0 }}>{t('onboarding.returning')}</p>
     </>
   );
 }
