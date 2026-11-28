@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planner – Privacy policy</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#f6f7fb;color:#1b1b1f}
+main{max-width:44rem;margin:0 auto;padding:2rem 1.25rem 4rem;line-height:1.55}
+h1{font-size:1.75rem}h2{font-size:1.2rem;margin-top:2rem}
+a{color:#2b5bb5}
+@media (prefers-color-scheme:dark){body{background:#121318;color:#e3e2e9}a{color:#b0c6ff}}
+</style>
+</head>
+<body>
+<main>
+<h1>Privacy policy</h1>
+<p><em>Last updated: 28 November 2026</em></p>
+<p>Planner (web, Windows and Android) plans your Notion and ClickUp tasks in your Google Calendar and tracks your time in Notion. It has no analytics, advertising or crash reporting.</p>
+
+<h2>What Planner reads and changes</h2>
+<ul>
+<li><strong>Google Calendar.</strong> When you sign in with Google, Planner asks for your name and e-mail address, read access to your list of calendars, and access to the events in your calendars. It shows your events, and creates, moves and deletes the appointments and time slots you plan in it.</li>
+<li><strong>Notion.</strong> You choose on Notion's own page which pages and databases Planner may use. Planner reads your tasks and time entries there, and creates and updates them when you plan a task or track time.</li>
+<li><strong>ClickUp.</strong> Planner reads the tasks in the workspaces you allow, and updates their dates, assignees and status when you change them in Planner.</li>
+</ul>
+<p>Planner's use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Your Google data is used only to show and change your calendar inside Planner. It is not sold, not used for advertising and not shared with anyone else.</p>
+
+<h2>Planner's server (planner.wim.to)</h2>
+<p>A small Cloudflare Worker run for this app.</p>
+<ul>
+<li><em>Signing in:</em> it receives the one-time sign-in code from Google, Notion or ClickUp, or the renewal token when a sign-in needs renewing, passes it on together with the app's own secret, and returns the answer to the app. It does not keep these.</li>
+<li><em>Web version:</em> a web page may not call Notion's or ClickUp's API directly, so the web version sends those calls through the server, which forwards them with your own sign-in and passes the answer back. It does not keep or log them.</li>
+<li>Cloudflare, which runs it, sees the requests like any web host does (for example your IP address), under <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.</li>
+</ul>
+
+<h2>What Planner stores on your device</h2>
+<p>Your sign-ins (the tokens Google, Notion and ClickUp gave the app) and your settings (projects, colours, which calendars and databases to use). Signing out in Settings deletes a sign-in. You can also revoke access at any time: Google in your <a href="https://myaccount.google.com/permissions">Google Account</a>, Notion under Settings → Connections, ClickUp under Settings → Apps.</p>
+
+<h2>Contact</h2>
+<p>Questions about this policy: open an issue on the app's GitHub page or contact the developer through the address on the store listing.</p>
+</main>
+</body>
+</html>

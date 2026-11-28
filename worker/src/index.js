@@ -1,22 +1,14 @@
-// Cloudflare Worker entry point. Sign-in logic is in auth.js, settings sync in sync.js; this file
-// only routes requests.
-// NOTION_CLIENT_ID is in wrangler.toml (public). Secrets, set in the Cloudflare dashboard and never
-// in this repository: NOTION_CLIENT_SECRET, STATE_SECRET and FCM_SERVICE_ACCOUNT (timer notifications). See docs/notion-sign-in-setup.md.
+// Cloudflare Worker entry point for Planner at https://planner.wim.to.
+//  - /auth/<google|notion|clickup>/...  sign-in (oauth.js)
+//  - /api/<notion|clickup>/...          pass-through for the web version (proxy.js)
+//  - everything else                    the web version itself (static files in ../web/public)
+// Client IDs are in wrangler.toml (public). Secrets, set in the Cloudflare dashboard and never in this
+// repository: GOOGLE_CLIENT_SECRET, NOTION_CLIENT_SECRET, CLICKUP_CLIENT_SECRET and STATE_SECRET.
+// See docs/sign-in-setup.md.
 
-import {
-  appRedirect,
-  authorizeUrl,
-  challengeFor,
-  notionToken,
-  parseStart,
-  signState,
-  verifyState,
-} from './auth.js';
+import { appRedirect, authorizeUrl, challengeFor, exchangeToken, parseStart, SERVICES, signState, verifyState } from './oauth.js';
 import { messagePage } from './page.js';
-import { handleDevices, handleTimer } from './push.js';
-import { handleSettings, SettingsStore } from './sync.js';
-
-export { SettingsStore };
+import { handleProxy } from './proxy.js';
 
 const json = (status, body) =>
   new Response(JSON.stringify(body), {
@@ -33,54 +25,64 @@ async function readJson(request) {
   }
 }
 
-export async function handleRequest(request, env, fetchImpl = fetch) {
+async function handleAuth(request, env, service, action, fetchImpl) {
   const url = new URL(request.url);
   const language = request.headers.get('Accept-Language');
+  const redirectUri = `${url.origin}/auth/${service}/callback`;
 
-  if (request.method === 'GET' && url.pathname === '/start') {
-    const data = parseStart(url.searchParams);
-    if (!data) return messagePage(400, 'badRequest', language);
+  if (request.method === 'GET' && action === 'start') {
+    const data = parseStart(service, url.searchParams);
+    if (!data || !env.STATE_SECRET || !SERVICES[service].clientId(env)) return messagePage(400, 'badRequest', language);
     const state = await signState(data, env.STATE_SECRET);
-    const redirectUri = `${url.origin}/callback`;
-    return Response.redirect(authorizeUrl({ clientId: env.NOTION_CLIENT_ID, redirectUri, state }), 302);
+    return Response.redirect(authorizeUrl(service, env, { redirectUri, state }), 302);
   }
 
-  if (request.method === 'GET' && url.pathname === '/callback') {
+  if (request.method === 'GET' && action === 'callback') {
     const data = await verifyState(url.searchParams.get('state'), env.STATE_SECRET);
-    if (!data) return messagePage(400, 'expired', language);
-    const target = appRedirect(data, url.searchParams);
-    // Windows listens on a local address and a plain redirect is enough. A browser may block
-    // an automatic jump to an app link, so Android gets a page with a button as well.
-    if (data.p === 'windows') return Response.redirect(target, 302);
+    if (!data || data.s !== service) return messagePage(400, 'expired', language);
+    const target = appRedirect(data, url.searchParams, url.origin);
+    // The web page and Windows (a local address) take a plain redirect. A browser may block an
+    // automatic jump to an app link, so Android gets a page with a button as well.
+    if (data.p === 'web' || data.p === 'windows') return Response.redirect(target, 302);
     return messagePage(200, 'openApp', language, target);
   }
 
-  if (request.method === 'POST' && url.pathname === '/token') {
+  if (request.method === 'POST' && action === 'token') {
     const { code, state, verifier } = await readJson(request);
     const data = await verifyState(state, env.STATE_SECRET);
-    if (!data || typeof code !== 'string' || typeof verifier !== 'string') {
+    if (!data || data.s !== service || typeof code !== 'string' || typeof verifier !== 'string') {
       return json(400, { error: 'invalid_request' });
     }
     if ((await challengeFor(verifier)) !== data.c) return json(400, { error: 'invalid_grant' });
-    const result = await notionToken(
+    const result = await exchangeToken(
+      service,
       env,
-      { grant_type: 'authorization_code', code, redirect_uri: `${url.origin}/callback` },
+      { grant_type: 'authorization_code', code, redirect_uri: redirectUri },
       fetchImpl,
     );
     return json(result.status, result.body);
   }
 
-  if (request.method === 'POST' && url.pathname === '/refresh') {
+  if (request.method === 'POST' && action === 'refresh' && SERVICES[service].refreshes) {
     const { refresh_token: refreshToken } = await readJson(request);
     if (typeof refreshToken !== 'string' || !refreshToken) return json(400, { error: 'invalid_request' });
-    const result = await notionToken(env, { grant_type: 'refresh_token', refresh_token: refreshToken }, fetchImpl);
+    const result = await exchangeToken(service, env, { grant_type: 'refresh_token', refresh_token: refreshToken }, fetchImpl);
     return json(result.status, result.body);
   }
 
-  if (url.pathname === '/settings') return handleSettings(request, env, fetchImpl);
-  if (url.pathname === '/devices') return handleDevices(request, env, fetchImpl);
-  if (url.pathname === '/timer') return handleTimer(request, env, fetchImpl);
+  return json(404, { error: 'not_found' });
+}
 
+export async function handleRequest(request, env, fetchImpl = fetch) {
+  const url = new URL(request.url);
+
+  const auth = /^\/auth\/([a-z]+)\/([a-z]+)$/.exec(url.pathname);
+  if (auth) {
+    if (!Object.hasOwn(SERVICES, auth[1])) return json(404, { error: 'not_found' });
+    return handleAuth(request, env, auth[1], auth[2], fetchImpl);
+  }
+  if (url.pathname.startsWith('/api/')) return handleProxy(request, fetchImpl);
+  if (env.ASSETS) return env.ASSETS.fetch(request);
   return json(404, { error: 'not_found' });
 }
 

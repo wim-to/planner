@@ -1,0 +1,240 @@
+// Sign-in for Planner with Google (Calendar), Notion and ClickUp, for the web, Windows and Android.
+//
+// Each service needs a client secret to swap its one-time sign-in code for a token. A secret can't
+// be kept inside an app or a web page, so this worker holds the secrets and does only that swap (and
+// the token renewal for the services that have one). Sign-in stores nothing: everything it needs
+// travels in a signed `state`.
+//
+// Flow, the same for each service (see docs/sign-in-setup.md):
+//  1. The app makes a random `verifier` and opens /auth/<service>/start?platform=…&challenge=sha256(verifier)
+//     in the browser. The worker signs {service, platform, port, challenge, expiry} into `state` and
+//     sends the browser on to the service's consent page.
+//  2. The service sends the browser back to /auth/<service>/callback?code=…&state=…. The worker checks
+//     the signature and passes code and state on to the app: the web page itself, a local address on
+//     Windows, or the app's own link scheme on Android.
+//  3. The app posts {code, state, verifier} to /auth/<service>/token. Only the app that made the
+//     verifier can do this, so another app that catches the link can't use the code.
+//  4. Google and Notion tokens expire: the app posts its refresh token to /auth/<service>/refresh.
+//     ClickUp tokens don't expire.
+//
+// Uses Web APIs only (fetch, crypto.subtle, URL), so the same code runs in Cloudflare Workers and in
+// Node.js for the unit tests.
+
+/** How long a sign-in may take from opening the browser to the app redeeming the code. */
+export const STATE_TTL_MS = 15 * 60 * 1000;
+
+/** Google scopes: who you are, your calendar list (read only) and the events in your calendars. */
+export const GOOGLE_SCOPES = [
+  'openid',
+  'email',
+  'profile',
+  'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+  'https://www.googleapis.com/auth/calendar.events',
+];
+
+/** Where each app wants the code delivered. `windows` uses a local port chosen by the app. */
+export const APP_LINKS = {
+  android: 'planner://auth',
+  'android-debug': 'planner-debug://auth',
+};
+export const PLATFORMS = ['web', 'windows', ...Object.keys(APP_LINKS)];
+
+export const SERVICES = {
+  google: {
+    authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
+    tokenUrl: 'https://oauth2.googleapis.com/token',
+    clientId: (env) => env.GOOGLE_CLIENT_ID,
+    clientSecret: (env) => env.GOOGLE_CLIENT_SECRET,
+    refreshes: true,
+  },
+  notion: {
+    authorizeUrl: 'https://api.notion.com/v1/oauth/authorize',
+    tokenUrl: 'https://api.notion.com/v1/oauth/token',
+    clientId: (env) => env.NOTION_CLIENT_ID,
+    clientSecret: (env) => env.NOTION_CLIENT_SECRET,
+    refreshes: true,
+  },
+  clickup: {
+    authorizeUrl: 'https://app.clickup.com/api',
+    tokenUrl: 'https://api.clickup.com/api/v2/oauth/token',
+    clientId: (env) => env.CLICKUP_CLIENT_ID,
+    clientSecret: (env) => env.CLICKUP_CLIENT_SECRET,
+    refreshes: false,
+  },
+};
+
+const encoder = new TextEncoder();
+
+function base64url(bytes) {
+  let binary = '';
+  for (const b of new Uint8Array(bytes)) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromBase64url(text) {
+  const binary = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+}
+
+/** sha256(verifier), base64url, as the app sends it in `challenge`. */
+export async function challengeFor(verifier) {
+  return base64url(await crypto.subtle.digest('SHA-256', encoder.encode(verifier)));
+}
+
+async function hmacKey(secret) {
+  return crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, [
+    'sign',
+    'verify',
+  ]);
+}
+
+export async function signState(data, secret) {
+  const body = base64url(encoder.encode(JSON.stringify(data)));
+  const signature = await crypto.subtle.sign('HMAC', await hmacKey(secret), encoder.encode(body));
+  return `${body}.${base64url(signature)}`;
+}
+
+/** The data in a state this worker signed, or null if it was changed, forged or has expired. */
+export async function verifyState(state, secret, now = Date.now()) {
+  if (typeof state !== 'string' || !secret) return null;
+  const [body, signature, extra] = state.split('.');
+  if (!body || !signature || extra !== undefined) return null;
+  try {
+    const valid = await crypto.subtle.verify(
+      'HMAC',
+      await hmacKey(secret),
+      fromBase64url(signature),
+      encoder.encode(body),
+    );
+    if (!valid) return null;
+    const data = JSON.parse(new TextDecoder().decode(fromBase64url(body)));
+    if (typeof data.exp !== 'number' || data.exp < now) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+const isChallenge = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
+const isPort = (value) => /^\d{4,5}$/.test(value ?? '') && Number(value) >= 1024 && Number(value) <= 65535;
+
+/**
+ * Checks the /start parameters for `service`. Returns the data to sign into `state`, or null.
+ * Windows must name the local port it listens on; the others must not.
+ */
+export function parseStart(service, params, now = Date.now()) {
+  const platform = params.get('platform');
+  const challenge = params.get('challenge');
+  const port = params.get('port');
+  if (!SERVICES[service] || !PLATFORMS.includes(platform) || !isChallenge(challenge)) return null;
+  if (platform === 'windows' ? !isPort(port) : port !== null) return null;
+  return {
+    s: service,
+    p: platform,
+    c: challenge,
+    ...(platform === 'windows' ? { port: Number(port) } : {}),
+    exp: now + STATE_TTL_MS,
+  };
+}
+
+/** The service's consent page for this sign-in. */
+export function authorizeUrl(service, env, { redirectUri, state }) {
+  const url = new URL(SERVICES[service].authorizeUrl);
+  url.searchParams.set('client_id', SERVICES[service].clientId(env));
+  url.searchParams.set('redirect_uri', redirectUri);
+  url.searchParams.set('state', state);
+  if (service !== 'clickup') url.searchParams.set('response_type', 'code');
+  if (service === 'notion') url.searchParams.set('owner', 'user');
+  if (service === 'google') {
+    url.searchParams.set('scope', GOOGLE_SCOPES.join(' '));
+    // offline + consent: Google only hands out a refresh token when both are asked for.
+    url.searchParams.set('access_type', 'offline');
+    url.searchParams.set('prompt', 'consent');
+    url.searchParams.set('include_granted_scopes', 'true');
+  }
+  return url.toString();
+}
+
+/** Where /callback sends the browser: the app (or web page) that started this sign-in. */
+export function appRedirect(stateData, params, origin) {
+  let url;
+  if (stateData.p === 'web') url = new URL(`${origin}/`);
+  else if (stateData.p === 'windows') url = new URL(`http://127.0.0.1:${stateData.port}/callback`);
+  else url = new URL(APP_LINKS[stateData.p]);
+  url.searchParams.set('service', stateData.s);
+  for (const name of ['code', 'state', 'error']) {
+    const value = params.get(name);
+    if (value) url.searchParams.set(name, value);
+  }
+  return url.toString();
+}
+
+/** What the apps need from a token answer. The rest (ID tokens, owner details) is left out. */
+export function tokenResult(service, data) {
+  const result = {
+    service,
+    access_token: data.access_token,
+    refresh_token: data.refresh_token ?? null,
+    expires_in: typeof data.expires_in === 'number' ? data.expires_in : null,
+  };
+  if (service === 'notion') {
+    result.workspace_id = data.workspace_id ?? null;
+    result.workspace_name = data.workspace_name ?? null;
+    result.bot_id = data.bot_id ?? null;
+  }
+  if (service === 'google') result.scope = data.scope ?? null;
+  return result;
+}
+
+/** The request each service's token endpoint expects, with the client secret. */
+export function tokenRequest(service, env, body) {
+  const config = SERVICES[service];
+  const id = config.clientId(env);
+  const secret = config.clientSecret(env);
+  if (service === 'google') {
+    const form = new URLSearchParams({ ...body, client_id: id, client_secret: secret });
+    return {
+      url: config.tokenUrl,
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        body: form.toString(),
+      },
+    };
+  }
+  if (service === 'notion') {
+    return {
+      url: config.tokenUrl,
+      init: {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${btoa(`${id}:${secret}`)}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(body),
+      },
+    };
+  }
+  // ClickUp takes everything as query parameters and has no refresh.
+  const url = new URL(config.tokenUrl);
+  url.searchParams.set('client_id', id);
+  url.searchParams.set('client_secret', secret);
+  url.searchParams.set('code', body.code);
+  return { url: url.toString(), init: { method: 'POST', headers: { Accept: 'application/json' } } };
+}
+
+/** Calls the service's token endpoint. Returns { status, body } for the app. */
+export async function exchangeToken(service, env, body, fetchImpl = fetch) {
+  if (!SERVICES[service].clientSecret(env) || !SERVICES[service].clientId(env)) {
+    return { status: 503, body: { error: 'not_configured' } };
+  }
+  const { url, init } = tokenRequest(service, env, body);
+  const response = await fetchImpl(url, init);
+  const data = await response.json().catch(() => ({}));
+  if (response.ok && data.access_token) return { status: 200, body: tokenResult(service, data) };
+  // 400 invalid_grant: the code was already used or the refresh token is no longer valid; the app
+  // has to sign in again. 5xx: the service is having trouble.
+  const error = typeof data.error === 'string' ? data.error : typeof data.err === 'string' ? 'invalid_grant' : 'service_error';
+  return { status: response.status >= 500 ? 502 : 400, body: { error } };
+}

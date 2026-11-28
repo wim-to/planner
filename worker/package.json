@@ -1,8 +1,8 @@
 {
-  "name": "time-tracker-for-notion-auth",
+  "name": "planner-worker",
   "private": true,
   "type": "module",
-  "description": "Cloudflare Worker for \"Sign in with Notion\" (holds the OAuth client secret)",
+  "description": "Cloudflare Worker for Planner: sign-in with Google, Notion and ClickUp, API pass-through for the web version (holds the OAuth client secrets)",
   "scripts": {
     "test": "node --test \"src/**/*.test.js\""
   }
