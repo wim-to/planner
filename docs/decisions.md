@@ -501,3 +501,10 @@ server (devices only get short-lived access tokens; only the server renews, whic
 refresh tokens need anyway), only a valid Planner Google token for the same account can read an
 entry, and **Loskoppelen** on any device deletes it from the server. A device that had a sign-in
 from before uploads it once, so nobody has to connect again.
+
+## Planner Android: dates in nl-BE and en-GB (2026-11-28)
+
+The Android app set its language as a bare `nl` or `en`. Without a region, Android's date picker
+started its weeks on Sunday and formatted dates the American way in English. The app now uses
+`nl-BE` and `en-GB`, as Windows and the website already do, and the date picker also takes the
+first day of the week from Planner's own setting.

@@ -25,12 +25,10 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -152,7 +150,7 @@ fun SettingsScreen(
         }
         SectionTitle(stringResource(R.string.slot_calendar), place = Place.GOOGLE)
         ChoiceField(
-            label = stringResource(R.string.slot_calendar),
+            label = stringResource(R.string.field_calendar),
             value = calendars.firstOrNull { it.id == settings.slotCal }?.name ?: stringResource(R.string.none),
             options = listOf<CalendarInfo?>(null) + calendars.filter { it.writable },
             optionLabel = { it?.name ?: stringResource(R.string.none) },
@@ -161,9 +159,14 @@ fun SettingsScreen(
 
         SectionTitle(stringResource(R.string.settings_projects))
         settings.projects.forEachIndexed { i, p ->
-            SettingRow(title = p.name.ifBlank { stringResource(R.string.no_title) }, subtitle = p.sources.joinToString(", ") { it.title }.ifEmpty { null }, onClick = { editing = p }) {
+            SettingRow(
+                title = p.name.ifBlank { stringResource(R.string.no_title) },
+                subtitle = p.sources.joinToString(", ") { it.title }.ifEmpty { null },
+                onClick = { editing = p },
+                // The colour leads, as for the calendars above.
+                leading = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(p.color), size = 20) } },
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ColorDot(hexColor(p.color), Modifier.padding(end = 8.dp), size = 16)
                     IconButton(onClick = { vm.updateSettings { s -> s.copy(projects = s.projects.toMutableList().apply { add(i - 1, removeAt(i)) }) } }, enabled = i > 0) {
                         Icon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.move_up))
                     }
@@ -226,18 +229,8 @@ fun SettingsScreen(
         }
 
         SectionTitle(stringResource(R.string.settings_backup))
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { export.launch("planner-settings.json") }, modifier = Modifier.heightIn(min = 48.dp), contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
-                Icon(Icons.Outlined.FileUpload, null, Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.action_export))
-            }
-            OutlinedButton(onClick = { import.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.heightIn(min = 48.dp), contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
-                Icon(Icons.Outlined.FileDownload, null, Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.action_import))
-            }
-        }
+        SettingRow(title = stringResource(R.string.action_export), icon = Icons.Outlined.FileUpload, onClick = { export.launch("planner-settings.json") })
+        SettingRow(title = stringResource(R.string.action_import), icon = Icons.Outlined.FileDownload, onClick = { import.launch(arrayOf("application/json", "text/plain")) })
         Spacer(Modifier.size(24.dp))
     }
 

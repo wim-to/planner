@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
@@ -65,6 +66,7 @@ import to.wim.planner.data.model.Agenda
 import to.wim.planner.data.model.AgendaItem
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Planning
+import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.data.model.TaskGrouping
 import to.wim.planner.data.model.TimeEntry
@@ -140,6 +142,8 @@ private fun Chrono(e: TimeEntry) {
     val ctx = LocalContext.current
     val rv = RemoteViews(ctx.packageName, R.layout.widget_chronometer)
     rv.setChronometer(R.id.chronometer, SystemClock.elapsedRealtime() - (System.currentTimeMillis() - e.start), null, true)
+    // A RemoteViews text takes the launcher's colour otherwise, which can be dark on a dark widget.
+    rv.setTextColor(R.id.chronometer, GlanceTheme.colors.onSurface.getColor(ctx).toArgb())
     AndroidRemoteViews(rv)
 }
 
@@ -155,24 +159,31 @@ class TodayWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            val ctx = LocalContext.current
-            val now = System.currentTimeMillis()
-            val today = Dates.dayOf(now, zone)
-            val items = Agenda.day(today, input(st), st.membership, settings, zone).filter { it.allDay || it.end > now - Dates.HOUR }
-            val small = LocalSize.current.height < 180.dp
-            Frame {
-                Column(GlanceModifier.fillMaxSize()) {
-                    Header(Format.dayLong(today).replaceFirstChar { it.titlecase() }, Widgets.open(ctx, "new:event"), ctx.getString(R.string.new_event))
-                    Spacer(GlanceModifier.height(6.dp))
-                    if (items.isEmpty()) Muted(ctx.getString(R.string.day_empty))
-                    val shown = if (small) items.take(3) else items
-                    val nowIndex = shown.indexOfFirst { !it.allDay && it.start > now }.let { if (it < 0) shown.size else it }
-                    LazyColumn {
-                        items(shown.size + 1) { i ->
-                            when {
-                                i == nowIndex -> NowMarker(ctx.getString(R.string.now))
-                                else -> AgendaLine(shown[if (i > nowIndex) i - 1 else i], now)
-                            }
+            TodayContent(st, settings, System.currentTimeMillis())
+        }
+    }
+}
+
+@Composable
+internal fun TodayContent(st: PlannerState, settings: PlannerSettings, now: Long) {
+    val ctx = LocalContext.current
+    val today = Dates.dayOf(now, zone)
+    val items = Agenda.day(today, input(st), st.membership, settings, zone).filter { it.allDay || it.end > now - Dates.HOUR }
+    val small = LocalSize.current.height < 180.dp
+    Frame {
+        Column(GlanceModifier.fillMaxSize()) {
+            Header(Format.dayLong(today).replaceFirstChar { it.titlecase() }, Widgets.open(ctx, "new:event"), ctx.getString(R.string.new_event))
+            Spacer(GlanceModifier.height(6.dp))
+            if (items.isEmpty()) {
+                Muted(ctx.getString(R.string.day_empty))
+            } else {
+                val shown = if (small) items.take(3) else items
+                val nowIndex = shown.indexOfFirst { !it.allDay && it.start > now }.let { if (it < 0) shown.size else it }
+                LazyColumn {
+                    items(shown.size + 1) { i ->
+                        when {
+                            i == nowIndex -> NowMarker(ctx.getString(R.string.now))
+                            else -> AgendaLine(shown[if (i > nowIndex) i - 1 else i], now)
                         }
                     }
                 }
@@ -216,27 +227,30 @@ class NextWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            val ctx = LocalContext.current
-            val now = System.currentTimeMillis()
-            val run = TimeTracking.current(st.data.entries)
-            val next = Agenda.next(now, input(st), st.membership, settings, zone)
-            Frame(onClick = Widgets.open(ctx, next?.event?.let { "event:${it.key}" } ?: next?.task?.let { "task:${it.id}" } ?: "")) {
-                Column(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    if (next == null) {
-                        Muted(ctx.getString(R.string.widget_nothing_next))
-                    } else {
-                        Text(next.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-                        val mins = (next.start - now) / Dates.MINUTE
-                        val countdown = if (next.start <= now) ctx.getString(R.string.widget_now_busy) else ctx.getString(R.string.widget_in, Format.duration(mins))
-                        Muted(Format.range(next.start, next.end) + " · " + countdown)
-                    }
-                    if (run != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(GlanceModifier.size(8.dp).cornerRadius(4.dp).background(fixed(hexColor(settings.project(run.projectId)?.color)))) {}
-                            Spacer(GlanceModifier.width(6.dp))
-                            Chrono(run)
-                        }
-                    }
+            NextContent(st, settings, System.currentTimeMillis())
+        }
+    }
+}
+
+@Composable
+internal fun NextContent(st: PlannerState, settings: PlannerSettings, now: Long) {
+    val ctx = LocalContext.current
+    val run = TimeTracking.current(st.data.entries)
+    val next = Agenda.next(now, input(st), st.membership, settings, zone)
+    Frame(onClick = Widgets.open(ctx, next?.event?.let { "event:${it.key}" } ?: next?.task?.let { "task:${it.id}" } ?: "")) {
+        Column(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            if (next == null) {
+                Muted(ctx.getString(R.string.widget_nothing_next))
+            } else {
+                Text(next.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                Muted(Format.nextWhen(next.start, next.end, now, ctx.getString(R.string.widget_now_busy), { ctx.getString(R.string.widget_in, it) }, ctx.getString(R.string.group_tomorrow)))
+            }
+            if (run != null) {
+                Spacer(GlanceModifier.height(4.dp))
+                Row(GlanceModifier.height(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(GlanceModifier.size(8.dp).cornerRadius(4.dp).background(fixed(hexColor(settings.project(run.projectId)?.color)))) {}
+                    Spacer(GlanceModifier.width(6.dp))
+                    Chrono(run)
                 }
             }
         }
@@ -256,36 +270,51 @@ class TasksWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            val ctx = LocalContext.current
-            val filter = currentState<Preferences>()[FILTER]?.takeIf { f -> settings.projects.any { it.id == f } }
-            val now = System.currentTimeMillis()
-            val today = Dates.dayOf(now, zone)
-            val running = TimeTracking.current(st.data.entries) != null
-            val tasks = st.data.tasks.filter { !it.done && settings.project(it.projectId)?.hidden != true && (filter == null || it.projectId == filter) }
-            val groups = TaskGrouping.group(tasks, today, today, settings.weekStart, settings.projects.map { it.id }) { !Planning.inTaken(it, now, zone) }
-            Frame {
-                Column(GlanceModifier.fillMaxSize()) {
-                    val title = settings.project(filter)?.name ?: ctx.getString(R.string.tasks)
-                    Row(GlanceModifier.fillMaxWidth().clickable(actionRunCallback<CycleProjectAction>()), verticalAlignment = Alignment.CenterVertically) {
-                        Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-                        Text(ctx.getString(R.string.widget_filter), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp))
-                    }
-                    Spacer(GlanceModifier.height(6.dp))
-                    if (groups.isEmpty()) Muted(ctx.getString(R.string.tasks_empty))
-                    LazyColumn {
-                        groups.forEach { g ->
-                            item { Text(Format.group(ctx.resources, g.group, today), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.padding(top = 6.dp, bottom = 2.dp)) }
-                            items(g.open, itemId = { it.id.hashCode().toLong() }) { t ->
-                                val project = settings.project(t.projectId)
-                                Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(Widgets.open(ctx, "task:${t.id}")), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(GlanceModifier.width(4.dp).height(28.dp).cornerRadius(2.dp).background(fixed(hexColor(project?.color)))) {}
-                                    Spacer(GlanceModifier.width(8.dp))
-                                    Text(t.title, GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp), maxLines = 2)
-                                    if (project?.time?.ready == true) {
-                                        val play = if (running) Widgets.open(ctx, "play:${t.id}") else actionRunCallback<StartTimerAction>(actionParametersOf(TASK to t.id))
-                                        Image(ImageProvider(R.drawable.ic_w_play), ctx.getString(R.string.timer_start_for, t.title), GlanceModifier.size(40.dp).padding(8.dp).clickable(play), colorFilter = ColorFilter.tint(GlanceTheme.colors.primary))
-                                    }
-                                }
+            TasksContent(st, settings, System.currentTimeMillis(), currentState<Preferences>()[FILTER])
+        }
+    }
+}
+
+@Composable
+internal fun TasksContent(st: PlannerState, settings: PlannerSettings, now: Long, chosen: String?) {
+    val ctx = LocalContext.current
+    val filter = chosen?.takeIf { f -> settings.projects.any { it.id == f } }
+    val today = Dates.dayOf(now, zone)
+    val running = TimeTracking.current(st.data.entries) != null
+    val tasks = st.data.tasks.filter { !it.done && settings.project(it.projectId)?.hidden != true && (filter == null || it.projectId == filter) }
+    val groups = TaskGrouping.group(tasks, today, listOf(today), settings.weekStart, settings.projects.map { it.id }) { !Planning.inTaken(it, now, zone) }
+    Frame {
+        Column(GlanceModifier.fillMaxSize()) {
+            val title = ctx.getString(R.string.tasks)
+            Row(GlanceModifier.fillMaxWidth().clickable(actionRunCallback<CycleProjectAction>()), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                // The filter as a chip: it shows the current choice, a tap moves to the next project.
+                Row(
+                    GlanceModifier.cornerRadius(8.dp).background(GlanceTheme.colors.secondaryContainer).padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        settings.project(filter)?.name ?: ctx.getString(R.string.widget_filter),
+                        style = TextStyle(color = GlanceTheme.colors.onSecondaryContainer, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                        maxLines = 1,
+                    )
+                    Image(ImageProvider(R.drawable.ic_w_drop), null, GlanceModifier.size(18.dp), colorFilter = ColorFilter.tint(GlanceTheme.colors.onSecondaryContainer))
+                }
+            }
+            Spacer(GlanceModifier.height(6.dp))
+            if (groups.isEmpty()) Muted(ctx.getString(R.string.tasks_empty))
+            LazyColumn {
+                groups.forEach { g ->
+                    item { Text(Format.group(ctx.resources, g.group, today), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.padding(top = 6.dp, bottom = 2.dp)) }
+                    items(g.open, itemId = { it.id.hashCode().toLong() }) { t ->
+                        val project = settings.project(t.projectId)
+                        Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(Widgets.open(ctx, "task:${t.id}")), verticalAlignment = Alignment.CenterVertically) {
+                            Box(GlanceModifier.width(4.dp).height(28.dp).cornerRadius(2.dp).background(fixed(hexColor(project?.color)))) {}
+                            Spacer(GlanceModifier.width(8.dp))
+                            Text(t.title, GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp), maxLines = 2)
+                            if (project?.time?.ready == true) {
+                                val play = if (running) Widgets.open(ctx, "play:${t.id}") else actionRunCallback<StartTimerAction>(actionParametersOf(TASK to t.id))
+                                Image(ImageProvider(R.drawable.ic_w_play), ctx.getString(R.string.timer_start_for, t.title), GlanceModifier.size(40.dp).padding(8.dp).clickable(play), colorFilter = ColorFilter.tint(GlanceTheme.colors.primary))
                             }
                         }
                     }
@@ -331,37 +360,42 @@ class TimerWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            val ctx = LocalContext.current
-            val run = TimeTracking.current(st.data.entries)
-            Frame {
-                Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    if (run == null) {
-                        Column(GlanceModifier.defaultWeight()) {
-                            Text(ctx.getString(R.string.time), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium))
-                            Muted(ctx.getString(R.string.widget_no_timer))
-                        }
-                        Image(
-                            ImageProvider(R.drawable.ic_w_play),
-                            ctx.getString(R.string.timer_start),
-                            GlanceModifier.size(44.dp).padding(10.dp).cornerRadius(22.dp).background(GlanceTheme.colors.primary).clickable(Widgets.open(ctx, "new:timer")),
-                            colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimary),
-                        )
-                    } else {
-                        val project = settings.project(run.projectId)
-                        Column(GlanceModifier.defaultWeight().clickable(Widgets.open(ctx, "time:${run.id}"))) {
-                            Text(run.description.ifBlank { project?.name.orEmpty() }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp), maxLines = 1)
-                            Chrono(run)
-                        }
-                        Image(
-                            ImageProvider(R.drawable.ic_w_stop),
-                            ctx.getString(R.string.timer_stop),
-                            GlanceModifier.size(44.dp).padding(10.dp).cornerRadius(22.dp).background(GlanceTheme.colors.error).clickable(
-                                actionSendBroadcast(Intent(ctx, TimerReceiver::class.java).setAction(TimerReceiver.ACTION_STOP).putExtra(TimerReceiver.EXTRA_ENTRY, run.id)),
-                            ),
-                            colorFilter = ColorFilter.tint(GlanceTheme.colors.onError),
-                        )
-                    }
+            TimerContent(st, settings)
+        }
+    }
+}
+
+@Composable
+internal fun TimerContent(st: PlannerState, settings: PlannerSettings) {
+    val ctx = LocalContext.current
+    val run = TimeTracking.current(st.data.entries)
+    Frame {
+        Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            if (run == null) {
+                Column(GlanceModifier.defaultWeight()) {
+                    Text(ctx.getString(R.string.time), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium))
+                    Muted(ctx.getString(R.string.widget_no_timer))
                 }
+                Image(
+                    ImageProvider(R.drawable.ic_w_play),
+                    ctx.getString(R.string.timer_start),
+                    GlanceModifier.size(44.dp).padding(10.dp).cornerRadius(22.dp).background(GlanceTheme.colors.primary).clickable(Widgets.open(ctx, "new:timer")),
+                    colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimary),
+                )
+            } else {
+                val project = settings.project(run.projectId)
+                Column(GlanceModifier.defaultWeight().clickable(Widgets.open(ctx, "time:${run.id}"))) {
+                    Text(run.description.ifBlank { project?.name.orEmpty() }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp), maxLines = 1)
+                    Chrono(run)
+                }
+                Image(
+                    ImageProvider(R.drawable.ic_w_stop),
+                    ctx.getString(R.string.timer_stop),
+                    GlanceModifier.size(44.dp).padding(10.dp).cornerRadius(22.dp).background(GlanceTheme.colors.error).clickable(
+                        actionSendBroadcast(Intent(ctx, TimerReceiver::class.java).setAction(TimerReceiver.ACTION_STOP).putExtra(TimerReceiver.EXTRA_ENTRY, run.id)),
+                    ),
+                    colorFilter = ColorFilter.tint(GlanceTheme.colors.onError),
+                )
             }
         }
     }
@@ -377,28 +411,32 @@ class WeekWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            val ctx = LocalContext.current
-            val now = System.currentTimeMillis()
-            val today = Dates.dayOf(now, zone)
-            val days = (0L until 7L).map { today.plusDays(it) }
-            val loads = days.map { Agenda.load(it, input(st), st.membership, settings, zone) }
-            val counts = days.map { Agenda.day(it, input(st), st.membership, settings, zone).size }
-            val workday = ((settings.hoursTo - settings.hoursFrom) * 60).coerceAtLeast(60)
-            val barMax = (LocalSize.current.height - 70.dp).coerceAtLeast(16.dp)
-            Frame {
-                Column(GlanceModifier.fillMaxSize()) {
-                    Text(ctx.getString(R.string.widget_week_title), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium))
-                    Spacer(GlanceModifier.height(4.dp))
-                    Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
-                        days.forEachIndexed { i, d ->
-                            Column(GlanceModifier.defaultWeight().fillMaxHeight().clickable(Widgets.open(ctx, "day:$d")), horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.Bottom) {
-                                Text(if (counts[i] > 0) counts[i].toString() else "", style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp))
-                                val h = barMax * (loads[i].toFloat() / workday).coerceIn(0.04f, 1f)
-                                Box(GlanceModifier.width(14.dp).height(h).cornerRadius(4.dp).background(if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.secondaryContainer)) {}
-                                Text(Format.dayShort(d), style = TextStyle(color = if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.onSurface, fontSize = 12.sp, fontWeight = if (d == today) FontWeight.Bold else FontWeight.Normal))
-                                Text(d.dayOfMonth.toString(), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp))
-                            }
-                        }
+            WeekContent(st, settings, System.currentTimeMillis())
+        }
+    }
+}
+
+@Composable
+internal fun WeekContent(st: PlannerState, settings: PlannerSettings, now: Long) {
+    val ctx = LocalContext.current
+    val today = Dates.dayOf(now, zone)
+    val days = (0L until 7L).map { today.plusDays(it) }
+    val loads = days.map { Agenda.load(it, input(st), st.membership, settings, zone) }
+    val counts = days.map { Agenda.day(it, input(st), st.membership, settings, zone).size }
+    val workday = ((settings.hoursTo - settings.hoursFrom) * 60).coerceAtLeast(60)
+    val barMax = (LocalSize.current.height - 70.dp).coerceAtLeast(16.dp)
+    Frame {
+        Column(GlanceModifier.fillMaxSize()) {
+            Text(ctx.getString(R.string.widget_week_title), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium))
+            Spacer(GlanceModifier.height(4.dp))
+            Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
+                days.forEachIndexed { i, d ->
+                    Column(GlanceModifier.defaultWeight().fillMaxHeight().clickable(Widgets.open(ctx, "day:$d")), horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.Bottom) {
+                        Text(if (counts[i] > 0) counts[i].toString() else "", style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp))
+                        val h = barMax * (loads[i].toFloat() / workday).coerceIn(0.04f, 1f)
+                        Box(GlanceModifier.width(14.dp).height(h).cornerRadius(4.dp).background(if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.secondaryContainer)) {}
+                        Text(Format.dayShort(d), style = TextStyle(color = if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.onSurface, fontSize = 12.sp, fontWeight = if (d == today) FontWeight.Bold else FontWeight.Normal))
+                        Text(d.dayOfMonth.toString(), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp))
                     }
                 }
             }

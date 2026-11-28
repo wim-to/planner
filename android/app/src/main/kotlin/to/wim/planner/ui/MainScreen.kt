@@ -260,7 +260,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val openTask = { t: Task -> taskOpen = t }
     val openEntry = { e: TimeEntry -> entryOpen = e }
     val play = { t: Task -> vm.startTimer(t.projectId, t.title, t) }
-    val lastDay = days.last()
+    // The days the task groups show one by one; in the month view the week of the chosen day (as on Windows and the web).
+    val visible = if (view.view == CalView.MONTH) CalendarRange.days(CalView.WEEK, view.anchor, settings.weekStart) else days
     val onNew = { kind: NewKind ->
         fabOpen = false
         newItem(kind, now, zone, { eventTarget = it }, { newTimer = true })
@@ -326,6 +327,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }) {
             val wide = maxWidth >= 840.dp
+            val narrow = maxWidth < 400.dp
             val topBar: @Composable () -> Unit = {
                 TopAppBar(
                     title = {
@@ -335,7 +337,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = choose) { pickDate = true }.padding(end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(Format.monthTitle(view.anchor, today), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            Text(Format.monthTitle(view.anchor, today, short = narrow), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                             Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     },
@@ -363,7 +365,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 }
             }
             val tasks: @Composable (Modifier, Boolean) -> Unit = { mod, inSheet ->
-                TasksPanel(model, lastDay, drag, openTask, play, onQuickAdd = { quickAdd = QuickAdd() }, modifier = mod) {
+                TasksPanel(model, visible, drag, openTask, play, onQuickAdd = { quickAdd = QuickAdd() }, modifier = mod) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -398,18 +400,21 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     sheetPeekHeight = 128.dp,
                     sheetContent = { tasks(Modifier.fillMaxWidth().heightIn(min = 300.dp).fillMaxHeight(0.85f), true) },
                 ) { pad ->
-                    calendar(Modifier.padding(pad).padding(bottom = 128.dp).fillMaxSize())
+                    calendar(Modifier.padding(pad).fillMaxSize())
                 }
             }
 
             // "+" and its menu, over a scrim while open.
             val fabVisible = !drag.dragging
+            // Above the Taken sheet's peek on a phone, and above the timer bar while a timer runs.
+            val timerShown = TimeTracking.current(model.data.entries) != null
+            val fabBottom = (if (wide) 16.dp else 128.dp + 16.dp) + (if (timerShown) 64.dp else 0.dp)
             FabScrim(fabOpen) { fabOpen = false }
             AnimatedVisibility(
                 fabVisible,
                 enter = fadeIn(Motion.enter()) + scaleIn(Motion.enter(), initialScale = 0.8f),
                 exit = fadeOut(Motion.exit()) + scaleOut(Motion.exit(), targetScale = 0.8f),
-                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = if (wide) 16.dp else 144.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = fabBottom),
             ) {
                 FabMenu(fabOpen, { fabOpen = it }, onNew)
             }
@@ -453,7 +458,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     if (fullTasks) {
         FullScreenDialog(title = stringResource(R.string.tasks), confirm = null, back = true, onDismiss = { fullTasks = false }, onConfirm = {}) {
             Box(Modifier.fillMaxWidth().heightIn(min = 400.dp, max = 2000.dp)) {
-                TasksPanel(model, lastDay, drag, { taskOpen = it }, play, onQuickAdd = { quickAdd = QuickAdd() }, modifier = Modifier.fillMaxWidth().heightIn(max = 2000.dp))
+                TasksPanel(model, visible, drag, { taskOpen = it }, play, onQuickAdd = { quickAdd = QuickAdd() }, modifier = Modifier.fillMaxWidth().heightIn(max = 2000.dp), containerColor = MaterialTheme.colorScheme.surface)
             }
         }
     }

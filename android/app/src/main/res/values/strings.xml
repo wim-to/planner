@@ -116,6 +116,7 @@
     <string name="group_late">Overdue</string>
     <string name="group_today">Today</string>
     <string name="group_tomorrow">Tomorrow</string>
+    <string name="group_this_week">This week</string>
     <string name="group_next_week">Next week</string>
     <string name="group_later">Later</string>
     <string name="group_none">No deadline</string>
@@ -226,7 +227,7 @@
     <string name="time_rounding">Round to</string>
     <string name="time_incomplete">Choose the database, the date field and the status field.</string>
     <string name="theme">Theme</string>
-    <string name="theme_system">Like the phone</string>
+    <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="language">Language</string>

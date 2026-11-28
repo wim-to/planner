@@ -60,6 +60,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -240,7 +241,7 @@ fun TimeGrid(
             Modifier.fillMaxWidth().heightIn(min = 28.dp).onGloballyPositioned { allDayRow[0] = it }.padding(bottom = 2.dp),
         ) {
             Box(Modifier.width(GUTTER).padding(top = 6.dp), contentAlignment = Alignment.TopCenter) {
-                Text(stringResource(R.string.all_day_short), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.all_day_short), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
             days.forEachIndexed { i, day ->
                 Column(
@@ -392,6 +393,7 @@ private fun DayColumn(
             when {
                 b.event != null -> EventBlock(
                     b.event, model, drag, box,
+                    compact = h < 36.dp,
                     insertAt = hitHere?.takeIf { it.hostKey == b.key }?.index,
                     onOpen = { onOpenEvent(b.event) },
                     onOpenTask = onOpenTask,
@@ -462,6 +464,7 @@ private fun EventBlock(
     model: CalendarModel,
     drag: DragController,
     modifier: Modifier,
+    compact: Boolean,
     insertAt: Int?,
     onOpen: () -> Unit,
     onOpenTask: (Task) -> Unit,
@@ -491,14 +494,24 @@ private fun EventBlock(
             .clickable(onClick = onOpen)
             .dragSource(drag) { DragItem.EventItem(e) }
             .semantics { contentDescription = "$kind: ${e.title}, ${Format.range(e.start, e.end)}" }
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = 4.dp, vertical = if (compact) 0.dp else 2.dp),
+        // A short event is one line, centred, so its title is never cut in half.
+        verticalArrangement = if (compact) Arrangement.Center else Arrangement.Top,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = accent, modifier = Modifier.size(12.dp))
             Spacer(Modifier.width(4.dp))
-            Text(e.title.ifBlank { stringResource(R.string.no_title) }, color = fg, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                e.title.ifBlank { stringResource(R.string.no_title) },
+                color = fg,
+                fontSize = 12.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Text(Format.range(e.start, e.end), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, maxLines = 1)
+        if (!compact) Text(Format.range(e.start, e.end), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1)
         kids.forEachIndexed { i, t ->
             if (insertAt == i) InsertionLine(MaterialTheme.colorScheme.primary)
             Row(

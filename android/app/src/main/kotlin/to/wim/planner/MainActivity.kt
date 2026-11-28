@@ -5,10 +5,14 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.os.LocaleList
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -18,6 +22,7 @@ import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.repo.DataStoreSyncState
 import to.wim.planner.notify.Notifications
 import to.wim.planner.ui.PlannerRoot
+import to.wim.planner.ui.components.LocalWeekStart
 import to.wim.planner.ui.theme.PlannerTheme
 import to.wim.planner.viewmodel.PlannerViewModel
 import java.util.Locale
@@ -29,7 +34,9 @@ class MainActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
         // The app's language is a synced setting (nl or en), not the phone's.
         language = runCatching { runBlocking { SettingsCodec.decode(DataStoreSyncState.settings(newBase).load().local).lang } }.getOrDefault("nl")
-        val locale = Locale.forLanguageTag(language)
+        // With a region, as on Windows and the website (nl-BE, en-GB): dates and the date picker
+        // then follow European conventions instead of a bare language's defaults.
+        val locale = Locale.forLanguageTag(if (language == "en") "en-GB" else "nl-BE")
         Locale.setDefault(locale)
         val config = Configuration(newBase.resources.configuration)
         config.setLocales(LocaleList(locale))
@@ -40,6 +47,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handleIntent(intent)
+        // Keep the system splash screen until the first state is loaded (a few ms on a phone, at most 2 s),
+        // instead of flashing a spinner between the splash and the first screen.
+        val content = findViewById<View>(android.R.id.content)
+        val since = SystemClock.uptimeMillis()
+        content.viewTreeObserver.addOnPreDrawListener(
+            object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    if (!vm.view.value.ready && SystemClock.uptimeMillis() - since < 2000) return false
+                    content.viewTreeObserver.removeOnPreDrawListener(this)
+                    return true
+                }
+            },
+        )
         setContent {
             val settings by vm.settings.collectAsState()
             LaunchedEffect(settings.lang) {
@@ -47,7 +67,9 @@ class MainActivity : ComponentActivity() {
                 if (settings.lang != language && vm.view.first { it.ready }.ready) recreate()
             }
             PlannerTheme(settings.theme) {
-                PlannerRoot(vm)
+                CompositionLocalProvider(LocalWeekStart provides settings.weekStart) {
+                    PlannerRoot(vm)
+                }
             }
         }
     }

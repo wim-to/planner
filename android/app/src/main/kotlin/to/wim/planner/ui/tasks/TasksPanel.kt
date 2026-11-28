@@ -38,6 +38,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -75,12 +76,13 @@ import java.time.LocalDate
 @Composable
 fun TasksPanel(
     model: CalendarModel,
-    lastDay: LocalDate,
+    visible: List<LocalDate>,
     drag: DragController,
     onOpenTask: (Task) -> Unit,
     onPlay: (Task) -> Unit,
     onQuickAdd: () -> Unit,
     modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     header: @Composable () -> Unit = {},
 ) {
     val res = LocalResources.current
@@ -89,7 +91,7 @@ fun TasksPanel(
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val tasks = model.data.tasks.filter { model.taskVisible(it) }
-    val groups = TaskGrouping.group(tasks, today, lastDay, model.settings.weekStart, model.settings.projects.map { it.id }) {
+    val groups = TaskGrouping.group(tasks, today, visible, model.settings.weekStart, model.settings.projects.map { it.id }) {
         !Planning.inTaken(it, model.now, zone)
     }
     val draggingPlanned = (drag.item as? DragItem.TaskItem)?.task?.let { !Planning.inTaken(it, model.now, zone) || it.ps != null } == true
@@ -121,7 +123,7 @@ fun TasksPanel(
                     groups.forEach { g ->
                         val key = g.group.toString()
                         stickyHeader(key = "h:$key") {
-                            GroupHeader(Format.group(res, g.group, today), g.open.size, late = g.group == DeadlineGroup.Late)
+                            GroupHeader(Format.group(res, g.group, today), g.open.size, late = g.group == DeadlineGroup.Late, color = containerColor)
                         }
                         items(g.open, key = { "t:${it.id}" }) { t -> TaskRow(t, model, drag, onOpenTask, onPlay) }
                         if (g.planned.isNotEmpty()) {
@@ -159,8 +161,9 @@ fun TasksPanel(
 
 /** Group title with the number of open tasks in it; "Late" reads in the error colour. */
 @Composable
-private fun GroupHeader(title: String, count: Int, late: Boolean) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+private fun GroupHeader(title: String, count: Int, late: Boolean, color: Color) {
+    // Same colour as the list behind it: the sticky header covers rows, it is not a band of its own.
+    Surface(color = color, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 title,
@@ -217,11 +220,12 @@ fun TaskRow(t: Task, model: CalendarModel, drag: DragController, onOpenTask: (Ta
     val plan = Planning.planOf(t, model.zone)
     val today = Dates.dayOf(model.now, model.zone)
     val late = t.deadline?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }?.isBefore(today) == true
+    val playable = project?.time?.ready == true
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp)
             .clickable { onOpenTask(t) }
             .dragSource(drag) { DragItem.TaskItem(t, model.state.membership.hostOf[t.id]) }
-            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 16.dp, end = if (playable) 4.dp else 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(statusIcon(t.statusGroup), t.status, Modifier.size(20.dp), tint = color)
@@ -252,7 +256,7 @@ fun TaskRow(t: Task, model: CalendarModel, drag: DragController, onOpenTask: (Ta
                 }
             }
         }
-        if (project?.time?.ready == true) {
+        if (playable) {
             IconButton(onClick = { onPlay(t) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start_for, t.title), tint = MaterialTheme.colorScheme.primary) }
         }
     }
