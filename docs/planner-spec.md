@@ -143,23 +143,18 @@ the dates, and a "Tijd" section in the task panel (logged vs planned).
 - **Settings**: accounts (Google, Notion, ClickUp: connect / disconnect / status), calendars
   (on, colour, slot calendar), projects (name, colour, order, task sources, time tracking),
   display (theme, hours, week start, language), export/import.
-- **"Where is this stored" hints** (Wim, 2026-11-28): a small outlined info icon (16 px, muted
-  colour, 44/48 px touch target) next to a settings heading only where the answer is not obvious.
-  Tap/click or hover/focus opens a short popover/tooltip of one or two sentences; no inline text
-  blocks. Exactly these places:
-  - Settings section header: "Je instellingen worden bewaard bij je Google-account (Planner-server
-    bij Cloudflare), zodat al je toestellen dezelfde hebben."
-  - Slot calendar: "Een tijdslot is een afspraak in deze Google-agenda. De volgorde van de taken
-    staat in de beschrijving van die afspraak."
-  - Notion planning property (per task source): "De planning van een taak komt in deze
-    datumeigenschap in Notion."
-  - ClickUp source: "De planning van ClickUp-taken blijft in de Planner en wordt niet naar ClickUp
-    geschreven. De deadline wel."
-  - Time tracking database: "Je tijdregistraties komen als pagina's in deze Notion-database,
-    zoals in Time Tracker."
-  - Meetings (in the Afspraak panel, next to the task list of an event with guests): "Welke taken
-    bij deze vergadering horen, bewaart enkel de Planner. Genodigden zien ze niet."
-  All texts are translated like any other UI text.
+- **"Where is this stored" icons** (Wim, 2026-11-28: icon only, no sentences): a small muted
+  monochrome icon (16 px) of the place where a setting's data lives, right of the heading. No
+  popover, no help text; its accessible label (and desktop hover title) is only the place's name
+  ("Google Agenda", "Notion", "ClickUp", "Planner"). Icons: Google Calendar glyph, Notion glyph,
+  ClickUp glyph, and a cloud for Planner's own synced storage. Only where it is not obvious:
+  - Settings section header: cloud (Planner).
+  - Slot calendar: Google Calendar.
+  - Notion planning property (per task source): Notion.
+  - ClickUp source, next to "Planning": cloud (Planner); next to "Deadline": ClickUp.
+  - Time tracking database: Notion.
+  - Task list inside an event with guests (Afspraak panel): cloud (Planner).
+  Labels are translated like any other UI text.
 - Errors are shown per source (not one global failure); everything works offline-read from the
   last cache where cheap; never lose a user edit silently.
 
