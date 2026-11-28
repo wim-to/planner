@@ -74,6 +74,20 @@ test('renews once on 401 and retries; without a sign-in it answers 401 without c
   assert.equal((await none.request('notion', { path: 'users' })).status, 401);
 });
 
+test('a ClickUp 401 is retried only when the server has a newer token, and is otherwise passed on', async () => {
+  const used = [];
+  const fetchImpl = async (_url, init) => {
+    used.push(init.headers.Authorization);
+    return { status: init.headers.Authorization === 'c2' ? 200 : 401, text: async () => '{}' };
+  };
+  const newer = createApi({ auth: fakeAuth({ clickup: 'c1', clickupNew: 'c2' }), fetchImpl });
+  assert.equal((await newer.request('clickup', { path: 'user' })).status, 200);
+  assert.deepEqual(used, ['c1', 'c2']);
+  const same = createApi({ auth: fakeAuth({ clickup: 'c1', clickupNew: 'c1' }), fetchImpl });
+  assert.equal((await same.request('clickup', { path: 'user' })).status, 401);
+  assert.deepEqual(used, ['c1', 'c2', 'c1'], 'no second call with the same token');
+});
+
 test('calendar sync: only its five calls; turning it on adds the refresh token here', async () => {
   const seen = [];
   const auth = { ...fakeAuth({ google: 'g1' }), refreshToken: () => 'r1' };

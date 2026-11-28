@@ -144,8 +144,13 @@ export const useStore = create((set, get) => {
       setInterval(() => set({ now: Date.now() }), 15000);
     },
 
+    /** Notion and ClickUp follow the Google account: take them from the Planner server. */
+    async syncAccounts() {
+      set({ accounts: await get().platform.syncAccounts() });
+    },
+
     async afterGoogle() {
-      await Promise.all([docs.settings.pull(), docs.planning.pull()]);
+      await Promise.all([docs.settings.pull(), docs.planning.pull(), get().syncAccounts()]);
       await get().loadCalendars();
       await get().refreshAll();
     },
@@ -159,7 +164,7 @@ export const useStore = create((set, get) => {
 
     async refreshAll({ quiet = false } = {}) {
       if (!get().accounts.google.connected) return;
-      if (quiet) await Promise.all([docs.settings.pull(), docs.planning.pull()]);
+      if (quiet) await Promise.all([docs.settings.pull(), docs.planning.pull(), get().syncAccounts()]);
       await Promise.all([get().loadEvents({ quiet }), get().loadTasks(), get().loadTime()]);
       await get().reconcileMeetings();
       get().scheduleNotifications();

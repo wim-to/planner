@@ -77,12 +77,146 @@ test('renews Google five minutes before expiry; a refused refresh asks to sign i
   assert.deepEqual(auth.accounts().google, { connected: false, expired: true });
 });
 
-test('ClickUp has no refresh: a 401 means sign in again', async () => {
+/** A fake Planner server for /tokens; records every call as "METHOD /path". */
+function tokenServer(entries = {}) {
+  const calls = [];
+  const server = { entries, expired: [], refreshAnswer: reply(410, { error: 'expired' }), calls };
+  server.fetchImpl = async (url, init = {}) => {
+    const u = new URL(String(url));
+    const method = init.method || 'GET';
+    calls.push(`${method} ${u.pathname}`);
+    assert.equal(u.origin, 'https://planner.wim.to');
+    assert.equal(init.headers.Authorization, 'Bearer g', 'the Google token is the key');
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    if (u.pathname === '/tokens') return reply(200, { notion: server.entries.notion || null, clickup: server.entries.clickup || null, expired: server.expired });
+    const m = /^\/tokens\/(notion|clickup)(\/refresh)?$/.exec(u.pathname);
+    if (m && m[2]) return server.refreshAnswer;
+    if (m && method === 'PUT') {
+      server.uploaded = body;
+      server.entries[m[1]] = { access_token: body.access_token, expires_at: null, workspace_name: body.workspace_name };
+      return reply(200, server.entries[m[1]]);
+    }
+    if (m && method === 'DELETE') {
+      delete server.entries[m[1]];
+      return reply(200, { ok: true });
+    }
+    return reply(404, {});
+  };
+  return server;
+}
+
+function withGoogle() {
   const tokens = memTokens();
-  tokens.set('clickup', { accessToken: 'c' });
-  const auth = createAuth({ tokens, flags: memFlags(), openBrowser: () => {}, fetchImpl: async () => assert.fail() });
-  assert.equal(await auth.refresh('clickup', 'c'), null);
-  assert.equal(auth.accounts().clickup.expired, true);
+  tokens.set('google', { accessToken: 'g', refreshToken: 'gr', expiresAt: null });
+  return tokens;
+}
+
+test('Notion and ClickUp need Google first', async () => {
+  const auth = createAuth({ tokens: memTokens(), flags: memFlags(), openBrowser: () => assert.fail('no browser'), fetchImpl: async () => assert.fail() });
+  await assert.rejects(auth.signIn('notion'), /google_required/);
+});
+
+test('a Notion sign-in is handed to the server; this PC keeps only the access token', async () => {
+  const tokens = withGoogle();
+  const server = tokenServer();
+  const auth = createAuth({
+    tokens,
+    flags: memFlags(),
+    fetchImpl: async (url, init) => {
+      if (String(url).endsWith('/auth/notion/token')) return reply(200, { access_token: 'n1', refresh_token: 'nr', expires_in: 3600, workspace_name: 'Werk' });
+      return server.fetchImpl(url, init);
+    },
+    openBrowser: async (url) => {
+      const port = new URL(url).searchParams.get('port');
+      setTimeout(() => fetch(`http://127.0.0.1:${port}/callback?service=notion&code=C&state=S`), 10);
+    },
+  });
+  await auth.signIn('notion');
+  assert.equal(server.uploaded.refresh_token, 'nr');
+  assert.equal(tokens.get('notion').refreshToken, undefined);
+  assert.equal(tokens.get('notion').server, true);
+  assert.deepEqual(auth.accounts().notion, { connected: true, workspaceName: 'Werk' });
+});
+
+test('another PC takes the sign-ins from the server; an older local one is uploaded once', async () => {
+  const tokens = withGoogle();
+  tokens.set('clickup', { accessToken: 'c-old', refreshToken: null, expiresAt: null });
+  const server = tokenServer({ notion: { access_token: 'n1', expires_at: null, workspace_name: 'Werk' } });
+  const changes = [];
+  const auth = createAuth({ tokens, flags: memFlags(), openBrowser: () => {}, fetchImpl: server.fetchImpl, onChange: (c) => changes.push(`${c.service} ${c.reason}`) });
+  await auth.sync();
+  assert.equal(await auth.token('notion'), 'n1');
+  assert.equal(server.uploaded.access_token, 'c-old');
+  assert.equal(tokens.get('clickup').server, true);
+  await auth.sync();
+  assert.equal(server.calls.filter((c) => c.startsWith('PUT')).length, 1);
+  assert.deepEqual(changes, ['notion signedIn']);
+});
+
+test('disconnecting deletes on the server, also when that has to wait for the next sync', async () => {
+  const tokens = withGoogle();
+  const server = tokenServer({ notion: { access_token: 'n1', expires_at: null } });
+  let offline = false;
+  const fetchImpl = async (url, init) => {
+    if (offline) throw new Error('offline');
+    return server.fetchImpl(url, init);
+  };
+  const auth = createAuth({ tokens, flags: memFlags(), openBrowser: () => {}, fetchImpl });
+  await auth.sync();
+  offline = true;
+  await auth.signOut('notion');
+  assert.equal(auth.accounts().notion.connected, false);
+  offline = false;
+  await auth.sync();
+  assert.ok(server.calls.includes('DELETE /tokens/notion'));
+  assert.equal(auth.accounts().notion.connected, false);
+  // A disconnect on another device: this PC drops it on the next sync and never uploads it back.
+  server.entries.clickup = { access_token: 'c1', expires_at: null };
+  await auth.sync();
+  delete server.entries.clickup;
+  await auth.sync();
+  assert.equal(auth.accounts().clickup.connected, false);
+  assert.ok(!server.calls.some((c) => c.startsWith('PUT')));
+});
+
+test('a Notion 401 asks the server to renew; 410 or an expired report means sign in again', async () => {
+  const tokens = withGoogle();
+  const server = tokenServer({ notion: { access_token: 'n1', expires_at: null } });
+  server.refreshAnswer = reply(200, { access_token: 'n2', expires_at: null });
+  const auth = createAuth({ tokens, flags: memFlags(), openBrowser: () => {}, fetchImpl: server.fetchImpl });
+  await auth.sync();
+  assert.equal(await auth.refresh('notion', 'n1'), 'n2');
+  assert.ok(server.calls.includes('POST /tokens/notion/refresh'));
+  server.refreshAnswer = reply(410, { error: 'expired' });
+  assert.equal(await auth.refresh('notion', 'n2'), null);
+  assert.deepEqual(auth.accounts().notion, { connected: false, expired: true });
+  tokens.set('notion', { accessToken: 'n3', expiresAt: null, server: true });
+  delete server.entries.notion;
+  server.expired = ['notion'];
+  await auth.sync();
+  assert.equal(auth.accounts().notion.expired, true);
+});
+
+test('ClickUp is not renewed: a 401 only picks up a newer token from the server', async () => {
+  const tokens = withGoogle();
+  const server = tokenServer({ clickup: { access_token: 'c1', expires_at: null } });
+  const auth = createAuth({ tokens, flags: memFlags(), openBrowser: () => {}, fetchImpl: server.fetchImpl });
+  await auth.sync();
+  assert.equal(await auth.refresh('clickup', 'c1'), null);
+  assert.equal(auth.accounts().clickup.connected, true, 'not marked expired');
+  server.entries.clickup = { access_token: 'c2', expires_at: null };
+  assert.equal(await auth.refresh('clickup', 'c1'), 'c2');
+  assert.ok(!server.calls.includes('POST /tokens/clickup/refresh'));
+});
+
+test('signing out of Google drops the server-kept sign-ins on this PC only', async () => {
+  const tokens = withGoogle();
+  const server = tokenServer({ notion: { access_token: 'n1', expires_at: null } });
+  const auth = createAuth({ tokens, flags: memFlags(), openBrowser: () => {}, fetchImpl: server.fetchImpl });
+  await auth.sync();
+  await auth.signOut('google');
+  assert.equal(auth.accounts().notion.connected, false);
+  assert.ok(!server.calls.some((c) => c.startsWith('DELETE')));
 });
 
 test('the callback listener only answers /callback on 127.0.0.1 and can be cancelled', async () => {
