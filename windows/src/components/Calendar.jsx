@@ -1,7 +1,7 @@
 // The calendar: Day / 3 days / Week (time grid) and Month. Events, slots with their tasks,
 // meetings with their linked tasks, loose planned tasks, the now line and the time lane.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarLtr16Regular, People16Regular, TaskListLtr20Regular } from '@fluentui/react-icons';
+import { CalendarLtr16Regular, ErrorCircle16Regular, People16Regular, TaskListLtr20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { dayStart, minutesOfDay, sameDay, viewRange, weekday, ymd, parseYMD } from '../lib/dates.js';
 import { DEFAULT_TASK_MINUTES, atMinutes, dayBlocks, insertIndex, minutesAt, snapStart } from '../lib/planning.js';
@@ -50,8 +50,38 @@ export function Calendar() {
   const anchor = useStore((s) => s.device.anchor);
   const weekStart = useStore((s) => s.settings.weekStart);
   const range = viewRange(view, parseYMD(anchor), weekStart);
-  if (view === 'month') return <MonthGrid days={range.days} anchor={parseYMD(anchor)} />;
-  return <TimeGrid days={range.days} />;
+  return (
+    <>
+      <LoadBanner />
+      {view === 'month' ? <MonthGrid days={range.days} anchor={parseYMD(anchor)} /> : <TimeGrid days={range.days} />}
+    </>
+  );
+}
+
+/** Calendars or events that could not be loaded: say so above the grid, with a retry. */
+function LoadBanner() {
+  const t = useT();
+  const calError = useStore((s) => s.calError);
+  const eventErrors = useStore((s) => s.eventErrors);
+  const [busy, setBusy] = useState(false);
+  const error = calError || Object.values(eventErrors || {})[0];
+  if (!error) return null;
+  const retry = async () => {
+    setBusy(true);
+    const s = useStore.getState();
+    await s.loadCalendars();
+    await useStore.getState().loadEvents();
+    setBusy(false);
+  };
+  return (
+    <div className="cal-banner" role="alert">
+      <ErrorCircle16Regular aria-hidden="true" />
+      <span className="grow ellipsis" title={error}>{t('cal.loadError', { error })}</span>
+      <button type="button" className="btn small" disabled={busy} onClick={retry}>
+        {t('cal.retry')}
+      </button>
+    </div>
+  );
 }
 
 function kindIcon(kind) {
@@ -336,7 +366,15 @@ function Block({ block, hourH, now }) {
         {isEvent && kindIcon(block.kind)}
         <span className="ellipsis">{title}</span>
       </div>
-      <div className="bm">{short ? fmtTime(start, locale) : `${fmtTime(start, locale)} – ${fmtTime(end, locale)}`}</div>
+      <div className="bm">
+        {fmtTime(start, locale)}
+        {!short && (
+          <>
+            {' '}
+            <span className="bm-end">– {fmtTime(end, locale)}</span>
+          </>
+        )}
+      </div>
       {tasks.length > 0 && (
         <ol ref={listRef}>
           {tasks.map((task, i) => (
