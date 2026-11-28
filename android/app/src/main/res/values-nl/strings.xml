@@ -116,8 +116,11 @@
     <string name="group_late">Te laat</string>
     <string name="group_today">Vandaag</string>
     <string name="group_tomorrow">Morgen</string>
-    <string name="group_this_week">Deze week</string>
+    <string name="group_rest_of_week">Rest van deze week</string>
     <string name="group_next_week">Volgende week</string>
+    <string name="group_week_after">Over twee weken</string>
+    <string name="group_rest_of_month">Rest van deze maand</string>
+    <string name="group_next_month">Volgende maand</string>
     <string name="group_later">Later</string>
     <string name="group_none">Geen deadline</string>
     <string name="not_planned">Niet ingepland</string>

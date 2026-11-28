@@ -261,7 +261,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val openEntry = { e: TimeEntry -> entryOpen = e }
     val play = { t: Task -> vm.startTimer(t.projectId, t.title, t) }
     // The days the task groups show one by one; in the month view the week of the chosen day (as on Windows and the web).
-    val visible = if (view.view == CalView.MONTH) CalendarRange.days(CalView.WEEK, view.anchor, settings.weekStart) else days
     val onNew = { kind: NewKind ->
         fabOpen = false
         newItem(kind, now, zone, { eventTarget = it }, { newTimer = true })
@@ -365,7 +364,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 }
             }
             val tasks: @Composable (Modifier, Boolean) -> Unit = { mod, inSheet ->
-                TasksPanel(model, visible, drag, openTask, play, onQuickAdd = { quickAdd = QuickAdd() }, modifier = mod) {
+                TasksPanel(model, drag, openTask, play, onQuickAdd = { quickAdd = QuickAdd() }, modifier = mod) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -458,7 +457,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     if (fullTasks) {
         FullScreenDialog(title = stringResource(R.string.tasks), confirm = null, back = true, onDismiss = { fullTasks = false }, onConfirm = {}) {
             Box(Modifier.fillMaxWidth().heightIn(min = 400.dp, max = 2000.dp)) {
-                TasksPanel(model, visible, drag, { taskOpen = it }, play, onQuickAdd = { quickAdd = QuickAdd() }, modifier = Modifier.fillMaxWidth().heightIn(max = 2000.dp), containerColor = MaterialTheme.colorScheme.surface)
+                TasksPanel(model, drag, { taskOpen = it }, play, onQuickAdd = { quickAdd = QuickAdd() }, modifier = Modifier.fillMaxWidth().heightIn(max = 2000.dp), containerColor = MaterialTheme.colorScheme.surface)
             }
         }
     }

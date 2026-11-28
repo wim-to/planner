@@ -130,45 +130,43 @@ export function meetingTasks(meetings, event, tasksByKey) {
 
 const deadlineDay = (t) => (t.deadline ? dayStart(parseAny(t.deadline)) : null);
 
+/** The deadline buckets, in time order. Every bucket is a period relative to today. */
+export const BUCKETS = ['overdue', 'today', 'tomorrow', 'restOfWeek', 'nextWeek', 'weekAfter', 'restOfMonth', 'nextMonth', 'later', 'none'];
+
 /**
- * Buckets in time order: overdue, today, tomorrow and each other visible day from today, the rest
- * of this week, next week, later, no deadline. Today and tomorrow always have their own bucket
- * (kind 'today' / 'tomorrow'), visible or not.
- * Each: {id, kind: 'overdue'|'today'|'tomorrow'|'day'|'thisWeek'|'nextWeek'|'later'|'none', day?, open: [], planned: []}.
+ * Groups the open tasks by deadline into relative periods (spec section 6): Te laat, Vandaag,
+ * Morgen, Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende maand,
+ * Later, Zonder deadline. Each period starts where the one before ends, so a deadline lands in
+ * exactly one; empty buckets are left out.
+ * Each: {id, kind, open: [], planned: []} with kind one of BUCKETS.
  */
-export function deadlineBuckets(tasks, today, visibleDays, weekStart = 1) {
+export function deadlineBuckets(tasks, today, weekStart = 1) {
   const t0 = dayStart(today);
-  const t1 = addDays(t0, 1);
-  const days = visibleDays.map(dayStart).filter((d) => d >= t0);
-  for (const d of [t0, t1]) if (!days.some((x) => ymd(x) === ymd(d))) days.push(d);
-  days.sort((a, b) => a - b);
   const offset = (t0.getDay() - weekStart + 7) % 7;
   const weekEnd = addDays(t0, 7 - offset);
-  const nextWeekEnd = addDays(weekEnd, 7);
-  const dayBuckets = days.map((d) => ({ id: ymd(d), kind: ymd(d) === ymd(t0) ? 'today' : ymd(d) === ymd(t1) ? 'tomorrow' : 'day', day: d }));
-  const buckets = [{ id: 'overdue', kind: 'overdue' }, ...dayBuckets, { id: 'thisWeek', kind: 'thisWeek' }, { id: 'nextWeek', kind: 'nextWeek' }, { id: 'later', kind: 'later' }, { id: 'none', kind: 'none' }].map((b) => ({ ...b, open: [], planned: [] }));
-  const byId = Object.fromEntries(buckets.map((b) => [b.id, b]));
+  const monthEnd = new Date(t0.getFullYear(), t0.getMonth() + 1, 1);
+  const nextMonthEnd = new Date(t0.getFullYear(), t0.getMonth() + 2, 1);
+  // Exclusive end of each period, never before the end of the one before.
+  const ends = [t0, addDays(t0, 1), addDays(t0, 2), weekEnd, addDays(weekEnd, 7), addDays(weekEnd, 14), monthEnd, nextMonthEnd];
+  for (let i = 1; i < ends.length; i++) if (ends[i] < ends[i - 1]) ends[i] = ends[i - 1];
+  const buckets = BUCKETS.map((kind) => ({ id: kind, kind, open: [], planned: [] }));
   for (const task of tasks) {
     if (task.done) continue;
     const d = deadlineDay(task);
-    let id;
-    if (!d || Number.isNaN(d.getTime())) id = 'none';
-    else if (d < t0) id = 'overdue';
-    else if (byId[ymd(d)]) id = ymd(d);
-    else if (d < weekEnd) id = 'thisWeek';
-    else if (d < nextWeekEnd) id = 'nextWeek';
-    else id = 'later';
-    (task.ps ? byId[id].planned : byId[id].open).push(task);
+    let i;
+    if (!d || Number.isNaN(d.getTime())) i = BUCKETS.length - 1;
+    else {
+      i = ends.findIndex((end) => d < end);
+      if (i === -1) i = ends.length;
+    }
+    (task.ps ? buckets[i].planned : buckets[i].open).push(task);
   }
   const order = (a, b) => (deadlineDay(a) || 0) - (deadlineDay(b) || 0) || String(a.title).localeCompare(String(b.title));
   for (const b of buckets) {
     b.open.sort(order);
     b.planned.sort(order);
   }
-  // A range starts where its first day would be; visible days in a later week come after it.
-  const from = { overdue: -Infinity, thisWeek: addDays(t1, 1).getTime() + 0.5, nextWeek: weekEnd.getTime() + 0.5, later: nextWeekEnd.getTime() + 0.5, none: Infinity };
-  const at = (b) => (b.day ? b.day.getTime() : from[b.kind]);
-  return buckets.filter((b) => b.open.length || b.planned.length).sort((a, b) => at(a) - at(b));
+  return buckets.filter((b) => b.open.length || b.planned.length);
 }
 
 // ---- day layout ----

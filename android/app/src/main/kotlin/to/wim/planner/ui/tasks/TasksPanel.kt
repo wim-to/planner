@@ -76,7 +76,6 @@ import java.time.LocalDate
 @Composable
 fun TasksPanel(
     model: CalendarModel,
-    visible: List<LocalDate>,
     drag: DragController,
     onOpenTask: (Task) -> Unit,
     onPlay: (Task) -> Unit,
@@ -91,7 +90,7 @@ fun TasksPanel(
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val tasks = model.data.tasks.filter { model.taskVisible(it) }
-    val groups = TaskGrouping.group(tasks, today, visible, model.settings.weekStart, model.settings.projects.map { it.id }) {
+    val groups = TaskGrouping.group(tasks, today, model.settings.weekStart, model.settings.projects.map { it.id }) {
         !Planning.inTaken(it, model.now, zone)
     }
     val draggingPlanned = (drag.item as? DragItem.TaskItem)?.task?.let { !Planning.inTaken(it, model.now, zone) || it.ps != null } == true
@@ -123,7 +122,7 @@ fun TasksPanel(
                     groups.forEach { g ->
                         val key = g.group.toString()
                         stickyHeader(key = "h:$key") {
-                            GroupHeader(Format.group(res, g.group, today), g.open.size, late = g.group == DeadlineGroup.Late, color = containerColor)
+                            GroupHeader(Format.group(res, g.group), g.open.size, late = g.group == DeadlineGroup.Late, color = containerColor)
                         }
                         items(g.open, key = { "t:${it.id}" }) { t -> TaskRow(t, model, drag, onOpenTask, onPlay) }
                         if (g.planned.isNotEmpty()) {

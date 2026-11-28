@@ -4,31 +4,20 @@ import { useMemo, useState } from 'react';
 import { Add16Regular, Board20Regular, Dismiss20Regular, ErrorCircle16Regular, Filter20Regular, Play16Filled } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { deadlineBuckets } from '../lib/planning.js';
-import { parseAny, parseYMD, viewRange, isDateOnly } from '../lib/dates.js';
+import { parseAny, isDateOnly } from '../lib/dates.js';
 import { startDrag, useDropTarget } from '../dnd.js';
-import { Dialog, Field, IconButton, PlaceIcon, capitalize, fmtDate, fmtTime, useLocale, useT } from './ui.jsx';
+import { Dialog, Field, IconButton, PlaceIcon, fmtDate, fmtTime, useLocale, useT } from './ui.jsx';
 import { useColors, useVisibleData } from './Calendar.jsx';
 
 function useBuckets() {
   const data = useVisibleData();
-  const view = useStore((s) => s.device.view || s.settings.view);
-  const anchor = useStore((s) => s.device.anchor);
   const weekStart = useStore((s) => s.settings.weekStart);
   // Re-bucket once an hour (today moves on), not on every clock tick.
   const hour = useStore((s) => Math.floor(s.now / 3600000));
-  return useMemo(() => {
-    const r = viewRange(view === 'month' ? 'week' : view, parseYMD(anchor), weekStart);
-    return deadlineBuckets(data.tasks, new Date(hour * 3600000), r.days, weekStart);
-  }, [data.tasks, view, anchor, weekStart, hour]);
+  return useMemo(() => deadlineBuckets(data.tasks, new Date(hour * 3600000), weekStart), [data.tasks, weekStart, hour]);
 }
 
-function bucketTitle(b, t, locale) {
-  if (b.kind === 'overdue') return t('bucket.overdue');
-  if (b.kind === 'today') return t('bucket.today');
-  if (b.kind === 'tomorrow') return t('bucket.tomorrow');
-  if (b.kind === 'day') return capitalize(fmtDate(b.day, locale, { weekday: 'long', day: 'numeric', month: 'long' }));
-  return t(`bucket.${b.kind}`);
-}
+const bucketTitle = (b, t) => t(`bucket.${b.kind}`);
 
 export function TaskCard({ task }) {
   const t = useT();
@@ -70,12 +59,11 @@ export function TaskCard({ task }) {
 
 function Bucket({ b }) {
   const t = useT();
-  const locale = useLocale();
   const [showPlanned, setShowPlanned] = useState(false);
   return (
-    <section className="bucket" aria-label={bucketTitle(b, t, locale)}>
+    <section className="bucket" aria-label={bucketTitle(b, t)}>
       <h3 className={b.kind === 'overdue' ? 'late' : ''}>
-        {bucketTitle(b, t, locale)}
+        {bucketTitle(b, t)}
       </h3>
       {b.open.map((task) => (
         <TaskCard key={task.key} task={task} />

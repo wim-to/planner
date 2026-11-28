@@ -67,51 +67,48 @@ test('slots hold their tasks; tasks in a slot are not drawn twice', () => {
   assert.equal(timed[0].start, 780);
 });
 
-test('deadline buckets in time order; planned tasks collapse; done tasks hidden', () => {
-  const today = new Date(2026, 10, 25);
-  const days = [0, 1, 2, 3, 4].map((i) => new Date(2026, 10, 23 + i));
+test('deadline buckets: relative periods in time order; planned tasks collapse; done tasks hidden', () => {
+  const today = new Date(2026, 10, 4); // Wednesday 4 November
   const tasks = [
-    { key: 'a', title: 'Te laat', deadline: '2026-11-20' },
-    { key: 'b', title: 'Vandaag', deadline: '2026-11-25' },
-    { key: 'c', title: 'Vandaag gepland', deadline: '2026-11-25', ps: '2026-11-25' },
-    { key: 'd', title: 'Volgende week', deadline: '2026-12-03' },
-    { key: 'e', title: 'Later', deadline: '2027-01-10' },
-    { key: 'f', title: 'Geen' },
-    { key: 'g', title: 'Klaar', deadline: '2026-11-25', done: true },
+    { key: 'late', title: 'Te laat', deadline: '2026-11-01' },
+    { key: 'today', title: 'Vandaag', deadline: '2026-11-04' },
+    { key: 'todayPlanned', title: 'Vandaag gepland', deadline: '2026-11-04', ps: '2026-11-04' },
+    { key: 'tomorrow', title: 'Morgen', deadline: '2026-11-05T15:00:00+01:00' },
+    { key: 'sun', title: 'Zondag', deadline: '2026-11-08' },
+    { key: 'mon', title: 'Maandag', deadline: '2026-11-09' },
+    { key: 'nov16', title: 'Over twee weken', deadline: '2026-11-16' },
+    { key: 'nov25', title: 'Rest van de maand', deadline: '2026-11-25' },
+    { key: 'dec', title: 'Volgende maand', deadline: '2026-12-31' },
+    { key: 'jan', title: 'Later', deadline: '2027-01-01' },
+    { key: 'none', title: 'Geen' },
+    { key: 'done', title: 'Klaar', deadline: '2026-11-04', done: true },
   ];
-  const b = deadlineBuckets(tasks, today, days, 1);
-  assert.deepEqual(b.map((x) => x.id), ['overdue', '2026-11-25', 'nextWeek', 'later', 'none']);
-  assert.deepEqual(b[1].open.map((t) => t.key), ['b']);
-  assert.deepEqual(b[1].planned.map((t) => t.key), ['c']);
-});
-
-test('deadline buckets: today and tomorrow are their own groups, the rest of this week before next week', () => {
-  const today = new Date(2026, 10, 25); // Wednesday
-  const tasks = [
-    { key: 'today', title: 'Z', deadline: '2026-11-25' },
-    { key: 'tomorrow', title: 'A', deadline: '2026-11-26' },
-    { key: 'sat', title: 'B', deadline: '2026-11-28' },
-    { key: 'sun', title: 'C', deadline: '2026-11-29' },
-    { key: 'mon', title: 'D', deadline: '2026-11-30' },
-    { key: 'nextSun', title: 'E', deadline: '2026-12-06' },
-    { key: 'later', title: 'F', deadline: '2026-12-07' },
-  ];
-  // Day view: only today is visible.
-  const day = deadlineBuckets(tasks, today, [today], 1);
-  assert.deepEqual(day.map((x) => [x.kind, x.open.map((t) => t.key)]), [
+  const b = deadlineBuckets(tasks, today, 1);
+  assert.deepEqual(b.map((x) => [x.kind, x.open.map((t) => t.key)]), [
+    ['overdue', ['late']],
     ['today', ['today']],
     ['tomorrow', ['tomorrow']],
-    ['thisWeek', ['sat', 'sun']],
-    ['nextWeek', ['mon', 'nextSun']],
-    ['later', ['later']],
+    ['restOfWeek', ['sun']],
+    ['nextWeek', ['mon']],
+    ['weekAfter', ['nov16']],
+    ['restOfMonth', ['nov25']],
+    ['nextMonth', ['dec']],
+    ['later', ['jan']],
+    ['none', ['none']],
   ]);
-  // Week view: tomorrow is a visible day and still called tomorrow; the week starts on Sunday here.
-  const week = deadlineBuckets(tasks, today, [0, 1, 2, 3, 4, 5, 6].map((i) => new Date(2026, 10, 22 + i)), 0);
-  assert.deepEqual(week.map((x) => x.kind), ['today', 'tomorrow', 'day', 'nextWeek', 'later']);
-  assert.deepEqual(week[3].open.map((t) => t.key), ['sun', 'mon']);
-  // Looking at next week: this week's days still come before the visible days.
-  const ahead = deadlineBuckets(tasks, today, [0, 1, 2].map((i) => new Date(2026, 10, 30 + i)), 1);
-  assert.deepEqual(ahead.map((x) => x.id), ['2026-11-25', '2026-11-26', 'thisWeek', '2026-11-30', 'nextWeek', 'later']);
+  assert.deepEqual(b[1].planned.map((t) => t.key), ['todayPlanned']);
+});
+
+test('deadline buckets: periods never overlap at the end of a week or a month', () => {
+  // Sunday 29 November, week starts on Monday: tomorrow is already next week.
+  const sun = deadlineBuckets([{ key: 'mon', deadline: '2026-11-30' }, { key: 'tue', deadline: '2026-12-01' }, { key: 'dec31', deadline: '2026-12-31' }], new Date(2026, 10, 29), 1);
+  assert.deepEqual(sun.map((x) => [x.kind, x.open.map((t) => t.key)]), [['tomorrow', ['mon']], ['nextWeek', ['tue']], ['nextMonth', ['dec31']]]);
+  // Wednesday 30 December: the week after next is already next month, so there is no rest of this month.
+  const dec = deadlineBuckets([{ key: 'jan11', deadline: '2027-01-11' }, { key: 'jan20', deadline: '2027-01-20' }, { key: 'feb3', deadline: '2027-02-03' }], new Date(2026, 11, 30), 1);
+  assert.deepEqual(dec.map((x) => [x.kind, x.open.map((t) => t.key)]), [['weekAfter', ['jan11']], ['nextMonth', ['jan20']], ['later', ['feb3']]]);
+  // The week can start on Sunday.
+  const sunStart = deadlineBuckets([{ key: 'sat', deadline: '2026-11-28' }, { key: 'sun', deadline: '2026-11-29' }], new Date(2026, 10, 25), 0);
+  assert.deepEqual(sunStart.map((x) => x.kind), ['restOfWeek', 'nextWeek']);
 });
 
 test('overlapping blocks go side by side', () => {

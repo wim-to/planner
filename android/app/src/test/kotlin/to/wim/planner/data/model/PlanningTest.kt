@@ -70,54 +70,56 @@ class PlanningTest {
     }
 
     @Test
-    fun `tasks group by deadline in time order with planned ones apart`() {
-        val today = LocalDate.parse("2026-11-25") // Wednesday
+    fun `tasks group by relative period in time order with planned ones apart`() {
+        val today = LocalDate.parse("2026-11-04") // Wednesday
         val tasks = listOf(
-            task(deadline = "2026-11-20", id = "1".repeat(32), title = "late"),
-            task(deadline = "2026-11-25", id = "2".repeat(32), title = "today"),
-            task(deadline = "2026-11-25", id = "3".repeat(32), title = "today planned", ps = "2026-11-25T10:00:00+01:00"),
-            task(deadline = "2026-11-27", id = "4".repeat(32), title = "friday"),
-            task(deadline = "2026-12-03", id = "5".repeat(32), title = "next week"),
-            task(deadline = "2026-12-20", id = "6".repeat(32), title = "later"),
-            task(id = "7".repeat(32), title = "none"),
+            task(deadline = "2026-11-01", id = "1".repeat(32), title = "late"),
+            task(deadline = "2026-11-04", id = "2".repeat(32), title = "today"),
+            task(deadline = "2026-11-04", id = "3".repeat(32), title = "today planned", ps = "2026-11-04T10:00:00+01:00"),
+            task(deadline = "2026-11-05", id = "4".repeat(32), title = "tomorrow"),
+            task(deadline = "2026-11-08", id = "5".repeat(32), title = "sunday"),
+            task(deadline = "2026-11-09", id = "6".repeat(32), title = "monday"),
+            task(deadline = "2026-11-16", id = "7".repeat(32), title = "week after"),
+            task(deadline = "2026-11-25", id = "8".repeat(32), title = "rest of month"),
+            task(deadline = "2026-12-31", id = "9".repeat(32), title = "next month"),
+            task(deadline = "2027-01-01", id = "a".repeat(32), title = "later"),
+            task(id = "b".repeat(32), title = "none"),
         )
-        val groups = TaskGrouping.group(tasks, today, listOf(today), 1, listOf("p1")) { it.ps != null }
+        val groups = TaskGrouping.group(tasks, today, 1, listOf("p1")) { it.ps != null }
+        assertEquals(DeadlineGroup.entries.toList(), groups.map { it.group })
         assertEquals(
-            listOf(DeadlineGroup.Late, DeadlineGroup.Day(today), DeadlineGroup.ThisWeek, DeadlineGroup.NextWeek, DeadlineGroup.Later, DeadlineGroup.NoDeadline),
-            groups.map { it.group },
+            listOf("late", "today", "tomorrow", "sunday", "monday", "week after", "rest of month", "next month", "later", "none"),
+            groups.flatMap { g -> g.open.map { it.title } },
         )
-        assertEquals(listOf("today"), groups[1].open.map { it.title })
         assertEquals(listOf("today planned"), groups[1].planned.map { it.title })
     }
 
     @Test
-    fun `tomorrow is its own group, also at the end of the week`() {
+    fun `periods never overlap at the end of a week or a month`() {
         val sunday = LocalDate.parse("2026-11-29")
-        val tasks = listOf(
-            task(deadline = "2026-11-30", id = "1".repeat(32), title = "monday"),
-            task(deadline = "2026-12-02", id = "2".repeat(32), title = "wednesday"),
-            task(deadline = "2026-12-07", id = "3".repeat(32), title = "week after"),
-        )
-        val groups = TaskGrouping.group(tasks, sunday, listOf(sunday), 1, listOf("p1")) { false }
-        assertEquals(listOf(DeadlineGroup.Day(LocalDate.parse("2026-11-30")), DeadlineGroup.NextWeek, DeadlineGroup.Later), groups.map { it.group })
-    }
-
-    @Test
-    fun `visible days and today come first, in time order`() {
-        val saturday = LocalDate.parse("2026-11-28")
-        val visible = listOf(LocalDate.parse("2026-12-01"))
-        val tasks = listOf(
-            task(deadline = "2026-12-03", id = "1".repeat(32), title = "thursday"),
-            task(deadline = "2026-12-01", id = "2".repeat(32), title = "tuesday"),
-            task(deadline = "2026-11-28", id = "3".repeat(32), title = "today"),
-            task(deadline = "2026-11-30", id = "4".repeat(32), title = "monday"),
-        )
-        val groups = TaskGrouping.group(tasks, saturday, visible, 1, listOf("p1")) { false }
-        assertEquals(
-            listOf(DeadlineGroup.Day(saturday), DeadlineGroup.NextWeek, DeadlineGroup.Day(LocalDate.parse("2026-12-01"))),
-            groups.map { it.group },
-        )
-        assertEquals(listOf("monday", "thursday"), groups[1].open.map { it.title })
+        val sun = TaskGrouping.group(
+            listOf(
+                task(deadline = "2026-11-30", id = "1".repeat(32), title = "monday"),
+                task(deadline = "2026-12-01", id = "2".repeat(32), title = "tuesday"),
+                task(deadline = "2026-12-31", id = "3".repeat(32), title = "december"),
+            ),
+            sunday, 1, listOf("p1"),
+        ) { false }
+        assertEquals(listOf(DeadlineGroup.Tomorrow, DeadlineGroup.NextWeek, DeadlineGroup.NextMonth), sun.map { it.group })
+        val dec = TaskGrouping.group(
+            listOf(
+                task(deadline = "2027-01-11", id = "1".repeat(32), title = "jan 11"),
+                task(deadline = "2027-01-20", id = "2".repeat(32), title = "jan 20"),
+                task(deadline = "2027-02-03", id = "3".repeat(32), title = "feb 3"),
+            ),
+            LocalDate.parse("2026-12-30"), 1, listOf("p1"),
+        ) { false }
+        assertEquals(listOf(DeadlineGroup.WeekAfter, DeadlineGroup.NextMonth, DeadlineGroup.Later), dec.map { it.group })
+        val sundayStart = TaskGrouping.group(
+            listOf(task(deadline = "2026-11-28", id = "1".repeat(32), title = "sat"), task(deadline = "2026-11-29", id = "2".repeat(32), title = "sun")),
+            LocalDate.parse("2026-11-25"), 7, listOf("p1"),
+        ) { false }
+        assertEquals(listOf(DeadlineGroup.RestOfWeek, DeadlineGroup.NextWeek), sundayStart.map { it.group })
     }
 
     @Test
