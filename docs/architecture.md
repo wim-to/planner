@@ -52,7 +52,7 @@ The website build (`npm run build:web`, Vite `--mode web`) writes `web/dist`, wh
 
 ### Sign-in
 
-Every service signs in through the server, which holds the client secrets ([sign-in-setup.md](sign-in-setup.md)). Windows uses PKCE with a local `127.0.0.1` callback; the website uses PKCE with a redirect back to planner.wim.to (verifier in `sessionStorage`, tokens in `localStorage`). Google tokens are renewed on expiry or a 401; a refused renewal marks the account "sign in again".
+Every service signs in through the server, which holds the client secrets ([sign-in-setup.md](sign-in-setup.md)). Windows uses PKCE with a local `127.0.0.1` callback; the website uses PKCE with a redirect back to planner.wim.to (verifier in `localStorage` for at most 15 minutes, so a callback in another tab still works; tokens in `localStorage`). Google tokens are renewed on expiry or a 401; a refused renewal marks the account "sign in again".
 
 Google is signed in on each device; **Notion and ClickUp follow the Google account**. After a Notion or ClickUp sign-in the app hands the token answer to the server (`PUT /tokens/<service>`); on start, after the Google sign-in, on focus and after a 401 it takes them from there (`GET /tokens`, `POST /tokens/<service>/refresh`). The device keeps only the access token: the server keeps the refresh token, encrypted, and renews Notion itself (Notion rotates refresh tokens, so two devices renewing on their own would lock each other out). A sign-in from before this is uploaded once. **Loskoppelen** deletes it on the server, so every device loses it. Windows (`auth.cjs`), the web (`lib/webSession.js`) and Android (`data/auth/Accounts.kt`, `data/api/TokensClient.kt`) do the same ([planner-spec.md](planner-spec.md), section 3).
 

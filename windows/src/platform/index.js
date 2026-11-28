@@ -17,5 +17,5 @@ import { localJson } from './storage.js';
 export function createPlatform() {
   const storage = localJson(window.localStorage);
   if (window.plannerAPI) return createElectronPlatform(window.plannerAPI, storage);
-  return createWebPlatform({ storage, session: window.sessionStorage, location: window.location, history: window.history, fetchImpl: window.fetch.bind(window) });
+  return createWebPlatform({ storage, pending: window.localStorage, location: window.location, history: window.history, fetchImpl: window.fetch.bind(window) });
 }
