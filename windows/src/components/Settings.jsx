@@ -66,8 +66,8 @@ export function Settings() {
 
 function Section({ id, title, place, children }) {
   return (
-    <section className="card-s" aria-labelledby={id}>
-      <h2 id={id}>
+    <section className="card-s" id={id} aria-labelledby={`${id}-t`}>
+      <h2 id={`${id}-t`}>
         {title}
         {place && <PlaceIcon place={place} />}
       </h2>
@@ -238,7 +238,7 @@ function Projects() {
                 <span className="sq" style={{ '--c': p.color }} aria-hidden="true" />
                 <span className="grow ellipsis">
                   {p.name}
-                  <span className="muted small"> {t('settings.sourceCount', { n: p.sources.length })}{p.time ? `, ${t('settings.timeOn')}` : ''}</span>
+                  <span className="muted small"> {t(p.sources.length === 1 ? 'settings.sourceCount1' : 'settings.sourceCount', { n: p.sources.length })}{p.time ? `, ${t('settings.timeOn')}` : ''}</span>
                 </span>
                 <IconButton label={t('settings.moveUp', { name: p.name })} disabled={i === 0} onClick={() => move(i, -1)}>
                   <ArrowUp16Regular />
@@ -834,7 +834,7 @@ function CalendarSync() {
                 <span className="grow">
                   {dest ? calName(dest) : t('calsync.noDestination')}
                   <br />
-                  <span className="muted small">{t('calsync.summary', { n: J.SOURCES.length, days: J.SYNC_DAYS })}</span>
+                  <span className="muted small">{t(J.SOURCES.length === 1 ? 'calsync.summary1' : 'calsync.summary', { n: J.SOURCES.length, days: J.SYNC_DAYS })}</span>
                 </span>
                 <button type="button" className="btn small" aria-expanded={open === j} onClick={() => setOpen(open === j ? null : j)}>
                   {open === j ? t('common.close') : t('settings.edit')}

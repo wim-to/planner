@@ -65,7 +65,7 @@ function useHourHeight(scroller, hours) {
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const fit = () => setH(Math.max(40, Math.floor(el.clientHeight / Math.max(1, hours.to - hours.from))));
+    const fit = () => setH(Math.max(40, Math.floor((el.clientHeight - 12) / Math.max(1, hours.to - hours.from))));
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
@@ -92,7 +92,7 @@ function TimeGrid({ days }) {
   const today = new Date(now);
 
   useEffect(() => {
-    if (scroller.current) scroller.current.scrollTop = hours.from * hourH;
+    if (scroller.current) scroller.current.scrollTop = Math.max(0, hours.from * hourH - 10);
   }, [hours.from, hourH, days.length]);
 
   return (
@@ -280,6 +280,7 @@ function Block({ block, hourH, now }) {
   const title = isEvent ? ev.title || t('event.untitled') : block.task.title;
   const start = isEvent ? ev.start : new Date(block.task.ps);
   const end = isEvent ? ev.end : block.task.pe ? new Date(block.task.pe) : new Date(start.getTime() + DEFAULT_TASK_MINUTES * 60000);
+  const short = end - start <= 35 * 60000;
   const writable = isEvent ? (calendars.find((c) => c.id === ev.calId) || {}).writable !== false && (ev.organizerSelf || !ev.hasGuests) : true;
   const width = 100 / block.cols;
   const style = {
@@ -308,9 +309,9 @@ function Block({ block, hourH, now }) {
     },
   });
   const open = () => openPanel(isEvent ? { type: 'event', calId: ev.calId, id: ev.id } : { type: 'task', key: block.task.key });
+  const dragOk = isEvent ? writable && !ev.allDay : true;
   const onPointerDown = (e) => {
     e.stopPropagation();
-    const dragOk = isEvent ? writable && !ev.allDay : true;
     if (!dragOk) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const offset = Math.round((((e.clientY - rect.top) / hourH) * 60) / 15) * 15;
@@ -322,21 +323,20 @@ function Block({ block, hourH, now }) {
   return (
     <div
       ref={ref}
-      className={`block ${block.type === 'task' ? 'task' : ''} ${past ? 'past' : ''}`}
+      className={`block ${block.type === 'task' ? 'task' : ''} ${past ? 'past' : ''} ${short ? 'short' : ''}`}
       style={style}
       role="button"
       tabIndex={0}
       aria-label={`${title}, ${fmtTime(start, locale)} – ${fmtTime(end, locale)}${block.kind === 'slot' ? `, ${t('kind.slot')}` : block.kind === 'meeting' ? `, ${t('kind.meeting')}` : ''}`}
       onPointerDown={onPointerDown}
+      onClick={dragOk ? undefined : open}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}
     >
       <div className="bt">
         {isEvent && kindIcon(block.kind)}
         <span className="ellipsis">{title}</span>
       </div>
-      <div className="bm">
-        {fmtTime(start, locale)} – {fmtTime(end, locale)}
-      </div>
+      <div className="bm">{short ? fmtTime(start, locale) : `${fmtTime(start, locale)} – ${fmtTime(end, locale)}`}</div>
       {tasks.length > 0 && (
         <ol ref={listRef}>
           {tasks.map((task, i) => (

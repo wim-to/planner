@@ -6,7 +6,7 @@ import { useStore } from '../store/useStore.js';
 import { deadlineBuckets } from '../lib/planning.js';
 import { parseAny, parseYMD, viewRange, isDateOnly } from '../lib/dates.js';
 import { startDrag, useDropTarget } from '../dnd.js';
-import { Dialog, Field, IconButton, fmtDate, fmtTime, useLocale, useT } from './ui.jsx';
+import { Dialog, Field, IconButton, capitalize, fmtDate, fmtTime, useLocale, useT } from './ui.jsx';
 import { useColors, useVisibleData } from './Calendar.jsx';
 
 function useBuckets() {
@@ -24,7 +24,7 @@ function useBuckets() {
 
 function bucketTitle(b, t, locale) {
   if (b.kind === 'overdue') return t('bucket.overdue');
-  if (b.kind === 'day') return fmtDate(b.day, locale, { weekday: 'long', day: 'numeric', month: 'long' });
+  if (b.kind === 'day') return capitalize(fmtDate(b.day, locale, { weekday: 'long', day: 'numeric', month: 'long' }));
   return t(`bucket.${b.kind}`);
 }
 
@@ -72,7 +72,7 @@ function Bucket({ b }) {
   const [showPlanned, setShowPlanned] = useState(false);
   return (
     <section className="bucket" aria-label={bucketTitle(b, t, locale)}>
-      <h3 className={b.kind === 'overdue' ? 'late' : ''} style={{ textTransform: b.kind === 'day' ? 'capitalize' : undefined }}>
+      <h3 className={b.kind === 'overdue' ? 'late' : ''}>
         {bucketTitle(b, t, locale)}
       </h3>
       {b.open.map((task) => (

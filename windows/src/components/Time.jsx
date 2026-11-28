@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { ErrorCircle16Regular, Play16Filled, Stop16Filled } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { clock, sameDay } from '../lib/dates.js';
-import { Dialog, Field, IconButton, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+import { Dialog, Field, IconButton, capitalize, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
 
 export function TimerChip() {
   const t = useT();
@@ -59,7 +59,7 @@ export function TimePane() {
         </div>
       ))}
       <div className="row">
-        <h3 className="grow" style={{ fontSize: 14, textTransform: 'capitalize' }}>{day.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}</h3>
+        <h3 className="grow" style={{ fontSize: 14 }}>{capitalize(day.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
         <span className="muted">{dur(total)}</span>
       </div>
       {list.length ? (

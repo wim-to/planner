@@ -6,7 +6,7 @@ import { useStore } from '../store/useStore.js';
 import { addMinutes, hm, parseAny, ymd } from '../lib/dates.js';
 import { DEFAULT_TASK_MINUTES, meetingTasks, parseSlot, taskTimes } from '../lib/planning.js';
 import { propText } from '../lib/notion.js';
-import { Field, IconButton, PlaceIcon, Segmented, useDuration, useT } from './ui.jsx';
+import { Field, IconButton, PlaceIcon, Segmented, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
 import { NewTimerDialog, StopDialog } from './Time.jsx';
 
 const join = (date, time) => {
@@ -102,6 +102,7 @@ function TaskPicker({ exclude, onPick, label }) {
 
 function EventPanel({ calId, id, onClose }) {
   const t = useT();
+  const locale = useLocale();
   const ev = useStore((s) => s.events.find((e) => e.calId === calId && e.id === id));
   const calendars = useStore((s) => s.calendars);
   const settings = useStore((s) => s.settings);
@@ -122,6 +123,7 @@ function EventPanel({ calId, id, onClose }) {
   const items = isSlot ? slotItems(ev) : [];
   const projectName = isSlot ? parseSlot(ev.description, ev.title).project : null;
   const amAttendee = ev.attendees.some((a) => a.self) && !ev.organizerSelf;
+  const guestCount = ev.attendees.filter((a) => !a.self).length;
   const save = async () => {
     const changes = { title: form.title, transparency: form.transparency, calId: form.calId };
     if (form.start.getTime() !== ev.start.getTime() || form.end.getTime() !== ev.end.getTime() || form.allDay !== ev.allDay) Object.assign(changes, { start: form.start, end: form.end, allDay: form.allDay });
@@ -169,7 +171,7 @@ function EventPanel({ calId, id, onClose }) {
           </select>
         </Field>
       )}
-      {canEdit ? <TimeFields value={form} onChange={(v) => setForm({ ...form, ...v })} allowAllDay={!isSlot} /> : <p style={{ margin: 0 }}>{ev.start.toLocaleString()} – {ev.end.toLocaleTimeString()}</p>}
+      {canEdit ? <TimeFields value={form} onChange={(v) => setForm({ ...form, ...v })} allowAllDay={!isSlot} /> : <p style={{ margin: 0 }}>{ev.allDay ? ev.start.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' }) : `${ev.start.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}, ${fmtTime(ev.start, locale)} – ${fmtTime(ev.end, locale)}`}</p>}
       {canEdit && (
         <div className="grid2">
           <Field label={t('event.calendar')}>
@@ -198,7 +200,7 @@ function EventPanel({ calId, id, onClose }) {
           <Segmented label={t('event.going')} value={ev.selfResponse} options={[['accepted', t('rsvp.yes')], ['declined', t('rsvp.no')], ['tentative', t('rsvp.maybe')]]} onChange={(v) => respond(ev, v)} />
         </div>
       )}
-      {ev.hasGuests && <p className="muted small" style={{ margin: 0 }}>{t('event.guests', { n: ev.attendees.filter((a) => !a.self).length })}</p>}
+      {ev.hasGuests && <p className="muted small" style={{ margin: 0 }}>{guestCount === 1 ? t('event.guests1') : t('event.guests', { n: guestCount })}</p>}
       {!isSlot && canEdit && (
         <Field label={t('event.description')}>
           <textarea className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />

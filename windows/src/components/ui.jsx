@@ -220,3 +220,6 @@ export function BrandMark({ size = 24 }) {
     </svg>
   );
 }
+
+/** First letter upper case (Dutch day names are lower case). */
+export const capitalize = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);

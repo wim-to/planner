@@ -139,6 +139,7 @@ function TopBar({ onSearch }) {
         {title}
       </h1>
       <TimerChip />
+      <span className="topbar-break" aria-hidden="true" />
       <span className="hide-phone">
         <Segmented label={t('view.label')} value={view} options={views} onChange={setView} />
       </span>
