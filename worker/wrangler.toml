@@ -24,6 +24,6 @@ not_found_handling = "single-page-application"
 # OAuth client IDs are public (they are part of every sign-in link), so they live here. Fill them in
 # from Google Cloud, Notion and ClickUp. Plain variables set in the dashboard are replaced by this
 # list on every deploy.
-GOOGLE_CLIENT_ID = ""
+GOOGLE_CLIENT_ID = "191412597968-bkgf7ihs66rtvib5ob3bilg66guvpahn.apps.googleusercontent.com"
 NOTION_CLIENT_ID = ""
 CLICKUP_CLIENT_ID = ""
