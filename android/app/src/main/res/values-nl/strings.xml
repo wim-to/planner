@@ -22,7 +22,7 @@
     <string name="action_open">Openen</string>
     <string name="action_plan">Inplannen</string>
     <string name="action_retry">Opnieuw proberen</string>
-    <string name="action_save">Opslaan</string>
+    <string name="action_save">Bewaren</string>
     <string name="action_sign_in_again">Opnieuw aanmelden</string>
     <string name="action_skip">Overslaan</string>
     <string name="action_undo">Ongedaan maken</string>
@@ -54,7 +54,7 @@
     <string name="events">Afspraken</string>
     <string name="kind_event">Afspraak</string>
     <string name="kind_slot">Tijdslot</string>
-    <string name="kind_meeting">Vergadering</string>
+    <string name="kind_meeting">Afspraak met genodigden</string>
     <string name="kind_task">Taak</string>
     <string name="time">Tijd</string>
     <string name="new_event">Nieuwe afspraak</string>
@@ -70,7 +70,7 @@
     <string name="field_start">Begin</string>
     <string name="field_end">Einde</string>
     <string name="field_calendar">Agenda</string>
-    <string name="field_show_as_free">Tonen als vrij</string>
+    <string name="field_show_as_free">Tonen als beschikbaar</string>
     <string name="field_location">Locatie</string>
     <string name="field_description">Beschrijving</string>
     <string name="field_project">Project</string>
@@ -80,7 +80,7 @@
     <string name="field_status">Status</string>
     <string name="field_people">Personen</string>
     <string name="field_where">Waar</string>
-    <string name="field_description_required">Een beschrijving is verplicht</string>
+    <string name="field_description_required">Een omschrijving is verplicht</string>
     <string name="error_end_before_start">Het einde ligt voor het begin.</string>
     <string name="guests">Genodigden: %1$s</string>
     <string name="invitation">Uitnodiging</string>
@@ -92,9 +92,9 @@
     <string name="slot_no_tasks">Nog geen taken. Sleep een taak hierheen of voeg er een toe.</string>
     <string name="slot_add_task">Taak toevoegen</string>
     <string name="remove_from_slot">Uit tijdslot halen</string>
-    <string name="meeting_tasks">Taken voor deze vergadering</string>
-    <string name="meeting_no_tasks">Geen taken gekoppeld. Sleep een taak op de vergadering.</string>
-    <string name="remove_from_meeting">Uit vergadering halen</string>
+    <string name="meeting_tasks">Taken voor deze afspraak</string>
+    <string name="meeting_no_tasks">Nog geen taken gekoppeld. Sleep een taak op de afspraak.</string>
+    <string name="remove_from_meeting">Uit afspraak halen</string>
     <string name="delete_event_title">Deze afspraak verwijderen?</string>
     <string name="notify_guests_title">Genodigden verwittigen?</string>
     <string name="notify_guests_body">Deze afspraak heeft genodigden. Moet Google hen een mail sturen over de wijziging?</string>
@@ -112,11 +112,11 @@
     <string name="tasks_no_projects">Nog geen projecten. Voeg er een toe in Instellingen.</string>
     <string name="tasks_full_screen">Taken op volledig scherm</string>
     <string name="drop_to_tasks">Loslaten om uit de agenda te halen</string>
-    <string name="deadline_short">Tegen %1$s</string>
+    <string name="deadline_short">Deadline %1$s</string>
     <string name="group_late">Te laat</string>
     <string name="group_today">Vandaag</string>
     <string name="group_tomorrow">Morgen</string>
-    <string name="group_next_week">Deze week</string>
+    <string name="group_next_week">Volgende week</string>
     <string name="group_later">Later</string>
     <string name="group_none">Geen deadline</string>
     <string name="not_planned">Niet ingepland</string>
@@ -131,7 +131,7 @@
     <string name="quick_add_no_source">Voeg eerst een Notion-database of ClickUp-lijst toe aan een project.</string>
 
     <!-- Time tracking -->
-    <string name="time_entry">Tijdsregistratie</string>
+    <string name="time_entry">Tijdregistratie</string>
     <string name="time_logged">%1$s geregistreerd</string>
     <string name="time_logged_vs_planned">%1$s geregistreerd van %2$s gepland</string>
     <string name="timer_start">Timer starten</string>
@@ -144,10 +144,10 @@
     <string name="timer_needs_opdracht">Kies een opdracht in de app om deze timer te stoppen.</string>
     <string name="timer_stop_failed">Stoppen lukte niet. Controleer de verbinding.</string>
     <string name="opdracht_title">Kies een opdracht</string>
-    <string name="delete_entry_title">Deze tijdsregistratie verwijderen?</string>
+    <string name="delete_entry_title">Deze tijdregistratie verwijderen?</string>
 
     <!-- Notices -->
-    <string name="notice_description_required">Dit project vraagt een beschrijving.</string>
+    <string name="notice_description_required">Dit project vraagt een omschrijving.</string>
     <string name="notice_event_deleted">Afspraak verwijderd</string>
     <string name="notice_event_saved">Afspraak bewaard</string>
     <string name="notice_import_failed">Dit bestand kon niet gelezen worden.</string>
@@ -155,7 +155,7 @@
     <string name="notice_moved">Afspraak verplaatst</string>
     <string name="notice_no_planning">Dit project heeft geen planningsveld ingesteld.</string>
     <string name="notice_no_slot_calendar">Kies in Instellingen een agenda voor tijdsloten.</string>
-    <string name="notice_organizer_only">Enkel de organisator kan deze afspraak wijzigen.</string>
+    <string name="notice_organizer_only">Alleen de organisator kan deze afspraak wijzigen.</string>
     <string name="notice_planned">%1$s ingepland op %2$s</string>
     <string name="notice_read_only">Deze agenda is alleen-lezen.</string>
     <string name="notice_responded">Antwoord verstuurd</string>
@@ -164,11 +164,11 @@
     <string name="notice_signed_in">Verbonden met %1$s</string>
     <string name="notice_task_created">Taak aangemaakt</string>
     <string name="notice_task_saved">Taak bewaard</string>
-    <string name="notice_time_not_set_up">Tijdsregistratie is niet ingesteld voor dit project.</string>
-    <string name="notice_timer_saved">Tijdsregistratie bewaard</string>
+    <string name="notice_time_not_set_up">Tijdregistratie is niet ingesteld voor dit project.</string>
+    <string name="notice_timer_saved">Tijdregistratie bewaard</string>
     <string name="notice_timer_stopped">Timer gestopt</string>
     <string name="notice_unplanned">%1$s staat terug in Taken</string>
-    <string name="notice_write_failed">Opslaan in %1$s lukte niet.</string>
+    <string name="notice_write_failed">Bewaren in %1$s lukte niet.</string>
     <string name="notice_write_offline">Je bent offline. Er is niets gewijzigd.</string>
     <string name="error_source">%1$s kon niet geladen worden.</string>
     <string name="error_offline_source">%1$s: offline, de laatst gekende gegevens worden getoond.</string>
@@ -201,7 +201,7 @@
     <string name="source_add_notion">Notion-database toevoegen</string>
     <string name="source_add_clickup">ClickUp-locatie toevoegen</string>
     <string name="source_remove">Bron verwijderen</string>
-    <string name="source_mine">Enkel taken die aan mij toegewezen zijn</string>
+    <string name="source_mine">Alleen taken die aan mij toegewezen zijn</string>
     <string name="field_planning_property">Planningsveld</string>
     <string name="field_deadline_property">Deadlineveld</string>
     <string name="pick_database">Kies een database</string>
@@ -212,17 +212,17 @@
     <string name="level_space">Space</string>
     <string name="level_folder">Map</string>
     <string name="level_list">Lijst</string>
-    <string name="time_tracking">Tijdsregistratie</string>
-    <string name="time_tracking_set_up">Tijdsregistratie instellen</string>
-    <string name="time_tracking_remove">Tijdsregistratie verwijderen</string>
-    <string name="time_database">Database met tijdsregistraties</string>
+    <string name="time_tracking">Tijdregistratie</string>
+    <string name="time_tracking_set_up">Tijdregistratie instellen</string>
+    <string name="time_tracking_remove">Tijdregistratie verwijderen</string>
+    <string name="time_database">Database met tijdregistraties</string>
     <string name="time_date_prop">Datumveld</string>
     <string name="time_status_prop">Statusveld</string>
     <string name="time_running_option">Status tijdens lopen</string>
     <string name="time_done_option">Status na stoppen</string>
     <string name="time_task_relation">Relatie naar taak</string>
     <string name="time_opdracht_relation">Relatie naar opdracht</string>
-    <string name="time_description_required">Beschrijving verplicht</string>
+    <string name="time_description_required">Omschrijving verplicht</string>
     <string name="time_rounding">Afronden op</string>
     <string name="time_incomplete">Kies de database, het datumveld en het statusveld.</string>
     <string name="theme">Thema</string>

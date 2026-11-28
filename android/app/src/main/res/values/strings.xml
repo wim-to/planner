@@ -54,7 +54,7 @@
     <string name="events">Events</string>
     <string name="kind_event">Event</string>
     <string name="kind_slot">Time slot</string>
-    <string name="kind_meeting">Meeting</string>
+    <string name="kind_meeting">Event with guests</string>
     <string name="kind_task">Task</string>
     <string name="time">Time</string>
     <string name="new_event">New event</string>
@@ -92,9 +92,9 @@
     <string name="slot_no_tasks">No tasks yet. Drag a task here or add one.</string>
     <string name="slot_add_task">Add task</string>
     <string name="remove_from_slot">Remove from slot</string>
-    <string name="meeting_tasks">Tasks for this meeting</string>
-    <string name="meeting_no_tasks">No tasks linked. Drag a task onto the meeting.</string>
-    <string name="remove_from_meeting">Remove from meeting</string>
+    <string name="meeting_tasks">Tasks for this event</string>
+    <string name="meeting_no_tasks">No tasks linked yet. Drag a task onto the event.</string>
+    <string name="remove_from_meeting">Remove from event</string>
     <string name="delete_event_title">Delete this event?</string>
     <string name="notify_guests_title">Notify guests?</string>
     <string name="notify_guests_body">This event has guests. Should Google send them an email about the change?</string>
@@ -116,7 +116,7 @@
     <string name="group_late">Overdue</string>
     <string name="group_today">Today</string>
     <string name="group_tomorrow">Tomorrow</string>
-    <string name="group_next_week">This week</string>
+    <string name="group_next_week">Next week</string>
     <string name="group_later">Later</string>
     <string name="group_none">No deadline</string>
     <string name="not_planned">Not planned</string>
@@ -141,9 +141,9 @@
     <string name="timer_switch_title">Switch timer?</string>
     <string name="timer_switch_body">\"%1$s\" is running. Stop it and start \"%2$s\"?</string>
     <string name="timer_switch_confirm">Switch</string>
-    <string name="timer_needs_opdracht">Choose an opdracht in the app to stop this timer.</string>
+    <string name="timer_needs_opdracht">Choose an assignment in the app to stop this timer.</string>
     <string name="timer_stop_failed">Stopping did not work. Check the connection.</string>
-    <string name="opdracht_title">Choose an opdracht</string>
+    <string name="opdracht_title">Choose an assignment</string>
     <string name="delete_entry_title">Delete this time entry?</string>
 
     <!-- Notices -->
@@ -155,7 +155,7 @@
     <string name="notice_moved">Event moved</string>
     <string name="notice_no_planning">This project has no planning field set up.</string>
     <string name="notice_no_slot_calendar">Choose a calendar for time slots in Settings.</string>
-    <string name="notice_organizer_only">Only the organizer can change this event.</string>
+    <string name="notice_organizer_only">Only the organiser can change this event.</string>
     <string name="notice_planned">%1$s planned on %2$s</string>
     <string name="notice_read_only">This calendar is read-only.</string>
     <string name="notice_responded">Answer sent</string>
@@ -221,7 +221,7 @@
     <string name="time_running_option">Status while running</string>
     <string name="time_done_option">Status when stopped</string>
     <string name="time_task_relation">Task relation</string>
-    <string name="time_opdracht_relation">Opdracht relation</string>
+    <string name="time_opdracht_relation">Assignment relation</string>
     <string name="time_description_required">Description required</string>
     <string name="time_rounding">Round to</string>
     <string name="time_incomplete">Choose the database, the date field and the status field.</string>
@@ -247,9 +247,9 @@
     <string name="notify_events">Events and time slots</string>
     <string name="notify_events_help">Follows each event\'s reminders in Google Calendar.</string>
     <string name="notify_google_link">Change reminders in Google Calendar</string>
-    <string name="notify_planning">Notify at planning</string>
+    <string name="notify_planning">Notify at planned time</string>
     <string name="notify_deadline">Notify at deadline</string>
-    <string name="notify_lead">In advance</string>
+    <string name="notify_lead">Before</string>
     <string name="notify_all_day_at">All-day items at</string>
     <string name="notify_long_running">Remind after</string>
     <string name="lead_at_time">At the time</string>
@@ -260,7 +260,7 @@
     <string name="channel_tasks">Tasks</string>
     <string name="channel_timer">Running timer</string>
     <string name="channel_timer_alert">Long-running timer</string>
-    <string name="notify_deadline_text">Deadline %1$s</string>
+    <string name="notify_deadline_text">Due %1$s</string>
 
     <!-- Onboarding -->
     <string name="onboarding_welcome">Welcome to Planner</string>

@@ -79,10 +79,10 @@ export default {
   'notify.no': 'Niet verwittigen',
   'notify.yes': 'Verwittigen',
 
-  'recurring.editTitle': 'Herhaalde afspraak wijzigen',
-  'recurring.deleteTitle': 'Herhaalde afspraak verwijderen',
+  'recurring.editTitle': 'Terugkerende afspraak wijzigen',
+  'recurring.deleteTitle': 'Terugkerende afspraak verwijderen',
   'recurring.this': 'Deze afspraak',
-  'recurring.following': 'Deze en volgende',
+  'recurring.following': 'Deze en volgende afspraken',
   'recurring.all': 'Alle afspraken',
   'recurring.seriesGone': 'De reeks bestaat niet meer in Google Agenda.',
 
