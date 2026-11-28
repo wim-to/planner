@@ -3,7 +3,8 @@
 Planner for Android (`android/`, Kotlin, Jetpack Compose, Material 3) follows the same product
 rules as Windows and the website ([planner-spec.md](planner-spec.md)) and reads and writes the
 same synced documents. It calls Google Calendar, Notion and ClickUp directly with your own
-sign-ins, and the Planner server only for sign-in and the two synced documents.
+sign-ins, and the Planner server only for sign-in, the Notion and ClickUp sign-ins it keeps per
+Google account, and the two synced documents.
 
 ## Components
 
@@ -11,7 +12,7 @@ sign-ins, and the Planner server only for sign-in and the two synced documents.
 |---|---|---|
 | `PlannerApp` | root | Creates the accounts, the repository and the stores; starts the notification channels, the background watcher and the periodic refresh |
 | `MainActivity` | root | Compose host. Handles sign-in links (`planner://auth`, `planner-debug://auth` for Dev), the `open` extra from notifications and widgets, and text shared from another app |
-| `Accounts`, `Auth` | `data/auth` | PKCE sign-in through the server for Google, Notion and ClickUp, token renewal, "sign in again" |
+| `Accounts`, `Auth` | `data/auth` | PKCE sign-in through the server for Google, Notion and ClickUp, token renewal, "sign in again"; Notion and ClickUp taken from and handed to the server (`TokenServer`, `data/api/TokensClient`) |
 | `GoogleCalendarClient`, `NotionClient`, `ClickUpClient` | `data/api` | The three APIs: paging, retries, parsing (reminders, recurrence, video links, RSVP), task creation |
 | `SyncClient`, `DocSyncer` | `data/api`, `data/repo` | The synced `settings` and `planning` documents: offline copy, debounced save, merge on a 409 |
 | `PlannerRepository` | `data/repo` | Loads the visible days from every source, keeps the last good data per source, writes plans, slots, events and time entries, emits notices with undo |
@@ -77,7 +78,7 @@ Glance widgets, refreshed by `Background.update`:
 |---|---|---|
 | Synced settings and their sync state | DataStore `planner_settings` | Yes (Android backup) |
 | Device-only state: view, date, the planning document, remembered choices | DataStore `planner_device` | No |
-| Sign-ins (Google, Notion, ClickUp) | EncryptedSharedPreferences `planner_tokens` | No |
+| Sign-ins (Google; for Notion and ClickUp only the access token, the server keeps the rest) | EncryptedSharedPreferences `planner_tokens` | No |
 | Last loaded data (offline copy) | One JSON file in the no-backup folder | No |
 | Scheduled reminder ids | SharedPreferences `planner_alarms` | No |
 

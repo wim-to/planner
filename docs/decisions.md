@@ -478,3 +478,20 @@ capitals (`DESTINATION_CALENDAR_ID`, `SYNC_DAYS`, `SYNC_TAG`, `SOURCES`), unlike
 settings, so the worker's port reads them unchanged and existing copies keep their label. A new
 destination adopts a label (`Sync-NNNNN:`) already found in its copies instead of making a second
 set. The section is hidden on screens of 599 px and narrower: it is a desk task with many fields.
+
+## Planner: the server keeps the Notion and ClickUp sign-ins (2026-11-28)
+
+The owner asked that connections survive signing in on another browser or device ("alle koppelingen
+moeten behouden blijven"). Until now every browser, PC and phone kept its own Notion and ClickUp
+sign-in, so a new browser had to connect both again. Google stays the identity and is signed in on
+each device; the Notion and ClickUp sign-ins now follow the Google account: the server keeps them
+per Google account (`worker/src/tokens.js`, `/tokens`) and hands the access token to every device
+signed in with that account.
+
+The trade-off: the server now holds tokens that open the user's Notion and ClickUp. Someone who got
+both the KV data and the `STATE_SECRET` could read them. Mitigations: every entry is sealed with
+AES-GCM (its own key label, separate from the calendar sync's), the refresh tokens never leave the
+server (devices only get short-lived access tokens; only the server renews, which Notion's rotating
+refresh tokens need anyway), only a valid Planner Google token for the same account can read an
+entry, and **Loskoppelen** on any device deletes it from the server. A device that had a sign-in
+from before uploads it once, so nobody has to connect again.

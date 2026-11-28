@@ -18,18 +18,19 @@ Planner's use of information received from Google APIs adheres to the Google API
 
 A small Cloudflare Worker run for this app (`worker/`).
 
-- *Signing in:* it receives the one-time sign-in code from Google, Notion or ClickUp, or the renewal token when a sign-in needs renewing, passes it on together with the app's own secret, and returns the answer to the app. It does not keep these.
+- *Signing in:* it receives the one-time sign-in code from Google, Notion or ClickUp, or the renewal token when a sign-in needs renewing, passes it on together with the app's own secret, and returns the answer to the app. It does not keep these, except your Notion and ClickUp sign-ins (see below).
 - *Web version:* a web page may not call Notion's or ClickUp's API directly, so the web version sends those calls through the server (`/api/notion/`, `/api/clickup/`), which forwards them with your own sign-in and passes the answer back. It does not keep or log them. The Windows app calls Notion and ClickUp directly.
 - *Your settings across devices:* the server keeps two small documents per Google account: your Planner settings (projects, colours, which calendars, databases and lists to use, notification and calendar sync choices) and your planning (the dates you planned ClickUp tasks on, and which tasks you added to which meeting, by task and event id). They hold no task contents, events, time entries or sign-in tokens.
+- *Your Notion and ClickUp connections across devices:* so you connect Notion and ClickUp only once, the server keeps those sign-ins (the tokens Notion and ClickUp gave Planner) per Google account, encrypted, and gives them to the other browsers and devices where you sign in with the same Google account. It renews the Notion sign-in itself, so the renewal token never leaves the server. **Loskoppelen** (disconnect) of Notion or ClickUp on any device deletes it from the server and so from every device.
 - *Calendar sync (only if you turn it on):* to copy events between your calendars on a schedule while no app is open, the server keeps your Google renewal token, encrypted, and uses it only to read your chosen source calendars and write copies into your chosen destination calendar. It keeps the time and the counts of the last run, never the events. Setting **Automatisch synchroniseren** to **Uit** deletes the token.
 - Cloudflare, which runs it, sees the requests like any web host does (for example your IP address), under [Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/).
 
 ## What Planner stores on your device
 
-- **Your sign-ins** (the tokens Google, Notion and ClickUp gave the app).
+- **Your sign-ins** (the tokens Google, Notion and ClickUp gave the app; for Notion and ClickUp only the current access token, the server keeps the rest).
   - Windows: encrypted with Windows' own data protection (Electron `safeStorage`), in `%APPDATA%\Planner` (the Dev test build in `%APPDATA%\Planner Dev`).
   - Web: in the browser's local storage for planner.wim.to.
-  - **Loskoppelen** (disconnect) in Settings deletes a sign-in. You can also revoke access at any time: Google in your Google Account, Notion under Settings > Connections, ClickUp under Settings > Apps.
+  - **Loskoppelen** (disconnect) in Settings deletes a sign-in; for Notion and ClickUp also on the server and every other device. You can also revoke access at any time: Google in your Google Account, Notion under Settings > Connections, ClickUp under Settings > Apps.
 - **Your settings and a copy of what was last loaded**, so the app opens quickly: in the same place.
 - **Reminders** (Meldingen) are worked out and shown on your own device. They send nothing.
 
@@ -38,7 +39,7 @@ The Windows uninstaller keeps your settings folder, so a reinstall picks up wher
 ## Android
 
 The Android app calls the same services as above (Google Calendar, Notion, ClickUp and Planner's
-server for signing in and the two synced documents) and nothing else. It does not use the server's
+server for signing in, your Notion and ClickUp connections and the two synced documents) and nothing else. It does not use the server's
 pass-through.
 
 - **Stored on the phone:** your sign-ins, encrypted with the Android Keystore
