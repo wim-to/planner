@@ -1,6 +1,7 @@
 // Cloudflare Worker entry point for Planner at https://planner.wim.to.
 //  - /auth/<google|notion|clickup>/...  sign-in (oauth.js)
 //  - /api/<notion|clickup>/...          pass-through for the web version (proxy.js)
+//  - /sync/<settings|planning>          settings and planning per Google account (sync.js, KV)
 //  - everything else                    the web version itself (static files in ../web/public)
 // Client IDs are in wrangler.toml (public). Secrets, set in the Cloudflare dashboard and never in this
 // repository: GOOGLE_CLIENT_SECRET, NOTION_CLIENT_SECRET, CLICKUP_CLIENT_SECRET and STATE_SECRET.
@@ -9,6 +10,7 @@
 import { appRedirect, authorizeUrl, challengeFor, exchangeToken, parseStart, SERVICES, signState, verifyState } from './oauth.js';
 import { messagePage } from './page.js';
 import { handleProxy } from './proxy.js';
+import { handleSync } from './sync.js';
 
 const json = (status, body) =>
   new Response(JSON.stringify(body), {
@@ -82,6 +84,7 @@ export async function handleRequest(request, env, fetchImpl = fetch) {
     return handleAuth(request, env, auth[1], auth[2], fetchImpl);
   }
   if (url.pathname.startsWith('/api/')) return handleProxy(request, fetchImpl);
+  if (url.pathname.startsWith('/sync/')) return handleSync(request, env, fetchImpl);
   if (env.ASSETS) return env.ASSETS.fetch(request);
   return json(404, { error: 'not_found' });
 }

@@ -1,0 +1,175 @@
+# Planner: product and data specification (all platforms)
+
+Planner plans Notion and ClickUp tasks into Google Calendar and tracks time in Notion. Three
+clients share this contract: **web + Windows** (one React UI, `windows/`, built for Electron and
+for the browser) and **Android** (Kotlin, Jetpack Compose, Material 3, `android/`). The
+feature reference is the Planner artifact sources in `/mnt/project-files/planner-shadcn/src/`
+(vanilla JS that talks to Google/Notion/ClickUp through Claude connectors via `call(...)`; the
+native apps talk to the REST APIs instead). UI language: Dutch (nl-BE) first, English second.
+Every user-visible string goes through the translation files.
+
+## 1. Sign-in (server already live: https://planner.wim.to, `worker/`, see docs/sign-in-setup.md)
+
+PKCE through the worker, never a client secret in an app:
+1. App makes `verifier` (43-128 chars, base64url random) and `challenge = base64url(sha256(verifier))`.
+2. Open `https://planner.wim.to/auth/<google|notion|clickup>/start?platform=<web|windows|android|android-debug>&challenge=<challenge>[&port=<p>]`
+   (Windows listens on `http://127.0.0.1:<port>/callback`; Android receives `planner://auth` or
+   `planner-debug://auth`; web comes back to `/` on the same origin).
+3. The callback carries `service`, `code`, `state`. App POSTs `{code, state, verifier}` as JSON to
+   `/auth/<service>/token` and gets the provider's token JSON back (Google: access_token,
+   refresh_token, expires_in, id_token; Notion: access_token, refresh_token, workspace_name,
+   bot_id, owner; ClickUp: access_token, no expiry).
+4. Renew: POST `{refresh_token}` to `/auth/<google|notion>/refresh`. Renew Google ~5 min before
+   expiry and on any 401; if renewal fails the account shows "Opnieuw aanmelden".
+Tokens are stored encrypted per device (Windows: Electron `safeStorage` in the main process;
+Android: EncryptedSharedPreferences, never backed up; web: localStorage). Google is required to
+use the app; Notion and ClickUp are optional and each can be connected/disconnected in Settings.
+
+## 2. APIs
+
+- Google Calendar v3 (`https://www.googleapis.com/calendar/v3`, bearer token): `users/me/calendarList`,
+  `calendars/{id}/events` (singleEvents=true, orderBy=startTime, timeMin/timeMax, eventTypes
+  default/outOfOffice/focusTime/fromGmail), insert/patch/delete events. Allows CORS, so the web
+  calls it directly.
+- Notion (`https://api.notion.com/v1`, `Notion-Version: 2022-06-28`): `search` (filter object
+  database) to pick databases, `databases/{id}` (schema), `databases/{id}/query` (filter + sorts,
+  paging), `pages` create, `pages/{id}` patch (properties, `archived: true`), `users`.
+  Web must go through `https://planner.wim.to/api/notion/<path>` (same origin); Windows calls
+  from the Electron main process; Android calls directly.
+- ClickUp (`https://api.clickup.com/api/v2`, header `Authorization: <token>`): `team`, `team/{id}/space`,
+  `space/{id}/folder`, `folder/{id}/list`, `space/{id}/list` (folderless), `list/{id}` (statuses),
+  `team/{id}/task` (filtered: space_ids[], list_ids[], assignees[], include_closed=false,
+  subtasks=true, page), `task/{id}` get/put, `team/{id}/member` or list members, `user`.
+  Web goes through `/api/clickup/<path>`.
+
+## 3. Settings (synced across devices: Wim, 2026-11-28, a basic function)
+
+Synced through the worker (Cloudflare KV, `worker/src/sync.js`), per Google account:
+`GET https://planner.wim.to/sync/settings` → `200 {updatedAt, data}` or `404` (nothing yet);
+`PUT /sync/settings` with JSON `{data, baseUpdatedAt}` → `200 {updatedAt}` or `409 {updatedAt, data}`
+when another device saved since `baseUpdatedAt` (then merge and PUT again with the new base).
+Header `Authorization: Bearer <Google access token>` (renew first if expired; 401 = renew and
+retry once). Same for `/sync/planning`. Max 256 KB per document.
+Each device keeps a local copy (works offline), saves debounced (~1 s) after a change, pulls on
+start, on window focus/app resume and every 60 s. Merge on 409: take the remote document and
+re-apply the local keys changed since the last successful sync (top-level keys for settings,
+per task id for the ClickUp plan). Device-only state (window size, current view and date, dock
+height, panel widths, tokens) is NOT in the synced document. Settings also offers
+"Exporteren"/"Importeren" (JSON) as a backup.
+
+```
+{ v: 1,
+  theme: "system"|"light"|"dark", lang: "nl"|"en", weekStart: 1, hours: {from: 7, to: 20},
+  view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null} },
+  slotCal: <calendarId>|null,            // the "Planner" calendar for time slots
+  projects: [ { id, name, color: "#hex", hidden: bool,
+     sources: [ {type: "notion", db: <databaseId>, title, planning: <date prop>|null, deadline: <date prop>|null},
+                {type: "clickup", level: "workspace"|"space"|"folder"|"list", id, title, mine: bool} ],
+     time: null | { db: <time-entries databaseId>, title: <title prop>, date: <date prop>,
+                    status: <status/select prop>, running: <option>, done: <option>,
+                    taskRelation: <relation prop>|null, opdracht: <relation prop>|null,
+                    roundingMinutes: 0|5|10|15|30, descriptionRequired: bool } } ],
+  groupByProject: false }
+```
+Planning and deadline props are guessed from names when not set (plan|gepland|inplan|schedul|
+werkdatum|do date; deadline|due|vervaldatum|einddatum|uiterlijk), editable in Settings.
+
+## 4. Where planning lives (the source of truth is always the external service)
+
+- **Notion task**: date range on the source's planning property (start/end with time, or a
+  date for all-day). Deadline = deadline property. Done = status group "complete" (hidden).
+- **ClickUp task** (Wim, 2026-11-28): the planning is kept by Planner only, never written to
+  ClickUp. It lives in the second synced document `planning` (section 3), key `plans`: `{ <taskId>: { ps: <ISO start or YYYY-MM-DD>, pe: <ISO end>|null } }`
+  (merged per task id). Full document: `{ updatedAt, plans: {…}, meetings: {…} }`. Deadline = ClickUp `due_date` (editable).
+  Done/closed statuses hidden. ClickUp shows date-only values at 00:00/04:00 in the account's
+  time zone (`GET user` → timezone); write due dates in that zone.
+- **Time slot**: an event in `slotCal`. Its description is the only place the task order lives:
+  ```
+  Tijdslot van de Planner
+  Project: <project name>
+
+  Taken:
+  1. <task title>
+  <task url>
+  ```
+  Parse: project by `Project:` line (else event title = project name); task ids from Notion URLs
+  (32 hex) and `app.clickup.com/t/<id>` URLs, in order. A task "in" a slot gets its planning set
+  to the slot's time as well, so it also looks planned in Notion/ClickUp.
+- **Meeting membership** (Wim, 2026-11-28): explicit, stored only in the synced `planning`
+  document, key `meetings`: `{ "<notion|clickup>:<taskId>": { cal: <calendarId>, ev: <eventId> } }`
+  (merged per key). The meeting itself is never written: private tasks must never end up in a
+  shared event or trigger invitations. A task planned at the same time as a meeting WITHOUT a link
+  is a loose task and is drawn as its own block beside the meeting. Adding a task to a meeting =
+  write the link + set the task's planning to the meeting's time. If the meeting moves, the
+  Planner moves the linked tasks' planning along on the next load; if the meeting is gone
+  (deleted / declined), the link is dropped and the task stays a loose task at its planning.
+  Removing a task from a meeting = drop the link (planning stays). Order inside a meeting =
+  planning start, then title.
+- **Never touch other events implicitly**: only events in `slotCal` without attendees get a
+  Planner description. Any event write uses `sendUpdates=none`, except when the user saves a
+  change to an event with guests in the Afspraak panel: then a confirmation dialog asks
+  "Genodigden verwittigen?" with "Niet verwittigen" (default, `none`) and "Verwittigen" (`all`).
+
+## 5. Time tracking (same rules as Time Tracker for Notion, so its apps adopt Planner's timers)
+
+A timer is a page in the project's time-entries database: title = description, date `{start}`
+and status = running option while running; on stop date `{start, end}` (end rounded up to
+`roundingMinutes` from start, minimum one step when rounding is on) and status = done option.
+Task link: relation to the Notion task when `taskRelation` is set. `opdracht` relation, when set,
+is required at Stop (auto-filled when the task/opdracht has exactly one active option; else
+picker, remembering the last one per task). Only one running timer; starting another asks
+"Timer wisselen?". Poll every 60 s; a running page made by any app is adopted. Logged entries
+show as a thin lane on the right of each day column (striped while running), day totals under
+the dates, and a "Tijd" section in the task panel (logged vs planned).
+
+## 6. Screens and behaviour (reference: planner-shadcn artifact; Android: mockups canvas)
+
+- **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
+  overlapping events side by side, all-day row, past items at half opacity, kind icon per event
+  (afspraak / with guests / tijdslot), slot events in project colour with their task list.
+- **Taken** (tasks): grouped by deadline in time order: Te laat, then per visible day, Volgende
+  week, Later, Zonder deadline; planned tasks collapse behind "N ingepland". Card = title,
+  project colour bar + name, deadline. Filter "Tonen" (calendars + projects). Desktop ≥900 px:
+  right sidebar with tabs Taken / Tijd; below that a dock under the calendar; phone: bottom sheet.
+  Full-screen Taken board option.
+- **Plan by dragging** a task onto the calendar (creates the planning), into a slot (adds to it),
+  onto Taken (unplans), reorder inside a slot with an insertion line. Android: long-press lifts.
+- **Side panel / dialog** for an event (Afspraak: title, time, calendar, free/busy; Tijdslot:
+  project + ordered tasks; Tijd: time entry edit; Taak: Notion/ClickUp properties: status,
+  deadline, people, other simple props, then Planning section). Create via drag on empty grid or
+  "+" (Afspraak / Tijdslot / Tijd).
+- **Timer**: header chip with running time + stop; start from task card/panel play button or a
+  new timer without task (omschrijving, project, opdracht).
+- **Settings**: accounts (Google, Notion, ClickUp: connect / disconnect / status), calendars
+  (on, colour, slot calendar), projects (name, colour, order, task sources, time tracking),
+  display (theme, hours, week start, language), export/import.
+- **Agendasynchronisatie** (calendar sync settings; Wim, 2026-11-28: an advanced function, desktop
+  and web only, NOT on Android or the phone layout ≤599 px). Same fields and names as the artifact
+  (`/mnt/project-files/planner-shadcn/src/c14.js`, settings key `calsync`:
+  `{frequency, jobs:[{destination, days, tag, sources:[{id, syncMode, skipFreeEvents, titleMode,
+  titleContent, strip*, color, transparencyOverride, visibilityOverride, buffer*}]}]}`), stored in
+  the synced settings document. As in the artifact, only the settings are kept; the copying itself
+  is not part of this release. Android never shows it and must keep the `calsync` key untouched
+  when it merges and saves settings.
+- **"Where is this stored" icons** (Wim, 2026-11-28: icon only, no sentences): a small muted
+  monochrome icon (16 px) of the place where a setting's data lives, right of the heading. No
+  popover, no help text; its accessible label (and desktop hover title) is only the place's name
+  ("Google Agenda", "Notion", "ClickUp", "Planner"). Icons: Google Calendar glyph, Notion glyph,
+  ClickUp glyph, and a cloud for Planner's own synced storage. Only where it is not obvious:
+  - Settings section header: cloud (Planner).
+  - Slot calendar: Google Calendar.
+  - Notion planning property (per task source): Notion.
+  - ClickUp source, next to "Planning": cloud (Planner); next to "Deadline": ClickUp.
+  - Time tracking database: Notion.
+  - Task list inside an event with guests (Afspraak panel): cloud (Planner).
+  Labels are translated like any other UI text.
+- Errors are shown per source (not one global failure); everything works offline-read from the
+  last cache where cheap; never lose a user edit silently.
+
+## 7. Identity
+
+App name "Planner". Android applicationId `to.wim.planner` (debug suffix `.debug`, name
+"Planner Dev"), deep link schemes `planner` / `planner-debug`. Windows appId `to.wim.planner`,
+productName "Planner" (Dev build "Planner Dev"), new NSIS guid. Icon: chosen
+`/mnt/project-files/planner/icon/blauw/d-kalender-taart/` (blue gradient #62C6FF → #2D7FF9 →
+#1F4FD1, seed colour #2D7FF9). Brand accent for UI: #2D7FF9.
