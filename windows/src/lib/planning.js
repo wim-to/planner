@@ -131,21 +131,21 @@ export function meetingTasks(meetings, event, tasksByKey) {
 const deadlineDay = (t) => (t.deadline ? dayStart(parseAny(t.deadline)) : null);
 
 /**
- * Buckets in time order: overdue, each visible day from today, tomorrow (when not visible), the
- * rest of this week, next week, later, no deadline. Tomorrow's bucket is kind 'tomorrow' whether
- * it is visible or not.
- * Each: {id, kind: 'overdue'|'day'|'tomorrow'|'thisWeek'|'nextWeek'|'later'|'none', day?, open: [], planned: []}.
+ * Buckets in time order: overdue, today, tomorrow and each other visible day from today, the rest
+ * of this week, next week, later, no deadline. Today and tomorrow always have their own bucket
+ * (kind 'today' / 'tomorrow'), visible or not.
+ * Each: {id, kind: 'overdue'|'today'|'tomorrow'|'day'|'thisWeek'|'nextWeek'|'later'|'none', day?, open: [], planned: []}.
  */
 export function deadlineBuckets(tasks, today, visibleDays, weekStart = 1) {
   const t0 = dayStart(today);
   const t1 = addDays(t0, 1);
   const days = visibleDays.map(dayStart).filter((d) => d >= t0);
-  if (!days.some((d) => ymd(d) === ymd(t1))) days.push(t1);
+  for (const d of [t0, t1]) if (!days.some((x) => ymd(x) === ymd(d))) days.push(d);
   days.sort((a, b) => a - b);
   const offset = (t0.getDay() - weekStart + 7) % 7;
   const weekEnd = addDays(t0, 7 - offset);
   const nextWeekEnd = addDays(weekEnd, 7);
-  const dayBuckets = days.map((d) => ({ id: ymd(d), kind: ymd(d) === ymd(t1) ? 'tomorrow' : 'day', day: d }));
+  const dayBuckets = days.map((d) => ({ id: ymd(d), kind: ymd(d) === ymd(t0) ? 'today' : ymd(d) === ymd(t1) ? 'tomorrow' : 'day', day: d }));
   const buckets = [{ id: 'overdue', kind: 'overdue' }, ...dayBuckets, { id: 'thisWeek', kind: 'thisWeek' }, { id: 'nextWeek', kind: 'nextWeek' }, { id: 'later', kind: 'later' }, { id: 'none', kind: 'none' }].map((b) => ({ ...b, open: [], planned: [] }));
   const byId = Object.fromEntries(buckets.map((b) => [b.id, b]));
   for (const task of tasks) {

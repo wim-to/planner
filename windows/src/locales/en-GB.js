@@ -282,6 +282,7 @@ export default {
   'calsync.runFailed': 'Sync did not work: {error}',
 
   'bucket.overdue': 'Overdue',
+  'bucket.today': 'Today',
   'bucket.tomorrow': 'Tomorrow',
   'bucket.thisWeek': 'This week',
   'bucket.nextWeek': 'Next week',
