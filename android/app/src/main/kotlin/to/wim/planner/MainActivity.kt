@@ -26,6 +26,7 @@ import to.wim.planner.ui.components.LocalWeekStart
 import to.wim.planner.ui.theme.PlannerTheme
 import to.wim.planner.viewmodel.PlannerViewModel
 import java.util.Locale
+import to.wim.planner.data.model.AppLanguage
 
 class MainActivity : ComponentActivity() {
     private val vm: PlannerViewModel by viewModels()
@@ -34,9 +35,7 @@ class MainActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
         // The app's language is a synced setting (nl or en), not the phone's.
         language = runCatching { runBlocking { SettingsCodec.decode(DataStoreSyncState.settings(newBase).load().local).lang } }.getOrDefault("nl")
-        // With a region, as on Windows and the website (nl-BE, en-GB): dates and the date picker
-        // then follow European conventions instead of a bare language's defaults.
-        val locale = Locale.forLanguageTag(if (language == "en") "en-GB" else "nl-BE")
+        val locale = AppLanguage.locale(language)
         Locale.setDefault(locale)
         val config = Configuration(newBase.resources.configuration)
         config.setLocales(LocaleList(locale))

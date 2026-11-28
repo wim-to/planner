@@ -71,6 +71,20 @@ data class TaskGroup(
 )
 
 object TaskGrouping {
+    /** Why the Taken list is empty; each case gets one action. */
+    enum class Empty { NO_SOURCE, ERROR, EMPTY }
+
+    /**
+     * Why there is nothing in Taken: no project has a task source (set one up), a source failed
+     * to load ([errorKeys] of the load errors, "src:…" for a task source; retry), or there is
+     * truly nothing open (add a task).
+     */
+    fun emptyCase(projects: List<Project>, errorKeys: Collection<String>): Empty = when {
+        projects.none { it.sources.isNotEmpty() } -> Empty.NO_SOURCE
+        errorKeys.any { it.startsWith("src:") } -> Empty.ERROR
+        else -> Empty.EMPTY
+    }
+
     /**
      * Groups [tasks] by deadline, the same rule as Windows and the website: Te laat, Vandaag, Morgen,
      * Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende maand, Later,

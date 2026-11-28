@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +40,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -118,6 +118,13 @@ fun blockFill(color: Color, amount: Float = 1f): Color {
     val dark = surface.luminance() < 0.5f
     return lerp(surface, color, (if (dark) 0.38f else 0.20f) * amount)
 }
+
+/**
+ * A past item's colour: pulled halfway toward the surface, so only its fill and border fade. Its
+ * text stays solid (fading the text fails contrast).
+ */
+@Composable
+fun pastColor(color: Color, past: Boolean): Color = if (past) lerp(color, MaterialTheme.colorScheme.surface, 0.5f) else color
 
 /** An icon tint in [color] pulled toward onSurface so it stays visible on the tonal fill. */
 @Composable
@@ -293,14 +300,16 @@ fun TimeGrid(
 @Composable
 private fun DayHeader(day: LocalDate, isToday: Boolean, total: Long, modifier: Modifier, onClick: () -> Unit) {
     val primary = MaterialTheme.colorScheme.primary
+    val hours = Format.duration(total, stringResource(R.string.hour_short))
+    val loggedLabel = stringResource(R.string.time_logged, hours)
     BoxWithConstraints(
         modifier.heightIn(min = 40.dp).clickable(onClick = onClick).semantics(mergeDescendants = true) {
-            contentDescription = Format.dayLong(day) + if (total > 0) ", " + Format.duration(total) else ""
+            contentDescription = Format.dayLong(day) + if (total > 0) ", $loggedLabel" else ""
         }.padding(top = 8.dp, bottom = 4.dp),
         // Top-aligned, so the dates line up when only some days show their logged time below.
         contentAlignment = Alignment.TopCenter,
     ) {
-        val roomy = maxWidth >= 88.dp
+        val roomy = maxWidth >= 108.dp
         val weekday = @Composable {
             Text(
                 Format.dayShort(day),
@@ -310,7 +319,16 @@ private fun DayHeader(day: LocalDate, isToday: Boolean, total: Long, modifier: M
                 softWrap = false,
             )
         }
-        val logged = @Composable { if (total > 0) Text(Format.duration(total), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false) }
+        // A timer icon with the length ("1 u 42"), so the logged time doesn't read as a clock time.
+        val logged = @Composable {
+            if (total > 0) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Timer, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(2.dp))
+                    Text(hours, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                }
+            }
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 weekday()
@@ -344,16 +362,16 @@ private fun AllDayChip(
     onOpenTask: (Task) -> Unit,
 ) {
     val zone = model.zone
-    val color = e?.let(model::eventColor) ?: t?.let(model::taskColor) ?: MaterialTheme.colorScheme.outline
-    val fill = if (e != null) blockFill(color) else MaterialTheme.colorScheme.surfaceContainerLowest
     val past = (e?.end ?: Dates.startOfDay(day.plusDays(1), zone)) <= model.now
+    val color = pastColor(e?.let(model::eventColor) ?: t?.let(model::taskColor) ?: MaterialTheme.colorScheme.outline, past)
+    val fill = if (e != null) blockFill(color) else MaterialTheme.colorScheme.surfaceContainerLowest
     Text(
         e?.title ?: t?.title.orEmpty(),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.fillMaxWidth().alpha(if (past) 0.5f else 1f).clip(RoundedCornerShape(4.dp))
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp))
             .background(fill).border(if (e != null) 1.dp else 1.5.dp, color, RoundedCornerShape(4.dp))
             .clickable { if (e != null) onOpenEvent(e) else t?.let(onOpenTask) }
             .then(if (t != null) Modifier.dragSource(drag) { DragItem.TaskItem(t, null) } else Modifier)
@@ -435,16 +453,17 @@ private fun DayColumn(
             val h = dp(bottom - top).coerceAtLeast(18.dp)
             val x = width * col / cols
             val past = b.end <= model.now
-            val box = Modifier.offset(x = x, y = dp(top)).width(width / cols).height(h).padding(1.dp).alpha(if (past) 0.5f else 1f)
+            val box = Modifier.offset(x = x, y = dp(top)).width(width / cols).height(h).padding(1.dp)
             when {
                 b.event != null -> EventBlock(
                     b.event, model, drag, box,
+                    past = past,
                     compact = h < 36.dp,
                     insertAt = hitHere?.takeIf { it.hostKey == b.key }?.index,
                     onOpen = { onOpenEvent(b.event) },
                     onOpenTask = onOpenTask,
                 )
-                b.task != null -> TaskBlock(b.task, model.taskColor(b.task), drag, box) { onOpenTask(b.task) }
+                b.task != null -> TaskBlock(b.task, pastColor(model.taskColor(b.task), past), drag, box) { onOpenTask(b.task) }
             }
         }
         // Logged time: a thin lane on the right, in the project's colour, striped while running.
@@ -510,12 +529,13 @@ private fun EventBlock(
     model: CalendarModel,
     drag: DragController,
     modifier: Modifier,
+    past: Boolean,
     compact: Boolean,
     insertAt: Int?,
     onOpen: () -> Unit,
     onOpenTask: (Task) -> Unit,
 ) {
-    val color = model.eventColor(e)
+    val color = pastColor(model.eventColor(e), past)
     val slot = model.isSlot(e)
     val fg = MaterialTheme.colorScheme.onSurface
     val accent = blockAccent(color)

@@ -63,6 +63,12 @@ import to.wim.planner.MainActivity
 import to.wim.planner.PlannerApp
 import to.wim.planner.R
 import to.wim.planner.data.model.Agenda
+import to.wim.planner.data.model.AppLanguage
+import android.content.res.Configuration
+import android.os.LocaleList
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import java.util.Locale
 import to.wim.planner.data.model.AgendaItem
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.DeadlineGroup
@@ -151,6 +157,28 @@ private fun Chrono(e: TimeEntry) {
     AndroidRemoteViews(rv)
 }
 
+/**
+ * The widget's texts and dates in the app's language (a synced setting), not the phone's: the
+ * resources through a context with that locale, the dates through the default locale.
+ */
+@Composable
+private fun InAppLanguage(lang: String, content: @Composable () -> Unit) {
+    val base = LocalContext.current
+    val locale = AppLanguage.locale(lang)
+    val ctx = remember(base, lang) {
+        val config = Configuration(base.resources.configuration).apply { setLocales(LocaleList(locale)) }
+        base.createConfigurationContext(config)
+    }
+    // Before the content composes: Format reads the default locale.
+    useDefaultLocale(locale)
+    CompositionLocalProvider(LocalContext provides ctx, content = content)
+}
+
+/** Makes [locale] the default one (for Format's dates), when it isn't yet. */
+private fun useDefaultLocale(locale: Locale) {
+    if (Locale.getDefault() != locale) Locale.setDefault(locale)
+}
+
 private suspend fun started(ctx: Context): PlannerApp = (ctx.applicationContext as PlannerApp).also { it.ensureStarted() }
 
 // ------------------------------------------------------------------ 1. Vandaag
@@ -163,7 +191,7 @@ class TodayWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            TodayContent(st, settings, System.currentTimeMillis())
+            InAppLanguage(settings.lang) { TodayContent(st, settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -231,7 +259,7 @@ class NextWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            NextContent(st, settings, System.currentTimeMillis())
+            InAppLanguage(settings.lang) { NextContent(st, settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -254,6 +282,9 @@ internal fun NextContent(st: PlannerState, settings: PlannerSettings, now: Long)
                 Row(GlanceModifier.height(28.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(GlanceModifier.size(8.dp).cornerRadius(4.dp).background(fixed(hexColor(settings.project(run.projectId)?.color)))) {}
                     Spacer(GlanceModifier.width(6.dp))
+                    // A timer icon, so the running time doesn't read as a clock time.
+                    Image(ImageProvider(R.drawable.ic_w_timer), ctx.getString(R.string.channel_timer), GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant))
+                    Spacer(GlanceModifier.width(4.dp))
                     Chrono(run)
                 }
             }
@@ -274,7 +305,7 @@ class TasksWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            TasksContent(st, settings, System.currentTimeMillis(), currentState<Preferences>()[FILTER])
+            InAppLanguage(settings.lang) { TasksContent(st, settings, System.currentTimeMillis(), currentState<Preferences>()[FILTER]) }
         }
     }
 }
@@ -364,7 +395,7 @@ class TimerWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            TimerContent(st, settings)
+            InAppLanguage(settings.lang) { TimerContent(st, settings) }
         }
     }
 }
@@ -395,10 +426,10 @@ internal fun TimerContent(st: PlannerState, settings: PlannerSettings) {
                 Image(
                     ImageProvider(R.drawable.ic_w_stop),
                     ctx.getString(R.string.timer_stop),
-                    GlanceModifier.size(44.dp).padding(10.dp).cornerRadius(22.dp).background(GlanceTheme.colors.error).clickable(
+                    GlanceModifier.size(44.dp).padding(10.dp).cornerRadius(22.dp).background(GlanceTheme.colors.primary).clickable(
                         actionSendBroadcast(Intent(ctx, TimerReceiver::class.java).setAction(TimerReceiver.ACTION_STOP).putExtra(TimerReceiver.EXTRA_ENTRY, run.id)),
                     ),
-                    colorFilter = ColorFilter.tint(GlanceTheme.colors.onError),
+                    colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimary),
                 )
             }
         }
@@ -415,7 +446,7 @@ class WeekWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            WeekContent(st, settings, System.currentTimeMillis())
+            InAppLanguage(settings.lang) { WeekContent(st, settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -461,7 +492,7 @@ class PlanningWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            PlanningContent(st, settings, System.currentTimeMillis())
+            InAppLanguage(settings.lang) { PlanningContent(st, settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -516,7 +547,7 @@ class OverviewWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            OverviewContent(st, settings, System.currentTimeMillis())
+            InAppLanguage(settings.lang) { OverviewContent(st, settings, System.currentTimeMillis()) }
         }
     }
 }

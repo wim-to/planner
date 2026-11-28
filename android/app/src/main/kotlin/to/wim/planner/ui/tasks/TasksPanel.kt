@@ -28,6 +28,9 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.KeyboardReturn
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -80,6 +83,8 @@ fun TasksPanel(
     onOpenTask: (Task) -> Unit,
     onPlay: (Task) -> Unit,
     onQuickAdd: () -> Unit,
+    onSetup: () -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     header: @Composable () -> Unit = {},
@@ -109,16 +114,9 @@ fun TasksPanel(
             header()
             when {
                 model.state.initial && model.state.loading -> LoadingRows()
-                model.settings.projects.isEmpty() -> EmptyState(Icons.Outlined.FolderOpen, stringResource(R.string.tasks_no_projects))
-                groups.isEmpty() -> EmptyState(Icons.Outlined.TaskAlt, stringResource(R.string.tasks_empty))
+                groups.isEmpty() -> EmptyTasks(model, onQuickAdd, onSetup, onRetry)
                 else -> LazyColumn(Modifier.fillMaxSize()) {
-                    item {
-                        TextButton(onClick = onQuickAdd, modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp)) {
-                            Icon(Icons.Outlined.Add, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.quick_add_task))
-                        }
-                    }
+                    item { QuickAddButton(onQuickAdd) }
                     groups.forEach { g ->
                         val key = g.group.toString()
                         stickyHeader(key = "h:$key") {
@@ -153,6 +151,49 @@ fun TasksPanel(
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.drop_to_tasks), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickAddButton(onQuickAdd: () -> Unit) {
+    TextButton(onClick = onQuickAdd, modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp)) {
+        Icon(Icons.Outlined.Add, null)
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.quick_add_task))
+    }
+}
+
+/**
+ * Nothing in Taken, with one action for why: no task source (set up projects), a source that
+ * failed to load (retry) or truly nothing open (new task). "Nieuwe taak" stays reachable in each.
+ */
+@Composable
+private fun EmptyTasks(model: CalendarModel, onQuickAdd: () -> Unit, onSetup: () -> Unit, onRetry: () -> Unit) {
+    val res = LocalResources.current
+    when (TaskGrouping.emptyCase(model.settings.projects, model.state.errors.keys)) {
+        TaskGrouping.Empty.NO_SOURCE -> Column {
+            QuickAddButton(onQuickAdd)
+            EmptyState(
+                Icons.Outlined.FolderOpen,
+                stringResource(if (model.settings.projects.isEmpty()) R.string.tasks_no_projects else R.string.tasks_no_source),
+            ) { Button(onClick = onSetup, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.tasks_setup)) } }
+        }
+        TaskGrouping.Empty.ERROR -> Column {
+            QuickAddButton(onQuickAdd)
+            val errors = model.state.errors.filterKeys { it.startsWith("src:") }.values
+            EmptyState(
+                Icons.Outlined.ErrorOutline,
+                stringResource(R.string.tasks_error),
+                body = errors.joinToString("\n") { Format.loadError(res, it) },
+            ) { Button(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_retry)) } }
+        }
+        TaskGrouping.Empty.EMPTY -> EmptyState(Icons.Outlined.TaskAlt, stringResource(R.string.tasks_empty)) {
+            Button(onClick = onQuickAdd, modifier = Modifier.heightIn(min = 48.dp)) {
+                Icon(Icons.Outlined.Add, null, Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text(stringResource(R.string.quick_add_task))
             }
         }
     }

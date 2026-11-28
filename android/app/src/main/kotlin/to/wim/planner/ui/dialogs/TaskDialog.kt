@@ -172,6 +172,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         title = "",
         confirm = stringResource(R.string.action_save),
         confirmEnabled = loaded && !saving && !failed,
+        filledConfirm = true,
         onDismiss = onDismiss,
         onConfirm = ::save,
         actions = { IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, task.url.toUri())) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(if (task.kind == SourceKind.NOTION) R.string.open_in_notion else R.string.open_in_clickup)) } },
@@ -335,15 +336,17 @@ private fun PlanningSection(task: Task, model: CalendarModel, vm: PlannerViewMod
             Text(stringResource(R.string.all_day), Modifier.weight(1f))
             Switch(allDay, { allDay = it })
         }
+        val picked = if (allDay) Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), true) else Plan(Dates.at(day, startMin, zone), Dates.at(day, endMin, zone), false)
+        // A planned task only offers "Inplannen" once its planning is changed here.
+        val changed = plan == null || picked.start != plan.start || picked.end != plan.end || picked.allDay != plan.allDay
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = {
-                    val p = if (allDay) Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), true) else Plan(Dates.at(day, startMin, zone), Dates.at(day, endMin, zone), false)
-                    vm.planTask(task, p)
-                },
-                enabled = allDay || endMin > startMin,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text(stringResource(R.string.action_plan)) }
+            if (changed) {
+                Button(
+                    onClick = { vm.planTask(task, picked) },
+                    enabled = allDay || endMin > startMin,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(stringResource(R.string.action_plan)) }
+            }
             if (plan != null) OutlinedButton(onClick = { vm.unplan(task) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_unplan)) }
         }
     }
@@ -360,7 +363,7 @@ private fun TimeSection(task: Task, model: CalendarModel, vm: PlannerViewModel, 
     SectionTitle(stringResource(R.string.time))
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            if (planned != null) stringResource(R.string.time_logged_vs_planned, Format.duration(logged), Format.duration(planned)) else stringResource(R.string.time_logged, Format.duration(logged)),
+            if (planned != null) stringResource(R.string.time_logged_vs_planned, Format.duration(logged, stringResource(R.string.hour_short)), Format.duration(planned, stringResource(R.string.hour_short))) else stringResource(R.string.time_logged_unplanned, Format.duration(logged, stringResource(R.string.hour_short))),
             Modifier.weight(1f),
         )
         IconButton(onClick = { vm.startTimer(task.projectId, task.title, task) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start_for, task.title)) }
