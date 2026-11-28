@@ -165,6 +165,38 @@ the dates, and a "Tijd" section in the task panel (logged vs planned).
     copies: the app lists a few events in it (`q=Sync-`) and adopts the label it finds
     (`/Sync-\d+:/`), so copies made by the Apps Script are taken over, not duplicated.
   All Bearer = Google access token. Android never shows it and keeps the `calsync` key untouched.
+- **Notifications** (Wim, 2026-11-28). Android and Windows (Electron notifications); the web only
+  while the page is open. Settings section "Meldingen":
+  - **Afspraken en tijdsloten**: one global switch (default on). When on, Planner follows each
+    event's own Google reminders (`reminders.useDefault` → that calendar's `defaultReminders`
+    from `calendarList`; method `popup` only), for visible calendars only. A link "Herinneringen
+    aanpassen in Google Agenda" opens https://calendar.google.com/calendar/r/settings.
+  - **Taken**: switch "Melding bij planning" (at the planned start, minus the lead time) and
+    switch "Melding bij deadline"; "Vooraf": Op het moment zelf / 5 / 10 / 15 / 30 min / 1 uur /
+    1 dag (default 15 min, applies to timed items); "Om … bij een hele dag" time picker (default
+    09:00) for date-only planning/deadlines (on that day; 1 dag vooraf = the day before at that
+    time). Done tasks never notify.
+  - **Tijdregistratie**: as Time Tracker: an ongoing notification while a timer runs, live
+    elapsed time, actions Stop (and Open); it stops the entry in Notion itself so it works with the
+    app closed; failed stop → failed state with retry. Improvement over Time Tracker: a reminder
+    "Timer loopt al <n> uur" after 8 hours (setting "Herinner na", Uit / 4 / 8 / 10 uur).
+  - Tapping a notification opens the event/task panel. Notifications are scheduled from the
+    cached data and rescheduled after every refresh (Android: a periodic background refresh,
+    ~30 min, plus on boot; exact alarms where allowed, else inexact). Settings are in the synced
+    settings document (key `notify`), except the device's own on/off for the whole app, which is
+    the system setting.
+- **Android widgets** (Wim, 2026-11-28: as many as useful; Jetpack Glance, M3, dynamic colour,
+  resizable, light/dark, all text translated, tap opens the right screen):
+  1. **Vandaag**: today's agenda (events, slots with their tasks, planned tasks) with a now marker;
+     header with date and "+" (new appointment). Resizes from 2×2 (next 3 items) to 4×4+.
+  2. **Volgende**: compact 2×1/3×1 "next item" (title, time, countdown) and the running timer if any.
+  3. **Taken**: deadline-ordered list (Te laat, Vandaag, Morgen, …) like the Taken panel; tap a
+     task = open it; play button = start timer. Configurable: project filter.
+  4. **Timer**: 2×1 start/stop with elapsed time and description/project; when idle, a start
+     button that opens the new-timer dialog (as Time Tracker's widget, if any; else new).
+  5. **Week**: 4×2+ seven-day overview with dots/bars per day and the day's load.
+  Widgets refresh with the background refresh and right after changes in the app; the running
+  timer ticks via Chronometer-style text, not by refreshing every second.
 - **"Where is this stored" icons** (Wim, 2026-11-28: icon only, no sentences): a small muted
   monochrome icon (16 px) of the place where a setting's data lives, right of the heading. No
   popover, no help text; its accessible label (and desktop hover title) is only the place's name
