@@ -23,6 +23,11 @@ import to.wim.planner.data.repo.DocSyncer
 import to.wim.planner.data.repo.EncryptedTokenStore
 import to.wim.planner.data.repo.PlannerRepository
 import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import to.wim.planner.notify.Alarms
+import to.wim.planner.notify.Background
+import to.wim.planner.notify.Notifications
 
 /** Builds the app's single instances; the activity and the view model take them from here. */
 class PlannerApp : Application() {
@@ -34,6 +39,20 @@ class PlannerApp : Application() {
         private set
     lateinit var device: DevicePrefs
         private set
+
+    /** True while an activity is in front: the background refresh then leaves the loaded range alone. */
+    @Volatile var foreground = false
+
+    private val startLock = Mutex()
+    private var started = false
+
+    /** Loads the local documents and the cache once per process (activity, widgets, receivers). */
+    suspend fun ensureStarted() = startLock.withLock {
+        if (!started) {
+            repository.start()
+            started = true
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -71,5 +90,8 @@ class PlannerApp : Application() {
             cache = CacheFile(this),
             scope = appScope,
         )
+        Notifications.createChannels(this)
+        Background.watch(this)
+        Alarms.scheduleRefresh(this)
     }
 }

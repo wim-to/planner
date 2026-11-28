@@ -151,6 +151,10 @@ dependencies {
     implementation(libs.androidx.graphics.shapes)
     implementation(libs.androidx.compose.material.icons)
 
+    // Home-screen widgets (Vandaag, Volgende, Taken, Timer, Week): see docs/decisions.md.
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
+
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
 

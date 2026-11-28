@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.repo.DataStoreSyncState
+import to.wim.planner.notify.Notifications
 import to.wim.planner.ui.PlannerRoot
 import to.wim.planner.ui.theme.PlannerTheme
 import to.wim.planner.viewmodel.PlannerViewModel
@@ -38,7 +39,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) handleSignInLink(intent)
+        if (savedInstanceState == null) handleIntent(intent)
         setContent {
             val settings by vm.settings.collectAsState()
             LaunchedEffect(settings.lang) {
@@ -54,7 +55,17 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleSignInLink(intent)
+        handleIntent(intent)
+    }
+
+    /** A sign-in link, a notification or widget (extra "open") or text shared from another app. */
+    private fun handleIntent(intent: Intent?) {
+        if (intent == null) return
+        when (intent.action) {
+            Intent.ACTION_SEND -> vm.share(intent.getStringExtra(Intent.EXTRA_TEXT), intent.getStringExtra(Intent.EXTRA_SUBJECT))
+            Intent.ACTION_VIEW -> handleSignInLink(intent)
+        }
+        vm.open(intent.getStringExtra(Notifications.EXTRA_OPEN))
     }
 
     /** Every sign-in comes back as planner://auth?service=…&code=…&state=… (planner-debug:// for Dev). */
