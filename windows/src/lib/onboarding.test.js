@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STEPS, advance, currentStep, skip } from './onboarding.js';
+import { STEPS, advance, currentStep, returningUser, skip } from './onboarding.js';
 
 const signedIn = { google: { connected: true } };
 const signedOut = { google: { connected: false } };
@@ -25,4 +25,15 @@ test('skipping or finishing hides the setup for good', () => {
   assert.deepEqual(advance(0), { step: 1 });
   assert.deepEqual(advance(STEPS.length - 1), { done: true });
   assert.equal(currentStep(advance(STEPS.length - 1), signedIn), null);
+});
+
+test('signing in with an account that already has projects skips the setup', () => {
+  const settings = { projects: [{ id: 'p1', name: 'Werk' }] };
+  assert.equal(returningUser(settings), true);
+  assert.equal(returningUser({ projects: [] }), false);
+  assert.equal(currentStep({}, signedIn, settings), null);
+  // Not before the sign-in, and not halfway a new setup.
+  assert.equal(currentStep({}, signedOut, settings), 0);
+  assert.equal(currentStep({ step: 4 }, signedIn, settings), 4);
+  assert.equal(currentStep({}, signedIn, { projects: [] }), 0);
 });

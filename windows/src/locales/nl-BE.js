@@ -452,6 +452,7 @@ export default {
   'onboarding.finish': 'Klaar',
   'onboarding.welcome': 'Welkom bij Planner',
   'onboarding.intro': 'Planner zet je taken uit Notion en ClickUp in je Google Agenda en houdt je tijd bij in Notion. Begin met je Google-account.',
+  'onboarding.returning': 'Gebruikte je Planner al? Meld je aan met hetzelfde Google-account, dan komen je instellingen vanzelf mee en sla je deze stappen over.',
   'onboarding.calendarsTitle': 'Welke agenda\'s wil je zien?',
   'onboarding.calendarsBody': 'Je kan dit later aanpassen met "Tonen" of in Instellingen.',
   'onboarding.slotTitle': 'Agenda voor tijdsloten',
