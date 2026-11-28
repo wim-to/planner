@@ -1,0 +1,235 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { handleRequest } from './index.js';
+import { bufferMs, copyOf, isDue, patchFor, planJob, runAccount, scheduledCalsync, seal, stateKey, unseal } from './calsync.js';
+import { storageKey } from './sync.js';
+
+const TAG = 'Sync-123:';
+const timed = (id, start, end, extra = {}) => ({
+  id: `src-${id}`,
+  iCalUID: `${id}@google.com`,
+  summary: `Event ${id}`,
+  start: { dateTime: start },
+  end: { dateTime: end },
+  ...extra,
+});
+const full = { syncMode: 'full', skipFreeEvents: true };
+
+test('a copy keeps the title, carries the label and gets the buffers', () => {
+  const copy = copyOf(timed('a', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z', { description: 'notes', location: 'Room' }), { ...full, bufferBeforeH: 0, bufferBeforeM: 15, bufferAfterH: 1, color: 5 }, TAG);
+  assert.equal(copy.summary, 'Event a');
+  assert.equal(copy.description, 'Sync-123: a@google.com\n\nnotes');
+  assert.equal(copy.location, 'Room');
+  assert.equal(copy.start.dateTime, '2026-12-01T08:45:00.000Z');
+  assert.equal(copy.end.dateTime, '2026-12-01T11:00:00.000Z');
+  assert.equal(copy.colorId, '5');
+  assert.equal(copy.visibility, 'default');
+});
+
+test('private mode locks the copy and never colours it; custom mode masks', () => {
+  const source = timed('b', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z', { description: 'secret', location: 'Home' });
+  const priv = copyOf(source, { syncMode: 'private', color: 3, visibilityOverride: 'public' }, TAG);
+  assert.equal(priv.visibility, 'private');
+  assert.equal(priv.colorId, undefined);
+  const custom = copyOf(source, { syncMode: 'custom', titleMode: 'replace', titleContent: 'Bezet', stripDescription: true, stripLocation: true, transparencyOverride: 'free' }, TAG);
+  assert.equal(custom.summary, 'Bezet');
+  assert.equal(custom.description, 'Sync-123: b@google.com');
+  assert.equal(custom.location, '');
+  assert.equal(custom.transparency, 'transparent');
+  const prefix = copyOf(source, { syncMode: 'custom', titleMode: 'prefix', titleContent: 'W: ' }, TAG);
+  assert.equal(prefix.summary, 'W: Event b');
+});
+
+test('all-day events keep their dates and get no buffers', () => {
+  const copy = copyOf({ iCalUID: 'd@x', start: { date: '2026-12-02' }, end: { date: '2026-12-03' } }, { ...full, bufferBeforeH: 2 }, TAG);
+  assert.deepEqual(copy.start, { date: '2026-12-02' });
+  assert.deepEqual(copy.end, { date: '2026-12-03' });
+});
+
+test('buffers ignore empty and negative input', () => {
+  assert.equal(bufferMs('', -3), 0);
+  assert.equal(bufferMs('1', '30'), 90 * 60 * 1000);
+});
+
+test('the plan creates new copies, patches changed ones, removes leftovers and doubles', () => {
+  const a = timed('a', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z');
+  const b = timed('b', '2026-12-01T11:00:00Z', '2026-12-01T12:00:00Z');
+  const freeOne = timed('f', '2026-12-01T13:00:00Z', '2026-12-01T14:00:00Z', { transparency: 'transparent' });
+  const loop = timed('l', '2026-12-01T15:00:00Z', '2026-12-01T16:00:00Z', { description: 'Sync-123: other' });
+  const copyA = { id: 'd1', ...copyOf(a, full, TAG) };
+  const staleB = { id: 'd2', ...copyOf(b, full, TAG), summary: 'Old title' };
+  const doubleB = { id: 'd3', ...copyOf(b, full, TAG) };
+  const orphan = { id: 'd4', ...copyOf(timed('gone', '2026-12-01T17:00:00Z', '2026-12-01T18:00:00Z'), full, TAG) };
+  const foreign = { id: 'd5', summary: 'Mine', description: 'not synced', start: a.start, end: a.end };
+  const created = timed('n', '2026-12-02T09:00:00Z', '2026-12-02T10:00:00Z');
+  const plan = planJob({ SYNC_TAG: TAG }, [copyA, staleB, doubleB, orphan, foreign], [{ config: full, events: [a, b, freeOne, loop, created], ok: true }]);
+  assert.equal(plan.create.length, 1);
+  assert.equal(plan.create[0].summary, 'Event n');
+  assert.deepEqual(plan.patch, [{ id: 'd2', body: { summary: 'Event b' } }]);
+  assert.deepEqual(plan.remove.sort(), ['d3', 'd4']);
+});
+
+test('nothing is removed when a source could not be read', () => {
+  const orphan = { id: 'd4', ...copyOf(timed('gone', '2026-12-01T17:00:00Z', '2026-12-01T18:00:00Z'), full, TAG) };
+  const plan = planJob({ SYNC_TAG: TAG }, [orphan], [{ config: full, events: [], ok: false }]);
+  assert.deepEqual(plan.remove, []);
+});
+
+test('an unchanged copy needs no patch', () => {
+  const a = timed('a', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z');
+  const wanted = copyOf(a, full, TAG);
+  assert.equal(patchFor({ ...wanted, start: { dateTime: '2026-12-01T10:00:00+01:00' }, end: { dateTime: '2026-12-01T11:00:00+01:00' } }, wanted), null);
+});
+
+test('a run is due after its frequency, right away when the last one stopped early, never when off', () => {
+  const now = Date.parse('2026-12-01T12:00:00Z');
+  const state = { rt: 'x', lastRun: now - 14 * 60 * 1000 };
+  assert.equal(isDue({ frequency: 15 }, state, now), true);
+  assert.equal(isDue({ frequency: 30 }, state, now), false);
+  assert.equal(isDue({ frequency: 60 }, { ...state, result: { incomplete: true } }, now), true);
+  assert.equal(isDue({ frequency: 0 }, state, now), false);
+  assert.equal(isDue({ frequency: 15 }, { lastRun: 0 }, now), false);
+});
+
+test('the refresh token is sealed and only opens with the same secret', async () => {
+  const sealed = await seal('refresh-1', 'secret-a');
+  assert.notEqual(sealed.includes('refresh-1'), true);
+  assert.equal(await unseal(sealed, 'secret-a'), 'refresh-1');
+  assert.equal(await unseal(sealed, 'secret-b'), null);
+});
+
+// ---------- against a fake Google ----------
+
+function fakeGoogle(calendars) {
+  const calls = [];
+  const fetchImpl = async (input, init = {}) => {
+    const url = new URL(String(input));
+    calls.push(`${init.method || 'GET'} ${url.pathname}${url.search}`);
+    if (url.hostname === 'oauth2.googleapis.com' && url.pathname === '/tokeninfo') {
+      const token = url.searchParams.get('access_token');
+      return token.startsWith('good-') ? Response.json({ azp: 'gid', aud: 'gid', sub: token.slice(5) }) : new Response('{}', { status: 400 });
+    }
+    if (url.hostname === 'oauth2.googleapis.com' && url.pathname === '/token') {
+      const form = new URLSearchParams(init.body);
+      return form.get('refresh_token') === 'rt-1' ? Response.json({ access_token: 'good-1', expires_in: 3600 }) : Response.json({ error: 'invalid_grant' }, { status: 400 });
+    }
+    const m = /^\/calendar\/v3\/calendars\/([^/]+)\/events(?:\/([^/]+))?$/.exec(url.pathname);
+    const cal = calendars[decodeURIComponent(m[1])];
+    if (!cal) return new Response('{}', { status: 404 });
+    if (!m[2] && (init.method || 'GET') === 'GET') return Response.json({ items: cal });
+    if (!m[2] && init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      cal.push({ id: `new${cal.length}`, ...body });
+      return Response.json(body);
+    }
+    const idx = cal.findIndex((e) => e.id === decodeURIComponent(m[2]));
+    if (init.method === 'DELETE') {
+      cal.splice(idx, 1);
+      return new Response(null, { status: 204 });
+    }
+    Object.assign(cal[idx], JSON.parse(init.body));
+    return Response.json(cal[idx]);
+  };
+  return { calls, fetchImpl };
+}
+
+const settings = { frequency: 15, jobs: [{ DESTINATION_CALENDAR_ID: 'dest', SYNC_DAYS: 30, SYNC_TAG: TAG, SOURCES: [{ id: 'work', ...full }] }] };
+const NOW = Date.parse('2026-12-01T08:00:00Z');
+
+test('a run copies, never mails guests and is idempotent', async () => {
+  const google = fakeGoogle({ dest: [], work: [timed('a', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z'), timed('b', '2026-12-02T09:00:00Z', '2026-12-02T10:00:00Z')] });
+  const first = await runAccount(settings, 'good-1', google.fetchImpl, { now: NOW });
+  assert.deepEqual({ created: first.created, updated: first.updated, deleted: first.deleted, ok: first.ok }, { created: 2, updated: 0, deleted: 0, ok: true });
+  assert.ok(google.calls.filter((c) => c.startsWith('POST')).every((c) => c.includes('sendUpdates=none')));
+  const second = await runAccount(settings, 'good-1', google.fetchImpl, { now: NOW });
+  assert.deepEqual({ created: second.created, updated: second.updated, deleted: second.deleted }, { created: 0, updated: 0, deleted: 0 });
+});
+
+test('a run that hits the budget stops early and the next one finishes the job', async () => {
+  const work = Array.from({ length: 8 }, (_, i) => timed(`e${i}`, `2026-12-0${(i % 5) + 1}T09:0${i}:00Z`, `2026-12-0${(i % 5) + 1}T10:00:00Z`));
+  const google = fakeGoogle({ dest: [], work });
+  const first = await runAccount(settings, 'good-1', google.fetchImpl, { now: NOW, budget: 5 });
+  assert.equal(first.incomplete, true);
+  assert.equal(first.created, 3);
+  const second = await runAccount(settings, 'good-1', google.fetchImpl, { now: NOW, budget: 20 });
+  assert.equal(second.incomplete, false);
+  assert.equal(second.created, 5);
+});
+
+function memoryKv() {
+  const map = new Map();
+  return {
+    map,
+    async get(key, type) {
+      const value = map.get(key);
+      return value == null ? null : type === 'json' ? JSON.parse(value) : value;
+    },
+    async put(key, value) {
+      map.set(key, value);
+    },
+    async delete(key) {
+      map.delete(key);
+    },
+    async list({ prefix }) {
+      return { keys: [...map.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true };
+    },
+  };
+}
+
+const env = () => ({ SYNC: memoryKv(), STATE_SECRET: 's'.repeat(40), GOOGLE_CLIENT_ID: 'gid', GOOGLE_CLIENT_SECRET: 'gs' });
+const call = (path, method, token, body) =>
+  new Request(`https://planner.example.dev${path}`, {
+    method,
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+test('turning the sync on keeps an encrypted token, the cron runs it, turning it off wipes it', async () => {
+  const e = env();
+  e.SYNC.map.set(storageKey('1', 'settings'), JSON.stringify({ updatedAt: 1, data: { calsync: settings } }));
+  const google = fakeGoogle({ dest: [], work: [timed('a', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z')] });
+
+  assert.equal((await handleRequest(call('/calsync/token', 'PUT', 'good-1', { refresh_token: 'nope' }), e, google.fetchImpl)).status, 400);
+  assert.equal((await handleRequest(call('/calsync/token', 'PUT', 'good-1', { refresh_token: 'rt-1' }), e, google.fetchImpl)).status, 200);
+  assert.equal(e.SYNC.map.get(stateKey('1')).includes('rt-1'), false);
+
+  assert.deepEqual(await scheduledCalsync(e, google.fetchImpl, NOW), { ran: 1 });
+  const status = await (await handleRequest(call('/calsync/status', 'GET', 'good-1'), e, google.fetchImpl)).json();
+  assert.equal(status.enabled, true);
+  assert.equal(status.result.created, 1);
+  assert.deepEqual(await scheduledCalsync(e, google.fetchImpl, NOW + 60 * 1000), { ran: 0 });
+
+  assert.equal((await handleRequest(call('/calsync/token', 'DELETE', 'good-1'), e, google.fetchImpl)).status, 200);
+  assert.equal(e.SYNC.map.has(stateKey('1')), false);
+});
+
+test('a manual run and clearing work with the caller token; clearing only removes copies', async () => {
+  const e = env();
+  e.SYNC.map.set(storageKey('1', 'settings'), JSON.stringify({ updatedAt: 1, data: { calsync: settings } }));
+  const cals = { dest: [{ id: 'mine', summary: 'Own', description: 'x', start: { dateTime: '2026-12-01T09:00:00Z' }, end: { dateTime: '2026-12-01T10:00:00Z' } }], work: [timed('a', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z')] };
+  const google = fakeGoogle(cals);
+  const run = await (await handleRequest(call('/calsync/run', 'POST', 'good-1'), e, google.fetchImpl)).json();
+  assert.equal(run.created, 1);
+  assert.equal((await handleRequest(call('/calsync/clear', 'POST', 'good-1', { calendarId: 'other' }), e, google.fetchImpl)).status, 404);
+  const cleared = await (await handleRequest(call('/calsync/clear', 'POST', 'good-1', { calendarId: 'dest' }), e, google.fetchImpl)).json();
+  assert.deepEqual(cleared, { deleted: 1, more: false });
+  assert.deepEqual(cals.dest.map((ev) => ev.id), ['mine']);
+});
+
+test('calsync refuses missing tokens and unknown routes', async () => {
+  const e = env();
+  const google = fakeGoogle({});
+  assert.equal((await handleRequest(call('/calsync/status', 'GET'), e, google.fetchImpl)).status, 401);
+  assert.equal((await handleRequest(call('/calsync/run', 'GET', 'good-1'), e, google.fetchImpl)).status, 405);
+  assert.equal((await handleRequest(call('/calsync/other', 'GET', 'good-1'), e, google.fetchImpl)).status, 404);
+});
+
+test('a revoked sign-in stops the schedule and asks to turn it on again', async () => {
+  const e = env();
+  e.SYNC.map.set(storageKey('1', 'settings'), JSON.stringify({ updatedAt: 1, data: { calsync: settings } }));
+  e.SYNC.map.set(stateKey('1'), JSON.stringify({ rt: await seal('revoked', e.STATE_SECRET) }));
+  await scheduledCalsync(e, fakeGoogle({}).fetchImpl, NOW);
+  const state = JSON.parse(e.SYNC.map.get(stateKey('1')));
+  assert.equal(state.rt, undefined);
+  assert.equal(state.result.error, 'reauth');
+});
