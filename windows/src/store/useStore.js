@@ -11,6 +11,7 @@ import { addDays, addMinutes, dayStart, offsetISO, parseYMD, viewRange, ymd } fr
 import { checkMeetingLink, linkToMeeting, parseSlot, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
 import { entryFromPage, pickOpdracht, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
+import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
 import { endSeriesBefore, followingRecurrence, shiftSeriesTimes } from '../lib/recurring.js';
 import { buildSchedule, createNotifier, normalizeNotify } from '../lib/notify.js';
@@ -37,6 +38,11 @@ function readDevice(storage) {
 
 export const useStore = create((set, get) => {
   const t = (key, vars) => translate(get().settings.lang, key, vars);
+  const signInFailedText = (service, error) => {
+    const reason = signInReason(error);
+    const vars = { service: t(`service.${service}`), reason };
+    return reason ? t('toast.signInFailedReason', vars) : t('toast.signInFailed', vars);
+  };
   const toast = (text, kind = 'info') => {
     const id = Math.random().toString(36).slice(2);
     set((s) => ({ toasts: [...s.toasts, { id, text, kind }] }));
@@ -116,7 +122,7 @@ export const useStore = create((set, get) => {
       platform.setTheme(get().settings.theme);
 
       const signIn = await platform.completeSignIn();
-      if (signIn && signIn.error) toast(t('toast.signInFailed', { service: t(`service.${signIn.service}`) }), 'error');
+      if (signIn && signIn.error) toast(signInFailedText(signIn.service, signIn.error), 'error');
       set({ accounts: await platform.accounts() });
       platform.onAuthChanged(async () => {
         const accounts = await platform.accounts();
@@ -169,7 +175,7 @@ export const useStore = create((set, get) => {
         if (service === 'google') await get().afterGoogle();
         else await get().loadTasks();
       } catch (e) {
-        if (!/CANCELLED/.test(errText(e))) toast(t('toast.signInFailed', { service: t(`service.${service}`) }), 'error');
+        if (!/CANCELLED/.test(errText(e))) toast(signInFailedText(service, e), 'error');
       } finally {
         set({ signingIn: null });
       }

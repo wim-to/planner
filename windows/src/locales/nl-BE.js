@@ -16,6 +16,7 @@ export default {
   'place.planner': 'Planner',
 
   'toast.signInFailed': 'Aanmelden bij {service} is niet gelukt.',
+  'toast.signInFailedReason': 'Aanmelden bij {service} is niet gelukt ({reason}).',
   'toast.expired': 'De aanmelding bij {service} is verlopen. Meld je opnieuw aan in Instellingen.',
   'toast.saveFailed': 'Niet bewaard: {error}',
 

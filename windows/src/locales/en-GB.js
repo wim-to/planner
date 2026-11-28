@@ -16,6 +16,7 @@ export default {
   'place.planner': 'Planner',
 
   'toast.signInFailed': 'Signing in to {service} did not work.',
+  'toast.signInFailedReason': 'Signing in to {service} did not work ({reason}).',
   'toast.expired': 'Your {service} sign-in has expired. Sign in again in Settings.',
   'toast.saveFailed': 'Not saved: {error}',
 
