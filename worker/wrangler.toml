@@ -17,7 +17,7 @@ routes = [
 [assets]
 directory = "../web/public"
 binding = "ASSETS"
-run_worker_first = ["/auth/*", "/api/*", "/sync/*"]
+run_worker_first = ["/auth/*", "/api/*", "/sync/*", "/calsync/*"]
 not_found_handling = "single-page-application"
 
 [vars]
@@ -32,3 +32,9 @@ CLICKUP_CLIENT_ID = "I1G28CD2NR11YWRLHOXNXPZ7G8X5W1XN"
 # the first deploy and keeps using it.
 [[kv_namespaces]]
 binding = "SYNC"
+
+# Calendar sync (src/calsync.js): every 15 minutes the worker runs the accounts whose schedule is due.
+# On the Workers Free plan a run may make at most 50 calls to Google; CALSYNC_BUDGET (a plain
+# variable, default 45) can be raised on the Paid plan.
+[triggers]
+crons = ["*/15 * * * *"]

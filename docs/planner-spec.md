@@ -143,14 +143,28 @@ the dates, and a "Tijd" section in the task panel (logged vs planned).
 - **Settings**: accounts (Google, Notion, ClickUp: connect / disconnect / status), calendars
   (on, colour, slot calendar), projects (name, colour, order, task sources, time tracking),
   display (theme, hours, week start, language), export/import.
-- **Agendasynchronisatie** (calendar sync settings; Wim, 2026-11-28: an advanced function, desktop
-  and web only, NOT on Android or the phone layout ≤599 px). Same fields and names as the artifact
-  (`/mnt/project-files/planner-shadcn/src/c14.js`, settings key `calsync`:
-  `{frequency, jobs:[{destination, days, tag, sources:[{id, syncMode, skipFreeEvents, titleMode,
-  titleContent, strip*, color, transparencyOverride, visibilityOverride, buffer*}]}]}`), stored in
-  the synced settings document. As in the artifact, only the settings are kept; the copying itself
-  is not part of this release. Android never shows it and must keep the `calsync` key untouched
-  when it merges and saves settings.
+- **Agendasynchronisatie** (calendar sync; Wim, 2026-11-28: advanced, desktop and web only, NOT on
+  Android or the phone layout ≤599 px; it must really copy events). A port of Wim's Apps Script
+  "Calendar Sync", same settings key `calsync` in the synced settings document, same field names:
+  `{frequency: 0|15|30|60|1440, jobs:[{DESTINATION_CALENDAR_ID, SYNC_DAYS, SYNC_TAG, SOURCES:[{id,
+  syncMode: full|private|custom, skipFreeEvents, titleMode: keep|prefix|replace, titleContent,
+  stripDescription, stripLocation, stripAttachments, color: ""|1..11, transparencyOverride:
+  ""|busy|free, visibilityOverride: ""|source|private|public, bufferBeforeH, bufferBeforeM,
+  bufferAfterH, bufferAfterM}]}]}`. UI as the artifact (`planner-shadcn/src/c14.js`).
+  The copying runs on the worker (`worker/src/calsync.js`, cron every 15 min), so no app has to be
+  open. The app:
+  - frequency set above 0 → `PUT /calsync/token {refresh_token}` (the app's Google refresh token;
+    the worker stores it encrypted); frequency 0 → `DELETE /calsync/token`.
+  - after saving the calsync settings (settings doc PUT done) → `POST /calsync/run`, show
+    "N nieuw, N bijgewerkt, N verwijderd" as a toast; `incomplete: true` → "Rest volgt binnen 15 min".
+  - `GET /calsync/status` on opening the section: show "Laatst gesynchroniseerd <time>" under the
+    frequency; `result.error === "reauth"` → "Opnieuw aanzetten" button (PUT token again).
+  - "Kopieën wissen" per destination → confirm dialog, then `POST /calsync/clear {calendarId}`
+    repeated while `more: true`. Only the sync's own copies are deleted, never other events.
+  - New job: SYNC_TAG = `Sync-<random 5 digits>:`, EXCEPT when the chosen destination already holds
+    copies: the app lists a few events in it (`q=Sync-`) and adopts the label it finds
+    (`/Sync-\d+:/`), so copies made by the Apps Script are taken over, not duplicated.
+  All Bearer = Google access token. Android never shows it and keeps the `calsync` key untouched.
 - **"Where is this stored" icons** (Wim, 2026-11-28: icon only, no sentences): a small muted
   monochrome icon (16 px) of the place where a setting's data lives, right of the heading. No
   popover, no help text; its accessible label (and desktop hover title) is only the place's name
