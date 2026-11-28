@@ -1,0 +1,120 @@
+// Notifications (spec section 6, "Meldingen"): what to show when, computed from the cached data.
+// Settings key `notify` in the synced settings.
+
+import { addDays, dayStart, isDateOnly, parseAny } from './dates.js';
+import { taskTimes } from './planning.js';
+
+export const LEADS = [0, 5, 10, 15, 30, 60, 1440];
+export const LONG_RUNNING = [0, 4, 8, 10];
+const MIN = 60000;
+
+export function defaultNotify() {
+  return { events: true, taskPlanning: true, taskDeadline: true, lead: 15, allDayTime: '09:00', longRunningHours: 8 };
+}
+
+export function normalizeNotify(n) {
+  const d = defaultNotify();
+  const x = n && typeof n === 'object' ? n : {};
+  return {
+    ...x,
+    events: x.events !== false,
+    taskPlanning: x.taskPlanning !== false,
+    taskDeadline: x.taskDeadline !== false,
+    lead: LEADS.includes(x.lead) ? x.lead : d.lead,
+    allDayTime: typeof x.allDayTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.allDayTime) ? x.allDayTime : d.allDayTime,
+    longRunningHours: LONG_RUNNING.includes(x.longRunningHours) ? x.longRunningHours : d.longRunningHours,
+  };
+}
+
+/** Popup reminder minutes of an event: its own overrides, or its calendar's defaults. */
+export function eventReminderMinutes(ev, calendarDefaults = []) {
+  const r = ev.reminders || { useDefault: true };
+  const list = r.useDefault ? calendarDefaults : r.overrides || [];
+  return [...new Set(list.filter((x) => x && x.method === 'popup' && Number.isFinite(x.minutes)).map((x) => x.minutes))];
+}
+
+/** The moment to notify for a date-only value (a local day), with the lead (1 dag = day before). */
+export function allDayMoment(day, allDayTime, lead) {
+  const [h, m] = allDayTime.split(':').map(Number);
+  const base = lead >= 1440 ? addDays(dayStart(day), -1) : dayStart(day);
+  return new Date(base.getFullYear(), base.getMonth(), base.getDate(), h, m);
+}
+
+/**
+ * Every notification due in [now, now + horizonMs): [{id, at, kind, title, when, target}].
+ * kind: 'event' | 'planning' | 'deadline' | 'longRunning'. target: {type, ...} for the panel.
+ */
+export function buildSchedule({ events = [], tasks = [], entries = [], calendars = [], isVisible = () => true, notify, now, horizonMs = 24 * 3600000 }) {
+  const n = normalizeNotify(notify);
+  const end = now + horizonMs;
+  const out = [];
+  const add = (item) => {
+    const t = item.at.getTime();
+    if (t >= now && t < end) out.push({ ...item, at: t });
+  };
+  if (n.events) {
+    const defaults = Object.fromEntries(calendars.map((c) => [c.id, c.defaultReminders || []]));
+    for (const ev of events) {
+      if (!isVisible(ev.calId) || ev.status === 'cancelled' || ev.selfDeclined) continue;
+      for (const minutes of eventReminderMinutes(ev, defaults[ev.calId])) {
+        add({ id: `ev:${ev.calId}:${ev.id}:${minutes}`, at: new Date(ev.start.getTime() - minutes * MIN), kind: 'event', title: ev.title, when: ev.start.getTime(), allDay: ev.allDay, target: { type: 'event', calId: ev.calId, id: ev.id } });
+      }
+    }
+  }
+  for (const task of tasks) {
+    if (task.done) continue;
+    if (n.taskPlanning && task.ps) {
+      const tt = taskTimes(task);
+      if (tt) add({ id: `plan:${task.key}:${task.ps}`, at: tt.allDay ? allDayMoment(tt.start, n.allDayTime, n.lead) : new Date(tt.start.getTime() - n.lead * MIN), kind: 'planning', title: task.title, when: tt.start.getTime(), allDay: tt.allDay, target: { type: 'task', key: task.key } });
+    }
+    if (n.taskDeadline && task.deadline) {
+      const d = parseAny(task.deadline);
+      if (d && !Number.isNaN(d.getTime())) {
+        const allDay = isDateOnly(task.deadline);
+        add({ id: `due:${task.key}:${task.deadline}`, at: allDay ? allDayMoment(d, n.allDayTime, n.lead) : new Date(d.getTime() - n.lead * MIN), kind: 'deadline', title: task.title, when: d.getTime(), allDay, target: { type: 'task', key: task.key } });
+      }
+    }
+  }
+  if (n.longRunningHours) {
+    for (const e of entries) {
+      if (e.running && e.start) add({ id: `long:${e.id}`, at: new Date(e.start.getTime() + n.longRunningHours * 3600000), kind: 'longRunning', title: e.description, hours: n.longRunningHours, target: { type: 'time', id: e.id } });
+    }
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
+/**
+ * Keeps one timer per scheduled notification; call with each new schedule. `show(item)` fires.
+ * Items already shown (by id) are not shown again.
+ */
+export function createNotifier({ show, setTimer = setTimeout, clearTimer = clearTimeout, now = () => Date.now() }) {
+  const timers = new Map();
+  const shown = new Set();
+  return {
+    update(schedule) {
+      const ids = new Set(schedule.map((s) => s.id));
+      for (const [id, h] of timers) {
+        if (!ids.has(id)) {
+          clearTimer(h);
+          timers.delete(id);
+        }
+      }
+      for (const item of schedule) {
+        if (timers.has(item.id) || shown.has(item.id)) continue;
+        timers.set(
+          item.id,
+          setTimer(() => {
+            timers.delete(item.id);
+            shown.add(item.id);
+            show(item);
+          }, Math.max(0, item.at - now())),
+        );
+      }
+    },
+    clear() {
+      for (const h of timers.values()) clearTimer(h);
+      timers.clear();
+    },
+    pending: () => [...timers.keys()],
+  };
+}

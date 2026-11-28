@@ -1,0 +1,90 @@
+// Search, keyboard shortcuts and undo (spec section 6, "Also in this release" 1, 2, 4).
+
+/** Case- and accent-insensitive text for matching. */
+export const fold = (s) =>
+  String(s || '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase();
+
+/** Tasks and events matching every word of the query; titles that start with it come first. */
+export function search(query, { tasks = [], events = [] }, limit = 30) {
+  const q = fold(query).trim();
+  if (!q) return [];
+  const words = q.split(/\s+/);
+  const score = (title, extra) => {
+    const t = fold(title);
+    const hay = `${t} ${fold(extra)}`;
+    if (!words.every((w) => hay.includes(w))) return -1;
+    return t.startsWith(q) ? 0 : t.includes(q) ? 1 : 2;
+  };
+  const out = [];
+  for (const task of tasks) {
+    const s = score(task.title, task.listName || '');
+    if (s >= 0) out.push({ type: 'task', score: s, title: task.title, key: task.key, when: task.ps || task.deadline || null, item: task });
+  }
+  for (const ev of events) {
+    const s = score(ev.title, `${ev.location || ''} ${ev.description || ''}`);
+    if (s >= 0) out.push({ type: 'event', score: s, title: ev.title, key: `${ev.calId}:${ev.id}`, when: ev.start, item: ev });
+  }
+  return out.sort((a, b) => a.score - b.score || String(a.title).localeCompare(String(b.title))).slice(0, limit);
+}
+
+/** Google Calendar-like shortcuts. Returns an action name or null. */
+export function shortcutFor(e) {
+  const tag = (e.target && e.target.tagName) || '';
+  const editing = /^(INPUT|TEXTAREA|SELECT)$/.test(tag) || (e.target && e.target.isContentEditable);
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') return 'search';
+  if (e.key === 'Escape') return 'escape';
+  if (editing || e.ctrlKey || e.metaKey || e.altKey) return null;
+  const map = { d: 'view:day', x: 'view:3day', w: 'view:week', m: 'view:month', t: 'today', j: 'next', k: 'prev', ArrowRight: 'next', ArrowLeft: 'prev', n: 'new', '/': 'search', '?': 'help' };
+  return map[e.key.length === 1 ? e.key.toLowerCase() : e.key] || (e.key === '?' ? 'help' : null);
+}
+
+export const SHORTCUTS = [
+  ['D', 'view:day'],
+  ['X', 'view:3day'],
+  ['W', 'view:week'],
+  ['M', 'view:month'],
+  ['T', 'today'],
+  ['J / →', 'next'],
+  ['K / ←', 'prev'],
+  ['N', 'new'],
+  ['/ · Ctrl+K', 'search'],
+  ['Esc', 'escape'],
+  ['?', 'help'],
+];
+
+/** The undo of the last action: one entry, kept for `ms` (the snackbar's life). */
+export function createUndo({ ms = 6000, now = () => Date.now() } = {}) {
+  let entry = null;
+  return {
+    push(label, revert) {
+      entry = { label, revert, until: now() + ms, id: Math.random().toString(36).slice(2) };
+      return entry;
+    },
+    current: () => (entry && entry.until > now() ? entry : null),
+    async undo(id) {
+      const e = entry;
+      if (!e || e.until <= now() || (id && e.id !== id)) return false;
+      entry = null;
+      await e.revert();
+      return true;
+    },
+    clear() {
+      entry = null;
+    },
+  };
+}
+
+/** Your own attendee entry with a new response (RSVP writes only that). */
+export function rsvpAttendees(attendees, response) {
+  return (attendees || []).map((a) => (a.self ? { ...a, responseStatus: response } : a));
+}
+
+/** The meeting link of an event: hangoutLink or the first video entry point. */
+export function joinLink(item) {
+  if (item.hangoutLink) return item.hangoutLink;
+  const ep = ((item.conferenceData && item.conferenceData.entryPoints) || []).find((p) => p.entryPointType === 'video' && /^https:\/\//.test(p.uri || ''));
+  return ep ? ep.uri : null;
+}

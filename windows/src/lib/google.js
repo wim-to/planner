@@ -2,6 +2,7 @@
 // (Electron main process or the web session); it adds the token.
 
 import { offsetISO, parseYMD, ymd } from './dates.js';
+import { joinLink } from './commands.js';
 
 export const EVENT_TYPES = ['default', 'outOfOffice', 'focusTime', 'fromGmail'];
 const enc = encodeURIComponent;
@@ -43,6 +44,11 @@ export function fromGoogle(item, calId) {
     htmlLink: item.htmlLink || '',
     eventType: item.eventType || 'default',
     recurring: !!item.recurringEventId,
+    recurringEventId: item.recurringEventId || null,
+    recurrence: item.recurrence || null,
+    reminders: item.reminders || { useDefault: true },
+    selfResponse: (attendees.find((a) => a.self) || {}).responseStatus || null,
+    joinLink: joinLink(item),
     organizerSelf: item.organizer ? !!item.organizer.self : true,
   };
 }
@@ -68,6 +74,7 @@ export function createGoogle(request) {
         name: c.summaryOverride || c.summary || c.id,
         color: c.backgroundColor || '#2D7FF9',
         primary: !!c.primary,
+        defaultReminders: c.defaultReminders || [],
         writable: c.accessRole === 'owner' || c.accessRole === 'writer',
       }));
     },

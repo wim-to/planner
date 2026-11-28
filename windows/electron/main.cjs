@@ -1,7 +1,7 @@
 // Planner for Windows: the Electron main process. It shows the one Planner window, holds the
 // sign-ins (tokens.cjs, auth.cjs) and makes every network call for the window (apiRequest.cjs),
 // so the page itself never sees a token and can only reach the four fixed hosts.
-const { app, BrowserWindow, ipcMain, nativeTheme, net, protocol, safeStorage, screen, shell, systemPreferences } = require('electron');
+const { app, BrowserWindow, Menu, Notification, Tray, ipcMain, nativeImage, nativeTheme, net, protocol, safeStorage, screen, shell, systemPreferences } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const Store = require('electron-store');
@@ -9,12 +9,18 @@ const { createTokenStore } = require('./tokens.cjs');
 const { createAuth } = require('./auth.cjs');
 const { createApi } = require('./apiRequest.cjs');
 const { restoreBounds } = require('./windowState.cjs');
+const { cleanNotification, cleanTimerState, menuItems, tooltip } = require('./tray.cjs');
 const { APP_ORIGIN, APP_SCHEME, resolveBundlePath } = require('./bundlePath.cjs');
 
 // encryptionKey only obfuscates the file; the sign-ins inside are encrypted with DPAPI (tokens.cjs).
 const store = new Store({ encryptionKey: 'planner-local-config-v1', defaults: { window: null, locale: 'nl' } });
 
 let mainWindow = null;
+let tray = null;
+let quitting = false;
+let timerState = { running: false };
+// Started by Windows at sign-in ("Starten bij aanmelden"): stay in the tray until opened.
+const startHidden = process.argv.includes('--hidden');
 
 const tokens = createTokenStore(store, safeStorage);
 const auth = createAuth({
@@ -97,7 +103,9 @@ function createWindow() {
     },
   });
   if (bounds.maximized) mainWindow.maximize();
-  mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.once('ready-to-show', () => {
+    if (!startHidden) mainWindow.show();
+  });
 
   // The window only ever shows the bundled UI. Links go through shell:openExternal.
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -125,7 +133,14 @@ function createWindow() {
   };
   mainWindow.on('resize', later);
   mainWindow.on('move', later);
-  mainWindow.on('close', saveBounds);
+  mainWindow.on('close', (event) => {
+    saveBounds();
+    // Closing keeps Planner in the tray (timer, notifications); Afsluiten in the tray menu quits.
+    if (!quitting && tray) {
+      event.preventDefault();
+      mainWindow.hide();
+    }
+  });
   mainWindow.on('focus', () => mainWindow.webContents.send('window:focus'));
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -133,7 +148,7 @@ function createWindow() {
 }
 
 function showWindow() {
-  if (!mainWindow) return;
+  if (!mainWindow) createWindow();
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
@@ -171,8 +186,67 @@ on('app:setTheme', (_event, theme) => {
   nativeTheme.themeSource = THEME_SOURCES[theme] || 'system';
   mainWindow?.setBackgroundColor(background());
 });
-on('app:setLocale', (_event, locale) => {
-  if (locale === 'nl' || locale === 'en') store.set('locale', locale);
+on('app:setLocale', (_event, value) => {
+  if (value === 'nl' || value === 'en') store.set('locale', value);
+  updateTray();
+});
+
+// ---- Tray, notifications, start at sign-in ----
+
+const autostart = () => app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin;
+function setAutostart(value) {
+  app.setLoginItemSettings({ openAtLogin: !!value, args: value ? ['--hidden'] : [] });
+}
+const locale = () => (store.get('locale') === 'en' ? 'en' : 'nl');
+
+function trayAction(id) {
+  if (id === 'quit') {
+    quitting = true;
+    app.quit();
+    return;
+  }
+  if (id === 'autostart') {
+    setAutostart(!autostart());
+    updateTray();
+    return;
+  }
+  showWindow();
+  if (id === 'start' || id === 'stop') mainWindow?.webContents.send('tray:action', id);
+}
+
+function updateTray() {
+  if (!tray) return;
+  tray.setToolTip(tooltip(timerState, locale()));
+  const template = menuItems(timerState, { locale: locale(), autostart: autostart() }).map((item) => (item.type === 'separator' ? { type: 'separator' } : { label: item.label, type: item.type || 'normal', checked: item.checked, click: () => trayAction(item.id) }));
+  tray.setContextMenu(Menu.buildFromTemplate(template));
+}
+
+function createTray() {
+  tray = new Tray(nativeImage.createFromPath(assetPath('icon.ico')));
+  tray.on('click', () => showWindow());
+  updateTray();
+  // The tooltip shows the running time.
+  setInterval(() => timerState.running && updateTray(), 60000);
+}
+
+on('timer:state', (_event, state) => {
+  timerState = cleanTimerState(state);
+  updateTray();
+});
+on('notify:show', (_event, data) => {
+  const n = cleanNotification(data);
+  if (!n || !Notification.isSupported()) return;
+  const note = new Notification({ title: n.title, body: n.body, icon: assetPath('icon-256.png') });
+  note.on('click', () => {
+    showWindow();
+    mainWindow?.webContents.send('notify:click', n.id);
+  });
+  note.show();
+});
+handle('app:getAutostart', () => autostart());
+on('app:setAutostart', (_event, value) => {
+  setAutostart(value === true);
+  updateTray();
 });
 
 // ---- App lifecycle ----
@@ -189,6 +263,7 @@ if (!app.requestSingleInstanceLock()) {
       return net.fetch(pathToFileURL(file).toString());
     });
     createWindow();
+    createTray();
     if (process.platform === 'win32') {
       systemPreferences.on('accent-color-changed', () => {
         const accent = accentColor();
@@ -198,4 +273,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 }
 
+app.on('before-quit', () => {
+  quitting = true;
+});
 app.on('window-all-closed', () => app.quit());

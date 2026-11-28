@@ -1,0 +1,19 @@
+// The platform adapter: the only place the UI touches the system. Same interface on both:
+//   kind                      'windows' | 'web'
+//   accounts()                {google, notion, clickup: {connected, expired?, workspaceName?}}
+//   signIn(service)           Windows: resolves when signed in; web: leaves the page for the sign-in
+//   cancelSignIn(), signOut(service)
+//   request(service, req)     {status, data}; service google | notion | clickup | sync | calsync
+//   openExternal(url), setTheme(theme), setLocale(lang)
+//   onAuthChanged(cb), onFocus(cb)       return an unsubscribe function
+//   completeSignIn()          web: redeems a sign-in answer in the address; Windows: null
+//   storage                   {get(key), set(key, value)} for the local cache (JSON)
+import { createElectronPlatform } from './electron.js';
+import { createWebPlatform } from './web.js';
+import { localJson } from './storage.js';
+
+export function createPlatform() {
+  const storage = localJson(window.localStorage);
+  if (window.plannerAPI) return createElectronPlatform(window.plannerAPI, storage);
+  return createWebPlatform({ storage, session: window.sessionStorage, location: window.location, history: window.history, fetchImpl: window.fetch.bind(window) });
+}

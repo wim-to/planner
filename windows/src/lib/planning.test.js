@@ -11,12 +11,17 @@ const clickTask = { key: taskKey('clickup', '86abc'), src: 'clickup', id: '86abc
 test('slot description: written exactly as the spec, read back in order', () => {
   const text = slotDescription('Werk', [notionTask, clickTask]);
   assert.equal(text, `Tijdslot van de Planner\nProject: Werk\n\nTaken:\n1. Offerte\nhttps://www.notion.so/Offerte-${NID}\n2. Bug\nhttps://app.clickup.com/t/86abc`);
-  assert.deepEqual(parseSlot(text, 'Iets anders'), { project: 'Werk', keys: [notionTask.key, clickTask.key] });
+  const parsed = parseSlot(text, 'Iets anders');
+  assert.equal(parsed.project, 'Werk');
+  assert.deepEqual(parsed.keys, [notionTask.key, clickTask.key]);
+  assert.deepEqual(parsed.items[1], { key: clickTask.key, title: 'Bug', url: clickTask.url });
 });
 
 test('slot description: project from the title, team ids, dashed ids and HTML from Google', () => {
   const html = 'Tijdslot van de Planner<br><br>Taken:<br>1. A<br><a href="https://app.clickup.com/t/9012345/86xyz">link</a><br>2. B<br>https://www.notion.so/1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809';
-  assert.deepEqual(parseSlot(html, 'Klant X'), { project: 'Klant X', keys: ['clickup:86xyz', notionTask.key] });
+  const parsed = parseSlot(html, 'Klant X');
+  assert.equal(parsed.project, 'Klant X');
+  assert.deepEqual(parsed.keys, ['clickup:86xyz', notionTask.key]);
   assert.equal(keyFromUrl('https://example.com/1a2b3c4d5e6f708192a3b4c5d6e7f809'), null);
 });
 

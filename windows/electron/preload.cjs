@@ -21,4 +21,10 @@ contextBridge.exposeInMainWorld('plannerAPI', {
   onAuthChanged: subscribe('auth:changed'),
   onFocus: subscribe('window:focus'),
   onAccentColorChanged: subscribe('appearance:accent'),
+  setTimerState: (state) => ipcRenderer.send('timer:state', state),
+  notify: (notification) => ipcRenderer.send('notify:show', notification),
+  onNotificationClick: subscribe('notify:click'),
+  onTrayAction: subscribe('tray:action'),
+  getAutostart: () => ipcRenderer.invoke('app:getAutostart'),
+  setAutostart: (value) => ipcRenderer.send('app:setAutostart', value),
 });

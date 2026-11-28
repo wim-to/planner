@@ -35,17 +35,23 @@ export function parseSlot(description, title = '') {
     .replace(/<[^>]+>/g, '')
     .replace(/&amp;/g, '&');
   let project = null;
-  const keys = [];
+  const items = [];
+  let pending = '';
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     const m = /^project:\s*(.+)$/i.exec(line);
     if (m && project === null) project = m[1].trim();
+    const numbered = /^\d+\.\s+(.*)$/.exec(line);
+    if (numbered) pending = numbered[1];
     for (const part of line.split(/\s+/)) {
       const k = keyFromUrl(part);
-      if (k && !keys.includes(k)) keys.push(k);
+      if (k && !items.some((it) => it.key === k)) {
+        items.push({ key: k, title: pending, url: part });
+        pending = '';
+      }
     }
   }
-  return { project: project || String(title || '').trim() || null, keys };
+  return { project: project || String(title || '').trim() || null, keys: items.map((it) => it.key), items };
 }
 
 /** The description Planner writes into a slot event (fixed Dutch: every app parses it). */
