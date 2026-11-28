@@ -96,7 +96,13 @@ werkdatum|do date; deadline|due|vervaldatum|einddatum|uiterlijk), editable in Se
   (32 hex) and `app.clickup.com/t/<id>` URLs, in order. A task "in" a slot gets its planning set
   to the slot's time as well, so it also looks planned in Notion/ClickUp.
 - **Meeting membership**: a task whose planning exactly matches an ordinary event's time is shown
-  inside that event.
+  inside that event. Linking a task to a meeting ONLY changes the task's planning (Notion date
+  prop / ClickUp plan doc); the meeting itself is never written (Wim, 2026-11-28: private tasks
+  must never end up in a shared event or trigger invitations). Order of tasks inside a meeting =
+  order of creation/planning start, no stored order.
+- **Never touch other events implicitly**: only events in `slotCal` without attendees get a
+  Planner description. Any event write uses `sendUpdates=none`, except when the user edits an
+  event with guests in the Afspraak panel and explicitly ticks "Genodigden verwittigen".
 
 ## 5. Time tracking (same rules as Time Tracker for Notion, so its apps adopt Planner's timers)
 
