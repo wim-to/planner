@@ -1,5 +1,43 @@
 # Technical decisions
 
+## 2026-11-28: Android: Planner instead of Time Tracker, without Firebase
+
+The Android app is rebuilt as Planner (application ID `to.wim.planner`, Dev build
+`to.wim.planner.debug` "Planner Dev"), from the same spec as Windows and the website.
+
+- **Firebase removed.** Time Tracker used Firebase Cloud Messaging to show a timer started on the PC.
+  Planner has no push: each device loads the time entries from Notion (every 60 seconds while open,
+  every 30 minutes in the background), so the `google-services.json`, the Firebase plugin and the
+  push permissions are gone and no data goes to Firebase.
+- **Two languages.** Planner is written for nl-BE with an English translation, like the website, so
+  `values-fr`, `-de`, `-es` and `-it` were dropped. The language is a synced setting (`lang`),
+  applied by the app itself rather than by the phone's per-app language.
+- **Icon:** the chosen Planner icon (blue calendar, `icon/blauw/d-kalender-taart`) for the launcher
+  layers and `ic_launcher-playstore.png` (512 x 512) for the store listing.
+- **Rounding** of time entries reads the spec as Time Tracker does: when the timer stops, the start
+  stays and the end is rounded up to whole steps of the project's rounding minutes counted from the
+  start, at least one step.
+
+## 2026-11-28: Android: notifications without WorkManager, widgets with Glance
+
+- **Reminders** are alarms (`AlarmManager`), exact where the phone allows it. They are worked out
+  from the cached data by plain code (`Reminders.kt`, unit tested), with the same `notify` field
+  names as the web app (`events`, `taskPlanning`, `taskDeadline`, `lead`, `allDayTime`,
+  `longRunningHours`), so both read the same synced settings.
+- **Background refresh** is a periodic `JobScheduler` job (30 minutes, with a network) and a boot
+  receiver, which needs no extra library. Its job id is far above the ids WorkManager hands out
+  (WorkManager comes in with Glance and counts up from 0).
+- **The running timer** has an ongoing notification without a foreground service, as no work runs
+  while it shows. On Android 14 and later it can therefore be swiped away; it comes back on the
+  next change.
+- **Widgets use Jetpack Glance** (`androidx.glance:glance-appwidget` and `glance-material3` 1.2.0),
+  Google's Compose-style library for home-screen widgets, maintained with the rest of AndroidX.
+  Without it each of the five widgets would be hand-written RemoteViews layouts with their own list
+  adapters. The running timer in a widget is a RemoteViews `Chronometer`, so it ticks without
+  updates.
+- **No Quick Settings tile and no app-icon shortcuts** (the owner dropped them from this release).
+  Keyboard shortcuts and the tray are desktop features.
+
 ## 2026-11-28: Planner: one worker for sign-in, the API pass-through and the web version
 
 This repository starts as a copy of Time Tracker and becomes Planner. The owner chose separate
@@ -364,3 +402,72 @@ A timer started on Windows shows its notification on the phone (owner's request)
 - **Tied to settings sync, no extra switch:** with sync off, Windows sends nothing and the phone unregisters, so nothing about timers reaches the server. Deleting the synced settings also removes the phones.
 - **The phone never replaces its own timer** with one from elsewhere, and removing a notification for a timer stopped on Windows writes nothing to Notion.
 - **Only Windows → Android.** Windows has no push channel; it already notices a timer stopped on the phone with its 60-second refresh.
+
+## Planner: settings sync through the worker, ClickUp planning kept by Planner (2026-11-28)
+
+Settings are the same on every device (a basic function, not a later extra). The worker keeps one
+settings document and one planning document (ClickUp task times and which tasks belong to which
+meeting) per Google account in Workers KV
+(`/sync/…`, `worker/src/sync.js`); an app proves who it is with its Google access token, which the
+worker checks with Google (and that it was issued to Planner's own client). Considered: Google
+Drive's hidden app folder (needs an extra Google permission and consent text), per-device settings
+(rejected by the owner). ClickUp planning is never written to ClickUp (neither start date nor a
+custom field): it lives only in Planner's synced document. Likewise a task added to a meeting with
+guests is linked in that document, never in the meeting itself, so private tasks never reach the
+guests and a loose task at the same time as a meeting stays a loose task. Full product contract:
+`docs/planner-spec.md`.
+
+## Planner: calendar sync runs on the worker (2026-11-28)
+
+The owner's Apps Script "Calendar Sync" (copy events from source calendars into a destination
+calendar, with masking, buffers and orphan cleanup) moved into Planner: settings in the synced
+settings (`calsync`, same field names), the copying on the worker (`worker/src/calsync.js`, cron
+every 15 minutes), so it runs without any app open. For that the worker keeps, only for accounts
+that turn automatic sync on, the Google refresh token, encrypted with a key derived from
+`STATE_SECRET`; turning it off deletes it. Copies keep the Apps Script's label
+(`<SYNC_TAG> <iCalUID>` in the description), so existing copies are taken over. Each run is limited
+to a budget of Google calls (the Workers Free plan allows 50 per run; `CALSYNC_BUDGET`), and is
+idempotent, so a large first sync simply continues on the next run; leftovers are only removed after
+a run that read every source completely. "Kopieën wissen" deletes only the sync's own copies (the
+Apps Script deleted every event in the destination). Considered: keeping the Apps Script (a second
+place to maintain, settings not in Planner).
+
+## Planner: one React UI for Windows and the website (2026-11-28)
+
+The Windows app and the website share one React UI (`windows/src/`), built twice by Vite: the
+default mode for Electron and `--mode web` into `web/dist`, which the worker serves. The UI reaches
+the system only through `src/platform/` (Electron: `window.plannerAPI`; web: `platform/web.js`), so
+the screens, the store and the logic are the same code. The website's CSP allows only
+`www.googleapis.com` besides its own origin: Google Calendar accepts browser calls, Notion and
+ClickUp go through the worker's pass-through. The Electron CSP stays `connect-src 'self'`; all
+network calls go through the main process (`electron/apiRequest.cjs`, a fixed host per service).
+Considered: a separate web app (two UIs to keep the same).
+
+## Planner: only Dutch (nl-BE) and English (en-GB) (2026-11-28)
+
+Planner ships in nl-BE (the default) and en-GB. Time Tracker's French, German, Spanish and Italian
+were not carried over: every text is new, and the owner uses Dutch. `src/i18n.test.js` checks that
+both files have the same keys and placeholders, that every key the code uses exists, and that no
+text has an em dash.
+
+## Planner: what Time Tracker's Windows app parts were dropped (2026-11-28)
+
+The Windows app no longer has Time Tracker's small always-on-top timer window, presets, the
+`--preset=` argument, timer notifications to phones (Firebase) or the old settings sync per Notion
+user. Timers keep working with Time Tracker's rules (same Notion properties), so both apps adopt
+each other's running timer; the tray shows the running timer and can stop it. Closing the window
+keeps Planner in the tray; **Start bij aanmelden** starts it hidden (`--hidden`).
+
+## Planner: automatic updates on Windows postponed (2026-11-28)
+
+Automatic updates (electron-updater, reading GitHub releases) were not added: they need a new
+dependency and a new network host (github.com), and both need the owner's approval first
+(CLAUDE.md). Updates are installed by downloading the new installer, as before.
+
+## Planner: calendar sync settings keep the Apps Script field names (2026-11-28)
+
+The calendar sync settings in the synced `calsync` key keep the owner's Apps Script names in
+capitals (`DESTINATION_CALENDAR_ID`, `SYNC_DAYS`, `SYNC_TAG`, `SOURCES`), unlike the rest of the
+settings, so the worker's port reads them unchanged and existing copies keep their label. A new
+destination adopts a label (`Sync-NNNNN:`) already found in its copies instead of making a second
+set. The section is hidden on screens of 599 px and narrower: it is a desk task with many fields.

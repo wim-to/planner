@@ -1,0 +1,86 @@
+# Android app
+
+Planner for Android (`android/`, Kotlin, Jetpack Compose, Material 3) follows the same product
+rules as Windows and the website ([planner-spec.md](planner-spec.md)) and reads and writes the
+same synced documents. It calls Google Calendar, Notion and ClickUp directly with your own
+sign-ins, and the Planner server only for sign-in and the two synced documents.
+
+## Components
+
+| Component | Package / file | Responsibility |
+|---|---|---|
+| `PlannerApp` | root | Creates the accounts, the repository and the stores; starts the notification channels, the background watcher and the periodic refresh |
+| `MainActivity` | root | Compose host. Handles sign-in links (`planner://auth`, `planner-debug://auth` for Dev), the `open` extra from notifications and widgets, and text shared from another app |
+| `Accounts`, `Auth` | `data/auth` | PKCE sign-in through the server for Google, Notion and ClickUp, token renewal, "sign in again" |
+| `GoogleCalendarClient`, `NotionClient`, `ClickUpClient` | `data/api` | The three APIs: paging, retries, parsing (reminders, recurrence, video links, RSVP), task creation |
+| `SyncClient`, `DocSyncer` | `data/api`, `data/repo` | The synced `settings` and `planning` documents: offline copy, debounced save, merge on a 409 |
+| `PlannerRepository` | `data/repo` | Loads the visible days from every source, keeps the last good data per source, writes plans, slots, events and time entries, emits notices with undo |
+| Plain logic | `data/model` | Settings codec, slots, membership (slot and meeting tasks), planning, time tracking, reminders, recurrence, agenda and search, Notion property edits. No Android types; unit tested on the JVM |
+| `PlannerViewModel` | `viewmodel` | Screen state as `StateFlow`: view and date, the 60 s refresh, dialogs, timers, notices |
+| UI | `ui/` | Calendar (day, 3 days, week, month), Tasks sheet or pane, dialogs, settings, onboarding, search, drag and drop |
+| Notifications | `notify/` | Alarms for reminders, the ongoing timer notification with Stop, the periodic background refresh, the boot receiver |
+| Widgets | `widget/Widgets.kt` | Vandaag, Volgende, Taken, Timer and Week home-screen widgets (Glance) |
+
+## Flow
+
+- **Start:** the first run shows the setup steps (Google, calendars, slot calendar, Notion or
+  ClickUp, first project). After that the calendar opens on the last view and date.
+- **Loading:** every visible range is loaded from Google Calendar, Notion and ClickUp in parallel.
+  A source that fails keeps its last good data and shows its own error above the calendar. The
+  screen refreshes every 60 seconds while it is open, and on pull to refresh. The last loaded data
+  is kept on the phone, so the app opens offline with what it last saw.
+- **Planning:** long-press a task to drag it into the calendar (a time or the all-day row), into a
+  time slot or meeting (it joins it at the drop position), or back onto Tasks (unplanned). The date
+  is written to Notion, or for ClickUp to the synced `planning` document. Moving a slot moves its
+  tasks along.
+- **Events:** creating, moving and deleting use `sendUpdates=none`; for an event with guests the app
+  first asks "Genodigden verwittigen?". A recurring event asks "Deze afspraak / Deze en volgende /
+  Alle afspraken". "This and following" ends the old series just before the instance (RRULE UNTIL)
+  and starts a new one with the same rule.
+- **Undo:** moving or deleting an event and saving a task show a snackbar with Undo for 6 seconds.
+
+## Notifications and the background
+
+- `Reminders.build` (plain, tested) works out every reminder of the next two days from the cached
+  data and the synced `notify` settings: event and slot reminders follow each event's Google popup
+  reminders (or its calendar's defaults), planned tasks and deadlines get the chosen lead time,
+  all-day items come at the chosen time (a day lead: the day before), and a timer running longer
+  than the chosen hours gets one reminder.
+- `Alarms` schedules them with `setExactAndAllowWhileIdle` when exact alarms are allowed, otherwise
+  `setAndAllowWhileIdle` (a few minutes late at most). The ids of scheduled alarms are kept in a
+  device-only file, so a reschedule cancels the ones that are gone. A tap opens the event or task.
+- `Background.watch` reschedules, updates the timer notification and refreshes the widgets a second
+  after the data or the settings change. A `JobScheduler` job does the same every 30 minutes with a
+  network (sync both documents, load today and the next 7 days) when the app is not open; the boot
+  receiver schedules it again after a restart or an update.
+- The running timer has an ongoing notification with its running time and **Stop**. Stop writes to
+  Notion itself, so it works with the app closed. When it fails, the notification says so and offers
+  **Opnieuw proberen**; an opdracht that cannot be chosen alone sends you to the app.
+- Notifications are asked for once (Android 13+). Settings show when they or exact alarms are off,
+  with a link to the phone's settings.
+
+## Widgets
+
+Glance widgets, refreshed by `Background.update`:
+
+| Widget | Shows | Taps |
+|---|---|---|
+| Vandaag | Today's events and planned tasks, with a "now" marker | An item opens it; + makes a new event |
+| Volgende | The next item with a countdown, and the running timer | Opens the item |
+| Taken | Open tasks by deadline group, filtered by project (tap the header to change) | ▶ starts a timer (or opens the app when one runs); a task opens it |
+| Timer | The running timer (ticks by itself), or Start | Stop stops it like the notification; Start opens the new-timer dialog |
+| Week | The coming 7 days with how busy each is | A day opens it in the day view |
+
+## Data storage
+
+| What | Where | Backed up |
+|---|---|---|
+| Synced settings and their sync state | DataStore `planner_settings` | Yes (Android backup) |
+| Device-only state: view, date, the planning document, remembered choices | DataStore `planner_device` | No |
+| Sign-ins (Google, Notion, ClickUp) | EncryptedSharedPreferences `planner_tokens` | No |
+| Last loaded data (offline copy) | One JSON file in the no-backup folder | No |
+| Scheduled reminder ids | SharedPreferences `planner_alarms` | No |
+
+`res/xml/backup_rules.xml` and `data_extraction_rules.xml` include only `planner_settings`
+(`BackupRulesTest` checks this). The `calsync` key and any other key Android does not use are kept
+when it saves the settings document.

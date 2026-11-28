@@ -1,72 +1,76 @@
 # Project structure
 
 ```
-time-tracker-for-notion/
+planner/
 ├── .editorconfig                     Editor rules (LF, 4 spaces; Kotlin 140 columns)
 ├── .gitattributes                    LF everywhere; *.bat, *.ps1 → CRLF; binaries
 ├── .github/
 │   ├── dependabot.yml                Weekly npm (windows/), Gradle (android/) and Actions updates
 │   ├── pull_request_template.md      Plain-language PR description, PC and phone test steps, checklist
 │   └── workflows/
-│       ├── ci.yml                    Windows checks, Windows installer smoke test, Android checks
+│       ├── ci.yml                    Windows checks (+ website build), Windows installer smoke test, Android, Worker
 │       └── release.yml               Version → Windows installer + Android APK → GitHub Release
-├── .gitignore                        Build outputs, release/, keystores, .env
+├── .gitignore                        Build outputs (windows/dist, web/dist, release/), keystores, .env
 ├── CLAUDE.md                         Rules for Claude Code sessions
 ├── DESIGN.md                         Design language shared with the sibling apps
 ├── LICENSE                           Copyright notice: all rights reserved, no open-source licence
-├── PRIVACY.md                        Privacy policy (both apps)
+├── PRIVACY.md                        Privacy policy (same text as web/public/privacy.html)
 ├── README.md
-├── docs/
-├── web/public/                       Planner's web version, served by the worker (placeholder page, privacy policy, icons)
+├── docs/                             planner-spec.md is the product specification for every platform
+├── web/
+│   ├── public/                       Static files copied into the website: privacy policy, icons
+│   └── dist/                         The website, built by `npm run build:web` in windows/ (git-ignored)
 ├── worker/                           Planner's server at planner.wim.to (Cloudflare Worker, no dependencies)
-│   ├── wrangler.toml                 Worker name, planner.wim.to, public client IDs, web files (secrets live in Cloudflare)
-│   └── src/                          index.js (routes), oauth.js (sign-in with Google, Notion, ClickUp), proxy.js (Notion/ClickUp pass-through for the web), page.js (browser pages), tests
-├── windows/                          Electron desktop app
+│   ├── wrangler.toml                 Worker name, planner.wim.to, public client IDs, KV, cron, [assets] = ../web/dist, [build]
+│   └── src/                          index.js (routes), oauth.js (sign-in with Google, Notion, ClickUp), sync.js (settings
+│                                     and planning documents), proxy.js (Notion/ClickUp pass-through for the web),
+│                                     calsync.js (calendar sync on a schedule), page.js (browser pages), tests
+├── windows/                          The Electron app, and the React UI shared with the website
 │   ├── .nvmrc                        Node.js version (24), used by CI and for development
-│   ├── package.json                  Scripts, dependencies, electron-builder config (NSIS → ../release)
-│   ├── package-lock.json
-│   ├── vite.config.js                React + Tailwind plugins, production CSP, relative base
-│   ├── index.html                    Renderer entry HTML
-│   ├── assets/                       icon.svg (source), icon.ico/png, tray icons
-│   ├── scripts/generate-icons.cjs    Renders all icons from one vector design (desktop + Android)
-│   ├── electron-builder.dev.cjs      Dev installer: same build, installs as "Time Tracker Dev"
+│   ├── package.json                  Scripts (dev, build, build:web, check, dist, dist:dev), electron-builder config
+│   ├── vite.config.js                One UI, two modes: Electron (app://, CSP connect-src 'self') and `--mode web`
+│   │                                 (out to ../web/dist, CSP allows www.googleapis.com)
+│   ├── index.html                    Entry HTML (title "Planner")
+│   ├── assets/                       icon.ico, icon-256.png (d-kalender-taart)
+│   ├── electron-builder.dev.cjs      Dev installer: same build, installs as "Planner Dev" with its own NSIS guid
 │   ├── eslint.config.js              Lint rules (the UI may not import Node.js/Electron)
 │   ├── scripts/smoke-test-installer.ps1  CI: install, start and uninstall the installer on Windows
-│   ├── electron/
-│   │   ├── main.cjs                  Window, tray, IPC handlers (sender-checked), app:// protocol, lifecycle
-│   │   ├── notionAuth.cjs            "Sign in with Notion" (browser + local callback) and token renewal, unit tested
-│   │   ├── settingsSync.cjs          Settings sync with the worker (token renewal on 401), unit tested
-│   │   ├── timerPush.cjs             Tells the worker when the active timer starts, changes or stops (for the phones), unit tested
-│   │   ├── notionTokens.cjs          The Notion sign-in encrypted at rest with safeStorage (DPAPI), unit tested
-│   │   ├── bundlePath.cjs            Safe app://bundle/ → dist/ file mapping, unit tested
-│   │   ├── preload.cjs               contextBridge → window.notionAPI
-│   │   └── notionClient.cjs          All Notion REST calls (main process only)
+│   ├── electron/                     Main process; every file but main.cjs/preload.cjs is Electron-free and unit tested
+│   │   ├── main.cjs                  Window, tray, notifications, start with Windows, IPC handlers (sender-checked), app:// protocol
+│   │   ├── preload.cjs               contextBridge → window.plannerAPI
+│   │   ├── apiRequest.cjs            The one network door: fixed host per service, adds the token, renews on 401
+│   │   ├── auth.cjs                  Sign-in with Google, Notion and ClickUp (browser + local callback), token renewal
+│   │   ├── tokens.cjs                The sign-ins encrypted at rest with safeStorage (DPAPI)
+│   │   ├── tray.cjs                  Tray menu and tooltip (with the running timer)
+│   │   ├── windowState.cjs           Window size and position, kept on a screen that still exists
+│   │   └── bundlePath.cjs            Safe app://bundle/ → dist/ file mapping
 │   └── src/
 │       ├── main.jsx                  React root
-│       ├── App.jsx                   Init, theme/accent, view switch, tray event wiring
-│       ├── index.css                 Tailwind + Fluent-style tokens
-│       ├── views/                    Timer.jsx, Settings.jsx
-│       ├── components/               ExtraFieldInput, SearchableSelect, Toasts
-│       ├── hooks/useIsDarkTheme.js
-│       ├── store/
-│       │   ├── useStore.js           All application state and actions (Zustand)
-│       │   └── useStore.test.js
-│       ├── lib/                      Pure helpers, each with a *.test.js where it has logic
-│       │   ├── rounding.js           Round to nearest N, minimum duration
-│       │   ├── format.js             Durations, dates, fallback titles, Notion datetimes
-│       │   ├── notionValues.js       Build/parse property values per Notion type
-│       │   ├── schema.js             Pick properties/options from a database schema
-│       │   ├── presets.js            Guarantee every preset has a title
-│       │   ├── color.js              Workspace colour light/dark variants with contrast
-│       │   ├── errors.js             Strip IPC noise from error messages
-│       │   └── i18n.js               Locale resolution and t()
-│       └── locales/                  en-GB, nl-BE, fr, de, es, it
+│       ├── App.jsx                   Theme, first-run gate, top bar, views, sidebar/dock, search palette, shortcuts help
+│       ├── index.css                 Fluent 2 tokens (light and dark, contrast-checked) and all component styles
+│       ├── i18n.js, i18n.test.js     t(), locale choice; the test checks both languages have the same keys
+│       ├── dnd.js                    Pointer drag and drop (mouse, pen, touch)
+│       ├── platform/                 The only place the UI touches the system: electron.js (window.plannerAPI),
+│       │                             web.js (redirect sign-in, localStorage), storage.js
+│       ├── store/useStore.js         All state and actions (Zustand): load, plan, save, undo, timers, sync
+│       ├── components/               Calendar, Tasks, Time, Panels (event, slot, task, new), Settings, Onboarding, ui
+│       ├── lib/                      Plain modules, each with a *.test.js where it has logic
+│       │   ├── google.js, notion.js, clickup.js   The three API clients (through the platform's request door)
+│       │   ├── planning.js           Time-slot descriptions, meeting links, deadline buckets, day layout
+│       │   ├── timeTracking.js       Timer rules shared with Time Tracker for Notion
+│       │   ├── settings.js, syncDoc.js  The synced settings/planning documents, offline copy and merge
+│       │   ├── calsync.js            Calendar sync settings and server calls
+│       │   ├── notify.js             Which reminders to show when
+│       │   ├── commands.js           Search, keyboard shortcuts, undo
+│       │   ├── recurring.js          "This event / this and following / all" edits
+│       │   ├── onboarding.js         First-run steps
+│       │   ├── dates.js, pkce.js, webSession.js
+│       └── locales/                  nl-BE (default), en-GB
 └── android/                          Android app (Gradle project root)
     ├── build.gradle.kts              Plugin declarations (versions come from the catalog)
-    ├── settings.gradle.kts
-    ├── gradle.properties
+    ├── settings.gradle.kts           rootProject.name "Planner" (the APK file name prefix)
     ├── gradle/
-    │   ├── libs.versions.toml        Version catalog: AGP 9.4, Kotlin 2.4, all libraries
+    │   ├── libs.versions.toml        Version catalog: AGP 9.4, Kotlin 2.4, all libraries (Glance for widgets)
     │   └── wrapper/                  Gradle 9.8.1
     ├── gradlew, gradlew.bat
     ├── scripts/                      Release helpers, shared with the android-app template
@@ -75,61 +79,67 @@ time-tracker-for-notion/
     │   ├── VerifySigningKey.java     Checks the key password before the build
     │   └── tests/                    unittest suites for both Python scripts
     └── app/
-        ├── build.gradle.kts          App ID, versioning, signing, lint, dependencies, printApkBaseName
-        ├── google-services.json      The Firebase project (timer notifications), for both the real and the Dev app; not a secret
+        ├── build.gradle.kts          App ID to.wim.planner, versioning, signing, lint, dependencies, printApkBaseName
         ├── proguard-rules.pro        Notes on R8 (no extra keep rules needed)
-        ├── src/debug/res/values*/    Debug build only: the "Time Tracker Dev" name, in every language
-        ├── src/test/kotlin/…/        JVM unit tests (NotionSessionTest, SyncPayloadJsonTest, …)
+        ├── src/debug/res/values*/    Debug build only: the "Planner Dev" name, in every language
+        ├── src/test/kotlin/…/        JVM unit tests (see testing.md)
         └── src/main/
-            ├── AndroidManifest.xml
-            ├── kotlin/to/wim/timetracker/
-            │   ├── TimeTrackerApp.kt   Creates repositories and syncer
-            │   ├── MainActivity.kt           Compose host, navigation, shortcut + service intents
-            │   ├── ShortcutHelper.kt         Preset launcher shortcuts
-            │   ├── LocaleHelper.kt           In-app language override
+            ├── AndroidManifest.xml   Permissions, sign-in link, share target, receivers, refresh job, widgets
+            ├── kotlin/to/wim/planner/
+            │   ├── PlannerApp.kt     Creates accounts, repository and stores; starts notifications and the refresh
+            │   ├── MainActivity.kt   Compose host; sign-in links, notification and widget targets, shared text
             │   ├── data/
-            │   │   ├── api/                  NotionClient (HTTP), AuthClient (sign-in server, PKCE), SyncClient (settings sync), DeviceClient (push registration), NotionJson (JSON helpers), SyncPayloadJson (sync payload)
-            │   │   ├── models/Models.kt      Workspace, PropertyMap, Preset, ActiveTimer, SyncPayload, … (plus ShortcutIconColor: launcher shortcut colour)
-            │   │   └── repository/           SettingsRepository, NotionRepository, NotionSession (sign-in, token renewal), SettingsSyncer + SyncDecision (settings sync), PushRegistrar + RemoteTimer (timer notifications from Windows)
-            │   ├── service/
-            │   │   ├── TimerForegroundService.kt
-            │   │   └── TimerPushService.kt   Firebase messages: a timer from Windows shows its notification here
+            │   │   ├── api/          GoogleCalendarClient, NotionClient, ClickUpClient, SyncClient, Http (retries)
+            │   │   ├── auth/         Accounts and Auth: PKCE sign-in through the server, token renewal
+            │   │   ├── model/        Plain logic: Settings, Slots, Membership, Planning, TimeTracking, Reminders, Recurrence, Agenda, TaskProps, SyncMerge
+            │   │   └── repo/         PlannerRepository, DocSyncer (synced documents), AndroidStores (DataStore, tokens, offline copy), Notices
+            │   ├── notify/           Notifications, Alarms, Background (reschedule, timer notification), Receivers (reminder, Stop, boot, refresh job)
+            │   ├── widget/           Widgets.kt: the five Glance widgets and their receivers
             │   ├── ui/
-            │   │   ├── screens/              TimerScreen, SettingsScreen
-            │   │   ├── components/           WorkspaceModal, EditTimerModal, ExtraFieldInput, SearchableDropdown
-            │   │   └── theme/                Material 3 theme, workspace colours, shared design kit (Motion, Shapes, SystemBars, SettingsKit, EmptyState)
-            │   └── viewmodel/                TimerViewModel, SettingsViewModel
+            │   │   ├── calendar/     TimeGrid (day, 3 days, week), MonthView
+            │   │   ├── tasks/        TasksPanel (the Tasks sheet or pane)
+            │   │   ├── dialogs/      EventDialog, TaskDialog, TimeDialogs (time entry, new timer, quick add)
+            │   │   ├── settings/     SettingsScreen, ProjectEditor
+            │   │   ├── onboarding/   First-run steps
+            │   │   ├── drag/         Drag and drop between Tasks and the calendar
+            │   │   ├── components/   Shared rows, pickers, dialogs, place hints
+            │   │   ├── theme/        Material 3 theme
+            │   │   └── MainScreen.kt, PlannerRoot.kt, SearchScreen.kt, Format.kt
+            │   └── viewmodel/        PlannerViewModel, CalendarRange
             └── res/
-                ├── drawable/, mipmap-anydpi-v26/   Generated launcher icon layers
-                ├── values*/                        Strings (en + nl, fr, de, es, it), colours, themes
-                └── xml/                            Backup rules: only the settings file
+                ├── drawable/, mipmap-anydpi-v26/   Launcher icon layers, place and widget icons
+                ├── layout/                         The widget timer (a ticking Chronometer)
+                ├── values/, values-nl/             Strings (English, Dutch), colours, themes
+                └── xml/                            Backup rules (only the settings file), widget definitions
 ```
 
 ## Responsibilities and layers
 
-### Windows
+### Windows and the website
 
 | Layer | Location | Rule |
 |---|---|---|
-| Privileged | `electron/` | Only place with Node APIs, the Notion token, the file system and network |
+| Privileged | `electron/` | Only place with Node APIs, the sign-in tokens, the file system and network |
 | Bridge | `electron/preload.cjs` | One function per IPC channel, no logic beyond queueing early events |
-| State and logic | `src/store/useStore.js` | All async flows, persistence calls and Notion orchestration |
-| Pure logic | `src/lib/` | No I/O, no React, no `window`. Safe to unit-test with `node --test`. |
-| Presentation | `src/views/`, `src/components/` | Render state and call store actions |
+| Platform | `src/platform/` | The UI's only door to the system: Electron bridge or the browser (localStorage, redirect sign-in) |
+| State and logic | `src/store/useStore.js` | All async flows, persistence calls and API orchestration |
+| Pure logic | `src/lib/` | No React, no `window`; network only through the `request` function passed in. Unit tested with `node --test`. |
+| Presentation | `src/App.jsx`, `src/components/` | Render state and call store actions |
 
 ### Android
 
 | Layer | Location | Rule |
 |---|---|---|
-| Data | `data/api`, `data/repository`, `data/models` | HTTP, persistence, caching, sync. No Compose. |
-| Logic | `viewmodel/` | Screen state as `StateFlow`; calls repositories |
-| Background | `service/` | The foreground timer notification and its Stop action |
-| UI | `ui/` | Stateless Compose functions driven by ViewModel state |
+| Data | `data/api`, `data/auth`, `data/repo` | HTTP, sign-in, persistence, caching, sync. No Compose. |
+| Plain logic | `data/model` | No Android types, so it runs on the JVM and is unit tested |
+| Logic | `viewmodel/` | Screen state as `StateFlow`; calls the repository |
+| Background | `notify/`, `widget/` | Alarms, the timer notification and its Stop, the periodic refresh, the widgets |
+| UI | `ui/` | Compose functions driven by ViewModel state |
 
 ## What should NOT go where
 
-- **Windows `src/`:** no `fetch` to Notion and no access to the Notion token. Add an IPC channel in `main.cjs` + `preload.cjs` + `notionClient.cjs` instead.
-- **Windows `src/lib/`:** no imports of the store, `window.notionAPI` or React. Keep it pure so tests run without Electron.
+- **Windows `src/`:** no direct `fetch` and no access to tokens. Go through `platform.request` (Electron: `apiRequest.cjs`; web: `lib/webSession.js`). A new host needs approval first (CLAUDE.md).
+- **Windows `src/lib/`:** no imports of the store, `window.plannerAPI` or React. Keep it pure so tests run without Electron.
 - **Android `ui/`:** no repository calls. Go through a ViewModel.
-- **Both apps:** changes to the sync payload or to how preset values are stored must be made in **both** apps. Each reads the other's payloads.
+- **Every platform:** changes to the synced settings or planning documents follow docs/planner-spec.md, section 3, so every device keeps reading them.
 - **`release/`** (created by `npm run dist`) and keystores are build outputs and are git-ignored.
