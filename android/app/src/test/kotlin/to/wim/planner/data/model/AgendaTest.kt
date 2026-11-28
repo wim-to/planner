@@ -1,0 +1,76 @@
+package to.wim.planner.data.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
+
+class AgendaTest {
+    private val zone = ZoneId.of("Europe/Brussels")
+    private val day = LocalDate.parse("2026-11-28")
+    private val settings = PlannerSettings(
+        slotCal = "slots",
+        projects = listOf(Project("p1", "Algemeen", "#3949AB"), Project("p2", "Privé", "#00897B", hidden = true)),
+    )
+    private val calendars = listOf(CalendarInfo("work", "Werk", color = "#039BE5"), CalendarInfo("slots", "Tijdsloten"))
+
+    private fun at(hm: String, d: LocalDate = day) = Dates.parse("${d}T$hm:00", zone)!!
+
+    private fun iso(hm: String) = "2026-11-28T$hm:00+01:00"
+
+    private fun event(id: String, from: String, to: String, title: String = id, free: Boolean = false, location: String = "") =
+        CalEvent("work", id, title, location = location, start = at(from), end = at(to), free = free)
+
+    private fun task(id: String, ps: String?, pe: String? = null, project: String = "p1", title: String = id, status: String = "to_do") = Task(
+        id = id, kind = SourceKind.NOTION, url = "https://www.notion.so/$id", projectId = project, sourceKey = "notion:db",
+        title = title, statusGroup = status, planProp = "Plan", ps = ps, pe = pe,
+    )
+
+    private fun input(events: List<CalEvent>, tasks: List<Task>) = ScheduleInput(calendars, events, tasks, emptyList())
+
+    private fun membership(i: ScheduleInput) = MembershipRules.compute(i.events, i.tasks, settings, emptyMap(), zone)
+
+    @Test
+    fun `a day lists all-day items first, then by start, with loose tasks and their project colour`() {
+        val i = input(
+            listOf(event("b", "13:00", "14:00"), CalEvent("work", "a", "Feestdag", start = at("00:00"), end = at("00:00", day.plusDays(1)), allDay = true)),
+            listOf(task("t1", iso("10:00"), iso("11:00")), task("hidden", iso("09:00"), project = "p2"), task("done", iso("09:00"), status = "complete")),
+        )
+        val items = Agenda.day(day, i, membership(i), settings, zone)
+        assertEquals(listOf("work|a", "task:t1", "work|b"), items.map { it.key })
+        assertEquals("#3949AB", items[1].color)
+        assertEquals("#039BE5", items[2].color)
+    }
+
+    @Test
+    fun `next is the first timed item that has not ended`() {
+        val i = input(listOf(event("a", "09:00", "10:00"), event("b", "13:00", "14:00")), emptyList())
+        assertEquals("work|a", Agenda.next(at("09:30"), i, membership(i), settings, zone)?.key)
+        assertEquals("work|b", Agenda.next(at("10:00"), i, membership(i), settings, zone)?.key)
+        assertNull(Agenda.next(at("15:00"), i, membership(i), settings, zone))
+    }
+
+    @Test
+    fun `the load counts busy minutes, not free events or all-day items`() {
+        val i = input(
+            listOf(event("a", "09:00", "10:30"), event("free", "11:00", "12:00", free = true)),
+            listOf(task("t1", iso("14:00"), iso("14:30")), task("allday", "2026-11-28")),
+        )
+        assertEquals(120L, Agenda.load(day, i, membership(i), settings, zone))
+    }
+
+    @Test
+    fun `search needs every word, in a task title, its project or an event`() {
+        val i = input(
+            listOf(event("a", "09:00", "10:00", title = "Overleg team", location = "Gent")),
+            listOf(task("t1", null, title = "Offerte schrijven"), task("t2", null, title = "Offerte nakijken", status = "complete")),
+        )
+        val (tasks, events) = Agenda.search("offerte algemeen", i, settings)
+        assertEquals(listOf("t1"), tasks.map { it.id })
+        assertTrue(events.isEmpty())
+        assertEquals(listOf("a"), Agenda.search("  overleg GENT ", i, settings).second.map { it.id })
+        assertEquals(emptyList<Task>() to emptyList<CalEvent>(), Agenda.search("   ", i, settings))
+    }
+}

@@ -43,6 +43,10 @@ import to.wim.planner.data.model.PlannerJson
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.PlanningDoc
+import to.wim.planner.data.model.Recurrence
+import to.wim.planner.data.model.SeriesScope
+import to.wim.planner.data.model.a
+import to.wim.planner.data.model.toJson
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.SourceKind
@@ -480,7 +484,8 @@ class PlannerRepository(
         try {
             google.patch(e.calendarId, e.id, JsonObject(GoogleCalendarClient.times(start, end, e.allDay, z)), z, if (notify) "all" else "none")?.let(::replaceEvent)
             for (t in kids) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)
-            _notices.emit(Notice.EventMoved(kids.size))
+            val moved = event(e.key) ?: e.copy(start = start, end = end)
+            _notices.emit(Notice.EventMoved(kids.size) { moveEvent(moved, e.start, e.end, notify) })
             return true
         } catch (ex: Exception) {
             replaceEvent(e)
@@ -515,7 +520,14 @@ class PlannerRepository(
     }
 
     /** Saves changes from the Afspraak or Tijdslot dialog. Tasks inside follow a new time. */
-    suspend fun updateEvent(e: CalEvent, draft: EventDraft, notify: Boolean, slotProjectId: String? = null, slotTasks: List<Task>? = null): Boolean {
+    suspend fun updateEvent(
+        e: CalEvent,
+        draft: EventDraft,
+        notify: Boolean,
+        slotProjectId: String? = null,
+        slotTasks: List<Task>? = null,
+        scope: SeriesScope = SeriesScope.THIS,
+    ): Boolean {
         val z = zone()
         val fields = LinkedHashMap<String, JsonElement>()
         fields["summary"] = JsonPrimitive(draft.title)
@@ -528,8 +540,22 @@ class PlannerRepository(
             fields["description"] = JsonPrimitive(Slots.format(project?.name, slotTasks.map { it.title to it.url }))
         }
         val kids = slotTasks ?: _state.value.membership.members[e.key].orEmpty()
+        val send = if (notify) "all" else "none"
+        val series = e.recurringEventId
         return try {
-            google.patch(e.calendarId, e.id, JsonObject(fields), z, if (notify) "all" else "none")?.let(::replaceEvent)
+            when {
+                series == null || scope == SeriesScope.THIS -> google.patch(e.calendarId, e.id, JsonObject(fields), z, send)?.let(::replaceEvent)
+                scope == SeriesScope.ALL -> {
+                    // Keep the series' own first date: shift its master by as much as this instance moved.
+                    val master = google.raw(e.calendarId, series)
+                    val ms = Dates.parse(master.o("start").s("dateTime") ?: master.o("start").s("date"), z) ?: e.start
+                    val shift = draft.start - e.start
+                    val all = LinkedHashMap(fields)
+                    all.putAll(GoogleCalendarClient.times(ms + shift, ms + shift + (draft.end - draft.start), draft.allDay, z))
+                    google.patch(e.calendarId, series, JsonObject(all), z, send)
+                }
+                else -> splitSeries(e, JsonObject(fields), send)
+            }
             if (!draft.allDay) for (t in kids) {
                 val p = Planning.planOf(t, z)
                 if (p == null || p.start != draft.start || p.end != draft.end) planTask(t, Plan(draft.start, draft.end, false), keepHosts = true, quiet = true)
@@ -542,17 +568,111 @@ class PlannerRepository(
         }
     }
 
-    suspend fun deleteEvent(e: CalEvent, notify: Boolean): Boolean = try {
-        google.delete(e.calendarId, e.id, if (notify) "all" else "none")
+    /** "Deze en volgende": the old series ends before [e], a new one starts at it with [fields] applied. */
+    private suspend fun splitSeries(e: CalEvent, fields: JsonObject, send: String) {
+        val masterId = e.recurringEventId ?: return
+        val master = google.raw(e.calendarId, masterId)
+        val rules = master.a("recurrence").mapNotNull { (it as? JsonPrimitive)?.content }
+        google.patch(e.calendarId, masterId, jsonOf("recurrence" to Recurrence.endBefore(rules, e.start)), zone(), send)
+        val keep = listOf("summary", "description", "location", "transparency", "colorId", "reminders", "visibility", "attendees")
+        val body = LinkedHashMap<String, JsonElement>()
+        keep.forEach { k -> master[k]?.let { body[k] = it } }
+        body.putAll(GoogleCalendarClient.times(e.start, e.end, e.allDay, zone()))
+        body.putAll(fields)
+        body["recurrence"] = Recurrence.continueFrom(rules).toJson()
+        google.insertRaw(e.calendarId, JsonObject(body), zone())
+    }
+
+    suspend fun deleteEvent(e: CalEvent, notify: Boolean, scope: SeriesScope = SeriesScope.THIS): Boolean = try {
+        val send = if (notify) "all" else "none"
+        val series = e.recurringEventId
+        when {
+            series == null || scope == SeriesScope.THIS -> google.delete(e.calendarId, e.id, send)
+            scope == SeriesScope.ALL -> google.delete(e.calendarId, series, send)
+            else -> {
+                val rules = google.raw(e.calendarId, series).a("recurrence").mapNotNull { (it as? JsonPrimitive)?.content }
+                google.patch(e.calendarId, series, jsonOf("recurrence" to Recurrence.endBefore(rules, e.start)), zone(), send)
+            }
+        }
         _state.update { st ->
-            val d = st.data.copy(events = st.data.events.filter { it.key != e.key })
+            val gone = { x: CalEvent ->
+                x.key == e.key || (
+                    series != null && x.calendarId == e.calendarId && x.recurringEventId == series &&
+                        (scope == SeriesScope.ALL || (scope == SeriesScope.FOLLOWING && x.start >= e.start))
+                    )
+            }
+            val d = st.data.copy(events = st.data.events.filterNot(gone))
             st.copy(data = d, membership = membershipOf(d))
         }
-        _notices.emit(Notice.EventDeleted)
+        // Undo only puts back a single event without guests (a new copy with the same fields).
+        val undo: (suspend () -> Unit)? = if (series == null && e.guests.isEmpty()) {
+            { createEvent(e.calendarId, EventDraft(e.title, e.start, e.end, e.allDay, e.description.ifEmpty { null }, e.location.ifEmpty { null }, e.free)) }
+        } else {
+            null
+        }
+        _notices.emit(Notice.EventDeleted(undo))
         true
     } catch (ex: Exception) {
         report(ex, Service.GOOGLE)
         false
+    }
+
+    /** Answers an invitation (Ja / Nee / Misschien): accepted, declined or tentative. */
+    suspend fun respond(e: CalEvent, response: String): Boolean = try {
+        google.respond(e.calendarId, e.id, response, zone())?.let(::replaceEvent)
+        _notices.emit(Notice.Responded)
+        true
+    } catch (ex: Exception) {
+        report(ex, Service.GOOGLE)
+        false
+    }
+
+    // ---------------------------------------------------------------- quick add
+
+    /**
+     * A new task in a project's Notion database or ClickUp list (quick add, share target).
+     * [link] goes in the page body (Notion) or the description (ClickUp).
+     */
+    suspend fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: java.time.LocalDate?, plan: Plan?): Task? {
+        val p = _settings.value.project(projectId) ?: return null
+        val src = p.sources.firstOrNull { it.key == sourceKey } ?: return null
+        val z = zone()
+        return try {
+            val values = Planning.values(plan, z)
+            val task = when (src) {
+                is NotionSource -> {
+                    val sc = notion.schema(src.db)
+                    val planProp = sc.planning(src.planning)
+                    val dlProp = sc.deadline(src.deadline, planProp)?.takeIf { it.isNotEmpty() }
+                    val props = LinkedHashMap<String, JsonElement>()
+                    props[sc.titleProp] = NotionClient.titleValue(title)
+                    if (deadline != null && dlProp != null) props[dlProp] = NotionClient.dateValue(deadline.toString(), null)
+                    if (plan != null && planProp != null) props[planProp] = NotionClient.dateValue(values.ps, values.pe)
+                    NotionClient.parseTask(notion.createPage(src.db, JsonObject(props), link), sc, src, p.id)
+                }
+                is ClickUpSource -> {
+                    if (src.level != "list") return null
+                    val fields = LinkedHashMap<String, JsonElement>()
+                    fields["name"] = JsonPrimitive(title)
+                    link?.let { fields["description"] = JsonPrimitive(it) }
+                    if (deadline != null) fields.putAll(ClickUpClient.dueFields(deadline, clickUpZone()))
+                    val created = clickup.createTask(src.id, JsonObject(fields))
+                    if (plan != null) updatePlanning { it.copy(plans = it.plans + (created.s("id").orEmpty() to values)) }
+                    ClickUpClient.parseTask(created, src, p.id, values.takeIf { plan != null }, clickUpZone())
+                }
+            }
+            if (task != null) {
+                _state.update { st ->
+                    val d = st.data.copy(tasks = st.data.tasks + task)
+                    st.copy(data = d, membership = membershipOf(d))
+                }
+            }
+            _notices.emit(Notice.TaskCreated(task))
+            task
+        } catch (e: Exception) {
+            report(e, if (src is NotionSource) Service.NOTION else Service.CLICKUP)
+            null
+        }
     }
 
     // ---------------------------------------------------------------- task properties
@@ -566,12 +686,12 @@ class PlannerRepository(
     }
 
     /** Writes Notion properties of a task and reloads it. */
-    suspend fun updateNotionTask(task: Task, properties: JsonObject, updated: Task): Boolean {
+    suspend fun updateNotionTask(task: Task, properties: JsonObject, updated: Task, revert: JsonObject? = null): Boolean {
         writes++
         replaceTask(updated)
         return try {
             notion.updatePage(task.id, properties)
-            _notices.emit(Notice.TaskSaved)
+            _notices.emit(Notice.TaskSaved(revert?.let { r -> { updateNotionTask(updated, r, task) } }))
             true
         } catch (e: Exception) {
             replaceTask(task)
@@ -582,12 +702,12 @@ class PlannerRepository(
         }
     }
 
-    suspend fun updateClickUpTask(task: Task, fields: JsonObject, updated: Task): Boolean {
+    suspend fun updateClickUpTask(task: Task, fields: JsonObject, updated: Task, revert: JsonObject? = null): Boolean {
         writes++
         replaceTask(updated)
         return try {
             clickup.updateTask(task.rawId, fields)
-            _notices.emit(Notice.TaskSaved)
+            _notices.emit(Notice.TaskSaved(revert?.let { r -> { updateClickUpTask(updated, r, task) } }))
             true
         } catch (e: Exception) {
             replaceTask(task)

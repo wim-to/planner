@@ -12,13 +12,18 @@ sealed interface Notice {
 
     data class FollowedHost(val count: Int) : Notice
 
-    data class EventMoved(val tasks: Int) : Notice
+    /** [undo] puts the event back (spec: "Ongedaan maken" for 6 s after a drag, unplan, delete or status change). */
+    data class EventMoved(val tasks: Int, val undo: (suspend () -> Unit)? = null) : Notice
 
     data object EventSaved : Notice
 
-    data object EventDeleted : Notice
+    data class EventDeleted(val undo: (suspend () -> Unit)? = null) : Notice
 
-    data object TaskSaved : Notice
+    data class TaskSaved(val undo: (suspend () -> Unit)? = null) : Notice
+
+    data class TaskCreated(val task: Task?) : Notice
+
+    data object Responded : Notice
 
     data object TimerStopped : Notice
 

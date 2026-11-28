@@ -1,5 +1,6 @@
 package to.wim.planner.data.api
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -9,6 +10,7 @@ import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.a
 import to.wim.planner.data.model.b
+import to.wim.planner.data.model.i
 import to.wim.planner.data.model.jsonOf
 import to.wim.planner.data.model.o
 import to.wim.planner.data.model.s
@@ -76,6 +78,21 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             zone,
         )
 
+    /** The event as Google holds it (for a series master or an RSVP). */
+    suspend fun raw(calendarId: String, eventId: String): JsonObject =
+        caller.obj("GET", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}")
+
+    /** Inserts a raw event body (the second half of a split series). */
+    suspend fun insertRaw(calendarId: String, body: JsonObject, zone: ZoneId): CalEvent? =
+        parseEvent(calendarId, caller.obj("POST", "$base/calendars/${enc(calendarId)}/events?sendUpdates=none", body), zone)
+
+    /** Answers an invitation: only your own responseStatus changes; Google tells the organizer (sendUpdates=all). */
+    suspend fun respond(calendarId: String, eventId: String, response: String, zone: ZoneId): CalEvent? {
+        val ev = raw(calendarId, eventId)
+        val body = JsonObject(mapOf("attendees" to withResponse(ev.a("attendees"), response)))
+        return patch(calendarId, eventId, body, zone, "all")
+    }
+
     suspend fun delete(calendarId: String, eventId: String, sendUpdates: String = "none") {
         try {
             caller.call("DELETE", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}?sendUpdates=${enc(sendUpdates)}")
@@ -120,6 +137,7 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
                 color = o.s("backgroundColor"),
                 accessRole = o.s("accessRole") ?: "reader",
                 primary = o.b("primary") ?: false,
+                defaultReminders = popupMinutes(o.a("defaultReminders")),
             )
         }
 
@@ -166,8 +184,26 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
                 organizerSelf = organizer == null || organizer.b("self") == true || organizer.s("email") == calendarId,
                 htmlLink = o.s("htmlLink"),
                 recurring = o.s("recurringEventId") != null,
+                reminders = o.o("reminders")?.let { r -> if (r.b("useDefault") != false) null else popupMinutes(r.a("overrides")) },
+                recurringEventId = o.s("recurringEventId"),
+                joinUrl = o.s("hangoutLink") ?: o.o("conferenceData").a("entryPoints").firstNotNullOfOrNull { ep ->
+                    (ep as? JsonObject)?.takeIf { it.s("entryPointType") == "video" }?.s("uri")
+                },
             )
         }
+
+        private fun popupMinutes(list: List<JsonElement>): List<Int> = list.mapNotNull { r ->
+            val x = r as? JsonObject ?: return@mapNotNull null
+            if (x.s("method") != "popup") null else x.i("minutes")
+        }.distinct()
+
+        /** The attendees list with only your own response changed (an RSVP). */
+        fun withResponse(attendees: List<JsonElement>, response: String): JsonArray = JsonArray(
+            attendees.map { a ->
+                val x = a as? JsonObject ?: return@map a
+                if (x.b("self") == true) JsonObject(x + ("responseStatus" to JsonPrimitive(response))) else x
+            },
+        )
 
         /** Google's fixed event colours (colorId 1-11). */
         val EVENT_COLORS = mapOf(

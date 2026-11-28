@@ -99,8 +99,18 @@ class NotionClient(private val caller: ServiceCaller, private val base: String =
         caller.obj("PATCH", "$base/pages/${dashless(pageId)}", JsonObject(mapOf("archived" to JsonPrimitive(true))))
     }
 
-    suspend fun createPage(databaseId: String, properties: JsonObject): JsonObject =
-        caller.obj("POST", "$base/pages", JsonObject(mapOf("parent" to jsonOf("database_id" to dashless(databaseId)), "properties" to properties)))
+    suspend fun createPage(databaseId: String, properties: JsonObject, link: String? = null): JsonObject =
+        caller.obj(
+            "POST",
+            "$base/pages",
+            JsonObject(
+                buildMap {
+                    put("parent", jsonOf("database_id" to dashless(databaseId)))
+                    put("properties", properties)
+                    if (link != null) put("children", linkBlock(link))
+                },
+            ),
+        )
 
     suspend fun users(): List<Person> {
         val out = mutableListOf<Person>()
@@ -214,6 +224,17 @@ class NotionClient(private val caller: ServiceCaller, private val base: String =
         /** Date property value: {date: {start, end}} or {date: null} to clear it. */
         fun dateValue(start: String?, end: String?): JsonObject =
             JsonObject(mapOf("date" to if (start == null) JsonNull else jsonOf("start" to start, "end" to end)))
+
+        /** A page body with one paragraph holding [link] (a shared link for a new task). */
+        fun linkBlock(link: String): kotlinx.serialization.json.JsonArray = kotlinx.serialization.json.JsonArray(
+            listOf(
+                jsonOf(
+                    "object" to "block",
+                    "type" to "paragraph",
+                    "paragraph" to mapOf("rich_text" to listOf(mapOf("type" to "text", "text" to mapOf("content" to link.take(2000), "link" to (if (link.startsWith("http")) mapOf("url" to link) else null))))),
+                ),
+            ),
+        )
 
         fun titleValue(text: String): JsonObject =
             JsonObject(mapOf("title" to JsonArray(listOf(jsonOf("text" to mapOf("content" to text))))))

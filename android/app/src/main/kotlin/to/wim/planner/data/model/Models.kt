@@ -11,6 +11,8 @@ data class CalendarInfo(
     /** owner, writer, reader or freeBusyReader. */
     val accessRole: String = "reader",
     val primary: Boolean = false,
+    /** Minutes of the calendar's default popup reminders. */
+    val defaultReminders: List<Int> = emptyList(),
 ) {
     val writable: Boolean get() = accessRole == "owner" || accessRole == "writer"
 }
@@ -48,10 +50,19 @@ data class CalEvent(
     val organizerSelf: Boolean = true,
     val htmlLink: String? = null,
     val recurring: Boolean = false,
+    /** Popup reminder minutes of the event itself; null = the calendar's defaults. */
+    val reminders: List<Int>? = null,
+    /** The series this instance belongs to. */
+    val recurringEventId: String? = null,
+    /** Video call link (hangoutLink or a conferenceData video entry point). */
+    val joinUrl: String? = null,
 ) {
     val key: String get() = "$calendarId|$id"
     val guests: List<Attendee> get() = attendees.filter { !it.self && !it.resource }
     val declined: Boolean get() = attendees.any { it.self && it.response == "declined" }
+
+    /** Your own entry when you are invited (not the organizer). */
+    val selfAttendee: Attendee? get() = attendees.firstOrNull { it.self && !it.organizer }
 }
 
 enum class SourceKind { NOTION, CLICKUP }

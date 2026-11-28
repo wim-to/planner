@@ -22,6 +22,7 @@ data class PlannerSettings(
     val slotCal: String? = null,
     val projects: List<Project> = emptyList(),
     val groupByProject: Boolean = false,
+    val notify: NotifySettings = NotifySettings(),
     val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     fun project(id: String?): Project? = projects.firstOrNull { it.id == id }
@@ -30,6 +31,32 @@ data class PlannerSettings(
         val n = name?.trim()?.lowercase() ?: return null
         if (n.isEmpty()) return null
         return projects.firstOrNull { it.name.trim().lowercase() == n }
+    }
+}
+
+/**
+ * Notifications (spec section 6, "Meldingen"), key `notify`; same field names as the web app.
+ * [lead] in minutes (1440 = a day before), [allDayTime] "HH:MM" for date-only items,
+ * [longRunningHours] 0 = off.
+ */
+data class NotifySettings(
+    val events: Boolean = true,
+    val taskPlanning: Boolean = true,
+    val taskDeadline: Boolean = true,
+    val lead: Int = 15,
+    val allDayTime: String = "09:00",
+    val longRunningHours: Int = 8,
+    val raw: JsonObject = JsonObject(emptyMap()),
+) {
+    /** Minute of the day of [allDayTime]. */
+    val allDayMinute: Int get() = allDayTime.substringBefore(':').toInt() * 60 + allDayTime.substringAfter(':').toInt()
+
+    companion object {
+        val LEADS = listOf(0, 5, 10, 15, 30, 60, 1440)
+        val LONG_RUNNING = listOf(0, 4, 8, 10)
+        private val TIME = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
+
+        fun isTime(v: String) = TIME.matches(v)
     }
 }
 
@@ -118,9 +145,35 @@ object SettingsCodec {
             slotCal = d.s("slotCal")?.takeIf { it.isNotBlank() },
             projects = d.a("projects").mapNotNull { decodeProject(it as? JsonObject) },
             groupByProject = d.b("groupByProject") ?: false,
+            notify = decodeNotify(d.o("notify")),
             raw = d,
         )
     }
+
+    private fun decodeNotify(o: JsonObject?): NotifySettings {
+        val n = o ?: JsonObject(emptyMap())
+        return NotifySettings(
+            events = n.b("events") ?: true,
+            taskPlanning = n.b("taskPlanning") ?: true,
+            taskDeadline = n.b("taskDeadline") ?: true,
+            lead = n.i("lead")?.takeIf { it in NotifySettings.LEADS } ?: 15,
+            allDayTime = n.s("allDayTime")?.takeIf(NotifySettings::isTime) ?: "09:00",
+            longRunningHours = n.i("longRunningHours")?.takeIf { it in NotifySettings.LONG_RUNNING } ?: 8,
+            raw = n,
+        )
+    }
+
+    private fun encodeNotify(n: NotifySettings): JsonObject = overlay(
+        n.raw,
+        mapOf(
+            "events" to JsonPrimitive(n.events),
+            "taskPlanning" to JsonPrimitive(n.taskPlanning),
+            "taskDeadline" to JsonPrimitive(n.taskDeadline),
+            "lead" to JsonPrimitive(n.lead),
+            "allDayTime" to JsonPrimitive(n.allDayTime),
+            "longRunningHours" to JsonPrimitive(n.longRunningHours),
+        ),
+    )
 
     val VIEWS = listOf("day", "3day", "week", "month")
 
@@ -182,6 +235,7 @@ object SettingsCodec {
             "slotCal" to (s.slotCal?.let(::JsonPrimitive) ?: JsonNull),
             "projects" to JsonArray(s.projects.map(::encodeProject)),
             "groupByProject" to JsonPrimitive(s.groupByProject),
+            "notify" to encodeNotify(s.notify),
         ),
     )
 

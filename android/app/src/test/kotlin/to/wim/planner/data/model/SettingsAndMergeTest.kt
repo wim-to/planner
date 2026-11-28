@@ -37,7 +37,7 @@ class SettingsAndMergeTest {
         assertEquals(NotionSource("db1", "Taken", "Gepland", null, p.sources[0].raw), p.sources[0])
         assertEquals("t1", (p.sources[1] as ClickUpSource).team)
         assertEquals(10, p.time!!.roundingMinutes)
-        assertNull(p.time!!.opdracht)
+        assertNull(p.time.opdracht)
     }
 
     @Test
@@ -47,7 +47,8 @@ class SettingsAndMergeTest {
         assertEquals(doc["calsync"], out["calsync"])
         assertEquals(JsonPrimitive(7), (out.a("projects")[0] as JsonObject)["extraKey"])
         assertEquals(JsonPrimitive("light"), out["theme"])
-        assertEquals(s.copy(theme = "light", raw = out), SettingsCodec.decode(out).copy(raw = out))
+        val back = SettingsCodec.decode(out)
+        assertEquals(s.copy(theme = "light", raw = out), back.copy(raw = out, notify = back.notify.copy(raw = s.notify.raw)))
     }
 
     @Test
