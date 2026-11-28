@@ -42,6 +42,7 @@ planner/
 │   │   ├── auth.cjs                  Sign-in with Google, Notion and ClickUp (browser + local callback), token renewal
 │   │   ├── tokens.cjs                The sign-ins encrypted at rest with safeStorage (DPAPI)
 │   │   ├── tray.cjs                  Tray menu and tooltip (with the running timer)
+│   │   ├── updater.cjs               Automatic updates from GitHub Releases (not in the Dev build)
 │   │   ├── windowState.cjs           Window size and position, kept on a screen that still exists
 │   │   └── bundlePath.cjs            Safe app://bundle/ → dist/ file mapping
 │   └── src/

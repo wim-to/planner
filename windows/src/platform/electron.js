@@ -29,5 +29,8 @@ export function createElectronPlatform(api, storage) {
     onTrayAction: (cb) => api.onTrayAction(cb),
     getAutostart: () => api.getAutostart(),
     setAutostart: (value) => api.setAutostart(value),
+    updateReady: () => api.updateReady(),
+    onUpdateReady: (cb) => api.onUpdateReady(cb),
+    installUpdate: () => api.installUpdate(),
   };
 }
