@@ -23,10 +23,10 @@ export default [
       // ask for rewrites of patterns that work; see docs/decisions.md.
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
-      // The UI reaches the system only through window.notionAPI (electron/preload.cjs).
+      // The UI reaches the system only through src/platform/ (window.plannerAPI or the web session).
       'no-restricted-imports': [
         'error',
-        { patterns: [{ group: ['electron', 'node:*', 'fs', 'path', 'child_process'], message: 'Use window.notionAPI (electron/preload.cjs) instead.' }] },
+        { patterns: [{ group: ['electron', 'node:*', 'fs', 'path', 'child_process'], message: 'Use the platform adapter in src/platform/ instead.' }] },
       ],
     },
   },

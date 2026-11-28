@@ -1,0 +1,46 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { addDays, clock, isoWeek, offsetISO, parseAny, shiftAnchor, snapMinutes, viewRange, weekday, ymd } from './dates.js';
+
+process.env.TZ = 'Europe/Brussels';
+
+test('offsetISO writes local time with the UTC offset', () => {
+  assert.equal(offsetISO(new Date(2026, 10, 28, 9, 30)), '2026-11-28T09:30:00+01:00');
+  assert.equal(offsetISO(new Date(2026, 6, 1, 14, 5)), '2026-07-01T14:05:00+02:00');
+});
+
+test('a date-only value is a local day, a longer value is a moment', () => {
+  assert.equal(ymd(parseAny('2026-11-28')), '2026-11-28');
+  assert.equal(parseAny('2026-11-28T08:00:00Z').getUTCHours(), 8);
+  assert.equal(parseAny(null), null);
+});
+
+test('week view starts on the chosen week start', () => {
+  const sat = new Date(2026, 10, 28);
+  assert.equal(weekday(sat, 1), 5);
+  assert.equal(ymd(viewRange('week', sat, 1).start), '2026-11-23');
+  assert.equal(ymd(viewRange('week', sat, 0).start), '2026-11-22');
+  assert.equal(viewRange('3day', sat).days.length, 3);
+});
+
+test('month view covers whole weeks around the month', () => {
+  const r = viewRange('month', new Date(2026, 10, 15), 1);
+  assert.equal(ymd(r.start), '2026-10-26');
+  assert.equal(r.days.length % 7, 0);
+  assert.equal(ymd(r.days[r.days.length - 1]), '2026-12-06');
+});
+
+test('prev/next moves by the view length', () => {
+  const d = new Date(2026, 10, 28);
+  assert.equal(ymd(shiftAnchor('day', d, 1)), '2026-11-29');
+  assert.equal(ymd(shiftAnchor('3day', d, -1)), '2026-11-25');
+  assert.equal(ymd(shiftAnchor('month', d, 1)), '2026-12-01');
+});
+
+test('helpers: snap, iso week, clock, addDays over DST', () => {
+  assert.equal(snapMinutes(52), 45);
+  assert.equal(snapMinutes(53), 60);
+  assert.equal(isoWeek(new Date(2026, 10, 28)), 48);
+  assert.equal(clock(3723000), '01:02:03');
+  assert.equal(addDays(new Date(2026, 9, 24, 10), 1).getHours(), 10);
+});

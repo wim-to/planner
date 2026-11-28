@@ -13,9 +13,15 @@ routes = [
   { pattern = "planner.wim.to", custom_domain = true },
 ]
 
+# The web version is built from the Windows app's UI (windows/, `npm run build:web`) into
+# web/dist before every deploy.
+[build]
+command = "npm ci && npm run build:web"
+cwd = "../windows"
+
 # The web version: static files, served for every address the worker itself doesn't handle.
 [assets]
-directory = "../web/public"
+directory = "../web/dist"
 binding = "ASSETS"
 run_worker_first = ["/auth/*", "/api/*", "/sync/*"]
 not_found_handling = "single-page-application"

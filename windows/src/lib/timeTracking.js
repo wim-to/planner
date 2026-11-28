@@ -1,0 +1,129 @@
+// Time tracking rules (spec section 5), the same as Time Tracker for Notion so both apps adopt
+// each other's timers. A timer is a page in the project's time-entries database.
+
+import { offsetISO } from './dates.js';
+
+const MIN = 60000;
+const roundTo = (ms, step) => Math.round(ms / (step * MIN)) * step * MIN;
+
+/**
+ * Rounds a stopped entry like Time Tracker: start and end to the nearest step, at least one
+ * step long. Step 0 keeps the times (whole minutes).
+ */
+export function roundEntry(start, end, step) {
+  const s = start.getTime();
+  const e = Math.max(end.getTime(), s);
+  if (!step) return { start: new Date(Math.floor(s / MIN) * MIN), end: new Date(Math.max(Math.floor(e / MIN) * MIN, Math.floor(s / MIN) * MIN)) };
+  const rs = roundTo(s, step);
+  let re = roundTo(e, step);
+  if (re - rs < step * MIN) re = rs + step * MIN;
+  return { start: new Date(rs), end: new Date(re) };
+}
+
+const RUNNING_RE = /lopend|loopt|running|bezig|actief|active|in progress|gestart|started/i;
+const DONE_RE = /klaar|done|gestopt|afgerond|stopped|complete|voltooid|finished|beëindigd/i;
+const DATE_RE = /^(datum|date|tijd|time|wanneer|when|periode|period)$/i;
+const STATUS_RE = /status|staat|state/i;
+const TASK_RE = /taak|taken|task/i;
+const OPDRACHT_RE = /opdracht|assignment|job|klant|client/i;
+
+/**
+ * Guesses the time-tracking fields from a database schema
+ * ({title, props: [{name, type, options: [{name}]}]}). Returns the settings `time` object
+ * without db/rounding, or null when the database has no date or no status.
+ */
+export function detectTimeConfig(schema) {
+  const props = schema.props || [];
+  const of = (type) => props.filter((p) => p.type === type);
+  const dates = of('date');
+  const statuses = [...of('status'), ...of('select')];
+  const date = dates.find((p) => DATE_RE.test(p.name)) || dates[0];
+  const status = statuses.find((p) => STATUS_RE.test(p.name)) || statuses[0];
+  if (!date || !status) return null;
+  const options = (status.options || []).map((o) => o.name);
+  const running = options.find((n) => RUNNING_RE.test(n)) || options[0] || '';
+  const done = options.find((n) => n !== running && DONE_RE.test(n)) || options.filter((n) => n !== running).pop() || '';
+  const relations = of('relation');
+  const taskRelation = relations.find((p) => TASK_RE.test(p.name)) || null;
+  const opdracht = relations.find((p) => p !== taskRelation && OPDRACHT_RE.test(p.name)) || null;
+  return { title: schema.title || '', date: date.name, status: status.name, running, done, taskRelation: taskRelation ? taskRelation.name : null, opdracht: opdracht ? opdracht.name : null };
+}
+
+const statusValue = (type, name) => (type === 'select' ? { select: { name } } : { status: { name } });
+const relation = (ids) => ({ relation: ids.map((id) => ({ id })) });
+
+/** Properties of a new running entry. */
+export function startProperties(cfg, statusType, { description, start, taskPageId = null, opdrachtId = null }) {
+  const props = {
+    [cfg.title]: { title: [{ type: 'text', text: { content: description || '' } }] },
+    [cfg.date]: { date: { start: offsetISO(start) } },
+    [cfg.status]: statusValue(statusType, cfg.running),
+  };
+  if (cfg.taskRelation && taskPageId) props[cfg.taskRelation] = relation([taskPageId]);
+  if (cfg.opdracht && opdrachtId) props[cfg.opdracht] = relation([opdrachtId]);
+  return props;
+}
+
+/** Properties that stop an entry: rounded range and the done status. */
+export function stopProperties(cfg, statusType, { start, end, description, opdrachtId = null }) {
+  const r = roundEntry(start, end, cfg.roundingMinutes);
+  const props = {
+    [cfg.date]: { date: { start: offsetISO(r.start), end: offsetISO(r.end) } },
+    [cfg.status]: statusValue(statusType, cfg.done),
+  };
+  if (description !== undefined) props[cfg.title] = { title: [{ type: 'text', text: { content: description } }] };
+  if (cfg.opdracht && opdrachtId) props[cfg.opdracht] = relation([opdrachtId]);
+  return props;
+}
+
+/** What blocks a stop: 'description' or 'opdracht' when required and missing, else null. */
+export function stopBlocker(cfg, { description, opdrachtId }) {
+  if (cfg.descriptionRequired && !String(description || '').trim()) return 'description';
+  if (cfg.opdracht && !opdrachtId) return 'opdracht';
+  return null;
+}
+
+const plain = (rich) => (rich || []).map((r) => r.plain_text ?? r.text?.content ?? '').join('');
+
+/** A time entry from a Notion page. */
+export function entryFromPage(page, cfg, projectId) {
+  const p = page.properties || {};
+  const date = p[cfg.date]?.date;
+  const statusName = p[cfg.status]?.status?.name ?? p[cfg.status]?.select?.name ?? '';
+  const ids = (name) => (name && p[name]?.relation ? p[name].relation.map((r) => r.id) : []);
+  return {
+    id: page.id,
+    projectId,
+    url: page.url,
+    description: plain(p[cfg.title]?.title),
+    start: date?.start ? new Date(date.start) : null,
+    end: date?.end ? new Date(date.end) : null,
+    running: statusName === cfg.running && !!date?.start,
+    taskIds: ids(cfg.taskRelation),
+    opdrachtIds: ids(cfg.opdracht),
+  };
+}
+
+/**
+ * The opdracht to fill in at stop: the only active option, else the one remembered for this
+ * task (when still active), else null (ask).
+ */
+export function pickOpdracht(options, remembered) {
+  const ids = options.map((o) => o.id);
+  if (ids.length === 1) return ids[0];
+  if (remembered && ids.includes(remembered)) return remembered;
+  return null;
+}
+
+/** Minutes logged per day key (YYYY-MM-DD) for the day totals; running entries count until now. */
+export function totalsByDay(entries, now, dayKey) {
+  const out = {};
+  for (const e of entries) {
+    if (!e.start) continue;
+    const end = e.end || (e.running ? now : null);
+    if (!end) continue;
+    const k = dayKey(e.start);
+    out[k] = (out[k] || 0) + Math.max(0, Math.round((end - e.start) / MIN));
+  }
+  return out;
+}

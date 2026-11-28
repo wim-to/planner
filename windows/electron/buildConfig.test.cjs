@@ -1,24 +1,23 @@
-// The installer settings (package.json "build" and electron-builder.dev.cjs). Both apps are
-// released, so their identity must not change by accident.
+// The installer settings (package.json "build" and electron-builder.dev.cjs). Once released,
+// the identity must not change by accident: Windows would install a second app.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const pkg = require('../package.json');
 const dev = require('../electron-builder.dev.cjs');
 
 test('the real app keeps its name, app ID and installer ID', () => {
-  assert.equal(pkg.productName, 'Time Tracker');
-  assert.equal(pkg.build.productName, 'Time Tracker');
-  assert.equal(pkg.build.appId, 'to.wim.timetracker');
-  // From when the app ID was com.wimvandonck.notiontimer: lets the installer update an
-  // installed "Time Tracker for Notion" in place instead of installing a second app.
-  assert.equal(pkg.build.nsis.guid, 'd912b892-eaac-5f68-a366-61f0aee8954e');
+  assert.equal(pkg.productName, 'Planner');
+  assert.equal(pkg.build.productName, 'Planner');
+  assert.equal(pkg.build.appId, 'to.wim.planner');
+  assert.equal(pkg.build.nsis.guid, 'cb2cc6b7-6cc8-5e98-81b8-b1db2f18f1b7');
+  assert.equal(pkg.build.nsis.perMachine, false);
 });
 
 test('the Dev build is a separate app that never replaces the real one', () => {
-  assert.equal(dev.productName, 'Time Tracker Dev');
-  assert.equal(dev.extraMetadata.productName, 'Time Tracker Dev');
-  assert.equal(dev.appId, 'to.wim.timetracker.dev');
-  assert.equal(dev.nsis.guid, 'cb90ab19-1fac-5181-98fc-a60d97a9f21d');
+  assert.equal(dev.productName, 'Planner Dev');
+  assert.equal(dev.extraMetadata.productName, 'Planner Dev');
+  assert.equal(dev.appId, 'to.wim.planner.dev');
+  assert.equal(dev.nsis.guid, '21427c51-365e-5cdc-9e81-d6f8ad16d19a');
   assert.notEqual(dev.nsis.guid, pkg.build.nsis.guid);
   assert.equal(dev.nsis.perMachine, false);
 });

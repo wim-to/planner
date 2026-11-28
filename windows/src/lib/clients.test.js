@@ -1,0 +1,108 @@
+// The Google, Notion and ClickUp clients against a recorded fake `request`.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createGoogle, fromGoogle } from './google.js';
+import { createNotion, parseSchema, statusInfo, taskFromPage } from './notion.js';
+import { createClickUp, dueFromClickUp, dueToClickUp, taskFromClickUp } from './clickup.js';
+
+process.env.TZ = 'Europe/Brussels';
+
+function fake(answers) {
+  const calls = [];
+  const request = async (service, req) => {
+    calls.push({ service, ...req });
+    const a = answers.shift();
+    return typeof a === 'function' ? a(req) : a;
+  };
+  return { request, calls };
+}
+
+test('Google: events are paged and read; writes never notify guests by default', async () => {
+  const { request, calls } = fake([
+    { status: 200, data: { items: [{ id: 'a', summary: 'A', start: { dateTime: '2026-11-28T09:00:00+01:00' }, end: { dateTime: '2026-11-28T10:00:00+01:00' } }], nextPageToken: 'p2' } },
+    { status: 200, data: { items: [{ id: 'b', status: 'cancelled', start: {} }, { id: 'c', start: { date: '2026-11-29' }, end: { date: '2026-11-30' }, attendees: [{ self: true, responseStatus: 'declined' }, { email: 'x@y' }] }] } },
+    { status: 200, data: { id: 'n', start: { dateTime: '2026-11-28T09:00:00+01:00' }, end: { dateTime: '2026-11-28T10:00:00+01:00' } } },
+    { status: 404, data: { error: { message: 'Not Found' } } },
+  ]);
+  const g = createGoogle(request);
+  const evs = await g.events('wim@x.be', new Date(2026, 10, 23), new Date(2026, 10, 30));
+  assert.deepEqual(evs.map((e) => e.id), ['a', 'c']);
+  assert.equal(calls[0].path, 'calendars/wim%40x.be/events');
+  assert.deepEqual(calls[0].query.eventTypes, ['default', 'outOfOffice', 'focusTime', 'fromGmail']);
+  assert.equal(calls[1].query.pageToken, 'p2');
+  assert.equal(evs[1].allDay, true);
+  assert.equal(evs[1].hasGuests, true);
+  assert.equal(evs[1].selfDeclined, true);
+  await g.patch('c1', 'n', { summary: 'x' });
+  assert.equal(calls[2].query.sendUpdates, 'none');
+  assert.equal(await g.event('c1', 'gone'), null);
+});
+
+test('Google: an event with only the user as attendee has no guests', () => {
+  const e = fromGoogle({ id: 'x', start: { dateTime: '2026-11-28T09:00:00Z' }, end: { dateTime: '2026-11-28T10:00:00Z' }, attendees: [{ self: true }] }, 'c');
+  assert.equal(e.hasGuests, false);
+});
+
+const DB = {
+  id: 'db1',
+  title: [{ plain_text: 'Taken' }],
+  properties: {
+    Naam: { id: 't', type: 'title', title: {} },
+    Status: { id: 's', type: 'status', status: { options: [{ id: '1', name: 'Te doen' }, { id: '2', name: 'Klaar' }], groups: [{ name: 'To-do', option_ids: ['1'] }, { name: 'Complete', option_ids: ['2'] }] } },
+    Gepland: { id: 'g', type: 'date', date: {} },
+    Deadline: { id: 'd', type: 'date', date: {} },
+  },
+};
+
+test('Notion: schema, complete statuses filtered out, paging, task fields', async () => {
+  const schema = parseSchema(DB);
+  assert.deepEqual(statusInfo(schema).done, ['Klaar']);
+  const page = (id) => ({ id, url: `https://www.notion.so/${id}`, properties: { Naam: { title: [{ plain_text: `T${id}` }] }, Status: { status: { name: 'Te doen' } }, Gepland: { date: { start: '2026-11-28T09:00:00+01:00', end: '2026-11-28T10:00:00+01:00' } }, Deadline: { date: { start: '2026-11-30' } } } });
+  const { request, calls } = fake([
+    { status: 200, data: { results: [page('a')], has_more: true, next_cursor: 'c2' } },
+    { status: 200, data: { results: [page('b')], has_more: false } },
+  ]);
+  const tasks = await createNotion(request).tasks({ type: 'notion', db: 'db1' }, schema, 'p1');
+  assert.deepEqual(calls[0].body.filter, { and: [{ property: 'Status', status: { does_not_equal: 'Klaar' } }] });
+  assert.equal(calls[1].body.start_cursor, 'c2');
+  assert.equal(tasks.length, 2);
+  assert.equal(tasks[0].ps, '2026-11-28T09:00:00+01:00');
+  assert.equal(tasks[0].deadline, '2026-11-30');
+  assert.equal(tasks[0].planningProp, 'Gepland');
+  assert.equal(tasks[0].key, 'notion:a');
+});
+
+test('Notion: a task in a complete status is marked done', () => {
+  const schema = parseSchema(DB);
+  const t = taskFromPage({ id: 'x', properties: { Status: { status: { name: 'Klaar' } } } }, { schema, fields: { planning: null, deadline: null }, projectId: 'p', status: statusInfo(schema) });
+  assert.equal(t.done, true);
+});
+
+test('ClickUp: date-only due dates at 00:00/04:00 in the account zone; written at 04:00', () => {
+  const tz = 'America/New_York';
+  const four = Date.UTC(2026, 10, 28, 9, 0);
+  assert.equal(dueFromClickUp(String(four), tz), '2026-11-28');
+  assert.equal(dueFromClickUp(String(Date.UTC(2026, 10, 28, 15, 30)), tz), '2026-11-28T15:30:00.000Z');
+  assert.deepEqual(dueToClickUp('2026-11-28', tz), { due_date: four, due_date_time: false });
+  assert.deepEqual(dueToClickUp(null, tz), { due_date: null, due_date_time: false });
+});
+
+test('ClickUp: tasks per level with my assignee filter; planning from the synced plans', async () => {
+  const { request, calls } = fake([
+    { status: 200, data: { tasks: [{ id: 't1', name: 'Bug', status: { status: 'open', type: 'open' }, due_date: null }], last_page: true } },
+    { status: 200, data: { tasks: [], last_page: true } },
+    { status: 500, data: { err: 'x' } },
+  ]);
+  const cu = createClickUp(request);
+  const raw = await cu.tasks({ level: 'list', id: 'L', mine: true }, { userId: 7, teams: [] });
+  assert.equal(calls[0].path, 'list/L/task');
+  assert.deepEqual(calls[0].query['assignees[]'], [7]);
+  assert.equal(calls[0].query.include_closed, false);
+  await cu.tasks({ level: 'space', id: 'S', mine: false }, { userId: 7, teams: [{ id: '1' }, { id: '2' }] });
+  assert.deepEqual(calls[1].query['space_ids[]'], ['S']);
+  assert.equal(calls[1].query['assignees[]'], undefined);
+  const task = taskFromClickUp(raw[0], { projectId: 'p', plans: { t1: { ps: '2026-11-28', pe: null } }, tz: 'Europe/Brussels' });
+  assert.equal(task.key, 'clickup:t1');
+  assert.equal(task.ps, '2026-11-28');
+  assert.equal(task.url, 'https://app.clickup.com/t/t1');
+});

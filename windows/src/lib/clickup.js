@@ -1,0 +1,111 @@
+// ClickUp v2 client. The planning of ClickUp tasks lives in Planner's synced `planning` document
+// (never written to ClickUp); only the deadline (due_date) and the status are written.
+
+import { call } from './google.js';
+import { taskKey } from './planning.js';
+import { p2 } from './dates.js';
+
+const DONE_TYPES = ['done', 'closed'];
+
+/** {y, m, d, h, mi} of a moment in a time zone. */
+export function zonedParts(ms, tz) {
+  const f = new Intl.DateTimeFormat('en-GB', { timeZone: tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const o = Object.fromEntries(f.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return { y: +o.year, m: +o.month, d: +o.day, h: +o.hour % 24, mi: +o.minute };
+}
+
+/** The epoch ms of a wall-clock time in a time zone. */
+export function zonedEpoch(y, m, d, h, mi, tz) {
+  const guess = Date.UTC(y, m - 1, d, h, mi);
+  let t = guess;
+  for (let i = 0; i < 2; i += 1) {
+    const z = zonedParts(t, tz);
+    t += guess - Date.UTC(z.y, z.m - 1, z.d, z.h, z.mi);
+  }
+  return t;
+}
+
+/** A ClickUp due date (ms string) as YYYY-MM-DD (00:00 or 04:00 in the zone = date only) or ISO. */
+export function dueFromClickUp(due, tz) {
+  if (due == null || due === '') return null;
+  const ms = Number(due);
+  if (!Number.isFinite(ms)) return null;
+  const z = zonedParts(ms, tz);
+  if (z.mi === 0 && (z.h === 0 || z.h === 4)) return `${z.y}-${p2(z.m)}-${p2(z.d)}`;
+  return new Date(ms).toISOString();
+}
+
+/** The PUT body for a new deadline: date-only at 04:00 in the account zone, else the moment. */
+export function dueToClickUp(value, tz) {
+  if (!value) return { due_date: null, due_date_time: false };
+  if (value.length === 10) {
+    const [y, m, d] = value.split('-').map(Number);
+    return { due_date: zonedEpoch(y, m, d, 4, 0, tz), due_date_time: false };
+  }
+  return { due_date: new Date(value).getTime(), due_date_time: true };
+}
+
+export function taskFromClickUp(t, { projectId, plans, tz }) {
+  const plan = (plans || {})[t.id] || {};
+  const type = t.status?.type || 'open';
+  return {
+    key: taskKey('clickup', t.id),
+    src: 'clickup',
+    id: t.id,
+    title: t.name || '',
+    url: t.url || `https://app.clickup.com/t/${t.id}`,
+    projectId,
+    ps: plan.ps || null,
+    pe: plan.pe || null,
+    deadline: dueFromClickUp(t.due_date, tz),
+    status: t.status ? { name: t.status.status, color: t.status.color || '#87909e', type } : null,
+    done: DONE_TYPES.includes(type),
+    listId: t.list?.id || null,
+    listName: t.list?.name || '',
+    assignees: (t.assignees || []).map((a) => a.username || a.email || '').filter(Boolean),
+    priority: t.priority?.priority || null,
+  };
+}
+
+export function createClickUp(request) {
+  const c = (req) => call(request, 'clickup', req);
+  async function pagedTasks(path, query) {
+    const out = [];
+    for (let page = 0; page < 20; page += 1) {
+      const data = await c({ path, query: { ...query, page } });
+      const tasks = data.tasks || [];
+      out.push(...tasks);
+      if (data.last_page !== false || tasks.length < 100) break;
+    }
+    return out;
+  }
+  return {
+    async user() {
+      const data = await c({ path: 'user' });
+      return { id: data.user?.id, name: data.user?.username || data.user?.email || '', timezone: data.user?.timezone || undefined };
+    },
+    teams: async () => ((await c({ path: 'team' })).teams || []).map((t) => ({ id: String(t.id), name: t.name })),
+    spaces: async (teamId) => ((await c({ path: `team/${teamId}/space`, query: { archived: false } })).spaces || []).map((s) => ({ id: String(s.id), name: s.name })),
+    folders: async (spaceId) => ((await c({ path: `space/${spaceId}/folder`, query: { archived: false } })).folders || []).map((f) => ({ id: String(f.id), name: f.name })),
+    lists: async (folderId) => ((await c({ path: `folder/${folderId}/list`, query: { archived: false } })).lists || []).map((l) => ({ id: String(l.id), name: l.name })),
+    folderlessLists: async (spaceId) => ((await c({ path: `space/${spaceId}/list`, query: { archived: false } })).lists || []).map((l) => ({ id: String(l.id), name: l.name })),
+    statuses: async (listId) => ((await c({ path: `list/${listId}` })).statuses || []).map((s) => ({ name: s.status, color: s.color, type: s.type })),
+    /** Open tasks of a source; workspace/space/folder levels go through every team. */
+    async tasks(source, { userId, teams }) {
+      const base = { include_closed: false, subtasks: true, ...(source.mine && userId ? { 'assignees[]': [userId] } : {}) };
+      if (source.level === 'list') return pagedTasks(`list/${source.id}/task`, base);
+      if (source.level === 'workspace') return pagedTasks(`team/${source.id}/task`, base);
+      const key = source.level === 'space' ? 'space_ids[]' : 'project_ids[]';
+      const out = [];
+      for (const team of teams) {
+        try {
+          out.push(...(await pagedTasks(`team/${team.id}/task`, { ...base, [key]: [source.id] })));
+        } catch (e) {
+          if (teams.length === 1) throw e;
+        }
+      }
+      return out;
+    },
+    update: (id, body) => c({ method: 'PUT', path: `task/${id}`, body }),
+  };
+}

@@ -2,7 +2,7 @@
 //  - /auth/<google|notion|clickup>/...  sign-in (oauth.js)
 //  - /api/<notion|clickup>/...          pass-through for the web version (proxy.js)
 //  - /sync/<settings|planning>          settings and planning per Google account (sync.js, KV)
-//  - everything else                    the web version itself (static files in ../web/public)
+//  - everything else                    the web version itself (../web/dist, built from windows/)
 // Client IDs are in wrangler.toml (public). Secrets, set in the Cloudflare dashboard and never in this
 // repository: GOOGLE_CLIENT_SECRET, NOTION_CLIENT_SECRET, CLICKUP_CLIENT_SECRET and STATE_SECRET.
 // See docs/sign-in-setup.md.

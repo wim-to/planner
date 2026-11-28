@@ -1,0 +1,103 @@
+// Google Calendar v3 client. `request(service, {method, path, query, body})` is the platform door
+// (Electron main process or the web session); it adds the token.
+
+import { offsetISO, parseYMD, ymd } from './dates.js';
+
+export const EVENT_TYPES = ['default', 'outOfOffice', 'focusTime', 'fromGmail'];
+const enc = encodeURIComponent;
+
+export class ApiError extends Error {
+  constructor(service, status, data) {
+    super((data && (data.error?.message || data.message || data.err || data.error)) || `HTTP ${status}`);
+    this.service = service;
+    this.status = status;
+  }
+}
+
+export async function call(request, service, req) {
+  const res = await request(service, req);
+  if (res.status >= 200 && res.status < 300) return res.data;
+  throw new ApiError(service, res.status, res.data);
+}
+
+export function fromGoogle(item, calId) {
+  const allDay = !!item.start?.date;
+  const start = allDay ? parseYMD(item.start.date) : new Date(item.start?.dateTime);
+  const end = allDay ? parseYMD(item.end?.date || item.start.date) : new Date(item.end?.dateTime || item.start?.dateTime);
+  const attendees = (item.attendees || []).filter((a) => !a.resource);
+  return {
+    id: item.id,
+    calId,
+    title: item.summary || '',
+    description: item.description || '',
+    location: item.location || '',
+    start,
+    end,
+    allDay,
+    attendees,
+    hasGuests: attendees.some((a) => !a.self),
+    selfDeclined: attendees.some((a) => a.self && a.responseStatus === 'declined'),
+    status: item.status || 'confirmed',
+    transparency: item.transparency || 'opaque',
+    colorId: item.colorId || null,
+    htmlLink: item.htmlLink || '',
+    eventType: item.eventType || 'default',
+    recurring: !!item.recurringEventId,
+    organizerSelf: item.organizer ? !!item.organizer.self : true,
+  };
+}
+
+export function toGoogleTimes(start, end, allDay) {
+  if (allDay) return { start: { date: ymd(start) }, end: { date: ymd(end) } };
+  return { start: { dateTime: offsetISO(start) }, end: { dateTime: offsetISO(end) } };
+}
+
+export function createGoogle(request) {
+  const g = (req) => call(request, 'google', req);
+  return {
+    async calendars() {
+      const out = [];
+      let pageToken;
+      do {
+        const data = await g({ path: 'users/me/calendarList', query: { maxResults: 250, pageToken } });
+        out.push(...(data.items || []));
+        pageToken = data.nextPageToken;
+      } while (pageToken);
+      return out.map((c) => ({
+        id: c.id,
+        name: c.summaryOverride || c.summary || c.id,
+        color: c.backgroundColor || '#2D7FF9',
+        primary: !!c.primary,
+        writable: c.accessRole === 'owner' || c.accessRole === 'writer',
+      }));
+    },
+    async events(calId, timeMin, timeMax) {
+      const out = [];
+      let pageToken;
+      let pages = 0;
+      do {
+        const data = await g({
+          path: `calendars/${enc(calId)}/events`,
+          query: { singleEvents: true, orderBy: 'startTime', timeMin: timeMin.toISOString(), timeMax: timeMax.toISOString(), maxResults: 2500, eventTypes: EVENT_TYPES, pageToken },
+        });
+        out.push(...(data.items || []));
+        pageToken = data.nextPageToken;
+        pages += 1;
+      } while (pageToken && pages < 10);
+      return out.filter((e) => e.status !== 'cancelled' && e.start).map((e) => fromGoogle(e, calId));
+    },
+    async event(calId, id) {
+      try {
+        return fromGoogle(await g({ path: `calendars/${enc(calId)}/events/${enc(id)}` }), calId);
+      } catch (e) {
+        if (e.status === 404 || e.status === 410) return null;
+        throw e;
+      }
+    },
+    insert: async (calId, body) => fromGoogle(await g({ method: 'POST', path: `calendars/${enc(calId)}/events`, query: { sendUpdates: 'none' }, body }), calId),
+    patch: async (calId, id, body, sendUpdates = 'none') => fromGoogle(await g({ method: 'PATCH', path: `calendars/${enc(calId)}/events/${enc(id)}`, query: { sendUpdates }, body }), calId),
+    remove: (calId, id, sendUpdates = 'none') => g({ method: 'DELETE', path: `calendars/${enc(calId)}/events/${enc(id)}`, query: { sendUpdates } }),
+    /** Moves an event to another calendar (organizer only). */
+    move: async (calId, id, destination) => fromGoogle(await g({ method: 'POST', path: `calendars/${enc(calId)}/events/${enc(id)}/move`, query: { destination, sendUpdates: 'none' } }), destination),
+  };
+}

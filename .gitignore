@@ -36,3 +36,6 @@ keystore.properties
 # Python (release scripts)
 __pycache__/
 *.pyc
+
+# Website build (npm run build:web in windows/)
+web/dist/

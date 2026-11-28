@@ -1,0 +1,257 @@
+// The planning model (spec section 4): time-slot descriptions, meeting links, deadline buckets,
+// the day layout and drag snapping. Pure functions on plain objects:
+//   task  = {key, src: 'notion'|'clickup', id, title, url, projectId, deadline, ps, pe, done}
+//   event = {id, calId, title, start: Date, end: Date, allDay, hasGuests, description, status, selfDeclined}
+
+import { addDays, dayStart, offsetISO, parseAny, isDateOnly, ymd, minutesOfDay } from './dates.js';
+
+export const SLOT_HEADER = 'Tijdslot van de Planner';
+export const DEFAULT_TASK_MINUTES = 60;
+
+export const notionKeyId = (id) => String(id || '').replace(/-/g, '').toLowerCase();
+export const taskKey = (src, id) => `${src}:${src === 'notion' ? notionKeyId(id) : String(id)}`;
+
+const NOTION_RE = /([0-9a-f]{32})(?![0-9a-f])/i;
+const CLICKUP_RE = /app\.clickup\.com\/t\/(?:\d+\/)?([A-Za-z0-9_-]+)/i;
+
+/** A task key from one description line, or null. */
+export function keyFromUrl(line) {
+  const s = String(line || '');
+  const cu = CLICKUP_RE.exec(s);
+  if (cu) return taskKey('clickup', cu[1]);
+  if (/notion\.(so|site)\//i.test(s)) {
+    const n = NOTION_RE.exec(s.replace(/-/g, ''));
+    if (n) return taskKey('notion', n[1]);
+  }
+  return null;
+}
+
+/** Reads a slot event description: {project, keys} (project from the "Project:" line, else the title). */
+export function parseSlot(description, title = '') {
+  const text = String(description || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/?(p|div|li|ol|ul)[^>]*>/gi, '\n')
+    .replace(/<a [^>]*href="([^"]*)"[^>]*>[^<]*<\/a>/gi, '$1')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&');
+  let project = null;
+  const keys = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    const m = /^project:\s*(.+)$/i.exec(line);
+    if (m && project === null) project = m[1].trim();
+    for (const part of line.split(/\s+/)) {
+      const k = keyFromUrl(part);
+      if (k && !keys.includes(k)) keys.push(k);
+    }
+  }
+  return { project: project || String(title || '').trim() || null, keys };
+}
+
+/** The description Planner writes into a slot event (fixed Dutch: every app parses it). */
+export function slotDescription(projectName, tasks) {
+  const lines = [SLOT_HEADER, `Project: ${projectName || ''}`, '', 'Taken:'];
+  tasks.forEach((t, i) => {
+    lines.push(`${i + 1}. ${t.title || ''}`);
+    if (t.url) lines.push(t.url);
+  });
+  return lines.join('\n');
+}
+
+/** A slot is an event in the slot calendar without guests. */
+export const isSlot = (ev, slotCal) => !!slotCal && ev.calId === slotCal && !ev.hasGuests && !ev.allDay;
+export const isMeeting = (ev) => !!ev.hasGuests;
+
+/** The planning value for a timed range or a whole day. */
+export function planRange(start, end, allDay = false) {
+  if (allDay) return { ps: ymd(start), pe: null };
+  return { ps: offsetISO(start), pe: end ? offsetISO(end) : null };
+}
+
+/** {start, end, allDay} of a task's planning, or null. */
+export function taskTimes(task) {
+  if (!task.ps) return null;
+  const start = parseAny(task.ps);
+  if (!start || Number.isNaN(start.getTime())) return null;
+  if (isDateOnly(task.ps)) return { start, end: addDays(start, 1), allDay: true };
+  let end = task.pe ? parseAny(task.pe) : null;
+  if (!end || Number.isNaN(end.getTime()) || end <= start) end = new Date(start.getTime() + DEFAULT_TASK_MINUTES * 60000);
+  return { start, end, allDay: false };
+}
+
+// ---- meeting links (explicit, in the synced planning document) ----
+
+export const meetingIsGone = (ev) => !ev || ev.status === 'cancelled' || ev.selfDeclined === true;
+
+/**
+ * What to do with one link after loading: 'keep', 'move' (planning follows the meeting) or
+ * 'drop' (meeting deleted or declined; the task stays loose at its planning).
+ */
+export function checkMeetingLink(event, task) {
+  if (meetingIsGone(event)) return { action: 'drop' };
+  if (!task) return { action: 'keep' };
+  const want = planRange(event.start, event.end, event.allDay);
+  const cur = taskTimes(task);
+  const same = cur && (event.allDay ? task.ps === want.ps : cur.start.getTime() === event.start.getTime() && cur.end.getTime() === event.end.getTime());
+  return same ? { action: 'keep' } : { action: 'move', ...want };
+}
+
+/** Links a task to a meeting: the new meetings map and the planning to write. */
+export function linkToMeeting(meetings, task, event) {
+  return {
+    meetings: { ...meetings, [task.key]: { cal: event.calId, ev: event.id } },
+    plan: planRange(event.start, event.end, event.allDay),
+  };
+}
+
+/** Drops a task's link; the planning stays. */
+export function unlinkFromMeeting(meetings, key) {
+  const out = { ...meetings };
+  delete out[key];
+  return out;
+}
+
+/** Tasks linked to an event, ordered by planning start, then title. */
+export function meetingTasks(meetings, event, tasksByKey) {
+  return Object.entries(meetings || {})
+    .filter(([, l]) => l && l.cal === event.calId && l.ev === event.id)
+    .map(([k]) => tasksByKey[k])
+    .filter(Boolean)
+    .sort((a, b) => (taskTimes(a)?.start || 0) - (taskTimes(b)?.start || 0) || String(a.title).localeCompare(String(b.title)));
+}
+
+// ---- deadline buckets (Taken) ----
+
+const deadlineDay = (t) => (t.deadline ? dayStart(parseAny(t.deadline)) : null);
+
+/**
+ * Buckets in time order: overdue, each visible day from today, next week, later, no deadline.
+ * Each: {id, kind: 'overdue'|'day'|'nextWeek'|'later'|'none', day?, open: [], planned: []}.
+ */
+export function deadlineBuckets(tasks, today, visibleDays, weekStart = 1) {
+  const t0 = dayStart(today);
+  const days = visibleDays.map(dayStart).filter((d) => d >= t0);
+  const offset = (t0.getDay() - weekStart + 7) % 7;
+  const nextWeekEnd = addDays(t0, 14 - offset);
+  const buckets = [{ id: 'overdue', kind: 'overdue' }, ...days.map((d) => ({ id: ymd(d), kind: 'day', day: d })), { id: 'nextWeek', kind: 'nextWeek' }, { id: 'later', kind: 'later' }, { id: 'none', kind: 'none' }].map((b) => ({ ...b, open: [], planned: [] }));
+  const byId = Object.fromEntries(buckets.map((b) => [b.id, b]));
+  for (const task of tasks) {
+    if (task.done) continue;
+    const d = deadlineDay(task);
+    let id;
+    if (!d || Number.isNaN(d.getTime())) id = 'none';
+    else if (d < t0) id = 'overdue';
+    else if (byId[ymd(d)]) id = ymd(d);
+    else if (d < nextWeekEnd) id = 'nextWeek';
+    else id = 'later';
+    (task.ps ? byId[id].planned : byId[id].open).push(task);
+  }
+  const order = (a, b) => (deadlineDay(a) || 0) - (deadlineDay(b) || 0) || String(a.title).localeCompare(String(b.title));
+  for (const b of buckets) {
+    b.open.sort(order);
+    b.planned.sort(order);
+  }
+  return buckets.filter((b) => b.open.length || b.planned.length);
+}
+
+// ---- day layout ----
+
+/** Side-by-side columns for overlapping blocks: adds {col, cols} to each {start, end} item. */
+export function layoutColumns(items) {
+  const sorted = [...items].sort((a, b) => a.start - b.start || b.end - a.end);
+  const out = [];
+  let group = [];
+  let groupEnd = -Infinity;
+  const flush = () => {
+    const cols = [];
+    for (const it of group) {
+      let c = cols.findIndex((end) => end <= it.start);
+      if (c === -1) {
+        c = cols.length;
+        cols.push(it.end);
+      } else cols[c] = it.end;
+      it.col = c;
+    }
+    for (const it of group) it.cols = cols.length;
+    out.push(...group);
+    group = [];
+  };
+  for (const it of sorted) {
+    const item = { ...it };
+    if (group.length && item.start >= groupEnd) flush();
+    groupEnd = group.length ? Math.max(groupEnd, item.end) : item.end;
+    group.push(item);
+  }
+  if (group.length) flush();
+  return out;
+}
+
+/**
+ * The blocks of one day: events (slots with their tasks, meetings with their linked tasks) and
+ * loose planned tasks. Returns {allDay: [...], timed: [...with col/cols]} in minutes of the day.
+ */
+export function dayBlocks({ day, events, tasks, meetings, slotCal }) {
+  const d0 = dayStart(day);
+  const d1 = addDays(d0, 1);
+  const byKey = Object.fromEntries(tasks.map((t) => [t.key, t]));
+  const inSlot = new Set();
+  const linked = new Set(Object.keys(meetings || {}));
+  const allDay = [];
+  const timed = [];
+  const clip = (start, end) => ({ start: start < d0 ? 0 : minutesOfDay(start), end: end >= d1 ? 1440 : Math.max(minutesOfDay(end), minutesOfDay(start) + 15) });
+
+  for (const ev of events) {
+    if (!(ev.start < d1 && ev.end > d0)) continue;
+    const block = { type: 'event', id: `ev:${ev.calId}:${ev.id}`, event: ev, kind: isSlot(ev, slotCal) ? 'slot' : isMeeting(ev) ? 'meeting' : 'event', tasks: [] };
+    if (block.kind === 'slot') {
+      const parsed = parseSlot(ev.description, ev.title);
+      block.project = parsed.project;
+      block.tasks = parsed.keys.map((k) => byKey[k] || { key: k, missing: true });
+      parsed.keys.forEach((k) => inSlot.add(k));
+    } else if (block.kind === 'meeting') {
+      block.tasks = meetingTasks(meetings, ev, byKey);
+    }
+    if (ev.allDay) allDay.push(block);
+    else timed.push({ ...block, ...clip(ev.start, ev.end) });
+  }
+  for (const task of tasks) {
+    if (task.done || inSlot.has(task.key)) continue;
+    const tt = taskTimes(task);
+    if (!tt || !(tt.start < d1 && tt.end > d0)) continue;
+    if (linked.has(task.key) && timed.some((b) => b.kind === 'meeting' && b.tasks.includes(task))) continue;
+    const block = { type: 'task', id: `task:${task.key}`, task };
+    if (tt.allDay) allDay.push(block);
+    else timed.push({ ...block, ...clip(tt.start, tt.end) });
+  }
+  return { allDay, timed: layoutColumns(timed) };
+}
+
+// ---- dragging ----
+
+/** Minutes of the day under a y position in the grid, snapped. */
+export function minutesAt(y, hourHeight, fromHour, step = 15) {
+  const m = fromHour * 60 + (y / hourHeight) * 60;
+  return Math.max(0, Math.min(1440 - step, Math.round(m / step) * step));
+}
+
+/** Start minutes for a dropped block of `duration` minutes, kept inside the day. */
+export function snapStart(minutes, duration, step = 15) {
+  const s = Math.round(minutes / step) * step;
+  return Math.max(0, Math.min(1440 - duration, s));
+}
+
+export const atMinutes = (day, minutes) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, minutes);
+
+/** Moves item `from` to position `to` (an insertion index in the original list). */
+export function moveItem(list, from, to) {
+  const out = [...list];
+  const [item] = out.splice(from, 1);
+  out.splice(to > from ? to - 1 : to, 0, item);
+  return out;
+}
+
+/** The insertion index for a pointer at y among rows [{top, height}]. */
+export function insertIndex(y, rows) {
+  for (let i = 0; i < rows.length; i += 1) if (y < rows[i].top + rows[i].height / 2) return i;
+  return rows.length;
+}
