@@ -394,10 +394,10 @@ function NotionFields({ project, index, src }) {
   const opts = (auto) => [['', auto ? t('settings.auto', { name: auto }) : t('settings.none')], ...props.map((n) => [n, n])];
   return (
     <div className="grid2">
-      <Field label={t('settings.planningProp')} place={<PlaceIcon place="notion" />}>
+      <Field label={t('settings.planningProp')}>
         <Select value={src.planning || ''} onChange={(v) => set('planning', v)} options={opts(guess.planning)} />
       </Field>
-      <Field label={t('settings.deadlineProp')} place={<PlaceIcon place="notion" />}>
+      <Field label={t('settings.deadlineProp')}>
         <Select value={src.deadline || ''} onChange={(v) => set('deadline', v)} options={opts(guess.deadline)} />
       </Field>
     </div>
@@ -636,28 +636,27 @@ function TimeFieldsEditor({ cfg, set }) {
   // Keep the saved value in the list even when the schema no longer has it.
   const opts = (list, value, optional = false) => [...(optional ? [['', t('settings.none')]] : []), ...[...new Set([...(value ? [value] : []), ...list])].map((n) => [n, n])];
   const values = o.statusOptions[cfg.status] || [];
-  const place = <PlaceIcon place="notion" />;
   return (
     <div className="grid2">
-      <Field label={t('settings.timeTitleProp')} place={place}>
+      <Field label={t('settings.timeTitleProp')}>
         <Select value={cfg.title || ''} onChange={(v) => set({ title: v })} options={opts(o.title, cfg.title)} />
       </Field>
-      <Field label={t('settings.timeDateProp')} place={place}>
+      <Field label={t('settings.timeDateProp')}>
         <Select value={cfg.date || ''} onChange={(v) => set({ date: v })} options={opts(o.date, cfg.date)} />
       </Field>
-      <Field label={t('settings.timeStatusProp')} place={place}>
+      <Field label={t('settings.timeStatusProp')}>
         <Select value={cfg.status || ''} onChange={(v) => set(withStatus(cfg, schema, v))} options={opts(o.status, cfg.status)} />
       </Field>
-      <Field label={t('settings.timeRunning')} place={place}>
+      <Field label={t('settings.timeRunning')}>
         <Select value={cfg.running || ''} onChange={(v) => set({ running: v })} options={opts(values, cfg.running)} />
       </Field>
-      <Field label={t('settings.timeDone')} place={place}>
+      <Field label={t('settings.timeDone')}>
         <Select value={cfg.done || ''} onChange={(v) => set({ done: v })} options={opts(values, cfg.done)} />
       </Field>
-      <Field label={t('settings.timeTaskProp')} place={place}>
+      <Field label={t('settings.timeTaskProp')}>
         <Select value={cfg.taskRelation || ''} onChange={(v) => set({ taskRelation: v || null })} options={opts(o.relation, cfg.taskRelation, true)} />
       </Field>
-      <Field label={t('time.opdracht')} place={place}>
+      <Field label={t('time.opdracht')}>
         <Select value={cfg.opdracht || ''} onChange={(v) => set({ opdracht: v || null })} options={opts(o.relation, cfg.opdracht, true)} />
       </Field>
     </div>

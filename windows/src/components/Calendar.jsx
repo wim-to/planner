@@ -8,6 +8,7 @@ import { DEFAULT_TASK_MINUTES, atMinutes, dayBlocks, insertIndex, minutesAt, sna
 import { totalsByDay } from '../lib/timeTracking.js';
 import { startDrag, useDropTarget } from '../dnd.js';
 import { fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+import { defaultView } from '../lib/settings.js';
 
 export function useVisibleData() {
   const events = useStore((s) => s.events);
@@ -46,7 +47,7 @@ export function useColors() {
 }
 
 export function Calendar() {
-  const view = useStore((s) => s.device.view || s.settings.view);
+  const view = useStore((s) => s.device.view || defaultView(s.settings.view, window.innerWidth));
   const anchor = useStore((s) => s.device.anchor);
   const weekStart = useStore((s) => s.settings.weekStart);
   const range = viewRange(view, parseYMD(anchor), weekStart);

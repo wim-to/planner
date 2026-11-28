@@ -33,7 +33,7 @@ function Shell({ title, onClose, children, foot }) {
 }
 
 /** Date + start + end (+ whole day) editor; onChange({start, end, allDay}). */
-function TimeFields({ value, onChange, allowAllDay = true, open = false }) {
+function TimeFields({ value, onChange, allowAllDay = true, open = false, fromLabel, toLabel }) {
   const t = useT();
   const { start, end, allDay } = value;
   const set = (patch) => onChange({ ...value, ...patch });
@@ -54,7 +54,7 @@ function TimeFields({ value, onChange, allowAllDay = true, open = false }) {
         </Field>
         {!allDay && (
           <div className="row" style={{ alignItems: 'flex-end' }}>
-            <Field label={t('event.from')}>
+            <Field label={fromLabel || t('event.from')}>
               <input
                 className="input"
                 type="time"
@@ -68,7 +68,7 @@ function TimeFields({ value, onChange, allowAllDay = true, open = false }) {
               />
             </Field>
             {!open && (
-              <Field label={t('event.to')}>
+              <Field label={toLabel || t('event.to')}>
                 <input className="input" type="time" step="900" value={hm(end)} onChange={(e) => e.target.value && set({ end: join(ymd(start), e.target.value) })} />
               </Field>
             )}
@@ -443,10 +443,10 @@ function TimePanel({ id, onClose }) {
           </select>
         </Field>
       )}
-      <TimeFields value={form} onChange={(v) => setForm({ ...form, ...v })} allowAllDay={false} open={entry.running} />
+      <TimeFields value={form} onChange={(v) => setForm({ ...form, ...v })} allowAllDay={false} open={entry.running} fromLabel={t('timer.startedAt')} toLabel={t('timer.stopAt')} />
       {entry.running && (
         <Field label={t('timer.stopAt')} hint={t('timer.stopAtHint')}>
-          <input className="input" type="time" step="300" value={form.stopAt} onChange={(e) => setForm({ ...form, stopAt: e.target.value })} />
+          <input className="input" style={{ width: 'auto', alignSelf: 'flex-start' }} type="time" step="300" value={form.stopAt} onChange={(e) => setForm({ ...form, stopAt: e.target.value })} />
         </Field>
       )}
     </Shell>

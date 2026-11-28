@@ -151,7 +151,7 @@ export function NewTimerDialog({ onClose, task = null }) {
           </select>
         </Field>
         <Field label={t('timer.startedAt')} hint={t('timer.startedAtHint')}>
-          <input className="input" type="time" step="300" value={since} onChange={(e) => setSince(e.target.value)} />
+          <input className="input" style={{ width: 'auto', alignSelf: 'flex-start' }} type="time" step="300" value={since} onChange={(e) => setSince(e.target.value)} />
         </Field>
         {project && project.time.opdracht && (
           <Field label={t('time.opdracht')}>

@@ -154,3 +154,9 @@ export function importSettings(text) {
   if (!Array.isArray(data.projects) && !data.cal && !data.theme) throw new Error('Not a Planner settings file');
   return normalizeSettings(data);
 }
+
+/** The default view on this screen: a phone (under 600 px) shows 3 days instead of a week, which
+ *  would be too narrow to read. A view the user picked on this device always wins. */
+export function defaultView(view, width) {
+  return width < 600 && view === 'week' ? '3day' : view;
+}

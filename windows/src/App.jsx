@@ -1,7 +1,7 @@
 // The shell: top bar, calendar, the Taken / Tijd sidebar (wide) or dock (narrow), panels,
 // dialogs, the search palette, keyboard shortcuts, settings and the first-run setup.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Add20Regular, ChevronDown16Regular, ChevronLeft20Regular, ChevronRight20Regular, ChevronUp16Regular, Filter20Regular, Search20Regular, Settings20Regular } from '@fluentui/react-icons';
+import { Add20Regular, ChevronDown16Regular, ChevronLeft20Regular, ChevronRight20Regular, ChevronUp16Regular, Filter20Filled, Filter20Regular, Search20Regular, Settings20Regular } from '@fluentui/react-icons';
 import { useStore } from './store/useStore.js';
 import { parseYMD, periodTitle, shiftAnchor, viewRange } from './lib/dates.js';
 import { SHORTCUTS, search, shortcutFor } from './lib/commands.js';
@@ -14,6 +14,7 @@ import { TimePane, TimerChip } from './components/Time.jsx';
 import { Panel } from './components/Panels.jsx';
 import { Settings } from './components/Settings.jsx';
 import { Onboarding } from './components/Onboarding.jsx';
+import { defaultView } from './lib/settings.js';
 
 function useTheme() {
   const theme = useStore((s) => s.settings.theme);
@@ -101,7 +102,7 @@ function useShortcuts({ blocked, openSearch, openHelp }) {
       }
       if (s.panel && action !== 'help') return;
       e.preventDefault();
-      const view = s.device.view || s.settings.view;
+      const view = s.device.view || defaultView(s.settings.view, window.innerWidth);
       if (action.startsWith('view:')) s.setView(action.slice(5));
       else if (action === 'today') s.setAnchor(new Date());
       else if (action === 'next' || action === 'prev') s.setAnchor(shiftAnchor(view, parseYMD(s.device.anchor), action === 'next' ? 1 : -1));
@@ -116,7 +117,7 @@ function useShortcuts({ blocked, openSearch, openHelp }) {
 function TopBar({ onSearch }) {
   const t = useT();
   const locale = useLocale();
-  const view = useStore((s) => s.device.view || s.settings.view);
+  const view = useStore((s) => s.device.view || defaultView(s.settings.view, window.innerWidth));
   const anchor = useStore((s) => s.device.anchor);
   const weekStart = useStore((s) => s.settings.weekStart);
   const { setView, setAnchor, openPanel } = useStore.getState();
@@ -167,7 +168,7 @@ function TopBar({ onSearch }) {
       </IconButton>
       {google && (
         <IconButton label={filtered ? t('filter.titleActive') : t('filter.title')} className={`icon-btn${filtered ? ' has-dot' : ''}`} onClick={() => setFilter(true)}>
-          <Filter20Regular />
+          {filtered ? <Filter20Filled /> : <Filter20Regular />}
         </IconButton>
       )}
       {filter && <FilterDialog onClose={() => setFilter(false)} />}

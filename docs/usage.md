@@ -32,8 +32,8 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 
 ## 4. Tracking time
 
-- Press ▶ next to a task, the timer button in the top bar, or **Nieuwe timer** in the **Tijd** tab, to start a timer. Forgot to start it? Fill in **Begonnen om** (empty: now; a time later than now is yesterday). It is a row in the project's Notion time-tracking database, the same as Time Tracker for Notion, so a timer started in either app shows in both.
-- The running timer is shown at the top; ■ stops it. Click it to change its description, opdracht or start time, or fill in **Stoppen om** to stop it at an earlier time (empty: now; a time before the start is the next day). The stop is rounded the same way as a normal stop. If the project asks for a description, Planner asks for it at stop. **Timer verwijderen** cancels a running timer, also when required fields are empty.
+- Press ▶ next to a task, the timer button in the top bar, or **Nieuwe timer** in the **Tijd** tab, to start a timer. Forgot to start it? Fill in **Start** (empty: now; a time later than now is yesterday). It is a row in the project's Notion time-tracking database, the same as Time Tracker for Notion, so a timer started in either app shows in both.
+- The running timer is shown at the top; ■ stops it. Click it to change its description, opdracht or start time, or fill in **Einde** to stop it at an earlier time (empty: now; a time before the start is the next day). The stop is rounded the same way as a normal stop. If the project asks for a description, Planner asks for it at stop. **Timer verwijderen** cancels a running timer, also when required fields are empty.
 - The **Tijd** tab shows what you tracked per day.
 - Set up time tracking per project: **Instellingen › Projecten › Bewerken › Tijdregistratie**, then choose the database. Planner fills in its fields (description, date, status, running and stopped value, task link, opdracht); change any of them later in the same box. Also set rounding and whether a description is required.
 
@@ -76,7 +76,7 @@ The Android app works like the website and Windows, with these differences:
   makes a new event there. In the month view, a day without events has **Afspraak toevoegen**. The
   timer button at the top starts a new timer. Pull down to refresh.
 - **Timer:** tap the timer bar to change the description, opdracht, date or start, or to set
-  **Stoppen om**; **Stoppen** saves and stops, **Timer verwijderen** throws the timer away without recording it.
+  **Einde**; **Stoppen** saves and stops, **Timer verwijderen** throws the timer away without recording it.
 - **Colours:** projects and calendars use Google Calendar's colours; **Andere kleur** picks any colour.
 - **Share to Planner:** in another app, share a link or text and pick Planner. It becomes a new task;
   choose the project, a deadline and, if you like, when to plan it.

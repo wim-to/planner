@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Cloud16Regular, Dismiss20Regular } from '@fluentui/react-icons';
+import { Checkmark16Filled, Cloud16Regular, Dismiss20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { intlLocale, translate } from '../i18n.js';
 import { GOOGLE_COLORS } from '../lib/settings.js';
@@ -243,7 +243,13 @@ export const capitalize = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s
 export function ColorPicker({ value, onChange, label }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const [up, setUp] = useState(false);
   const ref = useRef(null);
+  const toggle = () => {
+    // Open upward when the palette (about 220 px) would run past the bottom of the window.
+    if (!open && ref.current) setUp(ref.current.getBoundingClientRect().bottom + 230 > window.innerHeight);
+    setOpen(!open);
+  };
   useEffect(() => {
     if (!open) return undefined;
     const close = (e) => (e.type === 'keydown' ? e.key === 'Escape' : ref.current && !ref.current.contains(e.target)) && setOpen(false);
@@ -257,9 +263,9 @@ export function ColorPicker({ value, onChange, label }) {
   const current = (value || '').toLowerCase();
   return (
     <span className="color-menu" ref={ref}>
-      <button type="button" className="color-pick" style={{ '--c': value }} aria-label={label} title={label} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)} />
+      <button type="button" className="color-pick" style={{ '--c': value }} aria-label={label} title={label} aria-haspopup="true" aria-expanded={open} onClick={toggle} />
       {open && (
-        <span className="color-pop" role="radiogroup" aria-label={label}>
+        <span className={up ? 'color-pop up' : 'color-pop'} role="radiogroup" aria-label={label}>
           {GOOGLE_COLORS.map(([name, c]) => (
             <button
               key={c}
@@ -274,7 +280,9 @@ export function ColorPicker({ value, onChange, label }) {
                 onChange(c);
                 setOpen(false);
               }}
-            />
+            >
+              {current === c.toLowerCase() && <Checkmark16Filled />}
+            </button>
           ))}
           <label className="color-other" title={t('color.other')}>
             <input type="color" value={value} aria-label={t('color.other')} onChange={(e) => onChange(e.target.value)} />

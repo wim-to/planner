@@ -6,7 +6,7 @@ import { createGoogle, toGoogleTimes } from '../lib/google.js';
 import { createNotion, dateValue } from '../lib/notion.js';
 import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
-import { defaultSettings, newProject, normalizeSettings, sourceFields } from '../lib/settings.js';
+import { defaultSettings, defaultView, newProject, normalizeSettings, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, offsetISO, parseYMD, viewRange, ymd } from '../lib/dates.js';
 import { checkMeetingLink, linkToMeeting, parseSlot, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
 import { deleteConfirmKeys, editProperties, entryFromPage, pickOpdracht, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
@@ -66,7 +66,7 @@ export const useStore = create((set, get) => {
   const findTask = (key) => allTasks().find((x) => x.key === key) || null;
   const range = () => {
     const s = get();
-    return viewRange(s.device.view || s.settings.view, parseYMD(s.device.anchor), s.settings.weekStart);
+    return viewRange(s.device.view || defaultView(s.settings.view, window.innerWidth), parseYMD(s.device.anchor), s.settings.weekStart);
   };
 
   return {

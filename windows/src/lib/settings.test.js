@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultSettings, exportSettings, guessDateProps, importSettings, newProject, normalizeSettings, sourceFields } from './settings.js';
+import { defaultSettings, defaultView, exportSettings, guessDateProps, importSettings, newProject, normalizeSettings, sourceFields } from './settings.js';
 
 test('garbage becomes the default document', () => {
   assert.deepEqual(normalizeSettings(null), defaultSettings());
@@ -51,4 +51,10 @@ test('export and import round-trip; other files are refused', () => {
   assert.throws(() => importSettings('{"hello": 1}'));
   assert.throws(() => importSettings('{"v": 2, "theme": "dark"}'));
   assert.throws(() => importSettings('not json'));
+});
+
+test('a phone opens in 3 days instead of a week', () => {
+  assert.equal(defaultView('week', 390), '3day');
+  assert.equal(defaultView('week', 1200), 'week');
+  assert.equal(defaultView('month', 390), 'month');
 });
