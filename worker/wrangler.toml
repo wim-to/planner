@@ -16,7 +16,8 @@ routes = [
 # The web version is built from the Windows app's UI (windows/, `npm run build:web`) into
 # web/dist before every deploy.
 [build]
-command = "npm ci && npm run build:web"
+# The Electron binary is not needed for the website, so the build skips downloading it.
+command = "ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci && npm run build:web"
 cwd = "../windows"
 
 # The web version: static files, served for every address the worker itself doesn't handle.
