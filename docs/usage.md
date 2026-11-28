@@ -24,7 +24,7 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 
 ## 3. Tasks and time slots
 
-- The **Taken** tab on the right (on a phone, the panel at the bottom) lists the open tasks of your projects, grouped by deadline: **Te laat**, today, the coming days, **Volgende week**, **Later**, **Zonder deadline**.
+- The **Taken** tab on the right (on a phone, the panel at the bottom) lists the open tasks of your projects, grouped by deadline: **Te laat**, **Vandaag**, **Morgen**, **Rest van deze week**, **Volgende week**, **Over twee weken**, **Rest van deze maand**, **Volgende maand**, **Later** and **Zonder deadline**.
 - **Drag a task into the calendar** to plan it. For Notion the planning date is written to the task; for ClickUp it is kept in Planner (ClickUp only gets the deadline and status).
 - **Drag a task onto a time slot** to add it to that slot, or onto a meeting to link it. A time slot lists its tasks in order; reorder or remove them in its panel.
 - Click a task to open it: status, deadline, planning, and a link to open it in Notion or ClickUp.

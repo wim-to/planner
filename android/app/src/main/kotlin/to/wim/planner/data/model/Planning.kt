@@ -59,20 +59,8 @@ object Planning {
         (Math.round(minute / step.toDouble()) * step).toInt().coerceIn(0, 24 * 60 - step)
 }
 
-/** Deadline groups of the Taken list, in time order (spec section 6). */
-sealed interface DeadlineGroup {
-    data object Late : DeadlineGroup
-
-    data class Day(val day: LocalDate) : DeadlineGroup
-
-    data object ThisWeek : DeadlineGroup
-
-    data object NextWeek : DeadlineGroup
-
-    data object Later : DeadlineGroup
-
-    data object NoDeadline : DeadlineGroup
-}
+/** Deadline groups of the Taken list, in time order (spec section 6). Every group is a period relative to today. */
+enum class DeadlineGroup { Late, Today, Tomorrow, RestOfWeek, NextWeek, WeekAfter, RestOfMonth, NextMonth, Later, NoDeadline }
 
 data class TaskGroup(
     val group: DeadlineGroup,
@@ -84,53 +72,38 @@ data class TaskGroup(
 
 object TaskGrouping {
     /**
-     * Groups [tasks] by deadline, the same rule as Windows and the website: Te laat; Vandaag, Morgen and
-     * every other [visible] day from today, each on its own; Deze week (the rest of this week);
-     * Volgende week (next calendar week); Later; Zonder deadline. Empty groups are left out.
-     * Within a group: deadline, project order, title.
+     * Groups [tasks] by deadline, the same rule as Windows and the website: Te laat, Vandaag, Morgen,
+     * Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende maand, Later,
+     * Zonder deadline. Each period starts where the one before ends, so a deadline lands in exactly
+     * one. Empty groups are left out. Within a group: deadline, project order, title.
      */
     fun group(
         tasks: List<Task>,
         today: LocalDate,
-        visible: List<LocalDate>,
         weekStart: Int,
         projectOrder: List<String>,
         isPlanned: (Task) -> Boolean,
     ): List<TaskGroup> {
-        val days = (visible.filter { it >= today } + today + today.plusDays(1)).toSet()
-        val endOfWeek = Dates.weekStartOf(today, weekStart).plusDays(6)
-        val nextWeekEnd = endOfWeek.plusDays(7)
+        val weekEnd = Dates.weekStartOf(today, weekStart).plusDays(7)
+        val monthEnd = today.withDayOfMonth(1).plusMonths(1)
+        // Exclusive end of each period, never before the end of the one before.
+        val ends = mutableListOf(today, today.plusDays(1), today.plusDays(2), weekEnd, weekEnd.plusDays(7), weekEnd.plusDays(14), monthEnd, monthEnd.plusMonths(1))
+        for (i in 1 until ends.size) if (ends[i] < ends[i - 1]) ends[i] = ends[i - 1]
         val order = { t: Task -> projectOrder.indexOf(t.projectId).let { if (it < 0) 999 else it } }
         val sorted = tasks.sortedWith(
             compareBy<Task>({ it.deadlineFull ?: it.deadline ?: "9999" }, order, { it.title.lowercase() }),
         )
-        val keyed = LinkedHashMap<DeadlineGroup, MutableList<Task>>()
-        fun put(g: DeadlineGroup, t: Task) = keyed.getOrPut(g) { mutableListOf() }.add(t)
-        for (t in sorted) {
+        val keyed = sorted.groupBy { t ->
             val d = Dates.parseDay(t.deadline)
-            val g = when {
-                d == null -> DeadlineGroup.NoDeadline
-                d < today -> DeadlineGroup.Late
-                d in days -> DeadlineGroup.Day(d)
-                d <= endOfWeek -> DeadlineGroup.ThisWeek
-                d <= nextWeekEnd -> DeadlineGroup.NextWeek
-                else -> DeadlineGroup.Later
-            }
-            put(g, t)
-        }
-        // In time order: a day group by its day, Deze week and Volgende week by their first deadline (after a day group on the same day).
-        val first = { list: List<Task> -> list.mapNotNull { Dates.parseDay(it.deadline) }.minOrNull()?.toEpochDay() ?: 0L }
-        val rank = { g: DeadlineGroup, list: List<Task> ->
-            when (g) {
-                DeadlineGroup.Late -> Long.MIN_VALUE
-                is DeadlineGroup.Day -> g.day.toEpochDay() * 2
-                DeadlineGroup.ThisWeek, DeadlineGroup.NextWeek -> first(list) * 2 + 1
-                DeadlineGroup.Later -> Long.MAX_VALUE - 1
-                DeadlineGroup.NoDeadline -> Long.MAX_VALUE
+            if (d == null) {
+                DeadlineGroup.NoDeadline
+            } else {
+                val i = ends.indexOfFirst { d < it }
+                DeadlineGroup.entries[if (i < 0) ends.size else i]
             }
         }
-        return keyed.entries.sortedBy { rank(it.key, it.value) }.map { (g, list) ->
-            TaskGroup(g, list.filterNot(isPlanned), list.filter(isPlanned))
+        return DeadlineGroup.entries.mapNotNull { g ->
+            keyed[g]?.let { list -> TaskGroup(g, list.filterNot(isPlanned), list.filter(isPlanned)) }
         }
     }
 }

@@ -162,9 +162,11 @@ the dates, and a "Tijd" section in the task panel (logged vs planned).
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
   overlapping events side by side, all-day row, past items at half opacity, kind icon per event
   (afspraak / with guests / tijdslot), slot events in project colour with their task list.
-- **Taken** (tasks): grouped by deadline in time order: Te laat, then Vandaag, Morgen and each other
-  visible day from today (today and tomorrow always have their own group), Deze week (the rest of the
-  current week), Volgende week (the next calendar week only), Later, Zonder deadline; planned tasks collapse behind "N ingepland". Card = title,
+- **Taken** (tasks): grouped by deadline into periods relative to today, in time order: Te laat,
+  Vandaag, Morgen, Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende
+  maand, Later, Zonder deadline. Each period starts where the one before ends (so at the end of a week
+  or month some are empty), the groups don't depend on the calendar view, and empty groups are hidden;
+  planned tasks collapse behind "N ingepland". Card = title,
   project colour bar + name, deadline. Filter "Tonen" (calendars + projects). Desktop ≥900 px:
   right sidebar with tabs Taken / Tijd; below that a dock under the calendar; phone: bottom sheet.
   Full-screen Taken board option.

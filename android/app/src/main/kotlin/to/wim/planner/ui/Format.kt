@@ -69,18 +69,20 @@ object Format {
         return if (v != null && Dates.isDateOnly(v)) dayMedium(day) else dayMedium(day) + " " + time(ms)
     }
 
-    fun group(res: Resources, g: DeadlineGroup, today: LocalDate): String = when (g) {
-        DeadlineGroup.Late -> res.getString(R.string.group_late)
-        DeadlineGroup.ThisWeek -> res.getString(R.string.group_this_week)
-        DeadlineGroup.NextWeek -> res.getString(R.string.group_next_week)
-        DeadlineGroup.Later -> res.getString(R.string.group_later)
-        DeadlineGroup.NoDeadline -> res.getString(R.string.group_none)
-        is DeadlineGroup.Day -> when (g.day) {
-            today -> res.getString(R.string.group_today)
-            today.plusDays(1) -> res.getString(R.string.group_tomorrow)
-            else -> dayLong(g.day).replaceFirstChar { it.titlecase(locale) }
-        }
-    }
+    fun group(res: Resources, g: DeadlineGroup): String = res.getString(
+        when (g) {
+            DeadlineGroup.Late -> R.string.group_late
+            DeadlineGroup.Today -> R.string.group_today
+            DeadlineGroup.Tomorrow -> R.string.group_tomorrow
+            DeadlineGroup.RestOfWeek -> R.string.group_rest_of_week
+            DeadlineGroup.NextWeek -> R.string.group_next_week
+            DeadlineGroup.WeekAfter -> R.string.group_week_after
+            DeadlineGroup.RestOfMonth -> R.string.group_rest_of_month
+            DeadlineGroup.NextMonth -> R.string.group_next_month
+            DeadlineGroup.Later -> R.string.group_later
+            DeadlineGroup.NoDeadline -> R.string.group_none
+        },
+    )
 
     fun service(res: Resources, s: Service?): String = when (s) {
         Service.GOOGLE -> res.getString(R.string.place_google)

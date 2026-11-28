@@ -282,7 +282,7 @@ internal fun TasksContent(st: PlannerState, settings: PlannerSettings, now: Long
     val today = Dates.dayOf(now, zone)
     val running = TimeTracking.current(st.data.entries) != null
     val tasks = st.data.tasks.filter { !it.done && settings.project(it.projectId)?.hidden != true && (filter == null || it.projectId == filter) }
-    val groups = TaskGrouping.group(tasks, today, listOf(today), settings.weekStart, settings.projects.map { it.id }) { !Planning.inTaken(it, now, zone) }
+    val groups = TaskGrouping.group(tasks, today, settings.weekStart, settings.projects.map { it.id }) { !Planning.inTaken(it, now, zone) }
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
             val title = ctx.getString(R.string.tasks)
@@ -305,7 +305,7 @@ internal fun TasksContent(st: PlannerState, settings: PlannerSettings, now: Long
             if (groups.isEmpty()) Muted(ctx.getString(R.string.tasks_empty))
             LazyColumn {
                 groups.forEach { g ->
-                    item { Text(Format.group(ctx.resources, g.group, today), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.padding(top = 6.dp, bottom = 2.dp)) }
+                    item { Text(Format.group(ctx.resources, g.group), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.padding(top = 6.dp, bottom = 2.dp)) }
                     items(g.open, itemId = { it.id.hashCode().toLong() }) { t ->
                         val project = settings.project(t.projectId)
                         Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(Widgets.open(ctx, "task:${t.id}")), verticalAlignment = Alignment.CenterVertically) {

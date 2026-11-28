@@ -116,8 +116,11 @@
     <string name="group_late">Overdue</string>
     <string name="group_today">Today</string>
     <string name="group_tomorrow">Tomorrow</string>
-    <string name="group_this_week">This week</string>
+    <string name="group_rest_of_week">Rest of this week</string>
     <string name="group_next_week">Next week</string>
+    <string name="group_week_after">In two weeks</string>
+    <string name="group_rest_of_month">Rest of this month</string>
+    <string name="group_next_month">Next month</string>
     <string name="group_later">Later</string>
     <string name="group_none">No deadline</string>
     <string name="not_planned">Not planned</string>
