@@ -49,7 +49,7 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 - **Weergave**: theme, language, first day of the week, default view, the hours a day shows.
 - **Meldingen**: reminders for appointments (from Google Calendar), for planned tasks and deadlines (how long before, and at what time for whole-day items), and when a timer runs for many hours. On the website reminders only come while Planner is open in the browser.
 - **Agendasynchronisatie** (not on a phone): copies appointments from source calendars into a destination calendar, also while no app is open. Per source: full, private (only "busy") or custom (title, description, location, colour, availability, extra time before and after). **Automatisch synchroniseren** sets how often; **Nu synchroniseren** runs it straight away and reports "N nieuw, N bijgewerkt, N verwijderd". **Kopieën wissen** removes all copies Planner made in a destination calendar. If Google asks to sign in again, press **Opnieuw aanzetten**.
-- **Windows** (Windows only): **Start bij aanmelden**. Closing the window keeps Planner in the tray next to the clock, with the timer.
+- **Windows** (Windows only): **Start bij aanmelden**. Closing the window keeps Planner in the tray next to the clock, with the timer. While a timer runs, the tray icon takes the project's colour.
 - **Back-up**: export or import your settings as a file.
 
 Settings are the same on every device you sign in on with the same Google account.
