@@ -2,6 +2,8 @@
 //  - /auth/<google|notion|clickup>/...  sign-in (oauth.js)
 //  - /api/<notion|clickup>/...          pass-through for the web version (proxy.js)
 //  - /sync/<settings|planning>          settings and planning per Google account (sync.js, KV)
+//  - /calsync/...                       calendar sync: copies events between calendars (calsync.js,
+//                                       also run every 15 minutes by the cron trigger)
 //  - everything else                    the web version itself (../web/dist, built from windows/)
 // Client IDs are in wrangler.toml (public). Secrets, set in the Cloudflare dashboard and never in this
 // repository: GOOGLE_CLIENT_SECRET, NOTION_CLIENT_SECRET, CLICKUP_CLIENT_SECRET and STATE_SECRET.
@@ -11,6 +13,7 @@ import { appRedirect, authorizeUrl, challengeFor, exchangeToken, parseStart, SER
 import { messagePage } from './page.js';
 import { handleProxy } from './proxy.js';
 import { handleSync } from './sync.js';
+import { handleCalsync, scheduledCalsync } from './calsync.js';
 
 const json = (status, body) =>
   new Response(JSON.stringify(body), {
@@ -85,10 +88,12 @@ export async function handleRequest(request, env, fetchImpl = fetch) {
   }
   if (url.pathname.startsWith('/api/')) return handleProxy(request, fetchImpl);
   if (url.pathname.startsWith('/sync/')) return handleSync(request, env, fetchImpl);
+  if (url.pathname.startsWith('/calsync/')) return handleCalsync(request, env, fetchImpl);
   if (env.ASSETS) return env.ASSETS.fetch(request);
   return json(404, { error: 'not_found' });
 }
 
 export default {
   fetch: (request, env) => handleRequest(request, env),
+  scheduled: (controller, env, ctx) => ctx.waitUntil(scheduledCalsync(env)),
 };

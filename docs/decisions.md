@@ -378,3 +378,18 @@ custom field): it lives only in Planner's synced document. Likewise a task added
 guests is linked in that document, never in the meeting itself, so private tasks never reach the
 guests and a loose task at the same time as a meeting stays a loose task. Full product contract:
 `docs/planner-spec.md`.
+
+## Planner: calendar sync runs on the worker (2026-11-28)
+
+The owner's Apps Script "Calendar Sync" (copy events from source calendars into a destination
+calendar, with masking, buffers and orphan cleanup) moved into Planner: settings in the synced
+settings (`calsync`, same field names), the copying on the worker (`worker/src/calsync.js`, cron
+every 15 minutes), so it runs without any app open. For that the worker keeps, only for accounts
+that turn automatic sync on, the Google refresh token, encrypted with a key derived from
+`STATE_SECRET`; turning it off deletes it. Copies keep the Apps Script's label
+(`<SYNC_TAG> <iCalUID>` in the description), so existing copies are taken over. Each run is limited
+to a budget of Google calls (the Workers Free plan allows 50 per run; `CALSYNC_BUDGET`), and is
+idempotent, so a large first sync simply continues on the next run; leftovers are only removed after
+a run that read every source completely. "Kopieën wissen" deletes only the sync's own copies (the
+Apps Script deleted every event in the destination). Considered: keeping the Apps Script (a second
+place to maintain, settings not in Planner).

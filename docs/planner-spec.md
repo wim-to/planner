@@ -143,23 +143,40 @@ the dates, and a "Tijd" section in the task panel (logged vs planned).
 - **Settings**: accounts (Google, Notion, ClickUp: connect / disconnect / status), calendars
   (on, colour, slot calendar), projects (name, colour, order, task sources, time tracking),
   display (theme, hours, week start, language), export/import.
-- **"Where is this stored" hints** (Wim, 2026-11-28): a small outlined info icon (16 px, muted
-  colour, 44/48 px touch target) next to a settings heading only where the answer is not obvious.
-  Tap/click or hover/focus opens a short popover/tooltip of one or two sentences; no inline text
-  blocks. Exactly these places:
-  - Settings section header: "Je instellingen worden bewaard bij je Google-account (Planner-server
-    bij Cloudflare), zodat al je toestellen dezelfde hebben."
-  - Slot calendar: "Een tijdslot is een afspraak in deze Google-agenda. De volgorde van de taken
-    staat in de beschrijving van die afspraak."
-  - Notion planning property (per task source): "De planning van een taak komt in deze
-    datumeigenschap in Notion."
-  - ClickUp source: "De planning van ClickUp-taken blijft in de Planner en wordt niet naar ClickUp
-    geschreven. De deadline wel."
-  - Time tracking database: "Je tijdregistraties komen als pagina's in deze Notion-database,
-    zoals in Time Tracker."
-  - Meetings (in the Afspraak panel, next to the task list of an event with guests): "Welke taken
-    bij deze vergadering horen, bewaart enkel de Planner. Genodigden zien ze niet."
-  All texts are translated like any other UI text.
+- **Agendasynchronisatie** (calendar sync; Wim, 2026-11-28: advanced, desktop and web only, NOT on
+  Android or the phone layout ≤599 px; it must really copy events). A port of Wim's Apps Script
+  "Calendar Sync", same settings key `calsync` in the synced settings document, same field names:
+  `{frequency: 0|15|30|60|1440, jobs:[{DESTINATION_CALENDAR_ID, SYNC_DAYS, SYNC_TAG, SOURCES:[{id,
+  syncMode: full|private|custom, skipFreeEvents, titleMode: keep|prefix|replace, titleContent,
+  stripDescription, stripLocation, stripAttachments, color: ""|1..11, transparencyOverride:
+  ""|busy|free, visibilityOverride: ""|source|private|public, bufferBeforeH, bufferBeforeM,
+  bufferAfterH, bufferAfterM}]}]}`. UI as the artifact (`planner-shadcn/src/c14.js`).
+  The copying runs on the worker (`worker/src/calsync.js`, cron every 15 min), so no app has to be
+  open. The app:
+  - frequency set above 0 → `PUT /calsync/token {refresh_token}` (the app's Google refresh token;
+    the worker stores it encrypted); frequency 0 → `DELETE /calsync/token`.
+  - after saving the calsync settings (settings doc PUT done) → `POST /calsync/run`, show
+    "N nieuw, N bijgewerkt, N verwijderd" as a toast; `incomplete: true` → "Rest volgt binnen 15 min".
+  - `GET /calsync/status` on opening the section: show "Laatst gesynchroniseerd <time>" under the
+    frequency; `result.error === "reauth"` → "Opnieuw aanzetten" button (PUT token again).
+  - "Kopieën wissen" per destination → confirm dialog, then `POST /calsync/clear {calendarId}`
+    repeated while `more: true`. Only the sync's own copies are deleted, never other events.
+  - New job: SYNC_TAG = `Sync-<random 5 digits>:`, EXCEPT when the chosen destination already holds
+    copies: the app lists a few events in it (`q=Sync-`) and adopts the label it finds
+    (`/Sync-\d+:/`), so copies made by the Apps Script are taken over, not duplicated.
+  All Bearer = Google access token. Android never shows it and keeps the `calsync` key untouched.
+- **"Where is this stored" icons** (Wim, 2026-11-28: icon only, no sentences): a small muted
+  monochrome icon (16 px) of the place where a setting's data lives, right of the heading. No
+  popover, no help text; its accessible label (and desktop hover title) is only the place's name
+  ("Google Agenda", "Notion", "ClickUp", "Planner"). Icons: Google Calendar glyph, Notion glyph,
+  ClickUp glyph, and a cloud for Planner's own synced storage. Only where it is not obvious:
+  - Settings section header: cloud (Planner).
+  - Slot calendar: Google Calendar.
+  - Notion planning property (per task source): Notion.
+  - ClickUp source, next to "Planning": cloud (Planner); next to "Deadline": ClickUp.
+  - Time tracking database: Notion.
+  - Task list inside an event with guests (Afspraak panel): cloud (Planner).
+  Labels are translated like any other UI text.
 - Errors are shown per source (not one global failure); everything works offline-read from the
   last cache where cheap; never lose a user edit silently.
 
