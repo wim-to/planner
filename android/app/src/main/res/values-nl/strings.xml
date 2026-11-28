@@ -234,24 +234,24 @@
     <string name="hours">Getoonde uren</string>
     <string name="hours_from">Van</string>
     <string name="hours_to">Tot</string>
-    <string name="place_google">Bewaard in Google Agenda</string>
+    <string name="place_google">Google Agenda</string>
     <string name="place_notion">Notion</string>
     <string name="place_clickup">ClickUp</string>
-    <string name="place_planner">Bewaard door Planner en gesynchroniseerd</string>
+    <string name="place_planner">Planner</string>
 
     <!-- Notifications -->
     <string name="notifications_off">Meldingen staan uit</string>
     <string name="notifications_off_help">Tik om ze toe te laten in de instellingen van de telefoon.</string>
     <string name="exact_alarms_off">Herinneringen kunnen enkele minuten te laat komen</string>
     <string name="exact_alarms_help">Tik om wekkers en herinneringen toe te laten.</string>
-    <string name="notify_events">Herinneringen voor afspraken en tijdsloten</string>
-    <string name="notify_events_help">Wanneer Google Agenda je zou herinneren.</string>
-    <string name="notify_google_link">Herinneringen wijzigen in Google Agenda</string>
-    <string name="notify_planning">Wanneer een ingeplande taak begint</string>
-    <string name="notify_deadline">Op de deadline van een taak</string>
-    <string name="notify_lead">Hoe vroeg</string>
-    <string name="notify_all_day_at">Herinneringen voor een hele dag om</string>
-    <string name="notify_long_running">Timer loopt nog na</string>
+    <string name="notify_events">Afspraken en tijdsloten</string>
+    <string name="notify_events_help">Volgt de herinneringen van elke afspraak in Google Agenda.</string>
+    <string name="notify_google_link">Herinneringen aanpassen in Google Agenda</string>
+    <string name="notify_planning">Melding bij planning</string>
+    <string name="notify_deadline">Melding bij deadline</string>
+    <string name="notify_lead">Vooraf</string>
+    <string name="notify_all_day_at">Bij een hele dag om</string>
+    <string name="notify_long_running">Herinner na</string>
     <string name="lead_at_time">Op het moment zelf</string>
     <string name="lead_minutes">%1$d min</string>
     <string name="lead_hour">1 uur</string>
@@ -309,8 +309,8 @@
         <item quantity="other">%1$d uur</item>
     </plurals>
     <plurals name="notify_long_running_text">
-        <item quantity="one">De timer loopt al %1$d uur.</item>
-        <item quantity="other">De timer loopt al %1$d uur.</item>
+        <item quantity="one">Timer loopt al %1$d uur</item>
+        <item quantity="other">Timer loopt al %1$d uur</item>
     </plurals>
     <plurals name="notice_followed">
         <item quantity="one">%1$d taak mee verplaatst</item>

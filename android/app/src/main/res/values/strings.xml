@@ -234,24 +234,24 @@
     <string name="hours">Hours shown</string>
     <string name="hours_from">From</string>
     <string name="hours_to">To</string>
-    <string name="place_google">Stored in Google Calendar</string>
+    <string name="place_google">Google Calendar</string>
     <string name="place_notion">Notion</string>
     <string name="place_clickup">ClickUp</string>
-    <string name="place_planner">Stored by Planner and synced</string>
+    <string name="place_planner">Planner</string>
 
     <!-- Notifications -->
     <string name="notifications_off">Notifications are off</string>
     <string name="notifications_off_help">Tap to allow them in the phone settings.</string>
     <string name="exact_alarms_off">Reminders can be a few minutes late</string>
     <string name="exact_alarms_help">Tap to allow alarms and reminders.</string>
-    <string name="notify_events">Event and time slot reminders</string>
-    <string name="notify_events_help">When Google Calendar would remind you.</string>
+    <string name="notify_events">Events and time slots</string>
+    <string name="notify_events_help">Follows each event\'s reminders in Google Calendar.</string>
     <string name="notify_google_link">Change reminders in Google Calendar</string>
-    <string name="notify_planning">When a planned task starts</string>
-    <string name="notify_deadline">On a task\'s deadline</string>
-    <string name="notify_lead">How early</string>
-    <string name="notify_all_day_at">All-day reminders at</string>
-    <string name="notify_long_running">Timer still running after</string>
+    <string name="notify_planning">Notify at planning</string>
+    <string name="notify_deadline">Notify at deadline</string>
+    <string name="notify_lead">In advance</string>
+    <string name="notify_all_day_at">All-day items at</string>
+    <string name="notify_long_running">Remind after</string>
     <string name="lead_at_time">At the time</string>
     <string name="lead_minutes">%1$d min</string>
     <string name="lead_hour">1 hour</string>
@@ -309,8 +309,8 @@
         <item quantity="other">%1$d hours</item>
     </plurals>
     <plurals name="notify_long_running_text">
-        <item quantity="one">The timer has been running for %1$d hour.</item>
-        <item quantity="other">The timer has been running for %1$d hours.</item>
+        <item quantity="one">Timer running for %1$d hour</item>
+        <item quantity="other">Timer running for %1$d hours</item>
     </plurals>
     <plurals name="notice_followed">
         <item quantity="one">%1$d task moved along</item>
