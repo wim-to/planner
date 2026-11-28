@@ -1,0 +1,98 @@
+# Setting up Planner's server and sign-in
+
+Planner signs in to Google (Calendar), Notion and ClickUp through a small Cloudflare Worker
+(`worker/`) at **https://planner.wim.to**. It holds the three client secrets, which can't be kept
+safely inside an app or a web page, and only swaps each service's one-time sign-in code for a token
+(and renews Google and Notion tokens). The same worker serves the web version (`web/public/`) and
+forwards the web version's Notion and ClickUp calls, because a web page may not call those APIs
+itself. It stores nothing.
+
+This is a one-time setup. Each value goes in exactly one place:
+
+| Value | Where it comes from | Where it goes |
+|---|---|---|
+| Google OAuth client ID | Google Cloud (section 1) | `worker/wrangler.toml` (`[vars]`, `GOOGLE_CLIENT_ID`): it is public |
+| Google OAuth client secret | Google Cloud (section 1) | Cloudflare, worker secret `GOOGLE_CLIENT_SECRET` |
+| Notion OAuth client ID | Notion (section 2) | `worker/wrangler.toml` (`NOTION_CLIENT_ID`) |
+| Notion OAuth client secret | Notion (section 2) | Cloudflare, worker secret `NOTION_CLIENT_SECRET` |
+| ClickUp client ID | ClickUp (section 3) | `worker/wrangler.toml` (`CLICKUP_CLIENT_ID`) |
+| ClickUp client secret | ClickUp (section 3) | Cloudflare, worker secret `CLICKUP_CLIENT_SECRET` |
+| State secret | You make it up (a long random password) | Cloudflare, worker secret `STATE_SECRET` |
+
+The secrets never go in the repository or in an app. Android signing has its own four GitHub
+secrets: see [installation.md](installation.md).
+
+## 1. Google Cloud: Calendar API and the OAuth client
+
+In the [Google Cloud console](https://console.cloud.google.com), create a project **Planner**.
+
+1. **APIs & Services → Library:** enable **Google Calendar API**.
+2. **Google Auth Platform → Branding** (the consent screen): app name Planner, support e-mail, logo
+   (`icon-512.png` from the app icon), home page `https://planner.wim.to`, privacy policy
+   `https://planner.wim.to/privacy`, authorised domain `wim.to`.
+3. **Audience:** *External*. Then **Publish app** (status *In production*) without asking for
+   verification. In *Testing*, sign-ins stop working after 7 days. Unverified, Google shows a
+   "Google hasn't verified this app" warning at sign-in and allows at most 100 users, which is fine
+   for your own use. Verification (domain in Search Console, a demo video, a review of the scopes)
+   is only needed before other people use it.
+4. **Data access → Add scopes:** `openid`, `email`, `profile`,
+   `https://www.googleapis.com/auth/calendar.calendarlist.readonly` and
+   `https://www.googleapis.com/auth/calendar.events` (the list in `worker/src/oauth.js`).
+5. **Clients → Create client → Web application**, name "Planner". Authorised redirect URI:
+   `https://planner.wim.to/auth/google/callback` (exactly this). Copy the client ID and secret.
+
+One web client serves all three versions: the web page, Windows and Android all sign in through
+the worker.
+
+## 2. Notion: the public connection
+
+In Notion's developer portal ([app.notion.com/developers/connections](https://app.notion.com/developers/connections)),
+create a new **public** connection "Planner" (separate from Time Tracker's):
+
+1. **Redirect URIs:** `https://planner.wim.to/auth/notion/callback`.
+2. **Capabilities:** Read content, Update content, Insert content, and Read user information
+   **without** email addresses (for assignees).
+3. Website `https://planner.wim.to`, privacy policy `https://planner.wim.to/privacy`, support
+   e-mail, icon (512×512 PNG).
+4. Copy the **OAuth client ID** and **OAuth client secret**.
+
+## 3. ClickUp: the OAuth app
+
+ClickUp → avatar → **Settings → Apps → Create new app**: name Planner, redirect URL
+`planner.wim.to` (ClickUp checks the domain). Copy the **Client ID** and **Client secret**. ClickUp
+tokens don't expire, so there is no renewal.
+
+## 4. Cloudflare: deploying the worker from GitHub
+
+The domain `wim.to` must be in the same Cloudflare account; the worker adds `planner.wim.to` to it
+by itself on deploy.
+
+1. Cloudflare → **Workers & Pages → Create application → Import a repository** → `wimvdon/planner`
+   (allow the Cloudflare app on GitHub for this repository if asked).
+2. **Project name:** `planner` (must match `name` in `worker/wrangler.toml`). **Build command:**
+   empty. **Deploy command:** `npx wrangler deploy`. **Advanced → Path (root directory):** `worker`.
+3. **Deploy.** From now on every push to `main` deploys again. Under the worker's **Settings →
+   Build**, turn off builds for other branches, so a pull request never changes the live server.
+4. **Settings → Variables and Secrets → Add**, type **Secret**: `GOOGLE_CLIENT_SECRET`,
+   `NOTION_CLIENT_SECRET`, `CLICKUP_CLIENT_SECRET` and `STATE_SECRET` (40+ random characters from a
+   password manager; changing it later only cancels sign-ins in progress). Deploy again.
+
+Check: https://planner.wim.to/ shows the Planner page, https://planner.wim.to/privacy the privacy
+policy.
+
+## Addresses the worker answers
+
+| Address | What |
+|---|---|
+| `GET /auth/<google\|notion\|clickup>/start?platform=<web\|windows\|android\|android-debug>&challenge=…[&port=…]` | Starts a sign-in. Windows also sends the local `port` it listens on. |
+| `GET /auth/<service>/callback` | The service comes back here; the worker passes `service`, `code` and `state` on to `/` (web), `http://127.0.0.1:<port>/callback` (Windows) or `planner://auth` / `planner-debug://auth` (Android). |
+| `POST /auth/<service>/token` `{code, state, verifier}` | Swaps the code for tokens. |
+| `POST /auth/<google\|notion>/refresh` `{refresh_token}` | Renews a token. |
+| `/api/notion/<path>`, `/api/clickup/<path>` | Web version only: forwarded to `api.notion.com/v1/<path>` and `api.clickup.com/api/v2/<path>` with the caller's `Authorization`. Refused for other websites. |
+| anything else | The web version (`web/public/`). |
+
+## If a secret leaks
+
+Regenerate it at the service (Google: the client's **Reset secret**; Notion: regenerate the
+client secret; ClickUp: the app's secret), then replace it in Cloudflare. People who are signed in
+stay signed in.

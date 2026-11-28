@@ -1,29 +1,29 @@
-# Cloudflare Worker for "Sign in with Notion" and settings sync. Cloudflare deploys it from this repository
-# (Workers Builds, root directory worker/) on every push to main. The name must match there.
-# Secrets (NOTION_CLIENT_SECRET, STATE_SECRET, FCM_SERVICE_ACCOUNT) are set in the Cloudflare dashboard, never here. See docs/notion-sign-in-setup.md.
-name = "time-tracker-for-notion"
+# Cloudflare Worker for Planner: sign-in with Google, Notion and ClickUp, the pass-through to the
+# Notion and ClickUp APIs for the web version, and the web version itself. Cloudflare deploys it from
+# this repository (Workers Builds, root directory worker/) on every push to main. The name must match
+# there. Secrets (GOOGLE_CLIENT_SECRET, NOTION_CLIENT_SECRET, CLICKUP_CLIENT_SECRET, STATE_SECRET)
+# are set in the Cloudflare dashboard, never here. See docs/sign-in-setup.md.
+name = "planner"
 main = "src/index.js"
 compatibility_date = "2026-10-01"
 workers_dev = false
-# The apps use https://timetracker.wim.to; Notion's redirect URL is https://timetracker.wim.to/callback
-# (the wim.to zone is on Cloudflare). timetracker-signin.wim.to is the address of versions up to 1.8:
-# keep answering on it (and its redirect URL in Notion) until no device runs those any more.
+# The redirect URLs at Google, Notion and ClickUp are https://planner.wim.to/auth/<service>/callback
+# (the wim.to zone is on Cloudflare).
 routes = [
-  { pattern = "timetracker.wim.to", custom_domain = true },
-  { pattern = "timetracker-signin.wim.to", custom_domain = true },
+  { pattern = "planner.wim.to", custom_domain = true },
 ]
 
+# The web version: static files, served for every address the worker itself doesn't handle.
+[assets]
+directory = "../web/public"
+binding = "ASSETS"
+run_worker_first = ["/auth/*", "/api/*"]
+not_found_handling = "single-page-application"
+
 [vars]
-# Notion's OAuth client ID is public (it is part of every sign-in link), so it lives here.
-# Plain variables set in the dashboard are replaced by this list on every deploy.
-NOTION_CLIENT_ID = "40ad872b-594c-81b9-a29f-0037f4947fb3"
-
-# Settings sync (src/sync.js): one SQLite-backed Durable Object per Notion user. Cloudflare creates
-# it on deploy; nothing to set up in the dashboard.
-[[durable_objects.bindings]]
-name = "SETTINGS"
-class_name = "SettingsStore"
-
-[[migrations]]
-tag = "v1"
-new_sqlite_classes = ["SettingsStore"]
+# OAuth client IDs are public (they are part of every sign-in link), so they live here. Fill them in
+# from Google Cloud, Notion and ClickUp. Plain variables set in the dashboard are replaced by this
+# list on every deploy.
+GOOGLE_CLIENT_ID = ""
+NOTION_CLIENT_ID = ""
+CLICKUP_CLIENT_ID = ""

@@ -1,166 +1,250 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { challengeFor, signState, verifyState, parseStart, STATE_TTL_MS } from './auth.js';
+import { challengeFor, signState, verifyState, parseStart, STATE_TTL_MS, GOOGLE_SCOPES } from './oauth.js';
 import { pickLanguage } from './page.js';
 
-const env = { NOTION_CLIENT_ID: 'client-id', NOTION_CLIENT_SECRET: 'client-secret', STATE_SECRET: 'state-secret' };
-const ORIGIN = 'https://auth.example.workers.dev';
+const env = {
+  GOOGLE_CLIENT_ID: 'google-id',
+  GOOGLE_CLIENT_SECRET: 'google-secret',
+  NOTION_CLIENT_ID: 'notion-id',
+  NOTION_CLIENT_SECRET: 'notion-secret',
+  CLICKUP_CLIENT_ID: 'clickup-id',
+  CLICKUP_CLIENT_SECRET: 'clickup-secret',
+  STATE_SECRET: 'state-secret',
+};
+const ORIGIN = 'https://planner.example.dev';
 const VERIFIER = 'a'.repeat(64);
 
 const get = (path, headers = {}) => new Request(`${ORIGIN}${path}`, { headers });
 const post = (path, body) =>
   new Request(`${ORIGIN}${path}`, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
 
-/** A fake Notion token endpoint that records what it was asked. */
-function fakeNotion(status, body) {
+/** A fake token endpoint that records what it was asked. */
+function fakeService(status, body) {
   const calls = [];
   const fetchImpl = async (url, init) => {
-    calls.push({ url, init, body: JSON.parse(init.body) });
+    calls.push({ url: String(url), init });
     return new Response(JSON.stringify(body), { status });
   };
   return { calls, fetchImpl };
 }
 
-async function startState(params) {
-  const response = await handleRequest(get(`/start?${params}`), env);
+async function startState(service, params) {
+  const response = await handleRequest(get(`/auth/${service}/start?${params}`), env);
   assert.equal(response.status, 302);
   const location = new URL(response.headers.get('Location'));
   return { location, state: location.searchParams.get('state') };
 }
 
-test('start sends the browser to Notion with the callback and a signed state', async () => {
+test('start sends the browser to Google with the calendar scopes, offline access and a signed state', async () => {
   const challenge = await challengeFor(VERIFIER);
-  const { location, state } = await startState(`platform=windows&port=49152&challenge=${challenge}`);
-  assert.equal(location.origin + location.pathname, 'https://api.notion.com/v1/oauth/authorize');
-  assert.equal(location.searchParams.get('client_id'), 'client-id');
-  assert.equal(location.searchParams.get('redirect_uri'), `${ORIGIN}/callback`);
-  assert.equal(location.searchParams.get('owner'), 'user');
+  const { location, state } = await startState('google', `platform=web&challenge=${challenge}`);
+  assert.equal(location.origin + location.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
+  assert.equal(location.searchParams.get('client_id'), 'google-id');
+  assert.equal(location.searchParams.get('redirect_uri'), `${ORIGIN}/auth/google/callback`);
   assert.equal(location.searchParams.get('response_type'), 'code');
+  assert.equal(location.searchParams.get('scope'), GOOGLE_SCOPES.join(' '));
+  assert.equal(location.searchParams.get('access_type'), 'offline');
+  assert.equal(location.searchParams.get('prompt'), 'consent');
   const data = await verifyState(state, env.STATE_SECRET);
-  assert.deepEqual({ p: data.p, c: data.c, port: data.port }, { p: 'windows', c: challenge, port: 49152 });
+  assert.deepEqual({ s: data.s, p: data.p, c: data.c }, { s: 'google', p: 'web', c: challenge });
 });
 
-test('start refuses unknown platforms, bad challenges and misplaced ports', async () => {
+test('start sends the browser to Notion and ClickUp with their own callback', async () => {
   const challenge = await challengeFor(VERIFIER);
-  for (const params of [
-    `platform=ios&challenge=${challenge}`,
-    'platform=android&challenge=short',
-    `platform=windows&challenge=${challenge}`,
-    `platform=windows&port=80&challenge=${challenge}`,
-    `platform=android&port=50000&challenge=${challenge}`,
-  ]) {
-    const response = await handleRequest(get(`/start?${params}`), env);
-    assert.equal(response.status, 400, params);
-  }
+  const notion = await startState('notion', `platform=windows&port=49152&challenge=${challenge}`);
+  assert.equal(notion.location.origin + notion.location.pathname, 'https://api.notion.com/v1/oauth/authorize');
+  assert.equal(notion.location.searchParams.get('owner'), 'user');
+  assert.equal(notion.location.searchParams.get('redirect_uri'), `${ORIGIN}/auth/notion/callback`);
+  assert.equal((await verifyState(notion.state, env.STATE_SECRET)).port, 49152);
+
+  const clickup = await startState('clickup', `platform=android&challenge=${challenge}`);
+  assert.equal(clickup.location.origin + clickup.location.pathname, 'https://app.clickup.com/api');
+  assert.equal(clickup.location.searchParams.get('client_id'), 'clickup-id');
+  assert.equal(clickup.location.searchParams.get('redirect_uri'), `${ORIGIN}/auth/clickup/callback`);
 });
 
-test('callback hands the code to the local Windows address', async () => {
-  const { state } = await startState(`platform=windows&port=50123&challenge=${await challengeFor(VERIFIER)}`);
-  const response = await handleRequest(get(`/callback?code=the-code&state=${encodeURIComponent(state)}`), env);
+test('start refuses unknown services and platforms, bad challenges and misplaced ports', async () => {
+  const challenge = await challengeFor(VERIFIER);
+  for (const path of [
+    `/auth/google/start?platform=ios&challenge=${challenge}`,
+    '/auth/google/start?platform=android&challenge=short',
+    `/auth/notion/start?platform=windows&challenge=${challenge}`,
+    `/auth/notion/start?platform=windows&port=80&challenge=${challenge}`,
+    `/auth/clickup/start?platform=web&port=50000&challenge=${challenge}`,
+  ]) {
+    const response = await handleRequest(get(path), env);
+    assert.equal(response.status, 400, path);
+  }
+  const unknown = await handleRequest(get(`/auth/github/start?platform=web&challenge=${challenge}`), env);
+  assert.equal(unknown.status, 404);
+  const proto = await handleRequest(get(`/auth/constructor/start?platform=web&challenge=${challenge}`), env);
+  assert.equal(proto.status, 404);
+});
+
+test('start refuses while the worker is not configured yet', async () => {
+  const challenge = await challengeFor(VERIFIER);
+  const response = await handleRequest(get(`/auth/google/start?platform=web&challenge=${challenge}`), { STATE_SECRET: 's' });
+  assert.equal(response.status, 400);
+  assert.equal(response.headers.get('Location'), null);
+});
+
+test('callback hands the code back to the web page on the same address', async () => {
+  const { state } = await startState('google', `platform=web&challenge=${await challengeFor(VERIFIER)}`);
+  const response = await handleRequest(get(`/auth/google/callback?code=the-code&state=${encodeURIComponent(state)}`), env);
   assert.equal(response.status, 302);
   const target = new URL(response.headers.get('Location'));
-  assert.equal(target.origin, 'http://127.0.0.1:50123');
-  assert.equal(target.pathname, '/callback');
+  assert.equal(target.origin + target.pathname, `${ORIGIN}/`);
+  assert.equal(target.searchParams.get('service'), 'google');
   assert.equal(target.searchParams.get('code'), 'the-code');
   assert.equal(target.searchParams.get('state'), state);
 });
 
+test('callback hands the code to the local Windows address', async () => {
+  const { state } = await startState('notion', `platform=windows&port=50123&challenge=${await challengeFor(VERIFIER)}`);
+  const response = await handleRequest(get(`/auth/notion/callback?code=c&state=${encodeURIComponent(state)}`), env);
+  assert.equal(response.status, 302);
+  const target = new URL(response.headers.get('Location'));
+  assert.equal(target.origin, 'http://127.0.0.1:50123');
+  assert.equal(target.pathname, '/callback');
+  assert.equal(target.searchParams.get('service'), 'notion');
+});
+
 test('callback shows Android a page that opens the matching app (release or Dev build)', async () => {
-  for (const [platform, scheme] of [['android', 'timetrackerfornotion:'], ['android-debug', 'timetrackerfornotion-debug:']]) {
-    const { state } = await startState(`platform=${platform}&challenge=${await challengeFor(VERIFIER)}`);
+  for (const [platform, scheme] of [['android', 'planner:'], ['android-debug', 'planner-debug:']]) {
+    const { state } = await startState('clickup', `platform=${platform}&challenge=${await challengeFor(VERIFIER)}`);
     const response = await handleRequest(
-      get(`/callback?error=access_denied&state=${encodeURIComponent(state)}`, { 'Accept-Language': 'nl-BE,nl;q=0.9' }),
+      get(`/auth/clickup/callback?error=access_denied&state=${encodeURIComponent(state)}`, { 'Accept-Language': 'nl-BE,nl;q=0.9' }),
       env,
     );
     assert.equal(response.status, 200);
     const html = await response.text();
-    assert.match(html, new RegExp(`href="${scheme}//auth\\?state=[^"]*&amp;error=access_denied"`));
-    assert.match(html, /Time Tracker openen/);
+    assert.match(html, new RegExp(`href="${scheme}//auth\\?service=clickup&amp;state=[^"]*&amp;error=access_denied"`));
+    assert.match(html, /Planner openen/);
   }
 });
 
-test('callback with a forged or expired state goes nowhere', async () => {
-  const forged = await signState({ p: 'windows', port: 50000, c: 'x', exp: Date.now() + 1000 }, 'other-secret');
-  const expired = await signState({ p: 'windows', port: 50000, c: 'x', exp: Date.now() - 1 }, env.STATE_SECRET);
-  for (const state of [forged, expired, 'garbage']) {
-    const response = await handleRequest(get(`/callback?code=c&state=${encodeURIComponent(state)}`), env);
+test('callback with a forged, expired or other-service state goes nowhere', async () => {
+  const forged = await signState({ s: 'google', p: 'web', c: 'x', exp: Date.now() + 1000 }, 'other-secret');
+  const expired = await signState({ s: 'google', p: 'web', c: 'x', exp: Date.now() - 1 }, env.STATE_SECRET);
+  const otherService = await signState({ s: 'notion', p: 'web', c: 'x', exp: Date.now() + 1000 }, env.STATE_SECRET);
+  for (const state of [forged, expired, otherService, 'garbage']) {
+    const response = await handleRequest(get(`/auth/google/callback?code=c&state=${encodeURIComponent(state)}`), env);
     assert.equal(response.status, 400);
     assert.equal(response.headers.get('Location'), null);
   }
 });
 
-test('token swaps the code with the client secret when the verifier matches', async () => {
-  const { state } = await startState(`platform=android&challenge=${await challengeFor(VERIFIER)}`);
-  const notion = fakeNotion(200, {
-    access_token: 'ntn_access',
-    refresh_token: 'nrt_refresh',
-    workspace_id: 'ws-1',
-    workspace_name: 'My workspace',
-    bot_id: 'bot-1',
-    owner: { type: 'user', user: { id: 'u1', person: { email: 'secret@example.com' } } },
+test('Google token swap sends a form with the client secret and returns the tokens', async () => {
+  const { state } = await startState('google', `platform=web&challenge=${await challengeFor(VERIFIER)}`);
+  const google = fakeService(200, {
+    access_token: 'ya29.access',
+    refresh_token: '1//refresh',
+    expires_in: 3599,
+    scope: GOOGLE_SCOPES.join(' '),
+    id_token: 'not-passed-on',
   });
-  const response = await handleRequest(post('/token', { code: 'the-code', state, verifier: VERIFIER }), env, notion.fetchImpl);
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), {
-    access_token: 'ntn_access',
-    refresh_token: 'nrt_refresh',
-    workspace_id: 'ws-1',
-    workspace_name: 'My workspace',
-    bot_id: 'bot-1',
-  });
-  assert.equal(notion.calls.length, 1);
-  assert.equal(notion.calls[0].url, 'https://api.notion.com/v1/oauth/token');
-  assert.equal(notion.calls[0].init.headers.Authorization, `Basic ${btoa('client-id:client-secret')}`);
-  assert.deepEqual(notion.calls[0].body, {
-    grant_type: 'authorization_code',
-    code: 'the-code',
-    redirect_uri: `${ORIGIN}/callback`,
-  });
-});
-
-test('token refuses a code redeemed without the right verifier, without asking Notion', async () => {
-  const { state } = await startState(`platform=android&challenge=${await challengeFor(VERIFIER)}`);
-  const notion = fakeNotion(200, { access_token: 'x' });
-  const response = await handleRequest(post('/token', { code: 'c', state, verifier: 'b'.repeat(64) }), env, notion.fetchImpl);
-  assert.equal(response.status, 400);
-  assert.deepEqual(await response.json(), { error: 'invalid_grant' });
-  assert.equal(notion.calls.length, 0);
-});
-
-test('refresh passes Notion\'s new token pair back, and invalid_grant as a 400', async () => {
-  const ok = fakeNotion(200, { access_token: 'new-access', refresh_token: 'new-refresh', workspace_name: 'W' });
-  const response = await handleRequest(post('/refresh', { refresh_token: 'old' }), env, ok.fetchImpl);
+  const response = await handleRequest(post('/auth/google/token', { code: 'c', state, verifier: VERIFIER }), env, google.fetchImpl);
   assert.equal(response.status, 200);
   const body = await response.json();
-  assert.equal(body.access_token, 'new-access');
-  assert.equal(body.refresh_token, 'new-refresh');
-  assert.deepEqual(ok.calls[0].body, { grant_type: 'refresh_token', refresh_token: 'old' });
-
-  const revoked = fakeNotion(400, { error: 'invalid_grant' });
-  const failed = await handleRequest(post('/refresh', { refresh_token: 'old' }), env, revoked.fetchImpl);
-  assert.equal(failed.status, 400);
-  assert.deepEqual(await failed.json(), { error: 'invalid_grant' });
-
-  const down = fakeNotion(503, {});
-  assert.equal((await handleRequest(post('/refresh', { refresh_token: 'old' }), env, down.fetchImpl)).status, 502);
-  assert.equal((await handleRequest(post('/refresh', {}), env, down.fetchImpl)).status, 400);
+  assert.equal(body.access_token, 'ya29.access');
+  assert.equal(body.refresh_token, '1//refresh');
+  assert.equal(body.expires_in, 3599);
+  assert.equal(body.id_token, undefined);
+  assert.equal(google.calls[0].url, 'https://oauth2.googleapis.com/token');
+  const form = new URLSearchParams(google.calls[0].init.body);
+  assert.equal(form.get('client_secret'), 'google-secret');
+  assert.equal(form.get('code'), 'c');
+  assert.equal(form.get('redirect_uri'), `${ORIGIN}/auth/google/callback`);
+  assert.equal(form.get('grant_type'), 'authorization_code');
 });
 
-test('anything else is not found', async () => {
-  assert.equal((await handleRequest(get('/'), env)).status, 404);
-  assert.equal((await handleRequest(get('/token'), env)).status, 404);
+test('Notion token swap uses basic auth and keeps the workspace name', async () => {
+  const { state } = await startState('notion', `platform=android&challenge=${await challengeFor(VERIFIER)}`);
+  const notion = fakeService(200, { access_token: 'ntn', refresh_token: 'nrt', workspace_id: 'w', workspace_name: 'Werk', owner: {} });
+  const response = await handleRequest(post('/auth/notion/token', { code: 'c', state, verifier: VERIFIER }), env, notion.fetchImpl);
+  const body = await response.json();
+  assert.equal(body.workspace_name, 'Werk');
+  assert.equal(body.owner, undefined);
+  assert.equal(notion.calls[0].init.headers.Authorization, `Basic ${btoa('notion-id:notion-secret')}`);
+  assert.equal(JSON.parse(notion.calls[0].init.body).redirect_uri, `${ORIGIN}/auth/notion/callback`);
+});
+
+test('ClickUp token swap sends the secret as query parameters', async () => {
+  const { state } = await startState('clickup', `platform=web&challenge=${await challengeFor(VERIFIER)}`);
+  const clickup = fakeService(200, { access_token: 'cu-token' });
+  const response = await handleRequest(post('/auth/clickup/token', { code: 'c', state, verifier: VERIFIER }), env, clickup.fetchImpl);
+  assert.equal((await response.json()).access_token, 'cu-token');
+  const url = new URL(clickup.calls[0].url);
+  assert.equal(url.origin + url.pathname, 'https://api.clickup.com/api/v2/oauth/token');
+  assert.equal(url.searchParams.get('client_secret'), 'clickup-secret');
+  assert.equal(url.searchParams.get('code'), 'c');
+});
+
+test('token refuses a wrong verifier or a state for another service without calling the service', async () => {
+  const { state } = await startState('google', `platform=web&challenge=${await challengeFor(VERIFIER)}`);
+  const google = fakeService(200, { access_token: 'x' });
+  const wrong = await handleRequest(post('/auth/google/token', { code: 'c', state, verifier: 'b'.repeat(64) }), env, google.fetchImpl);
+  assert.equal(wrong.status, 400);
+  assert.equal((await wrong.json()).error, 'invalid_grant');
+  const other = await handleRequest(post('/auth/notion/token', { code: 'c', state, verifier: VERIFIER }), env, google.fetchImpl);
+  assert.equal(other.status, 400);
+  assert.equal(google.calls.length, 0);
+});
+
+test('token passes on a used code as invalid_grant and service trouble as 502', async () => {
+  const { state } = await startState('google', `platform=web&challenge=${await challengeFor(VERIFIER)}`);
+  const used = await handleRequest(
+    post('/auth/google/token', { code: 'c', state, verifier: VERIFIER }),
+    env,
+    fakeService(400, { error: 'invalid_grant' }).fetchImpl,
+  );
+  assert.equal(used.status, 400);
+  assert.equal((await used.json()).error, 'invalid_grant');
+  const down = await handleRequest(post('/auth/google/token', { code: 'c', state, verifier: VERIFIER }), env, fakeService(503, {}).fetchImpl);
+  assert.equal(down.status, 502);
+});
+
+test('refresh renews Google and Notion tokens; ClickUp has no refresh', async () => {
+  const google = fakeService(200, { access_token: 'new', expires_in: 3599 });
+  const response = await handleRequest(post('/auth/google/refresh', { refresh_token: '1//r' }), env, google.fetchImpl);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).access_token, 'new');
+  const form = new URLSearchParams(google.calls[0].init.body);
+  assert.equal(form.get('grant_type'), 'refresh_token');
+  assert.equal(form.get('refresh_token'), '1//r');
+
+  const missing = await handleRequest(post('/auth/notion/refresh', {}), env);
+  assert.equal(missing.status, 400);
+  const clickup = await handleRequest(post('/auth/clickup/refresh', { refresh_token: 'x' }), env);
+  assert.equal(clickup.status, 404);
+});
+
+test('a token swap answers not_configured while a secret is missing', async () => {
+  const response = await handleRequest(post('/auth/clickup/refresh', { refresh_token: 'x' }), { ...env, CLICKUP_CLIENT_SECRET: '' });
+  assert.equal(response.status, 404);
+  const google = await handleRequest(post('/auth/google/refresh', { refresh_token: 'x' }), { ...env, GOOGLE_CLIENT_SECRET: '' });
+  assert.equal(google.status, 503);
 });
 
 test('a state expires after the sign-in window', async () => {
-  const data = parseStart(new URLSearchParams(`platform=android&challenge=${await challengeFor(VERIFIER)}`), 1000);
+  const data = parseStart('google', new URLSearchParams(`platform=web&challenge=${await challengeFor(VERIFIER)}`), 1000);
   const state = await signState(data, env.STATE_SECRET);
-  assert.ok(await verifyState(state, env.STATE_SECRET, 1000 + STATE_TTL_MS));
-  assert.equal(await verifyState(state, env.STATE_SECRET, 1001 + STATE_TTL_MS), null);
+  assert.ok(await verifyState(state, env.STATE_SECRET, 1000 + STATE_TTL_MS - 1));
+  assert.equal(await verifyState(state, env.STATE_SECRET, 1000 + STATE_TTL_MS + 1), null);
 });
 
-test('pages follow the browser language, else English', () => {
-  assert.equal(pickLanguage('fr-BE,fr;q=0.9,en;q=0.8'), 'fr');
-  assert.equal(pickLanguage('pt-BR,de;q=0.5'), 'de');
+test('other addresses are served from the web files', async () => {
+  const assets = { fetch: async (request) => new Response(`asset ${new URL(request.url).pathname}`) };
+  const response = await handleRequest(get('/privacy'), { ...env, ASSETS: assets });
+  assert.equal(await response.text(), 'asset /privacy');
+  const none = await handleRequest(get('/privacy'), env);
+  assert.equal(none.status, 404);
+});
+
+test('sign-in pages pick Dutch or English from the browser', () => {
+  assert.equal(pickLanguage('nl-BE,nl;q=0.9,en;q=0.8'), 'nl');
+  assert.equal(pickLanguage('fr-BE'), 'en');
   assert.equal(pickLanguage(null), 'en');
 });

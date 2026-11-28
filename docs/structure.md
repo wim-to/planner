@@ -17,9 +17,10 @@ time-tracker-for-notion/
 ├── PRIVACY.md                        Privacy policy (both apps)
 ├── README.md
 ├── docs/
-├── worker/                           "Sign in with Notion" and settings sync server (Cloudflare Worker, no dependencies)
-│   ├── wrangler.toml                 Worker name and the timetracker.wim.to domain (secrets live in Cloudflare)
-│   └── src/                          index.js (routes), auth.js (signed state, token swap), sync.js (settings per user), push.js + fcm.js (timer notifications to phones through Firebase), page.js (browser pages), tests
+├── web/public/                       Planner's web version, served by the worker (placeholder page, privacy policy, icons)
+├── worker/                           Planner's server at planner.wim.to (Cloudflare Worker, no dependencies)
+│   ├── wrangler.toml                 Worker name, planner.wim.to, public client IDs, web files (secrets live in Cloudflare)
+│   └── src/                          index.js (routes), oauth.js (sign-in with Google, Notion, ClickUp), proxy.js (Notion/ClickUp pass-through for the web), page.js (browser pages), tests
 ├── windows/                          Electron desktop app
 │   ├── .nvmrc                        Node.js version (24), used by CI and for development
 │   ├── package.json                  Scripts, dependencies, electron-builder config (NSIS → ../release)

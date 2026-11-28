@@ -1,5 +1,24 @@
 # Technical decisions
 
+## 2026-11-28: Planner: one worker for sign-in, the API pass-through and the web version
+
+This repository starts as a copy of Time Tracker and becomes Planner. The owner chose separate
+native apps (Android: Kotlin, Compose, Material 3; Windows: Electron, React, Fluent) next to a web
+version, over one shared web code base in all three.
+
+- **Worker** (`worker/`, `https://planner.wim.to`): sign-in with Google (Calendar), Notion and
+  ClickUp for all three versions through one OAuth client per service, the same signed-state and
+  PKCE flow Time Tracker uses for Notion. It stores nothing. Time Tracker's settings sync and timer
+  notifications are not part of it.
+- **Web version** from the same worker (static assets in `web/public/`) instead of a separate
+  Cloudflare Pages site: one address, one deploy, and same-origin calls, so the API pass-through
+  needs no CORS and refuses other websites. Cloudflare recommends Workers static assets for new
+  projects.
+- **Pass-through** `/api/notion/*` and `/api/clickup/*` for the web version only, because Notion's
+  API refuses calls from web pages. The native apps call the APIs directly.
+- **Google scopes** kept to the calendar list (read only) and events; the app stays unverified
+  ("In production", at most 100 users) until other people use it.
+
 ## 2026-11-24: Status bar icon keeps Material's 2dp padding
 
 The status bar and lock screen icon (`ic_notification.xml`) drew the dial edge to edge on its
