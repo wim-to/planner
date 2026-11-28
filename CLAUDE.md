@@ -49,8 +49,9 @@ time.
   `isTrustedSender` IPC check in `windows/electron/main.cjs`, or the Electron fuses in
   `windows/package.json`.
 - Add network access beyond Google Calendar (`www.googleapis.com`), the Notion API
-  (`api.notion.com`), the ClickUp API (`api.clickup.com`) and the Planner server (`planner.wim.to`,
-  `worker/`); for the Android app until it is ported, the Notion API, `timetracker.wim.to` and
+  (`api.notion.com`), the ClickUp API (`api.clickup.com`), the Planner server (`planner.wim.to`,
+  `worker/`) and, for the Windows app's automatic updates only, GitHub Releases of this repository
+  (`github.com`, `*.githubusercontent.com`, see `docs/decisions.md`); for the Android app until it is ported, the Notion API, `timetracker.wim.to` and
   Firebase Cloud Messaging for timer notifications only (see `docs/decisions.md`). No telemetry,
   analytics, crash reporting or ads, and no Android permissions beyond the ones in `PRIVACY.md`.
 - Add dependencies (npm packages, libraries or Gradle plugins). Prefer what is already there.

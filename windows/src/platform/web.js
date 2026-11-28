@@ -61,6 +61,10 @@ export function createWebPlatform({ storage, session, location, history, fetchIm
     onTrayAction: () => () => {},
     getAutostart: async () => null,
     setAutostart: () => {},
+    // The website is always the newest version; only the Windows app updates itself.
+    updateReady: async () => null,
+    onUpdateReady: () => () => {},
+    installUpdate: async () => false,
     /** Redeems ?service=&code=&state= after the sign-in; returns {service} or {service, error}, or null. */
     async completeSignIn() {
       const answer = readCallback(location.search);

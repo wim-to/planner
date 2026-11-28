@@ -27,4 +27,7 @@ contextBridge.exposeInMainWorld('plannerAPI', {
   onTrayAction: subscribe('tray:action'),
   getAutostart: () => ipcRenderer.invoke('app:getAutostart'),
   setAutostart: (value) => ipcRenderer.send('app:setAutostart', value),
+  updateReady: () => ipcRenderer.invoke('update:ready'),
+  onUpdateReady: subscribe('update:ready'),
+  installUpdate: () => ipcRenderer.invoke('update:install'),
 });

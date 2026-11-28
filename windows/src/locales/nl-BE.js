@@ -117,6 +117,8 @@ export default {
   'undo.unplanned': 'Uit de planning gehaald',
   'undo.status': 'Status gewijzigd',
   'undo.action': 'Ongedaan maken',
+  'update.ready': 'Versie {version} is klaar.',
+  'update.restart': 'Herstarten',
 
   'notifyMsg.today': 'vandaag',
   'notifyMsg.longRunning': 'Timer loopt al {n} uur',
