@@ -1,0 +1,886 @@
+package to.wim.planner.data.repo
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import to.wim.planner.data.api.ApiException
+import to.wim.planner.data.api.ClickUpClient
+import to.wim.planner.data.api.CuUser
+import to.wim.planner.data.api.EventDraft
+import to.wim.planner.data.api.GoogleCalendarClient
+import to.wim.planner.data.api.NotionClient
+import to.wim.planner.data.api.NotionSchema
+import to.wim.planner.data.auth.Accounts
+import to.wim.planner.data.auth.NotSignedInException
+import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.CalendarInfo
+import to.wim.planner.data.model.ClickUpSource
+import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.MeetingLink
+import to.wim.planner.data.model.Membership
+import to.wim.planner.data.model.MembershipRules
+import to.wim.planner.data.model.NotionSource
+import to.wim.planner.data.model.Plan
+import to.wim.planner.data.model.PlannerJson
+import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.Planning
+import to.wim.planner.data.model.PlanningDoc
+import to.wim.planner.data.model.Recurrence
+import to.wim.planner.data.model.SeriesScope
+import to.wim.planner.data.model.a
+import to.wim.planner.data.model.toJson
+import to.wim.planner.data.model.SettingsCodec
+import to.wim.planner.data.model.Slots
+import to.wim.planner.data.model.SourceKind
+import to.wim.planner.data.model.SyncMerge
+import to.wim.planner.data.model.Task
+import to.wim.planner.data.model.TimeEntry
+import to.wim.planner.data.model.TimeTracking
+import to.wim.planner.data.model.jsonOf
+import to.wim.planner.data.model.o
+import to.wim.planner.data.model.s
+import java.time.ZoneId
+
+/** Everything loaded from Google, Notion and ClickUp for the visible range. */
+@Serializable
+data class PlannerData(
+    val calendars: List<CalendarInfo> = emptyList(),
+    val events: List<CalEvent> = emptyList(),
+    val rangeFrom: Long = 0,
+    val rangeTo: Long = 0,
+    val tasks: List<Task> = emptyList(),
+    val entries: List<TimeEntry> = emptyList(),
+    val schemas: Map<String, NotionSchema> = emptyMap(),
+    val email: String? = null,
+    val clickupUser: CuUser? = null,
+    val updatedAt: Long? = null,
+)
+
+/** What the screens observe: the data plus per-source errors and loading flags. */
+data class PlannerState(
+    val data: PlannerData = PlannerData(),
+    val membership: Membership = Membership(emptyMap(), emptyMap(), emptyList(), emptyMap(), emptyList()),
+    val errors: Map<String, LoadError> = emptyMap(),
+    val loading: Boolean = false,
+    /** True until the first load (or the cache) has data. */
+    val initial: Boolean = true,
+    val syncError: LoadError? = null,
+)
+
+/**
+ * The one place that reads and writes Google Calendar, Notion, ClickUp and the synced documents.
+ * Writes are optimistic: the screen changes at once, and a failed write is undone and reported
+ * (spec: never lose a user edit silently).
+ */
+class PlannerRepository(
+    private val accounts: Accounts,
+    private val google: GoogleCalendarClient,
+    private val notion: NotionClient,
+    private val clickup: ClickUpClient,
+    private val settingsSync: DocSyncer,
+    private val planningSync: DocSyncer,
+    private val cache: CacheFile?,
+    private val scope: CoroutineScope,
+    private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private val _settings = MutableStateFlow(PlannerSettings())
+    val settings: StateFlow<PlannerSettings> = _settings.asStateFlow()
+
+    private val _planning = MutableStateFlow(PlanningDoc())
+    val planning: StateFlow<PlanningDoc> = _planning.asStateFlow()
+
+    private val _state = MutableStateFlow(PlannerState())
+    val state: StateFlow<PlannerState> = _state.asStateFlow()
+
+    private val _notices = MutableSharedFlow<Notice>(extraBufferCapacity = 16)
+    val notices: SharedFlow<Notice> = _notices.asSharedFlow()
+
+    private val loadMutex = Mutex()
+    private var settingsJob: Job? = null
+    private var planningJob: Job? = null
+    /** Tasks already moved along with their slot or meeting this session (no loops). */
+    private val followed = HashSet<String>()
+    /** Writes under way: a load that finishes meanwhile must not overwrite their optimistic state. */
+    private var writes = 0
+
+    // ---------------------------------------------------------------- start, cache, sync
+
+    suspend fun start() {
+        _settings.value = SettingsCodec.decode(settingsSync.current())
+        _planning.value = PlanningDoc.decode(planningSync.current())
+        cache?.read()?.let { text ->
+            runCatching { PlannerJson.decodeFromString(PlannerData.serializer(), text) }.getOrNull()?.let { d ->
+                setData(d, initial = false)
+            }
+        }
+    }
+
+    /** Pulls both synced documents (on start, on resume and every 60 s). */
+    suspend fun syncDocs() {
+        if (!accounts.isConnected(Service.GOOGLE)) return
+        try {
+            _settings.value = SettingsCodec.decode(settingsSync.sync())
+            _planning.value = PlanningDoc.decode(planningSync.sync())
+            _state.update { it.copy(syncError = null) }
+            recompute()
+        } catch (e: Exception) {
+            _state.update { it.copy(syncError = errorOf(e, Service.GOOGLE, "sync")) }
+        }
+    }
+
+    fun updateSettings(transform: (PlannerSettings) -> PlannerSettings) {
+        val next = transform(_settings.value)
+        if (next == _settings.value) return
+        _settings.value = next
+        recompute()
+        settingsJob?.cancel()
+        settingsJob = scope.launch {
+            settingsSync.update(SettingsCodec.encode(next))
+            delay(DEBOUNCE_MS)
+            runCatching { settingsSync.sync() }.onSuccess { _settings.value = SettingsCodec.decode(it) }
+                .onFailure { e -> _state.update { it.copy(syncError = errorOf(e, Service.GOOGLE, "sync")) } }
+        }
+    }
+
+    /** Replaces the settings with an exported file (Importeren). */
+    fun importSettings(json: String): Boolean {
+        val doc = runCatching { PlannerJson.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: return false
+        if (doc.o("hours") == null && doc["projects"] == null) return false
+        updateSettings { SettingsCodec.decode(doc) }
+        return true
+    }
+
+    fun exportSettings(): String = SettingsCodec.encode(_settings.value).toString()
+
+    private fun updatePlanning(transform: (PlanningDoc) -> PlanningDoc) {
+        val next = transform(_planning.value)
+        if (next == _planning.value) return
+        _planning.value = next
+        planningJob?.cancel()
+        planningJob = scope.launch {
+            planningSync.update(PlanningDoc.encode(next))
+            delay(DEBOUNCE_MS)
+            runCatching { planningSync.sync() }.onSuccess { _planning.value = PlanningDoc.decode(it) }
+                .onFailure { e -> _state.update { it.copy(syncError = errorOf(e, Service.GOOGLE, "sync")) } }
+        }
+    }
+
+    // ---------------------------------------------------------------- loading
+
+    /** Loads calendars, events of [from, to), tasks and time entries; each source fails on its own. */
+    suspend fun refresh(from: Long, to: Long) = loadMutex.withLock {
+        if (!accounts.isConnected(Service.GOOGLE)) return@withLock
+        _state.update { it.copy(loading = true) }
+        val errors = HashMap<String, LoadError>()
+        val old = _state.value.data
+        val z = zone()
+
+        val calendars = try {
+            google.calendars().also { errors.remove("calendars") }
+        } catch (e: Exception) {
+            errors["calendars"] = errorOf(e, Service.GOOGLE, "Google Agenda")
+            old.calendars
+        }
+        val email = calendars.firstOrNull { it.primary }?.id ?: old.email
+        email?.let { accounts.setLabel(Service.GOOGLE, it) }
+
+        val s = _settings.value
+        coroutineScope {
+            val evJob = async {
+                val ids = calendars.map { it.id }.filter { s.cal[it]?.on != false || it == s.slotCal }
+                ids.map { id ->
+                    async {
+                        try {
+                            google.events(id, from, to, z)
+                        } catch (e: Exception) {
+                            errors["cal:$id"] = errorOf(e, Service.GOOGLE, calendars.firstOrNull { it.id == id }?.name ?: id)
+                            old.events.filter { it.calendarId == id && old.rangeFrom <= from && old.rangeTo >= to }
+                        }
+                    }
+                }.awaitAll().flatten()
+            }
+            val taskJob = async { loadTasks(s, old, errors) }
+            val timeJob = async { loadEntries(s, from, to, old, errors) }
+            val events = evJob.await()
+            val (tasks, schemas, cuUser) = taskJob.await()
+            val (entries, timeSchemas) = timeJob.await()
+            val data = PlannerData(
+                calendars = calendars,
+                events = events,
+                rangeFrom = from,
+                rangeTo = to,
+                tasks = tasks,
+                entries = entries,
+                schemas = schemas + timeSchemas,
+                email = email,
+                clickupUser = cuUser,
+                updatedAt = clock(),
+            )
+            if (writes == 0) setData(data, initial = false)
+            _state.update { it.copy(errors = errors, loading = false) }
+            cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), data))
+        }
+        followMovedHosts(from, to)
+    }
+
+    private data class TaskLoad(val tasks: List<Task>, val schemas: Map<String, NotionSchema>, val user: CuUser?)
+
+    private suspend fun loadTasks(s: PlannerSettings, old: PlannerData, errors: MutableMap<String, LoadError>): TaskLoad = coroutineScope {
+        val schemas = java.util.concurrent.ConcurrentHashMap<String, NotionSchema>()
+        val notionOn = accounts.isConnected(Service.NOTION)
+        val cuOn = accounts.isConnected(Service.CLICKUP)
+        val cuUser = if (cuOn && s.projects.any { p -> p.sources.any { it is ClickUpSource } }) {
+            runCatching { clickup.user() }.getOrNull() ?: old.clickupUser
+        } else old.clickupUser
+        cuUser?.let { accounts.setLabel(Service.CLICKUP, it.name) }
+        val cuZone = cuUser?.timezone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: zone()
+        val plans = _planning.value.plans
+        val jobs = s.projects.flatMap { p ->
+            p.sources.map { src ->
+                async {
+                    try {
+                        when (src) {
+                            is NotionSource -> {
+                                if (!notionOn) throw NotSignedInException(Service.NOTION)
+                                val sc = notion.schema(src.db)
+                                schemas[sc.id] = sc
+                                notion.query(src.db, NotionClient.openFilter(sc)).mapNotNull { page ->
+                                    NotionClient.parseTask(page, sc, src, p.id)?.takeIf { !it.done }
+                                }
+                            }
+                            is ClickUpSource -> {
+                                if (!cuOn) throw NotSignedInException(Service.CLICKUP)
+                                val team = src.team ?: src.id
+                                clickup.tasks(src, team, cuUser?.id).mapNotNull { o ->
+                                    ClickUpClient.parseTask(o, src, p.id, plans[o.s("id")], cuZone)
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        errors["src:${p.id}:${src.key}"] = errorOf(e, if (src is NotionSource) Service.NOTION else Service.CLICKUP, "${p.name}: ${src.title}")
+                        old.tasks.filter { it.sourceKey == src.key && it.projectId == p.id }
+                    }
+                }
+            }
+        }
+        val all = jobs.awaitAll().flatten()
+        val seen = HashSet<String>()
+        TaskLoad(all.filter { seen.add(it.id) }, old.schemas + schemas, cuUser)
+    }
+
+    private suspend fun loadEntries(
+        s: PlannerSettings,
+        from: Long,
+        to: Long,
+        old: PlannerData,
+        errors: MutableMap<String, LoadError>,
+    ): Pair<List<TimeEntry>, Map<String, NotionSchema>> = coroutineScope {
+        if (!accounts.isConnected(Service.NOTION)) return@coroutineScope old.entries to emptyMap()
+        val schemas = java.util.concurrent.ConcurrentHashMap<String, NotionSchema>()
+        val z = zone()
+        val jobs = s.projects.filter { it.time?.ready == true }.map { p ->
+            async {
+                val cfg = p.time!!
+                try {
+                    val sc = notion.schema(cfg.db)
+                    schemas[sc.id] = sc
+                    val statusType = sc.prop(cfg.status)?.type ?: "status"
+                    val inRange = jsonOf(
+                        "and" to listOf(
+                            jsonOf("property" to cfg.date, "date" to mapOf("on_or_after" to Dates.offsetIso(from, z))),
+                            jsonOf("property" to cfg.date, "date" to mapOf("before" to Dates.offsetIso(to, z))),
+                        ),
+                    )
+                    val running = jsonOf("property" to cfg.status, statusType to mapOf("equals" to cfg.running))
+                    notion.query(cfg.db, jsonOf("or" to listOf(inRange, running)), maxPages = 5).mapNotNull {
+                        TimeTracking.parseEntry(it, cfg, p.id, z)
+                    }
+                } catch (e: Exception) {
+                    errors["time:${p.id}"] = errorOf(e, Service.NOTION, p.name)
+                    old.entries.filter { it.projectId == p.id }
+                }
+            }
+        }
+        jobs.awaitAll().flatten().distinctBy { it.id } to schemas
+    }
+
+    private fun setData(data: PlannerData, initial: Boolean) {
+        _state.update { it.copy(data = data, initial = initial && it.initial, membership = membershipOf(data)) }
+    }
+
+    private fun recompute() {
+        _state.update { it.copy(membership = membershipOf(it.data)) }
+    }
+
+    private fun membershipOf(d: PlannerData): Membership = MembershipRules.compute(
+        d.events, d.tasks, _settings.value, _planning.value.meetings, zone(),
+    )
+
+    /**
+     * Tasks follow a slot or meeting that moved (also when it was moved in Google Calendar
+     * itself); links to meetings that are gone are dropped (spec section 4).
+     */
+    private suspend fun followMovedHosts(from: Long, to: Long) {
+        val m = _state.value.membership
+        val z = zone()
+        m.drop.forEach { dropLink(it) }
+        for ((key, link) in m.missing) {
+            val t = _state.value.data.tasks.firstOrNull { it.meetingKey == key } ?: continue
+            val p = Planning.planOf(t, z)
+            if (p != null && (p.end <= from || p.start >= to)) continue
+            val ev = try {
+                google.event(link.cal, link.ev, z)
+            } catch (e: Exception) {
+                continue
+            }
+            when {
+                ev == null || ev.declined || ev.allDay -> dropLink(key)
+                p == null || p.start != ev.start || p.end != ev.end -> planTask(t, Plan(ev.start, ev.end, false), keepHosts = true, quiet = true)
+            }
+        }
+        val todo = _state.value.membership.corrections.filter { (t, p) -> followed.add(t.id + "@" + p.start + "-" + p.end) }
+        for ((t, p) in todo) planTask(t, p, keepHosts = true, quiet = true)
+        if (todo.isNotEmpty()) _notices.emit(Notice.FollowedHost(todo.size))
+    }
+
+    private fun dropLink(key: String) = updatePlanning { it.copy(meetings = it.meetings - key) }
+
+    // ---------------------------------------------------------------- planning tasks
+
+    private fun replaceTask(t: Task) {
+        _state.update { st ->
+            val d = st.data.copy(tasks = st.data.tasks.map { if (it.id == t.id) t else it })
+            st.copy(data = d, membership = membershipOf(d))
+        }
+    }
+
+    private fun event(key: String?): CalEvent? = key?.let { k -> _state.value.data.events.firstOrNull { it.key == k } }
+
+    private fun isSlot(e: CalEvent?): Boolean = e != null && e.calendarId == _settings.value.slotCal
+
+    /**
+     * Plans [task] at [plan] (null = back to Taken). [hostKey]: the slot or meeting it was dropped
+     * into, [index]: its place in a slot. [keepHosts]: only move the planning (a task following
+     * its slot or meeting), leave slot lists and meeting links alone.
+     */
+    suspend fun planTask(task: Task, plan: Plan?, hostKey: String? = null, index: Int? = null, keepHosts: Boolean = false, quiet: Boolean = false): Boolean {
+        val z = zone()
+        if (task.planProp == null) {
+            _notices.emit(Notice.NoPlanningProperty)
+            return false
+        }
+        val previous = Planning.planOf(task, z)
+        val oldHostKey = _state.value.membership.hostOf[task.id]
+        val oldMembers = oldHostKey?.let { _state.value.membership.members[it] }.orEmpty()
+        val values = Planning.values(plan, z)
+        val updated = task.copy(ps = values.ps, pe = values.pe)
+        writes++
+        replaceTask(updated)
+        try {
+            when (task.kind) {
+                SourceKind.NOTION -> notion.updatePage(task.id, JsonObject(mapOf(task.planProp to NotionClient.dateValue(values.ps, values.pe))))
+                SourceKind.CLICKUP -> updatePlanning { doc ->
+                    val id = task.rawId
+                    doc.copy(plans = if (values.ps == null) doc.plans - id else doc.plans + (id to values))
+                }
+            }
+            if (!keepHosts) {
+                val newHost = event(hostKey)
+                val oldHost = event(oldHostKey)
+                // Meeting links: set when dropped on a meeting, dropped when it leaves one.
+                if (newHost != null && !isSlot(newHost) && plan != null) {
+                    updatePlanning { it.copy(meetings = it.meetings + (task.meetingKey to MeetingLink(newHost.calendarId, newHost.id))) }
+                } else if (_planning.value.meetings.containsKey(task.meetingKey)) {
+                    dropLink(task.meetingKey)
+                }
+                if (oldHost != null && isSlot(oldHost) && oldHost.key != newHost?.key) {
+                    writeSlotTasks(oldHost, oldMembers.filter { it.id != task.id })
+                }
+                if (newHost != null && isSlot(newHost)) {
+                    val list = (_state.value.membership.members[newHost.key].orEmpty() + oldMembers.takeIf { oldHost?.key == newHost.key }.orEmpty())
+                        .distinctBy { it.id }.filter { it.id != task.id }.toMutableList()
+                    list.add((index ?: list.size).coerceIn(0, list.size), updated)
+                    writeSlotTasks(newHost, list)
+                }
+            }
+            if (!quiet) _notices.emit(if (plan == null) Notice.Unplanned(updated, previous) else Notice.Planned(updated, plan.start, previous))
+            return true
+        } catch (e: Exception) {
+            replaceTask(task)
+            report(e, if (task.kind == SourceKind.NOTION) Service.NOTION else null)
+            return false
+        } finally {
+            writes--
+            recompute()
+        }
+    }
+
+    /** Writes a slot's description with [tasks] in this order (only slot events without guests). */
+    private suspend fun writeSlotTasks(slot: CalEvent, tasks: List<Task>) {
+        if (slot.guests.isNotEmpty()) return
+        val project = Slots.parse(slot.description, slot.title, _settings.value).projectId?.let { _settings.value.project(it) }
+        val desc = Slots.format(project?.name, tasks.map { it.title to it.url })
+        val was = slot
+        replaceEvent(slot.copy(description = desc))
+        try {
+            google.patch(slot.calendarId, slot.id, JsonObject(mapOf("description" to JsonPrimitive(desc))), zone())?.let(::replaceEvent)
+        } catch (e: Exception) {
+            replaceEvent(was)
+            report(e, Service.GOOGLE)
+        }
+    }
+
+    /** Reorders the tasks inside a slot. */
+    suspend fun reorderSlot(slotKey: String, taskIds: List<String>) {
+        val slot = event(slotKey) ?: return
+        val byId = _state.value.membership.members[slotKey].orEmpty().associateBy { it.id }
+        writeSlotTasks(slot, taskIds.mapNotNull { byId[it] })
+    }
+
+    /** Removes a task from its meeting: drops the link, the planning stays. */
+    fun leaveMeeting(task: Task) {
+        dropLink(task.meetingKey)
+        recompute()
+    }
+
+    // ---------------------------------------------------------------- events
+
+    private fun replaceEvent(e: CalEvent) {
+        _state.update { st ->
+            val d = st.data.copy(events = st.data.events.map { if (it.key == e.key) e else it })
+            st.copy(data = d, membership = membershipOf(d))
+        }
+    }
+
+    private fun canWrite(calendarId: String) = _state.value.data.calendars.firstOrNull { it.id == calendarId }?.writable == true
+
+    /** Moves an event (drag); its slot tasks or linked meeting tasks move along. */
+    suspend fun moveEvent(e: CalEvent, start: Long, end: Long, notify: Boolean = false): Boolean {
+        if (!canWrite(e.calendarId)) return false.also { _notices.emit(Notice.ReadOnlyCalendar) }
+        if (!e.organizerSelf) return false.also { _notices.emit(Notice.OrganizerOnly) }
+        val z = zone()
+        val kids = _state.value.membership.members[e.key].orEmpty()
+        writes++
+        replaceEvent(e.copy(start = start, end = end))
+        try {
+            google.patch(e.calendarId, e.id, JsonObject(GoogleCalendarClient.times(start, end, e.allDay, z)), z, if (notify) "all" else "none")?.let(::replaceEvent)
+            for (t in kids) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)
+            val moved = event(e.key) ?: e.copy(start = start, end = end)
+            _notices.emit(Notice.EventMoved(kids.size) { moveEvent(moved, e.start, e.end, notify) })
+            return true
+        } catch (ex: Exception) {
+            replaceEvent(e)
+            report(ex, Service.GOOGLE)
+            return false
+        } finally {
+            writes--
+        }
+    }
+
+    suspend fun createEvent(calendarId: String, draft: EventDraft): CalEvent? = try {
+        google.insert(calendarId, draft, zone())?.also { ev ->
+            _state.update { st ->
+                val d = st.data.copy(events = st.data.events + ev)
+                st.copy(data = d, membership = membershipOf(d))
+            }
+            _notices.emit(Notice.EventSaved)
+        }
+    } catch (e: Exception) {
+        report(e, Service.GOOGLE)
+        null
+    }
+
+    /** A new time slot in the slot calendar, optionally holding [tasks]. */
+    suspend fun createSlot(projectId: String?, start: Long, end: Long, tasks: List<Task> = emptyList()): CalEvent? {
+        val cal = _settings.value.slotCal ?: return null.also { _notices.emit(Notice.NoSlotCalendar) }
+        val project = _settings.value.project(projectId)
+        val desc = Slots.format(project?.name, tasks.map { it.title to it.url })
+        val ev = createEvent(cal, EventDraft(project?.name ?: "Tijdslot", start, end, false, desc)) ?: return null
+        for (t in tasks) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)
+        return ev
+    }
+
+    /** Saves changes from the Afspraak or Tijdslot dialog. Tasks inside follow a new time. */
+    suspend fun updateEvent(
+        e: CalEvent,
+        draft: EventDraft,
+        notify: Boolean,
+        slotProjectId: String? = null,
+        slotTasks: List<Task>? = null,
+        scope: SeriesScope = SeriesScope.THIS,
+    ): Boolean {
+        val z = zone()
+        val fields = LinkedHashMap<String, JsonElement>()
+        fields["summary"] = JsonPrimitive(draft.title)
+        fields.putAll(GoogleCalendarClient.times(draft.start, draft.end, draft.allDay, z))
+        draft.location?.let { fields["location"] = JsonPrimitive(it) }
+        draft.description?.let { fields["description"] = JsonPrimitive(it) }
+        fields["transparency"] = JsonPrimitive(if (draft.free) "transparent" else "opaque")
+        if (isSlot(e) && e.guests.isEmpty() && slotTasks != null) {
+            val project = _settings.value.project(slotProjectId)
+            fields["description"] = JsonPrimitive(Slots.format(project?.name, slotTasks.map { it.title to it.url }))
+        }
+        val kids = slotTasks ?: _state.value.membership.members[e.key].orEmpty()
+        val send = if (notify) "all" else "none"
+        val series = e.recurringEventId
+        return try {
+            when {
+                series == null || scope == SeriesScope.THIS -> google.patch(e.calendarId, e.id, JsonObject(fields), z, send)?.let(::replaceEvent)
+                scope == SeriesScope.ALL -> {
+                    // Keep the series' own first date: shift its master by as much as this instance moved.
+                    val master = google.raw(e.calendarId, series)
+                    val ms = Dates.parse(master.o("start").s("dateTime") ?: master.o("start").s("date"), z) ?: e.start
+                    val shift = draft.start - e.start
+                    val all = LinkedHashMap(fields)
+                    all.putAll(GoogleCalendarClient.times(ms + shift, ms + shift + (draft.end - draft.start), draft.allDay, z))
+                    google.patch(e.calendarId, series, JsonObject(all), z, send)
+                }
+                else -> splitSeries(e, JsonObject(fields), send)
+            }
+            if (!draft.allDay) for (t in kids) {
+                val p = Planning.planOf(t, z)
+                if (p == null || p.start != draft.start || p.end != draft.end) planTask(t, Plan(draft.start, draft.end, false), keepHosts = true, quiet = true)
+            }
+            _notices.emit(Notice.EventSaved)
+            true
+        } catch (ex: Exception) {
+            report(ex, Service.GOOGLE)
+            false
+        }
+    }
+
+    /** "Deze en volgende": the old series ends before [e], a new one starts at it with [fields] applied. */
+    private suspend fun splitSeries(e: CalEvent, fields: JsonObject, send: String) {
+        val masterId = e.recurringEventId ?: return
+        val master = google.raw(e.calendarId, masterId)
+        val rules = master.a("recurrence").mapNotNull { (it as? JsonPrimitive)?.content }
+        google.patch(e.calendarId, masterId, jsonOf("recurrence" to Recurrence.endBefore(rules, e.start)), zone(), send)
+        val keep = listOf("summary", "description", "location", "transparency", "colorId", "reminders", "visibility", "attendees")
+        val body = LinkedHashMap<String, JsonElement>()
+        keep.forEach { k -> master[k]?.let { body[k] = it } }
+        body.putAll(GoogleCalendarClient.times(e.start, e.end, e.allDay, zone()))
+        body.putAll(fields)
+        body["recurrence"] = Recurrence.continueFrom(rules).toJson()
+        google.insertRaw(e.calendarId, JsonObject(body), zone())
+    }
+
+    suspend fun deleteEvent(e: CalEvent, notify: Boolean, scope: SeriesScope = SeriesScope.THIS): Boolean = try {
+        val send = if (notify) "all" else "none"
+        val series = e.recurringEventId
+        when {
+            series == null || scope == SeriesScope.THIS -> google.delete(e.calendarId, e.id, send)
+            scope == SeriesScope.ALL -> google.delete(e.calendarId, series, send)
+            else -> {
+                val rules = google.raw(e.calendarId, series).a("recurrence").mapNotNull { (it as? JsonPrimitive)?.content }
+                google.patch(e.calendarId, series, jsonOf("recurrence" to Recurrence.endBefore(rules, e.start)), zone(), send)
+            }
+        }
+        _state.update { st ->
+            val gone = { x: CalEvent ->
+                x.key == e.key || (
+                    series != null && x.calendarId == e.calendarId && x.recurringEventId == series &&
+                        (scope == SeriesScope.ALL || (scope == SeriesScope.FOLLOWING && x.start >= e.start))
+                    )
+            }
+            val d = st.data.copy(events = st.data.events.filterNot(gone))
+            st.copy(data = d, membership = membershipOf(d))
+        }
+        // Undo only puts back a single event without guests (a new copy with the same fields).
+        val undo: (suspend () -> Unit)? = if (series == null && e.guests.isEmpty()) {
+            { createEvent(e.calendarId, EventDraft(e.title, e.start, e.end, e.allDay, e.description.ifEmpty { null }, e.location.ifEmpty { null }, e.free)) }
+        } else {
+            null
+        }
+        _notices.emit(Notice.EventDeleted(undo))
+        true
+    } catch (ex: Exception) {
+        report(ex, Service.GOOGLE)
+        false
+    }
+
+    /** Answers an invitation (Ja / Nee / Misschien): accepted, declined or tentative. */
+    suspend fun respond(e: CalEvent, response: String): Boolean = try {
+        google.respond(e.calendarId, e.id, response, zone())?.let(::replaceEvent)
+        _notices.emit(Notice.Responded)
+        true
+    } catch (ex: Exception) {
+        report(ex, Service.GOOGLE)
+        false
+    }
+
+    // ---------------------------------------------------------------- quick add
+
+    /**
+     * A new task in a project's Notion database or ClickUp list (quick add, share target).
+     * [link] goes in the page body (Notion) or the description (ClickUp).
+     */
+    suspend fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: java.time.LocalDate?, plan: Plan?): Task? {
+        val p = _settings.value.project(projectId) ?: return null
+        val src = p.sources.firstOrNull { it.key == sourceKey } ?: return null
+        val z = zone()
+        return try {
+            val values = Planning.values(plan, z)
+            val task = when (src) {
+                is NotionSource -> {
+                    val sc = notion.schema(src.db)
+                    val planProp = sc.planning(src.planning)
+                    val dlProp = sc.deadline(src.deadline, planProp)?.takeIf { it.isNotEmpty() }
+                    val props = LinkedHashMap<String, JsonElement>()
+                    props[sc.titleProp] = NotionClient.titleValue(title)
+                    if (deadline != null && dlProp != null) props[dlProp] = NotionClient.dateValue(deadline.toString(), null)
+                    if (plan != null && planProp != null) props[planProp] = NotionClient.dateValue(values.ps, values.pe)
+                    NotionClient.parseTask(notion.createPage(src.db, JsonObject(props), link), sc, src, p.id)
+                }
+                is ClickUpSource -> {
+                    if (src.level != "list") return null
+                    val fields = LinkedHashMap<String, JsonElement>()
+                    fields["name"] = JsonPrimitive(title)
+                    link?.let { fields["description"] = JsonPrimitive(it) }
+                    if (deadline != null) fields.putAll(ClickUpClient.dueFields(deadline, clickUpZone()))
+                    val created = clickup.createTask(src.id, JsonObject(fields))
+                    if (plan != null) updatePlanning { it.copy(plans = it.plans + (created.s("id").orEmpty() to values)) }
+                    ClickUpClient.parseTask(created, src, p.id, values.takeIf { plan != null }, clickUpZone())
+                }
+            }
+            if (task != null) {
+                _state.update { st ->
+                    val d = st.data.copy(tasks = st.data.tasks + task)
+                    st.copy(data = d, membership = membershipOf(d))
+                }
+            }
+            _notices.emit(Notice.TaskCreated(task))
+            task
+        } catch (e: Exception) {
+            report(e, if (src is NotionSource) Service.NOTION else Service.CLICKUP)
+            null
+        }
+    }
+
+    // ---------------------------------------------------------------- task properties
+
+    suspend fun notionPage(task: Task): JsonObject? = runCatching { notion.page(task.id) }.getOrNull()
+
+    suspend fun schemaFor(task: Task): NotionSchema? {
+        val db = (task.sourceKey.removePrefix("notion:")).takeIf { task.kind == SourceKind.NOTION } ?: return null
+        val known = _state.value.data.schemas[NotionClient.dashless(db)]
+        return known ?: runCatching { notion.schema(db) }.getOrNull()
+    }
+
+    /** Writes Notion properties of a task and reloads it. */
+    suspend fun updateNotionTask(task: Task, properties: JsonObject, updated: Task, revert: JsonObject? = null): Boolean {
+        writes++
+        replaceTask(updated)
+        return try {
+            notion.updatePage(task.id, properties)
+            _notices.emit(Notice.TaskSaved(revert?.let { r -> { updateNotionTask(updated, r, task) } }))
+            true
+        } catch (e: Exception) {
+            replaceTask(task)
+            report(e, Service.NOTION)
+            false
+        } finally {
+            writes--
+        }
+    }
+
+    suspend fun updateClickUpTask(task: Task, fields: JsonObject, updated: Task, revert: JsonObject? = null): Boolean {
+        writes++
+        replaceTask(updated)
+        return try {
+            clickup.updateTask(task.rawId, fields)
+            _notices.emit(Notice.TaskSaved(revert?.let { r -> { updateClickUpTask(updated, r, task) } }))
+            true
+        } catch (e: Exception) {
+            replaceTask(task)
+            report(e, Service.CLICKUP)
+            false
+        } finally {
+            writes--
+        }
+    }
+
+    suspend fun clickUpStatuses(task: Task) = task.listId?.let { runCatching { clickup.statuses(it) }.getOrNull() }.orEmpty()
+
+    suspend fun clickUpMembers(task: Task) = task.listId?.let { runCatching { clickup.listMembers(it) }.getOrNull() }.orEmpty()
+
+    suspend fun notionUsers() = runCatching { notion.users() }.getOrDefault(emptyList())
+
+    /** The zone ClickUp shows date-only values in (the account's). */
+    fun clickUpZone(): ZoneId = _state.value.data.clickupUser?.timezone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: zone()
+
+    // ---------------------------------------------------------------- time tracking
+
+    fun runningEntry(): TimeEntry? = TimeTracking.current(_state.value.data.entries)
+
+    private fun replaceEntries(transform: (List<TimeEntry>) -> List<TimeEntry>) {
+        _state.update { st -> st.copy(data = st.data.copy(entries = transform(st.data.entries))) }
+    }
+
+    private suspend fun statusType(db: String, prop: String): String {
+        val sc = _state.value.data.schemas[NotionClient.dashless(db)] ?: runCatching { notion.schema(db) }.getOrNull()
+        return sc?.prop(prop)?.type ?: "status"
+    }
+
+    /** Starts a timer (the running one, if any, has to be stopped first by the caller). */
+    suspend fun startTimer(projectId: String, description: String, task: Task?, opdrachtId: String?): TimeEntry? {
+        val p = _settings.value.project(projectId)
+        val cfg = p?.time?.takeIf { it.ready } ?: return null.also { _notices.emit(Notice.TimeNotSetUp) }
+        val now = clock()
+        val z = zone()
+        val taskId = task?.takeIf { it.kind == SourceKind.NOTION }?.id
+        return try {
+            val page = notion.createPage(cfg.db, TimeTracking.startProperties(cfg, statusType(cfg.db, cfg.status), description, now, taskId, opdrachtId, z))
+            val entry = TimeTracking.parseEntry(page, cfg, p.id, z)
+                ?: TimeEntry(Slots.notionId(page.s("id").orEmpty()) ?: "", p.id, description, now - now % Dates.MINUTE, null, true, listOfNotNull(taskId))
+            replaceEntries { it + entry.copy(running = true, end = null) }
+            entry
+        } catch (e: Exception) {
+            report(e, Service.NOTION)
+            null
+        }
+    }
+
+    suspend fun stopTimer(entry: TimeEntry, opdrachtId: String?, description: String? = null): Boolean {
+        val p = _settings.value.project(entry.projectId)
+        val cfg = p?.time ?: return false
+        val (s, e) = TimeTracking.stopTimes(entry.start, clock(), cfg.roundingMinutes)
+        return saveEntry(entry, s, e, description, opdrachtId, stopping = true)
+    }
+
+    /** Saves an edited entry (Tijd dialog) or the stop of a running one. */
+    suspend fun saveEntry(entry: TimeEntry, start: Long, end: Long?, description: String?, opdrachtId: String?, stopping: Boolean = false): Boolean {
+        val p = _settings.value.project(entry.projectId)
+        val cfg = p?.time ?: return false
+        val z = zone()
+        val st = statusType(cfg.db, cfg.status)
+        val props = if (end == null) {
+            val m = LinkedHashMap<String, JsonElement>()
+            m[cfg.date] = jsonOf("date" to mapOf("start" to Dates.offsetIso(start, z)))
+            description?.let { m[cfg.title] = TimeTracking.titleValue(it) }
+            JsonObject(m)
+        } else {
+            TimeTracking.stopProperties(cfg, st, start, end, description, opdrachtId, z)
+        }
+        val updated = entry.copy(
+            start = start,
+            end = end,
+            running = end == null,
+            description = description ?: entry.description,
+            opdrachtIds = opdrachtId?.let { listOf(it) } ?: entry.opdrachtIds,
+        )
+        replaceEntries { list -> list.map { if (it.id == entry.id) updated else it } }
+        return try {
+            notion.updatePage(entry.id, props)
+            _notices.emit(if (stopping) Notice.TimerStopped else Notice.TimerSaved)
+            true
+        } catch (e: Exception) {
+            replaceEntries { list -> list.map { if (it.id == entry.id) entry else it } }
+            report(e, Service.NOTION)
+            false
+        }
+    }
+
+    suspend fun deleteEntry(entry: TimeEntry): Boolean = try {
+        notion.archivePage(entry.id)
+        replaceEntries { list -> list.filter { it.id != entry.id } }
+        true
+    } catch (e: Exception) {
+        report(e, Service.NOTION)
+        false
+    }
+
+    /** Active options of the project's `opdracht` relation, narrowed to the task's own when it has them. */
+    suspend fun opdrachtOptions(projectId: String, task: Task?): List<Pair<String, String>> {
+        val cfg = _settings.value.project(projectId)?.time ?: return emptyList()
+        val rel = cfg.opdracht ?: return emptyList()
+        return try {
+            val timeSchema = notion.schema(cfg.db)
+            val target = timeSchema.prop(rel)?.relationDb ?: return emptyList()
+            val sc = notion.schema(target)
+            val pages = notion.query(target, NotionClient.openFilter(sc), maxPages = 3)
+            var options = pages.mapNotNull { pg ->
+                val id = Slots.notionId(pg.s("id").orEmpty()) ?: return@mapNotNull null
+                id to to.wim.planner.data.model.NotionProps.plainText(pg.o("properties").o(sc.titleProp))
+            }
+            if (task != null && task.kind == SourceKind.NOTION) {
+                val taskSchema = schemaFor(task)
+                val page = notion.page(task.id)
+                val own = taskSchema?.props?.filter { it.type == "relation" && it.relationDb?.let(NotionClient::dashless) == NotionClient.dashless(target) }
+                    ?.flatMap { to.wim.planner.data.model.NotionProps.relationIds(page.o("properties").o(it.name)) }.orEmpty().toSet()
+                if (own.isNotEmpty()) options = options.filter { it.first in own }.ifEmpty { options }
+            }
+            options
+        } catch (e: Exception) {
+            report(e, Service.NOTION)
+            emptyList()
+        }
+    }
+
+    // ---------------------------------------------------------------- settings helpers
+
+    suspend fun searchDatabases(query: String) = notion.searchDatabases(query)
+
+    suspend fun schema(db: String) = notion.schema(db)
+
+    suspend fun clickUpTeams() = clickup.teams()
+
+    suspend fun clickUpSpaces(team: String) = clickup.spaces(team)
+
+    suspend fun clickUpFolders(team: String, space: String) = clickup.folders(team, space)
+
+    suspend fun clickUpFolderLists(team: String, folder: String) = clickup.folderLists(team, folder)
+
+    suspend fun clickUpSpaceLists(team: String, space: String) = clickup.spaceLists(team, space)
+
+    /** Forget what was loaded (after disconnecting Google). */
+    suspend fun clear() {
+        _state.value = PlannerState(initial = false)
+        cache?.write("")
+    }
+
+    // ---------------------------------------------------------------- errors
+
+    private suspend fun report(e: Exception, service: Service?) {
+        val api = e as? ApiException
+        _notices.emit(Notice.WriteFailed(api?.service ?: service, api?.offline == true, e.message))
+    }
+
+    private fun errorOf(e: Throwable, service: Service?, label: String): LoadError = when (e) {
+        is ApiException -> LoadError(e.service ?: service, label, e.offline, e.message)
+        is NotSignedInException -> LoadError(e.service, label, false, "signed_out")
+        else -> LoadError(service, label, e is java.io.IOException, e.message)
+    }
+
+    companion object {
+        const val DEBOUNCE_MS = 1000L
+
+        fun settingsMerge(remote: JsonObject, local: JsonObject, base: JsonObject?) = SyncMerge.mergeSettings(remote, local, base)
+
+        fun settingsNormalize(doc: JsonObject): JsonObject = SettingsCodec.encode(SettingsCodec.decode(doc))
+
+        val settingsDefaults: JsonObject get() = SettingsCodec.encode(PlannerSettings())
+
+        fun planningMerge(remote: JsonObject, local: JsonObject, base: JsonObject?) = SyncMerge.mergePlanning(remote, local, base)
+
+        fun planningNormalize(doc: JsonObject): JsonObject = PlanningDoc.encode(PlanningDoc.decode(doc))
+    }
+}

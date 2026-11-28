@@ -1,0 +1,60 @@
+package to.wim.planner.data.api
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import to.wim.planner.data.model.PlannerJson
+import java.time.ZoneId
+
+/** Reminders, recurrence, join links and RSVP from the Google Calendar API. */
+class CalendarExtrasTest {
+    private val zone = ZoneId.of("Europe/Brussels")
+
+    private fun json(text: String) = PlannerJson.parseToJsonElement(text).jsonObject
+
+    private fun event(extra: String) = GoogleCalendarClient.parseEvent(
+        "work",
+        json("""{"id":"e1","summary":"Overleg","start":{"dateTime":"2026-11-28T10:00:00+01:00"},"end":{"dateTime":"2026-11-28T11:00:00+01:00"}$extra}"""),
+        zone,
+    )!!
+
+    @Test
+    fun `a calendar's default popup reminders are read, other methods skipped`() {
+        val c = GoogleCalendarClient.parseCalendar(
+            json("""{"id":"work","summary":"Werk","defaultReminders":[{"method":"popup","minutes":10},{"method":"email","minutes":60},{"method":"popup","minutes":30}]}"""),
+        )!!
+        assertEquals(listOf(10, 30), c.defaultReminders)
+    }
+
+    @Test
+    fun `an event uses the calendar defaults unless it has overrides`() {
+        assertNull(event("").reminders)
+        assertNull(event(""","reminders":{"useDefault":true}""").reminders)
+        assertEquals(listOf(5), event(""","reminders":{"useDefault":false,"overrides":[{"method":"popup","minutes":5},{"method":"email","minutes":1}]}""").reminders)
+        assertEquals(emptyList<Int>(), event(""","reminders":{"useDefault":false}""").reminders)
+    }
+
+    @Test
+    fun `the series and the video link are read`() {
+        val e = event(""","recurringEventId":"abc","conferenceData":{"entryPoints":[{"entryPointType":"phone","uri":"tel:1"},{"entryPointType":"video","uri":"https://meet.example/x"}]}""")
+        assertEquals("abc", e.recurringEventId)
+        assertEquals(true, e.recurring)
+        assertEquals("https://meet.example/x", e.joinUrl)
+        assertEquals("https://meet.google.com/abc", event(""","hangoutLink":"https://meet.google.com/abc"""").joinUrl)
+    }
+
+    @Test
+    fun `an RSVP changes only your own response`() {
+        val list = json("""{"a":[{"email":"me@x","self":true,"responseStatus":"needsAction"},{"email":"you@x","responseStatus":"accepted"}]}""")["a"]!!.jsonArray
+        val out = GoogleCalendarClient.withResponse(list, "tentative")
+        assertEquals("tentative", (out[0] as JsonObject)["responseStatus"]!!.jsonPrimitive.content)
+        assertEquals(list[1], out[1])
+        val e = event(""","attendees":[{"email":"boss@x","organizer":true},{"email":"me@x","self":true,"responseStatus":"declined"}]""")
+        assertEquals("me@x", e.selfAttendee?.email)
+        assertEquals(true, e.declined)
+    }
+}

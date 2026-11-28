@@ -1,0 +1,125 @@
+package to.wim.planner.data.model
+
+import java.time.ZoneId
+
+/**
+ * Which tasks are drawn inside which event (spec section 4).
+ *  - Time slot (an event in the slot calendar): the task list in its description decides, as
+ *    long as the task is still planned on the same day; a task whose planning no longer matches
+ *    the slot's time follows the slot ([corrections]).
+ *  - Meeting: only through an explicit link in the synced `planning` document. A linked task
+ *    follows the meeting when it moved; a link whose meeting is not in the loaded events is
+ *    reported in [missing] so the caller can check whether it moved away or is gone.
+ *  - Every other planned task is a loose block of its own.
+ */
+data class Membership(
+    /** Event key -> tasks inside it, in display order. */
+    val members: Map<String, List<Task>>,
+    /** Task id -> key of the event it is drawn inside. */
+    val hostOf: Map<String, String>,
+    /** Tasks whose planning has to move to their slot's or meeting's time. */
+    val corrections: List<Pair<Task, Plan>>,
+    /** Meeting links whose event was not among the loaded events (key = Task.meetingKey). */
+    val missing: Map<String, MeetingLink>,
+    /** Meeting links to drop: the meeting is declined or became all day. */
+    val drop: List<String>,
+)
+
+object MembershipRules {
+    fun compute(
+        events: List<CalEvent>,
+        tasks: List<Task>,
+        settings: PlannerSettings,
+        meetings: Map<String, MeetingLink>,
+        zone: ZoneId,
+    ): Membership {
+        val byId = tasks.associateBy { it.id }
+        val byMeetingKey = tasks.associateBy { it.meetingKey }
+        val members = LinkedHashMap<String, MutableList<Task>>()
+        val hostOf = HashMap<String, String>()
+        val corrections = mutableListOf<Pair<Task, Plan>>()
+        val slotCal = settings.slotCal
+        val timed = events.filter { !it.allDay && it.eventType != "workingLocation" }
+
+        for (slot in timed.filter { slotCal != null && it.calendarId == slotCal }) {
+            val info = Slots.parse(slot.description, slot.title, settings)
+            val list = mutableListOf<Task>()
+            for (id in info.taskIds) {
+                val t = byId[id] ?: continue
+                if (hostOf.containsKey(id)) continue
+                val p = Planning.planOf(t, zone) ?: continue
+                if (p.allDay || Dates.dayOf(p.start, zone) != Dates.dayOf(slot.start, zone)) continue
+                hostOf[id] = slot.key
+                list += t
+                if (p.start != slot.start || p.end != slot.end) corrections += t to Plan(slot.start, slot.end, false)
+            }
+            members[slot.key] = list
+        }
+
+        val eventByKey = timed.associateBy { "${it.calendarId}|${it.id}" }
+        val missing = LinkedHashMap<String, MeetingLink>()
+        val drop = mutableListOf<String>()
+        for ((key, link) in meetings) {
+            val t = byMeetingKey[key] ?: continue
+            if (hostOf.containsKey(t.id)) continue
+            val ev = eventByKey["${link.cal}|${link.ev}"]
+            if (ev == null) {
+                val allDayCopy = events.any { it.calendarId == link.cal && it.id == link.ev }
+                if (allDayCopy) drop += key else missing[key] = link
+                continue
+            }
+            if (ev.declined) {
+                drop += key
+                continue
+            }
+            hostOf[t.id] = ev.key
+            members.getOrPut(ev.key) { mutableListOf() } += t
+            val p = Planning.planOf(t, zone)
+            if (p == null || p.allDay || p.start != ev.start || p.end != ev.end) corrections += t to Plan(ev.start, ev.end, false)
+        }
+
+        // Order: slots by their description, meetings by planning start then title.
+        val sorted = members.mapValues { (k, list) ->
+            val ev = eventByKey[k]
+            if (ev != null && ev.calendarId == slotCal) list.toList()
+            else list.sortedWith(compareBy({ Planning.planOf(it, zone)?.start ?: Long.MAX_VALUE }, { it.title.lowercase() }))
+        }
+        return Membership(sorted, hostOf, corrections, missing, drop)
+    }
+}
+
+/** Side-by-side placement of overlapping blocks within one day column. */
+data class Placement(val column: Int, val columns: Int)
+
+object Overlap {
+    data class Item(val key: String, val start: Long, val end: Long)
+
+    fun place(items: List<Item>): Map<String, Placement> {
+        val sorted = items.sortedWith(compareBy({ it.start }, { -it.end }))
+        val out = HashMap<String, Placement>()
+        var cluster = mutableListOf<Pair<Item, Int>>()
+        var clusterEnd = Long.MIN_VALUE
+        val colEnds = mutableListOf<Long>()
+        fun flush() {
+            val n = (cluster.maxOfOrNull { it.second } ?: -1) + 1
+            for ((it, c) in cluster) out[it.key] = Placement(c, n)
+            cluster = mutableListOf()
+            colEnds.clear()
+        }
+        for (item in sorted) {
+            if (cluster.isNotEmpty() && item.start >= clusterEnd) flush()
+            val end = maxOf(item.end, item.start + 15 * Dates.MINUTE)
+            var col = colEnds.indexOfFirst { it <= item.start }
+            if (col < 0) {
+                col = colEnds.size
+                colEnds += end
+            } else {
+                colEnds[col] = end
+            }
+            cluster += item to col
+            clusterEnd = if (cluster.size == 1) end else maxOf(clusterEnd, end)
+        }
+        flush()
+        return out
+    }
+}

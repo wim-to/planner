@@ -1,0 +1,59 @@
+package to.wim.planner.data.repo
+
+import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.Plan
+import to.wim.planner.data.model.Task
+
+/** Something to tell the user in a snackbar. The screens turn these into translated text. */
+sealed interface Notice {
+    data class Planned(val task: Task, val start: Long, val previous: Plan?) : Notice
+
+    data class Unplanned(val task: Task, val previous: Plan?) : Notice
+
+    data class FollowedHost(val count: Int) : Notice
+
+    /** [undo] puts the event back (spec: "Ongedaan maken" for 6 s after a drag, unplan, delete or status change). */
+    data class EventMoved(val tasks: Int, val undo: (suspend () -> Unit)? = null) : Notice
+
+    data object EventSaved : Notice
+
+    data class EventDeleted(val undo: (suspend () -> Unit)? = null) : Notice
+
+    data class TaskSaved(val undo: (suspend () -> Unit)? = null) : Notice
+
+    data class TaskCreated(val task: Task?) : Notice
+
+    data object Responded : Notice
+
+    data object TimerStopped : Notice
+
+    data object TimerSaved : Notice
+
+    data object NoPlanningProperty : Notice
+
+    data object ReadOnlyCalendar : Notice
+
+    data object OrganizerOnly : Notice
+
+    data object NoSlotCalendar : Notice
+
+    data object TimeNotSetUp : Notice
+
+    data object DescriptionRequired : Notice
+
+    data object SettingsImported : Notice
+
+    data object ImportFailed : Notice
+
+    /** A write failed; the change was undone on screen. */
+    data class WriteFailed(val service: Service?, val offline: Boolean, val detail: String?) : Notice
+
+    data class SignInFailed(val service: Service, val detail: String) : Notice
+
+    data class SignedIn(val service: Service) : Notice
+
+    data class SignInExpired(val service: Service) : Notice
+}
+
+/** A source that failed to load: shown next to that source, the rest keeps working. */
+data class LoadError(val service: Service?, val label: String, val offline: Boolean, val detail: String?)

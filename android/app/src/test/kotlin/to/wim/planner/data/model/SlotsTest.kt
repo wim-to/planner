@@ -1,0 +1,49 @@
+package to.wim.planner.data.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class SlotsTest {
+    private val settings = PlannerSettings(projects = listOf(Project("p1", "Algemeen", "#3949AB"), Project("p2", "Boortmeerbeek", "#B5531C")))
+    private val n1 = "0123456789abcdef0123456789abcdef"
+    private val n2 = "fedcba9876543210fedcba9876543210"
+
+    @Test
+    fun `format writes the exact Planner description`() {
+        val text = Slots.format("Algemeen", listOf("Offerte" to "https://www.notion.so/Offerte-$n1", "Kostenraming" to "https://app.clickup.com/t/86abc"))
+        assertEquals(
+            "Tijdslot van de Planner\nProject: Algemeen\n\nTaken:\n1. Offerte\nhttps://www.notion.so/Offerte-$n1\n2. Kostenraming\nhttps://app.clickup.com/t/86abc",
+            text,
+        )
+        assertEquals("Tijdslot van de Planner\nProject: Algemeen\n", Slots.format("Algemeen", emptyList()))
+    }
+
+    @Test
+    fun `parse reads project and tasks in order`() {
+        val text = Slots.format("Boortmeerbeek", listOf("A" to "https://www.notion.so/A-$n2", "B" to "https://app.clickup.com/t/9012/86xyz", "C" to "https://notion.so/$n1"))
+        val info = Slots.parse(text, "anything", settings)
+        assertEquals("p2", info.projectId)
+        assertEquals(listOf(n2, "cu:86xyz", n1), info.taskIds)
+    }
+
+    @Test
+    fun `parse falls back to the title and reads HTML descriptions`() {
+        val html = "Tijdslot van de Planner<br><br>Taken:<br>1. A<br><a href=\"https://www.notion.so/A-${n1.uppercase()}\">link</a>"
+        val info = Slots.parse(html, "algemeen", settings)
+        assertEquals("p1", info.projectId)
+        assertEquals(listOf(n1), info.taskIds)
+    }
+
+    @Test
+    fun `parse ignores repeats and unknown projects`() {
+        val info = Slots.parse("Project: Onbekend\nhttps://www.notion.so/$n1 https://www.notion.so/$n1", "x", settings)
+        assertEquals(null, info.projectId)
+        assertEquals(listOf(n1), info.taskIds)
+    }
+
+    @Test
+    fun `notion ids come from dashed ids and URLs`() {
+        assertEquals(n1, Slots.notionId("01234567-89ab-cdef-0123-456789abcdef"))
+        assertEquals(n1, Slots.notionId("https://www.notion.so/Title-$n1?pvs=4"))
+    }
+}

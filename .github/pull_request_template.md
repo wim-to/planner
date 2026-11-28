@@ -10,19 +10,19 @@
 
 ### On the PC
 
-<!-- Install the Dev installer: Checks → CI → Artifacts → "Time Tracker Dev Setup <version>.exe"
-     (SmartScreen: More info → Run anyway). It installs as "Time Tracker Dev" next to the real app. -->
+<!-- Install the Dev installer: Checks → CI → Artifacts → "Planner-Dev-Setup-<version>.exe"
+     (SmartScreen: More info → Run anyway). It installs as "Planner Dev" next to the real app. -->
 
-1. Open **Time Tracker Dev** from the Start menu.
+1. Open **Planner Dev** from the Start menu.
 2. …
 3. You should see …
 
 ### On the phone
 
-<!-- Install the debug APK: Checks → CI → Artifacts → TimeTracker-<version>-debug.apk.
-     It installs as "Time Tracker Dev" next to the real app. -->
+<!-- Install the debug APK: Checks → CI → Artifacts → Planner-<version>-debug.apk.
+     It installs as "Planner Dev" next to the real app. -->
 
-1. Open **Time Tracker Dev**.
+1. Open **Planner Dev**.
 2. …
 3. You should see …
 

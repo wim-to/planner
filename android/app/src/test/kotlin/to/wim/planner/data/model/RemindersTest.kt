@@ -1,0 +1,126 @@
+package to.wim.planner.data.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
+
+class RemindersTest {
+    private val zone = ZoneId.of("Europe/Brussels")
+    private val day = LocalDate.parse("2026-11-28")
+    private val now = Dates.at(day, 8 * 60, zone)
+    private val calendars = listOf(CalendarInfo("work", "Werk", defaultReminders = listOf(10)), CalendarInfo("slots", "Tijdsloten"))
+    private val settings = PlannerSettings(slotCal = "slots", projects = listOf(Project("p1", "Algemeen", "#3949AB")))
+
+    private fun at(hm: String, d: LocalDate = day) = Dates.parse("${d}T$hm:00", zone)!!
+
+    private fun event(id: String, start: String, reminders: List<Int>? = null, cal: String = "work", declined: Boolean = false) = CalEvent(
+        cal, id, "Afspraak $id", start = at(start), end = at(start) + Dates.HOUR, reminders = reminders,
+        attendees = if (declined) listOf(Attendee("me@x", self = true, response = "declined")) else emptyList(),
+    )
+
+    private fun task(id: String, ps: String? = null, deadline: String? = null, deadlineFull: String? = null, status: String = "to_do") = Task(
+        id = id, kind = SourceKind.NOTION, url = "https://www.notion.so/$id", projectId = "p1", sourceKey = "notion:db",
+        title = "Taak $id", statusGroup = status, planProp = "Plan", ps = ps, deadline = deadline, deadlineFull = deadlineFull,
+    )
+
+    private fun build(
+        events: List<CalEvent> = emptyList(),
+        tasks: List<Task> = emptyList(),
+        entries: List<TimeEntry> = emptyList(),
+        s: PlannerSettings = settings,
+    ) = Reminders.build(ScheduleInput(calendars, events, tasks, entries), s, now, zone)
+
+    @Test
+    fun `an event follows its calendar's default reminders unless it has its own`() {
+        val r = build(events = listOf(event("a", "10:00"), event("b", "12:00", reminders = listOf(30, 5))))
+        assertEquals(listOf("ev:work|a:10", "ev:work|b:30", "ev:work|b:5"), r.map { it.id })
+        assertEquals(at("09:50"), r[0].at)
+        assertEquals("event:work|a", r[0].target)
+        assertEquals(ReminderKind.EVENT, r[0].kind)
+    }
+
+    @Test
+    fun `an event with an empty reminder list, hidden calendars and declined events give nothing`() {
+        val hidden = settings.copy(cal = mapOf("work" to CalendarPref(on = false)))
+        assertTrue(build(events = listOf(event("a", "10:00", reminders = emptyList()))).isEmpty())
+        assertTrue(build(events = listOf(event("a", "10:00")), s = hidden).isEmpty())
+        assertTrue(build(events = listOf(event("a", "10:00", declined = true))).isEmpty())
+    }
+
+    @Test
+    fun `slots on a hidden slot calendar still remind`() {
+        val s = settings.copy(cal = mapOf("slots" to CalendarPref(on = false)))
+        val r = build(events = listOf(event("s", "11:00", reminders = listOf(0), cal = "slots")), s = s)
+        assertEquals(listOf(at("11:00")), r.map { it.at })
+    }
+
+    @Test
+    fun `the global switch turns event reminders off`() {
+        val s = settings.copy(notify = NotifySettings(events = false))
+        assertTrue(build(events = listOf(event("a", "10:00")), s = s).isEmpty())
+    }
+
+    @Test
+    fun `reminders in the past or beyond the horizon are left out`() {
+        val r = build(events = listOf(event("past", "08:05"), event("later", "09:00", d = day.plusDays(3))))
+        assertTrue(r.isEmpty())
+    }
+
+    private fun event(id: String, start: String, d: LocalDate) = CalEvent("work", id, id, start = at(start, d), end = at(start, d) + Dates.HOUR)
+
+    @Test
+    fun `a planned task reminds the lead time before its start`() {
+        val r = build(tasks = listOf(task("t1", ps = "2026-11-28T14:00:00+01:00")))
+        assertEquals(1, r.size)
+        assertEquals(ReminderKind.PLANNING, r[0].kind)
+        assertEquals(at("13:45"), r[0].at)
+        assertEquals(at("14:00"), r[0].whenMs)
+        assertEquals("task:t1", r[0].target)
+    }
+
+    @Test
+    fun `an all-day planning reminds at the all-day time, a day lead the evening before`() {
+        val tomorrow = "2026-11-29"
+        val r = build(tasks = listOf(task("t1", ps = tomorrow)), s = settings.copy(notify = NotifySettings(allDayTime = "08:30")))
+        assertEquals(listOf(at("08:30", day.plusDays(1))), r.map { it.at })
+        assertTrue(r[0].allDay)
+        val dayBefore = build(tasks = listOf(task("t1", ps = tomorrow)), s = settings.copy(notify = NotifySettings(lead = 1440, allDayTime = "18:00")))
+        assertEquals(listOf(at("18:00")), dayBefore.map { it.at })
+    }
+
+    @Test
+    fun `a deadline reminds once, with or without a time`() {
+        val r = build(tasks = listOf(task("t1", deadline = "2026-11-28"), task("t2", deadline = "2026-11-28", deadlineFull = "2026-11-28T17:00:00+01:00")))
+        assertEquals(listOf("due:t1:2026-11-28", "due:t2:2026-11-28T17:00:00+01:00"), r.map { it.id })
+        assertEquals(at("09:00"), r[0].at)
+        assertEquals(at("16:45"), r[1].at)
+        assertEquals(ReminderKind.DEADLINE, r[1].kind)
+    }
+
+    @Test
+    fun `done tasks and switched-off kinds give nothing`() {
+        assertTrue(build(tasks = listOf(task("t1", ps = "2026-11-28T14:00:00+01:00", deadline = "2026-11-28", status = "complete"))).isEmpty())
+        val off = settings.copy(notify = NotifySettings(taskPlanning = false, taskDeadline = false))
+        assertTrue(build(tasks = listOf(task("t1", ps = "2026-11-28T14:00:00+01:00", deadline = "2026-11-28")), s = off).isEmpty())
+    }
+
+    @Test
+    fun `a running timer reminds after the long-running hours`() {
+        val entry = TimeEntry("e1", "p1", "Werk", start = at("07:00"), running = true)
+        val r = build(entries = listOf(entry, entry.copy(id = "e2", running = false, end = at("07:30"))))
+        assertEquals(listOf("long:e1"), r.map { it.id })
+        assertEquals(at("15:00"), r[0].at)
+        assertEquals(8, r[0].hours)
+        assertEquals("time:e1", r[0].target)
+        assertTrue(build(entries = listOf(entry), s = settings.copy(notify = NotifySettings(longRunningHours = 0))).isEmpty())
+    }
+
+    @Test
+    fun `reminders come sorted by time`() {
+        val r = build(events = listOf(event("b", "15:00"), event("a", "10:00")), tasks = listOf(task("t1", ps = "2026-11-28T12:00:00+01:00")))
+        assertEquals(r.sortedBy { it.at }, r)
+        assertEquals(3, r.size)
+    }
+}

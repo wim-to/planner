@@ -1,0 +1,160 @@
+package to.wim.planner.data.repo
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import to.wim.planner.data.auth.Service
+import to.wim.planner.data.auth.StoredAccount
+import to.wim.planner.data.auth.TokenStore
+import to.wim.planner.data.model.PlannerJson
+import java.io.File
+
+/**
+ * Names of the stored files. Only [SETTINGS] goes into Android's backup and phone-to-phone
+ * transfer (`res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`, checked by
+ * `BackupRulesTest`).
+ */
+object DataFiles {
+    /** The synced settings document and its sync state (DataStore). Backed up. */
+    const val SETTINGS = "planner_settings"
+
+    /** Device-only state: view, date, the planning document, remembered choices (DataStore). Never backed up. */
+    const val DEVICE = "planner_device"
+
+    /** Sign-ins: tokens (EncryptedSharedPreferences). Never leaves this phone. */
+    const val TOKENS = "planner_tokens"
+
+    /** Last loaded calendars, events, tasks and time entries, for offline reading. Never backed up. */
+    const val CACHE = "planner_cache.json"
+
+    fun dataStorePath(name: String) = "datastore/$name.preferences_pb"
+}
+
+private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = DataFiles.SETTINGS)
+private val Context.deviceStore: DataStore<Preferences> by preferencesDataStore(name = DataFiles.DEVICE)
+
+/** A [SyncStateStore] in a DataStore file under three keys. */
+class DataStoreSyncState(private val store: DataStore<Preferences>, prefix: String) : SyncStateStore {
+    private val localKey = stringPreferencesKey("${prefix}_local")
+    private val baseKey = stringPreferencesKey("${prefix}_base")
+    private val atKey = longPreferencesKey("${prefix}_base_updated_at")
+
+    override suspend fun load(): SyncState {
+        val p = store.data.first()
+        return SyncState(
+            local = p[localKey]?.let(::parse) ?: JsonObject(emptyMap()),
+            base = p[baseKey]?.let(::parse),
+            baseUpdatedAt = p[atKey] ?: 0,
+        )
+    }
+
+    override suspend fun save(state: SyncState) {
+        store.edit { p ->
+            p[localKey] = state.local.toString()
+            if (state.base != null) p[baseKey] = state.base.toString() else p.remove(baseKey)
+            p[atKey] = state.baseUpdatedAt
+        }
+    }
+
+    private fun parse(text: String): JsonObject? = runCatching { PlannerJson.parseToJsonElement(text) as? JsonObject }.getOrNull()
+
+    companion object {
+        fun settings(context: Context) = DataStoreSyncState(context.settingsStore, "settings")
+
+        fun planning(context: Context) = DataStoreSyncState(context.deviceStore, "planning")
+    }
+}
+
+/** Small device-only values (current view and date, remembered opdracht per task, ...). */
+class DevicePrefs(private val context: Context) {
+    suspend fun get(key: String): String? = context.deviceStore.data.first()[stringPreferencesKey(key)]
+
+    suspend fun set(key: String, value: String?) {
+        context.deviceStore.edit { p -> if (value == null) p.remove(stringPreferencesKey(key)) else p[stringPreferencesKey(key)] = value }
+    }
+}
+
+/** The offline cache: one JSON file in the no-backup folder. */
+class CacheFile(context: Context) {
+    private val file = File(context.noBackupFilesDir, DataFiles.CACHE)
+
+    suspend fun read(): String? = withContext(Dispatchers.IO) { runCatching { file.readText() }.getOrNull() }
+
+    suspend fun write(text: String) = withContext(Dispatchers.IO) {
+        runCatching {
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            tmp.writeText(text)
+            tmp.renameTo(file)
+        }
+        Unit
+    }
+}
+
+/**
+ * Sign-ins in EncryptedSharedPreferences (key in the Android keystore). If the keystore fails,
+ * tokens are kept in memory only (the user signs in again after a restart) rather than written
+ * unencrypted.
+ */
+class EncryptedTokenStore(context: Context) : TokenStore {
+    private val prefs: SharedPreferences? = runCatching { open(context) }.getOrElse {
+        // A file the keystore can no longer read (restored or key lost): start it over.
+        runCatching {
+            context.deleteSharedPreferences(DataFiles.TOKENS)
+            open(context)
+        }.getOrNull()
+    }
+
+    private fun open(context: Context): SharedPreferences {
+        val key = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+        return EncryptedSharedPreferences.create(
+            context,
+            DataFiles.TOKENS,
+            key,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
+    }
+    private val memory = HashMap<String, String>()
+
+    private fun read(key: String): String? = prefs?.getString(key, null) ?: memory[key]
+
+    private fun write(key: String, value: String?) {
+        if (prefs != null) prefs.edit { if (value == null) remove(key) else putString(key, value) }
+        else if (value == null) memory.remove(key) else memory[key] = value
+    }
+
+    override fun load(service: Service): StoredAccount? {
+        val access = read("${service.id}_access") ?: return null
+        return StoredAccount(
+            accessToken = access,
+            refreshToken = read("${service.id}_refresh"),
+            expiresAt = read("${service.id}_expires")?.toLongOrNull(),
+            label = read("${service.id}_label"),
+            expired = read("${service.id}_expired") == "1",
+        )
+    }
+
+    override fun save(service: Service, account: StoredAccount?) {
+        write("${service.id}_access", account?.accessToken)
+        write("${service.id}_refresh", account?.refreshToken)
+        write("${service.id}_expires", account?.expiresAt?.toString())
+        write("${service.id}_label", account?.label)
+        write("${service.id}_expired", if (account?.expired == true) "1" else null)
+    }
+
+    override fun loadVerifier(service: Service): String? = read("${service.id}_verifier")
+
+    override fun saveVerifier(service: Service, verifier: String?) = write("${service.id}_verifier", verifier)
+}
