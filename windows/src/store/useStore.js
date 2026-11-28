@@ -881,7 +881,7 @@ export const useStore = create((set, get) => {
 useStore.subscribe((s, prev) => {
   if (s.entries === prev.entries || !s.platform) return;
   const r = s.entries.find((e) => e.running);
-  s.platform.setTimerState(r ? { running: true, description: r.description, startedAt: r.start.getTime() } : { running: false });
+  s.platform.setTimerState(r ? { running: true, description: r.description, startedAt: r.start.getTime(), color: s.settings.projects?.find((p) => p.id === r.projectId)?.color } : { running: false });
 });
 
 // Re-apply ClickUp plans whenever the planning document changes (another device saved).

@@ -253,7 +253,8 @@ the dates, and a "Tijd" section in the task panel (logged vs planned).
   6. Invitations: in the Afspraak panel for an event with guests where you are an attendee:
      Ja / Nee / Misschien (writes only your own responseStatus, sendUpdates=all as Google does for
      RSVPs) and an "Deelnemen" button for hangoutLink / conferenceData entry points.
-  7. Windows: tray icon with the running timer (start/stop, open), "Start bij aanmelden" setting,
+  7. Windows: tray icon with the running timer (start/stop, open; the icon takes the running
+     project's colour, as in Time Tracker), "Start bij aanmelden" setting,
      automatic updates (electron-updater from GitHub releases, as Time Tracker).
   8. (dropped by Wim: no Quick Settings tile, no app-icon shortcuts.)
   9. First run: a short guided setup (sign in to Google → choose calendars → choose or note the
