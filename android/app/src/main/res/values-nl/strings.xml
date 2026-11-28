@@ -49,7 +49,8 @@
     <string name="all_day">Hele dag</string>
     <string name="all_day_short">Hele dag</string>
     <string name="day_empty">Niets gepland</string>
-    <string name="show">Tonen</string>
+    <string name="choose_date">Kies een datum</string>
+    <string name="loading">Laden…</string>
     <string name="events">Afspraken</string>
     <string name="kind_event">Afspraak</string>
     <string name="kind_slot">Tijdslot</string>

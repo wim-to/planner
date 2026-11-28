@@ -1,7 +1,17 @@
 package to.wim.planner.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,10 +25,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
@@ -31,29 +41,39 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.ViewWeek
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.CalendarViewDay
+import androidx.compose.material.icons.rounded.CalendarViewMonth
+import androidx.compose.material.icons.rounded.CalendarViewWeek
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material.icons.rounded.ViewWeek
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -77,21 +97,27 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import to.wim.planner.R
+import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.CalendarPref
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimeTracking
@@ -99,7 +125,10 @@ import to.wim.planner.data.repo.Notice
 import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.calendar.MonthView
 import to.wim.planner.ui.calendar.TimeGrid
+import to.wim.planner.ui.components.CheckRow
 import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.components.DatePickerDialogFor
+import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.dialogs.EventDialog
 import to.wim.planner.ui.dialogs.EventTarget
@@ -114,11 +143,22 @@ import to.wim.planner.ui.drag.DragItem
 import to.wim.planner.ui.drag.DropHit
 import to.wim.planner.ui.settings.SettingsScreen
 import to.wim.planner.ui.tasks.TasksPanel
+import to.wim.planner.ui.theme.Motion
+import to.wim.planner.ui.theme.rememberReducedMotion
 import to.wim.planner.viewmodel.CalView
 import to.wim.planner.viewmodel.CalendarRange
 import to.wim.planner.viewmodel.PlannerViewModel
 import java.time.ZoneId
-import to.wim.planner.data.auth.Service
+
+/** The four peer views, in order, with their outlined and selected (Rounded, filled) icons. */
+private data class ViewOption(val view: CalView, val label: Int, val icon: ImageVector, val selectedIcon: ImageVector)
+
+private val VIEWS = listOf(
+    ViewOption(CalView.DAY, R.string.view_day, Icons.Outlined.CalendarViewDay, Icons.Rounded.CalendarViewDay),
+    ViewOption(CalView.THREE_DAYS, R.string.view_3day, Icons.Outlined.ViewWeek, Icons.Rounded.ViewWeek),
+    ViewOption(CalView.WEEK, R.string.view_week, Icons.Outlined.CalendarViewWeek, Icons.Rounded.CalendarViewWeek),
+    ViewOption(CalView.MONTH, R.string.view_month, Icons.Outlined.CalendarViewMonth, Icons.Rounded.CalendarViewMonth),
+)
 
 /** The planner: drawer, top bar, calendar, Taken (sheet on a phone, pane on a tablet), FAB, timer bar. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -136,6 +176,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val zone = ZoneId.systemDefault()
     val model = CalendarModel(state, settings, now, zone)
     val days = CalendarRange.days(view.view, view.anchor, settings.weekStart)
+    val today = Dates.dayOf(now, zone)
     val scope = rememberCoroutineScope()
     val drawer = rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
     val snackbar = remember { SnackbarHostState() }
@@ -151,6 +192,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var search by remember { mutableStateOf(false) }
     var fullTasks by remember { mutableStateOf(false) }
     var fabOpen by remember { mutableStateOf(false) }
+    var pickDate by remember { mutableStateOf(false) }
     var moveAsk by remember { mutableStateOf<Pair<CalEvent, Long>?>(null) }
 
     // Notifications, widgets and the share sheet open a panel here.
@@ -219,6 +261,12 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val openEntry = { e: TimeEntry -> entryOpen = e }
     val play = { t: Task -> vm.startTimer(t.projectId, t.title, t) }
     val lastDay = days.last()
+    val onNew = { kind: NewKind ->
+        fabOpen = false
+        newItem(kind, now, zone, { eventTarget = it }, { newTimer = true })
+    }
+    // Open tasks still waiting in Taken, for the count next to the sheet's title.
+    val openCount = model.data.tasks.count { model.taskVisible(it) && Planning.inTaken(it, now, zone) }
 
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -226,37 +274,43 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         drawerContent = {
             ModalDrawerSheet {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
-                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 28.dp, vertical = 12.dp))
-                    listOf(
-                        CalView.DAY to (R.string.view_day to Icons.Outlined.CalendarViewDay),
-                        CalView.THREE_DAYS to (R.string.view_3day to Icons.Outlined.ViewWeek),
-                        CalView.WEEK to (R.string.view_week to Icons.Outlined.CalendarViewWeek),
-                        CalView.MONTH to (R.string.view_month to Icons.Outlined.CalendarViewMonth),
-                    ).forEach { (v, p) ->
+                    Text(
+                        stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 16.dp),
+                    )
+                    VIEWS.forEach { o ->
+                        val selected = view.view == o.view
                         NavigationDrawerItem(
-                            label = { Text(stringResource(p.first)) },
-                            icon = { Icon(p.second, null) },
-                            selected = view.view == v,
-                            onClick = { vm.setView(v); scope.launch { drawer.close() } },
+                            label = { Text(stringResource(o.label)) },
+                            icon = { Icon(if (selected) o.selectedIcon else o.icon, null) },
+                            selected = selected,
+                            onClick = { vm.setView(o.view); scope.launch { drawer.close() } },
                             modifier = Modifier.padding(horizontal = 12.dp),
                         )
                     }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 28.dp))
-                    Text(stringResource(R.string.show), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp))
+                    DrawerHeading(stringResource(R.string.settings_calendars))
                     state.data.calendars.forEach { c ->
                         val pref = settings.cal[c.id] ?: CalendarPref()
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(pref.on, { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } })
-                            ColorDot(hexColor(pref.color ?: c.color))
-                            Text(c.name, Modifier.padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                        CheckRow(
+                            title = c.name,
+                            checked = pref.on,
+                            onChange = { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } },
+                            color = hexColor(pref.color ?: c.color),
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
                     }
+                    if (settings.projects.isNotEmpty()) DrawerHeading(stringResource(R.string.settings_projects))
                     settings.projects.forEach { p ->
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(!p.hidden, { on -> vm.updateSettings { s -> s.copy(projects = s.projects.map { if (it.id == p.id) it.copy(hidden = !on) else it }) } })
-                            ColorDot(hexColor(p.color))
-                            Text(p.name, Modifier.padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                        CheckRow(
+                            title = p.name,
+                            checked = !p.hidden,
+                            onChange = { on -> vm.updateSettings { s -> s.copy(projects = s.projects.map { if (it.id == p.id) it.copy(hidden = !on) else it }) } },
+                            color = hexColor(p.color),
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
                     }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 28.dp))
                     NavigationDrawerItem(
@@ -274,13 +328,24 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val wide = maxWidth >= 840.dp
             val topBar: @Composable () -> Unit = {
                 TopAppBar(
-                    title = { Text(Format.monthYear(view.anchor), maxLines = 1) },
+                    title = {
+                        // The period is the title; tapping it picks a date.
+                        val choose = stringResource(R.string.choose_date)
+                        Row(
+                            Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = choose) { pickDate = true }.padding(end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(Format.monthTitle(view.anchor, today), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
                     navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Rounded.Menu, stringResource(R.string.menu)) } },
                     actions = {
-                        IconButton(onClick = { search = true }) { Icon(Icons.Rounded.Search, stringResource(R.string.search)) }
+                        if (wide) ViewSwitch(view.view, vm::setView, Modifier.padding(end = 8.dp))
                         IconButton(onClick = vm::today) { Icon(Icons.Rounded.Today, stringResource(R.string.today)) }
                         IconButton(onClick = { vm.step(false) }) { Icon(Icons.Rounded.ChevronLeft, stringResource(R.string.previous)) }
                         IconButton(onClick = { vm.step(true) }) { Icon(Icons.Rounded.ChevronRight, stringResource(R.string.next)) }
+                        IconButton(onClick = { search = true }) { Icon(Icons.Rounded.Search, stringResource(R.string.search)) }
                     },
                 )
             }
@@ -299,19 +364,25 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             }
             val tasks: @Composable (Modifier, Boolean) -> Unit = { mod, inSheet ->
                 TasksPanel(model, lastDay, drag, openTask, play, onQuickAdd = { quickAdd = QuickAdd() }, modifier = mod) {
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.tasks), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(stringResource(R.string.tasks), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                        if (openCount > 0) Badge(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurfaceVariant) { Text(openCount.toString()) }
+                        Spacer(Modifier.weight(1f))
                         if (inSheet) IconButton(onClick = { fullTasks = true }) { Icon(Icons.Outlined.OpenInFull, stringResource(R.string.tasks_full_screen)) }
                     }
                 }
             }
 
             if (wide) {
-                Scaffold(topBar = topBar, snackbarHost = { SnackbarHost(snackbar) }, floatingActionButton = { Fab(fabOpen, { fabOpen = it }, onNew = { kind -> fabOpen = false; newItem(kind, now, zone, { eventTarget = it }, { newTimer = true }) }) }) { pad ->
+                Scaffold(topBar = topBar, snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 80.dp)) }) { pad ->
                     Row(Modifier.padding(pad).fillMaxSize()) {
                         calendar(Modifier.weight(1f).fillMaxHeight())
-                        VerticalDivider()
-                        tasks(Modifier.width(360.dp).fillMaxHeight(), false)
+                        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        tasks(Modifier.width(360.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow), false)
                     }
                 }
             } else {
@@ -329,20 +400,38 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 ) { pad ->
                     calendar(Modifier.padding(pad).padding(bottom = 128.dp).fillMaxSize())
                 }
-                AnimatedVisibility(sheet.bottomSheetState.targetValue != SheetValue.Expanded && !drag.dragging, modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 144.dp)) {
-                    Fab(fabOpen, { fabOpen = it }, onNew = { kind -> fabOpen = false; newItem(kind, now, zone, { eventTarget = it }, { newTimer = true }) })
-                }
+            }
+
+            // "+" and its menu, over a scrim while open.
+            val fabVisible = !drag.dragging
+            FabScrim(fabOpen) { fabOpen = false }
+            AnimatedVisibility(
+                fabVisible,
+                enter = fadeIn(Motion.enter()) + scaleIn(Motion.enter(), initialScale = 0.8f),
+                exit = fadeOut(Motion.exit()) + scaleOut(Motion.exit(), targetScale = 0.8f),
+                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = if (wide) 16.dp else 144.dp),
+            ) {
+                FabMenu(fabOpen, { fabOpen = it }, onNew)
             }
 
             // The lifted item follows the finger.
             drag.item?.let { item ->
                 val local = root[0]?.takeIf { it.isAttached }?.windowToLocal(drag.position) ?: drag.position
+                val color = when (item) {
+                    is DragItem.TaskItem -> model.taskColor(item.task)
+                    is DragItem.EventItem -> model.eventColor(item.event)
+                }
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.offset { IntOffset(local.x.toInt() - 40, local.y.toInt() - 80) }.widthIn(max = 220.dp).shadow(6.dp, RoundedCornerShape(8.dp)),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.offset { IntOffset(local.x.toInt() - 40, local.y.toInt() - 80) }.widthIn(max = 220.dp),
                 ) {
-                    Text(item.title, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ColorDot(color, size = 10)
+                        Spacer(Modifier.width(10.dp))
+                        Text(item.title, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
@@ -362,12 +451,13 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     prompt?.let { TimerPromptDialog(it, vm) }
     if (search) SearchScreen(model, onOpenTask = { taskOpen = it; search = false }, onOpenEvent = { eventTarget = EventTarget.Existing(it); search = false }, onDismiss = { search = false })
     if (fullTasks) {
-        to.wim.planner.ui.components.FullScreenDialog(title = stringResource(R.string.tasks), confirm = null, onDismiss = { fullTasks = false }, onConfirm = {}) {
+        FullScreenDialog(title = stringResource(R.string.tasks), confirm = null, back = true, onDismiss = { fullTasks = false }, onConfirm = {}) {
             Box(Modifier.fillMaxWidth().heightIn(min = 400.dp, max = 2000.dp)) {
                 TasksPanel(model, lastDay, drag, { taskOpen = it }, play, onQuickAdd = { quickAdd = QuickAdd() }, modifier = Modifier.fillMaxWidth().heightIn(max = 2000.dp))
             }
         }
     }
+    if (pickDate) DatePickerDialogFor(view.anchor, onPick = vm::setAnchor, onDismiss = { pickDate = false })
     if (showSettings) SettingsScreen(vm, settings, state.data.calendars, accounts, onSignIn, onDismiss = { showSettings = false })
     moveAsk?.let { (e, start) ->
         AlertDialog(
@@ -377,6 +467,31 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             confirmButton = { Button(onClick = { moveAsk = null; vm.moveEvent(e, start, false) }) { Text(stringResource(R.string.notify_guests_no)) } },
             dismissButton = { TextButton(onClick = { moveAsk = null; vm.moveEvent(e, start, true) }) { Text(stringResource(R.string.notify_guests_yes)) } },
         )
+    }
+}
+
+@Composable
+private fun DrawerHeading(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },
+    )
+}
+
+/** Dag / 3 dagen / Week / Maand as one segmented button, in the app bar of a wide window. */
+@Composable
+private fun ViewSwitch(current: CalView, onChoose: (CalView) -> Unit, modifier: Modifier = Modifier) {
+    SingleChoiceSegmentedButtonRow(modifier) {
+        VIEWS.forEachIndexed { i, o ->
+            SegmentedButton(
+                selected = current == o.view,
+                onClick = { onChoose(o.view) },
+                shape = SegmentedButtonDefaults.itemShape(i, VIEWS.size),
+                label = { Text(stringResource(o.label), maxLines = 1) },
+            )
+        }
     }
 }
 
@@ -391,39 +506,75 @@ private fun newItem(kind: NewKind, now: Long, zone: ZoneId, open: (EventTarget) 
     }
 }
 
-/** "+" opens Afspraak / Tijdslot / Tijd. */
+/** Dims the screen behind an open FAB menu; a tap outside closes it. */
 @Composable
-private fun Fab(open: Boolean, setOpen: (Boolean) -> Unit, onNew: (NewKind) -> Unit) {
+private fun FabScrim(open: Boolean, onClose: () -> Unit) {
+    val reduced = rememberReducedMotion()
+    AnimatedVisibility(open, enter = if (reduced) EnterTransition.None else fadeIn(Motion.fadeSpec()), exit = if (reduced) ExitTransition.None else fadeOut(Motion.fadeSpec())) {
+        val close = stringResource(R.string.action_close)
+        Box(
+            Modifier.fillMaxSize()
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                .clickable(interactionSource = null, indication = null, onClickLabel = close, onClick = onClose),
+        )
+    }
+}
+
+/** "+" opens Afspraak / Tijdslot / Tijd; the "+" turns into a close and Back closes the menu. */
+@Composable
+private fun FabMenu(open: Boolean, setOpen: (Boolean) -> Unit, onNew: (NewKind) -> Unit) {
+    val reduced = rememberReducedMotion()
+    BackHandler(open) { setOpen(false) }
+    val turn by animateFloatAsState(if (open) 45f else 0f, if (reduced) androidx.compose.animation.core.snap() else Motion.enter(), label = "fab")
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (open) {
-            ExtendedFloatingActionButton(onClick = { onNew(NewKind.EVENT) }, icon = { Icon(Icons.Outlined.Event, null) }, text = { Text(stringResource(R.string.kind_event)) })
-            ExtendedFloatingActionButton(onClick = { onNew(NewKind.SLOT) }, icon = { Icon(Icons.AutoMirrored.Outlined.ListAlt, null) }, text = { Text(stringResource(R.string.kind_slot)) })
-            ExtendedFloatingActionButton(onClick = { onNew(NewKind.TIME) }, icon = { Icon(Icons.Outlined.Timer, null) }, text = { Text(stringResource(R.string.time)) })
+        listOf(
+            Triple(NewKind.EVENT, R.string.kind_event, Icons.Outlined.Event),
+            Triple(NewKind.SLOT, R.string.kind_slot, Icons.AutoMirrored.Outlined.ListAlt),
+            Triple(NewKind.TIME, R.string.time, Icons.Outlined.Timer),
+        ).forEach { (kind, label, icon) ->
+            AnimatedVisibility(
+                open,
+                enter = if (reduced) EnterTransition.None else fadeIn(Motion.enter()) + slideInVertically(Motion.enter()) { it / 2 },
+                exit = if (reduced) ExitTransition.None else fadeOut(Motion.exit()),
+            ) {
+                ExtendedFloatingActionButton(onClick = { onNew(kind) }, icon = { Icon(icon, null) }, text = { Text(stringResource(label)) })
+            }
         }
-        FloatingActionButton(onClick = { setOpen(!open) }) {
-            Icon(if (open) Icons.Rounded.Close else Icons.Rounded.Add, stringResource(if (open) R.string.action_close else R.string.action_new))
+        FloatingActionButton(
+            onClick = { setOpen(!open) },
+            containerColor = if (open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+            contentColor = if (open) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+        ) {
+            Icon(Icons.Rounded.Add, stringResource(if (open) R.string.action_close else R.string.action_new), Modifier.rotate(turn))
         }
     }
 }
 
-/** The running timer: description, live counter, stop. */
+/** The running timer: project colour, description, live counter, edit and stop. */
 @Composable
 private fun TimerBar(model: CalendarModel, vm: PlannerViewModel, onOpen: (TimeEntry) -> Unit) {
     val run = TimeTracking.current(model.data.entries) ?: return
     val project = model.settings.project(run.projectId)
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp),
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpen(run) }.padding(start = 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ColorDot(hexColor(project?.color), size = 10)
-            Spacer(Modifier.width(12.dp))
+            ColorDot(hexColor(project?.color), size = 12)
+            Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text(run.description.ifBlank { project?.name.orEmpty() }, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                Text(TimeTracking.clock(model.now - run.start), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                Text(run.description.ifBlank { project?.name.orEmpty() }, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Tabular figures, so the running clock does not jitter.
+                Text(
+                    TimeTracking.clock(model.now - run.start),
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                )
             }
             TextButton(onClick = { onOpen(run) }) { Text(stringResource(R.string.action_edit)) }
-            IconButton(onClick = { vm.stopTimer(run) }) { Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop)) }
+            FilledTonalIconButton(
+                onClick = { vm.stopTimer(run) },
+                colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
+            ) { Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop)) }
         }
     }
 }
@@ -434,8 +585,18 @@ private fun Errors(model: CalendarModel) {
     val res = LocalResources.current
     val list = model.state.errors.values.toList() + listOfNotNull(model.state.syncError)
     if (list.isEmpty()) return
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 16.dp, vertical = 6.dp)) {
-        list.take(3).forEach { Text(Format.loadError(res, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer) }
-        if (list.size > 3) Text(pluralStringResource(R.plurals.errors_more, list.size - 3, list.size - 3), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Rounded.ErrorOutline, null, Modifier.size(20.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                list.take(3).forEach { Text(Format.loadError(res, it), style = MaterialTheme.typography.bodySmall) }
+                if (list.size > 3) Text(pluralStringResource(R.plurals.errors_more, list.size - 3, list.size - 3), style = MaterialTheme.typography.bodySmall)
+            }
+        }
     }
 }
