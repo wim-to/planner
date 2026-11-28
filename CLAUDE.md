@@ -53,7 +53,8 @@ time.
   `worker/`) and, for the Windows app's automatic updates only, GitHub Releases of this repository
   (`github.com`, `*.githubusercontent.com`, see `docs/decisions.md`). No Firebase or other push
   service. No telemetry,
-  analytics, crash reporting or ads, and no Android permissions beyond the ones in `PRIVACY.md`.
+  analytics, crash reporting or ads in the apps (the website's Cloudflare Web Analytics is the owner's
+  choice, see `docs/decisions.md`), and no Android permissions beyond the ones in `PRIVACY.md`.
 - Add dependencies (npm packages, libraries or Gradle plugins). Prefer what is already there.
   If one is needed, say why and check it is widely used and maintained.
 - Change `appId`/`name` in `windows/package.json` or `appId` in `android/app/build.gradle.kts`.
