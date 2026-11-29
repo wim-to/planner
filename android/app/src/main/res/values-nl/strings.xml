@@ -424,6 +424,9 @@
     <string name="dynamic_color">Dynamische kleuren</string>
     <string name="dynamic_color_help">Kleuren van je achtergrond gebruiken (alleen op dit apparaat)</string>
     <string name="action_choose_pages">Pagina\'s kiezen</string>
+    <string name="opdracht_later">Kiezen bij het stoppen</string>
+    <string name="slot_no_tasks_saved">Nog geen taken. Voeg er hieronder een toe, of sleep een taak naar dit tijdslot in de agenda.</string>
+    <string name="drag_to_reorder">Sleep om de volgorde te wijzigen</string>
     <string name="place_toggl">Toggl Track</string>
     <string name="error_toggl_rate_limited">Toggl: limiet van het aantal opvragingen bereikt, probeer het later opnieuw.</string>
     <string name="time_tracking_notion">Notion-database</string>

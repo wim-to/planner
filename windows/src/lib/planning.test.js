@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkMeetingLink, dayBlocks, deadlineBuckets, dropIntoList, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, moveItem, parseSlot, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
+import { checkMeetingLink, dayBlocks, deadlineBuckets, dropIntoList, eventsLoadedOn, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, moveItem, parseSlot, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -65,6 +65,18 @@ test('slots hold their tasks; tasks in a slot are not drawn twice', () => {
   assert.equal(timed[0].kind, 'slot');
   assert.equal(timed[0].tasks[0].title, 'Offerte');
   assert.equal(timed[0].start, 780);
+});
+
+test('planned tasks wait for the events of their day, so a task in a slot never shows loose first', () => {
+  const day = new Date(2026, 10, 30);
+  const loaded = { from: new Date(2026, 10, 29), to: new Date(2026, 11, 1) };
+  assert.equal(eventsLoadedOn(day, loaded), true);
+  assert.equal(eventsLoadedOn(new Date(2026, 11, 1), loaded), false);
+  assert.equal(eventsLoadedOn(day, null), false);
+  assert.equal(eventsLoadedOn(day, undefined), true);
+  const task = { ...notionTask, ps: '2026-11-30T13:00:00+01:00', pe: '2026-11-30T15:00:00+01:00' };
+  assert.equal(dayBlocks({ day, events: [], tasks: [task], meetings: {}, slotCal: 'planner', loadedRange: null }).timed.length, 0);
+  assert.equal(dayBlocks({ day, events: [], tasks: [task], meetings: {}, slotCal: 'planner', loadedRange: loaded }).timed.length, 1);
 });
 
 test('deadline buckets: relative periods in time order; planned tasks collapse; done tasks hidden', () => {

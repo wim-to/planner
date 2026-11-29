@@ -424,6 +424,9 @@
     <string name="dynamic_color">Dynamic color</string>
     <string name="dynamic_color_help">Use colors from your wallpaper (this device only)</string>
     <string name="action_choose_pages">Choose pages</string>
+    <string name="opdracht_later">Choose when stopping</string>
+    <string name="slot_no_tasks_saved">No tasks yet. Add one below, or drag a task onto this time slot in the calendar.</string>
+    <string name="drag_to_reorder">Drag to reorder</string>
     <string name="place_toggl">Toggl Track</string>
     <string name="error_toggl_rate_limited">Toggl: request limit reached, try again later.</string>
     <string name="time_tracking_notion">Notion database</string>

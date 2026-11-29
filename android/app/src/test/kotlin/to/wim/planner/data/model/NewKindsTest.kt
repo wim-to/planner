@@ -23,4 +23,23 @@ class NewKindsTest {
     fun `a picked time stands for one hour`() {
         assertEquals(1_000L to 1_000L + Dates.HOUR, NewKinds.pickedRange(1_000L))
     }
+
+    @Test
+    fun `the new-task form shows the other simple properties, status first`() {
+        val props = listOf(
+            TimeFields.Prop("Naam", "title"),
+            TimeFields.Prop("Prioriteit", "select", listOf("Hoog", "Laag")),
+            TimeFields.Prop("Gepland", "date"),
+            TimeFields.Prop("Deadline", "date"),
+            TimeFields.Prop("Notitie", "rich_text"),
+            TimeFields.Prop("Status", "status", listOf("Te doen")),
+            TimeFields.Prop("Project", "relation"),
+            TimeFields.Prop("Aangemaakt", "created_time"),
+            TimeFields.Prop("Klaar", "checkbox"),
+        )
+        val defs = NewKinds.taskFieldDefs(props, setOf("Naam", "Gepland", "Deadline"))
+        assertEquals(listOf("Status", "Prioriteit", "Notitie", "Klaar"), defs.map { it.name })
+        assertEquals(listOf("Hoog" to "Hoog", "Laag" to "Laag"), defs[1].options)
+        assertFalse(defs[0].required)
+    }
 }

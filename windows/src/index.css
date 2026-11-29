@@ -173,6 +173,10 @@ body.dragging-task .allday.empty { display: grid; }
 .block li.movable { cursor: grab; border-radius: 3px; }
 .block li.movable:hover { background: color-mix(in srgb, var(--c) 18%, transparent); }
 .block li:focus-visible { outline-offset: 0; }
+.block li .grip { display: inline-flex; vertical-align: middle; margin-right: 2px; color: inherit; opacity: 0; transition: opacity 0.1s; }
+.block li .grip svg { width: 12px; height: 12px; }
+.block li.movable:hover .grip, .block li.movable:focus-visible .grip { opacity: 1; }
+@media (hover: none) { .block li .grip { opacity: 1; } }
 .block.short { display: flex; gap: 6px; align-items: center; padding-top: 0; padding-bottom: 0; }
 .block.short .bt { flex: 0 1 auto; min-width: 0; }
 .block.short .bm { flex: none; }
@@ -204,6 +208,9 @@ body.dragging-task .allday.empty { display: grid; }
 .card .meta { display: flex; gap: 8px; font-size: 12px; color: var(--text-2); flex-wrap: wrap; }
 .card .meta .late { color: var(--danger); font-weight: 600; }
 .card .acts { display: flex; align-items: center; padding-right: 2px; }
+.card .grip { display: flex; align-items: center; padding: 0 0 0 4px; color: var(--text-2); cursor: grab; opacity: 0; transition: opacity 0.1s; }
+.card:hover .grip, .card:focus-within .grip { opacity: 1; }
+@media (hover: none) { .card .grip { opacity: 1; } }
 .dragging { opacity: 0.4; }
 .drag-ghost { position: fixed; z-index: 100; pointer-events: none; padding: 6px 10px; border-radius: var(--r-m); background: var(--surface); border: 1px solid var(--accent); box-shadow: var(--shadow); font-weight: 600; max-width: 260px; }
 .planned-toggle { border: 0; background: transparent; color: var(--text-2); font-size: 12px; font-weight: 600; padding: 4px 0; }

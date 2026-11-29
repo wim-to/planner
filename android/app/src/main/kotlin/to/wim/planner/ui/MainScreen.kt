@@ -496,11 +496,22 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val timerShown = running != null
             val fabBottom = (if (wide) 16.dp else 128.dp + 16.dp) + (if (timerShown) 64.dp else 0.dp)
             FabScrim(fabOpen && fabVisible) { fabOpen = false }
+            // On a phone "+" rides on the Taken sheet's top edge while the sheet is pulled up, so the
+            // sheet never slides under it (its shadow drawn over the sheet looked broken).
+            val boxHeight = constraints.maxHeight
+            val peekPx = with(LocalDensity.current) { 128.dp.roundToPx() }
             AnimatedVisibility(
                 fabVisible,
                 enter = fadeIn(Motion.enter()) + scaleIn(Motion.enter(), initialScale = 0.8f),
                 exit = fadeOut(Motion.exit()) + scaleOut(Motion.exit(), targetScale = 0.8f),
-                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = fabBottom),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset {
+                        val top = if (wide) null else runCatching { sheet.bottomSheetState.requireOffset() }.getOrNull()
+                        IntOffset(0, if (top == null) 0 else FabPlacement.rise(boxHeight, peekPx, top))
+                    }
+                    .navigationBarsPadding()
+                    .padding(end = 16.dp, bottom = fabBottom),
             ) {
                 FabMenu(fabOpen, { fabOpen = it }, kinds) { onNew(it, null) }
             }

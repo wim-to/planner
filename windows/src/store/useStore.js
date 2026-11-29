@@ -112,6 +112,8 @@ export const useStore = create((set, get) => {
     events: [],
     eventErrors: {},
     loadingEvents: false,
+    // The range of the last event load; planned tasks of a day wait for it (planning.js eventsLoadedOn).
+    loadedRange: null,
     tasks: {},
     schemas: {},
     cu: { user: null, teams: [] },
@@ -331,7 +333,11 @@ export const useStore = create((set, get) => {
     },
     async loadEvents({ quiet = false } = {}) {
       const { calendars, settings } = get();
-      if (!calendars.length) return;
+      // No calendars to wait for (the list failed to load): show the planned tasks anyway.
+      if (!calendars.length) {
+        if (get().calError) set({ loadedRange: { from: new Date(-8.64e15), to: new Date(8.64e15) } });
+        return;
+      }
       const r = range();
       const from = addDays(r.start, -1);
       const to = addDays(r.end, 1);
@@ -683,7 +689,7 @@ export const useStore = create((set, get) => {
       }
     },
     /** "+ Taak": a new task in a project's Notion database or ClickUp list. */
-    async createTask({ projectId, sourceIndex, title, deadline = null, ps = null, pe = null }) {
+    async createTask({ projectId, sourceIndex, title, deadline = null, ps = null, pe = null, properties = {} }) {
       const project = get().settings.projects.find((p) => p.id === projectId);
       const src = project && project.sources[sourceIndex];
       if (!src || !title.trim()) return null;
@@ -691,7 +697,7 @@ export const useStore = create((set, get) => {
         if (src.type === 'notion') {
           const schema = await get().schemaFor(src.db);
           const fields = sourceFields(src, schema.props.filter((p) => p.type === 'date').map((p) => p.name));
-          const props = { [schema.titleProp]: { title: [{ type: 'text', text: { content: title.trim() } }] } };
+          const props = { ...properties, [schema.titleProp]: { title: [{ type: 'text', text: { content: title.trim() } }] } };
           if (deadline && fields.deadline) props[fields.deadline] = dateValue(deadline, null);
           if (ps && fields.planning) props[fields.planning] = dateValue(ps, pe);
           await api.notion.create(src.db, props);

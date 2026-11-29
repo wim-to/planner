@@ -431,6 +431,9 @@
     <string name="dynamic_color">Couleurs dynamiques</string>
     <string name="dynamic_color_help">Utiliser les couleurs du fond d’écran (cet appareil uniquement)</string>
     <string name="action_choose_pages">Choisir les pages</string>
+    <string name="opdracht_later">Choisir à l’arrêt</string>
+    <string name="slot_no_tasks_saved">Pas encore de tâches. Ajoutez-en une ci-dessous ou faites glisser une tâche sur ce créneau dans l’agenda.</string>
+    <string name="drag_to_reorder">Faire glisser pour réorganiser</string>
     <string name="place_toggl">Toggl Track</string>
     <string name="error_toggl_rate_limited">Toggl : limite de requêtes atteinte, réessayez plus tard.</string>
     <string name="time_tracking_notion">Base de données Notion</string>

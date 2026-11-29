@@ -12,4 +12,19 @@ object NewKinds {
 
     /** The range a picked time stands for: one hour from [start], as a new event. */
     fun pickedRange(start: Long): Pair<Long, Long> = start to start + Dates.HOUR
+
+    /** Property types the new-task form offers besides title and deadline: simple ones Notion can write without a lookup. */
+    val TASK_FIELD_TYPES = listOf("status", "select", "multi_select", "checkbox", "number", "rich_text", "url", "email", "phone_number", "date")
+
+    /**
+     * The other properties of a Notion task database on the new-task form, as extra fields: the
+     * status first, then the database's own order; not the title, the planning or the deadline
+     * (those have their own fields). Same rule as the web app's lib/newKinds.js taskFieldDefs.
+     */
+    fun taskFieldDefs(props: List<TimeFields.Prop>, skip: Set<String?>): List<ExtraDef> {
+        val shown = props.filter { it.type in TASK_FIELD_TYPES && it.name !in skip }
+        return (shown.filter { it.type == "status" } + shown.filter { it.type != "status" }).map { p ->
+            ExtraDef(p.name, p.type, options = if (p.type in setOf("select", "multi_select", "status")) p.options.map { it to it } else emptyList())
+        }
+    }
 }

@@ -294,13 +294,16 @@ project is not offered in the new-timer dialog.
   overlapping events side by side, an all-day row only when a shown day has an all-day item (or
   while a task is dragged), day headers on one line (weekday, date, logged time with a timer icon as "1 u 42"), past items
   with strongly faded fill and border (their text stays solid, for contrast), kind icon per event
-  (afspraak / with guests / tijdslot), slot events in project colour with their task list.
+  (afspraak / with guests / tijdslot), slot events in project colour with their task list. Planned
+  tasks of a day only show once that day's events are loaded, so a task in a slot or linked to a
+  meeting never shows as a loose block first.
 - **Taken** (tasks): grouped by deadline into periods relative to today, in time order: Te laat,
   Vandaag, Morgen, Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende
   maand, Later, Zonder deadline. Each period starts where the one before ends (so at the end of a week
   or month some are empty), the groups don't depend on the calendar view, and empty groups are hidden;
   planned tasks collapse behind "N ingepland". Card = title,
-  project colour bar + name, deadline. Filter "Tonen" (calendars + projects) sits in the top bar
+  project colour bar + name, deadline, and a drag handle (shown on hover or focus on a PC, always
+  on touch screens). Filter "Tonen" (calendars + projects) sits in the top bar
   next to search (it changes the whole view) with a dot while something is hidden. Desktop ≥900 px:
   right sidebar with tabs Taken / Tijd; below that a dock under the calendar; Android: the same two
   tabs in the bottom sheet (phone) or side pane (tablet), Tijd only with time tracking set up
@@ -325,9 +328,14 @@ project is not offered in the new-timer dialog.
   place to create: **Afspraak · Tijdslot · Taak · Timer** (Timer only when Notion is connected and
   a project has time tracking; Taak without a Notion database or ClickUp list says to add one in
   Settings). A drag on the empty grid (Windows/web) or a tap on a free time (Android) opens the same
-  choice at that time. Taak: title, database/list, deadline (Android also link and planning);
+  choice at that time. Taak: title, database/list, deadline and, for a Notion database, its other
+  simple properties (status first, then the database's order: select, multi-select, checkbox,
+  number, text, URL, e-mail, phone, date; not the title, planning or deadline; empty ones are left
+  to Notion's defaults), the same fields in the same order on every platform (Android also link
+  and planning, after them; each row led by an icon as in the event editor);
   adding keeps the form open with empty fields for the next task, and confirms it. Timer: without a
-  chosen time it starts now (omschrijving, project, "Begonnen om", opdracht, extra fields); with a
+  chosen time it starts now (omschrijving, project, "Begonnen om", opdracht (optional: "Kiezen bij
+  het stoppen"), extra fields; the same on every platform); with a
   chosen time it records that range as a stopped entry (omschrijving, project, date, start, end).
   There are no other "new task" or "new timer" buttons (not in Taken, the Tijd tab or screen, or
   the top bar); the play button on a task card or in its panel still starts a timer for that task
@@ -426,7 +434,7 @@ project is not offered in the new-timer dialog.
     where it opens (today: an hour before now). Planned tasks of a day show once that day's events
     are loaded, so a task inside a slot or meeting never flashes up as a loose block first. The drawer opens
     with the menu button only. On a phone the top bar has no previous/next arrows (a wide window
-    keeps them) and no timer button: a new timer is made with +. The + button hides while the Taken sheet is pulled up and while a panel is open.
+    keeps them) and no timer button: a new timer is made with +. While the Taken sheet is pulled up the + button rides on its top edge (the sheet never slides under it) and hides once the sheet opens fully; it also hides while a panel is open.
   - Month: a chosen day without events shows "Geen afspraken" (adding goes through +), in an area
     of fixed height so the weeks above don't move.
   - Afspraak and Tijdslot form as in Google Calendar: a large title without a box ("Titel
@@ -434,8 +442,10 @@ project is not offered in the new-timer dialog.
     an icon and separated by dividers: Hele dag, start date and time, end date and time, calendar
     (dot and name) or the slot's tasks, Bezet/Beschikbaar, Locatie toevoegen, Beschrijving
     toevoegen, Gasten toevoegen (your own events); for an invitation Deelnemen, Ja/Nee/Misschien
-    and the guests. A new slot says only
-    "Nog geen taken." (nothing can be dragged onto it yet).
+    and the guests. The slot's tasks are list rows: a drag handle (drag to reorder; move up and
+    down for TalkBack), the title over the project's dot and name, and remove; then "Taak
+    toevoegen" (a bottom sheet). Empty, a new slot says only "Nog geen taken." (nothing can be
+    dragged onto it yet); a saved one adds that a task can be dragged onto it in the calendar.
   - Colours: Google Calendar's eleven event colours (Tomaat … Grafiet, in Google's order) plus
     "Andere kleur" (hue or hex), for projects and calendars. New projects take them in the order
     #039BE5, #0B8043, #F4511E, #8E24AA, #D50000, #3F51B5, #F6BF26, #E67C73, #33B679, #7986CB,

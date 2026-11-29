@@ -230,10 +230,24 @@ export function layoutColumns(items) {
 }
 
 /**
- * The blocks of one day: events (slots with their tasks, meetings with their linked tasks) and
- * loose planned tasks. Returns {allDay: [...], timed: [...with col/cols]} in minutes of the day.
+ * True when the events of `day` are loaded (`loaded` is the {from, to} range of the last event
+ * load, null before the first one). Until then a day shows no planned tasks: a task in a time slot
+ * or linked to a meeting would otherwise show as a loose block first. `undefined`: no events to
+ * wait for (Google not connected).
  */
-export function dayBlocks({ day, events, tasks, meetings, slotCal }) {
+export function eventsLoadedOn(day, loaded) {
+  if (loaded === undefined) return true;
+  if (!loaded) return false;
+  const d0 = dayStart(day);
+  return loaded.from <= d0 && addDays(d0, 1) <= loaded.to;
+}
+
+/**
+ * The blocks of one day: events (slots with their tasks, meetings with their linked tasks) and
+ * loose planned tasks, these only once the day's events are loaded (`loadedRange`, see
+ * eventsLoadedOn). Returns {allDay: [...], timed: [...with col/cols]} in minutes of the day.
+ */
+export function dayBlocks({ day, events, tasks, meetings, slotCal, loadedRange }) {
   const d0 = dayStart(day);
   const d1 = addDays(d0, 1);
   const byKey = Object.fromEntries(tasks.map((t) => [t.key, t]));
@@ -257,7 +271,7 @@ export function dayBlocks({ day, events, tasks, meetings, slotCal }) {
     if (ev.allDay) allDay.push(block);
     else timed.push({ ...block, ...clip(ev.start, ev.end) });
   }
-  for (const task of tasks) {
+  for (const task of eventsLoadedOn(day, loadedRange) ? tasks : []) {
     if (task.done || inSlot.has(task.key)) continue;
     const tt = taskTimes(task);
     if (!tt || !(tt.start < d1 && tt.end > d0)) continue;

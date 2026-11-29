@@ -37,7 +37,7 @@ All tests are unit tests. Windows and website: 186 tests across 29 files:
 |---|---|
 | `src/i18n.test.js` | every language (nl, en, fr, de, es, it) has exactly the same keys and placeholders; no em dashes or empty strings; every key the code uses exists; placeholders and the Dutch fallback |
 | `src/lib/dates.test.js` | Local-time ISO with offset, date-only days, week and month ranges, the period title |
-| `src/lib/planning.test.js` | Time-slot descriptions written and read exactly as the spec; meeting links; deadline buckets; day layout and drag snapping; a task dropped into, out of or within a slot or meeting (`dropIntoList`); meeting order numbers (`meetingTasks`, `orderMeeting`, `placeInMeeting`) |
+| `src/lib/planning.test.js` | Time-slot descriptions written and read exactly as the spec; meeting links; deadline buckets; day layout and drag snapping; planned tasks wait for their day's events; a task dropped into, out of or within a slot or meeting (`dropIntoList`); meeting order numbers (`meetingTasks`, `orderMeeting`, `placeInMeeting`) |
 | `src/lib/settings.test.js` | The synced settings document: defaults, cleaning, unknown keys kept, projects and guessed properties, the date and time formats, the two display switches and every language value |
 | `src/lib/language.test.js` | The language setting: System, Nederlands, English, Français, Deutsch, Español, Italiano; System follows the first supported system language, else English; dates per language (nl-BE, en-GB, fr-FR, de-DE, es-ES, it-IT) |
 | `src/lib/format.test.js` | Date formats (DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD), clock times in 24h and 12h, the calendar's hour labels, as Time Tracker |
@@ -49,7 +49,7 @@ All tests are unit tests. Windows and website: 186 tests across 29 files:
 | `src/lib/calsync.test.js` | Sync label (adopting an existing `Sync-NNNNN:`), settings with the Apps Script field names, token on/off with the frequency, run and clear calls |
 | `src/lib/timerPush.test.js` | Timer events for the phones: what a start, edit and stop send, in order, the stopped entry named in the next start, nothing without Google, a failed send doesn't block the next |
 | `src/lib/notify.test.js` | Which reminders fire when: own and calendar-default popups, all-day items, planned tasks and deadlines, long-running timers |
-| `src/lib/newKinds.test.js` | What "+" offers (Afspraak, Tijdslot, Taak, Timer only with time tracking), which kind it opens with, a timer now or for a chosen range, where a new task can go |
+| `src/lib/newKinds.test.js` | What "+" offers (Afspraak, Tijdslot, Taak, Timer only with time tracking), which kind it opens with, a timer now or for a chosen range, where a new task can go, which other properties the new-task form shows |
 | `src/lib/guests.test.js` | Guests: plausible addresses, chips from Enter/comma/"Name <address>", duplicates and your own address skipped, when the list is editable, suggestions from loaded events, attendees written with kept entries unchanged |
 | `src/lib/commands.test.js` | Search, shortcuts (never while typing), undo window, RSVP and join links, "this event / this and following / all" edits of recurring events (`recurring.js`) |
 | `src/lib/onboarding.test.js` | First-run steps, going back without Google, skip and finish |
@@ -76,7 +76,9 @@ Android: JVM tests in `android/app/src/test/` (177 tests):
 | `DeviceCalendarsTest` | Phone calendars: stable ids, which ones are extra (not already from Google), events from the Calendar Provider (all-day dates, declined), no duplicates; the widgets' coming days next to the app's range |
 | `TaskPropsTest` | Reading, writing and diffing the Notion properties the task dialog edits (the undo) |
 | `TimeTrackingTest` | Rounding and the properties written on start, stop and edit (running or not, opdracht cleared) and for an entry recorded for a picked time, as Time Tracker for Notion; what blocks a stop (description, then opdracht, then a required extra field); the start date as the title of an empty description; the poll's 60 s guards and "stopped on another device"; "next day" for an end before the start; when the description auto-saves; discard vs delete; "Start" (yesterday when later than now) and "Einde" (next day when before the start); the time fields guessed from a database and the drop-down choices; the title in the chosen date format; Recent (filter, order, merge, at most 15), the running timers and "Hier verdergaan", what ▶ starts again |
-| `NewKindsTest` | What + offers (the same kinds and order as Windows' `newKinds.js`), a timer now or for a picked time (one hour) |
+| `NewKindsTest` | What + offers (the same kinds and order as Windows' `newKinds.js`), a timer now or for a picked time (one hour), the new-task form's other properties (same rule as `taskFieldDefs`) |
+| `ListReorderTest` | Where a dragged row of a slot's tasks lands |
+| `FabPlacementTest` | + rides up with the Taken sheet, never below its place |
 | `DisplayFormatTest` | Date formats, clock times in 24h and 12h and the hour labels, the same output as Windows' `format.js` |
 | `ExtraFieldsTest` | Extra fields as on Windows: the stored list, the Notion value per type written, cleared and read back, default values, required fields |
 | `GuestsTest` | Guests as on Windows: plausible addresses, adding and removing chips, your own address and duplicates skipped, when the list is editable, suggestions, the attendees written (kept entries unchanged) |

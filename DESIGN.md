@@ -303,6 +303,10 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   appointment are told apart by an icon (plain, meeting with guests, time slot with its tasks), not
   by colour alone. Past blocks are faded; the current time is a red line; tracked time shows as a
   thin bar beside each day.
+- A task card has a drag handle (`ReOrderDotsVertical16Regular`) after its colour bar, shown on
+  hover or keyboard focus (always on touch screens); the whole card drags.
+  Task rows inside a time slot or meeting in the calendar show the same handle, small, before
+  the title.
 - Side panels open on the right and close with Esc; anything that changes other people's
   calendars (guests) or removes data asks first; most changes offer Ongedaan maken.
 - One "+" in the top bar makes everything new (Afspraak · Tijdslot · Taak · Timer as a segmented
@@ -343,7 +347,12 @@ Settings › Weergave offers a Dynamic color switch on Android 12+ (device-only,
   (Afspraak, Tijdslot, Taak, Timer, each with its icon); it closes with back, a tap outside or
   the button itself (which turns into a close button). A tap on a free time in the calendar
   opens the same choice in a bottom sheet, at that time. No other "new task" or "new timer"
-  buttons (Taken, the Tijd screen and the top bar have none).
+  buttons (Taken, the Tijd screen and the top bar have none). While Taken is pulled up, + rides on
+  the sheet's top edge instead of the sheet sliding under it.
+- The new-task sheet leads each row with an icon, as the event editor (title, where, deadline,
+  the database's other properties with an icon per type, link, planning).
+- A time slot's tasks are list rows (at least 64dp): a drag handle in the icon column, the title
+  over the project's dot and name, and remove; a lifted row takes surfaceContainerHigh.
 - Pop-ups (AlertDialog) only for a yes / no / OK question; input goes in a bottom sheet or a
   full-screen form. Every bottom sheet is the one `InputSheet` (`ui/components/Common.kt`): a
   Title Large heading, the fields 8dp apart with 24dp side margins, then the buttons at the end
