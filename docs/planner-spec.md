@@ -398,9 +398,10 @@ project is not offered in the new-timer dialog.
     time). Done tasks never notify.
   - **Tijdregistratie**: as Time Tracker: an ongoing notification while a timer runs, titled
     "⏱ Project – description", the elapsed time as 00:12:34 ticking every second, the whole
-    notification in the project's colour and one Stop button (a tap opens the timer). On Android the
-    whole-colour notification and the 00:12:34 line need a foreground service (asked of Wim,
-    2026-11-29); until then the colour is the accent and Android's clock counts in the header. Stop
+    notification in the project's colour and one Stop button (a tap opens the timer). On Android it is a
+    foreground service (`notify/TimerService.kt`, type `specialUse`) while the timer runs; when
+    Android doesn't allow starting one (Android 12+ from the background), the same notification is
+    posted plainly and Android's clock counts in the header instead. Stop
     writes the end to Notion itself, so it works with the
     app closed; failed stop → failed state with retry. Improvement over Time Tracker: a reminder
     "Timer loopt al <n> uur" after 8 hours (setting "Herinner na", Uit / 4 / 8 / 10 uur).
