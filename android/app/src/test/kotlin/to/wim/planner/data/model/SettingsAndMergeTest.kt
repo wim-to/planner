@@ -83,6 +83,15 @@ class SettingsAndMergeTest {
     }
 
     @Test
+    fun `every language and System are kept, other tags map by language`() {
+        for (lang in listOf("system", "nl", "en", "fr", "de", "es", "it")) {
+            assertEquals(lang, SettingsCodec.decode(json("""{"lang":"$lang"}""")).lang)
+        }
+        assertEquals("de", SettingsCodec.decode(json("""{"lang":"de-AT"}""")).lang)
+        assertEquals("nl", SettingsCodec.decode(json("""{"lang":"pl"}""")).lang)
+    }
+
+    @Test
     fun `settings merge re-applies only local top-level changes and keeps calsync`() {
         val base = json("""{"theme":"system","lang":"nl","calsync":{"a":1}}""")
         val local = json("""{"theme":"dark","lang":"nl","calsync":{"a":1}}""")

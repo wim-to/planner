@@ -124,7 +124,7 @@ android {
     }
 
     androidResources {
-        localeFilters += listOf("en", "nl")
+        localeFilters += listOf("en", "nl", "fr", "de", "es", "it")
     }
 
     lint {
