@@ -305,6 +305,12 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   thin bar beside each day.
 - Side panels open on the right and close with Esc; anything that changes other people's
   calendars (guests) or removes data asks first; most changes offer Ongedaan maken.
+- One "+" in the top bar makes everything new (Afspraak · Tijdslot · Taak · Timer as a segmented
+  choice at the top of its side panel); no other "new" buttons elsewhere. A drag on the empty grid
+  opens the same panel for that time. The mini timer, which has no top bar, keeps "Nieuwe timer".
+- Pop-ups only for a yes / no / OK question and the shortcut list; every input (new item, stop
+  form, Tonen, Zoeken, the Notion and ClickUp pickers in Settings) opens in a side panel. Settings
+  is a full page.
 
 ### Planner on Android
 
@@ -327,8 +333,14 @@ Settings › Weergave offers a Dynamic color switch on Android 12+ (device-only,
   project's dot and name, the deadline (error colour when late) and the planning. Group headings
   are Title Small with the number of open tasks. Loading shows still placeholder rows; no
   projects or no open tasks show the shared empty state.
-- The + button opens a menu of extended FABs over a scrim; it closes with back, a tap outside or
-  the button itself (which turns into a close button). The running timer is a secondaryContainer
+- The + button, the one way to make something new, opens a menu of extended FABs over a scrim
+  (Afspraak, Tijdslot, Taak, Timer, each with its icon); it closes with back, a tap outside or
+  the button itself (which turns into a close button). A tap on a free time in the calendar
+  opens the same choice in a bottom sheet, at that time. No other "new task" or "new timer"
+  buttons (Taken, the Tijd screen and the top bar have none).
+- Pop-ups (AlertDialog) only for a yes / no / OK question; input goes in a bottom sheet
+  (`InputSheet`: title, fields, buttons at the end) or a full-screen form. The system's date and
+  time pickers stay as they are. The running timer is a secondaryContainer
   bar with the time in tabular figures.
 - Settings: a large top app bar with back; switches and checkboxes take the whole row; Theme and
   Language are segmented buttons; the chosen colour in the colour picker carries a check.

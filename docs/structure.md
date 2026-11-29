@@ -49,14 +49,14 @@ planner/
 │   │   └── bundlePath.cjs            Safe app://bundle/ → dist/ file mapping
 │   └── src/
 │       ├── main.jsx                  React root
-│       ├── App.jsx                   Theme, first-run gate, top bar, views, sidebar/dock, search palette, shortcuts help
+│       ├── App.jsx                   Theme, first-run gate, top bar, views, sidebar/dock, shortcuts, shortcuts help
 │       ├── index.css                 Fluent 2 tokens (light and dark, contrast-checked) and all component styles
 │       ├── i18n.js, i18n.test.js     translate(), the six locale tables; the test checks every language has the same keys
 │       ├── dnd.js                    Pointer drag and drop (mouse, pen, touch)
 │       ├── platform/                 The only place the UI touches the system: electron.js (window.plannerAPI),
 │       │                             web.js (redirect sign-in, localStorage), storage.js
 │       ├── store/useStore.js         All state and actions (Zustand): load, plan, save, undo, timers, sync
-│       ├── components/               Calendar, Tasks, Time (with Lopende timers, Recent, the Windows mini timer), Panels (event, slot, task, new), Settings, Onboarding, ui
+│       ├── components/               Calendar, Tasks, Time (with Lopende timers, Recent, the Windows mini timer), Panels (event, slot, task, time, "+", Tonen, Zoeken, stop), Settings, Onboarding, ui
 │       ├── lib/                      Plain modules, each with a *.test.js where it has logic
 │       │   ├── google.js, notion.js, clickup.js   The three API clients (through the platform's request door)
 │       │   ├── planning.js           Time-slot descriptions, meeting links, deadline buckets, day layout
@@ -68,6 +68,7 @@ planner/
 │       │   ├── timerPush.js          Tells the phones about timer actions (POST /push/timer)
 │       │   ├── notify.js             Which reminders to show when
 │       │   ├── commands.js           Search, keyboard shortcuts, undo
+│       │   ├── newKinds.js           What "+" offers (Afspraak, Tijdslot, Taak, Timer), timer now or for a chosen range, where a task can go
 │       │   ├── recurring.js          "This event / this and following / all" edits
 │       │   ├── onboarding.js         First-run steps
 │       │   ├── dates.js, pkce.js, webSession.js
@@ -98,19 +99,19 @@ planner/
             │   ├── data/
             │   │   ├── api/          GoogleCalendarClient, NotionClient, ClickUpClient, SyncClient, PushClient, Http (retries)
             │   │   ├── auth/         Accounts and Auth: PKCE sign-in through the server, token renewal
-            │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, TimeTracking, RemoteTimer, Reminders, Recurrence, Agenda, TaskProps, SyncMerge
+            │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Agenda, TaskProps, SyncMerge
             │   │   └── repo/         PlannerRepository, DocSyncer (synced documents), PushRegistrar (push token), AndroidStores (DataStore, tokens, offline copy), Notices
             │   ├── notify/           Notifications, Alarms, Background (reschedule, timer notification), Receivers (reminder, Stop, boot, refresh job), TimerPushService (timer pushes)
             │   ├── widget/           Widgets.kt: the five Glance widgets and their receivers
             │   ├── ui/
             │   │   ├── calendar/     TimeGrid (day, 3 days, week), MonthView
             │   │   ├── tasks/        TasksPanel (the Tasks sheet or pane)
-            │   │   ├── dialogs/      EventDialog, TaskDialog, TimeDialogs (time entry, new timer, quick add)
+            │   │   ├── dialogs/      EventDialog, TaskDialog, TimeDialogs (time entry; the new timer, timer-for-a-time, stop and new task sheets)
             │   │   ├── settings/     SettingsScreen, ProjectEditor, ColorPicker
-            │   │   ├── time/         TimeScreen (the menu's Tijd: new timer, Lopende timers, Recent)
+            │   │   ├── time/         TimeScreen (the menu's Tijd: Lopende timers, Recent)
             │   │   ├── onboarding/   First-run steps
             │   │   ├── drag/         Drag and drop between Tasks and the calendar
-            │   │   ├── components/   Shared rows, pickers, dialogs, place hints
+            │   │   ├── components/   Shared rows, pickers, InputSheet (bottom-sheet forms), confirmation dialogs, place hints
             │   │   ├── theme/        Material 3 theme
             │   │   └── MainScreen.kt, PlannerRoot.kt, SearchScreen.kt, Format.kt
             │   └── viewmodel/        PlannerViewModel, CalendarRange

@@ -44,7 +44,7 @@ Planner on Windows and the web is one React UI (`windows/src/`) that runs in two
 | Platform adapter | `windows/src/platform/` | The same interface on Windows and the web. |
 | Store | `windows/src/store/useStore.js` | Loading calendars, events, tasks and timers; planning, saving, undo; synced documents; notifications. |
 | API clients | `windows/src/lib/google.js`, `notion.js`, `clickup.js` | Calls through `platform.request`; never notify guests unless the user confirms. |
-| UI | `windows/src/App.jsx`, `components/` | Top bar, calendar (day, 3 days, week, month), tasks and time sidebar (a dock on the phone), side panels, settings, first-run setup, search palette. |
+| UI | `windows/src/App.jsx`, `components/` | Top bar, calendar (day, 3 days, week, month), tasks and time sidebar (a dock on the phone), side panels (every form: "+", Tonen, Zoeken, the stop form; pop-ups only for yes / no / OK), settings, first-run setup. |
 
 The website build (`npm run build:web`, Vite `--mode web`) writes `web/dist`, which the worker serves with Workers static assets. Its CSP allows `connect-src 'self' https://www.googleapis.com`: Google Calendar is called directly, Notion and ClickUp through the same-origin proxy (their APIs refuse browser calls).
 
@@ -68,6 +68,10 @@ Google is signed in on each device; **Notion and ClickUp follow the Google accou
 A timer is a page in the project's Notion time-entries database, with the same properties as Time Tracker for Notion, so either app adopts the other's running timer ([planner-spec.md](planner-spec.md), section 5). The extra fields of a time database (`project.time.extraProps`) have their rules in `src/lib/extraFields.js` and, on Android, `data/model/ExtraFields.kt`, the same per Notion type; the poll's guards (`reconcileEntries` / `TimeTracking.reconcile`) keep a timer this device just started or stopped as it is for 60 seconds.
 
 "Recent" (the last 15 stopped entries, `recentQuery`/`mergeRecent` in `src/lib/timeTracking.js`, `TimeTracking.recentFilter`/`mergeRecent` on Android) is one Notion query per time project, run with every refresh next to the running timers; a failed project keeps its old entries and shows "Opnieuw proberen". When several timers run, `currentRunning(entries, activeTimerId)` / `TimeTracking.current(entries, activeTimerId)` picks this device's timer: the one chosen with "Hier verdergaan" while it runs, else the newest. The choice is device-only (Windows/web `localStorage` `planner.activeTimer`, Android the cache file). Date and time display goes through `src/lib/format.js` and `data/model/DisplayFormat.kt` (the same output); the synced `dateFormat` also names a timer without a description.
+
+### Making something new: one "+"
+
+"+" is the only way to create an item, the same in both apps: Afspraak, Tijdslot, Taak and Timer (`offeredKinds` in `src/lib/newKinds.js`, `NewKinds.offered` on Android; Timer only with time tracking). Windows and the web open it in the side panel (panel type `new`, with `kind`, `start`/`end` and an optional `task`; `newTimer` from the tray is the same panel with Timer); Android opens the FAB menu, or for a tapped free time a bottom sheet with the same choice. Timer starts now (`startTimer`) without a chosen time and records the chosen range otherwise (`createEntry` / `PlannerRepository.createEntry`, `TimeTracking.entryProperties`). Every form is in a side panel (`SidePanel` in `components/ui.jsx`) or, on Android, a bottom sheet (`InputSheet`) or full screen; `Dialog`/`Confirm` and `AlertDialog` are only for yes / no / OK.
 
 ### Mini timer (Windows)
 
