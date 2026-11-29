@@ -10,6 +10,10 @@ import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.launch
+import to.wim.planner.PlannerApp
+import to.wim.planner.widget.WidgetClock
+import to.wim.planner.widget.Widgets
 
 /**
  * Keeps the running-timer notification as a foreground service, as Time Tracker does: the whole
@@ -18,6 +22,8 @@ import androidx.core.content.ContextCompat
  */
 class TimerService : Service() {
     private val handler = Handler(Looper.getMainLooper())
+    /** The elapsed time at the last tick, to see the timer pass its first hour. */
+    private var lastElapsed: Long? = null
     private val ticker = object : Runnable {
         override fun run() {
             val spec = Notifications.timer
@@ -26,6 +32,14 @@ class TimerService : Service() {
                 return
             }
             Notifications.post(this@TimerService, Notifications.TIMER_ID, Notifications.timerNotification(this@TimerService, spec, ticking = true))
+            // The timer widget writes the hour itself only once it is reached: redraw it then.
+            val elapsed = System.currentTimeMillis() - spec.start
+            val before = lastElapsed
+            lastElapsed = elapsed
+            if (before != null && WidgetClock.reachedHour(before, elapsed)) {
+                val app = application as PlannerApp
+                app.appScope.launch { Widgets.updateAll(app) }
+            }
             handler.postDelayed(this, 1000L)
         }
     }

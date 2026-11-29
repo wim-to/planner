@@ -151,7 +151,9 @@ private fun Muted(text: String) {
 private fun Chrono(e: TimeEntry) {
     val ctx = LocalContext.current
     val rv = RemoteViews(ctx.packageName, R.layout.widget_chronometer)
-    rv.setChronometer(R.id.chronometer, SystemClock.elapsedRealtime() - (System.currentTimeMillis() - e.start), null, true)
+    val elapsed = System.currentTimeMillis() - e.start
+    // h:mm:ss like the timer bar; the service redraws the widget when the first hour is reached.
+    rv.setChronometer(R.id.chronometer, SystemClock.elapsedRealtime() - elapsed, WidgetClock.format(elapsed), true)
     // A RemoteViews text takes the launcher's colour otherwise, which can be dark on a dark widget.
     rv.setTextColor(R.id.chronometer, GlanceTheme.colors.onSurface.getColor(ctx).toArgb())
     AndroidRemoteViews(rv)
