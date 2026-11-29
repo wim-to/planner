@@ -8,7 +8,7 @@ import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js'
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { defaultSettings, defaultView, newProject, normalizeSettings, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, offsetISO, parseYMD, viewRange, ymd } from '../lib/dates.js';
-import { checkMeetingLink, linkToMeeting, parseSlot, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, dropIntoList, linkToMeeting, orderMeeting, parseSlot, placeInMeeting, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired } from '../lib/extraFields.js';
@@ -577,28 +577,58 @@ export const useStore = create((set, get) => {
         return false;
       }
     },
+    /**
+     * Plans a task at a time or day of its own (a drop on the grid, the task panel): it also
+     * leaves the slot and meeting it was in, so it stands on its own (Android: planTask without a host).
+     */
     async planAt(task, start, minutes, allDay = false) {
       const r = allDay ? planRange(start, null, true) : planRange(start, addMinutes(start, minutes));
       const prev = { ps: task.ps, pe: task.pe };
+      const hosts = get().hostsOf(task);
       const ok = await get().setPlanning(task, r.ps, r.pe);
-      if (ok) get().pushUndo(t('undo.planned'), () => get().setPlanning(findTask(task.key) || task, prev.ps, prev.pe));
+      if (ok) {
+        await get().leaveHosts(task, hosts);
+        get().pushUndo(t('undo.planned'), async () => {
+          await get().setPlanning(findTask(task.key) || task, prev.ps, prev.pe);
+          await get().restoreHosts(findTask(task.key) || task, hosts);
+        });
+      }
       return ok;
     },
     /** Off the calendar: no planning, out of its slot and meeting. */
     async unplan(task) {
-      await get().removeFromAllSlots(task);
-      const link = get().planning.meetings[task.key];
-      if (link) get().unlinkMeeting(task.key);
+      const hosts = get().hostsOf(task);
+      await get().leaveHosts(task, hosts);
       const prev = { ps: task.ps, pe: task.pe };
       if (await get().setPlanning(task, null, null))
         get().pushUndo(t('undo.unplanned'), async () => {
           await get().setPlanning(findTask(task.key) || task, prev.ps, prev.pe);
-          if (link) {
-            const planning = { ...get().planning, meetings: { ...get().planning.meetings, [task.key]: link } };
-            set({ planning });
-            docs.planning.change(planning);
-          }
+          await get().restoreHosts(findTask(task.key) || task, hosts);
         });
+    },
+    /** The slots (with the task's place in each) and the meeting link a task is in now. */
+    hostsOf(task) {
+      const slots = get()
+        .events.filter((x) => x.calId === get().settings.slotCal)
+        .map((ev) => ({ ev, index: parseSlot(ev.description).keys.indexOf(task.key) }))
+        .filter((x) => x.index !== -1);
+      return { slots, link: get().planning.meetings[task.key] || null };
+    },
+    async leaveHosts(task, hosts) {
+      for (const { ev } of hosts.slots) await get().removeFromSlot(task, ev);
+      if (hosts.link) get().unlinkMeeting(task.key);
+    },
+    /** Undo of leaveHosts: back into its slot at its old place, or its meeting link back. */
+    async restoreHosts(task, hosts) {
+      for (const { ev, index } of hosts.slots) {
+        const cur = get().events.find((x) => x.calId === ev.calId && x.id === ev.id);
+        if (cur) await get().addToSlot(task, cur, index);
+      }
+      if (hosts.link) {
+        const planning = { ...get().planning, meetings: { ...get().planning.meetings, [task.key]: hosts.link } };
+        set({ planning });
+        docs.planning.change(planning);
+      }
     },
     async updateTask(task, changes) {
       try {
@@ -688,12 +718,16 @@ export const useStore = create((set, get) => {
         return saved;
       });
     },
+    /**
+     * Puts a task into a slot at insertion index `index` (rows as drawn; null = at the end). Already
+     * in this slot: it moves there (reorder). It leaves any other slot and its meeting link.
+     */
     async addToSlot(task, ev, index) {
-      const items = get().slotItems(ev).filter((x) => x.key !== task.key);
+      const items = dropIntoList(get().slotItems(ev), { key: task.key, title: task.title, url: task.url }, index);
       for (const other of get().events.filter((x) => x.calId === get().settings.slotCal && x.id !== ev.id)) {
         if (parseSlot(other.description).keys.includes(task.key)) await get().writeSlot(other, get().slotItems(other).filter((x) => x.key !== task.key));
       }
-      items.splice(index == null ? items.length : Math.min(index, items.length), 0, { key: task.key, title: task.title, url: task.url });
+      if (get().planning.meetings[task.key]) get().unlinkMeeting(task.key);
       const saved = await get().writeSlot(ev, items);
       if (saved) await get().setPlanning(task, offsetISO(ev.start), offsetISO(ev.end));
     },
@@ -725,13 +759,24 @@ export const useStore = create((set, get) => {
     },
 
     // ---------- meetings (explicit links in the planning document) ----------
-    async linkMeeting(task, ev) {
-      const { meetings, plan } = linkToMeeting(get().planning.meetings, task, ev);
+    /**
+     * Links a task to a meeting. With `index` (a drop at the insertion line, rows as drawn) every
+     * task of the meeting gets its order number; without it the link has none (old order).
+     */
+    async linkMeeting(task, ev, index) {
+      const cur = get().planning.meetings;
+      const { meetings, plan } = index == null ? linkToMeeting(cur, task, ev) : placeInMeeting(cur, task, ev, index, Object.fromEntries(allTasks().map((x) => [x.key, x])));
       const planning = { ...get().planning, meetings };
       set({ planning });
       docs.planning.change(planning);
       await get().removeFromAllSlots(task);
       await get().setPlanning(task, plan.ps, plan.pe);
+    },
+    /** Reorders the tasks inside a meeting (keys in their new order): order numbers in the links. */
+    reorderMeeting(ev, keys) {
+      const planning = { ...get().planning, meetings: orderMeeting(get().planning.meetings, ev, keys) };
+      set({ planning });
+      docs.planning.change(planning);
     },
     unlinkMeeting(key) {
       const planning = { ...get().planning, meetings: unlinkFromMeeting(get().planning.meetings, key) };

@@ -37,7 +37,7 @@ All tests are unit tests. Windows and website: 186 tests across 29 files:
 |---|---|
 | `src/i18n.test.js` | every language (nl, en, fr, de, es, it) has exactly the same keys and placeholders; no em dashes or empty strings; every key the code uses exists; placeholders and the Dutch fallback |
 | `src/lib/dates.test.js` | Local-time ISO with offset, date-only days, week and month ranges, the period title |
-| `src/lib/planning.test.js` | Time-slot descriptions written and read exactly as the spec; meeting links; deadline buckets; day layout and drag snapping; planned tasks wait for their day's events |
+| `src/lib/planning.test.js` | Time-slot descriptions written and read exactly as the spec; meeting links; deadline buckets; day layout and drag snapping; planned tasks wait for their day's events; a task dropped into, out of or within a slot or meeting (`dropIntoList`); meeting order numbers (`meetingTasks`, `orderMeeting`, `placeInMeeting`) |
 | `src/lib/settings.test.js` | The synced settings document: defaults, cleaning, unknown keys kept, projects and guessed properties, the date and time formats, the two display switches and every language value |
 | `src/lib/language.test.js` | The language setting: System, Nederlands, English, Français, Deutsch, Español, Italiano; System follows the first supported system language, else English; dates per language (nl-BE, en-GB, fr-FR, de-DE, es-ES, it-IT) |
 | `src/lib/format.test.js` | Date formats (DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD), clock times in 24h and 12h, the calendar's hour labels, as Time Tracker |
@@ -66,10 +66,10 @@ Android: JVM tests in `android/app/src/test/` (177 tests):
 
 | File | Covers |
 |---|---|
-| `SettingsAndMergeTest` | The synced settings document: defaults, odd values, unknown keys such as `calsync` kept, the date and time formats and the display switches, every language value, the merge rule, Google Calendar's colours and the order new projects get them |
+| `SettingsAndMergeTest` | The synced settings document: defaults, odd values, unknown keys such as `calsync` kept, the date and time formats and the display switches, every language value, the merge rule, the meeting links' optional order number `o`, Google Calendar's colours and the order new projects get them |
 | `NotifySettingsTest` | The `notify` key with the web app's field names, rejected values, unknown keys kept |
 | `RemindersTest` | Which reminders fire when: own and calendar-default popups, hidden calendars and declined events, planned tasks with a lead, all-day items at the chosen time (a day lead the day before), deadlines, done tasks, long-running timers |
-| `SlotsTest`, `MembershipTest`, `PlanningTest` | Slot descriptions exactly as the spec; which tasks belong to a slot or meeting; planning values; why Taken is empty (no source, a load error, nothing open) |
+| `SlotsTest`, `MembershipTest`, `PlanningTest` | Slot descriptions exactly as the spec; a slot's list after a drop (`dropInto`, same rule as Windows); which tasks belong to a slot or meeting and in which order (`MeetingOrder`); planning values; why Taken is empty (no source, a load error, nothing open) |
 | `RecurrenceTest` | "This and following": the old series ends before the instance, the new one keeps the rule; which id an edit goes to |
 | `AgendaTest` | Day agendas for the widgets, the next item, a day's load, search |
 | `DeviceCalendarsTest` | Phone calendars: stable ids, which ones are extra (not already from Google), events from the Calendar Provider (all-day dates, declined), no duplicates; the widgets' coming days next to the app's range |

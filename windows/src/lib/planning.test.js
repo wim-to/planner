@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkMeetingLink, dayBlocks, deadlineBuckets, eventsLoadedOn, insertIndex, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, moveItem, parseSlot, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
+import { checkMeetingLink, dayBlocks, deadlineBuckets, dropIntoList, eventsLoadedOn, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, moveItem, parseSlot, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -135,4 +135,60 @@ test('drag snapping and reordering', () => {
   assert.deepEqual(moveItem(['a', 'b', 'c'], 0, 3), ['b', 'c', 'a']);
   assert.deepEqual(moveItem(['a', 'b', 'c'], 2, 0), ['c', 'a', 'b']);
   assert.equal(insertIndex(35, [{ top: 0, height: 40 }, { top: 40, height: 40 }]), 1);
+});
+
+test('dropIntoList reorders within a slot by the row the line is drawn at', () => {
+  const list = [{ key: 'a' }, { key: 'b' }, { key: 'c' }];
+  const keys = (l) => l.map((x) => x.key).join('');
+  // a dragged down between b and c: the line is at row 2.
+  assert.equal(keys(dropIntoList(list, { key: 'a' }, 2)), 'bac');
+  assert.equal(keys(dropIntoList(list, { key: 'a' }, 3)), 'bca');
+  assert.equal(keys(dropIntoList(list, { key: 'c' }, 0)), 'cab');
+  // Dropped on its own place: unchanged.
+  assert.equal(keys(dropIntoList(list, { key: 'b' }, 1)), 'abc');
+  assert.equal(keys(dropIntoList(list, { key: 'b' }, 2)), 'abc');
+});
+
+test('dropIntoList inserts a task from elsewhere, null or too far = at the end', () => {
+  const list = [{ key: 'a' }, { key: 'b' }];
+  const keys = (l) => l.map((x) => x.key).join('');
+  assert.equal(keys(dropIntoList(list, { key: 'x' }, 1)), 'axb');
+  assert.equal(keys(dropIntoList(list, { key: 'x' }, null)), 'abx');
+  assert.equal(keys(dropIntoList(list, { key: 'x' }, 9)), 'abx');
+  assert.equal(keys(dropIntoList(list, { key: 'x' }, -1)), 'xab');
+  assert.equal(keys(dropIntoList([], { key: 'x' }, 0)), 'x');
+});
+
+test('meetingTasks: order numbers first, then the old order (planning start, then title)', () => {
+  const ev = { calId: 'w', id: 'm1' };
+  const at = (h) => `2026-12-01T${h}:00:00+01:00`;
+  const byKey = {
+    'n:a': { key: 'n:a', title: 'Alfa', ps: at('09') },
+    'n:b': { key: 'n:b', title: 'Beta', ps: at('09') },
+    'n:c': { key: 'n:c', title: 'Gamma', ps: at('08') },
+    'n:d': { key: 'n:d', title: 'Delta', ps: at('09') },
+  };
+  const old = { 'n:a': { cal: 'w', ev: 'm1' }, 'n:b': { cal: 'w', ev: 'm1' }, 'n:c': { cal: 'w', ev: 'm1' } };
+  assert.deepEqual(meetingTasks(old, ev, byKey).map((x) => x.key), ['n:c', 'n:a', 'n:b']);
+  const ordered = { 'n:a': { cal: 'w', ev: 'm1', o: 1 }, 'n:b': { cal: 'w', ev: 'm1', o: 0 }, 'n:c': { cal: 'w', ev: 'm1' }, 'n:d': { cal: 'w', ev: 'm1', o: 'x' } };
+  assert.deepEqual(meetingTasks(ordered, ev, byKey).map((x) => x.key), ['n:b', 'n:a', 'n:c', 'n:d']);
+});
+
+test('orderMeeting numbers the links in order and keeps other meetings', () => {
+  const ev = { calId: 'w', id: 'm1' };
+  const out = orderMeeting({ 'n:a': { cal: 'w', ev: 'm1' }, 'n:b': { cal: 'w', ev: 'm1' }, 'n:x': { cal: 'w', ev: 'm2', o: 4 } }, ev, ['n:b', 'n:a']);
+  assert.deepEqual(out, { 'n:a': { cal: 'w', ev: 'm1', o: 1 }, 'n:b': { cal: 'w', ev: 'm1', o: 0 }, 'n:x': { cal: 'w', ev: 'm2', o: 4 } });
+});
+
+test('placeInMeeting reorders inside a meeting and inserts a task from elsewhere', () => {
+  const ev = { calId: 'w', id: 'm1', start: new Date(2026, 11, 1, 9), end: new Date(2026, 11, 1, 10), allDay: false };
+  const byKey = { 'n:a': { key: 'n:a', title: 'A' }, 'n:b': { key: 'n:b', title: 'B' }, 'n:c': { key: 'n:c', title: 'C' }, 'n:x': { key: 'n:x', title: 'X' } };
+  const links = { 'n:a': { cal: 'w', ev: 'm1', o: 0 }, 'n:b': { cal: 'w', ev: 'm1', o: 1 }, 'n:c': { cal: 'w', ev: 'm1', o: 2 } };
+  const keys = (m) => meetingTasks(m, ev, byKey).map((x) => x.key).join(',');
+  // A dragged down between B and C (the line at row 2).
+  assert.equal(keys(placeInMeeting(links, byKey['n:a'], ev, 2, byKey).meetings), 'n:b,n:a,n:c');
+  const moved = placeInMeeting(links, byKey['n:x'], ev, 1, byKey);
+  assert.equal(keys(moved.meetings), 'n:a,n:x,n:b,n:c');
+  assert.equal(moved.plan.ps.slice(0, 16), '2026-12-01T09:00');
+  assert.equal(keys(placeInMeeting(links, byKey['n:x'], ev, null, byKey).meetings), 'n:a,n:b,n:c,n:x');
 });

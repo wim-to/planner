@@ -1,10 +1,10 @@
 // The calendar: Day / 3 days / Week (time grid) and Month. Events, slots with their tasks,
 // meetings with their linked tasks, loose planned tasks, the now line and the time lane.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarLtr16Regular, ErrorCircle16Regular, People16Regular, TaskListLtr20Regular } from '@fluentui/react-icons';
+import { CalendarLtr16Regular, ErrorCircle16Regular, People16Regular, ReOrderDotsVertical16Regular, TaskListLtr20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { dayStart, minutesOfDay, sameDay, viewRange, weekday, ymd, parseYMD } from '../lib/dates.js';
-import { DEFAULT_TASK_MINUTES, atMinutes, dayBlocks, insertIndex, minutesAt, snapStart } from '../lib/planning.js';
+import { DEFAULT_TASK_MINUTES, atMinutes, dayBlocks, insertIndex, minutesAt, moveItem, snapStart } from '../lib/planning.js';
 import { totalsByDay } from '../lib/timeTracking.js';
 import { startDrag, useDropTarget } from '../dnd.js';
 import { fmtTime, useDuration, useLocale, useT } from './ui.jsx';
@@ -307,6 +307,9 @@ function Block({ block, hourH, now }) {
   const openPanel = useStore((s) => s.openPanel);
   const addToSlot = useStore((s) => s.addToSlot);
   const linkMeeting = useStore((s) => s.linkMeeting);
+  const reorderSlot = useStore((s) => s.reorderSlot);
+  const slotItems = useStore((s) => s.slotItems);
+  const reorderMeeting = useStore((s) => s.reorderMeeting);
   const calendars = useStore((s) => s.calendars);
   const [ins, setIns] = useState(null);
   const listRef = useRef(null);
@@ -325,10 +328,14 @@ function Block({ block, hourH, now }) {
     width: `calc(${width}% - 10px)`,
     '--c': colors.blockColor(block),
   };
+  const host = isEvent && (block.kind === 'slot' || block.kind === 'meeting') ? { kind: block.kind, calId: ev.calId, id: ev.id } : null;
+  // A slot's task list is in its description: only a writable slot takes tasks in or lets them go.
+  // A meeting's links live in the planning document, so even a read-only meeting can.
+  const listOk = !!host && (block.kind === 'meeting' || writable);
   const ref = useDropTarget({
-    accepts: (p) => p.type === 'task' && isEvent && (block.kind === 'slot' || block.kind === 'meeting'),
+    accepts: (p) => p.type === 'task' && listOk,
     onHover: (pt) => {
-      if (block.kind !== 'slot' || !listRef.current) return setIns(null);
+      if (!listRef.current) return setIns(block.kind === 'slot' ? 0 : null);
       const rows = [...listRef.current.querySelectorAll('li')].map((li) => {
         const r = li.getBoundingClientRect();
         return { top: r.top, height: r.height };
@@ -340,9 +347,38 @@ function Block({ block, hourH, now }) {
       const at = ins;
       setIns(null);
       if (block.kind === 'slot') addToSlot(p.task, ev, at);
-      else linkMeeting(p.task, ev);
+      else linkMeeting(p.task, ev, at);
     },
   });
+  // A task inside the event: drag it to reorder (slot), onto another slot or meeting, or onto the
+  // grid to plan it on its own. Alt+Up/Down moves it inside its slot or meeting from the keyboard.
+  const openTask = (task) => openPanel({ type: 'task', key: task.key });
+  const taskDown = (e, task) => {
+    if (task.missing) return; // a task Planner can't find: the event opens, as before
+    e.stopPropagation();
+    if (listOk) startDrag(e, { type: 'task', task, from: host }, { label: task.title, onClick: () => openTask(task), source: e.currentTarget });
+  };
+  const taskClick = (e, task) => {
+    if (task.missing) return;
+    e.stopPropagation();
+    if (!listOk) openTask(task);
+  };
+  const onTaskKey = (e, task, i) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!task.missing) openTask(task);
+      return;
+    }
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !listOk) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const items = block.kind === 'slot' ? slotItems(ev) : tasks;
+    const to = e.key === 'ArrowUp' ? i - 1 : i + 2;
+    if (to < 0 || to > items.length) return;
+    if (block.kind === 'slot') reorderSlot(ev, moveItem(items, i, to));
+    else reorderMeeting(ev, moveItem(items, i, to).map((x) => x.key));
+  };
   const open = () => openPanel(isEvent ? { type: 'event', calId: ev.calId, id: ev.id } : { type: 'task', key: block.task.key });
   const dragOk = isEvent ? writable && !ev.allDay : true;
   const onPointerDown = (e) => {
@@ -383,8 +419,21 @@ function Block({ block, hourH, now }) {
       {tasks.length > 0 && (
         <ol ref={listRef}>
           {tasks.map((task, i) => (
-            <li key={task.key}>
+            <li
+              key={task.key}
+              className={!task.missing && listOk ? 'movable' : undefined}
+              tabIndex={task.missing ? undefined : 0}
+              aria-keyshortcuts={listOk ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
+              onPointerDown={(e) => taskDown(e, task)}
+              onClick={(e) => taskClick(e, task)}
+              onKeyDown={(e) => onTaskKey(e, task, i)}
+            >
               {ins === i && <div className="ins" />}
+              {!task.missing && listOk && (
+                <span className="grip" aria-hidden="true">
+                  <ReOrderDotsVertical16Regular />
+                </span>
+              )}
               {task.missing ? task.title || t('slot.unknownTask') : task.title}
             </li>
           ))}

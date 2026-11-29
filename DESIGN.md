@@ -305,6 +305,8 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   thin bar beside each day.
 - A task card has a drag handle (`ReOrderDotsVertical16Regular`) after its colour bar, shown on
   hover or keyboard focus (always on touch screens); the whole card drags.
+  Task rows inside a time slot or meeting in the calendar show the same handle, small, before
+  the title.
 - Side panels open on the right and close with Esc; anything that changes other people's
   calendars (guests) or removes data asks first; most changes offer Ongedaan maken.
 - One "+" in the top bar makes everything new (Afspraak · Tijdslot · Taak · Timer as a segmented
