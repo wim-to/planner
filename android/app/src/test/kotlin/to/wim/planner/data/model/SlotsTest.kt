@@ -59,6 +59,16 @@ class SlotsTest {
     }
 
     @Test
+    fun `stepIndex moves a row one place up or down`() {
+        val list = listOf("a", "b", "c")
+        fun step(x: String, up: Boolean) = Slots.dropInto(list, x, Slots.stepIndex(list.indexOf(x), up)) { it }.joinToString("")
+        assertEquals("bac", step("b", up = true))
+        assertEquals("acb", step("b", up = false))
+        assertEquals("bac", step("a", up = false))
+        assertEquals("acb", step("c", up = true))
+    }
+
+    @Test
     fun `dropInto inserts a task from elsewhere, null or too far means at the end`() {
         val list = listOf("a", "b")
         fun drop(x: String, i: Int?) = Slots.dropInto(list, x, i) { it }.joinToString("")

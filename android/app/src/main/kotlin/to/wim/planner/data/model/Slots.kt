@@ -48,6 +48,12 @@ object Slots {
      * list: it moves there (reorder) and its entry is replaced by [moved]. Otherwise it is inserted.
      * Same rule as `dropIntoList` on Windows and the web.
      */
+    /**
+     * The insertion index for [dropInto] that moves the row at [from] one place up or down (the
+     * TalkBack actions "Omhoog" / "Omlaag"): down skips the row itself, which counts as drawn.
+     */
+    fun stepIndex(from: Int, up: Boolean): Int = if (up) from - 1 else from + 2
+
     fun <T> dropInto(current: List<T>, moved: T, index: Int?, id: (T) -> Any): List<T> {
         val at = (index ?: current.size).coerceIn(0, current.size)
         val from = current.indexOfFirst { id(it) == id(moved) }

@@ -336,8 +336,21 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 SectionTitle(stringResource(R.string.meeting_tasks), Modifier.padding(start = FormIndent - 16.dp), place = Place.PLANNER)
                 val kids = model.state.membership.members[existing.key].orEmpty()
                 if (kids.isEmpty()) Text(stringResource(R.string.meeting_no_tasks), Modifier.padding(start = FormIndent, end = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                kids.forEach { t ->
-                    FormRow(Icons.Outlined.TaskAlt, onClick = { onOpenTask(t) }) {
+                val up = stringResource(R.string.move_up)
+                val down = stringResource(R.string.move_down)
+                kids.forEachIndexed { i, t ->
+                    // Up and down for TalkBack, as a slot's tasks: they write the links' order numbers.
+                    fun move(toUp: Boolean): Boolean { vm.dropTask(t, existing.start, existing.key, Slots.stepIndex(i, toUp)); return true }
+                    FormRow(
+                        Icons.Outlined.TaskAlt,
+                        Modifier.semantics {
+                            customActions = listOfNotNull(
+                                CustomAccessibilityAction(up) { move(true) }.takeIf { i > 0 },
+                                CustomAccessibilityAction(down) { move(false) }.takeIf { i < kids.size - 1 },
+                            )
+                        },
+                        onClick = { onOpenTask(t) },
+                    ) {
                         Text(t.title, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         IconButton(onClick = { vm.leaveMeeting(t) }) { Icon(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.remove_from_meeting)) }
                     }
