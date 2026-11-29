@@ -101,7 +101,7 @@ planner/
             │   │   ├── calendar/     TimeGrid (day, 3 days, week), MonthView
             │   │   ├── tasks/        TasksPanel (the Tasks sheet or pane)
             │   │   ├── dialogs/      EventDialog, TaskDialog, TimeDialogs (time entry, new timer, quick add)
-            │   │   ├── settings/     SettingsScreen, ProjectEditor
+            │   │   ├── settings/     SettingsScreen, ProjectEditor, ColorPicker
             │   │   ├── onboarding/   First-run steps
             │   │   ├── drag/         Drag and drop between Tasks and the calendar
             │   │   ├── components/   Shared rows, pickers, dialogs, place hints

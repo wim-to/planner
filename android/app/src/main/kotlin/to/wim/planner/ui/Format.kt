@@ -53,14 +53,16 @@ object Format {
         val minutes = (start - now) / Dates.MINUTE
         return when {
             start <= now -> "$range · $nowWord"
-            days == 0L && minutes < 60 -> "$range · " + inMinutes(duration(minutes.coerceAtLeast(1)))
+            days == 0L && minutes < 60 -> "$range · " + inMinutes("${minutes.coerceAtLeast(1)} min")
             days == 0L -> range
             days == 1L -> "$tomorrow · $range"
             else -> dayMedium(Dates.dayOf(start, zone)) + " · " + range
         }
     }
 
-    fun duration(minutes: Long): String = if (minutes >= 60) String.format(locale, "%d:%02d", minutes / 60, minutes % 60) else "$minutes min"
+    /** A logged or planned length, as on the web: "1 u 42" ([hour] is the unit word, "u" or "h"), or "42 min". */
+    fun duration(minutes: Long, hour: String): String =
+        if (minutes >= 60) String.format(locale, "%d %s %02d", minutes / 60, hour, minutes % 60) else "$minutes min"
 
     /** A deadline or planning value ("2026-12-01" or ISO with time) as a short label. */
     fun value(v: String?): String {

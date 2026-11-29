@@ -1,7 +1,7 @@
 // The shell: top bar, calendar, the Taken / Tijd sidebar (wide) or dock (narrow), panels,
 // dialogs, the search palette, keyboard shortcuts, settings and the first-run setup.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Add20Regular, ChevronDown16Regular, ChevronLeft20Regular, ChevronRight20Regular, ChevronUp16Regular, Search20Regular, Settings20Regular } from '@fluentui/react-icons';
+import { Add20Regular, ChevronDown16Regular, ChevronLeft20Regular, ChevronRight20Regular, ChevronUp16Regular, Filter20Filled, Filter20Regular, Search20Regular, Settings20Regular } from '@fluentui/react-icons';
 import { useStore } from './store/useStore.js';
 import { parseYMD, periodTitle, shiftAnchor, viewRange } from './lib/dates.js';
 import { SHORTCUTS, search, shortcutFor } from './lib/commands.js';
@@ -9,11 +9,12 @@ import { ONBOARDING_KEY, currentStep } from './lib/onboarding.js';
 import { intlLocale } from './i18n.js';
 import { BrandMark, Confirm, Dialog, IconButton, Segmented, Toasts, fmtDate, fmtTime, useLocale, useMedia, useT } from './components/ui.jsx';
 import { Calendar } from './components/Calendar.jsx';
-import { Board, TaskList, TasksToolbar } from './components/Tasks.jsx';
+import { Board, FilterDialog, TaskList, TasksToolbar } from './components/Tasks.jsx';
 import { TimePane, TimerChip } from './components/Time.jsx';
 import { Panel } from './components/Panels.jsx';
 import { Settings } from './components/Settings.jsx';
 import { Onboarding } from './components/Onboarding.jsx';
+import { defaultView } from './lib/settings.js';
 
 function useTheme() {
   const theme = useStore((s) => s.settings.theme);
@@ -42,11 +43,20 @@ export function App() {
   useEffect(() => {
     if (ready && platform) setOnboarding(platform.storage.get(ONBOARDING_KEY) || {});
   }, [ready, platform]);
-  const step = onboarding ? currentStep(onboarding, accounts) : null;
+  const settings = useStore((s) => s.settings);
+  const step = onboarding ? currentStep(onboarding, accounts, settings) : null;
   const saveOnboarding = (next) => {
     platform.storage.set(ONBOARDING_KEY, next);
     setOnboarding(next);
   };
+  // A returning user who just signed in: remember the setup as done on this device.
+  const returning = !!(onboarding && !onboarding.done && step === null);
+  useEffect(() => {
+    if (returning) {
+      platform.storage.set(ONBOARDING_KEY, { done: true });
+      setOnboarding({ done: true });
+    }
+  }, [returning, platform]);
 
   useShortcuts({ blocked: step !== null || settingsOpen || palette || help, openSearch: () => setPalette(true), openHelp: () => setHelp(true) });
 
@@ -92,7 +102,7 @@ function useShortcuts({ blocked, openSearch, openHelp }) {
       }
       if (s.panel && action !== 'help') return;
       e.preventDefault();
-      const view = s.device.view || s.settings.view;
+      const view = s.device.view || defaultView(s.settings.view, window.innerWidth);
       if (action.startsWith('view:')) s.setView(action.slice(5));
       else if (action === 'today') s.setAnchor(new Date());
       else if (action === 'next' || action === 'prev') s.setAnchor(shiftAnchor(view, parseYMD(s.device.anchor), action === 'next' ? 1 : -1));
@@ -107,11 +117,14 @@ function useShortcuts({ blocked, openSearch, openHelp }) {
 function TopBar({ onSearch }) {
   const t = useT();
   const locale = useLocale();
-  const view = useStore((s) => s.device.view || s.settings.view);
+  const view = useStore((s) => s.device.view || defaultView(s.settings.view, window.innerWidth));
   const anchor = useStore((s) => s.device.anchor);
   const weekStart = useStore((s) => s.settings.weekStart);
   const { setView, setAnchor, openPanel } = useStore.getState();
   const google = useStore((s) => s.accounts.google.connected);
+  // A dot on "Tonen" when a calendar or project is hidden.
+  const filtered = useStore((s) => s.calendars.some((c) => !s.calOn(c.id)) || s.settings.projects.some((p) => p.hidden));
+  const [filter, setFilter] = useState(false);
   const a = parseYMD(anchor);
   const title = periodTitle(view, a, viewRange(view, a, weekStart).days, locale);
   const views = [
@@ -153,6 +166,12 @@ function TopBar({ onSearch }) {
       <IconButton label={t('search.open')} onClick={onSearch}>
         <Search20Regular />
       </IconButton>
+      {google && (
+        <IconButton label={filtered ? t('filter.titleActive') : t('filter.title')} className={`icon-btn${filtered ? ' has-dot' : ''}`} onClick={() => setFilter(true)}>
+          {filtered ? <Filter20Filled /> : <Filter20Regular />}
+        </IconButton>
+      )}
+      {filter && <FilterDialog onClose={() => setFilter(false)} />}
       {google && (
         <IconButton label={t('new.title')} onClick={() => openPanel({ type: 'new' })}>
           <Add20Regular />

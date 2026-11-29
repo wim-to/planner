@@ -60,16 +60,17 @@ Android: JVM tests in `android/app/src/test/` (96 tests):
 
 | File | Covers |
 |---|---|
-| `SettingsAndMergeTest` | The synced settings document: defaults, odd values, unknown keys such as `calsync` kept, the merge rule |
+| `SettingsAndMergeTest` | The synced settings document: defaults, odd values, unknown keys such as `calsync` kept, the merge rule, Google Calendar's colours and the order new projects get them |
 | `NotifySettingsTest` | The `notify` key with the web app's field names, rejected values, unknown keys kept |
 | `RemindersTest` | Which reminders fire when: own and calendar-default popups, hidden calendars and declined events, planned tasks with a lead, all-day items at the chosen time (a day lead the day before), deadlines, done tasks, long-running timers |
-| `SlotsTest`, `MembershipTest`, `PlanningTest` | Slot descriptions exactly as the spec; which tasks belong to a slot or meeting; planning values |
+| `SlotsTest`, `MembershipTest`, `PlanningTest` | Slot descriptions exactly as the spec; which tasks belong to a slot or meeting; planning values; why Taken is empty (no source, a load error, nothing open) |
 | `RecurrenceTest` | "This and following": the old series ends before the instance, the new one keeps the rule; which id an edit goes to |
 | `AgendaTest` | Day agendas for the widgets, the next item, a day's load, search |
 | `TaskPropsTest` | Reading, writing and diffing the Notion properties the task dialog edits (the undo) |
-| `TimeTrackingTest` | Rounding and the properties written on start and stop, as Time Tracker for Notion |
+| `TimeTrackingTest` | Rounding and the properties written on start, stop and edit (running or not, opdracht cleared), as Time Tracker for Notion; what blocks a stop (description, then opdracht); discard vs delete; "Start" (yesterday when later than now) and "Einde" (next day when before the start); the time fields guessed from a database and the drop-down choices |
 | `ApiClientsTest`, `CalendarExtrasTest` | Google, Notion and ClickUp parsing; reminders, series, video links and RSVP |
 | `AccountsTest`, `ServerAccountsTest`, `TokensClientTest`, `DocSyncerTest` | Sign-in and renewal; Notion and ClickUp from the server (`/tokens`) as on the web and Windows; the synced documents: offline copy, save, 409 merge |
+| `FormatTest`, `AppLanguageTest` | Month titles, the widget's "next" text and lengths as "1 u 42" in the app's language; the app language as a locale (nl-BE, en-GB) |
 | `BackupRulesTest` | Only the settings file is backed up; tokens and caches never |
 
 Plus the release-script tests in `android/scripts/tests/` (version parsing and bumping, version codes, keystore-secret decoding).

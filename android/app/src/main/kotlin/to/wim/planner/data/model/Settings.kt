@@ -183,7 +183,7 @@ object SettingsCodec {
         return Project(
             id = id,
             name = o.s("name").orEmpty(),
-            color = o.s("color")?.takeIf(::isHex) ?: "#2D7FF9",
+            color = o.s("color")?.takeIf(::isHex) ?: DEFAULT_COLOR,
             hidden = o.b("hidden") ?: false,
             sources = o.a("sources").mapNotNull { decodeSource(it as? JsonObject) },
             time = decodeTime(o.o("time")),
@@ -280,6 +280,30 @@ object SettingsCodec {
 
     fun isHex(value: String): Boolean = Regex("^#[0-9a-fA-F]{6}$").matches(value)
 
-    /** Colours offered for projects and calendars (readable as a 4 px bar and behind white text). */
-    val PALETTE = listOf("#2D7FF9", "#3949AB", "#00796B", "#2E7D32", "#B5531C", "#C2185B", "#7B1FA2", "#5D4037", "#455A64", "#AD1457")
+    /**
+     * Google Calendar's event colours, in Google's order, with their names (the key of the label
+     * shown in the colour picker). The same list as the web app's GOOGLE_COLORS.
+     */
+    val GOOGLE_COLORS = listOf(
+        "tomato" to "#D50000",
+        "flamingo" to "#E67C73",
+        "tangerine" to "#F4511E",
+        "banana" to "#F6BF26",
+        "sage" to "#33B679",
+        "basil" to "#0B8043",
+        "peacock" to "#039BE5",
+        "blueberry" to "#3F51B5",
+        "lavender" to "#7986CB",
+        "grape" to "#8E24AA",
+        "graphite" to "#616161",
+    )
+
+    /** The colours new projects get in turn, so neighbours differ clearly (web PROJECT_COLORS). */
+    val PROJECT_COLORS = listOf("#039BE5", "#0B8043", "#F4511E", "#8E24AA", "#D50000", "#3F51B5", "#F6BF26", "#E67C73", "#33B679", "#7986CB", "#616161")
+
+    /** The colour of a project without a valid one (Peacock). */
+    const val DEFAULT_COLOR = "#039BE5"
+
+    /** The colour the next new project gets, after [count] existing ones. */
+    fun nextProjectColor(count: Int): String = PROJECT_COLORS[Math.floorMod(count, PROJECT_COLORS.size)]
 }

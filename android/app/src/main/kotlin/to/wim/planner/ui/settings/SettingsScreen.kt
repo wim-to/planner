@@ -21,8 +21,9 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -168,11 +169,13 @@ fun SettingsScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { vm.updateSettings { s -> s.copy(projects = s.projects.toMutableList().apply { add(i - 1, removeAt(i)) }) } }, enabled = i > 0) {
-                        Icon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.move_up))
+                        Icon(Icons.Outlined.ArrowUpward, stringResource(R.string.move_up))
                     }
                     IconButton(onClick = { vm.updateSettings { s -> s.copy(projects = s.projects.toMutableList().apply { add(i + 1, removeAt(i)) }) } }, enabled = i < settings.projects.size - 1) {
-                        Icon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.move_down))
+                        Icon(Icons.Outlined.ArrowDownward, stringResource(R.string.move_down))
                     }
+                    // The row opens the project editor.
+                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -260,7 +263,7 @@ fun SettingsScreen(
 fun newProject(settings: PlannerSettings) = Project(
     id = "p" + UUID.randomUUID().toString().replace("-", "").take(10),
     name = "",
-    color = SettingsCodec.PALETTE[settings.projects.size % SettingsCodec.PALETTE.size],
+    color = SettingsCodec.nextProjectColor(settings.projects.size),
 )
 
 /** A short set of exclusive options shown at once: a label above a segmented button row. */
@@ -339,30 +342,3 @@ private fun leadLabel(m: Int): String = when (m) {
 
 @Composable
 private fun longLabel(h: Int): String = if (h == 0) stringResource(R.string.off) else pluralStringResource(R.plurals.after_hours, h, h)
-
-/** The project palette, or the calendar's own colour (null). */
-@Composable
-fun ColorPicker(current: String?, onPick: (String?) -> Unit, onDismiss: () -> Unit, allowDefault: Boolean = true) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.color)) },
-        text = {
-            val name = stringResource(R.string.color)
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                SettingsCodec.PALETTE.forEach { c ->
-                    val on = c.equals(current, true)
-                    val color = hexColor(c)
-                    IconButton(onClick = { onPick(c) }, modifier = Modifier.semantics { contentDescription = name; selected = on }) {
-                        Box(contentAlignment = Alignment.Center) {
-                            ColorDot(color, size = 32)
-                            // The chosen colour carries a check, so it doesn't rely on size or colour alone.
-                            if (on) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = if (color.luminance() > 0.45f) Color.Black else Color.White)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { if (allowDefault) TextButton(onClick = { onPick(null) }) { Text(stringResource(R.string.color_default)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
-}

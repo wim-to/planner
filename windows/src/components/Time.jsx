@@ -1,23 +1,32 @@
 // Tijd: the running timer, a new timer, the day's entries, and the stop dialog when Notion needs
 // an opdracht or a description first.
 import { useEffect, useState } from 'react';
-import { ErrorCircle16Regular, Play16Filled, Stop16Filled } from '@fluentui/react-icons';
+import { Delete16Regular, ErrorCircle16Regular, Play16Filled, Stop16Filled, Timer20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { clock, sameDay } from '../lib/dates.js';
 import { Dialog, Field, IconButton, capitalize, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+import { startAt } from '../lib/timeTracking.js';
 
 export function TimerChip() {
   const t = useT();
   const running = useStore((s) => s.entries.find((e) => e.running));
   const stopTimer = useStore((s) => s.stopTimer);
   const openPanel = useStore((s) => s.openPanel);
+  const canTrack = useStore((s) => s.accounts.notion.connected && s.settings.projects.some((p) => p.time));
   const [, tick] = useState(0);
   useEffect(() => {
     if (!running) return undefined;
     const id = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(id);
   }, [running]);
-  if (!running) return null;
+  if (!running) {
+    // No timer running: a new one is always one click away in the top bar.
+    return canTrack ? (
+      <IconButton label={t('timer.new')} onClick={() => openPanel({ type: 'newTimer' })}>
+        <Timer20Regular />
+      </IconButton>
+    ) : null;
+  }
   return (
     <div className="timer-chip" role="timer" aria-label={t('timer.running')}>
       <span className="pulse" aria-hidden="true" />
@@ -118,11 +127,12 @@ export function NewTimerDialog({ onClose, task = null }) {
   const [projectId, setProjectId] = useState((task && projects.some((p) => p.id === task.projectId) && task.projectId) || (projects[0] || {}).id || '');
   const [description, setDescription] = useState(task ? task.title : '');
   const [opdracht, setOpdracht] = useState('');
+  const [since, setSince] = useState('');
   const project = projects.find((p) => p.id === projectId);
   const options = useOpdrachtOptions(project);
   const submit = async (e) => {
     e.preventDefault();
-    if (await startTimer({ projectId, description, task, opdrachtId: opdracht || (options && options.length === 1 ? options[0].id : null) })) onClose();
+    if (await startTimer({ projectId, description, task, start: since ? startAt(since) : null, opdrachtId: opdracht || (options && options.length === 1 ? options[0].id : null) })) onClose();
   };
   return (
     <Dialog title={t('timer.new')} onClose={onClose} labelledBy="nt-title">
@@ -139,6 +149,9 @@ export function NewTimerDialog({ onClose, task = null }) {
               </option>
             ))}
           </select>
+        </Field>
+        <Field label={t('timer.startedAt')} hint={t('timer.startedAtHint')}>
+          <input className="input" style={{ width: 'auto', alignSelf: 'flex-start' }} type="time" step="300" value={since} onChange={(e) => setSince(e.target.value)} />
         </Field>
         {project && project.time.opdracht && (
           <Field label={t('time.opdracht')}>
@@ -165,17 +178,18 @@ export function NewTimerDialog({ onClose, task = null }) {
   );
 }
 
-export function StopDialog({ entry, onClose }) {
+export function StopDialog({ entry, end = null, onClose }) {
   const t = useT();
   const project = useStore((s) => s.settings.projects.find((p) => p.id === entry.projectId));
   const stopTimer = useStore((s) => s.stopTimer);
+  const deleteEntry = useStore((s) => s.deleteEntry);
   const [description, setDescription] = useState(entry.description);
   const [opdracht, setOpdracht] = useState(entry.opdrachtIds[0] || '');
   const options = useOpdrachtOptions(project);
   const needDesc = project && project.time.descriptionRequired;
   const submit = async (e) => {
     e.preventDefault();
-    if (await stopTimer(entry, { description, opdrachtId: opdracht || null })) onClose();
+    if (await stopTimer(entry, { description, opdrachtId: opdracht || null, end })) onClose();
   };
   return (
     <Dialog title={t('timer.stopTitle')} onClose={onClose} labelledBy="st-title">
@@ -198,6 +212,10 @@ export function StopDialog({ entry, onClose }) {
           </Field>
         )}
         <div className="acts">
+          <button type="button" className="btn subtle danger" onClick={async () => (await deleteEntry(entry)) && onClose()}>
+            <Delete16Regular /> {t('timer.discard')}
+          </button>
+          <span className="grow" />
           <button type="button" className="btn subtle" onClick={onClose}>
             {t('common.cancel')}
           </button>

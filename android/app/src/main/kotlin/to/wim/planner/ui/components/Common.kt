@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
@@ -90,7 +92,7 @@ import java.time.ZoneOffset
 import java.util.Locale
 
 /** "#RRGGBB" to a colour; [fallback] when it isn't one. */
-fun hexColor(hex: String?, fallback: Color = Color(0xFF2D7FF9)): Color {
+fun hexColor(hex: String?, fallback: Color = Color(0xFF039BE5)): Color {
     val h = hex?.removePrefix("#") ?: return fallback
     return h.toLongOrNull(16)?.takeIf { h.length == 6 }?.let { Color(0xFF000000 or it) } ?: fallback
 }
@@ -201,6 +203,7 @@ fun FullScreenDialog(
     confirmEnabled: Boolean = true,
     large: Boolean = false,
     back: Boolean = false,
+    filledConfirm: Boolean = false,
     actions: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
@@ -220,7 +223,11 @@ fun FullScreenDialog(
         }
         val barActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
             actions()
-            if (confirm != null) TextButton(onClick = onConfirm, enabled = confirmEnabled, modifier = Modifier.padding(end = 4.dp)) { Text(confirm) }
+            if (confirm != null && filledConfirm) {
+                Button(onClick = onConfirm, enabled = confirmEnabled, modifier = Modifier.padding(start = 4.dp, end = 12.dp)) { Text(confirm) }
+            } else if (confirm != null) {
+                TextButton(onClick = onConfirm, enabled = confirmEnabled, modifier = Modifier.padding(end = 4.dp)) { Text(confirm) }
+            }
         }
         Scaffold(
             modifier = Modifier.fillMaxSize().imePadding().nestedScroll(scroll.nestedScrollConnection),
@@ -254,12 +261,17 @@ fun DialogBarsFollowTheme() {
 }
 
 @Composable
-fun ConfirmDialog(title: String, text: String?, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, dismiss: String = stringResource(R.string.action_cancel)) {
+fun ConfirmDialog(title: String, text: String?, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, dismiss: String = stringResource(R.string.action_cancel), destructive: Boolean = false) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = text?.let { { Text(it) } },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(confirm) } },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = if (destructive) ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error) else ButtonDefaults.textButtonColors(),
+            ) { Text(confirm) }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(dismiss) } },
     )
 }
@@ -329,20 +341,139 @@ fun TimePickerButton(label: String, minute: Int, onPick: (Int) -> Unit, modifier
         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
         Text(text)
     }
-    if (open) {
-        val state = rememberTimePickerState(minute / 60, minute % 60, is24Hour = true)
-        AlertDialog(
-            onDismissRequest = { open = false },
-            title = { Text(label) },
-            text = { TimePicker(state) },
-            confirmButton = {
-                TextButton(onClick = {
-                    onPick(state.hour * 60 + state.minute)
-                    open = false
-                }) { Text(stringResource(R.string.action_ok)) }
-            },
-            dismissButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.action_cancel)) } },
-        )
+    if (open) TimePickerDialogFor(label, minute, onPick, onDismiss = { open = false })
+}
+
+/** Material's time picker (24 hours) in a dialog. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimePickerDialogFor(label: String, minute: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    val state = rememberTimePickerState(minute / 60, minute % 60, is24Hour = true)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(label) },
+        text = { TimePicker(state) },
+        confirmButton = {
+            TextButton(onClick = {
+                onPick(state.hour * 60 + state.minute)
+                onDismiss()
+            }) { Text(stringResource(R.string.action_ok)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
+/**
+ * A row of a form in Google Calendar's style: an icon (or [leading], such as a colour dot) in a
+ * 24dp column on the left, the content lined up after it. Rows are separated by dividers, not
+ * by outlined boxes.
+ */
+@Composable
+fun FormRow(
+    icon: ImageVector?,
+    modifier: Modifier = Modifier,
+    leading: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+    onClickLabel: String? = null,
+    top: Boolean = false,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .then(if (onClick != null) Modifier.clickable(onClickLabel = onClickLabel, onClick = onClick) else Modifier)
+            .padding(start = 16.dp, end = 16.dp),
+        verticalAlignment = if (top) Alignment.Top else Alignment.CenterVertically,
+    ) {
+        Box(Modifier.padding(top = if (top) 16.dp else 0.dp).size(24.dp), contentAlignment = Alignment.Center) {
+            when {
+                leading != null -> leading()
+                icon != null -> Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.width(16.dp))
+        content()
+    }
+}
+
+/** The content start of a [FormRow] (16dp padding, 24dp icon, 16dp gap), for text lined up with it. */
+val FormIndent = 56.dp
+
+/** A text field without a box or underline, with [placeholder] while empty (the title and notes of a form). */
+@Composable
+fun PlainField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyLarge,
+    enabled: Boolean = true,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+) {
+    val color = MaterialTheme.colorScheme.onSurface
+    androidx.compose.foundation.text.BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        enabled = enabled,
+        singleLine = singleLine,
+        minLines = minLines,
+        textStyle = style.copy(color = color),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+        modifier = modifier.semantics { contentDescription = placeholder },
+        decorationBox = { inner ->
+            Box(Modifier.padding(vertical = 16.dp)) {
+                if (value.isEmpty()) Text(placeholder, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                inner()
+            }
+        },
+    )
+}
+
+/** A date as text that opens the date picker (a form row's date). */
+@Composable
+fun DateText(label: String, day: LocalDate, text: String, onPick: (LocalDate) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    var open by remember { mutableStateOf(false) }
+    Box(
+        modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { open = true }.semantics { contentDescription = "$label: $text" },
+        contentAlignment = Alignment.CenterStart,
+    ) { Text(text, style = MaterialTheme.typography.bodyLarge) }
+    if (open) DatePickerDialogFor(day, onPick, onDismiss = { open = false })
+}
+
+/** A time as text that opens the time picker (a form row's time). */
+@Composable
+fun TimeText(label: String, minute: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    var open by remember { mutableStateOf(false) }
+    val text = "%02d:%02d".format(minute / 60, minute % 60)
+    Box(
+        modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { open = true }.padding(horizontal = 8.dp).semantics { contentDescription = "$label: $text" },
+        contentAlignment = Alignment.CenterEnd,
+    ) { Text(text, style = MaterialTheme.typography.bodyLarge) }
+    if (open) TimePickerDialogFor(label, minute, onPick, onDismiss = { open = false })
+}
+
+/**
+ * An optional time in a form row: [label] with [hint] below it, and the time (or "--:--" while
+ * empty) that opens the time picker at [suggest]. A set time has a clear button to empty it again.
+ */
+@Composable
+fun RowScope.OptionalTime(label: String, hint: String, minute: Int?, suggest: Int, onPick: (Int?) -> Unit) {
+    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (minute == null) {
+        var open by remember { mutableStateOf(false) }
+        Box(
+            Modifier.heightIn(min = 48.dp).clickable(onClickLabel = label) { open = true }.padding(horizontal = 8.dp).semantics { contentDescription = "$label: $hint" },
+            contentAlignment = Alignment.CenterEnd,
+        ) { Text("--:--", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (open) TimePickerDialogFor(label, suggest, { onPick(it) }, onDismiss = { open = false })
+    } else {
+        TimeText(label, minute, { onPick(it) })
+        IconButton(onClick = { onPick(null) }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
     }
 }
 

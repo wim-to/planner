@@ -11,6 +11,7 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
    - **Agenda voor tijdsloten**: a separate calendar (for example "Planner") for time slots, so they stay apart from your appointments.
    - **Waar staan je taken?**: connect Notion, ClickUp or both. In Notion, choose the pages and databases Planner may use.
    - **Je eerste project**: a name, a colour and a task source (a Notion database or a ClickUp list).
+3. Already use Planner on another device? Sign in with the same Google account: your settings come along and the rest of the setup is skipped.
 
 ## 2. The calendar
 
@@ -31,10 +32,10 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 
 ## 4. Tracking time
 
-- Press ▶ next to a task, or **Nieuwe timer** in the **Tijd** tab, to start a timer. It is a row in the project's Notion time-tracking database, the same as Time Tracker for Notion, so a timer started in either app shows in both.
-- The running timer is shown at the top; ■ stops it. If the project asks for a description, Planner asks for it at stop.
+- Press ▶ next to a task, the timer button in the top bar, or **Nieuwe timer** in the **Tijd** tab, to start a timer. Forgot to start it? Fill in **Start** (empty: now; a time later than now is yesterday). It is a row in the project's Notion time-tracking database, the same as Time Tracker for Notion, so a timer started in either app shows in both.
+- The running timer is shown at the top; ■ stops it. Click it to change its description, opdracht or start time, or fill in **Einde** to stop it at an earlier time (empty: now; a time before the start is the next day). The stop is rounded the same way as a normal stop. If the project asks for a description, Planner asks for it at stop. **Timer verwijderen** cancels a running timer, also when required fields are empty.
 - The **Tijd** tab shows what you tracked per day.
-- Set up time tracking per project: **Instellingen › Projecten › Bewerken › Tijdregistratie**, then choose the database, rounding and whether a description is required.
+- Set up time tracking per project: **Instellingen › Projecten › Bewerken › Tijdregistratie**, then choose the database. Planner fills in its fields (description, date, status, running and stopped value, task link, opdracht); change any of them later in the same box. Also set rounding and whether a description is required.
 
 ## 5. Search and keyboard
 
@@ -44,12 +45,13 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 ## 6. Settings
 
 - **Accounts**: connect or disconnect (**Loskoppelen**) Google, Notion and ClickUp.
-- **Agenda's**: which calendars to show, their colours, and the calendar for time slots.
+- **Agenda's**: which calendars to show, their colours (Google Calendar's colours, or any other), and the calendar for time slots.
+- **Tonen** (the filter button in the top bar) hides calendars and projects; it shows a dot while something is hidden.
 - **Projecten**: name, colour, task sources and time tracking per project; order with the arrows.
 - **Weergave**: theme, language, first day of the week, default view, the hours a day shows.
 - **Meldingen**: reminders for appointments (from Google Calendar), for planned tasks and deadlines (how long before, and at what time for whole-day items), and when a timer runs for many hours. On the website reminders only come while Planner is open in the browser.
 - **Agendasynchronisatie** (not on a phone): copies appointments from source calendars into a destination calendar, also while no app is open. Per source: full, private (only "busy") or custom (title, description, location, colour, availability, extra time before and after). **Automatisch synchroniseren** sets how often; **Nu synchroniseren** runs it straight away and reports "N nieuw, N bijgewerkt, N verwijderd". **Kopieën wissen** removes all copies Planner made in a destination calendar. If Google asks to sign in again, press **Opnieuw aanzetten**.
-- **Windows** (Windows only): **Start bij aanmelden**. Closing the window keeps Planner in the tray next to the clock, with the timer.
+- **Windows** (Windows only): **Start bij aanmelden**. Closing the window keeps Planner in the tray next to the clock, with the timer. While a timer runs, the tray icon takes the project's colour.
 - **Back-up**: export or import your settings as a file.
 
 Settings are the same on every device you sign in on with the same Google account.
@@ -68,8 +70,19 @@ The Android app works like the website and Windows, with these differences:
   screen list. On a tablet or a wide phone in landscape it is a pane next to the calendar.
 - **Plan a task:** touch and hold it, then drag it into the calendar, onto a time slot or meeting, or
   back onto Tasks. A task inside a slot or meeting can be dragged out the same way.
-- **New:** the + button offers Afspraak, Tijdslot and Tijd. Tapping an empty spot in the calendar
-  makes a new event there. Pull down to refresh.
+- **Another day or week:** swipe the calendar left or right. The ☰ button opens the menu with the
+  views, calendars and projects.
+- **New:** the + button offers Afspraak, Tijdslot and Timer. Tapping an empty spot in the calendar
+  makes a new event there. In the month view, a day without events has **Afspraak toevoegen**. The
+  timer button at the top starts a new timer. Pull down to refresh.
+- **Timer:** a new timer has an optional **Start** (empty: now). Tap the timer bar to change the
+  description, opdracht, date or **Start**, or to set **Einde** (empty: now) to stop it at that time;
+  **Stoppen** saves and stops, **Timer verwijderen** throws the timer away without recording it.
+- **Empty Tasks:** without a task source, **Projecten instellen** opens the settings; when a source
+  failed to load, **Opnieuw proberen** tries again; otherwise **Nieuwe taak** adds one.
+- **Meetings:** **Taak koppelen** in a meeting links a task to it, the same as dragging it onto the
+  meeting.
+- **Colours:** projects and calendars use Google Calendar's colours; **Andere kleur** picks any colour.
 - **Share to Planner:** in another app, share a link or text and pick Planner. It becomes a new task;
   choose the project, a deadline and, if you like, when to plan it.
 - **Notifications:** the first start asks to allow them. The running timer stays in the
@@ -77,4 +90,6 @@ The Android app works like the website and Windows, with these differences:
   the phone does not allow exact alarms, Settings shows a row to allow them (otherwise reminders can
   be a few minutes late).
 - **Widgets:** touch and hold the home screen, choose Widgets and look for Planner: Vandaag,
-  Volgende, Taken, Timer and Week. In the Taken widget, tap the header to show another project.
+  Volgende, Taken, Timer, Week, Planning (everything in the next two weeks, scrollable) and Agenda
+  en taken (today's agenda with the tasks due today). In the Taken widget, tap the header to show
+  another project.

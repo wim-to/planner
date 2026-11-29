@@ -10,6 +10,7 @@ const { createAuth } = require('./auth.cjs');
 const { createApi } = require('./apiRequest.cjs');
 const { restoreBounds } = require('./windowState.cjs');
 const { cleanNotification, cleanTimerState, menuItems, tooltip } = require('./tray.cjs');
+const { DEFAULT_COLOR, encodePNG, tint } = require('./trayIcon.cjs');
 const { APP_ORIGIN, APP_SCHEME, resolveBundlePath } = require('./bundlePath.cjs');
 const { createUpdater, updatesEnabled } = require('./updater.cjs');
 
@@ -224,6 +225,17 @@ function trayAction(id) {
   if (id === 'start' || id === 'stop') mainWindow?.webContents.send('tray:action', id);
 }
 
+// The tray icon: the app icon, or while a timer runs the calendar shape in the project's colour.
+function trayImage() {
+  if (!timerState.running) return nativeImage.createFromPath(assetPath('icon.ico'));
+  const template = nativeImage.createFromPath(assetPath('tray-template.png'));
+  if (template.isEmpty()) return nativeImage.createFromPath(assetPath('icon.ico'));
+  const { width, height } = template.getSize();
+  const png = encodePNG(width, height, tint(template.toBitmap(), width, height, timerState.color || DEFAULT_COLOR));
+  // The template is drawn at twice the tray's 16 px, so it stays sharp at 200 % scaling.
+  return nativeImage.createFromBuffer(png, { scaleFactor: 2 });
+}
+
 function updateTray() {
   if (!tray) return;
   tray.setToolTip(tooltip(timerState, locale()));
@@ -232,7 +244,7 @@ function updateTray() {
 }
 
 function createTray() {
-  tray = new Tray(nativeImage.createFromPath(assetPath('icon.ico')));
+  tray = new Tray(trayImage());
   tray.on('click', () => showWindow());
   updateTray();
   // The tooltip shows the running time.
@@ -241,6 +253,7 @@ function createTray() {
 
 on('timer:state', (_event, state) => {
   timerState = cleanTimerState(state);
+  tray?.setImage(trayImage());
   updateTray();
 });
 on('notify:show', (_event, data) => {

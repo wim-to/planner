@@ -50,6 +50,20 @@ export function detectTimeConfig(schema) {
   return { title: titleProp, date: date.name, status: status.name, running, done, taskRelation: taskRelation ? taskRelation.name : null, opdracht: opdracht ? opdracht.name : null };
 }
 
+/** What each time-tracking field can be set to, from a database schema (the settings drop-downs). */
+export function timeFieldOptions(schema) {
+  const props = (schema && schema.props) || [];
+  const names = (...types) => props.filter((p) => types.includes(p.type)).map((p) => p.name);
+  const statusOptions = Object.fromEntries(props.filter((p) => p.type === 'status' || p.type === 'select').map((p) => [p.name, (p.options || []).map((o) => o.name)]));
+  return { title: names('title'), date: names('date'), status: Object.keys(statusOptions), statusOptions, relation: names('relation') };
+}
+
+/** The config after choosing another status property: its running and done values are guessed again. */
+export function withStatus(cfg, schema, status) {
+  const guess = detectTimeConfig({ ...schema, props: (schema.props || []).filter((p) => !(p.type === 'status' || p.type === 'select') || p.name === status) });
+  return { ...cfg, status, running: guess ? guess.running : '', done: guess ? guess.done : '' };
+}
+
 const statusValue = (type, name) => (type === 'select' ? { select: { name } } : { status: { name } });
 const relation = (ids) => ({ relation: ids.map((id) => ({ id })) });
 
@@ -74,6 +88,20 @@ export function stopProperties(cfg, statusType, { start, end, description, opdra
   };
   if (description !== undefined) props[cfg.title] = { title: [{ type: 'text', text: { content: description } }] };
   if (cfg.opdracht && opdrachtId) props[cfg.opdracht] = relation([opdrachtId]);
+  return props;
+}
+
+/**
+ * Properties for editing an entry, running or not: description, start (and end when stopped) and
+ * the opdracht. A running entry keeps its open range and its running status. Edited times are kept
+ * as typed, without rounding.
+ */
+export function editProperties(cfg, { description, start, end = null, opdrachtId }) {
+  const props = {
+    [cfg.title]: { title: [{ type: 'text', text: { content: description || '' } }] },
+    [cfg.date]: { date: end ? { start: offsetISO(start), end: offsetISO(end) } : { start: offsetISO(start) } },
+  };
+  if (cfg.opdracht && opdrachtId !== undefined) props[cfg.opdracht] = relation(opdrachtId ? [opdrachtId] : []);
   return props;
 }
 
@@ -127,4 +155,32 @@ export function totalsByDay(entries, now, dayKey) {
     out[k] = (out[k] || 0) + Math.max(0, Math.round((end - e.start) / MIN));
   }
   return out;
+}
+
+/** The confirmation for deleting an entry, as translation keys. Deleting a running timer cancels
+ *  it, whatever its required fields say. */
+export function deleteConfirmKeys(entry) {
+  return entry.running
+    ? { title: 'timer.discardTitle', body: 'timer.discardBody', action: 'timer.discard' }
+    : { title: 'time.deleteTitle', body: 'time.deleteBody', action: 'common.delete' };
+}
+
+/** "HH:MM" as the latest such moment not after `now`: a start time typed for a new timer. Empty
+ *  means now. A time later than now is yesterday (the timer started before midnight). */
+export function startAt(hhmm, now = new Date()) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || '');
+  if (!m) return now;
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Number(m[1]), Number(m[2]));
+  if (d > now) d.setDate(d.getDate() - 1);
+  return d;
+}
+
+/** "HH:MM" as the first such moment after `start`: the chosen end of a running timer. Empty
+ *  means now. A time before the start is the next day. */
+export function stopAt(start, hhmm, now = new Date()) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || '');
+  if (!m) return now;
+  const d = new Date(start.getFullYear(), start.getMonth(), start.getDate(), Number(m[1]), Number(m[2]));
+  if (d <= start) d.setDate(d.getDate() + 1);
+  return d;
 }

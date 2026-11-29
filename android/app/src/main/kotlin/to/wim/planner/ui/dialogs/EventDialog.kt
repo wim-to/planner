@@ -2,27 +2,48 @@ package to.wim.planner.ui.dialogs
 
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
+import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.HowToReg
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.WorkOutline
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -38,32 +59,40 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import to.wim.planner.R
 import to.wim.planner.data.api.EventDraft
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.SeriesScope
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.Task
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
-import to.wim.planner.ui.components.ChoiceField
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
-import to.wim.planner.ui.components.DatePickerButton
+import to.wim.planner.ui.components.DateText
+import to.wim.planner.ui.components.FormIndent
+import to.wim.planner.ui.components.FormRow
 import to.wim.planner.ui.components.FullScreenDialog
+import to.wim.planner.ui.components.PlainField
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.SectionTitle
-import to.wim.planner.ui.components.TimePickerButton
+import to.wim.planner.ui.components.TimeText
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.viewmodel.PlannerViewModel
-import androidx.compose.foundation.selection.toggleable
+import java.time.LocalDate
 
 /** What the event dialog edits: an existing event, or a new Afspraak or Tijdslot at [start]. */
 sealed interface EventTarget {
@@ -73,8 +102,10 @@ sealed interface EventTarget {
 }
 
 /**
- * Afspraak and Tijdslot: title, time, calendar, free/busy (Afspraak) or project and ordered
- * tasks (Tijdslot). For an invitation: Ja / Nee / Misschien and Deelnemen.
+ * Afspraak and Tijdslot, laid out like Google Calendar's form: a large title without a box,
+ * then rows led by an icon and separated by dividers (all day, start, end, calendar or project,
+ * busy/free, location, description). A time slot shows its project and ordered tasks; an
+ * invitation Ja / Nee / Misschien, Deelnemen and the guests.
  */
 @Composable
 fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel, onOpenTask: (Task) -> Unit, onDismiss: () -> Unit) {
@@ -83,6 +114,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val isSlot = existing?.let(model::isSlot) ?: (target as EventTarget.New).slot
     val start0 = existing?.start ?: (target as EventTarget.New).start
     val end0 = existing?.end ?: (start0 + Dates.HOUR)
+    val allDay0 = existing?.allDay ?: false
     val slotInfo = existing?.let { Slots.parse(it.description, it.title, model.settings) }
     val writable = model.data.calendars.filter { it.writable }
     val canEdit = existing == null || (model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true && existing.organizerSelf)
@@ -90,9 +122,11 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
 
     var title by rememberSaveable { mutableStateOf(existing?.title.orEmpty()) }
     var day by rememberSaveable { mutableStateOf(Dates.dayOf(start0, zone).toString()) }
+    // An all-day end is exclusive in Google; the form shows the last day itself.
+    var endDay by rememberSaveable { mutableStateOf(Dates.dayOf(if (allDay0) end0 - 1 else end0, zone).toString()) }
     var startMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(start0, zone)) }
-    var endMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(end0, zone).let { if (it == 0 && end0 > start0) 24 * 60 else it }) }
-    var allDay by rememberSaveable { mutableStateOf(existing?.allDay ?: false) }
+    var endMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(end0, zone)) }
+    var allDay by rememberSaveable { mutableStateOf(allDay0) }
     var cal by rememberSaveable {
         mutableStateOf(existing?.calendarId ?: if (isSlot) model.settings.slotCal.orEmpty() else (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.id.orEmpty())
     }
@@ -102,15 +136,26 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var project by rememberSaveable { mutableStateOf(slotInfo?.projectId ?: model.settings.projects.firstOrNull { !it.hidden }?.id) }
     val slotTasks = remember { mutableStateListOf<Task>().apply { existing?.let { addAll(model.state.membership.members[it.key].orEmpty()) } } }
     var picking by remember { mutableStateOf(false) }
+    var pickingMeeting by remember { mutableStateOf(false) }
     var askNotify by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
     var askScope by remember { mutableStateOf<((SeriesScope) -> Unit)?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
 
-    val d = java.time.LocalDate.parse(day)
+    val d = LocalDate.parse(day)
+    val ed = LocalDate.parse(endDay)
     val startMs = if (allDay) Dates.startOfDay(d, zone) else Dates.at(d, startMin, zone)
-    val endMs = if (allDay) Dates.startOfDay(d.plusDays(1), zone) else Dates.at(d, endMin, zone)
+    val endMs = if (allDay) Dates.startOfDay(ed.plusDays(1), zone) else Dates.at(ed, endMin, zone)
     val valid = endMs > startMs && cal.isNotEmpty()
+
+    // Moving the start keeps the length, as in Google Calendar.
+    fun moveStart(newStart: Long) {
+        val newEnd = newStart + (endMs - startMs).coerceAtLeast(if (allDay) Dates.DAY else 0L)
+        day = Dates.dayOf(newStart, zone).toString()
+        startMin = Dates.minuteOfDay(newStart, zone)
+        endDay = Dates.dayOf(if (allDay) newEnd - 1 else newEnd, zone).toString()
+        endMin = Dates.minuteOfDay(newEnd, zone)
+    }
 
     // A change to an event with guests asks whether to tell them; a repeating one asks which part.
     fun withChoices(action: (notify: Boolean, scope: SeriesScope) -> Unit) {
@@ -138,118 +183,124 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         }
     }
 
-    val dialogTitle = stringResource(
-        when {
-            existing == null && isSlot -> R.string.new_slot
-            existing == null -> R.string.new_event
-            isSlot -> R.string.kind_slot
-            else -> R.string.kind_event
-        },
-    )
     FullScreenDialog(
-        title = dialogTitle,
+        title = "",
         confirm = if (canEdit) stringResource(R.string.action_save) else null,
         confirmEnabled = valid && !saving,
+        filledConfirm = true,
         onDismiss = onDismiss,
         onConfirm = ::save,
         actions = {
-            if (existing != null && canEdit) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_delete)) }
             existing?.htmlLink?.let { link ->
-                IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, link.toUri())) }) { Icon(Icons.Outlined.OpenInNew, stringResource(R.string.open_in_google)) }
+                IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, link.toUri())) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_google)) }
             }
+            if (existing != null && canEdit) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_delete)) }
         },
     ) {
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (!isSlot) {
-                OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.field_title)) }, enabled = canEdit, singleLine = true, modifier = Modifier.fillMaxWidth())
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                DatePickerButton(stringResource(R.string.field_date), d, Format.dayMedium(d), { day = it.toString() })
-                if (!allDay) {
-                    TimePickerButton(stringResource(R.string.field_start), startMin, { m ->
-                        val len = endMin - startMin
-                        startMin = m
-                        endMin = (m + len).coerceAtMost(24 * 60)
-                    })
-                    TimePickerButton(stringResource(R.string.field_end), endMin.coerceAtMost(24 * 60 - 1), { endMin = it })
-                }
-            }
-            if (!isSlot) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(allDay, enabled = canEdit, role = Role.Switch) { allDay = it },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(R.string.all_day), Modifier.weight(1f))
-                    Switch(allDay, onCheckedChange = null, enabled = canEdit)
-                }
-            }
-            if (!valid && cal.isNotEmpty()) Text(stringResource(R.string.error_end_before_start), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        }
+        val heading = MaterialTheme.typography.headlineSmall
         if (isSlot) {
-            ChoiceField(
+            // A time slot is named after its project: the project is its title.
+            val p = model.settings.project(project)
+            MenuRow(
+                icon = null,
+                leading = { ColorDot(hexColor(p?.color), size = 18) },
                 label = stringResource(R.string.field_project),
-                value = model.settings.project(project)?.name ?: stringResource(R.string.none),
                 options = model.settings.projects,
                 optionLabel = { it.name },
+                optionLeading = { ColorDot(hexColor(it.color)) },
                 onChoose = { project = it.id },
-                leading = { ColorDot(hexColor(it.color)) },
-            )
-            SectionTitle(stringResource(R.string.slot_tasks))
-            if (slotTasks.isEmpty()) Text(stringResource(R.string.slot_no_tasks), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            slotTasks.forEachIndexed { i, t ->
-                ListItem(
-                    headlineContent = { Text("${i + 1}. ${t.title}") },
-                    modifier = Modifier.selectable(false, onClick = { onOpenTask(t) }, role = Role.Button),
-                    trailingContent = {
-                        Row {
-                            IconButton(onClick = { slotTasks.add(i - 1, slotTasks.removeAt(i)) }, enabled = i > 0) { Icon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.move_up)) }
-                            IconButton(onClick = { slotTasks.add(i + 1, slotTasks.removeAt(i)) }, enabled = i < slotTasks.size - 1) { Icon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.move_down)) }
-                            IconButton(onClick = { slotTasks.removeAt(i) }) { Icon(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.remove_from_slot)) }
-                        }
-                    },
-                )
+                enabled = canEdit,
+            ) {
+                Text(p?.name ?: stringResource(R.string.field_project), style = heading, color = if (p == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            TextButton(onClick = { picking = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(stringResource(R.string.slot_add_task)) }
+        } else {
+            PlainField(title, { title = it }, stringResource(R.string.event_title_hint), Modifier.fillMaxWidth().padding(start = FormIndent, end = 16.dp), style = heading, enabled = canEdit, singleLine = false)
+        }
+        FormDivider()
+        if (!isSlot) {
+            FormRow(Icons.Outlined.Schedule, Modifier.toggleable(allDay, enabled = canEdit, role = Role.Switch) { on ->
+                allDay = on
+                if (ed < d) endDay = day
+            }) {
+                Text(stringResource(R.string.all_day), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Switch(allDay, onCheckedChange = null, enabled = canEdit)
+            }
+        }
+        FormRow(if (isSlot) Icons.Outlined.Schedule else null) {
+            DateText(stringResource(R.string.field_start_date), d, Format.dayMedium(d), { nd -> moveStart(if (allDay) Dates.startOfDay(nd, zone) else Dates.at(nd, startMin, zone)) }, enabled = canEdit, modifier = Modifier.weight(1f))
+            if (!allDay) TimeText(stringResource(R.string.field_start), startMin, { m -> moveStart(Dates.at(d, m, zone)) }, enabled = canEdit)
+        }
+        FormRow(null) {
+            DateText(stringResource(R.string.field_end_date), ed, Format.dayMedium(ed), { endDay = it.toString() }, enabled = canEdit, modifier = Modifier.weight(1f))
+            if (!allDay) TimeText(stringResource(R.string.field_end), endMin, { endMin = it }, enabled = canEdit)
+        }
+        if (!valid && cal.isNotEmpty()) {
+            Text(stringResource(R.string.error_end_before_start), Modifier.padding(start = FormIndent, end = 16.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        FormDivider()
+        if (isSlot) {
+            SlotTasks(slotTasks, onOpenTask, onAdd = { picking = true })
         } else {
             if (writable.isNotEmpty() && (existing == null || canEdit)) {
-                ChoiceField(
+                val c = model.data.calendars.firstOrNull { it.id == cal }
+                MenuRow(
+                    icon = null,
+                    leading = { ColorDot(hexColor(c?.let { model.settings.cal[it.id]?.color ?: it.color }), size = 14) },
                     label = stringResource(R.string.field_calendar),
-                    value = model.data.calendars.firstOrNull { it.id == cal }?.name ?: stringResource(R.string.none),
-                    options = if (existing == null) writable else writable.filter { it.id == existing.calendarId },
+                    options = writable,
                     optionLabel = { it.name },
+                    optionLeading = { ColorDot(hexColor(model.settings.cal[it.id]?.color ?: it.color)) },
                     onChoose = { cal = it.id },
+                    // An event stays in its calendar.
                     enabled = existing == null,
-                    leading = { ColorDot(hexColor(model.settings.cal[it.id]?.color ?: it.color)) },
-                )
+                ) { Text(c?.name ?: stringResource(R.string.none), style = MaterialTheme.typography.bodyLarge) }
             }
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(free, enabled = canEdit, role = Role.Switch) { free = it }.padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.field_show_as_free), Modifier.weight(1f))
-                Switch(free, onCheckedChange = null, enabled = canEdit)
+            MenuRow(
+                icon = Icons.Outlined.WorkOutline,
+                label = stringResource(R.string.field_availability),
+                options = listOf(false, true),
+                optionLabel = { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
+                onChoose = { free = it },
+                enabled = canEdit,
+            ) { Text(stringResource(if (free) R.string.availability_free else R.string.availability_busy), style = MaterialTheme.typography.bodyLarge) }
+            FormDivider()
+            FormRow(Icons.Outlined.Place) {
+                PlainField(location, { location = it }, stringResource(R.string.location_hint), Modifier.weight(1f), enabled = canEdit)
             }
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(location, { location = it }, label = { Text(stringResource(R.string.field_location)) }, enabled = canEdit, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(description, { description = it }, label = { Text(stringResource(R.string.field_description)) }, enabled = canEdit, minLines = 3, modifier = Modifier.fillMaxWidth())
+            FormRow(Icons.AutoMirrored.Outlined.Notes, top = true) {
+                PlainField(description, { description = it }, stringResource(R.string.description_hint), Modifier.weight(1f), enabled = canEdit, singleLine = false)
             }
             if (existing != null) Invitation(existing, vm, context)
             if (existing != null && existing.guests.isNotEmpty()) {
+                FormDivider()
                 // The tasks linked to this meeting live in Planner's own synced storage.
-                SectionTitle(stringResource(R.string.meeting_tasks), place = Place.PLANNER)
+                SectionTitle(stringResource(R.string.meeting_tasks), Modifier.padding(start = FormIndent - 16.dp), place = Place.PLANNER)
                 val kids = model.state.membership.members[existing.key].orEmpty()
-                if (kids.isEmpty()) Text(stringResource(R.string.meeting_no_tasks), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (kids.isEmpty()) Text(stringResource(R.string.meeting_no_tasks), Modifier.padding(start = FormIndent, end = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 kids.forEach { t ->
-                    ListItem(
-                        headlineContent = { Text(t.title) },
-                        modifier = Modifier.selectable(false, onClick = { onOpenTask(t) }, role = Role.Button),
-                        trailingContent = { IconButton(onClick = { vm.leaveMeeting(t) }) { Icon(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.remove_from_meeting)) } },
-                    )
+                    FormRow(Icons.Outlined.TaskAlt, onClick = { onOpenTask(t) }) {
+                        Text(t.title, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        IconButton(onClick = { vm.leaveMeeting(t) }) { Icon(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.remove_from_meeting)) }
+                    }
+                }
+                // Linking here does what dropping a task on the meeting does.
+                TextButton(onClick = { pickingMeeting = true }, modifier = Modifier.padding(start = FormIndent - 12.dp).heightIn(min = 48.dp)) {
+                    Icon(Icons.Rounded.Add, null, Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.meeting_link_task))
                 }
             }
         }
     }
 
+    if (pickingMeeting && existing != null) {
+        val linked = model.state.membership.members[existing.key].orEmpty().map { it.id }.toSet()
+        TaskPicker(
+            tasks = model.data.tasks.filter { t -> model.taskVisible(t) && t.id !in linked },
+            onPick = { t -> pickingMeeting = false; vm.planTask(t, Plan(existing.start, existing.end, false), existing.key) },
+            onDismiss = { pickingMeeting = false },
+        )
+    }
     if (picking) {
         TaskPicker(
             tasks = model.data.tasks.filter { t -> model.taskVisible(t) && slotTasks.none { it.id == t.id } && (project == null || t.projectId == project) },
@@ -281,32 +332,100 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     }
 }
 
-/** Ja / Nee / Misschien for an invitation, and Deelnemen for a video call. */
+@Composable
+internal fun FormDivider() = HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+
+/** A form row that opens a menu of [options] (calendar, project, busy/free). */
+@Composable
+internal fun <T> MenuRow(
+    icon: ImageVector?,
+    label: String,
+    options: List<T>,
+    optionLabel: @Composable (T) -> String,
+    onChoose: (T) -> Unit,
+    enabled: Boolean,
+    leading: (@Composable () -> Unit)? = null,
+    optionLeading: (@Composable (T) -> Unit)? = null,
+    value: @Composable RowScope.() -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FormRow(icon, leading = leading, onClick = if (enabled) ({ open = true }) else null, onClickLabel = label) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { value() }
+            if (enabled) Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        DropdownMenu(open, onDismissRequest = { open = false }, offset = DpOffset(FormIndent, 0.dp)) {
+            options.forEach { o ->
+                DropdownMenuItem(
+                    text = { Text(optionLabel(o)) },
+                    leadingIcon = optionLeading?.let { { it(o) } },
+                    onClick = { open = false; onChoose(o) },
+                )
+            }
+        }
+    }
+}
+
+/** A time slot's tasks in their order, with "Taak toevoegen". */
+@Composable
+private fun SlotTasks(slotTasks: MutableList<Task>, onOpenTask: (Task) -> Unit, onAdd: () -> Unit) {
+    FormRow(Icons.AutoMirrored.Outlined.ListAlt) {
+        Text(stringResource(R.string.slot_tasks), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.semantics { heading() })
+    }
+    if (slotTasks.isEmpty()) {
+        Text(
+            stringResource(R.string.slot_no_tasks_new),
+            Modifier.padding(start = FormIndent, end = 16.dp, bottom = 8.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    slotTasks.forEachIndexed { i, t ->
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(false, onClick = { onOpenTask(t) }, role = Role.Button).padding(start = FormIndent, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("${i + 1}. ${t.title}", Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            IconButton(onClick = { slotTasks.add(i - 1, slotTasks.removeAt(i)) }, enabled = i > 0) { Icon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.move_up)) }
+            IconButton(onClick = { slotTasks.add(i + 1, slotTasks.removeAt(i)) }, enabled = i < slotTasks.size - 1) { Icon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.move_down)) }
+            IconButton(onClick = { slotTasks.removeAt(i) }) { Icon(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.remove_from_slot)) }
+        }
+    }
+    TextButton(onClick = onAdd, modifier = Modifier.padding(start = FormIndent - 12.dp).heightIn(min = 48.dp)) {
+        Icon(Icons.Rounded.Add, null, Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+        Text(stringResource(R.string.slot_add_task))
+    }
+}
+
+/** Ja / Nee / Misschien for an invitation, Deelnemen for a video call, and the guests: rows led by an icon. */
 @Composable
 private fun Invitation(e: CalEvent, vm: PlannerViewModel, context: android.content.Context) {
     val me = e.selfAttendee
-    if (me == null && e.joinUrl == null) return
-    SectionTitle(stringResource(R.string.invitation))
-    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (me != null) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("accepted" to R.string.rsvp_yes, "declined" to R.string.rsvp_no, "tentative" to R.string.rsvp_maybe).forEach { (value, label) ->
-                    FilterChip(selected = me.response == value, onClick = { vm.respond(e, value) }, label = { Text(stringResource(label)) }, modifier = Modifier.heightIn(min = 48.dp))
+    if (me == null && e.joinUrl == null && e.guests.isEmpty()) return
+    FormDivider()
+    e.joinUrl?.let { url ->
+        FormRow(Icons.Outlined.Videocam) {
+            FilledTonalButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.join_call))
+            }
+        }
+    }
+    if (me != null) {
+        FormRow(Icons.Outlined.HowToReg) {
+            val label = stringResource(R.string.invitation)
+            FlowRow(Modifier.weight(1f).semantics { contentDescription = label }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("accepted" to R.string.rsvp_yes, "declined" to R.string.rsvp_no, "tentative" to R.string.rsvp_maybe).forEach { (value, l) ->
+                    FilterChip(selected = me.response == value, onClick = { vm.respond(e, value) }, label = { Text(stringResource(l)) }, modifier = Modifier.heightIn(min = 48.dp))
                 }
             }
         }
-        e.joinUrl?.let { url ->
-            OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Icon(Icons.Outlined.Videocam, null)
-                Text(stringResource(R.string.join_call), Modifier.padding(start = 8.dp))
+    }
+    if (e.guests.isNotEmpty()) {
+        FormRow(Icons.Outlined.Groups, top = true) {
+            Column(Modifier.weight(1f).padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                e.guests.forEach { g -> Text(g.name ?: g.email, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
-        }
-        if (e.guests.isNotEmpty()) {
-            Text(
-                stringResource(R.string.guests, e.guests.joinToString(", ") { it.name ?: it.email }),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

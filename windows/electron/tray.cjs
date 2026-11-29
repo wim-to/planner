@@ -14,11 +14,16 @@ function elapsed(ms) {
   return `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}`;
 }
 
-/** Cleans what the window says about the timer: {running, description, startedAt}. */
+/** Cleans what the window says about the timer: {running, description, startedAt, color}. */
 function cleanTimerState(x) {
   if (!x || typeof x !== 'object' || x.running !== true) return { running: false };
   const startedAt = Number(x.startedAt);
-  return { running: true, description: typeof x.description === 'string' ? x.description.slice(0, 120) : '', startedAt: Number.isFinite(startedAt) ? startedAt : Date.now() };
+  return {
+    running: true,
+    description: typeof x.description === 'string' ? x.description.slice(0, 120) : '',
+    startedAt: Number.isFinite(startedAt) ? startedAt : Date.now(),
+    color: typeof x.color === 'string' && /^#[0-9a-f]{6}$/i.test(x.color) ? x.color : null,
+  };
 }
 
 function tooltip(timer, locale, now = Date.now()) {

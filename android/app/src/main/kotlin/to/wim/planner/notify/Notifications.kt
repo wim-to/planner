@@ -69,11 +69,14 @@ object Notifications {
         post(ctx, r.id.hashCode(), n)
     }
 
-    /** The ongoing notification while a timer runs: live elapsed time, Stop and Open. */
-    fun showTimer(ctx: Context, e: TimeEntry, projectName: String?, problem: String? = null) {
-        val failed = problem != null
+    /**
+     * The ongoing notification while a timer runs: live elapsed time, Stop and Open. With
+     * [stopOpensApp] (a required description is empty) Stop opens the timer in the app instead.
+     */
+    fun showTimer(ctx: Context, e: TimeEntry, projectName: String?, problem: String? = null, stopOpensApp: Boolean = false) {
+        val failed = problem != null && !stopOpensApp
         if (!canPost(ctx)) return
-        val stop = PendingIntent.getBroadcast(
+        val stop = if (stopOpensApp) openIntent(ctx, "time:${e.id}", TIMER_ID + 2) else PendingIntent.getBroadcast(
             ctx,
             0,
             Intent(ctx, TimerReceiver::class.java).setAction(TimerReceiver.ACTION_STOP).putExtra(TimerReceiver.EXTRA_ENTRY, e.id),

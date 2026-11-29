@@ -1,13 +1,14 @@
 // The side panel (a full-screen sheet on a phone): Afspraak, Tijdslot, Taak, Tijd, and the
 // "new" chooser. Every drag in the calendar has a keyboard way here too (the Planning fields).
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown16Regular, ArrowUp16Regular, Delete20Regular, Dismiss20Regular, Open16Regular, Play16Filled, Video16Regular } from '@fluentui/react-icons';
+import { ArrowDown16Regular, ArrowUp16Regular, Delete20Regular, Dismiss20Regular, Open16Regular, Play16Filled, Stop16Filled, Video16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { addMinutes, hm, parseAny, ymd } from '../lib/dates.js';
 import { DEFAULT_TASK_MINUTES, meetingTasks, parseSlot, taskTimes } from '../lib/planning.js';
 import { propText } from '../lib/notion.js';
 import { Field, IconButton, PlaceIcon, Segmented, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
-import { NewTimerDialog, StopDialog } from './Time.jsx';
+import { NewTimerDialog, StopDialog, useOpdrachtOptions } from './Time.jsx';
+import { stopAt } from '../lib/timeTracking.js';
 
 const join = (date, time) => {
   const [y, m, d] = date.split('-').map(Number);
@@ -32,7 +33,7 @@ function Shell({ title, onClose, children, foot }) {
 }
 
 /** Date + start + end (+ whole day) editor; onChange({start, end, allDay}). */
-function TimeFields({ value, onChange, allowAllDay = true }) {
+function TimeFields({ value, onChange, allowAllDay = true, open = false, fromLabel, toLabel }) {
   const t = useT();
   const { start, end, allDay } = value;
   const set = (patch) => onChange({ ...value, ...patch });
@@ -53,7 +54,7 @@ function TimeFields({ value, onChange, allowAllDay = true }) {
         </Field>
         {!allDay && (
           <div className="row" style={{ alignItems: 'flex-end' }}>
-            <Field label={t('event.from')}>
+            <Field label={fromLabel || t('event.from')}>
               <input
                 className="input"
                 type="time"
@@ -66,9 +67,11 @@ function TimeFields({ value, onChange, allowAllDay = true }) {
                 }}
               />
             </Field>
-            <Field label={t('event.to')}>
-              <input className="input" type="time" step="900" value={hm(end)} onChange={(e) => e.target.value && set({ end: join(ymd(start), e.target.value) })} />
-            </Field>
+            {!open && (
+              <Field label={toLabel || t('event.to')}>
+                <input className="input" type="time" step="900" value={hm(end)} onChange={(e) => e.target.value && set({ end: join(ymd(start), e.target.value) })} />
+              </Field>
+            )}
           </div>
         )}
       </div>
@@ -392,31 +395,33 @@ function TimePanel({ id, onClose }) {
   const entry = useStore((s) => s.entries.find((e) => e.id === id));
   const project = useStore((s) => (entry ? s.settings.projects.find((p) => p.id === entry.projectId) : null));
   const { saveEntry, deleteEntry, stopTimer, platform } = useStore.getState();
+  const options = useOpdrachtOptions(project);
   const [form, setForm] = useState(null);
   useEffect(() => {
-    if (entry) setForm({ description: entry.description, start: entry.start, end: entry.end || new Date(), allDay: false });
+    if (entry) setForm({ description: entry.description, start: entry.start, end: entry.end || new Date(), allDay: false, opdrachtId: entry.opdrachtIds[0] || '', stopAt: '' });
   }, [entry]);
   if (!entry || !form) return <Shell title={t('time.entry')} onClose={onClose}><p className="muted">{t('time.gone')}</p></Shell>;
+  // A running entry is edited like a past one, only without an end; "Stop" saves the edits first.
+  const fields = { description: form.description, start: form.start, end: form.end, opdrachtId: project && project.time.opdracht ? form.opdrachtId || null : undefined };
   return (
     <Shell
-      title={t('time.entry')}
+      title={entry.running ? t('timer.running') : t('time.entry')}
       onClose={onClose}
       foot={
         <>
-          {entry.running ? (
-            <button type="button" className="btn primary" onClick={() => stopTimer(entry, { description: form.description })}>
-              {t('timer.stop')}
-            </button>
-          ) : (
-            <button type="button" className="btn primary" onClick={() => saveEntry(entry, form)}>
-              {t('common.save')}
+          {entry.running && (
+            <button type="button" className="btn primary" onClick={async () => (await saveEntry(entry, fields)) && stopTimer({ ...entry, description: form.description, start: form.start }, { description: form.description, opdrachtId: fields.opdrachtId || undefined, end: form.stopAt ? stopAt(form.start, form.stopAt) : null })}>
+              <Stop16Filled /> {t('timer.stop')}
             </button>
           )}
-          <button type="button" className="btn subtle" onClick={() => platform.openExternal(entry.url)}>
-            <Open16Regular /> {t('task.openNotion')}
+          <button type="button" className={entry.running ? 'btn' : 'btn primary'} onClick={() => saveEntry(entry, fields)}>
+            {t('common.save')}
           </button>
+          <IconButton label={t('task.openNotion')} onClick={() => platform.openExternal(entry.url)}>
+            <Open16Regular />
+          </IconButton>
           <span className="grow" />
-          <IconButton label={t('common.delete')} className="icon-btn danger" onClick={() => deleteEntry(entry)}>
+          <IconButton label={entry.running ? t('timer.discard') : t('common.delete')} className="icon-btn danger" onClick={() => deleteEntry(entry)}>
             <Delete20Regular />
           </IconButton>
         </>
@@ -426,7 +431,24 @@ function TimePanel({ id, onClose }) {
         <input className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
       </Field>
       <p className="muted small" style={{ margin: 0 }}>{project ? project.name : ''}</p>
-      {!entry.running && <TimeFields value={form} onChange={(v) => setForm({ ...form, ...v })} allowAllDay={false} />}
+      {project && project.time.opdracht && (
+        <Field label={t('time.opdracht')}>
+          <select className="input" value={form.opdrachtId} onChange={(e) => setForm({ ...form, opdrachtId: e.target.value })} disabled={!options}>
+            <option value="">{options ? t('time.opdrachtLater') : t('common.loading')}</option>
+            {(options || []).map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.title}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <TimeFields value={form} onChange={(v) => setForm({ ...form, ...v })} allowAllDay={false} open={entry.running} fromLabel={t('timer.startedAt')} toLabel={t('timer.stopAt')} />
+      {entry.running && (
+        <Field label={t('timer.stopAt')} hint={t('timer.stopAtHint')}>
+          <input className="input" style={{ width: 'auto', alignSelf: 'flex-start' }} type="time" step="300" value={form.stopAt} onChange={(e) => setForm({ ...form, stopAt: e.target.value })} />
+        </Field>
+      )}
     </Shell>
   );
 }
@@ -525,7 +547,7 @@ export function Panel() {
   if (panel.type === 'time') return <TimePanel key={panel.id} id={panel.id} onClose={close} />;
   if (panel.type === 'new') return <NewPanel start={panel.start} end={panel.end} onClose={close} />;
   if (panel.type === 'newTimer') return <NewTimerDialog onClose={close} />;
-  if (panel.type === 'stop' && entry) return <StopDialog entry={entry} onClose={close} />;
+  if (panel.type === 'stop' && entry) return <StopDialog entry={entry} end={panel.end ? new Date(panel.end) : null} onClose={close} />;
   return null;
 }
 

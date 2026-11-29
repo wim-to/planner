@@ -153,21 +153,30 @@ and status = running option while running; on stop date `{start, end}` (end roun
 Task link: relation to the Notion task when `taskRelation` is set. `opdracht` relation, when set,
 is required at Stop (auto-filled when the task/opdracht has exactly one active option; else
 picker, remembering the last one per task). Only one running timer; starting another asks
-"Timer wisselen?". Poll every 60 s; a running page made by any app is adopted. Logged entries
+"Timer wisselen?". A new timer can take "Start" (HH:MM, the latest such moment not after
+now, so a later time is yesterday; empty = now) and a running one "Einde" (the first such
+moment after the start, so an earlier time is the next day; empty = now; rounded like a normal
+stop, kept through the stop questions). Poll every 60 s; a running page made by any app is adopted.
+"Nieuwe timer" sits in the top bar while no timer runs (the running timer chip takes its place).
+A running entry can be edited like a stopped one (description, opdracht, date, start); Stop saves
+the edits first. Logged entries
 show as a thin lane on the right of each day column (striped while running), day totals under
 the dates, and a "Tijd" section in the task panel (logged vs planned).
 
 ## 6. Screens and behaviour (reference: planner-shadcn artifact; Android: mockups canvas)
 
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
-  overlapping events side by side, all-day row, past items at half opacity, kind icon per event
+  overlapping events side by side, an all-day row only when a shown day has an all-day item (or
+  while a task is dragged), day headers on one line (weekday, date, logged time with a timer icon as "1 u 42"), past items
+  with faded fill and border (their text stays solid, for contrast), kind icon per event
   (afspraak / with guests / tijdslot), slot events in project colour with their task list.
 - **Taken** (tasks): grouped by deadline into periods relative to today, in time order: Te laat,
   Vandaag, Morgen, Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende
   maand, Later, Zonder deadline. Each period starts where the one before ends (so at the end of a week
   or month some are empty), the groups don't depend on the calendar view, and empty groups are hidden;
   planned tasks collapse behind "N ingepland". Card = title,
-  project colour bar + name, deadline. Filter "Tonen" (calendars + projects). Desktop ≥900 px:
+  project colour bar + name, deadline. Filter "Tonen" (calendars + projects) sits in the top bar
+  next to search (it changes the whole view) with a dot while something is hidden. Desktop ≥900 px:
   right sidebar with tabs Taken / Tijd; below that a dock under the calendar; phone: bottom sheet.
   Full-screen Taken board option.
 - **Plan by dragging** a task onto the calendar (creates the planning), into a slot (adds to it),
@@ -218,11 +227,43 @@ the dates, and a "Tijd" section in the task panel (logged vs planned).
     elapsed time, actions Stop (and Open); it stops the entry in Notion itself so it works with the
     app closed; failed stop → failed state with retry. Improvement over Time Tracker: a reminder
     "Timer loopt al <n> uur" after 8 hours (setting "Herinner na", Uit / 4 / 8 / 10 uur).
+    When the project requires a description and the timer has none, Stop opens the timer in the
+    app instead (a notification can't ask for text).
   - Tapping a notification opens the event/task panel. Notifications are scheduled from the
     cached data and rescheduled after every refresh (Android: a periodic background refresh,
     ~30 min, plus on boot; exact alarms where allowed, else inexact). Settings are in the synced
     settings document (key `notify`), except the device's own on/off for the whole app, which is
     the system setting.
+- **Android main screen and forms** (Wim, 2026-11-28: "fewer words, more icons, like Google
+  Calendar"):
+  - Day header: weekday and date on one line (today's date in a filled circle), logged time beside
+    it or, in a narrow column, small below it. The all-day row only shows when a shown day has an
+    all-day item, or while a task is dragged (so it can still be dropped there); no label.
+  - Swipe sideways on the calendar (all four views) for the previous or next period; the content
+    follows the finger and slides on past a quarter of the width or with a fling. The drawer opens
+    with the menu button only. On a phone the top bar has no previous/next arrows (a wide window
+    keeps them); it has a timer button ("Nieuwe timer") while no timer runs and time tracking is
+    set up. The + button hides while the Taken sheet is pulled up and while a panel is open.
+  - Month: a chosen day without events shows "Geen afspraken" and "Afspraak toevoegen", in an area
+    of fixed height so the weeks above don't move.
+  - Afspraak and Tijdslot form as in Google Calendar: a large title without a box ("Titel
+    toevoegen"; a slot shows its project there), "Opslaan" filled in the top bar, then rows led by
+    an icon and separated by dividers: Hele dag, start date and time, end date and time, calendar
+    (dot and name) or the slot's tasks, Bezet/Beschikbaar, Locatie toevoegen, Beschrijving
+    toevoegen; for an invitation Deelnemen, Ja/Nee/Misschien and the guests. A new slot says only
+    "Nog geen taken." (nothing can be dragged onto it yet).
+  - Colours: Google Calendar's eleven event colours (Tomaat … Grafiet, in Google's order) plus
+    "Andere kleur" (hue or hex), for projects and calendars. New projects take them in the order
+    #039BE5, #0B8043, #F4511E, #8E24AA, #D50000, #3F51B5, #F6BF26, #E67C73, #33B679, #7986CB,
+    #616161; a project without a valid colour shows #039BE5. Same lists as the website.
+  - Tijd: a running entry is edited like a stopped one (description, opdracht, date, start);
+    "Stoppen" saves the edits first, "Bewaren" saves without stopping. Stop asks for a required
+    description first, then a missing opdracht; those prompts and the dialog offer "Timer
+    verwijderen" (the page goes to the trash, nothing is recorded), which is never blocked. Tapping
+    the timer bar edits it.
+  - Project editor: task sources and the time database are cards; every time field (description,
+    date, status, running and done value, task and opdracht relation) is a drop-down, guessed when
+    the database is chosen (another status field guesses its values again) and changeable later.
 - **Android widgets** (Wim, 2026-11-28: as many as useful; Jetpack Glance, M3, dynamic colour,
   resizable, light/dark, all text translated, tap opens the right screen):
   1. **Vandaag**: today's agenda (events, slots with their tasks, planned tasks) with a now marker;
@@ -233,6 +274,11 @@ the dates, and a "Tijd" section in the task panel (logged vs planned).
   4. **Timer**: 2×1 start/stop with elapsed time and description/project; when idle, a start
      button that opens the new-timer dialog (as Time Tracker's widget, if any; else new).
   5. **Week**: 4×2+ seven-day overview with dots/bars per day and the day's load.
+  6. **Planning** (Wim, 2026-11-28, like Google Agenda's Planning widget): a scrollable list of
+     everything in the next 14 days, per day (only days with something on them), "+" for a new
+     appointment; tap a day heading to open that day.
+  7. **Agenda en taken**: today's agenda, then the open tasks that are overdue or due today, with
+     the play button.
   Widgets refresh with the background refresh and right after changes in the app; the running
   timer ticks via Chronometer-style text, not by refreshing every second.
 - **Also in this release** (Wim, 2026-11-28: all except the Android tile/shortcuts):
@@ -248,7 +294,8 @@ the dates, and a "Tijd" section in the task panel (logged vs planned).
   6. Invitations: in the Afspraak panel for an event with guests where you are an attendee:
      Ja / Nee / Misschien (writes only your own responseStatus, sendUpdates=all as Google does for
      RSVPs) and an "Deelnemen" button for hangoutLink / conferenceData entry points.
-  7. Windows: tray icon with the running timer (start/stop, open), "Start bij aanmelden" setting,
+  7. Windows: tray icon with the running timer (start/stop, open; the icon takes the running
+     project's colour, as in Time Tracker), "Start bij aanmelden" setting,
      automatic updates (electron-updater from GitHub releases, as Time Tracker).
   8. (dropped by Wim: no Quick Settings tile, no app-icon shortcuts.)
   9. First run: a short guided setup (sign in to Google → choose calendars → choose or note the

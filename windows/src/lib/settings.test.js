@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultSettings, exportSettings, guessDateProps, importSettings, newProject, normalizeSettings, sourceFields } from './settings.js';
+import { defaultSettings, defaultView, exportSettings, guessDateProps, importSettings, newProject, normalizeSettings, sourceFields } from './settings.js';
 
 test('garbage becomes the default document', () => {
   assert.deepEqual(normalizeSettings(null), defaultSettings());
@@ -28,7 +28,7 @@ test('projects: bad sources dropped, duplicates dropped, time config cleaned', (
   assert.equal(s.projects.length, 1);
   const p = s.projects[0];
   assert.equal(p.name, 'Werk');
-  assert.equal(p.color, '#2D7FF9');
+  assert.equal(p.color, '#039BE5');
   assert.deepEqual(p.sources[0], { type: 'notion', db: 'd1', title: '', planning: null, deadline: null });
   assert.deepEqual(p.sources[1], { type: 'clickup', level: 'list', id: '5', title: '', mine: true });
   assert.equal(p.sources.length, 2);
@@ -51,4 +51,10 @@ test('export and import round-trip; other files are refused', () => {
   assert.throws(() => importSettings('{"hello": 1}'));
   assert.throws(() => importSettings('{"v": 2, "theme": "dark"}'));
   assert.throws(() => importSettings('not json'));
+});
+
+test('a phone opens in 3 days instead of a week', () => {
+  assert.equal(defaultView('week', 390), '3day');
+  assert.equal(defaultView('week', 1200), 'week');
+  assert.equal(defaultView('month', 390), 'month');
 });

@@ -6,10 +6,10 @@ import { createGoogle, toGoogleTimes } from '../lib/google.js';
 import { createNotion, dateValue } from '../lib/notion.js';
 import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
-import { defaultSettings, newProject, normalizeSettings, sourceFields } from '../lib/settings.js';
+import { defaultSettings, defaultView, newProject, normalizeSettings, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, offsetISO, parseYMD, viewRange, ymd } from '../lib/dates.js';
 import { checkMeetingLink, linkToMeeting, parseSlot, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
-import { entryFromPage, pickOpdracht, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
+import { deleteConfirmKeys, editProperties, entryFromPage, pickOpdracht, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
@@ -66,7 +66,7 @@ export const useStore = create((set, get) => {
   const findTask = (key) => allTasks().find((x) => x.key === key) || null;
   const range = () => {
     const s = get();
-    return viewRange(s.device.view || s.settings.view, parseYMD(s.device.anchor), s.settings.weekStart);
+    return viewRange(s.device.view || defaultView(s.settings.view, window.innerWidth), parseYMD(s.device.anchor), s.settings.weekStart);
   };
 
   return {
@@ -736,7 +736,7 @@ export const useStore = create((set, get) => {
     projectOfTask: (task) => get().settings.projects.find((p) => p.id === task.projectId) || null,
 
     /** Starts a timer; another running timer is stopped first after "Timer wisselen?". */
-    async startTimer({ projectId, description, task = null, opdrachtId = null }) {
+    async startTimer({ projectId, description, task = null, opdrachtId = null, start = null }) {
       const project = get().settings.projects.find((p) => p.id === projectId);
       if (!project || !project.time) {
         toast(t('timer.noConfig'), 'error');
@@ -753,7 +753,7 @@ export const useStore = create((set, get) => {
       const statusType = get().timeStatusType[project.id] || 'status';
       const taskPageId = task && task.src === 'notion' ? task.id : null;
       try {
-        const page = await api.notion.create(cfg.db, startProperties(cfg, statusType, { description: description ?? (task ? task.title : ''), start: new Date(), taskPageId, opdrachtId }));
+        const page = await api.notion.create(cfg.db, startProperties(cfg, statusType, { description: description ?? (task ? task.title : ''), start: start || new Date(), taskPageId, opdrachtId }));
         const entry = { ...entryFromPage(page, cfg, project.id), taskKey: task ? task.key : null };
         set((s) => ({ entries: [...s.entries.filter((e) => e.id !== entry.id), entry] }));
         return true;
@@ -763,7 +763,7 @@ export const useStore = create((set, get) => {
       }
     },
     /** Stops a timer. Returns false when the stop needs input (the stop dialog opens). */
-    async stopTimer(entry, { description, opdrachtId } = {}) {
+    async stopTimer(entry, { description, opdrachtId, end = null } = {}) {
       const project = get().settings.projects.find((p) => p.id === entry.projectId);
       if (!project || !project.time) return false;
       const cfg = project.time;
@@ -783,11 +783,11 @@ export const useStore = create((set, get) => {
         }
       }
       if (stopBlocker(cfg, { description: desc, opdrachtId: opdracht })) {
-        set({ panel: { type: 'stop', entryId: entry.id } });
+        set({ panel: { type: 'stop', entryId: entry.id, end: end ? end.getTime() : null } });
         return false;
       }
       try {
-        await api.notion.update(entry.id, stopProperties(cfg, get().timeStatusType[project.id] || 'status', { start: entry.start, end: new Date(), description: desc, opdrachtId: opdracht }));
+        await api.notion.update(entry.id, stopProperties(cfg, get().timeStatusType[project.id] || 'status', { start: entry.start, end: end || new Date(), description: desc, opdrachtId: opdracht }));
         if (opdracht) {
           const mem = get().platform.storage.get('planner.opdracht') || {};
           mem[entry.taskIds[0] || 'none'] = opdracht;
@@ -800,15 +800,11 @@ export const useStore = create((set, get) => {
         return false;
       }
     },
-    async saveEntry(entry, { description, start, end }) {
+    async saveEntry(entry, { description, start, end, opdrachtId }) {
       const project = get().settings.projects.find((p) => p.id === entry.projectId);
       if (!project || !project.time) return false;
-      const cfg = project.time;
       try {
-        await api.notion.update(entry.id, {
-          [cfg.title]: { title: [{ type: 'text', text: { content: description || '' } }] },
-          [cfg.date]: { date: end ? { start: offsetISO(start), end: offsetISO(end) } : { start: offsetISO(start) } },
-        });
+        await api.notion.update(entry.id, editProperties(project.time, { description, start, end: entry.running ? null : end, opdrachtId }));
         await get().loadTime();
         return true;
       } catch (e) {
@@ -831,14 +827,18 @@ export const useStore = create((set, get) => {
         return false;
       }
     },
+    // Deleting a running timer cancels it; required fields never block this.
     async deleteEntry(entry) {
-      const ok = await get().ask({ title: t('time.deleteTitle'), body: t('time.deleteBody'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
-      if (!ok) return;
+      const keys = deleteConfirmKeys(entry);
+      const ok = await get().ask({ title: t(keys.title), body: t(keys.body), options: [{ value: true, label: t(keys.action), danger: true }], cancel: true });
+      if (!ok) return false;
       try {
         await api.notion.archive(entry.id);
         set((s) => ({ entries: s.entries.filter((e) => e.id !== entry.id), panel: null }));
+        return true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+        return false;
       }
     },
 
@@ -881,7 +881,7 @@ export const useStore = create((set, get) => {
 useStore.subscribe((s, prev) => {
   if (s.entries === prev.entries || !s.platform) return;
   const r = s.entries.find((e) => e.running);
-  s.platform.setTimerState(r ? { running: true, description: r.description, startedAt: r.start.getTime() } : { running: false });
+  s.platform.setTimerState(r ? { running: true, description: r.description, startedAt: r.start.getTime(), color: s.settings.projects?.find((p) => p.id === r.projectId)?.color } : { running: false });
 });
 
 // Re-apply ClickUp plans whenever the planning document changes (another device saved).

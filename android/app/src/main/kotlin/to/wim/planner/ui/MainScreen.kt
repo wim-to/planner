@@ -1,6 +1,16 @@
 package to.wim.planner.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalDensity
+import to.wim.planner.data.auth.AccountStatus
+import kotlin.math.abs
+import kotlin.math.sign
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -59,12 +69,11 @@ import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -265,12 +274,16 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         fabOpen = false
         newItem(kind, now, zone, { eventTarget = it }, { newTimer = true })
     }
+    // A new timer from the app bar: Notion connected and a project with time tracking set up.
+    val running = TimeTracking.current(model.data.entries)
+    val canTime = accounts[Service.NOTION]?.status == AccountStatus.CONNECTED && settings.projects.any { it.time?.ready == true }
     // Open tasks still waiting in Taken, for the count next to the sheet's title.
     val openCount = model.data.tasks.count { model.taskVisible(it) && Planning.inTaken(it, now, zone) }
 
     ModalNavigationDrawer(
         drawerState = drawer,
-        gesturesEnabled = !drag.dragging,
+        // The drawer opens with the menu button only; a sideways swipe changes the period.
+        gesturesEnabled = drawer.isOpen && !drag.dragging,
         drawerContent = {
             ModalDrawerSheet {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
@@ -324,6 +337,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             }
         },
     ) {
+        val sheet = rememberBottomSheetScaffoldState(rememberStandardBottomSheetState(skipHiddenState = true))
         BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }) {
             val wide = maxWidth >= 840.dp
             val narrow = maxWidth < 400.dp
@@ -344,8 +358,12 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     actions = {
                         if (wide) ViewSwitch(view.view, vm::setView, Modifier.padding(end = 8.dp))
                         IconButton(onClick = vm::today) { Icon(Icons.Rounded.Today, stringResource(R.string.today)) }
-                        IconButton(onClick = { vm.step(false) }) { Icon(Icons.Rounded.ChevronLeft, stringResource(R.string.previous)) }
-                        IconButton(onClick = { vm.step(true) }) { Icon(Icons.Rounded.ChevronRight, stringResource(R.string.next)) }
+                        // On a phone a sideways swipe on the calendar goes to the previous or next period.
+                        if (wide) {
+                            IconButton(onClick = { vm.step(false) }) { Icon(Icons.Rounded.ChevronLeft, stringResource(R.string.previous)) }
+                            IconButton(onClick = { vm.step(true) }) { Icon(Icons.Rounded.ChevronRight, stringResource(R.string.next)) }
+                        }
+                        if (canTime && running == null) IconButton(onClick = { newTimer = true }) { Icon(Icons.Outlined.Timer, stringResource(R.string.new_timer)) }
                         IconButton(onClick = { search = true }) { Icon(Icons.Rounded.Search, stringResource(R.string.search)) }
                     },
                 )
@@ -354,17 +372,24 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 Column(mod) {
                     Errors(model)
                     PullToRefreshBox(isRefreshing = state.loading && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
-                        if (view.view == CalView.MONTH) {
-                            MonthView(days, view.anchor, view.anchor, model, onSelect = vm::setAnchor, onOpenDay = vm::openDay, onOpenEvent = openEvent, onOpenTask = openTask, modifier = Modifier.fillMaxSize())
-                        } else {
-                            TimeGrid(days, model, drag, openEvent, openTask, openEntry, onCreateAt = { eventTarget = EventTarget.New(it, false) }, onOpenDay = vm::openDay, modifier = Modifier.fillMaxSize())
+                        PeriodSwipe(enabled = !drag.dragging, onStep = vm::step, modifier = Modifier.fillMaxSize()) {
+                            if (view.view == CalView.MONTH) {
+                                MonthView(
+                                    days, view.anchor, view.anchor, model,
+                                    onSelect = vm::setAnchor, onOpenDay = vm::openDay, onOpenEvent = openEvent, onOpenTask = openTask,
+                                    onNewEvent = { d -> eventTarget = EventTarget.New(newEventStart(d, now, zone), false) },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                TimeGrid(days, model, drag, openEvent, openTask, openEntry, onCreateAt = { eventTarget = EventTarget.New(it, false) }, onOpenDay = vm::openDay, modifier = Modifier.fillMaxSize())
+                            }
                         }
                     }
                     TimerBar(model, vm, onOpen = openEntry)
                 }
             }
             val tasks: @Composable (Modifier, Boolean) -> Unit = { mod, inSheet ->
-                TasksPanel(model, drag, openTask, play, onQuickAdd = { quickAdd = QuickAdd() }, modifier = mod) {
+                TasksPanel(model, drag, openTask, play, onQuickAdd = { quickAdd = QuickAdd() }, onSetup = { showSettings = true }, onRetry = vm::reload, modifier = mod) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -387,7 +412,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     }
                 }
             } else {
-                val sheet = rememberBottomSheetScaffoldState(rememberStandardBottomSheetState(skipHiddenState = true))
                 LaunchedEffect(drag.dragging) {
                     // While dragging from the sheet, fold it down so the calendar is free; it is the drop zone again.
                     if (drag.dragging && sheet.bottomSheetState.currentValue == SheetValue.Expanded) sheet.bottomSheetState.partialExpand()
@@ -404,11 +428,15 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             }
 
             // "+" and its menu, over a scrim while open.
-            val fabVisible = !drag.dragging
+            // Hidden while dragging, while Taken is pulled up and while a panel covers the screen.
+            val sheetUp = !wide && (sheet.bottomSheetState.targetValue == SheetValue.Expanded || sheet.bottomSheetState.currentValue == SheetValue.Expanded)
+            val panelOpen = eventTarget != null || taskOpen != null || entryOpen != null || newTimer || quickAdd != null || showSettings || search || fullTasks
+            val fabVisible = !drag.dragging && !sheetUp && !panelOpen
+            LaunchedEffect(fabVisible) { if (!fabVisible) fabOpen = false }
             // Above the Taken sheet's peek on a phone, and above the timer bar while a timer runs.
-            val timerShown = TimeTracking.current(model.data.entries) != null
+            val timerShown = running != null
             val fabBottom = (if (wide) 16.dp else 128.dp + 16.dp) + (if (timerShown) 64.dp else 0.dp)
-            FabScrim(fabOpen) { fabOpen = false }
+            FabScrim(fabOpen && fabVisible) { fabOpen = false }
             AnimatedVisibility(
                 fabVisible,
                 enter = fadeIn(Motion.enter()) + scaleIn(Motion.enter(), initialScale = 0.8f),
@@ -457,7 +485,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     if (fullTasks) {
         FullScreenDialog(title = stringResource(R.string.tasks), confirm = null, back = true, onDismiss = { fullTasks = false }, onConfirm = {}) {
             Box(Modifier.fillMaxWidth().heightIn(min = 400.dp, max = 2000.dp)) {
-                TasksPanel(model, drag, { taskOpen = it }, play, onQuickAdd = { quickAdd = QuickAdd() }, modifier = Modifier.fillMaxWidth().heightIn(max = 2000.dp), containerColor = MaterialTheme.colorScheme.surface)
+                TasksPanel(model, drag, { taskOpen = it }, play, onQuickAdd = { quickAdd = QuickAdd() }, onSetup = { showSettings = true }, onRetry = vm::reload, modifier = Modifier.fillMaxWidth().heightIn(max = 2000.dp), containerColor = MaterialTheme.colorScheme.surface)
             }
         }
     }
@@ -534,7 +562,7 @@ private fun FabMenu(open: Boolean, setOpen: (Boolean) -> Unit, onNew: (NewKind) 
         listOf(
             Triple(NewKind.EVENT, R.string.kind_event, Icons.Outlined.Event),
             Triple(NewKind.SLOT, R.string.kind_slot, Icons.AutoMirrored.Outlined.ListAlt),
-            Triple(NewKind.TIME, R.string.time, Icons.Outlined.Timer),
+            Triple(NewKind.TIME, R.string.kind_timer, Icons.Outlined.Timer),
         ).forEach { (kind, label, icon) ->
             AnimatedVisibility(
                 open,
@@ -554,7 +582,7 @@ private fun FabMenu(open: Boolean, setOpen: (Boolean) -> Unit, onNew: (NewKind) 
     }
 }
 
-/** The running timer: project colour, description, live counter, edit and stop. */
+/** The running timer: project colour, description, live counter and stop; tapping the bar edits it. */
 @Composable
 private fun TimerBar(model: CalendarModel, vm: PlannerViewModel, onOpen: (TimeEntry) -> Unit) {
     val run = TimeTracking.current(model.data.entries) ?: return
@@ -574,11 +602,7 @@ private fun TimerBar(model: CalendarModel, vm: PlannerViewModel, onOpen: (TimeEn
                     style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 )
             }
-            TextButton(onClick = { onOpen(run) }) { Text(stringResource(R.string.action_edit)) }
-            FilledTonalIconButton(
-                onClick = { vm.stopTimer(run) },
-                colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
-            ) { Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop)) }
+            FilledIconButton(onClick = { vm.stopTimer(run) }) { Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop)) }
         }
     }
 }
@@ -602,5 +626,65 @@ private fun Errors(model: CalendarModel) {
                 if (list.size > 3) Text(pluralStringResource(R.plurals.errors_more, list.size - 3, list.size - 3), style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
+}
+
+/** A new event from a day without a time: the next whole hour today, else 9:00. */
+private fun newEventStart(day: java.time.LocalDate, now: Long, zone: ZoneId): Long =
+    if (day == Dates.dayOf(now, zone) && Dates.minuteOfDay(now, zone) < 23 * 60) {
+        Dates.at(day, (Dates.minuteOfDay(now, zone) / 60 + 1) * 60, zone)
+    } else {
+        Dates.at(day, 9 * 60, zone)
+    }
+
+/**
+ * A sideways swipe over the calendar goes to the previous or next period: the content follows the
+ * finger, and past a quarter of the width (or with a fling) it slides out and the new period slides
+ * in. Vertical scrolling and long-press drags keep working: they consume the pointer first.
+ */
+@Composable
+private fun PeriodSwipe(enabled: Boolean, onStep: (Boolean) -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val offset = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val reduced = rememberReducedMotion()
+    val fling = with(LocalDensity.current) { 600.dp.toPx() }
+    Box(
+        modifier
+            .clipToBounds()
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                val tracker = VelocityTracker()
+                detectHorizontalDragGestures(
+                    onDragStart = { tracker.resetTracking() },
+                    onHorizontalDrag = { change, amount ->
+                        change.consume()
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        scope.launch { offset.snapTo(offset.value + amount) }
+                    },
+                    onDragCancel = { scope.launch { offset.animateTo(0f) } },
+                    onDragEnd = {
+                        val width = size.width.toFloat()
+                        val v = tracker.calculateVelocity().x
+                        val go = abs(offset.value) > width * 0.25f || (abs(v) > fling && sign(v) == sign(offset.value))
+                        scope.launch {
+                            if (!go) {
+                                offset.animateTo(0f)
+                                return@launch
+                            }
+                            val next = offset.value < 0
+                            if (!reduced) offset.animateTo(if (next) -width else width, Motion.exit())
+                            onStep(next)
+                            if (reduced) {
+                                offset.snapTo(0f)
+                            } else {
+                                offset.snapTo(if (next) width else -width)
+                                offset.animateTo(0f, Motion.enter())
+                            }
+                        }
+                    },
+                )
+            },
+    ) {
+        Box(Modifier.fillMaxSize().graphicsLayer { translationX = offset.value }) { content() }
     }
 }

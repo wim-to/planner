@@ -48,6 +48,7 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
     ghost.textContent = label || '';
     document.body.appendChild(ghost);
     if (source) source.classList.add('dragging');
+    document.body.classList.add(`dragging-${payload.type}`);
     document.body.style.userSelect = 'none';
   };
   const point = (ev) => ({ x: ev.clientX, y: ev.clientY });
@@ -109,6 +110,7 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
       over.handlers.onLeave && over.handlers.onLeave();
     }
     if (source) source.classList.remove('dragging');
+    document.body.classList.remove(`dragging-${payload.type}`);
     document.body.style.userSelect = '';
     active = null;
     over = null;

@@ -61,4 +61,12 @@ class FormatTest {
         assertEquals("Morgen · 08:30–09:00", next(at(d.plusDays(1), 8, 30), at(d.plusDays(1), 9, 0), now))
         assertEquals("di 1 dec · 10:00–11:00", next(at(d.plusDays(3), 10, 0), at(d.plusDays(3), 11, 0), now))
     }
+
+    @Test
+    fun `a length reads as hours and minutes, not as a clock time`() {
+        Locale.setDefault(Locale.forLanguageTag("nl-BE"))
+        assertEquals("1 u 42", Format.duration(102, "u"))
+        assertEquals("2 h 05", Format.duration(125, "h"))
+        assertEquals("42 min", Format.duration(42, "u"))
+    }
 }

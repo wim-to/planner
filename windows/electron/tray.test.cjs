@@ -14,6 +14,8 @@ test('the tray shows the running timer and offers stop; idle offers start', () =
 test('what the window sends is cleaned', () => {
   assert.deepEqual(cleanTimerState({ running: 'yes' }), { running: false });
   assert.equal(cleanTimerState({ running: true, description: 'x'.repeat(500), startedAt: 5 }).description.length, 120);
+  assert.equal(cleanTimerState({ running: true, color: '#039BE5' }).color, '#039BE5');
+  assert.equal(cleanTimerState({ running: true, color: 'url(x)' }).color, null);
   assert.equal(cleanNotification({ id: 1, title: 'x' }), null);
   assert.deepEqual(cleanNotification({ id: 'a', title: 'T', body: 7 }), { id: 'a', title: 'T', body: '' });
 });
