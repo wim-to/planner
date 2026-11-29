@@ -741,3 +741,12 @@ to edit in Toggl.
 - **Fallback:** when Android refuses to start it (Android 12+ from the background, for example a
   pushed timer without a high-priority exemption), the same notification is posted plainly, with
   Android's clock in the header.
+
+## 2026-11-29: "Planning" view and a fold-out month instead of the date picker
+
+- **Why:** Wim asked for a schedule view and a month that folds out under the title, both like
+  Google Calendar.
+- **How:** the synced settings field `view` gains the value `schedule`. Older app versions don't
+  know it and fall back to their default (Week), so the document format itself is unchanged. The
+  fold-out month replaces the date picker dialog on Android and adds the same on Windows and the
+  website (the title there did nothing). Its open state is per window and not saved.

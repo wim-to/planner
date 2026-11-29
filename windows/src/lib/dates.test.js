@@ -71,3 +71,12 @@ test('a 3-day range across a month end loads both months', () => {
   assert.equal(ymd(w.start), '2026-10-19');
   assert.equal(ymd(w.end), '2027-01-11');
 });
+
+test('schedule view: four weeks from the chosen day, a step moves four weeks', () => {
+  const sat = new Date(2026, 10, 28);
+  const r = viewRange('schedule', sat, 1);
+  assert.equal(ymd(r.start), '2026-11-28');
+  assert.equal(r.days.length, 28);
+  assert.equal(ymd(shiftAnchor('schedule', sat, 1)), '2026-12-26');
+  assert.equal(ymd(shiftAnchor('schedule', sat, -1)), '2026-10-31');
+});

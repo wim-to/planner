@@ -46,6 +46,8 @@
     <string name="view_3day">3 dagen</string>
     <string name="view_week">Week</string>
     <string name="view_month">Maand</string>
+    <string name="view_schedule">Planning</string>
+    <string name="schedule_nothing">Niets gepland</string>
     <string name="all_day">Hele dag</string>
     <string name="day_empty">Niets gepland</string>
     <string name="choose_date">Kies een datum</string>

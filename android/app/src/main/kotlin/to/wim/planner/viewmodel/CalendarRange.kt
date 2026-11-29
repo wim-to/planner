@@ -8,7 +8,10 @@ enum class CalView(val id: String, val days: Int) {
     DAY("day", 1),
     THREE_DAYS("3day", 3),
     WEEK("week", 7),
-    MONTH("month", 42);
+    MONTH("month", 42),
+
+    /** "Planning": four weeks from the chosen day as a list, as Google Calendar's schedule. */
+    SCHEDULE("schedule", 28);
 
     companion object {
         fun of(id: String?): CalView = entries.firstOrNull { it.id == id } ?: WEEK
@@ -19,7 +22,7 @@ enum class CalView(val id: String, val days: Int) {
 object CalendarRange {
     /** First day shown: the day itself (day, 3 days), its week (week) or the week holding the 1st (month). */
     fun firstDay(view: CalView, anchor: LocalDate, weekStart: Int): LocalDate = when (view) {
-        CalView.DAY, CalView.THREE_DAYS -> anchor
+        CalView.DAY, CalView.THREE_DAYS, CalView.SCHEDULE -> anchor
         CalView.WEEK -> Dates.weekStartOf(anchor, weekStart)
         CalView.MONTH -> Dates.weekStartOf(anchor.withDayOfMonth(1), weekStart)
     }
@@ -48,6 +51,7 @@ object CalendarRange {
             CalView.THREE_DAYS -> anchor.plusDays(3 * n)
             CalView.WEEK -> anchor.plusWeeks(n)
             CalView.MONTH -> anchor.withDayOfMonth(1).plusMonths(n)
+            CalView.SCHEDULE -> anchor.plusWeeks(4 * n)
         }
     }
 

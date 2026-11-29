@@ -24,7 +24,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -47,6 +52,10 @@ import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.data.model.Task
 import to.wim.planner.ui.Format
+import to.wim.planner.ui.drag.DragController
+import to.wim.planner.ui.drag.DragItem
+import to.wim.planner.ui.drag.DropHit
+import to.wim.planner.ui.drag.dragSource
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.hexColor
 import java.time.LocalDate
@@ -61,6 +70,7 @@ fun MonthView(
     month: LocalDate,
     selected: LocalDate,
     model: CalendarModel,
+    drag: DragController,
     onSelect: (LocalDate) -> Unit,
     onOpenDay: (LocalDate) -> Unit,
     onOpenEvent: (CalEvent) -> Unit,
@@ -70,6 +80,19 @@ fun MonthView(
     val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
     val today = java.time.Instant.ofEpochMilli(model.now).atZone(model.zone).toLocalDate()
     val agendas = days.associateWith { Agenda.day(it, input, model.state.membership, model.settings, model.zone) }
+    // Drop target: a task dropped on a day is planned on it for the whole day; an event dragged
+    // from the day's list moves to the same time on that day.
+    val weeksArea = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val weeks = days.chunked(7)
+    DisposableEffect(drag, days) {
+        drag.register("month") { p ->
+            val c = weeksArea[0]?.takeIf { it.isAttached } ?: return@register null
+            val local = c.windowToLocal(p)
+            MonthGrid.dayAt(days, local.x, local.y, c.size.width.toFloat(), c.size.height.toFloat())?.let { DropHit.AllDay(it) }
+        }
+        onDispose { drag.unregister("month") }
+    }
+    val hovered = (drag.hit as? DropHit.AllDay)?.day
     Column(modifier) {
         Row(Modifier.fillMaxWidth()) {
             days.take(7).forEach { d ->
@@ -77,7 +100,9 @@ fun MonthView(
             }
         }
         val line = MaterialTheme.colorScheme.outlineVariant
-        days.chunked(7).forEach { week ->
+        val primary = MaterialTheme.colorScheme.primary
+        Column(Modifier.fillMaxWidth().weight(weeks.size.toFloat()).onGloballyPositioned { weeksArea[0] = it }) {
+        weeks.forEach { week ->
             // Weeks are separated by a hairline on top, not by a box around every day.
             Row(Modifier.fillMaxWidth().weight(1f).drawBehind { drawLine(line, Offset(0f, 0f), Offset(size.width, 0f), 1f) }) {
                 week.forEach { d ->
@@ -87,7 +112,20 @@ fun MonthView(
                     Column(
                         Modifier.weight(1f).fillMaxSize().padding(2.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (d == selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                            .background(
+                                when {
+                                    d == hovered -> primary.copy(alpha = 0.16f)
+                                    d == selected -> MaterialTheme.colorScheme.secondaryContainer
+                                    else -> Color.Transparent
+                                },
+                            )
+                            .then(
+                                when {
+                                    d == hovered -> Modifier.border(2.dp, primary, RoundedCornerShape(12.dp))
+                                    drag.dragging -> Modifier.border(1.dp, primary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                    else -> Modifier
+                                },
+                            )
                             .clickable { if (d == selected) onOpenDay(d) else onSelect(d) }
                             .semantics {
                                 contentDescription = Format.dayLong(d)
@@ -132,6 +170,7 @@ fun MonthView(
                 }
             }
         }
+        }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Text(Format.dayLong(selected).replaceFirstChar { it.titlecase() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp))
         // Events, planned tasks and time slots of the chosen day. The area keeps its height, so the
@@ -144,7 +183,7 @@ fun MonthView(
             } else {
                 // Room at the bottom, so the + button never covers the last item.
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
-                    items(list, key = { it.key }) { a -> AgendaRow(a, model.now, onOpenEvent, onOpenTask) }
+                    items(list, key = { it.key }) { a -> AgendaRow(a, model.now, onOpenEvent, onOpenTask, drag) }
                 }
             }
         }
@@ -152,7 +191,7 @@ fun MonthView(
 }
 
 @Composable
-fun AgendaRow(a: AgendaItem, now: Long, onOpenEvent: (CalEvent) -> Unit, onOpenTask: (Task) -> Unit) {
+fun AgendaRow(a: AgendaItem, now: Long, onOpenEvent: (CalEvent) -> Unit, onOpenTask: (Task) -> Unit, drag: DragController? = null) {
     ListItem(
         headlineContent = { Text(a.title.ifBlank { stringResource(R.string.no_title) }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
@@ -163,8 +202,23 @@ fun AgendaRow(a: AgendaItem, now: Long, onOpenEvent: (CalEvent) -> Unit, onOpenT
         // The + button's width kept free on the right, so it never covers a title, even when the
         // day's list is too short to scroll it clear (the bottom padding covers longer lists).
         trailingContent = { Spacer(Modifier.width(56.dp)) },
-        modifier = Modifier.heightIn(min = 56.dp).clickable {
-            a.event?.let(onOpenEvent) ?: a.task?.let(onOpenTask)
-        },
+        modifier = Modifier.heightIn(min = 56.dp)
+            .then(
+                if (drag == null) Modifier else Modifier.dragSource(drag) {
+                    a.event?.let { DragItem.EventItem(it) } ?: a.task?.let { DragItem.TaskItem(it, null) }
+                },
+            )
+            .clickable { a.event?.let(onOpenEvent) ?: a.task?.let(onOpenTask) },
     )
+}
+
+/** Which day of the month grid a point is on (plain, so it is unit tested). */
+object MonthGrid {
+    fun dayAt(days: List<LocalDate>, x: Float, y: Float, width: Float, height: Float): LocalDate? {
+        if (x < 0 || y < 0 || x > width || y > height || width <= 0 || height <= 0) return null
+        val rows = (days.size + 6) / 7
+        val col = (x / (width / 7)).toInt().coerceIn(0, 6)
+        val row = (y / (height / rows)).toInt().coerceIn(0, rows - 1)
+        return days.getOrNull(row * 7 + col)
+    }
 }

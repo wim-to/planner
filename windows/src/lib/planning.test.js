@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkMeetingLink, dayBlocks, deadlineBuckets, dropIntoList, eventsLoadedOn, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, moveItem, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
+import { checkMeetingLink, dayBlocks, deadlineBuckets, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, moveItem, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -198,4 +198,15 @@ test('stepItem moves one place up or down', () => {
   assert.deepEqual(stepItem(['a', 'b', 'c'], 1, 1), ['a', 'c', 'b']);
   assert.deepEqual(stepItem(['a', 'b', 'c'], 0, 1), ['b', 'a', 'c']);
   assert.deepEqual(stepItem(['a', 'b', 'c'], 2, -1), ['a', 'c', 'b']);
+});
+
+test('schedule list: only days with items, today always, nothing for days not loaded yet', () => {
+  const days = [0, 1, 2, 3].map((i) => new Date(2026, 10, 29 + i));
+  const late = meeting(new Date(2026, 10, 30, 14), new Date(2026, 10, 30, 15), { id: 'b', title: 'Later' });
+  const early = meeting(new Date(2026, 10, 30, 9), new Date(2026, 10, 30, 10), { id: 'a', title: 'Eerder' });
+  const loadedRange = { from: new Date(2026, 10, 29), to: new Date(2026, 11, 2) };
+  const out = scheduleDays({ days, today: new Date(2026, 10, 29, 12), events: [late, early], tasks: [], meetings: {}, slotCal: 'planner', loadedRange });
+  assert.deepEqual(out.map((d) => d.day.getDate()), [29, 30]);
+  assert.equal(out[0].items.length, 0);
+  assert.deepEqual(out[1].items.map((b) => b.event.title), ['Eerder', 'Later']);
 });

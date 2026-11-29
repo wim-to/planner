@@ -36,9 +36,12 @@ export default {
   'view.3day': '3 dagen',
   'view.week': 'Week',
   'view.month': 'Maand',
+  'view.schedule': 'Planning',
+  'cal.nothingPlanned': 'Niets gepland',
   'view.today': 'Vandaag',
   'view.prev': 'Vorige',
   'view.next': 'Volgende',
+  'view.chooseDate': 'Kies een datum',
 
   'tabs.label': 'Taken en tijd',
   'tabs.tasks': 'Taken',

@@ -36,9 +36,12 @@ export default {
   'view.3day': '3 días',
   'view.week': 'Semana',
   'view.month': 'Mes',
+  'view.schedule': 'Agenda',
+  'cal.nothingPlanned': 'Nada previsto',
   'view.today': 'Hoy',
   'view.prev': 'Anterior',
   'view.next': 'Siguiente',
+  'view.chooseDate': 'Elige una fecha',
 
   'tabs.label': 'Tareas y tiempo',
   'tabs.tasks': 'Tareas',

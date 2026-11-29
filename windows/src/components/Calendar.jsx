@@ -1,10 +1,10 @@
 // The calendar: Day / 3 days / Week (time grid) and Month. Events, slots with their tasks,
 // meetings with their linked tasks, loose planned tasks, the now line and the time lane.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarLtr16Regular, ErrorCircle16Regular, People16Regular, ReOrderDotsVertical16Regular, TaskListLtr20Regular } from '@fluentui/react-icons';
+import { CalendarLtr16Regular, ChevronLeft20Regular, ChevronRight20Regular, ErrorCircle16Regular, People16Regular, ReOrderDotsVertical16Regular, TaskListLtr20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { dayStart, minutesOfDay, sameDay, viewRange, weekday, ymd, parseYMD } from '../lib/dates.js';
-import { DEFAULT_TASK_MINUTES, atMinutes, dayBlocks, insertIndex, minutesAt, moveItem, snapStart } from '../lib/planning.js';
+import { DEFAULT_TASK_MINUTES, atMinutes, dayBlocks, insertIndex, minutesAt, moveItem, scheduleDays, snapStart } from '../lib/planning.js';
 import { totalsByDay } from '../lib/timeTracking.js';
 import { startDrag, useDropTarget } from '../dnd.js';
 import { fmtTime, useDuration, useLocale, useT } from './ui.jsx';
@@ -55,8 +55,9 @@ export function Calendar() {
   const range = viewRange(view, parseYMD(anchor), weekStart);
   return (
     <>
+      <MiniMonth />
       <LoadBanner />
-      {view === 'month' ? <MonthGrid days={range.days} anchor={parseYMD(anchor)} /> : <TimeGrid days={range.days} />}
+      {view === 'month' ? <MonthGrid days={range.days} anchor={parseYMD(anchor)} /> : view === 'schedule' ? <ScheduleList days={range.days} /> : <TimeGrid days={range.days} />}
     </>
   );
 }
@@ -397,7 +398,7 @@ function Block({ block, hourH, now }) {
   return (
     <div
       ref={ref}
-      className={`block ${block.type === 'task' ? 'task' : ''} ${past ? 'past' : ''} ${short ? 'short' : ''}`}
+      className={`block ${block.type === 'task' ? 'task' : ''} ${block.kind === 'slot' || block.kind === 'meeting' ? 'takes-tasks' : ''} ${past ? 'past' : ''} ${short ? 'short' : ''}`}
       style={style}
       role="button"
       tabIndex={0}
@@ -498,3 +499,131 @@ function MonthCell({ day, other, today, data, onOpenDay, t, locale }) {
   );
 }
 
+
+/**
+ * "Planning": four weeks from the chosen day as one list, as Google Calendar's schedule. Days
+ * without anything are left out (today always shows); a month heading starts each new month. A
+ * task dropped on a day is planned on it for the whole day, as in the month view.
+ */
+function ScheduleList({ days }) {
+  const locale = useLocale();
+  const t = useT();
+  const now = useStore((s) => s.now);
+  const setAnchor = useStore((s) => s.setAnchor);
+  const setView = useStore((s) => s.setView);
+  const data = useVisibleData();
+  const todayKey = ymd(new Date(now));
+  const list = useMemo(() => scheduleDays({ days, today: parseYMD(todayKey), ...data }), [days, data, todayKey]);
+  return (
+    <div className="schedule">
+      {list.map(({ day, items }, i) => (
+        <div key={ymd(day)}>
+          {(i === 0 || day.getMonth() !== list[i - 1].day.getMonth()) && <h3 className="sched-month">{day.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}</h3>}
+          <ScheduleDay day={day} items={items} today={ymd(day) === todayKey} onOpenDay={() => (setAnchor(day), setView('day'))} t={t} locale={locale} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ScheduleDay({ day, items, today, onOpenDay, t, locale }) {
+  const planAt = useStore((s) => s.planAt);
+  const ref = useDropTarget({ accepts: (p) => p.type === 'task', onDrop: (_pt, p) => planAt(p.task, dayStart(day), 0, true) });
+  return (
+    <div className={`sched-day ${today ? 'today' : ''}`} ref={ref}>
+      <button type="button" className="sched-date" onClick={onOpenDay} aria-label={day.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}>
+        <span className="dname">{day.toLocaleDateString(locale, { weekday: 'short' })}</span>
+        <span className="mnum">{day.getDate()}</span>
+      </button>
+      <div className="sched-items">
+        {items.length ? items.map((b) => <ScheduleItem key={b.id} block={b} day={day} t={t} />) : <div className="sched-none">{t('cal.nothingPlanned')}</div>}
+      </div>
+    </div>
+  );
+}
+
+function ScheduleItem({ block, day, t }) {
+  const colors = useColors();
+  const openPanel = useStore((s) => s.openPanel);
+  const isTask = block.type === 'task';
+  const title = isTask ? block.task.title : block.event.title || t('event.untitled');
+  const open = () => openPanel(isTask ? { type: 'task', key: block.task.key } : { type: 'event', calId: block.event.calId, id: block.event.id });
+  // Timed blocks carry their minutes of the day; all-day ones don't.
+  const when = block.start === undefined ? t('cal.allDay') : `${fmtTime(atMinutes(day, block.start))} – ${fmtTime(atMinutes(day, block.end))}`;
+  return (
+    <button
+      type="button"
+      className="sched-item"
+      style={{ '--c': colors.blockColor(block), borderStyle: isTask ? 'dashed' : 'solid' }}
+      onPointerDown={(e) => (isTask ? startDrag(e, { type: 'task', task: block.task }, { label: title, onClick: open, source: e.currentTarget }) : null)}
+      onClick={isTask ? undefined : open}
+      onKeyDown={(e) => isTask && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}
+    >
+      <span className="sched-title">{title}</span>
+      <span className="sched-when">{when}</span>
+      {block.tasks && block.tasks.length > 0 && (
+        <ul className="sched-tasks">
+          {block.tasks.map((task) => (
+            <li key={task.key}>{task.missing ? task.title || t('slot.unknownTask') : task.title}</li>
+          ))}
+        </ul>
+      )}
+    </button>
+  );
+}
+
+/**
+ * The month folded out under the period title, as in Google Calendar: a click on a day goes there
+ * and folds it back, the arrows show another month. Six weeks, so it keeps its height.
+ */
+function MiniMonth() {
+  const open = useStore((s) => s.monthOpen);
+  const anchor = useStore((s) => s.device.anchor);
+  // Mounted fresh each time it opens, so it starts at the chosen day's month.
+  return open ? <MiniMonthBody key={anchor} anchor={anchor} /> : null;
+}
+
+function MiniMonthBody({ anchor }) {
+  const toggleMonth = useStore((s) => s.toggleMonth);
+  const setAnchor = useStore((s) => s.setAnchor);
+  const weekStart = useStore((s) => s.settings.weekStart);
+  const now = useStore((s) => s.now);
+  const locale = useLocale();
+  const t = useT();
+  const [month, setMonth] = useState(() => {
+    const a = parseYMD(anchor);
+    return new Date(a.getFullYear(), a.getMonth(), 1);
+  });
+  const days = viewRange('month', month, weekStart).days.slice(0, 42);
+  const todayKey = ymd(new Date(now));
+  return (
+    <div className="mini-month" role="group" aria-label={t('view.chooseDate')}>
+      <div className="mini-head">
+        <span className="mini-title">{month.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}</span>
+        <button type="button" className="icon-btn" aria-label={t('view.prev')} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>
+          <ChevronLeft20Regular />
+        </button>
+        <button type="button" className="icon-btn" aria-label={t('view.next')} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>
+          <ChevronRight20Regular />
+        </button>
+      </div>
+      <div className="mini-grid">
+        {days.slice(0, 7).map((d) => (
+          <span key={`h${weekday(d, weekStart)}`} className="mini-dname">{d.toLocaleDateString(locale, { weekday: 'narrow' })}</span>
+        ))}
+        {days.map((d) => (
+          <button
+            type="button"
+            key={ymd(d)}
+            className={`mini-day ${d.getMonth() !== month.getMonth() ? 'other' : ''} ${ymd(d) === todayKey ? 'today' : ''} ${ymd(d) === anchor ? 'sel' : ''}`}
+            aria-pressed={ymd(d) === anchor}
+            aria-label={d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}
+            onClick={() => (setAnchor(d), toggleMonth())}
+          >
+            {d.getDate()}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

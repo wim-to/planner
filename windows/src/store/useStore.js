@@ -139,6 +139,8 @@ export const useStore = create((set, get) => {
     timeErrors: {},
     timeStatusType: {},
     panel: null,
+    // The month folded out under the period title (as Google Calendar); this window only.
+    monthOpen: false,
     confirm: null,
     toasts: [],
     updateReady: null,
@@ -312,6 +314,7 @@ export const useStore = create((set, get) => {
       saveDevice();
     },
     range,
+    toggleMonth: () => set((s) => ({ monthOpen: !s.monthOpen })),
     openPanel: (panel) => set({ panel }),
     closePanel: () => set({ panel: null }),
     ask: (confirm) => new Promise((resolve) => set({ confirm: { ...confirm, resolve } })),

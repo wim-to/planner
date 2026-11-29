@@ -97,4 +97,17 @@ class AgendaTest {
         assertFalse(Agenda.eventsLoaded(100, 400, 0, 100))
         assertFalse(Agenda.eventsLoaded(0, 0, 0, 100))
     }
+
+    @Test
+    fun `the planning view lists days with something on them, today always, loaded days only`() {
+        val days = (0L until 5L).map { day.plusDays(it) }
+        val later = CalEvent("work", "later", "Later", start = at("10:00", day.plusDays(2)), end = at("11:00", day.plusDays(2)))
+        val far = CalEvent("work", "far", "Ver", start = at("10:00", day.plusDays(4)), end = at("11:00", day.plusDays(4)))
+        val i = input(listOf(later, far), emptyList())
+        val today = day.plusDays(1)
+        val list = Agenda.schedule(days, today, i, membership(i), settings, zone) { it < day.plusDays(4) }
+        assertEquals(listOf(today, day.plusDays(2)), list.map { it.first })
+        assertTrue(list[0].second.isEmpty())
+        assertEquals(listOf("work|later"), list[1].second.map { it.key })
+    }
 }

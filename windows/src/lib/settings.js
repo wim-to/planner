@@ -7,7 +7,7 @@ import { DATE_FORMATS, TIME_FORMATS } from './format.js';
 import { normalizeLang } from './language.js';
 import { normalizeToggl } from './toggl.js';
 
-export const VIEWS = ['day', '3day', 'week', 'month'];
+export const VIEWS = ['day', '3day', 'week', 'month', 'schedule'];
 export const ROUNDING = [0, 5, 10, 15, 30];
 /** Project colours: muted tones that stay readable as a tint on light and dark backgrounds. */
 /** Google Calendar's event colours, in Google's order, so the Planner looks like the calendar it writes to. */

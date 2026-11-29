@@ -61,6 +61,12 @@ object Dates {
         return t.hour * 60 + t.minute
     }
 
+    /** [ms] moved to [day], at the same time of day (an event dragged onto another day of the month). */
+    fun moveToDay(ms: Long, day: LocalDate, zone: ZoneId): Long {
+        val t = Instant.ofEpochMilli(ms).atZone(zone)
+        return t.plusDays(java.time.temporal.ChronoUnit.DAYS.between(t.toLocalDate(), day)).toInstant().toEpochMilli()
+    }
+
     fun at(day: LocalDate, minuteOfDay: Int, zone: ZoneId): Long =
         day.atStartOfDay(zone).plusMinutes(minuteOfDay.toLong()).toInstant().toEpochMilli()
 

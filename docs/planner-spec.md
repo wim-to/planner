@@ -298,6 +298,21 @@ project is not offered in the new-timer dialog.
   for the whole month(s) around the shown days, from the week before to the week after. A view or
   date change inside that window shows at once without loading; outside it the new window loads.
   The 60 s poll and Vernieuwen reload the current window.
+- **Planning view** (Wim, 2026-11-29, every platform; settings `view` value `schedule`, "Planning"
+  in Dutch): four weeks from the chosen day as one list, as Google Calendar's schedule. Each day
+  with something on it shows its date (weekday and number, today in a filled circle) and its items
+  in order (all-day first, then by start), each a card in its colour with the time and the tasks of
+  a slot or meeting. Days without items are left out, today always shows ("Niets gepland"); a month
+  heading starts each new month. Previous/next (or a swipe) moves four weeks; a tap on a date opens
+  that day; a task dropped on a day is planned on it for the whole day.
+- **Fold-out month** (Wim, 2026-11-29, every platform): a tap on the period title folds a month out
+  under the top bar, as in Google Calendar (the arrow turns). Its arrows show another month; a tap
+  on a day goes there in the current view and folds it back. It replaces the date picker.
+- **Month view drag and drop** (Wim, 2026-11-29): a task dropped on a day is planned on it for the
+  whole day. While something is dragged, every day gets a thin primary outline, and the day under
+  the finger a thick one with a light fill. On Android an event or task can be dragged from the
+  chosen day's list below the month onto another day: an event keeps its time, a task becomes
+  planned for the whole day.
 
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
   overlapping events side by side, an all-day row only when a shown day has an all-day item (or

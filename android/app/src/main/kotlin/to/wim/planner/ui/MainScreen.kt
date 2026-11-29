@@ -16,7 +16,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -49,12 +51,14 @@ import androidx.compose.material.icons.outlined.CalendarViewWeek
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.ViewWeek
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.CalendarViewDay
 import androidx.compose.material.icons.rounded.CalendarViewMonth
 import androidx.compose.material.icons.rounded.CalendarViewWeek
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -136,11 +140,12 @@ import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.repo.Notice
 import to.wim.planner.ui.calendar.CalendarModel
+import to.wim.planner.ui.calendar.MiniMonth
 import to.wim.planner.ui.calendar.MonthView
+import to.wim.planner.ui.calendar.ScheduleView
 import to.wim.planner.ui.calendar.TimeGrid
 import to.wim.planner.ui.components.CheckRow
 import to.wim.planner.ui.components.ColorDot
-import to.wim.planner.ui.components.DatePickerDialogFor
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.dialogs.EventDialog
 import to.wim.planner.ui.dialogs.EventTarget
@@ -181,6 +186,7 @@ private val VIEWS = listOf(
     ViewOption(CalView.THREE_DAYS, R.string.view_3day, Icons.Outlined.ViewWeek, Icons.Rounded.ViewWeek),
     ViewOption(CalView.WEEK, R.string.view_week, Icons.Outlined.CalendarViewWeek, Icons.Rounded.CalendarViewWeek),
     ViewOption(CalView.MONTH, R.string.view_month, Icons.Outlined.CalendarViewMonth, Icons.Rounded.CalendarViewMonth),
+    ViewOption(CalView.SCHEDULE, R.string.view_schedule, Icons.Outlined.ViewAgenda, Icons.Rounded.ViewAgenda),
 )
 
 /** The planner: drawer, top bar, calendar, Taken (sheet on a phone, pane on a tablet), FAB, timer bar. */
@@ -221,7 +227,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var search by remember { mutableStateOf(false) }
     var sideTab by rememberSaveable { mutableIntStateOf(0) }
     var fabOpen by remember { mutableStateOf(false) }
-    var pickDate by remember { mutableStateOf(false) }
+    var monthOpen by remember { mutableStateOf(false) }
     var moveAsk by remember { mutableStateOf<Pair<CalEvent, Long>?>(null) }
 
     // Notifications, widgets and the share sheet open a panel here.
@@ -292,8 +298,16 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 DropHit.Taken -> if (item.task.ps != null) vm.unplan(item.task)
                 null -> {}
             }
-            is DragItem.EventItem -> if (hit is DropHit.Time && hit.start != item.event.start) {
-                if (item.event.guests.isNotEmpty()) moveAsk = item.event to hit.start else vm.moveEvent(item.event, hit.start, false)
+            is DragItem.EventItem -> {
+                // A time in the grid, or a day of the month (same time, that day).
+                val start = when (hit) {
+                    is DropHit.Time -> hit.start
+                    is DropHit.AllDay -> Dates.moveToDay(item.event.start, hit.day, zone)
+                    else -> null
+                }
+                if (start != null && start != item.event.start) {
+                    if (item.event.guests.isNotEmpty()) moveAsk = item.event to start else vm.moveEvent(item.event, start, false)
+                }
             }
         }
     }
@@ -386,14 +400,15 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val topBar: @Composable () -> Unit = {
                 TopAppBar(
                     title = {
-                        // The period is the title; tapping it picks a date.
+                        // The period is the title; tapping it folds a month out below, as in Google Calendar.
                         val choose = stringResource(R.string.choose_date)
+                        val turn by animateFloatAsState(if (monthOpen) 180f else 0f, label = "month-arrow")
                         Row(
-                            Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = choose) { pickDate = true }.padding(end = 4.dp),
+                            Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = choose) { monthOpen = !monthOpen }.padding(end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(Format.monthTitle(view.anchor, today, short = narrow), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.graphicsLayer { rotationZ = turn })
                         }
                     },
                     navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Rounded.Menu, stringResource(R.string.menu)) } },
@@ -411,15 +426,20 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             }
             val calendar: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod) {
+                    AnimatedVisibility(monthOpen, enter = expandVertically(), exit = shrinkVertically()) {
+                        MiniMonth(view.anchor, today, settings.weekStart, onPick = { vm.setAnchor(it); monthOpen = false })
+                    }
                     Errors(model)
                     PullToRefreshBox(isRefreshing = state.loading && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
                         PeriodSwipe(enabled = !drag.dragging, onStep = vm::step, columns = if (view.view == CalView.THREE_DAYS) 3 else 0, onShift = vm::shiftDays, modifier = Modifier.fillMaxSize()) {
                             if (view.view == CalView.MONTH) {
                                 MonthView(
-                                    days, view.anchor, view.anchor, model,
+                                    days, view.anchor, view.anchor, model, drag,
                                     onSelect = vm::setAnchor, onOpenDay = vm::openDay, onOpenEvent = openEvent, onOpenTask = openTask,
                                     modifier = Modifier.fillMaxSize(),
                                 )
+                            } else if (view.view == CalView.SCHEDULE) {
+                                ScheduleView(days, model, onOpenDay = vm::openDay, onOpenEvent = openEvent, onOpenTask = openTask, modifier = Modifier.fillMaxSize())
                             } else {
                                 TimeGrid(days, model, drag, openEvent, openTask, openEntry, onCreateAt = { newAt = it }, onOpenDay = vm::openDay, modifier = Modifier.fillMaxSize())
                             }
@@ -573,7 +593,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     quickAdd?.let { TaskSheet(it, model, vm, onDismiss = { quickAdd = null }) }
     prompt?.let { TimerPromptDialog(it, vm) }
     if (search) SearchScreen(model, onOpenTask = { taskOpen = it; search = false }, onOpenEvent = { eventTarget = EventTarget.Existing(it); search = false }, onDismiss = { search = false })
-    if (pickDate) DatePickerDialogFor(view.anchor, onPick = vm::setAnchor, onDismiss = { pickDate = false })
     if (showSettings) SettingsScreen(vm, settings, state.data.calendars, accounts, onSignIn, onDismiss = { showSettings = false })
     moveAsk?.let { (e, start) ->
         AlertDialog(

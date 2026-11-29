@@ -154,7 +154,7 @@ fun Modifier.dashedBorder(color: Color, radius: Dp, width: Dp = 1.dp): Modifier 
     )
 }
 
-private val BLOCK_RADIUS = 6.dp
+internal val BLOCK_RADIUS = 6.dp
 
 private val HOUR = 52.dp
 private val GUTTER = 44.dp

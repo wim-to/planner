@@ -41,6 +41,7 @@ export function viewRange(view, anchor, weekStart = 1) {
   let n;
   if (view === 'day') [start, n] = [a, 1];
   else if (view === '3day') [start, n] = [a, 3];
+  else if (view === 'schedule') [start, n] = [a, 28];
   else if (view === 'week') [start, n] = [addDays(a, -weekday(a, weekStart)), 7];
   else {
     const first = new Date(a.getFullYear(), a.getMonth(), 1);
@@ -72,7 +73,7 @@ export const rangeInside = (range, loaded) => !!loaded && range.start >= loaded.
 /** The anchor after pressing next (dir 1) or previous (dir -1). */
 export function shiftAnchor(view, anchor, dir) {
   if (view === 'month') return new Date(anchor.getFullYear(), anchor.getMonth() + dir, 1);
-  return addDays(dayStart(anchor), dir * (view === 'day' ? 1 : view === '3day' ? 3 : 7));
+  return addDays(dayStart(anchor), dir * (view === 'day' ? 1 : view === '3day' ? 3 : view === 'schedule' ? 28 : 7));
 }
 
 /** Rounds minutes to the nearest step (15 by default). */

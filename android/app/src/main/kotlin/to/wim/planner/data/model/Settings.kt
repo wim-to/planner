@@ -218,7 +218,7 @@ object SettingsCodec {
         ),
     )
 
-    val VIEWS = listOf("day", "3day", "week", "month")
+    val VIEWS = listOf("day", "3day", "week", "month", "schedule")
 
     private fun decodeProject(o: JsonObject?): Project? {
         if (o == null) return null

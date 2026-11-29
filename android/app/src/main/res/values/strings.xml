@@ -46,6 +46,8 @@
     <string name="view_3day">3 days</string>
     <string name="view_week">Week</string>
     <string name="view_month">Month</string>
+    <string name="view_schedule">Schedule</string>
+    <string name="schedule_nothing">Nothing planned</string>
     <string name="all_day">All day</string>
     <string name="day_empty">Nothing planned</string>
     <string name="choose_date">Choose a date</string>
