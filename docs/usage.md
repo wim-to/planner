@@ -1,6 +1,6 @@
 # Usage guide
 
-Planner on Windows and at https://planner.wim.to. The screens are in Dutch by default (English under **Instellingen › Weergave › Taal**); the labels below are the Dutch ones.
+Planner on Windows and at https://planner.wim.to. The screens are in Dutch by default; **Instellingen › Weergave › Taal** offers Systeem (the language of Windows, the browser or the phone; English when Planner doesn't have it), Nederlands, English, Français, Deutsch, Español and Italiano. The labels below are the Dutch ones.
 
 ## 1. First start
 

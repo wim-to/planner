@@ -5,8 +5,9 @@ clients share this contract: **web + Windows** (one React UI, `windows/`, built 
 for the browser) and **Android** (Kotlin, Jetpack Compose, Material 3, `android/`). The
 feature reference is the Planner artifact sources in `/mnt/project-files/planner-shadcn/src/`
 (vanilla JS that talks to Google/Notion/ClickUp through Claude connectors via `call(...)`; the
-native apps talk to the REST APIs instead). UI language: Dutch (nl-BE) first, English second.
-Every user-visible string goes through the translation files.
+native apps talk to the REST APIs instead). UI languages: Dutch (nl-BE, the default), English, French, German, Spanish and Italian, plus
+"System" (the language of Windows, the browser or the phone; English when Planner doesn't have
+it). Every user-visible string goes through the translation files.
 
 ## 1. Sign-in (server already live: https://planner.wim.to, `worker/`, see docs/sign-in-setup.md)
 
@@ -59,7 +60,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
 
 ```
 { v: 1,
-  theme: "system"|"light"|"dark", lang: "nl"|"en", weekStart: 1, hours: {from: 7, to: 20},
+  theme: "system"|"light"|"dark", lang: "system"|"nl"|"en"|"fr"|"de"|"es"|"it", weekStart: 1, hours: {from: 7, to: 20},
   dateFormat: "DD/MM/YYYY"|"MM/DD/YYYY"|"YYYY-MM-DD", timeFormat: "24h"|"12h",
   showNotionLink: true, showArchiveAction: true,
   view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null} },

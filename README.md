@@ -75,7 +75,7 @@ planner/
 ├── CLAUDE.md, PRIVACY.md
 ├── windows/            Electron app and the shared React UI
 │   ├── electron/       Main process, preload bridge, sign-in, tray
-│   ├── src/            React UI, Zustand store, plain modules + tests, locales (nl-BE, en-GB)
+│   ├── src/            React UI, Zustand store, plain modules + tests, locales (nl-BE, en-GB, fr, de, es, it)
 │   ├── assets/         App icons (d-kalender-taart)
 │   └── scripts/        Installer smoke test
 ├── web/                Static files for the website; the build lands in web/dist
