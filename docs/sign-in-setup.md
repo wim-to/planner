@@ -8,8 +8,10 @@ forwards the web version's Notion and ClickUp calls, because a web page may not 
 itself. Apart from two small documents per Google account (settings and planning, `/sync/…`,
 in Workers KV) and, for accounts that turn on automatic calendar sync, an encrypted Google renewal
 token plus the time of the last sync run (`/calsync/…`), and the Notion and ClickUp sign-ins per
-Google account, encrypted (`/tokens…`, so they follow the Google account to every device), it stores nothing. It also runs that
-calendar sync every 15 minutes (a cron trigger).
+Google account, encrypted (`/tokens…`, so they follow the Google account to every device), and
+the phones' push addresses for the timer notifications (`/push/…`), it stores nothing. It also runs that
+calendar sync every 15 minutes (a cron trigger), and passes timers started on Windows or the website
+on to the phones through Firebase Cloud Messaging (section 5).
 
 This is a one-time setup. Each value goes in exactly one place:
 
@@ -22,6 +24,7 @@ This is a one-time setup. Each value goes in exactly one place:
 | ClickUp client ID | ClickUp (section 3) | `worker/wrangler.toml` (`CLICKUP_CLIENT_ID`) |
 | ClickUp client secret | ClickUp (section 3) | Cloudflare, worker secret `CLICKUP_CLIENT_SECRET` |
 | State secret | You make it up (a long random password) | Cloudflare, worker secret `STATE_SECRET` |
+| Firebase service account key (JSON) | Firebase (section 5), project `planner-wim` | Cloudflare, worker secret `FCM_SERVICE_ACCOUNT` |
 
 The secrets never go in the repository or in an app. Android signing has its own four GitHub
 secrets: see [installation.md](installation.md).
@@ -86,6 +89,29 @@ by itself on deploy.
 Check: https://planner.wim.to/ shows the Planner page, https://planner.wim.to/privacy the privacy
 policy.
 
+## 5. Firebase: timer notifications on the phone
+
+A timer started, changed or stopped on Windows or the website shows, updates or removes its
+notification on the phone through Firebase Cloud Messaging. Without this step everything else
+works; the phone then only sees such a timer at its next refresh.
+
+1. Firebase project **`planner-wim`** (https://console.firebase.google.com) with two Android apps:
+   `to.wim.planner` (released) and `to.wim.planner.debug` (Planner Dev). No SHA fingerprint is
+   needed. Both exist already.
+2. **Project settings → General → Your apps → google-services.json** (it lists both apps) goes to
+   `android/app/google-services.json` in the repository. It holds no secrets (see
+   [decisions.md](decisions.md)); replace it only when an app is added.
+3. **Project settings → Cloud Messaging:** *Firebase Cloud Messaging API (V1)* must be **Enabled**
+   (the legacy API is not used).
+4. **Project settings → Service accounts → Generate new private key.** This downloads a JSON file:
+   that is a secret. In Cloudflare, worker **planner → Settings → Variables and Secrets → Add**, type
+   **Secret**, name `FCM_SERVICE_ACCOUNT`, paste the whole file as the value, deploy again. Then
+   delete the downloaded file.
+
+Check: sign in with Google on the phone (Planner Dev or Planner), start a timer on the PC: within a
+few seconds the phone shows the running-timer notification. If a key leaks, delete it under
+**Service accounts → Manage service account permissions** in Google Cloud and make a new one.
+
 ## Addresses the worker answers
 
 | Address | What |
@@ -98,10 +124,12 @@ policy.
 | `GET`/`PUT /sync/<settings\|planning>` | The user's synced settings and planning (ClickUp task times, tasks linked to meetings), per Google account (`Authorization: Bearer <Google access token>`; `PUT {data, baseUpdatedAt}`, 409 when another device saved first). Workers KV binding `SYNC`, created by Wrangler on deploy. |
 | `GET /tokens`, `PUT`/`DELETE /tokens/<notion\|clickup>`, `POST /tokens/<notion\|clickup>/refresh` | The Notion and ClickUp sign-ins per Google account (`src/tokens.js`, Bearer Google access token). Kept encrypted with AES-GCM (key derived from `STATE_SECRET`) under `tk:<Google account id>:<service>` in KV. Hands out access tokens only, renews Notion itself, and `DELETE` disconnects every device. See [planner-spec.md](planner-spec.md), section 3. |
 | `PUT`/`DELETE /calsync/token`, `GET /calsync/status`, `POST /calsync/run`, `POST /calsync/clear` | Calendar sync (Agendasynchronisatie, `src/calsync.js`). Turning automatic sync on hands the worker the Google refresh token, which it keeps encrypted (key derived from `STATE_SECRET`) under `cs:u:<Google account id>` in KV; turning it off deletes it. A cron trigger (every 15 minutes, `[triggers]` in `wrangler.toml`) runs the accounts that are due. |
+| `PUT`/`DELETE /push/devices` `{token}` | A phone registers or removes its Firebase push token (`src/push.js`, Bearer Google access token). Kept under `dev:<Google account id>` in KV, at most 10 per account (the newest). |
+| `POST /push/timer` | Windows or the website tells the account's phones about a started, changed or stopped timer, as a Firebase data message (`src/fcm.js`, secret `FCM_SERVICE_ACCOUNT`). Nothing is kept; without the secret nothing is sent. |
 | anything else | The web version (`web/public/`). |
 
 ## If a secret leaks
 
 Regenerate it at the service (Google: the client's **Reset secret**; Notion: regenerate the
-client secret; ClickUp: the app's secret), then replace it in Cloudflare. People who are signed in
+client secret; ClickUp: the app's secret; Firebase: a new service account key, section 5), then replace it in Cloudflare. People who are signed in
 stay signed in.

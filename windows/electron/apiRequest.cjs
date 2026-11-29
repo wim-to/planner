@@ -3,7 +3,8 @@
 // sign-in token (which the renderer never sees) and retries once with a renewed token on 401.
 //
 // Hosts (and nothing else): Google Calendar, the Notion API, the ClickUp API and the Planner
-// server's /sync/ documents and /calsync/ (calendar sync on the server). Electron-free, unit tested in apiRequest.test.cjs.
+// server's /sync/ documents, /calsync/ (calendar sync on the server) and /push/timer (timer
+// notifications on the phones). Electron-free, unit tested in apiRequest.test.cjs.
 
 const BASES = {
   google: 'https://www.googleapis.com/calendar/v3/',
@@ -11,6 +12,7 @@ const BASES = {
   clickup: 'https://api.clickup.com/api/v2/',
   sync: 'https://planner.wim.to/sync/',
   calsync: 'https://planner.wim.to/calsync/',
+  push: 'https://planner.wim.to/push/',
 };
 const NOTION_VERSION = '2022-06-28';
 const METHODS = {
@@ -19,8 +21,11 @@ const METHODS = {
   clickup: ['GET', 'PUT', 'POST'],
   sync: ['GET', 'PUT'],
   calsync: ['GET', 'PUT', 'POST', 'DELETE'],
+  push: ['POST'],
 };
 const SYNC_DOCS = ['settings', 'planning'];
+// The Planner server's own calls, signed with the Google sign-in.
+const SERVER_SERVICES = ['sync', 'calsync', 'push'];
 // The calendar sync calls: [method, path].
 const CALSYNC = ['PUT token', 'DELETE token', 'GET status', 'POST run', 'POST clear'];
 const MAX_BODY = 512 * 1024;
@@ -42,6 +47,8 @@ function validate(service, req) {
   if (path.startsWith('/') || path.split('/').some((part) => part === '..' || part === '.' || part === '')) throw new Error('Invalid path');
   if (service === 'sync' && !SYNC_DOCS.includes(path)) throw new Error('Invalid path');
   if (service === 'calsync' && !CALSYNC.includes(`${method} ${path}`)) throw new Error('Invalid path');
+  // Windows only sends timer events; registering phones is the Android app's.
+  if (service === 'push' && path !== 'timer') throw new Error('Invalid path');
   if (service === 'calsync' && path === 'token' && req.body !== undefined) throw new Error('Body not allowed');
   const query = {};
   if (req.query != null) {
@@ -92,7 +99,7 @@ function createApi({ auth, fetchImpl = (...args) => fetch(...args) }) {
 
   async function request(service, req) {
     const clean = validate(service, req);
-    const account = service === 'sync' || service === 'calsync' ? 'google' : service;
+    const account = SERVER_SERVICES.includes(service) ? 'google' : service;
     // Turning on the server's calendar sync hands it the Google refresh token, which only this
     // process holds: the renderer asks without a body and the token is added here.
     if (service === 'calsync' && clean.method === 'PUT') {

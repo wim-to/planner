@@ -15,6 +15,7 @@ import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
 import { endSeriesBefore, followingRecurrence, shiftSeriesTimes } from '../lib/recurring.js';
 import { buildSchedule, createNotifier, normalizeNotify } from '../lib/notify.js';
+import { createTimerPush } from '../lib/timerPush.js';
 import { translate } from '../i18n.js';
 
 const POLL_MS = 60000;
@@ -23,6 +24,7 @@ let api = null;
 let pollTimer = null;
 const undo = createUndo();
 let notifier = null;
+let timerPush = null;
 const notifyTargets = new Map();
 
 const normalizePlanning = (x) => ({ ...(x && typeof x === 'object' ? x : {}), plans: { ...(x && x.plans) }, meetings: { ...(x && x.meetings) } });
@@ -100,6 +102,8 @@ export const useStore = create((set, get) => {
     // ---------- start ----------
     async init(platform) {
       api = { google: createGoogle(platform.request), notion: createNotion(platform.request), clickup: createClickUp(platform.request), calsync: createCalsyncClient(platform.request) };
+      // Timer notifications on the phones: tied to the Google sign-in, which settings sync uses too.
+      timerPush = createTimerPush({ send: (body) => platform.request('push', { method: 'POST', path: 'timer', body }), enabled: () => get().accounts.google.connected });
       const device = readDevice(platform.storage);
       const cache = platform.storage.get(CACHE_KEY) || {};
       set({ platform, device, calendars: cache.calendars || [], tasks: Object.fromEntries(Object.entries(cache.tasks || {}).map(([k, v]) => [k, { list: v.list || [], error: null, loading: false }])), cu: cache.cu || { user: null, teams: [] } });
@@ -756,6 +760,7 @@ export const useStore = create((set, get) => {
         const page = await api.notion.create(cfg.db, startProperties(cfg, statusType, { description: description ?? (task ? task.title : ''), start: start || new Date(), taskPageId, opdrachtId }));
         const entry = { ...entryFromPage(page, cfg, project.id), taskKey: task ? task.key : null };
         set((s) => ({ entries: [...s.entries.filter((e) => e.id !== entry.id), entry] }));
+        timerPush?.started(entry);
         return true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -793,6 +798,7 @@ export const useStore = create((set, get) => {
           mem[entry.taskIds[0] || 'none'] = opdracht;
           get().platform.storage.set('planner.opdracht', mem);
         }
+        if (entry.running) timerPush?.stopped(entry.id);
         await get().loadTime();
         return true;
       } catch (e) {
@@ -805,6 +811,7 @@ export const useStore = create((set, get) => {
       if (!project || !project.time) return false;
       try {
         await api.notion.update(entry.id, editProperties(project.time, { description, start, end: entry.running ? null : end, opdrachtId }));
+        timerPush?.changed({ ...entry, description: description || '', start: start || entry.start, opdrachtIds: opdrachtId === undefined ? entry.opdrachtIds : opdrachtId ? [opdrachtId] : [] });
         await get().loadTime();
         return true;
       } catch (e) {
@@ -834,6 +841,7 @@ export const useStore = create((set, get) => {
       if (!ok) return false;
       try {
         await api.notion.archive(entry.id);
+        if (entry.running) timerPush?.stopped(entry.id);
         set((s) => ({ entries: s.entries.filter((e) => e.id !== entry.id), panel: null }));
         return true;
       } catch (e) {

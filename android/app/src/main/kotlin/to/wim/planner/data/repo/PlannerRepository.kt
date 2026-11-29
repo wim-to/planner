@@ -44,9 +44,9 @@ import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.PlanningDoc
 import to.wim.planner.data.model.Recurrence
+import to.wim.planner.data.model.RemoteTimer
+import to.wim.planner.data.model.RemoteTimerEvent
 import to.wim.planner.data.model.SeriesScope
-import to.wim.planner.data.model.a
-import to.wim.planner.data.model.toJson
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.SourceKind
@@ -54,9 +54,11 @@ import to.wim.planner.data.model.SyncMerge
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimeTracking
+import to.wim.planner.data.model.a
 import to.wim.planner.data.model.jsonOf
 import to.wim.planner.data.model.o
 import to.wim.planner.data.model.s
+import to.wim.planner.data.model.toJson
 import java.time.ZoneId
 
 /** Everything loaded from Google, Notion and ClickUp for the visible range. */
@@ -734,6 +736,20 @@ class PlannerRepository(
     // ---------------------------------------------------------------- time tracking
 
     fun runningEntry(): TimeEntry? = TimeTracking.current(_state.value.data.entries)
+
+    /**
+     * A timer change pushed from Windows or the website (RemoteTimer): changes the entries here
+     * only, never Notion. True when something changed.
+     */
+    fun applyRemoteTimer(event: RemoteTimerEvent): Boolean {
+        var changed = false
+        replaceEntries { list ->
+            val next = RemoteTimer.apply(list, event, { id -> _settings.value.project(id)?.time?.ready == true }, clock())
+            changed = next != null
+            next ?: list
+        }
+        return changed
+    }
 
     private fun replaceEntries(transform: (List<TimeEntry>) -> List<TimeEntry>) {
         _state.update { st -> st.copy(data = st.data.copy(entries = transform(st.data.entries))) }

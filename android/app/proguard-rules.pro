@@ -1,7 +1,8 @@
 # API responses are read as kotlinx.serialization JsonElements and mapped by hand, and the stored
 # settings and sync payload use @Serializable classes whose generated serializers ship their own
-# keep rules. Library consumer rules (AndroidX, Compose, OkHttp, kotlinx.serialization) apply
-# automatically.
+# keep rules. Library consumer rules (AndroidX, Compose, OkHttp, kotlinx.serialization, Firebase
+# Cloud Messaging with its component registrars) apply automatically; the release build was checked
+# with Firebase added (docs/decisions.md, 2026-11-29).
 
 # Tink (used by security-crypto) refers to Error Prone's compile-time annotations, which are not
 # on the runtime classpath now that nothing else brings them in.
