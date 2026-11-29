@@ -7,7 +7,7 @@ Planner (web, Windows and Android) plans your Notion and ClickUp tasks in your G
 ## What Planner reads and changes
 
 - **Google Calendar (www.googleapis.com).** When you sign in with Google, Planner asks for your name and e-mail address, read access to your list of calendars, and access to the events in your calendars. It shows your events, and creates, moves and deletes the appointments and time slots you plan in it. It also answers invitations (Ja, Nee, Misschien) when you ask it to.
-- **Notion (api.notion.com).** You choose on Notion's own page which pages and databases Planner may use. Planner reads your tasks and time entries there, and creates and updates them when you plan a task or track time.
+- **Notion (api.notion.com).** You choose on Notion's own page which pages and databases Planner may use. Planner reads your tasks and time entries there, and creates and updates them when you plan a task or track time. When you add an extra field for a person to a time database, Planner reads the list of people in your Notion workspace (names) to offer them as choices; it keeps that list only in memory.
 - **ClickUp (api.clickup.com).** Planner reads the tasks in the workspaces you allow, and updates their dates, assignees and status when you change them in Planner.
 - **Updates (Windows app only).** A few times a day the installed app asks GitHub (github.com) whether a newer Planner release exists and, if so, downloads it from GitHub's release storage. It sends nothing about you or your data, only what any download sends (such as your IP address), under [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 - Nothing is sent anywhere else. Links you open from the app (a Notion page, a ClickUp task, a video call) open in your browser.
@@ -32,7 +32,7 @@ A small Cloudflare Worker run for this app (`worker/`).
   - Windows: encrypted with Windows' own data protection (Electron `safeStorage`), in `%APPDATA%\Planner` (the Dev test build in `%APPDATA%\Planner Dev`).
   - Web: in the browser's local storage for planner.wim.to.
   - **Loskoppelen** (disconnect) in Settings deletes a sign-in; for Notion and ClickUp also on the server and every other device. You can also revoke access at any time: Google in your Google Account, Notion under Settings > Connections, ClickUp under Settings > Apps.
-- **Your settings and a copy of what was last loaded**, so the app opens quickly: in the same place.
+- **Your settings and a copy of what was last loaded**, so the app opens quickly: in the same place. This includes the project you last started a timer for, which stays on this device.
 - **Reminders** (Meldingen) are worked out and shown on your own device. They send nothing.
 
 The Windows uninstaller keeps your settings folder, so a reinstall picks up where you left off; delete the folder above to remove them.
@@ -45,7 +45,7 @@ pass-through.
 
 - **Stored on the phone:** your sign-ins, encrypted with the Android Keystore
   (`EncryptedSharedPreferences`); your settings; a copy of what was last loaded, so the app opens
-  offline; the view and date you last used; and which reminders are scheduled. Your sign-ins, the
+  offline; the view and date you last used; the project you last started a timer for; and which reminders are scheduled. Your sign-ins, the
   copy and the reminders are never included in Android's backup or phone-to-phone transfer. Your
   settings can be, if you turned Android's backup on. Uninstalling the app deletes everything.
 - **Reminders and widgets** are worked out on the phone from that copy. Every 30 minutes, when there
