@@ -8,7 +8,8 @@ The Android app is rebuilt as Planner (application ID `to.wim.planner`, Dev buil
 - **Firebase removed.** Time Tracker used Firebase Cloud Messaging to show a timer started on the PC.
   Planner has no push: each device loads the time entries from Notion (every 60 seconds while open,
   every 30 minutes in the background), so the `google-services.json`, the Firebase plugin and the
-  push permissions are gone and no data goes to Firebase.
+  push permissions are gone and no data goes to Firebase. *Reversed on 2026-11-29: timer
+  notifications through Firebase Cloud Messaging are back, see the entry of that date.*
 - **Two languages.** Planner is written for nl-BE with an English translation, like the website, so
   `values-fr`, `-de`, `-es` and `-it` were dropped. The language is a synced setting (`lang`),
   applied by the app itself rather than by the phone's per-app language.
@@ -529,3 +530,60 @@ The Android app set its language as a bare `nl` or `en`. Without a region, Andro
 started its weeks on Sunday and formatted dates the American way in English. The app now uses
 `nl-BE` and `en-GB`, as Windows and the website already do, and the date picker also takes the
 first day of the week from Planner's own setting.
+
+## Planner: timer notifications through Firebase Cloud Messaging (2026-11-29)
+
+Wim asked for "absolute feature parity with Time Tracker", which includes Time Tracker's timer
+notification pushed to the phone: a timer started on the PC shows on the phone within seconds,
+also with the app closed, instead of at the phone's next refresh (up to 30 minutes in the
+background). Android has no other reliable way to wake an app in the background than a Firebase
+Cloud Messaging (FCM) push, so this reverses "without Firebase" of 2026-11-28. Approved by the
+owner by asking for it; `CLAUDE.md` now allows FCM for timer notifications only.
+
+- **New dependencies:** `com.google.firebase:firebase-messaging` (through the Firebase BoM 35.2.0)
+  and Google's `com.google.gms.google-services` Gradle plugin 4.6.0, Google's official and widely
+  used tools (Time Tracker used 35.1.0 / 4.5.0; lint asked for the newer ones). Firebase pulls in an
+  old AndroidX Fragment (1.1) that lint rejects for `registerForActivityResult`, so
+  `app/build.gradle.kts` requires Fragment 1.9.1 (a version constraint, not a new library). Only
+  Cloud Messaging: no Analytics, Crashlytics or other Firebase product;
+  `firebase_analytics_collection_deactivated` is set, and FCM auto-init is off, so no push token
+  exists before the app asks for one. Messaging 26 marks the token API (`getToken`, `onNewToken`)
+  deprecated in favour of installation-ID registration; the token API still works and is what the
+  worker sends to, so it is kept (the build shows three deprecation warnings). Moving to
+  installation IDs needs the phone and the worker to change together.
+- **New Firebase project `planner-wim`** with the Android apps `to.wim.planner` and
+  `to.wim.planner.debug` (Planner Dev), not Time Tracker's project: Planner keeps its own key and
+  can be set up or removed on its own.
+- **`android/app/google-services.json` is committed.** It names the Firebase project and holds a
+  client API key that Google designs to ship inside the app: it only identifies the project and is
+  not a secret. It lists both apps.
+- **New network access:** the phone talks to Firebase; the worker to `fcm.googleapis.com` and to
+  `oauth2.googleapis.com/token` (it already used `oauth2.googleapis.com` for tokeninfo). Firebase
+  adds the Android permission `com.google.android.c2dm.permission.RECEIVE` and also asks for network
+  state and wake lock, which the widgets' WorkManager already had (listed in `PRIVACY.md`).
+- **The worker sends the messages** (`worker/src/push.js`, `fcm.js`, taken over from Time Tracker)
+  with the FCM HTTP v1 API, signing a JWT with the service account key in the Cloudflare secret
+  `FCM_SERVICE_ACCOUNT` (WebCrypto, no library). Identity is the Google account, like `/sync`; it
+  stores only each phone's push token per Google account (at most 10, KV key `dev:<sub>`), never the
+  timer. Without the secret it sends nothing and answers normally. One message costs at most 12
+  outgoing calls (tokeninfo, a Google token exchange, both cached, and one per phone), within the
+  50 of the Workers Free plan. Messages go at high priority with 10 minutes to live.
+- **Tied to the Google sign-in (settings sync), no extra switch:** Planner's settings sync is always
+  on while signed in with Google, so that is the condition on both sides. Signing out of Google on
+  the phone removes its token from the server and from Firebase first.
+- **Windows and the website send only their own actions** (start, edit of a running timer, stop,
+  discard), not what a refresh brings in, so two open devices don't echo each other. Time Tracker
+  sent on every change of the active timer, which Planner doesn't keep. The entry stopped last is
+  named in the next start (`previousEntryId`), as in Time Tracker, because messages can arrive out of
+  order.
+- **The phone never replaces its own timer** with one from elsewhere, a stop only ends the entry
+  it names, and nothing is written to Notion for a pushed timer: it only changes the loaded entries
+  until the next refresh reads Notion. Planner's timer notification is a plain ongoing notification
+  (no foreground service, unlike Time Tracker), so no extra permission is needed to show it from the
+  background. The notification now has the project's colour.
+- **R8:** Firebase brings its own keep rules; the release build was checked (the service, Firebase's
+  component registrars and its init provider survive minification), so `proguard-rules.pro` needs
+  nothing new.
+- **Only Windows and the website → Android.** The PC and the website have no push channel; they see
+  a phone's timer at their 60-second refresh.
+

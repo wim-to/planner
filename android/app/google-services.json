@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "280834453173",
+    "project_id": "planner-wim",
+    "storage_bucket": "planner-wim.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:280834453173:android:bb593dcc922d2e19acd8fc",
+        "android_client_info": {
+          "package_name": "to.wim.planner"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCjkv8kuKh5wEKM2qj03YqNzaGXcWKnb-Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:280834453173:android:61b1e6a04e5c7312acd8fc",
+        "android_client_info": {
+          "package_name": "to.wim.planner.debug"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCjkv8kuKh5wEKM2qj03YqNzaGXcWKnb-Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

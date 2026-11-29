@@ -244,6 +244,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun disconnect(service: Service) {
         viewModelScope.launch {
+            // This phone leaves the Google account's list for timer notifications while the
+            // Google sign-in still works.
+            if (service == Service.GOOGLE) runCatching { container.pushRegistrar.remove() }
             accounts.disconnect(service)
             if (service == Service.GOOGLE) repo.clear() else reload()
         }

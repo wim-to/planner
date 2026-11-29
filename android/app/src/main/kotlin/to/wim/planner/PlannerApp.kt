@@ -8,11 +8,13 @@ import to.wim.planner.data.api.ClickUpClient
 import to.wim.planner.data.api.GoogleCalendarClient
 import to.wim.planner.data.api.NotionClient
 import to.wim.planner.data.api.OkHttpTransport
+import to.wim.planner.data.api.PushClient
 import to.wim.planner.data.api.PutResult
 import to.wim.planner.data.api.ServiceCaller
 import to.wim.planner.data.api.SyncClient
 import to.wim.planner.data.api.SyncedDoc
 import to.wim.planner.data.api.TokensClient
+import to.wim.planner.data.auth.AccountEvent
 import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.AuthClient
 import to.wim.planner.data.auth.Service
@@ -23,11 +25,15 @@ import to.wim.planner.data.repo.DocApi
 import to.wim.planner.data.repo.DocSyncer
 import to.wim.planner.data.repo.EncryptedTokenStore
 import to.wim.planner.data.repo.PlannerRepository
+import to.wim.planner.data.repo.PushRegistrar
 import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.launch
 import to.wim.planner.notify.Alarms
 import to.wim.planner.notify.Background
+import to.wim.planner.notify.DeviceRegisteredPushToken
+import to.wim.planner.notify.FirebasePushTokens
 import to.wim.planner.notify.Notifications
 
 /** Builds the app's single instances; the activity and the view model take them from here. */
@@ -39,6 +45,10 @@ class PlannerApp : Application() {
     lateinit var repository: PlannerRepository
         private set
     lateinit var device: DevicePrefs
+        private set
+
+    /** Timer notifications pushed from Windows and the website (notify/TimerPushService.kt). */
+    lateinit var pushRegistrar: PushRegistrar
         private set
 
     /** True while an activity is in front: the background refresh then leaves the loaded range alone. */
@@ -91,6 +101,19 @@ class PlannerApp : Application() {
             cache = CacheFile(this),
             scope = appScope,
         )
+        pushRegistrar = PushRegistrar(
+            wanted = { accounts.isConnected(Service.GOOGLE) },
+            tokens = FirebasePushTokens(),
+            api = PushClient(googleCaller),
+            registered = DeviceRegisteredPushToken(device),
+        )
+        // Registered while signed in with Google (settings sync); again after every Google sign-in.
+        appScope.launch { runCatching { pushRegistrar.update() } }
+        appScope.launch {
+            accounts.events.collect { e ->
+                if (e is AccountEvent.SignedIn && e.service == Service.GOOGLE) runCatching { pushRegistrar.update() }
+            }
+        }
         Notifications.createChannels(this)
         Background.watch(this)
         Alarms.scheduleRefresh(this)
