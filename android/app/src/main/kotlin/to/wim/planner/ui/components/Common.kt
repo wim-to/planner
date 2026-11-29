@@ -129,10 +129,15 @@ fun PlaceIcon(place: Place, modifier: Modifier = Modifier) {
     }
 }
 
-/** Section heading in settings and dialogs (Title Small, primary), with an optional place icon on its right. */
+/** Section heading in settings and dialogs (Title Small, primary), with an optional place icon on its right. [padding]: a screen with its own margins (onboarding) passes less. */
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier, place: Place? = null) {
-    Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+fun SectionTitle(
+    text: String,
+    modifier: Modifier = Modifier,
+    place: Place? = null,
+    padding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
+) {
+    Row(modifier.fillMaxWidth().padding(padding), verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         if (place != null) {
             Spacer(Modifier.width(4.dp))
@@ -257,7 +262,8 @@ fun FullScreenDialog(
 /**
  * A form in a bottom sheet. On Android every input is in a sheet like this or on a full screen,
  * never in a pop-up: pop-ups (AlertDialog) are only for a yes / no / OK question. The title, the
- * fields, then the buttons at the end, as a dialog's.
+ * fields, then the buttons at the end, as a dialog's: [dismissButton] (Cancel unless given) and
+ * [confirmButton] on the right.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -265,7 +271,8 @@ fun InputSheet(
     title: String,
     onDismiss: () -> Unit,
     confirmButton: @Composable () -> Unit = {},
-    dismissButton: (@Composable () -> Unit)? = null,
+    // Every sheet ends with a way out next to its action, as a dialog's buttons (Cancel by default).
+    dismissButton: (@Composable () -> Unit)? = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -584,15 +591,22 @@ fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subt
     }
 }
 
-/** A row that is one checkbox, with a colour dot: tapping anywhere on it toggles. */
+/** A row that is one checkbox, with a colour dot: tapping anywhere on it toggles. [padding] lines the box up with the fields around it. */
 @Composable
-fun CheckRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, color: Color? = null) {
+fun CheckRow(
+    title: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color? = null,
+    padding: PaddingValues = PaddingValues(horizontal = 16.dp),
+) {
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .toggleable(checked, role = Role.Checkbox, onValueChange = onChange)
-            .padding(horizontal = 16.dp),
+            .padding(padding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

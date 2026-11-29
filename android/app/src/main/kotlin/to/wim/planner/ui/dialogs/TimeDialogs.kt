@@ -668,6 +668,8 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         title = stringResource(R.string.quick_add_task),
         onDismiss = onDismiss,
         confirmButton = { Button(onClick = add, enabled = canAdd) { Text(stringResource(R.string.action_add)) } },
+        // The form stays open after adding, for the next task: closing it is no cancel.
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
     ) {
         if (targets.isEmpty()) {
             Text(stringResource(R.string.quick_add_no_source), color = MaterialTheme.colorScheme.onSurfaceVariant)

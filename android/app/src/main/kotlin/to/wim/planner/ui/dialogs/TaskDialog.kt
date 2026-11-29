@@ -332,9 +332,9 @@ private fun PlanningSection(task: Task, model: CalendarModel, vm: PlannerViewMod
                 TimePickerButton(stringResource(R.string.field_end), endMin.coerceAtMost(24 * 60 - 1), { endMin = it })
             }
         }
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(allDay, role = Role.Switch) { allDay = it }, verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.all_day), Modifier.weight(1f))
-            Switch(allDay, { allDay = it })
+            Switch(allDay, onCheckedChange = null)
         }
         val picked = if (allDay) Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), true) else Plan(Dates.at(day, startMin, zone), Dates.at(day, endMin, zone), false)
         // A planned task only offers "Inplannen" once its planning is changed here.

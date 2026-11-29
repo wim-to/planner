@@ -121,6 +121,7 @@ fun ProjectEditor(
         title = stringResource(if (isNew) R.string.project_new else R.string.project_edit),
         confirm = stringResource(R.string.action_save),
         confirmEnabled = name.isNotBlank(),
+        filledConfirm = true,
         onDismiss = onDismiss,
         onConfirm = { onSave(project.copy(name = name.trim(), color = color, hidden = hidden, sources = sources.toList(), time = tracking.time, toggl = tracking.toggl)) },
         actions = { if (!isNew) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_delete)) } },
