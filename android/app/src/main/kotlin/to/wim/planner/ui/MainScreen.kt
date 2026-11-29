@@ -196,6 +196,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var taskOpen by remember { mutableStateOf<Task?>(null) }
     var entryOpen by remember { mutableStateOf<TimeEntry?>(null) }
     var newTimer by remember { mutableStateOf(false) }
+    var pageGone by remember { mutableStateOf(false) }
     var quickAdd by remember { mutableStateOf<QuickAdd?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf(false) }
@@ -228,7 +229,20 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     }
     LaunchedEffect(Unit) {
         vm.notices.collect { n ->
+            if (n is Notice.PageGone) {
+                pageGone = true
+                return@collect
+            }
             val text = Format.notice(res, n) ?: return@collect
+            if (n is Notice.StopFailed) {
+                // The timer keeps running; the message stays until Retry or it is dismissed.
+                snackbar.currentSnackbarData?.dismiss()
+                scope.launch {
+                    val r = snackbar.showSnackbar(text, res.getString(R.string.action_retry), withDismissAction = true, duration = SnackbarDuration.Indefinite)
+                    if (r == SnackbarResult.ActionPerformed) n.retry()
+                }
+                return@collect
+            }
             val undo: (suspend () -> Unit)? = when (n) {
                 is Notice.Planned -> ({ vm.repo.planTask(n.task, n.previous, quiet = true); Unit })
                 is Notice.Unplanned -> ({ vm.repo.planTask(n.task, n.previous, quiet = true); Unit })
@@ -479,6 +493,15 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         TimeEntryDialog(live, model, vm, onDismiss = { entryOpen = null })
     }
     if (newTimer) NewTimerDialog(model, vm, onDismiss = { newTimer = false })
+    if (pageGone) {
+        // As Time Tracker: the time entry's page was deleted in Notion (or is no longer shared).
+        AlertDialog(
+            onDismissRequest = { pageGone = false },
+            title = { Text(stringResource(R.string.page_gone_title)) },
+            text = { Text(stringResource(R.string.page_gone_body) + " " + stringResource(R.string.page_gone_hint)) },
+            confirmButton = { TextButton(onClick = { pageGone = false }) { Text(stringResource(R.string.action_close)) } },
+        )
+    }
     quickAdd?.let { QuickAddDialog(it, model, vm, onDismiss = { quickAdd = null }) }
     prompt?.let { TimerPromptDialog(it, vm) }
     if (search) SearchScreen(model, onOpenTask = { taskOpen = it; search = false }, onOpenEvent = { eventTarget = EventTarget.Existing(it); search = false }, onDismiss = { search = false })

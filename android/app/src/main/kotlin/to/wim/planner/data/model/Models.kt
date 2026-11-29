@@ -120,4 +120,6 @@ data class TimeEntry(
     val taskIds: List<String> = emptyList(),
     val opdrachtIds: List<String> = emptyList(),
     val url: String? = null,
+    /** Extra field values read from the page (strings, see ExtraFields). */
+    val extraValues: Map<String, String> = emptyMap(),
 )

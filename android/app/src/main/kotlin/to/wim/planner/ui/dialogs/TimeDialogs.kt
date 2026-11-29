@@ -1,6 +1,15 @@
 package to.wim.planner.ui.dialogs
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.delay
+import to.wim.planner.data.model.ExtraFields
+import to.wim.planner.data.repo.PlannerRepository
+import to.wim.planner.ui.components.ExtraFieldInputs
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -90,24 +99,89 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
     // "Stoppen om" of a running timer; null stops now.
     var stopMin by rememberSaveable { mutableStateOf<Int?>(null) }
     var options by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var info by remember { mutableStateOf<PlannerRepository.ExtraInfo?>(null) }
+    var extras by remember { mutableStateOf(entry.extraValues) }
+    // Fields changed here and not saved yet: a reload (the 60 s poll) never overwrites them.
+    val dirty = remember { mutableStateListOf<String>() }
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmNextDay by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     LaunchedEffect(entry.projectId) { if (cfg?.opdracht != null) options = vm.opdrachtOptions(entry) }
+    LaunchedEffect(entry.projectId) {
+        val i = vm.extraInfo(entry.projectId)
+        info = i
+        extras = ExtraFields.initialValues(i.defs, extras)
+    }
+    // What Notion says now, for every field that is not being edited.
+    LaunchedEffect(entry) {
+        if ("description" !in dirty) description = entry.description
+        if ("start" !in dirty) {
+            day = Dates.dayOf(entry.start, zone).toString()
+            startMin = Dates.minuteOfDay(entry.start, zone)
+        }
+        extras = extras + entry.extraValues.filterKeys { "x:$it" !in dirty }
+    }
     val d = LocalDate.parse(day)
     val start = Dates.at(d, startMin, zone)
     val valid = if (entry.running) start <= model.now else endMin > startMin
     // Only a changed opdracht is written; "" clears it.
     val opdrachtArg = opdracht.takeIf { cfg?.opdracht != null && it != opdracht0 }
     val required = cfg?.descriptionRequired == true
+    val running = entry.running
+    val latest by rememberUpdatedState(entry)
+
+    // A running timer saves itself while it is edited (as Time Tracker): the description 800 ms
+    // after the last keystroke (an emptied one only on Done, closing or Stop), the start and the
+    // extra fields 600 ms after a change.
+    fun saveDescription() {
+        if (!running || "description" !in dirty || description.trim() == latest.description.trim()) return
+        val sent = description
+        vm.autoSave(latest, description = sent) { ok -> if (ok && description == sent) dirty.remove("description") }
+    }
+    LaunchedEffect(description) {
+        if (!running || "description" !in dirty) return@LaunchedEffect
+        delay(TimeTracking.DESCRIPTION_AUTOSAVE_DELAY_MS)
+        if (TimeTracking.shouldAutoSaveDescription(description, latest.description)) saveDescription()
+    }
+    LaunchedEffect(start) {
+        if (!running || "start" !in dirty || !valid) return@LaunchedEffect
+        delay(ExtraFields.AUTOSAVE_DELAY_MS)
+        val sent = start
+        vm.autoSave(latest, start = sent) { ok -> if (ok && Dates.at(LocalDate.parse(day), startMin, zone) == sent) dirty.remove("start") }
+    }
+    LaunchedEffect(extras) {
+        val changed = dirty.filter { it.startsWith("x:") }.map { it.removePrefix("x:") }
+        if (!running || changed.isEmpty()) return@LaunchedEffect
+        delay(ExtraFields.AUTOSAVE_DELAY_MS)
+        val sent = changed.associateWith { extras[it].orEmpty() }
+        vm.autoSave(latest, extraValues = sent) { ok -> if (ok) sent.forEach { (k, v) -> if (extras[k].orEmpty() == v) dirty.remove("x:$k") } }
+    }
+    val close = {
+        // Closing counts as leaving the field: an emptied description is saved now.
+        saveDescription()
+        onDismiss()
+    }
+    val stop = {
+        saving = true
+        val end = stopMin?.let { TimeTracking.stopAt(start, it, System.currentTimeMillis(), zone) }
+        vm.saveAndStop(latest, start, description, opdrachtArg, end, extras) { ok -> saving = false; if (ok) onDismiss() }
+    }
+    val missing = info?.let { ExtraFields.missingRequired(it.defs, extras) }.orEmpty()
     FullScreenDialog(
         title = "",
         confirm = stringResource(R.string.action_save),
         confirmEnabled = valid && !saving,
         filledConfirm = true,
-        onDismiss = onDismiss,
+        onDismiss = close,
         onConfirm = {
             saving = true
-            vm.saveEntry(entry, start, if (entry.running) null else Dates.at(d, endMin, zone), description, opdrachtArg) { ok -> saving = false; if (ok) onDismiss() }
+            vm.saveEntry(entry, start, if (running) null else Dates.at(d, endMin, zone), description, opdrachtArg, extras.takeIf { info?.defs?.isNotEmpty() == true }) { ok ->
+                saving = false
+                if (ok) {
+                    dirty.clear()
+                    onDismiss()
+                }
+            }
         },
         actions = {
             // A running timer is discarded, never blocked by what a stop would require.
@@ -117,13 +191,16 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
     ) {
         PlainField(
             description,
-            { description = it },
+            {
+                description = it
+                if ("description" !in dirty) dirty += "description"
+            },
             stringResource(if (required) R.string.field_description_required else R.string.description_hint),
             Modifier.fillMaxWidth().padding(start = FormIndent, end = 16.dp),
             style = MaterialTheme.typography.headlineSmall,
             singleLine = false,
         )
-        if (entry.running) {
+        if (running) {
             FormRow(Icons.Outlined.Timer) {
                 Text(
                     TimeTracking.clock(model.now - start),
@@ -131,11 +208,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                     style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                 )
                 Button(
-                    onClick = {
-                        saving = true
-                        val end = stopMin?.let { TimeTracking.stopAt(start, it, System.currentTimeMillis(), zone) }
-                        vm.saveAndStop(entry, start, description, opdrachtArg, end) { ok -> saving = false; if (ok) onDismiss() }
-                    },
+                    onClick = { if (TimeTracking.stopAtNextDay(start, stopMin, zone)) confirmNextDay = true else stop() },
                     enabled = valid && !saving,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
@@ -173,30 +246,67 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
         }
         FormDivider()
         FormRow(Icons.Outlined.Schedule) {
-            DateText(stringResource(R.string.field_date), d, Format.dayMedium(d), { day = it.toString() }, modifier = Modifier.weight(1f))
+            DateText(stringResource(R.string.field_date), d, Format.dayMedium(d), {
+                day = it.toString()
+                if ("start" !in dirty) dirty += "start"
+            }, modifier = Modifier.weight(1f))
         }
         FormRow(null) {
             Text(stringResource(R.string.timer_started_at), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TimeText(stringResource(R.string.timer_started_at), startMin, { startMin = it })
+            TimeText(stringResource(R.string.timer_started_at), startMin, {
+                startMin = it
+                if ("start" !in dirty) dirty += "start"
+            })
         }
-        if (entry.running) {
+        if (running) {
             FormRow(null) {
                 OptionalTime(stringResource(R.string.timer_stop_at), stringResource(R.string.timer_stop_at_hint), stopMin, Dates.minuteOfDay(model.now, zone)) { stopMin = it }
             }
         }
-        if (!entry.running) {
+        if (!running) {
             FormRow(null) {
                 Text(stringResource(R.string.field_end), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TimeText(stringResource(R.string.field_end), endMin, { endMin = it })
             }
         }
         if (!valid) Text(stringResource(R.string.error_end_before_start), Modifier.padding(start = FormIndent, end = 16.dp), color = MaterialTheme.colorScheme.error)
+        info?.let { i ->
+            if (i.defs.isNotEmpty() || i.missing > 0) {
+                FormDivider()
+                ExtraFieldInputs(
+                    i.defs,
+                    extras,
+                    { name, v ->
+                        extras = extras + (name to v)
+                        if ("x:$name" !in dirty) dirty += "x:$name"
+                    },
+                    invalid = if (running) missing else emptyList(),
+                    missing = i.missing,
+                    optionsFailed = i.optionsFailed,
+                    contentPadding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 4.dp),
+                )
+            }
+        }
     }
     if (confirmDelete) {
         DeleteEntryConfirm(entry, onConfirm = {
             confirmDelete = false
             vm.deleteEntry(entry) { ok -> if (ok) onDismiss() }
         }, onDismiss = { confirmDelete = false })
+    }
+    if (confirmNextDay) {
+        // As Time Tracker: an end before the start time is the next day, after a question.
+        ConfirmDialog(
+            stringResource(R.string.timer_next_day_title),
+            stringResource(R.string.timer_next_day_body),
+            stringResource(R.string.timer_next_day),
+            onConfirm = {
+                confirmNextDay = false
+                stop()
+            },
+            onDismiss = { confirmNextDay = false },
+            dismiss = stringResource(R.string.timer_edit_end),
+        )
     }
 }
 
@@ -233,8 +343,23 @@ fun NewTimerDialog(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> 
     val projects = model.settings.projects.filter { it.time?.ready == true }
     var description by rememberSaveable { mutableStateOf("") }
     var project by rememberSaveable { mutableStateOf(projects.firstOrNull()?.id) }
+    var chosen by rememberSaveable { mutableStateOf(false) }
     // "Begonnen om"; null starts now.
     var since by rememberSaveable { mutableStateOf<Int?>(null) }
+    var info by remember { mutableStateOf<PlannerRepository.ExtraInfo?>(null) }
+    var extras by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    // The project of the last timer started on this device, until another one is chosen.
+    LaunchedEffect(Unit) {
+        val last = vm.lastTimeProject()
+        if (!chosen && projects.any { it.id == last }) project = last
+    }
+    LaunchedEffect(project) {
+        info = null
+        val p = project ?: return@LaunchedEffect
+        val i = vm.extraInfo(p)
+        info = i
+        extras = ExtraFields.initialValues(i.defs)
+    }
     val required = model.settings.project(project)?.time?.descriptionRequired == true
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -256,11 +381,17 @@ fun NewTimerDialog(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> 
                         value = model.settings.project(project)?.name.orEmpty(),
                         options = projects,
                         optionLabel = { it.name },
-                        onChoose = { project = it.id },
+                        onChoose = {
+                            project = it.id
+                            chosen = true
+                        },
                         leading = { ColorDot(hexColor(it.color)) },
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         OptionalTime(stringResource(R.string.timer_started_at), stringResource(R.string.timer_started_at_hint), since, Dates.minuteOfDay(model.now, model.zone)) { since = it }
+                    }
+                    info?.let { i ->
+                        ExtraFieldInputs(i.defs, extras, { name, v -> extras = extras + (name to v) }, missing = i.missing, optionsFailed = i.optionsFailed, contentPadding = PaddingValues(vertical = 4.dp))
                     }
                 }
             }
@@ -269,10 +400,10 @@ fun NewTimerDialog(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> 
             TextButton(
                 onClick = {
                     val start = since?.let { TimeTracking.startAt(it, System.currentTimeMillis(), model.zone) }
-                    project?.let { vm.startTimer(it, description.trim(), null, start) }
+                    project?.let { vm.startTimer(it, description.trim(), null, start, extras) }
                     onDismiss()
                 },
-                enabled = project != null && (!required || description.isNotBlank()),
+                enabled = project != null && info != null && (!required || description.isNotBlank()),
             ) { Text(stringResource(R.string.timer_start)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
@@ -325,6 +456,28 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
                     )
                 },
                 confirmButton = { TextButton(onClick = { vm.stopWithDescription(text) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.timer_stop)) } },
+                dismissButton = { CancelOrDiscard(prompt.entry, vm) },
+            )
+        }
+        is TimerPrompt.NeedExtras -> {
+            var values by remember { mutableStateOf(ExtraFields.initialValues(prompt.defs, prompt.entry.extraValues)) }
+            val still = ExtraFields.missingRequired(prompt.defs, values)
+            AlertDialog(
+                onDismissRequest = vm::dismissPrompt,
+                title = { Text(stringResource(R.string.timer_fields_title)) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text(stringResource(R.string.extra_required_before_stop), style = MaterialTheme.typography.bodyMedium)
+                        ExtraFieldInputs(
+                            prompt.defs.filter { it.name in prompt.missing },
+                            values,
+                            { name, v -> values = values + (name to v) },
+                            invalid = still,
+                            contentPadding = PaddingValues(vertical = 4.dp),
+                        )
+                    }
+                },
+                confirmButton = { TextButton(onClick = { vm.stopWithExtras(values.filterKeys { it in prompt.missing }) }, enabled = still.isEmpty()) { Text(stringResource(R.string.timer_stop)) } },
                 dismissButton = { CancelOrDiscard(prompt.entry, vm) },
             )
         }

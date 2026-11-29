@@ -374,4 +374,26 @@
         <item quantity="one">%1$d planned</item>
         <item quantity="other">%1$d planned</item>
     </plurals>
+
+    <!-- Extra fields and timer reliability -->
+    <string name="timer_needs_fields">Fill in the required fields in the app to stop this timer.</string>
+    <string name="notice_timer_stopped_elsewhere">The timer was stopped on another device.</string>
+    <string name="page_gone_title">Page not found in Notion</string>
+    <string name="page_gone_body">The time entry could not be saved: the page was deleted or is no longer accessible.</string>
+    <string name="page_gone_hint">Restore the page from the Notion trash, or create it again if you need the entry.</string>
+    <string name="timer_next_day_title">End is before the start</string>
+    <string name="timer_next_day_body">Did you mean the next day?</string>
+    <string name="timer_next_day">Next day</string>
+    <string name="timer_edit_end">Edit</string>
+    <string name="timer_fields_title">Fields needed</string>
+    <string name="extra_title">Extra fields</string>
+    <string name="extra_property">Property</string>
+    <string name="extra_required">Required</string>
+    <string name="extra_remove">Remove %1$s</string>
+    <string name="extra_add">Add field</string>
+    <string name="extra_none_available">This database has no other properties Planner can fill in.</string>
+    <string name="extra_choose">Choose…</string>
+    <string name="extra_missing">Some fields of this project cannot be shown: they were renamed or deleted in Notion, or they point to a database that is not shared with Planner.</string>
+    <string name="extra_options_failed">The choices of some fields could not be loaded.</string>
+    <string name="extra_required_before_stop">Fill in the required fields (red) before you stop.</string>
 </resources>

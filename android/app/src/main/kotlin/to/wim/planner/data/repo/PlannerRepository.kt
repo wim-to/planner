@@ -52,7 +52,11 @@ import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.SyncMerge
 import to.wim.planner.data.model.Task
+import to.wim.planner.data.model.ExtraDef
+import to.wim.planner.data.model.ExtraFields
+import to.wim.planner.data.model.TimeConfig
 import to.wim.planner.data.model.TimeEntry
+import to.wim.planner.data.model.TimeFields
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.model.jsonOf
 import to.wim.planner.data.model.o
@@ -121,6 +125,11 @@ class PlannerRepository(
     private val followed = HashSet<String>()
     /** Writes under way: a load that finishes meanwhile must not overwrite their optimistic state. */
     private var writes = 0
+    /** Timers started or stopped here, against Notion's query lag (TimeTracking.reconcile). */
+    private val recentlyStarted = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val recentlyStopped = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, TimeEntry>>()
+    /** Options of extra fields (people, related pages), fetched at most once per 5 minutes. */
+    private val optionCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<Pair<String, String>>>>()
 
     // ---------------------------------------------------------------- start, cache, sync
 
@@ -301,7 +310,9 @@ class PlannerRepository(
         if (!accounts.isConnected(Service.NOTION)) return@coroutineScope old.entries to emptyMap()
         val schemas = java.util.concurrent.ConcurrentHashMap<String, NotionSchema>()
         val z = zone()
-        val jobs = s.projects.filter { it.time?.ready == true }.map { p ->
+        val failed = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val timeProjects = s.projects.filter { it.time?.ready == true }
+        val jobs = timeProjects.map { p ->
             async {
                 val cfg = p.time!!
                 try {
@@ -320,11 +331,17 @@ class PlannerRepository(
                     }
                 } catch (e: Exception) {
                     errors["time:${p.id}"] = errorOf(e, Service.NOTION, p.name)
-                    old.entries.filter { it.projectId == p.id }
+                    failed += p.id
+                    emptyList()
                 }
             }
         }
-        jobs.awaitAll().flatten().distinctBy { it.id } to schemas
+        val loaded = jobs.awaitAll().flatten().distinctBy { it.id }
+        // A failed query never clears entries or the running timer; a start or stop made here is
+        // covered for a minute while Notion's query catches up.
+        val r = TimeTracking.reconcile(loaded, old.entries, failed, recentlyStarted, recentlyStopped, clock())
+        if (r.stoppedElsewhere != null && timeProjects.any { it.id == r.stoppedElsewhere.projectId }) _notices.emit(Notice.TimerStoppedElsewhere)
+        r.entries to schemas
     }
 
     private fun setData(data: PlannerData, initial: Boolean) {
@@ -744,20 +761,67 @@ class PlannerRepository(
         return sc?.prop(prop)?.type ?: "status"
     }
 
+    private fun timeProps(sc: NotionSchema) = sc.props.map { TimeFields.Prop(it.name, it.type, it.options.map { o -> o.name }, it.relationDb) }
+
+    /** The extra fields of a time config with their live types (no options). */
+    private suspend fun extraTypes(cfg: TimeConfig): List<ExtraDef> {
+        if (cfg.extraProps.isEmpty()) return emptyList()
+        val sc = _state.value.data.schemas[NotionClient.dashless(cfg.db)] ?: notion.schema(cfg.db)
+        return ExtraFields.defs(cfg.extraProps, timeProps(sc)).first
+    }
+
+    private suspend fun cachedOptions(key: String, load: suspend () -> List<Pair<String, String>>): List<Pair<String, String>> {
+        optionCache[key]?.takeIf { clock() - it.first < 5 * Dates.MINUTE }?.let { return it.second }
+        return load().also { optionCache[key] = clock() to it }
+    }
+
+    /** What the timer forms show for a project's extra fields. */
+    data class ExtraInfo(val defs: List<ExtraDef>, val missing: Int, val optionsFailed: Boolean = false, val failed: Boolean = false)
+
+    /** A project's extra fields with their options: select/status from the schema, people and related pages from Notion. */
+    suspend fun extraInfo(projectId: String): ExtraInfo {
+        val cfg = _settings.value.project(projectId)?.time ?: return ExtraInfo(emptyList(), 0)
+        if (cfg.extraProps.isEmpty()) return ExtraInfo(emptyList(), 0)
+        val sc = runCatching { notion.schema(cfg.db) }.getOrNull() ?: return ExtraInfo(emptyList(), cfg.extraProps.size, failed = true)
+        val (defs, missing) = ExtraFields.defs(cfg.extraProps, timeProps(sc))
+        var optionsFailed = false
+        val full = defs.map { d ->
+            try {
+                when {
+                    d.type == "people" -> d.copy(options = cachedOptions("users") { notion.users().map { it.id to it.name.ifBlank { it.email ?: it.id } } })
+                    d.type == "relation" && d.relationDb != null -> d.copy(options = cachedOptions("rel:${d.relationDb}") { notion.relationPages(d.relationDb) })
+                    else -> d
+                }
+            } catch (e: Exception) {
+                optionsFailed = true
+                d
+            }
+        }
+        return ExtraInfo(full, missing, optionsFailed)
+    }
+
+    /** The defs of [projectId] without options (for checks at Stop); empty when Notion can't be reached. */
+    suspend fun extraDefs(projectId: String): List<ExtraDef> {
+        val cfg = _settings.value.project(projectId)?.time ?: return emptyList()
+        return runCatching { extraTypes(cfg) }.getOrDefault(emptyList())
+    }
+
     /**
      * Starts a timer (the running one, if any, has to be stopped first by the caller), now or at
-     * [start] ("Begonnen om").
+     * [start] ("Begonnen om"), with its [extraValues].
      */
-    suspend fun startTimer(projectId: String, description: String, task: Task?, opdrachtId: String?, start: Long? = null): TimeEntry? {
+    suspend fun startTimer(projectId: String, description: String, task: Task?, opdrachtId: String?, start: Long? = null, extraValues: Map<String, String> = emptyMap()): TimeEntry? {
         val p = _settings.value.project(projectId)
         val cfg = p?.time?.takeIf { it.ready } ?: return null.also { _notices.emit(Notice.TimeNotSetUp) }
         val now = start ?: clock()
         val z = zone()
         val taskId = task?.takeIf { it.kind == SourceKind.NOTION }?.id
         return try {
-            val page = notion.createPage(cfg.db, TimeTracking.startProperties(cfg, statusType(cfg.db, cfg.status), description, now, taskId, opdrachtId, z))
+            val extra = if (extraValues.isEmpty()) emptyMap() else ExtraFields.properties(extraTypes(cfg), extraValues, z)
+            val page = notion.createPage(cfg.db, TimeTracking.startProperties(cfg, statusType(cfg.db, cfg.status), description, now, taskId, opdrachtId, z, extra))
             val entry = TimeTracking.parseEntry(page, cfg, p.id, z)
-                ?: TimeEntry(Slots.notionId(page.s("id").orEmpty()) ?: "", p.id, description, now - now % Dates.MINUTE, null, true, listOfNotNull(taskId))
+                ?: TimeEntry(Slots.notionId(page.s("id").orEmpty()) ?: "", p.id, description, now, null, true, listOfNotNull(taskId), extraValues = extraValues)
+            recentlyStarted[entry.id] = clock()
             replaceEntries { it + entry.copy(running = true, end = null) }
             entry
         } catch (e: Exception) {
@@ -766,49 +830,102 @@ class PlannerRepository(
         }
     }
 
-    /** Stops [entry] now or at [end] ("Stoppen om"), rounded the same way. */
-    suspend fun stopTimer(entry: TimeEntry, opdrachtId: String?, description: String? = null, end: Long? = null): Boolean {
+    /** Stops [entry] now or at [end] ("Stoppen om"), rounded the same way; [extraValues] are written with it. */
+    suspend fun stopTimer(entry: TimeEntry, opdrachtId: String?, description: String? = null, end: Long? = null, extraValues: Map<String, String>? = null): Boolean {
         val p = _settings.value.project(entry.projectId)
         val cfg = p?.time ?: return false
         val (s, e) = TimeTracking.stopTimes(entry.start, end ?: clock(), cfg.roundingMinutes)
-        return saveEntry(entry, s, e, description, opdrachtId, stopping = true)
+        return saveEntry(entry, s, e, description, opdrachtId, stopping = true, extraValues = extraValues)
     }
 
     /**
      * Saves an edited entry (Tijd dialog, running or not) or the stop of a running one. An edit
-     * writes the description, the range and, when [opdrachtId] is not null, the opdracht ("" clears
-     * it); it keeps the status. A stop also writes the done status.
+     * writes the description, the range, the extra values and, when [opdrachtId] is not null, the
+     * opdracht ("" clears it); it keeps the status. A stop also writes the done status. A page
+     * that is gone in Notion is dropped here with [Notice.PageGone]; a failed stop offers a retry.
      */
-    suspend fun saveEntry(entry: TimeEntry, start: Long, end: Long?, description: String?, opdrachtId: String?, stopping: Boolean = false, quiet: Boolean = false): Boolean {
+    suspend fun saveEntry(
+        entry: TimeEntry,
+        start: Long,
+        end: Long?,
+        description: String?,
+        opdrachtId: String?,
+        stopping: Boolean = false,
+        quiet: Boolean = false,
+        extraValues: Map<String, String>? = null,
+    ): Boolean {
         val p = _settings.value.project(entry.projectId)
         val cfg = p?.time ?: return false
         val z = zone()
-        val props = if (stopping && end != null) {
-            TimeTracking.stopProperties(cfg, statusType(cfg.db, cfg.status), start, end, description, opdrachtId, z)
-        } else {
-            TimeTracking.editProperties(cfg, description ?: entry.description, start, end, opdrachtId, z)
-        }
         val updated = entry.copy(
             start = start,
             end = end,
             running = end == null,
-            description = description ?: entry.description,
+            description = description?.trim() ?: entry.description,
             opdrachtIds = when (opdrachtId) {
                 null -> entry.opdrachtIds
                 "" -> emptyList()
                 else -> listOf(opdrachtId)
             },
+            extraValues = if (extraValues != null) entry.extraValues + extraValues else entry.extraValues,
         )
         replaceEntries { list -> list.map { if (it.id == entry.id) updated else it } }
         return try {
+            val extra = if (extraValues.isNullOrEmpty()) emptyMap() else ExtraFields.properties(extraTypes(cfg), extraValues, z, clear = true)
+            val props = if (stopping && end != null) {
+                TimeTracking.stopProperties(cfg, statusType(cfg.db, cfg.status), start, end, description, opdrachtId, z, extra)
+            } else {
+                TimeTracking.editProperties(cfg, description ?: entry.description, start, end, opdrachtId, z, extra)
+            }
             notion.updatePage(entry.id, props)
+            if (stopping) {
+                recentlyStarted.remove(entry.id)
+                recentlyStopped[entry.id] = clock() to updated
+            }
             if (!quiet) _notices.emit(if (stopping) Notice.TimerStopped else Notice.TimerSaved)
             true
         } catch (e: Exception) {
             replaceEntries { list -> list.map { if (it.id == entry.id) entry else it } }
-            report(e, Service.NOTION)
+            when {
+                (e as? ApiException)?.notFound == true -> pageGone(entry)
+                stopping -> _notices.emit(Notice.StopFailed { stopTimer(entry, opdrachtId, description, end, extraValues) })
+                else -> report(e, Service.NOTION)
+            }
             false
         }
+    }
+
+    /**
+     * Saves part of a running timer while it is edited (description, start and/or extra fields),
+     * without a notice: the Tijd dialog keeps what is being typed.
+     */
+    suspend fun autoSave(entry: TimeEntry, description: String? = null, start: Long? = null, extraValues: Map<String, String>? = null): Boolean {
+        val cfg = _settings.value.project(entry.projectId)?.time ?: return false
+        val z = zone()
+        return try {
+            val extra = if (extraValues.isNullOrEmpty()) emptyMap() else ExtraFields.properties(extraTypes(cfg), extraValues, z, clear = true)
+            notion.updatePage(entry.id, TimeTracking.editProperties(cfg, description, start ?: entry.start, null, null, z, extra, writeDate = start != null))
+            replaceEntries { list ->
+                list.map {
+                    if (it.id != entry.id) it else it.copy(
+                        description = description?.trim() ?: it.description,
+                        start = start ?: it.start,
+                        extraValues = if (extraValues != null) it.extraValues + extraValues else it.extraValues,
+                    )
+                }
+            }
+            true
+        } catch (e: Exception) {
+            if ((e as? ApiException)?.notFound == true) pageGone(entry) else report(e, Service.NOTION)
+            false
+        }
+    }
+
+    /** The entry's page is gone in Notion (deleted or no longer shared): forget it here and say so. */
+    private suspend fun pageGone(entry: TimeEntry) {
+        recentlyStarted.remove(entry.id)
+        replaceEntries { list -> list.filter { it.id != entry.id } }
+        _notices.emit(Notice.PageGone)
     }
 
     suspend fun deleteEntry(entry: TimeEntry): Boolean = try {

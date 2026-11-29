@@ -28,6 +28,8 @@ import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.PlanningDoc
 import to.wim.planner.data.model.SeriesScope
 import to.wim.planner.data.model.Task
+import to.wim.planner.data.model.ExtraDef
+import to.wim.planner.data.model.ExtraFields
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.repo.Notice
@@ -45,13 +47,27 @@ data class ViewState(
 
 /** A timer that waits for the user: switch from the running one, or a description or opdracht at Stop. */
 sealed interface TimerPrompt {
-    data class Switch(val running: TimeEntry, val projectId: String, val description: String, val task: Task?, val start: Long? = null) : TimerPrompt
+    data class Switch(val running: TimeEntry, val projectId: String, val description: String, val task: Task?, val start: Long? = null, val extraValues: Map<String, String> = emptyMap()) : TimerPrompt
 
     /** Stop needs an opdracht; [description] is one typed at Stop, still to be written; [end] a chosen "Stoppen om". */
     data class PickOpdracht(val entry: TimeEntry, val options: List<Pair<String, String>>, val then: (() -> Unit)?, val description: String? = null, val end: Long? = null) : TimerPrompt
 
     /** Stop needs a description (the project requires one); [end] is a chosen "Stoppen om". */
     data class NeedDescription(val entry: TimeEntry, val then: (() -> Unit)?, val end: Long? = null) : TimerPrompt
+
+    /**
+     * Stop needs the required extra fields [missing] (marked in [defs], which carry their
+     * options); [description] and [opdracht] are what was already settled at Stop.
+     */
+    data class NeedExtras(
+        val entry: TimeEntry,
+        val defs: List<ExtraDef>,
+        val missing: List<String>,
+        val then: (() -> Unit)?,
+        val description: String? = null,
+        val opdracht: String? = null,
+        val end: Long? = null,
+    ) : TimerPrompt
 }
 
 class PlannerViewModel(app: Application) : AndroidViewModel(app) {
@@ -338,16 +354,16 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun running(): TimeEntry? = TimeTracking.current(state.value.data.entries)
 
     /** Starts a timer, now or at [start] ("Begonnen om"); asks "Timer wisselen?" when another one runs. */
-    fun startTimer(projectId: String, description: String, task: Task?, start: Long? = null) {
+    fun startTimer(projectId: String, description: String, task: Task?, start: Long? = null, extraValues: Map<String, String> = emptyMap()) {
         val run = running()
         if (run != null) {
-            _prompt.value = TimerPrompt.Switch(run, projectId, description, task, start)
+            _prompt.value = TimerPrompt.Switch(run, projectId, description, task, start, extraValues)
             return
         }
-        viewModelScope.launch { startNow(projectId, description, task, start) }
+        viewModelScope.launch { startNow(projectId, description, task, start, extraValues) }
     }
 
-    private suspend fun startNow(projectId: String, description: String, task: Task?, start: Long? = null) {
+    private suspend fun startNow(projectId: String, description: String, task: Task?, start: Long? = null, extraValues: Map<String, String> = emptyMap()) {
         val cfg = settings.value.project(projectId)?.time
         if (cfg?.descriptionRequired == true && description.isBlank()) {
             _notices.emit(Notice.DescriptionRequired)
@@ -357,13 +373,26 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val opdracht = if (cfg?.opdracht != null && task != null) {
             TimeTracking.pickOpdracht(repo.opdrachtOptions(projectId, task).map { it.first }, remembered)
         } else null
-        repo.startTimer(projectId, description, task, opdracht, start)
+        // A timer started from a task (no form) still gets the fields' default values.
+        val values = extraValues.ifEmpty { if (cfg?.extraProps?.any { it.defaultValue != null } == true) ExtraFields.initialValues(repo.extraDefs(projectId)) else emptyMap() }
+        if (repo.startTimer(projectId, description, task, opdracht, start, values) != null) device.set(KEY_LAST_PROJECT, projectId)
+    }
+
+    /** The project of the last timer started on this device (device-only), for a new timer. */
+    suspend fun lastTimeProject(): String? = device.get(KEY_LAST_PROJECT)
+
+    /** A project's extra fields with their options, for the timer forms. */
+    suspend fun extraInfo(projectId: String) = repo.extraInfo(projectId)
+
+    /** Saves part of a running timer while it is edited (description, start, extra fields). */
+    fun autoSave(entry: TimeEntry, description: String? = null, start: Long? = null, extraValues: Map<String, String>? = null, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch { onDone(repo.autoSave(entry, description, start, extraValues)) }
     }
 
     fun confirmSwitch() {
         val p = _prompt.value as? TimerPrompt.Switch ?: return
         _prompt.value = null
-        stopTimer(p.running) { viewModelScope.launch { startNow(p.projectId, p.description, p.task, p.start) } }
+        stopTimer(p.running) { viewModelScope.launch { startNow(p.projectId, p.description, p.task, p.start, p.extraValues) } }
     }
 
     fun dismissPrompt() {
@@ -372,27 +401,30 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Stops [entry]. What the project requires and is missing is asked first (spec section 5): a
-     * description, then an opdracht that cannot be chosen alone. [end] is a chosen "Stoppen om"
-     * (null: now); it is kept through those questions.
+     * description, then an opdracht that cannot be chosen alone, then required extra fields. [end]
+     * is a chosen "Stoppen om" (null: now); it is kept through those questions.
      */
     fun stopTimer(entry: TimeEntry, end: Long? = null, then: (() -> Unit)? = null) {
         viewModelScope.launch { stopFlow(entry, null, then, end) }
     }
 
-    private suspend fun stopFlow(entry: TimeEntry, description: String?, then: (() -> Unit)?, end: Long? = null) {
+    private suspend fun stopFlow(entry: TimeEntry, description: String?, then: (() -> Unit)?, end: Long? = null, chosenOpdracht: String? = null, extraValues: Map<String, String>? = null) {
         val cfg = settings.value.project(entry.projectId)?.time
         val desc = description ?: entry.description
         val task = entry.taskIds.firstOrNull()?.let { id -> state.value.data.tasks.firstOrNull { it.id == id } }
-        var opdracht = entry.opdrachtIds.firstOrNull()
+        var opdracht = chosenOpdracht ?: entry.opdrachtIds.firstOrNull()
         var options = emptyList<Pair<String, String>>()
         if (cfg?.opdracht != null && opdracht == null) {
             options = repo.opdrachtOptions(entry.projectId, task)
             opdracht = TimeTracking.pickOpdracht(options.map { it.first }, task?.let { device.get(KEY_OPDRACHT + it.id) })
         }
-        when (TimeTracking.stopBlocker(cfg, desc, opdracht, options.isNotEmpty())) {
+        val defs = if (cfg?.extraProps.isNullOrEmpty()) emptyList() else repo.extraDefs(entry.projectId)
+        val missing = ExtraFields.missingRequired(defs, entry.extraValues + extraValues.orEmpty())
+        when (TimeTracking.stopBlocker(cfg, desc, opdracht, options.isNotEmpty(), missing)) {
             TimeTracking.StopBlocker.DESCRIPTION -> _prompt.value = TimerPrompt.NeedDescription(entry, then, end)
             TimeTracking.StopBlocker.OPDRACHT -> _prompt.value = TimerPrompt.PickOpdracht(entry, options, then, description, end)
-            null -> if (repo.stopTimer(entry, opdracht, description, end)) then?.invoke()
+            TimeTracking.StopBlocker.EXTRA -> _prompt.value = TimerPrompt.NeedExtras(entry, repo.extraInfo(entry.projectId).defs, missing, then, description, opdracht, end)
+            null -> if (repo.stopTimer(entry, opdracht, description, end, extraValues)) then?.invoke()
         }
     }
 
@@ -401,16 +433,24 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         _prompt.value = null
         viewModelScope.launch {
             p.entry.taskIds.firstOrNull()?.let { device.set(KEY_OPDRACHT + it, opdrachtId) }
-            if (repo.stopTimer(p.entry, opdrachtId, p.description, p.end)) p.then?.invoke()
+            stopFlow(p.entry, p.description, p.then, p.end, chosenOpdracht = opdrachtId)
         }
     }
 
-    /** The description asked for at Stop; an opdracht may still be asked next. */
+    /** The description asked for at Stop; an opdracht or extra fields may still be asked next. */
     fun stopWithDescription(description: String) {
         val p = _prompt.value as? TimerPrompt.NeedDescription ?: return
         if (description.isBlank()) return
         _prompt.value = null
         viewModelScope.launch { stopFlow(p.entry, description.trim(), p.then, p.end) }
+    }
+
+    /** The required extra fields filled in at Stop. */
+    fun stopWithExtras(values: Map<String, String>) {
+        val p = _prompt.value as? TimerPrompt.NeedExtras ?: return
+        if (ExtraFields.missingRequired(p.defs, p.entry.extraValues + values).isNotEmpty()) return
+        _prompt.value = null
+        viewModelScope.launch { stopFlow(p.entry, p.description, p.then, p.end, chosenOpdracht = p.opdracht, extraValues = values) }
     }
 
     /** Throws a running timer away (the Notion page goes to the trash), whatever it misses. */
@@ -420,18 +460,19 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Saves an edited entry; [opdrachtId] null leaves the opdracht as it is, "" clears it. */
-    fun saveEntry(entry: TimeEntry, start: Long, end: Long?, description: String, opdrachtId: String?, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.saveEntry(entry, start, end, description, opdrachtId)) }
+    fun saveEntry(entry: TimeEntry, start: Long, end: Long?, description: String, opdrachtId: String?, extraValues: Map<String, String>? = null, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.saveEntry(entry, start, end, description, opdrachtId, extraValues = extraValues)) }
     }
 
     /**
      * "Stoppen" in the Tijd dialog of a running timer: the edits are saved first, then it stops,
      * at [end] ("Stoppen om") or now.
      */
-    fun saveAndStop(entry: TimeEntry, start: Long, description: String, opdrachtId: String?, end: Long?, onDone: (Boolean) -> Unit) {
+    fun saveAndStop(entry: TimeEntry, start: Long, description: String, opdrachtId: String?, end: Long?, extraValues: Map<String, String>? = null, onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val changed = start != entry.start || description != entry.description || opdrachtId != null
-            if (changed && !repo.saveEntry(entry, start, null, description, opdrachtId, quiet = true)) {
+            val extrasChanged = extraValues != null && extraValues.any { (k, v) -> entry.extraValues[k] != v }
+            val changed = start != entry.start || description != entry.description || opdrachtId != null || extrasChanged
+            if (changed && !repo.saveEntry(entry, start, null, description, opdrachtId, quiet = true, extraValues = extraValues?.takeIf { extrasChanged })) {
                 onDone(false)
                 return@launch
             }
@@ -463,6 +504,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_ANCHOR = "anchor"
         private const val KEY_ONBOARDED = "onboarded"
         private const val KEY_OPDRACHT = "opdracht_"
+        private const val KEY_LAST_PROJECT = "last_time_project"
         private const val KEY_NOTIFY_ASKED = "notify_asked"
     }
 }
