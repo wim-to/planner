@@ -46,7 +46,6 @@ import androidx.compose.material.icons.outlined.CalendarViewDay
 import androidx.compose.material.icons.outlined.CalendarViewMonth
 import androidx.compose.material.icons.outlined.CalendarViewWeek
 import androidx.compose.material.icons.outlined.Event
-import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.ViewWeek
@@ -89,6 +88,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.Tab
+import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
@@ -137,7 +140,6 @@ import to.wim.planner.ui.calendar.TimeGrid
 import to.wim.planner.ui.components.CheckRow
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.DatePickerDialogFor
-import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.dialogs.EventDialog
 import to.wim.planner.ui.dialogs.EventTarget
@@ -154,7 +156,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.ui.graphics.Color
 import to.wim.planner.ui.dialogs.TaskDialog
 import to.wim.planner.ui.dialogs.TimeEntryDialog
-import to.wim.planner.ui.time.TimeScreen
+import to.wim.planner.ui.time.TimeList
 import to.wim.planner.ui.dialogs.TimerPromptDialog
 import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragItem
@@ -212,8 +214,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var quickAdd by remember { mutableStateOf<QuickAdd?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf(false) }
-    var fullTasks by remember { mutableStateOf(false) }
-    var timeScreen by remember { mutableStateOf(false) }
+    var sideTab by rememberSaveable { mutableIntStateOf(0) }
     var fabOpen by remember { mutableStateOf(false) }
     var pickDate by remember { mutableStateOf(false) }
     var moveAsk by remember { mutableStateOf<Pair<CalEvent, Long>?>(null) }
@@ -362,15 +363,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         )
                     }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 28.dp))
-                    if (canTime) {
-                        NavigationDrawerItem(
-                            label = { Text(stringResource(R.string.time)) },
-                            icon = { Icon(Icons.Outlined.Timer, null) },
-                            selected = false,
-                            onClick = { timeScreen = true; scope.launch { drawer.close() } },
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                        )
-                    }
                     NavigationDrawerItem(
                         label = { Text(stringResource(R.string.settings)) },
                         icon = { Icon(Icons.Outlined.Settings, null) },
@@ -431,18 +423,41 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     TimerBar(model, vm, onOpen = openEntry)
                 }
             }
-            val tasks: @Composable (Modifier, Boolean) -> Unit = { mod, inSheet ->
-                TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, modifier = mod) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(stringResource(R.string.tasks), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                        if (openCount > 0) Badge(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurfaceVariant) { Text(openCount.toString()) }
-                        Spacer(Modifier.weight(1f))
-                        if (inSheet) IconButton(onClick = { fullTasks = true }) { Icon(Icons.Outlined.OpenInFull, stringResource(R.string.tasks_full_screen)) }
+            // Taken and Tijd side by side as tabs, as in the PC's sidebar. While a task is dragged,
+            // Taken shows again: it is the "back to Taken" drop zone.
+            LaunchedEffect(drag.dragging) { if (drag.dragging) sideTab = 0 }
+            val tasks: @Composable (Modifier, Boolean) -> Unit = { mod, _ ->
+                val header: @Composable () -> Unit = {
+                    if (canTime) {
+                        SecondaryTabRow(selectedTabIndex = sideTab, containerColor = Color.Transparent, divider = {}) {
+                            Tab(selected = sideTab == 0, onClick = { sideTab = 0 }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(stringResource(R.string.tasks), style = MaterialTheme.typography.titleSmall)
+                                    if (openCount > 0) Badge(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurfaceVariant) { Text(openCount.toString()) }
+                                }
+                            }
+                            Tab(selected = sideTab == 1, onClick = { sideTab = 1 }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text(stringResource(R.string.time), style = MaterialTheme.typography.titleSmall)
+                            }
+                        }
+                    } else {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(stringResource(R.string.tasks), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                            if (openCount > 0) Badge(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurfaceVariant) { Text(openCount.toString()) }
+                        }
                     }
+                }
+                if (canTime && sideTab == 1) {
+                    Column(mod) {
+                        header()
+                        TimeList(model, vm, onOpenEntry = openEntry, modifier = Modifier.fillMaxSize())
+                    }
+                } else {
+                    TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, modifier = mod, header = header)
                 }
             }
 
@@ -473,7 +488,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // "+" and its menu, over a scrim while open.
             // Hidden while dragging, while Taken is pulled up and while a panel covers the screen.
             val sheetUp = !wide && (sheet.bottomSheetState.targetValue == SheetValue.Expanded || sheet.bottomSheetState.currentValue == SheetValue.Expanded)
-            val panelOpen = eventTarget != null || taskOpen != null || entryOpen != null || newTimer || newAt != null || timerAt != null || quickAdd != null || showSettings || search || fullTasks || timeScreen
+            val panelOpen = eventTarget != null || taskOpen != null || entryOpen != null || newTimer || newAt != null || timerAt != null || quickAdd != null || showSettings || search
             val fabVisible = !drag.dragging && !sheetUp && !panelOpen
             LaunchedEffect(fabVisible) { if (!fabVisible) fabOpen = false }
             // Above the Taken sheet's peek on a phone, and above the timer bar while a timer runs.
@@ -517,7 +532,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         val live = state.data.tasks.firstOrNull { it.id == t.id } ?: t
         TaskDialog(live, model, vm, onOpenEntry = openEntry, onDismiss = { taskOpen = null })
     }
-    if (timeScreen) TimeScreen(model, vm, onOpenEntry = openEntry, onDismiss = { timeScreen = false })
     entryOpen?.let { e ->
         // A running or visible entry, or one of "Recent".
         val live = state.data.entries.firstOrNull { it.id == e.id } ?: state.data.recent.firstOrNull { it.id == e.id } ?: e
@@ -538,13 +552,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     quickAdd?.let { TaskSheet(it, model, vm, onDismiss = { quickAdd = null }) }
     prompt?.let { TimerPromptDialog(it, vm) }
     if (search) SearchScreen(model, onOpenTask = { taskOpen = it; search = false }, onOpenEvent = { eventTarget = EventTarget.Existing(it); search = false }, onDismiss = { search = false })
-    if (fullTasks) {
-        FullScreenDialog(title = stringResource(R.string.tasks), confirm = null, back = true, onDismiss = { fullTasks = false }, onConfirm = {}) {
-            Box(Modifier.fillMaxWidth().heightIn(min = 400.dp, max = 2000.dp)) {
-                TasksPanel(model, drag, { taskOpen = it }, play, onSetup = { showSettings = true }, onRetry = vm::reload, modifier = Modifier.fillMaxWidth().heightIn(max = 2000.dp), containerColor = MaterialTheme.colorScheme.surface)
-            }
-        }
-    }
     if (pickDate) DatePickerDialogFor(view.anchor, onPick = vm::setAnchor, onDismiss = { pickDate = false })
     if (showSettings) SettingsScreen(vm, settings, state.data.calendars, accounts, onSignIn, onDismiss = { showSettings = false })
     moveAsk?.let { (e, start) ->
