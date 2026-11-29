@@ -299,7 +299,8 @@ private fun DeviceCalendarsSwitch(vm: PlannerViewModel) {
             }
         },
         leading = {
-            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            // As wide as the colour buttons above, so the names line up.
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.Smartphone, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
