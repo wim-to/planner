@@ -43,17 +43,23 @@ object Slots {
     }
 
     /**
-     * A slot's list after [moved] is dropped at insertion [index], counted among the rows as drawn
-     * (the moved row included when it already is in [current]; null = at the end). Already in the
-     * list: it moves there (reorder) and its entry is replaced by [moved]. Otherwise it is inserted.
-     * Same rule as `dropIntoList` on Windows and the web.
-     */
-    /**
      * The insertion index for [dropInto] that moves the row at [from] one place up or down (the
      * TalkBack actions "Omhoog" / "Omlaag"): down skips the row itself, which counts as drawn.
      */
     fun stepIndex(from: Int, up: Boolean): Int = if (up) from - 1 else from + 2
 
+    /**
+     * The insertion index for [dropInto] that puts the row at [from] at place [to] (a dragged row
+     * let go): further down skips the row itself, which counts as drawn.
+     */
+    fun moveIndex(from: Int, to: Int): Int = if (to > from) to + 1 else to
+
+    /**
+     * A slot's list after [moved] is dropped at insertion [index], counted among the rows as drawn
+     * (the moved row included when it already is in [current]; null = at the end). Already in the
+     * list: it moves there (reorder) and its entry is replaced by [moved]. Otherwise it is inserted.
+     * Same rule as `dropIntoList` on Windows and the web.
+     */
     fun <T> dropInto(current: List<T>, moved: T, index: Int?, id: (T) -> Any): List<T> {
         val at = (index ?: current.size).coerceIn(0, current.size)
         val from = current.indexOfFirst { id(it) == id(moved) }

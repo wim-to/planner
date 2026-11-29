@@ -30,7 +30,6 @@ import androidx.compose.material.icons.outlined.HowToReg
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material.icons.rounded.Add
@@ -338,21 +337,55 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 if (kids.isEmpty()) Text(stringResource(R.string.meeting_no_tasks), Modifier.padding(start = FormIndent, end = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val up = stringResource(R.string.move_up)
                 val down = stringResource(R.string.move_down)
+                var dragging by remember { mutableIntStateOf(-1) }
+                var offset by remember { mutableFloatStateOf(0f) }
+                val rowPx = with(LocalDensity.current) { 56.dp.toPx() }
                 kids.forEachIndexed { i, t ->
-                    // Up and down for TalkBack, as a slot's tasks: they write the links' order numbers.
-                    fun move(toUp: Boolean): Boolean { vm.dropTask(t, existing.start, existing.key, Slots.stepIndex(i, toUp)); return true }
-                    FormRow(
-                        Icons.Outlined.TaskAlt,
-                        Modifier.semantics {
-                            customActions = listOfNotNull(
-                                CustomAccessibilityAction(up) { move(true) }.takeIf { i > 0 },
-                                CustomAccessibilityAction(down) { move(false) }.takeIf { i < kids.size - 1 },
-                            )
-                        },
-                        onClick = { onOpenTask(t) },
-                    ) {
-                        Text(t.title, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        IconButton(onClick = { vm.leaveMeeting(t) }) { Icon(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.remove_from_meeting)) }
+                    key(t.id) {
+                        // Dragging the handle or TalkBack's up and down, as a slot's tasks: they write
+                        // the links' order numbers once the row is let go.
+                        fun moveTo(to: Int) { if (to != i) vm.dropTask(t, existing.start, existing.key, Slots.moveIndex(i, to)) }
+                        val lifted = dragging == i
+                        Row(
+                            Modifier
+                                .zIndex(if (lifted) 1f else 0f)
+                                .graphicsLayer { translationY = if (lifted) offset else 0f }
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .background(if (lifted) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent, MaterialTheme.shapes.medium)
+                                .clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpenTask(t) }
+                                .semantics {
+                                    customActions = listOfNotNull(
+                                        CustomAccessibilityAction(up) { moveTo(i - 1); true }.takeIf { i > 0 },
+                                        CustomAccessibilityAction(down) { moveTo(i + 1); true }.takeIf { i < kids.size - 1 },
+                                    )
+                                }
+                                .padding(start = 4.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            // The handle: a 48dp target whose icon sits in the form's 24dp icon column.
+                            Box(
+                                Modifier.size(48.dp).pointerInput(t.id, i, kids.size) {
+                                    detectDragGestures(
+                                        onDragStart = { dragging = i; offset = 0f },
+                                        onDragEnd = {
+                                            val to = ListReorder.target(i, offset, rowPx, kids.size)
+                                            dragging = -1
+                                            offset = 0f
+                                            moveTo(to)
+                                        },
+                                        onDragCancel = { dragging = -1; offset = 0f },
+                                    ) { change, amount ->
+                                        change.consume()
+                                        offset += amount.y
+                                    }
+                                },
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Icons.Rounded.DragIndicator, stringResource(R.string.drag_to_reorder), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            Spacer(Modifier.width(4.dp))
+                            Text(t.title, Modifier.weight(1f).padding(vertical = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            IconButton(onClick = { vm.leaveMeeting(t) }) { Icon(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.remove_from_meeting)) }
+                        }
                     }
                 }
                 // Linking here does what dropping a task on the meeting does.

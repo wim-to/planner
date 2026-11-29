@@ -69,6 +69,17 @@ class SlotsTest {
     }
 
     @Test
+    fun `moveIndex puts a dragged row at the place it was let go`() {
+        val list = listOf("a", "b", "c", "d")
+        fun move(from: Int, to: Int) = Slots.dropInto(list, list[from], Slots.moveIndex(from, to)) { it }.joinToString("")
+        assertEquals("bcad", move(0, 2))
+        assertEquals("bcda", move(0, 3))
+        assertEquals("dabc", move(3, 0))
+        assertEquals("acbd", move(2, 1))
+        assertEquals("abcd", move(1, 1))
+    }
+
+    @Test
     fun `dropInto inserts a task from elsewhere, null or too far means at the end`() {
         val list = listOf("a", "b")
         fun drop(x: String, i: Int?) = Slots.dropInto(list, x, i) { it }.joinToString("")
