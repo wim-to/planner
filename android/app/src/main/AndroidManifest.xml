@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Reminders and the running-timer notification (asked once, can be refused). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The running-timer notification as a foreground service, as in Time Tracker: coloured and ticking every second. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- Schedule the reminders and the background refresh again after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Reminders on the minute; without it they come a few minutes late. -->
@@ -75,6 +78,14 @@
             android:name="firebase_analytics_collection_deactivated"
             android:value="true" />
 
+        <service
+            android:name=".notify.TimerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Shows the running time-tracking timer with its elapsed time and a Stop button." />
+        </service>
         <service
             android:name=".notify.RefreshJob"
             android:exported="false"
