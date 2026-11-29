@@ -96,6 +96,12 @@
     <string name="notify_guests_body">Dieser Termin hat Gäste. Soll Google ihnen eine E-Mail über die Änderung senden?</string>
     <string name="notify_guests_yes">Benachrichtigen</string>
     <string name="notify_guests_no">Nicht benachrichtigen</string>
+    <string name="guests_add">Gäste hinzufügen</string>
+    <string name="guest_remove">%1$s entfernen</string>
+    <string name="guest_invalid">Keine gültige E-Mail-Adresse: %1$s</string>
+    <string name="invite_guests_title">Gäste per E-Mail benachrichtigen?</string>
+    <string name="invite_guests_body_new">Soll Google den Gästen eine Einladung per E-Mail senden?</string>
+    <string name="invite_guests_body_changed">Du hast Gäste hinzugefügt oder entfernt. Soll Google ihnen eine E-Mail senden (eine Einladung an neue Gäste, eine Absage an entfernte)?</string>
     <string name="scope_title">Wiederkehrender Termin</string>
     <string name="scope_this">Dieser Termin</string>
     <string name="scope_following">Dieser und alle folgenden Termine</string>

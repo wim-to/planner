@@ -161,6 +161,23 @@ The apps (web, Windows, Android, the same behaviour):
   Planner description. Any event write uses `sendUpdates=none`, except when the user saves a
   change to an event with guests in the Afspraak panel: then a confirmation dialog asks
   "Genodigden verwittigen?" with "Niet verwittigen" (default, `none`) and "Verwittigen" (`all`).
+- **Gasten** (Wim, 2026-11-29: "Ik wil een afspraak met genodigden ook kunnen aanmaken"): the new
+  and the edit Afspraak form have a "Gasten toevoegen" row (people icon). Typing an address and
+  pressing Enter (Android: Done), a comma or a semicolon makes a chip; "Naam <adres>" works too;
+  a chip's × (Android: tapping the chip) removes it. Only plausible addresses (something@domain.tld)
+  become a chip, others stay in the field with "Geen geldig e-mailadres"; duplicates (case
+  ignored) and your own addresses (the primary calendar, the event's calendar, your own attendee
+  entry) are skipped. While typing, up to five suggestions come from the guests of
+  the loaded events, by name or address, a match at the start first: no contacts, no other API.
+  The list is editable on a new event, on one you organize, or on one without guests, never in the
+  slot calendar; an invitation you received keeps the read-only list and Ja/Nee/Misschien. Written
+  as `attendees`: entries that stay are sent back exactly as Google had them (responseStatus and
+  all), you and rooms are always kept, new guests are `{email, displayName?}`. On save, a new event
+  with guests or a changed guest list (added or removed, case ignored) asks "Gasten mailen?" with
+  "Verwittigen" (primary, `sendUpdates=all`: invitations to new guests, cancellations to removed
+  ones) and "Niet verwittigen" (`none`); cancel saves nothing. Other changes to an event with guests
+  keep the "Genodigden verwittigen?" question. A new event with guests is a meeting like any other
+  (meeting icon, never a slot, tasks can be linked to it).
 
 ## 5. Time tracking (same rules as Time Tracker for Notion, so its apps adopt Planner's timers)
 
@@ -190,7 +207,7 @@ proberen** shows and the old list stays. ▶ is also in the panel of a stopped e
 timer, the poll keeps it as it is (Notion's search lags); a timer that disappears otherwise shows
 "Timer is op een ander apparaat gestopt." A page Notion no longer finds (404) on stop, save or
 delete opens "Pagina niet gevonden in Notion" and drops the entry; any other failed stop shows a
-message with **Opnieuw proberen**. The new-timer dialog preselects the last project used on this device
+message with **Opnieuw proberen**. The new-timer form preselects the last project used on this device
 (device-only).
 
 **Auto-save of a running timer:** the description saves 800 ms after the last keystroke (Enter or
@@ -198,17 +215,17 @@ leaving the field saves at once), the start and the extra fields 600 ms after a 
 poll fills in only fields that are not being edited.
 
 **Extra fields** (`time.extraProps`): edited in Settings in the project's time card (property,
-"Verplicht", remove, "Veld toevoegen"). Shown with the property's own name on the new-timer dialog,
-the entry panel and the stop dialog, one input per type: text, number, select/status (options from
+"Verplicht", remove, "Veld toevoegen"). Shown with the property's own name on the new-timer form,
+the entry panel and the stop form, one input per type: text, number, select/status (options from
 the schema), multi-select (toggle chips), date (date and time), checkbox, url, email, phone, files
 (an external URL), people (the workspace's Notion users) and relation (the pages of the related
 database). Values are written at start (empty ones left out, so Notion's own defaults stay; a start
 from a task uses the default values), auto-saved while running, cleared in Notion when emptied, and
-read back from each page. A required empty field blocks Stop: the stop dialog asks for it, and the
+read back from each page. A required empty field blocks Stop: the stop form asks for it, and the
 tray/notification Stop opens the app for it. Fields that were renamed or deleted in Notion are
 skipped with the warning "Sommige velden van dit project kunnen niet getoond worden: …"; options that can't be
 loaded show a warning too.
-"Nieuwe timer" sits in the top bar while no timer runs (the running timer chip takes its place).
+The top bar shows the running timer (chip with stop) only while one runs; a new timer is made with "+".
 A running entry can be edited like a stopped one (description, opdracht, date, start); Stop saves
 the edits first. Logged entries
 show as a thin lane on the right of each day column (striped while running), day totals under
@@ -228,7 +245,7 @@ writes to Notion for it. Messages: [api.md](api.md), Planner server.
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
   overlapping events side by side, an all-day row only when a shown day has an all-day item (or
   while a task is dragged), day headers on one line (weekday, date, logged time with a timer icon as "1 u 42"), past items
-  with faded fill and border (their text stays solid, for contrast), kind icon per event
+  with strongly faded fill and border (their text stays solid, for contrast), kind icon per event
   (afspraak / with guests / tijdslot), slot events in project colour with their task list.
 - **Taken** (tasks): grouped by deadline into periods relative to today, in time order: Te laat,
   Vandaag, Morgen, Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende
@@ -241,12 +258,34 @@ writes to Notion for it. Messages: [api.md](api.md), Planner server.
   Full-screen Taken board option.
 - **Plan by dragging** a task onto the calendar (creates the planning), into a slot (adds to it),
   onto Taken (unplans), reorder inside a slot with an insertion line. Android: long-press lifts.
-- **Side panel / dialog** for an event (Afspraak: title, time, calendar, free/busy; Tijdslot:
+- **Side panel** (Windows/web) or full screen (Android) for an event (Afspraak: title, time, calendar, free/busy; Tijdslot:
   project + ordered tasks; Tijd: time entry edit; Taak: Notion/ClickUp properties: status,
-  deadline, people, other simple props, then Planning section). Create via drag on empty grid or
-  "+" (Afspraak / Tijdslot / Tijd).
-- **Timer**: header chip with running time + stop; start from task card/panel play button or a
-  new timer without task (omschrijving, project, opdracht). The Tijd tab (Windows/web) and the
+  deadline, people, other simple props, then Planning section).
+- **One "+" to make anything** (Wim, 2026-11-29: "veel manieren om exact hetzelfde te doen"; as
+  Google Calendar): the "+" in the top bar (Windows/web) or the + button (Android) is the only
+  place to create: **Afspraak · Tijdslot · Taak · Timer** (Timer only when Notion is connected and
+  a project has time tracking; Taak without a Notion database or ClickUp list says to add one in
+  Settings). A drag on the empty grid (Windows/web) or a tap on a free time (Android) opens the same
+  choice at that time. Taak: title, database/list, deadline (Android also link and planning);
+  adding keeps the form open with empty fields for the next task, and confirms it. Timer: without a
+  chosen time it starts now (omschrijving, project, "Begonnen om", opdracht, extra fields); with a
+  chosen time it records that range as a stopped entry (omschrijving, project, date, start, end).
+  There are no other "new task" or "new timer" buttons (not in Taken, the Tijd tab or screen, or
+  the top bar); the play button on a task card or in its panel still starts a timer for that task
+  (the panel's opens Timer in "+" with the task filled in). The mini-timer (no "+") keeps a "Nieuwe
+  timer" button, and the tray's "Timer starten", N and the widgets open "+" with the right kind.
+- **Pop-ups only for yes / no / OK** (Wim, 2026-11-29: "Popups enkel gebruiken voor ja/nee/ok
+  dialogen, niet voor input, daarvoor gebruiken we de zijbalken"): every form opens in the side
+  panel on Windows/web (new item, the stop form, Tonen, Zoeken, Settings and its Notion database
+  and ClickUp pickers) and in a bottom sheet or full screen on Android (new timer, new task, the stop
+  questions, people, tasks of a slot, database and ClickUp pickers, colour). Pop-ups remain for
+  questions (confirmations, "Timer wisselen?", "Deze afspraak / Deze en volgende / Alle
+  afspraken", which answers with a button each), the keyboard shortcut list and the system's own
+  date and time pickers. Settings is a side panel as well; every side panel has the same design
+  (width, header with title and Sluiten, field spacing, actions in the footer: primary first,
+  delete on the far right), and every Android bottom sheet the same layout.
+- **Timer**: header chip with running time + stop; start from task card/panel play button or with
+  "+" → Timer. The Tijd tab (Windows/web) and the
   "Tijd" screen from the menu (Android) hold Lopende timers (when more than one runs) and Recent
   (section 5).
   **Per project groeperen** (Wim, 2026-11-29; a switch on the Tijd tab / Tijd screen, the synced
@@ -258,7 +297,7 @@ writes to Notion for it. Messages: [api.md](api.md), Planner server.
   time entries and Recent again at once (the 60 s poll).
 - **Mini-timer** (Windows only, not the website; Wim 2026-11-29, as Time Tracker's mini window): the
   same window shrinks to a small timer (340×620: refresh, back to the full window, the running timer,
-  new timer, Lopende timers and Recent), from the top-bar button or the tray menu. "Mini-timer altijd
+  "Nieuwe timer" while none runs (it opens the new-timer form full width), Lopende timers and Recent), from the top-bar button or the tray menu. "Mini-timer altijd
   bovenop" (Settings › Windows, device-only, on by default) keeps it above other windows. The mini
   size and position are remembered on this PC. On Windows 11 (build 22621+) the window uses Mica.
 - **Settings**: accounts (Google, Notion, ClickUp: connect / disconnect / status), calendars
@@ -320,15 +359,15 @@ writes to Notion for it. Messages: [api.md](api.md), Planner server.
   - Swipe sideways on the calendar (all four views) for the previous or next period; the content
     follows the finger and slides on past a quarter of the width or with a fling. The drawer opens
     with the menu button only. On a phone the top bar has no previous/next arrows (a wide window
-    keeps them); it has a timer button ("Nieuwe timer") while no timer runs and time tracking is
-    set up. The + button hides while the Taken sheet is pulled up and while a panel is open.
+    keeps them) and no timer button: a new timer is made with +. The + button hides while the Taken sheet is pulled up and while a panel is open.
   - Month: a chosen day without events shows "Geen afspraken" and "Afspraak toevoegen", in an area
     of fixed height so the weeks above don't move.
   - Afspraak and Tijdslot form as in Google Calendar: a large title without a box ("Titel
     toevoegen"; a slot shows its project there), "Opslaan" filled in the top bar, then rows led by
     an icon and separated by dividers: Hele dag, start date and time, end date and time, calendar
     (dot and name) or the slot's tasks, Bezet/Beschikbaar, Locatie toevoegen, Beschrijving
-    toevoegen; for an invitation Deelnemen, Ja/Nee/Misschien and the guests. A new slot says only
+    toevoegen, Gasten toevoegen (your own events); for an invitation Deelnemen, Ja/Nee/Misschien
+    and the guests. A new slot says only
     "Nog geen taken." (nothing can be dragged onto it yet).
   - Colours: Google Calendar's eleven event colours (Tomaat … Grafiet, in Google's order) plus
     "Andere kleur" (hue or hex), for projects and calendars. New projects take them in the order
@@ -336,7 +375,7 @@ writes to Notion for it. Messages: [api.md](api.md), Planner server.
     #616161; a project without a valid colour shows #039BE5. Same lists as the website.
   - Tijd: a running entry is edited like a stopped one (description, opdracht, date, start);
     "Stoppen" saves the edits first, "Bewaren" saves without stopping. Stop asks for a required
-    description first, then a missing opdracht; those prompts and the dialog offer "Timer
+    description first, then a missing opdracht (bottom sheets); those prompts and the dialog offer "Timer
     verwijderen" (the page goes to the trash, nothing is recorded), which is never blocked. Tapping
     the timer bar edits it.
   - Project editor: task sources and the time database are cards; every time field (description,
@@ -350,7 +389,7 @@ writes to Notion for it. Messages: [api.md](api.md), Planner server.
   3. **Taken**: deadline-ordered list (Te laat, Vandaag, Morgen, …) like the Taken panel; tap a
      task = open it; play button = start timer. Configurable: project filter.
   4. **Timer**: 2×1 start/stop with elapsed time and description/project; when idle, a start
-     button that opens the new-timer dialog (as Time Tracker's widget, if any; else new).
+     button that opens the new-timer form (as Time Tracker's widget, if any; else new).
   5. **Week**: 4×2+ seven-day overview with dots/bars per day and the day's load.
   6. **Planning** (Wim, 2026-11-28, like Google Agenda's Planning widget): a scrollable list of
      everything in the next 14 days, per day (only days with something on them), "+" for a new
@@ -369,15 +408,15 @@ writes to Notion for it. Messages: [api.md](api.md), Planner server.
   back to the phone's copy. The switch is per phone; showing or hiding such a calendar and its
   colour are normal calendar settings.
 - **Also in this release** (Wim, 2026-11-28: all except the Android tile/shortcuts):
-  1. Search tasks and events (desktop Ctrl+K / Cmd+K palette; Android search bar in the top app bar).
+  1. Search tasks and events (desktop Ctrl+K / Cmd+K or / opens Zoeken in the side panel; Android search bar in the top app bar).
   2. Desktop keyboard shortcuts like Google Calendar: D/X/W/M views, T today, J/K or arrows
      prev/next, N new appointment, / or Ctrl+K search, Esc closes the panel, ? shows the list.
   3. Recurring events: editing or deleting asks "Deze afspraak / Deze en volgende / Alle afspraken"
      (instance id vs recurringEventId; "this and following" splits the series via RRULE UNTIL).
   4. Undo: after a drag, unplan, delete or status change a snackbar "Ongedaan maken" (6 s) reverts it.
-  5. Quick add task: "+ Taak" in Taken (choose source Notion DB / ClickUp list of a project, title,
+  5. Quick add task: "+" → Taak (choose source Notion DB / ClickUp list of a project, title,
      optional deadline/planning). Android share target "Delen naar Planner": shared text/link →
-     new task dialog prefilled (title = text or page title, URL in the task's URL/description).
+     new task form prefilled (title = text or page title, URL in the task's URL/description).
   6. Invitations: in the Afspraak panel for an event with guests where you are an attendee:
      Ja / Nee / Misschien (writes only your own responseStatus, sendUpdates=all as Google does for
      RSVPs) and an "Deelnemen" button for hangoutLink / conferenceData entry points.

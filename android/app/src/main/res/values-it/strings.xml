@@ -96,6 +96,12 @@
     <string name="notify_guests_body">Questo evento ha degli invitati. Google deve inviare loro un’email sulla modifica?</string>
     <string name="notify_guests_yes">Avvisa</string>
     <string name="notify_guests_no">Non avvisare</string>
+    <string name="guests_add">Aggiungi invitati</string>
+    <string name="guest_remove">Rimuovi %1$s</string>
+    <string name="guest_invalid">Indirizzo email non valido: %1$s</string>
+    <string name="invite_guests_title">Inviare un’email agli invitati?</string>
+    <string name="invite_guests_body_new">Vuoi che Google invii un invito via email agli invitati?</string>
+    <string name="invite_guests_body_changed">Hai aggiunto o rimosso invitati. Vuoi che Google invii loro un’email (un invito ai nuovi, un annullamento a quelli rimossi)?</string>
     <string name="scope_title">Evento ricorrente</string>
     <string name="scope_this">Questo evento</string>
     <string name="scope_following">Questo evento e i successivi</string>

@@ -74,7 +74,8 @@ export default {
   'kind.slot': 'Franja horaria',
   'kind.meeting': 'Evento con invitados',
   'kind.event': 'Evento',
-  'kind.time': 'Tiempo',
+  'kind.task': 'Tarea',
+  'kind.timer': 'Temporizador',
 
   'notify.title': '¿Avisar a los invitados?',
   'notify.body': 'Este evento tiene invitados. ¿Quieres enviarles un correo sobre el cambio?',
@@ -107,6 +108,13 @@ export default {
   'event.going': '¿Vas a asistir?',
   'event.guests1': '1 invitado',
   'event.guests': '{n} invitados',
+  'guests.add': 'Añadir invitados',
+  'guests.label': 'Invitados',
+  'guests.remove': 'Quitar a {name}',
+  'guests.invalid': 'No es una dirección de correo válida: {text}',
+  'invite.title': '¿Enviar un correo a los invitados?',
+  'invite.bodyNew': '¿Quieres que Google envíe una invitación por correo a los invitados?',
+  'invite.bodyChanged': 'Has añadido o quitado invitados. ¿Quieres que Google les envíe un correo (una invitación a los nuevos, una cancelación a los quitados)?',
   'event.description': 'Descripción',
   'event.openGoogle': 'Abrir en Google Calendar',
 
@@ -149,8 +157,6 @@ export default {
 
   'quickAdd.needList': 'Elige una lista de ClickUp donde crear la tarea.',
   'quickAdd.done': 'Tarea creada',
-  'quickAdd.button': 'Tarea',
-  'quickAdd.title': 'Nueva tarea',
   'quickAdd.where': 'En',
   'quickAdd.noTarget': 'Primero añade una base de datos de Notion o una lista de ClickUp a un proyecto en Ajustes.',
   'quickAdd.add': 'Añadir',

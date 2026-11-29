@@ -52,19 +52,13 @@ import to.wim.planner.ui.dialogs.DeleteEntryConfirm
 import to.wim.planner.viewmodel.PlannerViewModel
 
 /**
- * "Tijd" (from the menu), as Time Tracker's main screen: a new timer, "Lopende timers" when more than
- * one runs (stop, open, discard, continue here) and "Recent", the last 15 stopped entries with ▶.
+ * "Tijd" (from the menu), as Time Tracker's main screen: "Lopende timers" when more than one runs (stop, open, discard, continue here) and "Recent", the last 15 stopped entries with ▶.
  */
 @Composable
-fun TimeScreen(model: CalendarModel, vm: PlannerViewModel, onNewTimer: () -> Unit, onOpenEntry: (TimeEntry) -> Unit, onDismiss: () -> Unit) {
+fun TimeScreen(model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry) -> Unit, onDismiss: () -> Unit) {
     var confirmDelete by remember { mutableStateOf<TimeEntry?>(null) }
     FullScreenDialog(title = stringResource(R.string.time), confirm = null, back = true, onDismiss = onDismiss, onConfirm = {}) {
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FilledTonalButton(onClick = onNewTimer, modifier = Modifier.padding(horizontal = 16.dp).heightIn(min = 48.dp)) {
-                Icon(Icons.Rounded.Add, null, Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.new_timer))
-            }
             val running = TimeTracking.runningTimers(model.data.entries)
             if (running.size > 1) {
                 Heading(stringResource(R.string.time_running_list))

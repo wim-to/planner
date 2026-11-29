@@ -74,7 +74,8 @@ export default {
   'kind.slot': 'Time slot',
   'kind.meeting': 'Event with guests',
   'kind.event': 'Event',
-  'kind.time': 'Time',
+  'kind.task': 'Task',
+  'kind.timer': 'Timer',
 
   'notify.title': 'Notify guests?',
   'notify.body': 'This event has guests. Do you want to email them about the change?',
@@ -107,6 +108,13 @@ export default {
   'event.going': 'Going?',
   'event.guests1': '1 guest',
   'event.guests': '{n} guests',
+  'guests.add': 'Add guests',
+  'guests.label': 'Guests',
+  'guests.remove': 'Remove {name}',
+  'guests.invalid': 'Not a valid email address: {text}',
+  'invite.title': 'Email the guests?',
+  'invite.bodyNew': 'Should Google email an invitation to the guests?',
+  'invite.bodyChanged': 'You added or removed guests. Should Google email them (an invitation for new guests, a cancellation for removed ones)?',
   'event.description': 'Description',
   'event.openGoogle': 'Open in Google Calendar',
 
@@ -149,8 +157,6 @@ export default {
 
   'quickAdd.needList': 'Choose a ClickUp list to create a task in.',
   'quickAdd.done': 'Task created',
-  'quickAdd.button': 'Task',
-  'quickAdd.title': 'New task',
   'quickAdd.where': 'In',
   'quickAdd.noTarget': 'First add a Notion database or ClickUp list to a project in Settings.',
   'quickAdd.add': 'Add',

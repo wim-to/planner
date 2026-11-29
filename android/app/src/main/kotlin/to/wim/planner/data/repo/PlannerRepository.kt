@@ -37,6 +37,7 @@ import to.wim.planner.data.model.ClickUpSource
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.DeviceCalendar
 import to.wim.planner.data.model.DeviceCalendars
+import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.MeetingLink
 import to.wim.planner.data.model.Membership
 import to.wim.planner.data.model.MembershipRules
@@ -658,8 +659,9 @@ class PlannerRepository(
         }
     }
 
-    suspend fun createEvent(calendarId: String, draft: EventDraft): CalEvent? = try {
-        google.insert(calendarId, draft, zone())?.also { ev ->
+    /** A new event; with guests, Google emails them an invitation only when [notify] is true. */
+    suspend fun createEvent(calendarId: String, draft: EventDraft, notify: Boolean = false): CalEvent? = try {
+        google.insert(calendarId, draft, zone(), if (notify) "all" else "none")?.also { ev ->
             _state.update { st ->
                 val d = st.data.copy(events = st.data.events + ev)
                 st.copy(data = d, membership = membershipOf(d))
@@ -705,6 +707,11 @@ class PlannerRepository(
         val send = if (notify) "all" else "none"
         val series = e.recurringEventId
         return try {
+            // A changed guest list: kept attendees exactly as Google has them, new ones added.
+            draft.guests?.let { g ->
+                val source = if (series == null || scope == SeriesScope.THIS) e.id else series
+                fields["attendees"] = Guests.merge(google.raw(e.calendarId, source).a("attendees"), g)
+            }
             when {
                 series == null || scope == SeriesScope.THIS -> google.patch(e.calendarId, e.id, JsonObject(fields), z, send)?.let(::replaceEvent)
                 scope == SeriesScope.ALL -> {
@@ -742,7 +749,7 @@ class PlannerRepository(
         body.putAll(GoogleCalendarClient.times(e.start, e.end, e.allDay, zone()))
         body.putAll(fields)
         body["recurrence"] = Recurrence.continueFrom(rules).toJson()
-        google.insertRaw(e.calendarId, JsonObject(body), zone())
+        google.insertRaw(e.calendarId, JsonObject(body), zone(), send)
     }
 
     suspend fun deleteEvent(e: CalEvent, notify: Boolean, scope: SeriesScope = SeriesScope.THIS): Boolean = try {
@@ -992,6 +999,28 @@ class PlannerRepository(
         } catch (e: Exception) {
             report(e, Service.NOTION)
             null
+        }
+    }
+
+    /**
+     * Records an entry afterwards for a range picked in the calendar ("+" → Timer at a chosen time),
+     * as the web app's `createEntry`: no rounding, done at once.
+     */
+    suspend fun createEntry(projectId: String, description: String, start: Long, end: Long): Boolean {
+        val p = _settings.value.project(projectId)
+        val cfg = p?.time?.takeIf { it.ready } ?: return false.also { _notices.emit(Notice.TimeNotSetUp) }
+        val z = zone()
+        return try {
+            val page = notion.createPage(cfg.db, TimeTracking.entryProperties(cfg, statusType(cfg.db, cfg.status), description, start, end, z, _settings.value.dateFormat))
+            val entry = TimeTracking.parseEntry(page, cfg, p.id, z)?.copy(running = false)
+                ?: TimeEntry(Slots.notionId(page.s("id").orEmpty()) ?: "", p.id, description, start, end, false, emptyList())
+            replaceEntries { it + entry }
+            _state.update { st -> st.copy(data = st.data.copy(recent = TimeTracking.mergeRecent(listOf(listOf(entry), st.data.recent)))) }
+            _notices.emit(Notice.TimerSaved)
+            true
+        } catch (e: Exception) {
+            report(e, Service.NOTION)
+            false
         }
     }
 

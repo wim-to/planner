@@ -74,7 +74,8 @@ export default {
   'kind.slot': 'Fascia oraria',
   'kind.meeting': 'Evento con invitati',
   'kind.event': 'Evento',
-  'kind.time': 'Tempo',
+  'kind.task': 'Attività',
+  'kind.timer': 'Timer',
 
   'notify.title': 'Avvisare gli invitati?',
   'notify.body': 'Questo evento ha degli invitati. Vuoi inviare loro un’email sulla modifica?',
@@ -107,6 +108,13 @@ export default {
   'event.going': 'Parteciperai?',
   'event.guests1': '1 invitato',
   'event.guests': '{n} invitati',
+  'guests.add': 'Aggiungi invitati',
+  'guests.label': 'Invitati',
+  'guests.remove': 'Rimuovi {name}',
+  'guests.invalid': 'Indirizzo email non valido: {text}',
+  'invite.title': 'Inviare un’email agli invitati?',
+  'invite.bodyNew': 'Vuoi che Google invii un invito via email agli invitati?',
+  'invite.bodyChanged': 'Hai aggiunto o rimosso invitati. Vuoi che Google invii loro un’email (un invito ai nuovi, un annullamento a quelli rimossi)?',
   'event.description': 'Descrizione',
   'event.openGoogle': 'Apri in Google Calendar',
 
@@ -149,8 +157,6 @@ export default {
 
   'quickAdd.needList': 'Scegli un elenco ClickUp in cui creare l’attività.',
   'quickAdd.done': 'Attività creata',
-  'quickAdd.button': 'Attività',
-  'quickAdd.title': 'Nuova attività',
   'quickAdd.where': 'In',
   'quickAdd.noTarget': 'Prima aggiungi un database Notion o un elenco ClickUp a un progetto in Impostazioni.',
   'quickAdd.add': 'Aggiungi',

@@ -1,5 +1,7 @@
 package to.wim.planner.ui.settings
 
+import to.wim.planner.ui.components.InputSheet
+import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,60 +70,59 @@ fun ColorPicker(current: String?, onPick: (String?) -> Unit, onDismiss: () -> Un
     var hex by remember { mutableStateOf(current?.uppercase() ?: SettingsCodec.DEFAULT_COLOR) }
     var hue by remember { mutableFloatStateOf(hueOf(hexColor(current))) }
     val valid = SettingsCodec.isHex(hex)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.color)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SettingsCodec.GOOGLE_COLORS.forEach { (key, c) ->
-                        val name = stringResource(googleColorLabel(key))
-                        Swatch(hexColor(c), !custom && c.equals(current, true), name) { onPick(c) }
-                    }
-                }
-                if (!custom) {
-                    TextButton(onClick = { custom = true }) {
-                        Icon(Icons.Outlined.Palette, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.color_custom))
-                    }
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ColorDot(if (valid) hexColor(hex) else MaterialTheme.colorScheme.outline, size = 32)
-                        Spacer(Modifier.width(12.dp))
-                        OutlinedTextField(
-                            hex,
-                            { v ->
-                                hex = v.trim().uppercase().let { if (it.startsWith("#")) it else "#$it" }.take(7)
-                                if (SettingsCodec.isHex(hex)) hue = hueOf(hexColor(hex))
-                            },
-                            label = { Text(stringResource(R.string.color_hex)) },
-                            isError = !valid,
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    val hueLabel = stringResource(R.string.color_hue)
-                    Slider(
-                        value = hue,
-                        onValueChange = { h ->
-                            hue = h
-                            hex = toHex(Color.hsv(h, 0.75f, 0.85f))
-                        },
-                        valueRange = 0f..359f,
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = hueLabel },
-                    )
-                }
-            }
-        },
+    InputSheet(
+        title = stringResource(R.string.color),
+        onDismiss = onDismiss,
         confirmButton = {
             when {
-                custom -> TextButton(onClick = { onPick(hex) }, enabled = valid) { Text(stringResource(R.string.action_ok)) }
+                custom -> Button(onClick = { onPick(hex) }, enabled = valid) { Text(stringResource(R.string.action_ok)) }
                 allowDefault -> TextButton(onClick = { onPick(null) }) { Text(stringResource(R.string.color_default)) }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SettingsCodec.GOOGLE_COLORS.forEach { (key, c) ->
+                    val name = stringResource(googleColorLabel(key))
+                    Swatch(hexColor(c), !custom && c.equals(current, true), name) { onPick(c) }
+                }
+            }
+            if (!custom) {
+                TextButton(onClick = { custom = true }) {
+                    Icon(Icons.Outlined.Palette, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.color_custom))
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ColorDot(if (valid) hexColor(hex) else MaterialTheme.colorScheme.outline, size = 32)
+                    Spacer(Modifier.width(12.dp))
+                    OutlinedTextField(
+                        hex,
+                        { v ->
+                            hex = v.trim().uppercase().let { if (it.startsWith("#")) it else "#$it" }.take(7)
+                            if (SettingsCodec.isHex(hex)) hue = hueOf(hexColor(hex))
+                        },
+                        label = { Text(stringResource(R.string.color_hex)) },
+                        isError = !valid,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                val hueLabel = stringResource(R.string.color_hue)
+                Slider(
+                    value = hue,
+                    onValueChange = { h ->
+                        hue = h
+                        hex = toHex(Color.hsv(h, 0.75f, 0.85f))
+                    },
+                    valueRange = 0f..359f,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = hueLabel },
+                )
+            }
+        }
+    }
 }
 
 @Composable
