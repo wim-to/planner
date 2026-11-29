@@ -600,3 +600,18 @@ owner by asking for it; `CLAUDE.md` now allows FCM for timer notifications only.
 - **Only Windows and the website → Android.** The PC and the website have no push channel; they see
   a phone's timer at their 60-second refresh.
 
+## Planner Android: widgets show the coming days, and the phone's calendars (2026-11-29)
+
+The widgets and the reminders used whatever range the app had last loaded. With the app on the
+day view the Planning widget showed only today; after browsing to next week, "Agenda en taken"
+showed nothing for today. The repository now keeps today and the next 14 days apart from the
+visible range (in the offline copy), renews them with the background refresh and, while the app
+is open, at most every 10 minutes; widgets and reminders use the app's list inside its range and
+those days outside it.
+
+Wim asked to use the phone's own calendar storage without any risk of conflicts with Google. Planner
+reads the Calendar Provider (`READ_CALENDAR`, asked only when "Calendars on this phone" is turned
+on) and never writes to it. Calendars Google already gives are skipped (matched by Google calendar
+id), events in both places are shown once (iCalendar UID and start), and the rest is read only.
+No new dependency. Phone calendar ids are a hash of account and name, so they stay the same across
+restarts and the normal per-calendar settings (on, colour) work for them.

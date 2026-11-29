@@ -191,7 +191,7 @@ class TodayWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { TodayContent(st, settings, System.currentTimeMillis()) }
+            InAppLanguage(settings.lang) { TodayContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -259,7 +259,7 @@ class NextWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { NextContent(st, settings, System.currentTimeMillis()) }
+            InAppLanguage(settings.lang) { NextContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -446,7 +446,7 @@ class WeekWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { WeekContent(st, settings, System.currentTimeMillis()) }
+            InAppLanguage(settings.lang) { WeekContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -492,7 +492,7 @@ class PlanningWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { PlanningContent(st, settings, System.currentTimeMillis()) }
+            InAppLanguage(settings.lang) { PlanningContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -547,7 +547,7 @@ class OverviewWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { OverviewContent(st, settings, System.currentTimeMillis()) }
+            InAppLanguage(settings.lang) { OverviewContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
         }
     }
 }

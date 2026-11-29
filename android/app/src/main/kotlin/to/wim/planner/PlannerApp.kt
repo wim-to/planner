@@ -20,6 +20,7 @@ import to.wim.planner.data.auth.AuthClient
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.repo.CacheFile
 import to.wim.planner.data.repo.DataStoreSyncState
+import to.wim.planner.data.repo.DeviceCalendarStore
 import to.wim.planner.data.repo.DevicePrefs
 import to.wim.planner.data.repo.DocApi
 import to.wim.planner.data.repo.DocSyncer
@@ -45,6 +46,8 @@ class PlannerApp : Application() {
     lateinit var repository: PlannerRepository
         private set
     lateinit var device: DevicePrefs
+        private set
+    lateinit var deviceCalendars: DeviceCalendarStore
         private set
 
     /** Timer notifications pushed from Windows and the website (notify/TimerPushService.kt). */
@@ -79,6 +82,7 @@ class PlannerApp : Application() {
             override suspend fun put(data: JsonObject, baseUpdatedAt: Long): PutResult = sync.put(doc, data, baseUpdatedAt)
         }
         device = DevicePrefs(this)
+        deviceCalendars = DeviceCalendarStore(this, device)
         repository = PlannerRepository(
             accounts = accounts,
             google = GoogleCalendarClient(googleCaller),
@@ -100,6 +104,7 @@ class PlannerApp : Application() {
             ),
             cache = CacheFile(this),
             scope = appScope,
+            device = deviceCalendars,
         )
         pushRegistrar = PushRegistrar(
             wanted = { accounts.isConnected(Service.GOOGLE) },

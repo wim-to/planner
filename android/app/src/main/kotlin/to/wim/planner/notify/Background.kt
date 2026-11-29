@@ -8,7 +8,6 @@ import kotlinx.coroutines.launch
 import to.wim.planner.PlannerApp
 import to.wim.planner.R
 import to.wim.planner.data.auth.Service
-import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Reminders
 import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.data.model.TimeTracking
@@ -18,9 +17,6 @@ import java.time.ZoneId
 
 /** Keeps alarms, the timer notification and the widgets in step with the loaded data. */
 object Background {
-    /** Days the background refresh loads: enough for the reminders and the week widget. */
-    private const val DAYS = 8L
-
     /** A stop from the notification that did not go through: (entry id, message), kept until it does. */
     @Volatile private var problem: Pair<String, String>? = null
 
@@ -37,7 +33,8 @@ object Background {
     /** Reschedules the reminders, shows or hides the timer notification, refreshes the widgets. */
     suspend fun update(app: PlannerApp) {
         val repo = app.repository
-        val d = repo.state.value.data
+        // The coming days too, not only the range the app last showed.
+        val d = repo.withAhead(repo.state.value).data
         val settings = repo.settings.value
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
@@ -64,15 +61,19 @@ object Background {
         Widgets.updateAll(app)
     }
 
-    /** The periodic refresh: sync both documents and load the coming days (not while the app is open). */
+    /**
+     * The periodic refresh: sync both documents and load the coming days. While the app is open
+     * only the coming days are loaded, so the range it shows stays as it is.
+     */
     suspend fun refresh(app: PlannerApp) {
         app.ensureStarted()
         if (!app.accounts.isConnected(Service.GOOGLE)) return
         app.repository.syncDocs()
         if (!app.foreground) {
-            val zone = ZoneId.systemDefault()
-            val today = Dates.dayOf(System.currentTimeMillis(), zone)
-            app.repository.refresh(Dates.startOfDay(today, zone), Dates.startOfDay(today.plusDays(DAYS), zone))
+            val (from, to) = app.repository.aheadWindow()
+            app.repository.refresh(from, to)
+        } else {
+            app.repository.refreshAhead()
         }
         update(app)
     }
