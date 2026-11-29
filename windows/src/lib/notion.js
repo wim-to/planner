@@ -134,6 +134,25 @@ export function createNotion(request) {
         .filter((pg) => !status || !status.done.includes(pg.properties?.[status.name]?.status?.name))
         .map((pg) => ({ id: pg.id, title: plain(pg.properties?.[schema.titleProp]?.title) || 'Untitled' }));
     },
+    /** Every page of a related database, for an extra field of type relation. */
+    async relationPages(dbId) {
+      const schema = parseSchema(await n({ path: `databases/${dbId}` }));
+      const pages = await queryAll(dbId, {}, 5);
+      return pages.filter((pg) => !pg.archived).map((pg) => ({ id: pg.id, name: plain(pg.properties?.[schema.titleProp]?.title) || 'Untitled' }));
+    },
+    /** The workspace's people (not bots), for an extra field of type people. */
+    async users() {
+      const out = [];
+      let cursor;
+      let pages = 0;
+      do {
+        const data = await n({ path: 'users', query: { page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) } });
+        for (const u of data.results || []) if (u.type === 'person') out.push({ id: u.id, name: u.name || u.person?.email || u.id });
+        cursor = data.has_more ? data.next_cursor : null;
+        pages += 1;
+      } while (cursor && pages < 5);
+      return out;
+    },
     page: (id) => n({ path: `pages/${id}` }),
     update: (id, properties) => n({ method: 'PATCH', path: `pages/${id}`, body: { properties } }),
     archive: (id) => n({ method: 'PATCH', path: `pages/${id}`, body: { archived: true } }),

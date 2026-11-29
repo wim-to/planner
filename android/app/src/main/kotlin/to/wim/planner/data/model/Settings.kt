@@ -117,6 +117,8 @@ data class TimeConfig(
     val descriptionRequired: Boolean = false,
     /** Display name of the database (not in the spec; kept for Settings). */
     val dbTitle: String? = null,
+    /** Extra fields (Time Tracker's extraProps), at most [ExtraFields.MAX], in display order. */
+    val extraProps: List<ExtraProp> = emptyList(),
     val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     val ready: Boolean get() = db.isNotBlank() && date.isNotBlank() && status.isNotBlank() && running.isNotBlank() && done.isNotBlank()
@@ -218,6 +220,7 @@ object SettingsCodec {
             roundingMinutes = (o.i("roundingMinutes") ?: 15).takeIf { it in ROUNDING } ?: 15,
             descriptionRequired = o.b("descriptionRequired") ?: false,
             dbTitle = o.s("dbTitle"),
+            extraProps = ExtraFields.decode(o["extraProps"]),
             raw = o,
         )
     }
@@ -275,6 +278,8 @@ object SettingsCodec {
             "taskRelation" to str(t.taskRelation), "opdracht" to str(t.opdracht),
             "roundingMinutes" to JsonPrimitive(t.roundingMinutes), "descriptionRequired" to JsonPrimitive(t.descriptionRequired),
             "dbTitle" to t.dbTitle?.let(::JsonPrimitive),
+            // Only written once there are fields (or were), so an older document stays as it was.
+            "extraProps" to if (t.extraProps.isEmpty() && "extraProps" !in t.raw) null else ExtraFields.encode(t.extraProps),
         ),
     )
 

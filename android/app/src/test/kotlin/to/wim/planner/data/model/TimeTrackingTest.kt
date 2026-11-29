@@ -15,19 +15,22 @@ class TimeTrackingTest {
     private fun at(hm: String) = Dates.parse("2026-11-28T$hm:00", zone)!!
 
     @Test
-    fun `stop rounds the end up in steps from the start, at least one step`() {
-        assertEquals(at("09:07") to at("09:22"), TimeTracking.stopTimes(at("09:07"), at("09:10"), 15))
-        assertEquals(at("09:07") to at("09:37"), TimeTracking.stopTimes(at("09:07"), at("09:23"), 15))
-        assertEquals(at("09:07") to at("09:22"), TimeTracking.stopTimes(at("09:07"), at("09:22"), 15))
-        assertEquals(at("09:07") to at("09:07"), TimeTracking.stopTimes(at("09:07"), at("09:07") + 20_000, 0))
-        assertEquals(at("09:07") to at("09:12"), TimeTracking.stopTimes(at("09:07") + 30_000, at("09:07") + 40_000, 5))
+    fun `stop rounds start and end to the nearest step, at least one step (as Time Tracker and the web app)`() {
+        assertEquals(at("09:00") to at("10:45"), TimeTracking.stopTimes(at("09:07"), at("10:38"), 15))
+        assertEquals(at("09:00") to at("09:15"), TimeTracking.stopTimes(at("09:07"), at("09:10"), 15))
+        assertEquals(at("09:00") to at("09:15"), TimeTracking.stopTimes(at("09:00"), at("09:03"), 15))
+        assertEquals(at("09:15") to at("09:30"), TimeTracking.stopTimes(at("09:08"), at("09:23"), 15))
+        assertEquals(at("09:07") to at("09:41"), TimeTracking.stopTimes(at("09:07") + 20_000, at("09:41") + 50_000, 0))
+        // Half a step rounds up; the entry is at least one step long.
+        assertEquals(at("09:10") to at("09:15"), TimeTracking.stopTimes(at("09:07") + 30_000, at("09:07") + 40_000, 5))
     }
 
     @Test
     fun `start properties hold title, start, running status and the task relation`() {
         val props = TimeTracking.startProperties(cfg, "select", "Offerte", at("09:07") + 12_000, "a".repeat(32), null, zone)
         assertEquals("""{"select":{"name":"Bezig"}}""", props["Status"].toString())
-        assertEquals("""{"date":{"start":"2026-11-28T09:07:00+01:00"}}""", props["Datum"].toString())
+        // The exact start, seconds included, as Time Tracker writes it.
+        assertEquals("""{"date":{"start":"2026-11-28T09:07:12+01:00"}}""", props["Datum"].toString())
         assertEquals("""{"relation":[{"id":"${"a".repeat(32)}"}]}""", props["Taak"].toString())
         assertTrue("Opdracht" !in props)
     }
@@ -84,11 +87,11 @@ class TimeTrackingTest {
     }
 
     @Test
-    fun `editing a stopped entry writes the range and the opdracht, an empty one clears it`() {
+    fun `editing a stopped entry writes the range and the opdracht, an empty description becomes the start date`() {
         val props = TimeTracking.editProperties(cfg, "", at("09:00"), at("09:40"), "o".repeat(32), zone)
         assertEquals("""{"date":{"start":"2026-11-28T09:00:00+01:00","end":"2026-11-28T09:40:00+01:00"}}""", props["Datum"].toString())
         assertEquals("""{"relation":[{"id":"${"o".repeat(32)}"}]}""", props["Opdracht"].toString())
-        assertEquals("""{"title":[]}""", props["Naam"].toString())
+        assertEquals("""{"title":[{"text":{"content":"28/11/2026"}}]}""", props["Naam"].toString())
         assertTrue("Status" !in props)
         assertEquals("""{"relation":[]}""", TimeTracking.editProperties(cfg, "x", at("09:00"), null, "", zone)["Opdracht"].toString())
         assertTrue("Opdracht" !in TimeTracking.editProperties(cfg.copy(opdracht = null), "x", at("09:00"), null, "", zone))
@@ -150,8 +153,75 @@ class TimeTrackingTest {
         // Nothing to choose from: the stop goes ahead without one.
         assertNull(TimeTracking.stopBlocker(cfg, "", null, false))
         assertNull(TimeTracking.stopBlocker(null, "", null, true))
-        assertTrue(TimeTracking.stopNeedsApp(req, ""))
-        assertTrue(!TimeTracking.stopNeedsApp(cfg, ""))
+        val e = TimeEntry("1", "p", "", at("09:00"), null, running = true)
+        assertTrue(TimeTracking.stopNeedsApp(req, e))
+        assertTrue(!TimeTracking.stopNeedsApp(cfg, e))
+    }
+
+    @Test
+    fun `a required extra field blocks the stop after description and opdracht, and sends a notification stop to the app`() {
+        assertEquals(TimeTracking.StopBlocker.EXTRA, TimeTracking.stopBlocker(cfg, "Mail", "o", true, listOf("Klant")))
+        assertEquals(TimeTracking.StopBlocker.OPDRACHT, TimeTracking.stopBlocker(cfg, "Mail", null, true, listOf("Klant")))
+        val withFields = cfg.copy(extraProps = listOf(ExtraProp("Klant", "select", required = true), ExtraProp("Klaar", "checkbox", required = true)))
+        val e = TimeEntry("1", "p", "Mail", at("09:00"), null, running = true)
+        assertTrue(TimeTracking.stopNeedsApp(withFields, e))
+        assertTrue(!TimeTracking.stopNeedsApp(withFields, e.copy(extraValues = mapOf("Klant" to "Intern"))))
+    }
+
+    @Test
+    fun `an empty description is written as the start date and read back as empty`() {
+        val start = at("09:05")
+        assertEquals("28/11/2026", TimeTracking.fallbackTitle(start, zone))
+        assertEquals("""{"title":[{"text":{"content":"28/11/2026"}}]}""", TimeTracking.startProperties(cfg, "status", " ", start, null, null, zone)["Naam"].toString())
+        assertEquals("""{"title":[{"text":{"content":"28/11/2026"}}]}""", TimeTracking.stopProperties(cfg, "status", start, at("10:00"), "", null, zone)["Naam"].toString())
+        assertTrue(TimeTracking.isFallbackTitle("2026-11-28", start, zone))
+        assertTrue(TimeTracking.isFallbackTitle("11/28/2026", start, zone))
+        assertTrue(!TimeTracking.isFallbackTitle("29/11/2026", start, zone))
+        val c = cfg.copy(extraProps = listOf(ExtraProp("Notitie")))
+        val page = kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"id":"${"b".repeat(32)}","properties":{"Naam":{"title":[{"plain_text":"28/11/2026"}]},"Datum":{"date":{"start":"2026-11-28T09:05:00+01:00"}},"Status":{"status":{"name":"Bezig"}},"Notitie":{"type":"rich_text","rich_text":[{"plain_text":"x"}]}}}""",
+        ).jsonObject
+        val e = TimeTracking.parseEntry(page, c, "p", zone)!!
+        assertEquals("", e.description)
+        assertEquals(mapOf("Notitie" to "x"), e.extraValues)
+    }
+
+    @Test
+    fun `an edit can write only the description and extra fields (the auto-save of a running timer)`() {
+        val extra = mapOf("Notitie" to ExtraFields.emptyProperty("rich_text")!!)
+        val props = TimeTracking.editProperties(cfg, "", at("09:00"), null, null, zone, extra, writeDate = false)
+        assertEquals(setOf("Notitie", "Naam"), props.keys)
+        assertEquals(setOf("Notitie"), TimeTracking.editProperties(cfg, null, at("09:00"), null, null, zone, extra, writeDate = false).keys)
+    }
+
+    @Test
+    fun `the newest running entry is the timer, and Notion lag after a start or stop is covered for a minute`() {
+        val a = TimeEntry("a", "p", "", at("08:00"), null, running = true)
+        val b = TimeEntry("b", "p", "", at("09:00"), null, running = true)
+        assertEquals("b", TimeTracking.current(listOf(a, b))?.id)
+        val now = at("12:00")
+        val stoppedB = b.copy(running = false, end = at("11:00"))
+        var r = TimeTracking.reconcile(listOf(a, b), listOf(a, stoppedB), emptySet(), emptyMap(), mapOf("b" to ((now - 5000) to stoppedB)), now)
+        assertEquals(false, r.entries.first { it.id == "b" }.running)
+        assertNull(r.stoppedElsewhere)
+        r = TimeTracking.reconcile(emptyList(), listOf(b), emptySet(), mapOf("b" to now - 5000), emptyMap(), now)
+        assertEquals(listOf("b"), r.entries.map { it.id })
+        assertNull(r.stoppedElsewhere)
+        r = TimeTracking.reconcile(listOf(b.copy(running = false)), listOf(b), emptySet(), mapOf("b" to now - 61_000), emptyMap(), now)
+        assertEquals("b", r.stoppedElsewhere?.id)
+        r = TimeTracking.reconcile(emptyList(), listOf(b), setOf("p"), emptyMap(), emptyMap(), now)
+        assertEquals(listOf("b"), r.entries.map { it.id })
+        assertNull(r.stoppedElsewhere)
+    }
+
+    @Test
+    fun `an end before the start time asks whether the next day is meant, and the description auto-saves only real changes`() {
+        assertTrue(TimeTracking.stopAtNextDay(at("09:00"), 8 * 60 + 30, zone))
+        assertTrue(!TimeTracking.stopAtNextDay(at("09:00"), 10 * 60, zone))
+        assertTrue(!TimeTracking.stopAtNextDay(at("09:00"), null, zone))
+        assertTrue(!TimeTracking.shouldAutoSaveDescription("Mail ", "Mail"))
+        assertTrue(!TimeTracking.shouldAutoSaveDescription("", "Mail"))
+        assertTrue(TimeTracking.shouldAutoSaveDescription("Mails", "Mail"))
     }
 
     @Test

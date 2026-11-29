@@ -29,6 +29,15 @@ sealed interface Notice {
 
     data object TimerSaved : Notice
 
+    /** The running timer was stopped on another device (or in another app). */
+    data object TimerStoppedElsewhere : Notice
+
+    /** A time entry's page is gone in Notion (deleted or no longer shared): "Pagina niet gevonden in Notion". */
+    data object PageGone : Notice
+
+    /** Stopping failed; the timer keeps running. [retry] tries the same stop again. */
+    data class StopFailed(val retry: suspend () -> Unit) : Notice
+
     data object NoPlanningProperty : Notice
 
     data object ReadOnlyCalendar : Notice

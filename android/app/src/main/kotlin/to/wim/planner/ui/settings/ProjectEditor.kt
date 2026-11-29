@@ -13,6 +13,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.text.style.TextOverflow
 import to.wim.planner.data.model.TimeFields
+import to.wim.planner.data.model.ExtraFields
+import to.wim.planner.data.model.ExtraProp
 import to.wim.planner.ui.theme.AppShapes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -249,7 +251,7 @@ private fun levelLabel(level: String) = when (level) {
     else -> R.string.level_list
 }
 
-private fun NotionSchema.timeProps() = props.map { TimeFields.Prop(it.name, it.type, it.options.map { o -> o.name }) }
+private fun NotionSchema.timeProps() = props.map { TimeFields.Prop(it.name, it.type, it.options.map { o -> o.name }, it.relationDb) }
 
 /**
  * The time database in a card (change it, or turn time tracking off) with every field as a
@@ -317,6 +319,7 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
                 field(R.string.time_done_option, t.done, values) { onChange(t.copy(done = it)) }
                 field(R.string.time_task_relation, t.taskRelation, o.relation, optional = true) { onChange(t.copy(taskRelation = it.ifEmpty { null })) }
                 field(R.string.time_opdracht_relation, t.opdracht, o.relation, optional = true) { onChange(t.copy(opdracht = it.ifEmpty { null })) }
+                ExtraPropsEditor(t, props, onChange)
             }
         }
         ChoiceField(
@@ -330,6 +333,44 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
         SwitchRow(title = stringResource(R.string.time_description_required), checked = t.descriptionRequired, onChange = { onChange(t.copy(descriptionRequired = it)) })
         if (!t.ready && sc != null) Text(stringResource(R.string.time_incomplete), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     }
+}
+
+/**
+ * "Extra velden": up to five more properties of the time database, shown on the timer forms; a
+ * required one blocks Stop while it is empty. Other keys of a field (a default value) are kept.
+ */
+@Composable
+private fun ExtraPropsEditor(t: TimeConfig, props: List<TimeFields.Prop>, onChange: (TimeConfig) -> Unit) {
+    val choices = ExtraFields.choices(props, t)
+    val list = t.extraProps
+    fun update(next: List<ExtraProp>) = onChange(t.copy(extraProps = next))
+    Text(stringResource(R.string.extra_title), Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp), style = MaterialTheme.typography.titleSmall)
+    list.forEachIndexed { i, ep ->
+        Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            val names = (listOf(ep.propName) + choices.map { it.name }.filter { n -> list.none { it.propName == n } }).distinct()
+            ChoiceField(
+                label = stringResource(R.string.extra_property),
+                value = ep.propName,
+                options = names,
+                optionLabel = { it },
+                onChoose = { n -> update(list.mapIndexed { j, x -> if (j == i) x.copy(propName = n, type = choices.firstOrNull { it.name == n }?.type) else x }) },
+                modifier = Modifier.weight(1f),
+                contentPadding = CardField,
+            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.extra_required), style = MaterialTheme.typography.labelSmall)
+                Switch(ep.required, onCheckedChange = { v -> update(list.mapIndexed { j, x -> if (j == i) x.copy(required = v) else x }) })
+            }
+            IconButton(onClick = { update(list.filterIndexed { j, _ -> j != i }) }) { Icon(Icons.Outlined.Delete, stringResource(R.string.extra_remove, ep.propName)) }
+        }
+    }
+    val free = choices.filter { c -> list.none { it.propName == c.name } }
+    if (list.size < ExtraFields.MAX && free.isNotEmpty()) {
+        Row(Modifier.padding(horizontal = 4.dp)) {
+            AddButton(stringResource(R.string.extra_add), true) { update(list + ExtraProp(free.first().name, free.first().type)) }
+        }
+    }
+    if (list.isEmpty() && free.isEmpty()) Text(stringResource(R.string.extra_none_available), Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** Search the Notion databases Planner was given access to. */

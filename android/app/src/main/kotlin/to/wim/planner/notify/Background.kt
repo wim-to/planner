@@ -54,7 +54,7 @@ object Background {
                 run,
                 settings.project(run.projectId)?.name,
                 problem?.takeIf { it.first == run.id }?.second,
-                stopOpensApp = TimeTracking.stopNeedsApp(settings.project(run.projectId)?.time, run.description),
+                stopOpensApp = TimeTracking.stopNeedsApp(settings.project(run.projectId)?.time, run),
                 color = settings.project(run.projectId)?.color?.let { hexColor(it).toArgb() },
             )
         } else {
@@ -89,9 +89,10 @@ object Background {
         val settings = repo.settings.value
         val cfg = settings.project(entry.projectId)?.time
         val projectName = settings.project(entry.projectId)?.name
-        // A required description can only be typed in the app.
-        if (TimeTracking.stopNeedsApp(cfg, entry.description)) {
-            problem = entry.id to app.getString(R.string.timer_needs_description)
+        // A required description or extra field can only be filled in in the app.
+        if (TimeTracking.stopNeedsApp(cfg, entry)) {
+            val needsDescription = cfg?.descriptionRequired == true && entry.description.isBlank()
+            problem = entry.id to app.getString(if (needsDescription) R.string.timer_needs_description else R.string.timer_needs_fields)
             Notifications.showTimer(app, entry, projectName, problem?.second, stopOpensApp = true)
             return
         }
