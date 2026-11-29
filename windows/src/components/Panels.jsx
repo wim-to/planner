@@ -7,9 +7,10 @@ import { useStore } from '../store/useStore.js';
 import { addMinutes, hm, parseAny, ymd } from '../lib/dates.js';
 import { DEFAULT_TASK_MINUTES, meetingTasks, parseSlot, taskTimes } from '../lib/planning.js';
 import { propText } from '../lib/notion.js';
-import { Field, IconButton, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
 import { StopPanel, TimerForm, useOpdrachtOptions } from './Time.jsx';
 import { FilterPanel, TaskForm } from './Tasks.jsx';
+import { Settings } from './Settings.jsx';
 import { canTrackTime, initialKind, offeredKinds, timerMode } from '../lib/newKinds.js';
 import { search } from '../lib/commands.js';
 import { DESCRIPTION_AUTOSAVE_DELAY_MS, shouldAutoSaveDescription, stopAt, stopAtNextDay } from '../lib/timeTracking.js';
@@ -128,8 +129,16 @@ function EventPanel({ calId, id, onClose }) {
     <SidePanel
       title={kind}
       onClose={onClose}
-      foot={
+    >
+      <PanelActions danger={
         <>
+          {canEdit && (
+            <IconButton label={t('common.delete')} className="icon-btn danger" onClick={() => deleteEvent(ev)}>
+              <Delete20Regular />
+            </IconButton>
+          )}
+        </>
+      }>
           {canEdit && (
             <button type="button" className="btn primary" onClick={save}>
               {t('common.save')}
@@ -140,15 +149,7 @@ function EventPanel({ calId, id, onClose }) {
               <Open16Regular /> {t('event.openGoogle')}
             </button>
           )}
-          <span className="grow" />
-          {canEdit && (
-            <IconButton label={t('common.delete')} className="icon-btn danger" onClick={() => deleteEvent(ev)}>
-              <Delete20Regular />
-            </IconButton>
-          )}
-        </>
-      }
-    >
+      </PanelActions>
       <Field label={t('event.name')}>
         <input className="input" value={form.title} disabled={!canEdit || isSlot} onChange={(e) => setForm({ ...form, title: e.target.value })} />
       </Field>
@@ -292,8 +293,8 @@ function TaskPanel({ taskKey, onClose }) {
     <SidePanel
       title={t('task.panel')}
       onClose={onClose}
-      foot={
-        <>
+    >
+      <PanelActions>
           {project && project.time && (
             <button type="button" className="btn" onClick={() => useStore.getState().openPanel({ type: 'new', kind: 'timer', task })}>
               <Play16Filled /> {t('timer.start')}
@@ -302,9 +303,7 @@ function TaskPanel({ taskKey, onClose }) {
           <button type="button" className="btn subtle" onClick={() => platform.openExternal(task.url)}>
             <Open16Regular /> {t(task.src === 'notion' ? 'task.openNotion' : 'task.openClickUp')}
           </button>
-        </>
-      }
-    >
+      </PanelActions>
       <Field label={t('task.title')}>
         <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={() => title !== task.title && title.trim() && updateTask(task, { title })} />
       </Field>
@@ -500,8 +499,16 @@ function TimePanel({ id, onClose }) {
     <SidePanel
       title={running ? t('timer.running') : t('time.entry')}
       onClose={onClose}
-      foot={
+    >
+      <PanelActions danger={
         <>
+          {showArchiveAction && (
+            <IconButton label={running ? t('timer.discard') : t('common.delete')} className="icon-btn danger" onClick={() => deleteEntry(entry)}>
+              <Delete20Regular />
+            </IconButton>
+          )}
+        </>
+      }>
           {running && (
             <button type="button" className="btn primary" onClick={stop}>
               <Stop16Filled /> {t('timer.stop')}
@@ -520,15 +527,7 @@ function TimePanel({ id, onClose }) {
               <Open16Regular />
             </IconButton>
           )}
-          <span className="grow" />
-          {showArchiveAction && (
-            <IconButton label={running ? t('timer.discard') : t('common.delete')} className="icon-btn danger" onClick={() => deleteEntry(entry)}>
-              <Delete20Regular />
-            </IconButton>
-          )}
-        </>
-      }
-    >
+      </PanelActions>
       <Field label={t('time.description')}>
         <input
           className="input"
@@ -616,7 +615,7 @@ function TimeForm({ kind, start, end, onClose }) {
     else if (made) onClose();
   };
   return (
-    <form className="stack" onSubmit={submit}>
+    <PanelForm id="time-form" onSubmit={submit}>
       {kind !== 'slot' && (
         <Field label={kind === 'timer' ? t('time.description') : t('event.name')}>
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -659,12 +658,12 @@ function TimeForm({ kind, start, end, onClose }) {
         </Field>
       )}
       <TimeFields value={when} onChange={setWhen} allowAllDay={kind === 'event'} />
-      <div className="row">
-        <button type="submit" className="btn primary" disabled={(kind === 'event' && !calId) || (kind === 'slot' && !settings.slotCal)}>
+      <PanelActions>
+        <button type="submit" form="time-form" className="btn primary" disabled={(kind === 'event' && !calId) || (kind === 'slot' && !settings.slotCal)}>
           {t('new.create')}
         </button>
-      </div>
-    </form>
+      </PanelActions>
+    </PanelForm>
   );
 }
 
@@ -754,6 +753,7 @@ export function Panel() {
     return <NewPanel key={`${kind}:${panel.start || ''}:${panel.task ? panel.task.key : ''}`} start={panel.start} end={panel.end} kind={kind} task={panel.task} onClose={close} />;
   }
   if (panel.type === 'filter') return <FilterPanel onClose={close} />;
+  if (panel.type === 'settings') return <Settings onClose={close} />;
   if (panel.type === 'search') return <SearchPanel onClose={close} />;
   if (panel.type === 'stop' && entry) return <StopPanel entry={entry} end={panel.end ? new Date(panel.end) : null} onClose={close} />;
   return null;

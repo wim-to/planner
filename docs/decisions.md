@@ -17,7 +17,7 @@ enkel gebruiken voor ja/nee/ok dialogen, niet voor input, daarvoor gebruiken we 
   new task, the stop questions, people, a slot's tasks, the database and ClickUp pickers and the
   colour picker are bottom sheets; the recurring-event question answers with a button each.
   Pop-ups remain for questions, the shortcut list and the system date and time pickers; Settings
-  stays a full page.
+  is a side panel too: every panel on the desktop shares one design (`SidePanel`).
 
 No new dependencies (Material 3's `ModalBottomSheet` is in the existing library), hosts,
 permissions or data format changes.

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { ArrowClockwise20Regular, Delete16Regular, ErrorCircle16Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, sameDay } from '../lib/dates.js';
-import { Field, IconButton, SidePanel, capitalize, fmtNumDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+import { Field, IconButton, PanelActions, PanelForm, SidePanel, capitalize, fmtNumDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
 import { currentRunning, runningTimers, startAt } from '../lib/timeTracking.js';
 import { canTrackTime } from '../lib/newKinds.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
@@ -322,7 +322,7 @@ export function TimerForm({ onDone, task = null }) {
     if (await startTimer({ projectId, description, task, start: since ? startAt(since) : null, opdrachtId: opdracht || (options && options.length === 1 ? options[0].id : null), extraValues: extra })) onDone();
   };
   return (
-    <form className="stack" onSubmit={submit}>
+    <PanelForm id="timer-form" onSubmit={submit}>
         <Field label={t('time.description')}>
           <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
@@ -351,12 +351,12 @@ export function TimerForm({ onDone, task = null }) {
           </Field>
         )}
         <ExtraFields info={info} values={extra} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />
-        <div className="row">
-          <button type="submit" className="btn primary" disabled={!projectId || !info}>
+        <PanelActions>
+          <button type="submit" form="timer-form" className="btn primary" disabled={!projectId || !info}>
             <Play16Filled /> {t('timer.start')}
           </button>
-        </div>
-    </form>
+        </PanelActions>
+    </PanelForm>
   );
 }
 
@@ -388,7 +388,7 @@ export function StopPanel({ entry, end = null, onClose }) {
   };
   return (
     <SidePanel title={t('timer.stopTitle')} onClose={onClose} autoFocus>
-      <form className="stack" onSubmit={submit}>
+      <PanelForm id="stop-form" onSubmit={submit}>
         <p className="muted" style={{ margin: 0 }}>{t('timer.stopNeeds')}</p>
         <Field label={t('time.description')}>
           <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} required={needDesc} />
@@ -407,16 +407,18 @@ export function StopPanel({ entry, end = null, onClose }) {
         )}
         {asked && asked.length > 0 && <ExtraFields info={info} values={extra} only={asked} invalid={missing} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />}
         {missing.length > 0 && <p className="muted small" style={{ margin: 0 }}>{t('extra.requiredBeforeStop')}</p>}
-        <div className="row wrap">
-          <button type="submit" className="btn primary" disabled={!info || missing.length > 0}>
+        <PanelActions
+          danger={
+            <button type="button" className="btn subtle danger" onClick={async () => (await deleteEntry(entry)) && onClose()}>
+              <Delete16Regular /> {t('timer.discard')}
+            </button>
+          }
+        >
+          <button type="submit" form="stop-form" className="btn primary" disabled={!info || missing.length > 0}>
             <Stop16Filled /> {t('timer.stop')}
           </button>
-          <span className="grow" />
-          <button type="button" className="btn subtle danger" onClick={async () => (await deleteEntry(entry)) && onClose()}>
-            <Delete16Regular /> {t('timer.discard')}
-          </button>
-        </div>
-      </form>
+        </PanelActions>
+      </PanelForm>
     </SidePanel>
   );
 }

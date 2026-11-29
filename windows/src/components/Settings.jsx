@@ -2,7 +2,7 @@
 // notifications, calendar sync (desktop and web), Windows start-up and the JSON backup.
 // Everything except accounts and "Start bij aanmelden" is in the synced settings document.
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown16Regular, ArrowLeft20Regular, ArrowSwap16Regular, ArrowUp16Regular, ChevronRight16Regular, Delete16Regular, Open16Regular } from '@fluentui/react-icons';
+import { ArrowDown16Regular, ArrowSwap16Regular, ArrowUp16Regular, ChevronRight16Regular, Delete16Regular, Open16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { ROUNDING, VIEWS, exportSettings, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
@@ -12,58 +12,30 @@ import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCal
 import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
 import { MAX_EXTRA_PROPS, extraPropChoices } from '../lib/extraFields.js';
 import { dateProps } from '../lib/notion.js';
-import { ColorPicker, Field, IconButton, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
+import { ColorPicker, Field, IconButton, PanelActions, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
 
 const GOOGLE_REMINDERS = 'https://calendar.google.com/calendar/r/settings';
 
-export function Settings() {
+/** Instellingen in the same side panel as everything else (panel type "settings"). */
+export function Settings({ onClose }) {
   const t = useT();
   const phone = useMedia('(max-width: 599px)');
   const syncStatus = useStore((s) => s.syncStatus);
-  const close = () => useStore.setState({ settingsOpen: false });
-  const ref = useRef(null);
-  useEffect(() => {
-    const el = ref.current;
-    const prev = document.activeElement;
-    el.querySelector('button').focus();
-    const onKey = (e) => {
-      if (e.key === 'Escape' && !useStore.getState().confirm && !el.querySelector('.scrim')) {
-        e.stopPropagation();
-        useStore.setState({ settingsOpen: false });
-      }
-    };
-    el.addEventListener('keydown', onKey);
-    return () => {
-      el.removeEventListener('keydown', onKey);
-      if (prev && prev.focus) prev.focus();
-    };
-  }, []);
   return (
-    <div className="page" role="dialog" aria-modal="true" aria-labelledby="settings-title" ref={ref}>
-      <div className="page-inner">
-        <div className="row settings-head">
-          <IconButton label={t('common.close')} onClick={close}>
-            <ArrowLeft20Regular />
-          </IconButton>
-          <h1 id="settings-title" style={{ fontSize: 22 }} className="row">
-            {t('settings.title')}
-            <PlaceIcon place="planner" />
-          </h1>
-          <span className="grow" />
-          <span className="muted small" aria-live="polite">
-            {t(`syncStatus.${syncStatus}`)}
-          </span>
-        </div>
-        <Accounts />
-        <Calendars />
-        <Projects />
-        <Display />
-        <Notifications />
-        {!phone && <CalendarSync />}
-        <WindowsStart />
-        <Backup />
+    <SidePanel title={t('settings.title')} onClose={onClose}>
+      <div className="row muted small" aria-live="polite">
+        <PlaceIcon place="planner" />
+        {t(`syncStatus.${syncStatus}`)}
       </div>
-    </div>
+      <Accounts />
+      <Calendars />
+      <Projects />
+      <Display />
+      <Notifications />
+      {!phone && <CalendarSync />}
+      <WindowsStart />
+      <Backup />
+    </SidePanel>
   );
 }
 
@@ -528,9 +500,11 @@ function ClickUpPicker({ onClose, onPick }) {
         ))}
       </nav>
       {last && (
-        <button type="button" className="btn primary" onClick={() => onPick(last.level, last)}>
-          {t('clickup.choose', { level: t(`clickup.${last.level}`), name: last.name })}
-        </button>
+        <PanelActions>
+          <button type="button" className="btn primary" onClick={() => onPick(last.level, last)}>
+            {t('clickup.choose', { level: t(`clickup.${last.level}`), name: last.name })}
+          </button>
+        </PanelActions>
       )}
       {error && <p className="error-line">{error}</p>}
       <div className="list">

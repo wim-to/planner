@@ -119,7 +119,6 @@ export const useStore = create((set, get) => {
     timeStatusType: {},
     panel: null,
     confirm: null,
-    settingsOpen: false,
     toasts: [],
     updateReady: null,
     now: Date.now(),

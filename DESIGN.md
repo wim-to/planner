@@ -309,8 +309,14 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   choice at the top of its side panel); no other "new" buttons elsewhere. A drag on the empty grid
   opens the same panel for that time. The mini timer, which has no top bar, keeps "Nieuwe timer".
 - Pop-ups only for a yes / no / OK question and the shortcut list; every input (new item, stop
-  form, Tonen, Zoeken, the Notion and ClickUp pickers in Settings) opens in a side panel. Settings
-  is a full page.
+  form, Tonen, Zoeken, Settings and its Notion and ClickUp pickers) opens in a side panel.
+- One side panel design for all of them, built once (`SidePanel` in `components/ui.jsx`; no
+  panel has its own layout CSS): 420 px wide on the right under the top bar (full width under
+  900 px), a header with the title on the left and Sluiten (×) on the right, a scrolling body with
+  14 px between fields (labels above the fields, `Field`; a form is `PanelForm`), and a footer with
+  the actions (`PanelActions`): the primary action first on the left, then the other actions,
+  and delete or discard alone on the far right. A picker opened from a panel (Settings' Notion
+  database or ClickUp list) is the same panel on top of it.
 
 ### Planner on Android
 
@@ -338,8 +344,10 @@ Settings › Weergave offers a Dynamic color switch on Android 12+ (device-only,
   the button itself (which turns into a close button). A tap on a free time in the calendar
   opens the same choice in a bottom sheet, at that time. No other "new task" or "new timer"
   buttons (Taken, the Tijd screen and the top bar have none).
-- Pop-ups (AlertDialog) only for a yes / no / OK question; input goes in a bottom sheet
-  (`InputSheet`: title, fields, buttons at the end) or a full-screen form. The system's date and
+- Pop-ups (AlertDialog) only for a yes / no / OK question; input goes in a bottom sheet or a
+  full-screen form. Every bottom sheet is the one `InputSheet` (`ui/components/Common.kt`): a
+  Title Large heading, the fields 8dp apart with 24dp side margins, then the buttons at the end
+  in Material's order (Cancel or Back, then the primary action on the right). The system's date and
   time pickers stay as they are. The running timer is a secondaryContainer
   bar with the time in tabular figures.
 - Settings: a large top app bar with back; switches and checkboxes take the whole row; Theme and

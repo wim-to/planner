@@ -259,12 +259,14 @@ writes to Notion for it. Messages: [api.md](api.md), Planner server.
   timer" button, and the tray's "Timer starten", N and the widgets open "+" with the right kind.
 - **Pop-ups only for yes / no / OK** (Wim, 2026-11-29: "Popups enkel gebruiken voor ja/nee/ok
   dialogen, niet voor input, daarvoor gebruiken we de zijbalken"): every form opens in the side
-  panel on Windows/web (new item, the stop form, Tonen, Zoeken, Settings' Notion database and
-  ClickUp pickers) and in a bottom sheet or full screen on Android (new timer, new task, the stop
+  panel on Windows/web (new item, the stop form, Tonen, Zoeken, Settings and its Notion database
+  and ClickUp pickers) and in a bottom sheet or full screen on Android (new timer, new task, the stop
   questions, people, tasks of a slot, database and ClickUp pickers, colour). Pop-ups remain for
   questions (confirmations, "Timer wisselen?", "Deze afspraak / Deze en volgende / Alle
   afspraken", which answers with a button each), the keyboard shortcut list and the system's own
-  date and time pickers. Settings stays a full page.
+  date and time pickers. Settings is a side panel as well; every side panel has the same design
+  (width, header with title and Sluiten, field spacing, actions in the footer: primary first,
+  delete on the far right), and every Android bottom sheet the same layout.
 - **Timer**: header chip with running time + stop; start from task card/panel play button or with
   "+" → Timer. The Tijd tab (Windows/web) and the
   "Tijd" screen from the menu (Android) hold Lopende timers (when more than one runs) and Recent

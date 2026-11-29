@@ -7,7 +7,7 @@ import { deadlineBuckets } from '../lib/planning.js';
 import { taskTargets } from '../lib/newKinds.js';
 import { parseAny, isDateOnly } from '../lib/dates.js';
 import { startDrag, useDropTarget } from '../dnd.js';
-import { Field, IconButton, PlaceIcon, SidePanel, fmtDate, fmtTime, useLocale, useT } from './ui.jsx';
+import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, fmtDate, fmtTime, useLocale, useT } from './ui.jsx';
 import { useColors, useVisibleData } from './Calendar.jsx';
 
 function useBuckets() {
@@ -103,7 +103,7 @@ function SourceErrors() {
         <div key={svc} className="source-off">
           <PlaceIcon place={svc} />
           <span className="grow">{t('tasks.serviceOff', { service: t(`service.${svc}`) })}</span>
-          <button type="button" className="btn small" onClick={() => useStore.setState({ settingsOpen: true })}>
+          <button type="button" className="btn small" onClick={() => useStore.getState().openPanel({ type: 'settings' })}>
             {t('account.connect')}
           </button>
         </div>
@@ -245,7 +245,7 @@ export function TaskForm() {
   };
   if (!options.length) return <p className="muted">{t('quickAdd.noTarget')}</p>;
   return (
-    <form className="stack" onSubmit={submit}>
+    <PanelForm id="task-form" onSubmit={submit}>
       <Field label={t('task.title')}>
         <input ref={titleRef} className="input" value={title} onChange={(e) => setTitle(e.target.value)} required />
       </Field>
@@ -261,11 +261,11 @@ export function TaskForm() {
       <Field label={t('task.deadline')}>
         <input className="input" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
       </Field>
-      <div className="row">
-        <button type="submit" className="btn primary" disabled={!title.trim() || busy}>
+      <PanelActions>
+        <button type="submit" form="task-form" className="btn primary" disabled={!title.trim() || busy}>
           {t('quickAdd.add')}
         </button>
-      </div>
-    </form>
+      </PanelActions>
+    </PanelForm>
   );
 }

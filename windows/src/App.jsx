@@ -12,7 +12,6 @@ import { Calendar } from './components/Calendar.jsx';
 import { Board, TaskList, TasksToolbar } from './components/Tasks.jsx';
 import { MiniTimer, TimePane, TimerChip } from './components/Time.jsx';
 import { Panel } from './components/Panels.jsx';
-import { Settings } from './components/Settings.jsx';
 import { Onboarding } from './components/Onboarding.jsx';
 import { defaultView } from './lib/settings.js';
 
@@ -37,7 +36,6 @@ export function App() {
   const ready = useStore((s) => s.ready);
   const accounts = useStore((s) => s.accounts);
   const platform = useStore((s) => s.platform);
-  const settingsOpen = useStore((s) => s.settingsOpen);
   const board = useStore((s) => s.device.board);
   const mini = useStore((s) => s.mini);
   const [onboarding, setOnboarding] = useState(null);
@@ -61,7 +59,7 @@ export function App() {
     }
   }, [returning, platform]);
 
-  useShortcuts({ blocked: step !== null || settingsOpen || help, openHelp: () => setHelp(true) });
+  useShortcuts({ blocked: step !== null || help, openHelp: () => setHelp(true) });
 
   if (!ready) return <p className="empty">{t('common.loading')}</p>;
   if (step !== null) return <Onboarding step={step} onChange={saveOnboarding} />;
@@ -81,7 +79,6 @@ export function App() {
       <Main />
       {board && <Board />}
       <Panel />
-      {settingsOpen && <Settings />}
       {help && <HelpDialog onClose={() => setHelp(false)} />}
       <Confirm />
       <Toasts />
@@ -206,7 +203,7 @@ function TopBar() {
           <PictureInPicture20Regular />
         </IconButton>
       )}
-      <IconButton label={t('settings.title')} onClick={() => useStore.setState({ settingsOpen: true })}>
+      <IconButton label={t('settings.title')} onClick={() => openPanel({ type: 'settings' })}>
         <Settings20Regular />
       </IconButton>
     </header>
