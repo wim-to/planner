@@ -62,7 +62,7 @@ export default {
   'shortcuts.today': 'Aller à aujourd’hui',
   'shortcuts.next': 'Période suivante',
   'shortcuts.prev': 'Période précédente',
-  'shortcuts.new': 'Nouvel événement',
+  'shortcuts.new': 'Nouveau (événement, créneau, tâche, minuteur)',
   'shortcuts.search': 'Rechercher',
   'shortcuts.escape': 'Fermer le panneau',
   'shortcuts.help': 'Afficher cette liste',

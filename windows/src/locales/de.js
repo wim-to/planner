@@ -62,7 +62,7 @@ export default {
   'shortcuts.today': 'Zu heute',
   'shortcuts.next': 'Nächster Zeitraum',
   'shortcuts.prev': 'Vorheriger Zeitraum',
-  'shortcuts.new': 'Neuer Termin',
+  'shortcuts.new': 'Neu (Termin, Zeitfenster, Aufgabe, Timer)',
   'shortcuts.search': 'Suchen',
   'shortcuts.escape': 'Bereich schließen',
   'shortcuts.help': 'Diese Liste anzeigen',

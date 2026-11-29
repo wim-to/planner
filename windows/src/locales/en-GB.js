@@ -62,7 +62,7 @@ export default {
   'shortcuts.today': 'Go to today',
   'shortcuts.next': 'Next period',
   'shortcuts.prev': 'Previous period',
-  'shortcuts.new': 'New event',
+  'shortcuts.new': 'New (event, time slot, task, timer)',
   'shortcuts.search': 'Search',
   'shortcuts.escape': 'Close the panel',
   'shortcuts.help': 'Show this list',

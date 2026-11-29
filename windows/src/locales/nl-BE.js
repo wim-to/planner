@@ -62,7 +62,7 @@ export default {
   'shortcuts.today': 'Naar vandaag',
   'shortcuts.next': 'Volgende periode',
   'shortcuts.prev': 'Vorige periode',
-  'shortcuts.new': 'Nieuwe afspraak',
+  'shortcuts.new': 'Nieuw (afspraak, tijdslot, taak, timer)',
   'shortcuts.search': 'Zoeken',
   'shortcuts.escape': 'Paneel sluiten',
   'shortcuts.help': 'Deze lijst tonen',

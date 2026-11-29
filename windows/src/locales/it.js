@@ -62,7 +62,7 @@ export default {
   'shortcuts.today': 'Vai a oggi',
   'shortcuts.next': 'Periodo successivo',
   'shortcuts.prev': 'Periodo precedente',
-  'shortcuts.new': 'Nuovo evento',
+  'shortcuts.new': 'Nuovo (evento, fascia oraria, attività, timer)',
   'shortcuts.search': 'Cerca',
   'shortcuts.escape': 'Chiudi il pannello',
   'shortcuts.help': 'Mostra questo elenco',
