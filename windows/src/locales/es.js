@@ -69,6 +69,7 @@ export default {
 
   'cal.label': 'Calendario',
   'cal.loadError': 'No se pudo cargar el calendario: {error}',
+  'error.offline': 'Sin conexión. Comprueba tu conexión a internet.',
   'cal.retry': 'Reintentar',
   'cal.allDay': 'Todo el día',
   'cal.more': '+{n} más',
@@ -161,7 +162,6 @@ export default {
   'quickAdd.done': 'Tarea creada',
   'quickAdd.where': 'En',
   'quickAdd.noTarget': 'Primero añade una base de datos de Notion o una lista de ClickUp a un proyecto en Ajustes.',
-  'quickAdd.add': 'Añadir',
 
   'slot.noCalendar': 'Primero elige un calendario para las franjas horarias en Ajustes.',
   'slot.title': 'Franja horaria',

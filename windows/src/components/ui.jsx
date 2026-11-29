@@ -149,12 +149,7 @@ export function PanelActions({ children, danger = null }) {
   return createPortal(
     <>
       {children}
-      {danger && (
-        <>
-          <span className="grow" />
-          {danger}
-        </>
-      )}
+      {danger && <span className="panel-danger">{danger}</span>}
     </>,
     node,
   );

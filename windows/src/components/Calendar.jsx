@@ -79,7 +79,7 @@ function LoadBanner() {
   return (
     <div className="cal-banner" role="alert">
       <ErrorCircle16Regular aria-hidden="true" />
-      <span className="grow ellipsis" title={error}>{t('cal.loadError', { error })}</span>
+      <span className="grow" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{t('cal.loadError', { error })}</span>
       <button type="button" className="btn small" disabled={busy} onClick={retry}>
         {t('cal.retry')}
       </button>

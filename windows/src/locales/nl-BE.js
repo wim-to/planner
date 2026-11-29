@@ -69,6 +69,7 @@ export default {
 
   'cal.label': 'Agenda',
   'cal.loadError': 'Agenda kon niet geladen worden: {error}',
+  'error.offline': 'Geen verbinding. Controleer je internet.',
   'cal.retry': 'Opnieuw proberen',
   'cal.allDay': 'Hele dag',
   'cal.more': '+{n} meer',
@@ -161,7 +162,6 @@ export default {
   'quickAdd.done': 'Taak gemaakt',
   'quickAdd.where': 'In',
   'quickAdd.noTarget': 'Voeg eerst een Notion-database of ClickUp-lijst toe aan een project in Instellingen.',
-  'quickAdd.add': 'Toevoegen',
 
   'slot.noCalendar': 'Kies eerst een agenda voor tijdsloten in Instellingen.',
   'slot.title': 'Tijdslot',

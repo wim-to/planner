@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowDown16Regular, ArrowUp16Regular, Delete20Regular, Dismiss12Regular, Dismiss20Regular, Open16Regular, People16Regular, Play16Filled, Stop16Filled, Video16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { addMinutes, hm, parseAny, ymd } from '../lib/dates.js';
-import { DEFAULT_TASK_MINUTES, meetingTasks, parseSlot, taskTimes } from '../lib/planning.js';
+import { DEFAULT_TASK_MINUTES, meetingTasks, parseSlot, stepItem, taskTimes } from '../lib/planning.js';
 import { propText } from '../lib/notion.js';
 import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
 import { StopPanel, TimerForm, useOpdrachtOptions } from './Time.jsx';
@@ -166,6 +166,35 @@ function TaskPicker({ exclude, onPick, label }) {
   );
 }
 
+/**
+ * The tasks of a time slot or a meeting, in their order: open, up, down (the keyboard way to the
+ * drag in the calendar) and remove. Both kinds use the same list.
+ */
+function LinkedTasks({ items, onOpen, onReorder, onRemove }) {
+  const t = useT();
+  return (
+    <ol className="list linked-tasks">
+      {items.map((it, i) => (
+        <li key={it.key} className="list-row">
+          <span className="muted small linked-num">{i + 1}.</span>
+          <button type="button" className="btn subtle grow" style={{ justifyContent: 'flex-start', minWidth: 0 }} onClick={() => onOpen(it)}>
+            <span className="ellipsis">{it.title || t('slot.unknownTask')}</span>
+          </button>
+          <IconButton label={t('slot.up')} disabled={i === 0} onClick={() => onReorder(stepItem(items, i, -1))}>
+            <ArrowUp16Regular />
+          </IconButton>
+          <IconButton label={t('slot.down')} disabled={i === items.length - 1} onClick={() => onReorder(stepItem(items, i, 1))}>
+            <ArrowDown16Regular />
+          </IconButton>
+          <IconButton label={t('slot.remove')} onClick={() => onRemove(it)}>
+            <Dismiss20Regular />
+          </IconButton>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function EventPanel({ calId, id, onClose }) {
   const t = useT();
   const locale = useLocale();
@@ -174,7 +203,7 @@ function EventPanel({ calId, id, onClose }) {
   const settings = useStore((s) => s.settings);
   const meetings = useStore((s) => s.planning.meetings);
   const tasksMap = useStore((s) => s.tasks);
-  const { saveEvent, deleteEvent, respond, slotItems, reorderSlot, removeFromSlot, addToSlot, writeSlot, linkMeeting, unlinkMeeting, openPanel, ownAddresses, platform } = useStore.getState();
+  const { saveEvent, deleteEvent, respond, slotItems, reorderSlot, removeFromSlot, addToSlot, writeSlot, linkMeeting, unlinkMeeting, reorderMeeting, openPanel, ownAddresses, platform } = useStore.getState();
   const [form, setForm] = useState(null);
   useEffect(() => {
     if (ev) setForm({ title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, calId: ev.calId, transparency: ev.transparency, description: ev.description, guests: guestsOf(ev.rawAttendees) });
@@ -280,25 +309,7 @@ function EventPanel({ calId, id, onClose }) {
         <section className="stack" style={{ gap: 8 }}>
           <h3 className="section-title">{t('slot.tasks')}</h3>
           {items.length ? (
-            <ol className="list" style={{ margin: 0, padding: 0, listStyle: 'none' }}>
-              {items.map((it, i) => (
-                <li key={it.key} className="list-row">
-                  <span className="muted small">{i + 1}.</span>
-                  <button type="button" className="btn subtle grow" style={{ justifyContent: 'flex-start' }} onClick={() => it.task && openPanel({ type: 'task', key: it.key })}>
-                    <span className="ellipsis">{it.title || t('slot.unknownTask')}</span>
-                  </button>
-                  <IconButton label={t('slot.up')} disabled={i === 0} onClick={() => reorderSlot(ev, items.map((x, j) => (j === i - 1 ? items[i] : j === i ? items[i - 1] : x)))}>
-                    <ArrowUp16Regular />
-                  </IconButton>
-                  <IconButton label={t('slot.down')} disabled={i === items.length - 1} onClick={() => reorderSlot(ev, items.map((x, j) => (j === i ? items[i + 1] : j === i + 1 ? items[i] : x)))}>
-                    <ArrowDown16Regular />
-                  </IconButton>
-                  <IconButton label={t('slot.remove')} onClick={() => removeFromSlot(it.task || it, ev)}>
-                    <Dismiss20Regular />
-                  </IconButton>
-                </li>
-              ))}
-            </ol>
+            <LinkedTasks items={items} onOpen={(it) => it.task && openPanel({ type: 'task', key: it.key })} onReorder={(list) => reorderSlot(ev, list)} onRemove={(it) => removeFromSlot(it.task || it, ev)} />
           ) : (
             <p className="muted" style={{ margin: 0 }}>{t('slot.empty')}</p>
           )}
@@ -311,18 +322,7 @@ function EventPanel({ calId, id, onClose }) {
             {t('meeting.tasks')} <PlaceIcon place="planner" />
           </h3>
           {linked.length ? (
-            <div className="list">
-              {linked.map((task) => (
-                <div key={task.key} className="list-row">
-                  <button type="button" className="btn subtle grow" style={{ justifyContent: 'flex-start' }} onClick={() => openPanel({ type: 'task', key: task.key })}>
-                    <span className="ellipsis">{task.title}</span>
-                  </button>
-                  <IconButton label={t('slot.remove')} onClick={() => unlinkMeeting(task.key)}>
-                    <Dismiss20Regular />
-                  </IconButton>
-                </div>
-              ))}
-            </div>
+            <LinkedTasks items={linked} onOpen={(task) => openPanel({ type: 'task', key: task.key })} onReorder={(list) => reorderMeeting(ev, list.map((x) => x.key))} onRemove={(task) => unlinkMeeting(task.key)} />
           ) : (
             <p className="muted" style={{ margin: 0 }}>{t('meeting.empty')}</p>
           )}
@@ -464,7 +464,7 @@ function TogglPanel({ id, onClose }) {
   const project = useStore((s) => (entry ? s.settings.projects.find((p) => p.id === entry.projectId) : null));
   const platform = useStore((s) => s.platform);
   const now = useStore((s) => s.now);
-  if (!entry) return null;
+  if (!entry) return <SidePanel title={t('toggl.entry')} onClose={onClose}><p className="muted">{t('time.gone')}</p></SidePanel>;
   const end = entry.end || new Date(now);
   return (
     <SidePanel title={t('toggl.entry')} onClose={onClose}>

@@ -69,6 +69,7 @@ export default {
 
   'cal.label': 'Agenda',
   'cal.loadError': 'Impossible de charger l’agenda : {error}',
+  'error.offline': 'Pas de connexion. Vérifiez votre accès à Internet.',
   'cal.retry': 'Réessayer',
   'cal.allDay': 'Toute la journée',
   'cal.more': '+{n} de plus',
@@ -161,7 +162,6 @@ export default {
   'quickAdd.done': 'Tâche créée',
   'quickAdd.where': 'Dans',
   'quickAdd.noTarget': 'Ajoutez d’abord une base de données Notion ou une liste ClickUp à un projet dans les Paramètres.',
-  'quickAdd.add': 'Ajouter',
 
   'slot.noCalendar': 'Choisissez d’abord un agenda pour les créneaux dans les Paramètres.',
   'slot.title': 'Créneau',

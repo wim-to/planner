@@ -69,6 +69,7 @@ export default {
 
   'cal.label': 'Kalender',
   'cal.loadError': 'Der Kalender konnte nicht geladen werden: {error}',
+  'error.offline': 'Keine Verbindung. Prüfe deine Internetverbindung.',
   'cal.retry': 'Erneut versuchen',
   'cal.allDay': 'Ganztägig',
   'cal.more': '+{n} weitere',
@@ -161,7 +162,6 @@ export default {
   'quickAdd.done': 'Aufgabe erstellt',
   'quickAdd.where': 'In',
   'quickAdd.noTarget': 'Füge zuerst in den Einstellungen einem Projekt eine Notion-Datenbank oder ClickUp-Liste hinzu.',
-  'quickAdd.add': 'Hinzufügen',
 
   'slot.noCalendar': 'Wähle zuerst in den Einstellungen einen Kalender für Zeitfenster.',
   'slot.title': 'Zeitfenster',

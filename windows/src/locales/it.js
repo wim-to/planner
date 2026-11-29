@@ -69,6 +69,7 @@ export default {
 
   'cal.label': 'Calendario',
   'cal.loadError': 'Impossibile caricare il calendario: {error}',
+  'error.offline': 'Nessuna connessione. Controlla la connessione a internet.',
   'cal.retry': 'Riprova',
   'cal.allDay': 'Tutto il giorno',
   'cal.more': '+{n} altri',
@@ -161,7 +162,6 @@ export default {
   'quickAdd.done': 'Attività creata',
   'quickAdd.where': 'In',
   'quickAdd.noTarget': 'Prima aggiungi un database Notion o un elenco ClickUp a un progetto in Impostazioni.',
-  'quickAdd.add': 'Aggiungi',
 
   'slot.noCalendar': 'Prima scegli un calendario per le fasce orarie in Impostazioni.',
   'slot.title': 'Fascia oraria',

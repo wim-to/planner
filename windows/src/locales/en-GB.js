@@ -69,6 +69,7 @@ export default {
 
   'cal.label': 'Calendar',
   'cal.loadError': 'Calendar could not be loaded: {error}',
+  'error.offline': 'No connection. Check your internet.',
   'cal.retry': 'Try again',
   'cal.allDay': 'All day',
   'cal.more': '+{n} more',
@@ -161,7 +162,6 @@ export default {
   'quickAdd.done': 'Task created',
   'quickAdd.where': 'In',
   'quickAdd.noTarget': 'First add a Notion database or ClickUp list to a project in Settings.',
-  'quickAdd.add': 'Add',
 
   'slot.noCalendar': 'First choose a calendar for time slots in Settings.',
   'slot.title': 'Time slot',

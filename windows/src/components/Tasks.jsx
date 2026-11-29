@@ -133,6 +133,8 @@ export function TaskList({ board = false }) {
   const unplan = useStore((s) => s.unplan);
   const projects = useStore((s) => s.settings.projects);
   const loading = useStore((s) => Object.values(s.tasks).some((v) => v.loading));
+  // A source that failed to load: its error is shown (SourceErrors), not "no open tasks".
+  const failed = useStore((s) => Object.values(s.tasks).some((v) => v.error));
   const ref = useDropTarget({ accepts: (p) => p.type === 'task' && !!p.task.ps, onDrop: (_pt, p) => unplan(p.task) });
   const hasSources = projects.some((p) => p.sources.length);
   return (
@@ -141,21 +143,20 @@ export function TaskList({ board = false }) {
       {buckets.map((b) => (
         <Bucket key={b.id} b={b} />
       ))}
-      {!buckets.length && <p className="empty">{loading ? t('common.loading') : hasSources ? t('tasks.empty') : t('tasks.noSources')}</p>}
+      {!buckets.length && !(failed && !loading && !board) && <p className="empty">{loading ? t('common.loading') : hasSources ? t('tasks.empty') : t('tasks.noSources')}</p>}
     </div>
   );
 }
 
 /** Above the list: only "full screen". A new task is made with "+" in the top bar. */
-export function TasksToolbar() {
+/** Opens Taken as a board (on the Taken / Tijd tab row). */
+export function BoardButton() {
   const t = useT();
   const setDevice = useStore((s) => s.setDevice);
   return (
-    <div className="row" style={{ padding: '8px 12px 0', justifyContent: 'flex-end' }}>
-      <IconButton label={t('board.open')} onClick={() => setDevice({ board: true })}>
-        <ArrowMaximize20Regular />
-      </IconButton>
-    </div>
+    <IconButton label={t('board.open')} onClick={() => setDevice({ board: true })}>
+      <ArrowMaximize20Regular />
+    </IconButton>
   );
 }
 
@@ -300,7 +301,7 @@ export function TaskForm() {
       {db && <ExtraFields info={fields} values={values} onChange={(name, v) => setValues((x) => ({ ...x, [name]: v }))} />}
       <PanelActions>
         <button type="submit" form="task-form" className="btn primary" disabled={!title.trim() || busy || !fields}>
-          {t('quickAdd.add')}
+          {t('new.create')}
         </button>
       </PanelActions>
     </PanelForm>

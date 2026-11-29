@@ -9,7 +9,7 @@ import { ONBOARDING_KEY, currentStep } from './lib/onboarding.js';
 import { intlLocale, resolveLang } from './i18n.js';
 import { BrandMark, Confirm, Dialog, IconButton, Segmented, Toasts, useLocale, useMedia, useT } from './components/ui.jsx';
 import { Calendar } from './components/Calendar.jsx';
-import { Board, TaskList, TasksToolbar } from './components/Tasks.jsx';
+import { Board, BoardButton, TaskList } from './components/Tasks.jsx';
 import { MiniTimer, TimePane, TimerChip } from './components/Time.jsx';
 import { Panel } from './components/Panels.jsx';
 import { Onboarding } from './components/Onboarding.jsx';
@@ -241,17 +241,22 @@ function Main() {
   );
 }
 
-function SideTabs() {
+function SideTabs({ children }) {
   const t = useT();
   const tab = useStore((s) => s.device.tab);
   const setDevice = useStore((s) => s.setDevice);
   return (
-    <div className="tabs" role="tablist">
-      {['tasks', 'time'].map((x) => (
-        <button key={x} type="button" role="tab" id={`tab-${x}`} aria-selected={tab === x} aria-controls="side-pane" onClick={() => setDevice({ tab: x, dockOpen: true })}>
-          {t(`tabs.${x}`)}
-        </button>
-      ))}
+    <div className="tabs">
+      <div role="tablist" className="row grow" style={{ gap: 4 }}>
+        {['tasks', 'time'].map((x) => (
+          <button key={x} type="button" role="tab" id={`tab-${x}`} aria-selected={tab === x} aria-controls="side-pane" onClick={() => setDevice({ tab: x, dockOpen: true })}>
+            {t(`tabs.${x}`)}
+          </button>
+        ))}
+      </div>
+      {/* Taken as a board: its button sits on the tab row, so the list gets the room below. */}
+      {tab === 'tasks' && <BoardButton />}
+      {children}
     </div>
   );
 }
@@ -260,7 +265,6 @@ function SidePane() {
   const tab = useStore((s) => s.device.tab);
   return (
     <>
-      {tab === 'tasks' && <TasksToolbar />}
       <div className="pane" id="side-pane" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {tab === 'tasks' ? <TaskList /> : <TimePane />}
       </div>
@@ -284,14 +288,11 @@ function Dock() {
   const setDevice = useStore((s) => s.setDevice);
   return (
     <section className={`dock ${open ? '' : 'closed'}`} aria-label={t('tabs.label')}>
-      <div className="row" style={{ paddingRight: 8 }}>
-        <div className="grow">
-          <SideTabs />
-        </div>
+      <SideTabs>
         <IconButton label={open ? t('dock.close') : t('dock.open')} aria-expanded={open} onClick={() => setDevice({ dockOpen: !open })}>
           {open ? <ChevronDown16Regular /> : <ChevronUp16Regular />}
         </IconButton>
-      </div>
+      </SideTabs>
       {open && <SidePane />}
     </section>
   );
