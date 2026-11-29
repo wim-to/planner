@@ -9,7 +9,8 @@ import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { defaultSettings, defaultView, newProject, normalizeSettings, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, offsetISO, parseYMD, viewRange, ymd } from '../lib/dates.js';
 import { checkMeetingLink, linkToMeeting, parseSlot, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
-import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, pickOpdracht, reconcileEntries, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
+import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
+import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
 import { signInReason } from '../lib/pkce.js';
@@ -34,6 +35,8 @@ const errText = (e) => (e && e.message) || String(e);
 const DEVICE_KEY = 'planner.device';
 /** The project of the last timer started on this device (device-only, never synced). */
 export const LAST_TIME_PROJECT_KEY = 'planner.lastTimeProject';
+/** The running timer chosen with "Hier verdergaan" when several run (device-only, never synced). */
+const ACTIVE_TIMER_KEY = 'planner.activeTimer';
 // What this device just started or stopped, against Notion's query lag (lib/timeTracking.js reconcileEntries).
 const recentlyStarted = new Map();
 const recentlyStopped = new Map();
@@ -107,6 +110,11 @@ export const useStore = create((set, get) => {
     schemas: {},
     cu: { user: null, teams: [] },
     entries: [],
+    // "Recent": the last 15 stopped entries over all time projects.
+    recent: { list: [], loading: false, error: null },
+    activeTimerId: null,
+    // Windows: the window shows only the mini timer.
+    mini: false,
     timeErrors: {},
     timeStatusType: {},
     panel: null,
@@ -124,7 +132,7 @@ export const useStore = create((set, get) => {
       timerPush = createTimerPush({ send: (body) => platform.request('push', { method: 'POST', path: 'timer', body }), enabled: () => get().accounts.google.connected });
       const device = readDevice(platform.storage);
       const cache = platform.storage.get(CACHE_KEY) || {};
-      set({ platform, device, calendars: cache.calendars || [], tasks: Object.fromEntries(Object.entries(cache.tasks || {}).map(([k, v]) => [k, { list: v.list || [], error: null, loading: false }])), cu: cache.cu || { user: null, teams: [] } });
+      set({ platform, device, activeTimerId: platform.storage.get(ACTIVE_TIMER_KEY) || null, calendars: cache.calendars || [], tasks: Object.fromEntries(Object.entries(cache.tasks || {}).map(([k, v]) => [k, { list: v.list || [], error: null, loading: false }])), cu: cache.cu || { user: null, teams: [] } });
       const docOpts = (name, kind, initial, normalize, key) => ({
         name,
         kind,
@@ -159,6 +167,8 @@ export const useStore = create((set, get) => {
         if (action === 'start') set({ panel: { type: 'newTimer' } });
       });
       platform.onUpdateReady((version) => set({ updateReady: version }));
+      platform.onMiniChanged((mini) => set({ mini: mini === true }));
+      platform.getMini().then((mini) => set({ mini: mini === true }), () => {});
       platform.updateReady().then((version) => version && set({ updateReady: version }), () => {});
       set({ ready: true });
       if (get().accounts.google.connected) await get().afterGoogle();
@@ -181,14 +191,20 @@ export const useStore = create((set, get) => {
     async poll() {
       if (!get().accounts.google.connected) return;
       await Promise.all([docs.settings.pull(), docs.planning.pull()]);
-      await Promise.all([get().loadTime(), get().loadEvents({ quiet: true })]);
+      await Promise.all([get().loadTime(), get().loadRecent(), get().loadEvents({ quiet: true })]);
       get().scheduleNotifications();
+    },
+    /** The refresh button: the same as the 60 s poll, with the sign-ins taken from the server again. */
+    async refreshNow() {
+      if (!get().accounts.google.connected) return;
+      await get().syncAccounts();
+      await get().poll();
     },
 
     async refreshAll({ quiet = false } = {}) {
       if (!get().accounts.google.connected) return;
       if (quiet) await Promise.all([docs.settings.pull(), docs.planning.pull(), get().syncAccounts()]);
-      await Promise.all([get().loadEvents({ quiet }), get().loadTasks(), get().loadTime()]);
+      await Promise.all([get().loadEvents({ quiet }), get().loadTasks(), get().loadTime(), get().loadRecent()]);
       await get().reconcileMeetings();
       get().scheduleNotifications();
     },
@@ -440,9 +456,8 @@ export const useStore = create((set, get) => {
       if (!notifier) {
         notifier = createNotifier({
           show: (item) => {
-            const lang = get().settings.lang;
             const when = new Date(item.when || item.at);
-            const time = item.allDay ? t('notifyMsg.today') : when.toLocaleTimeString(lang === 'en' ? 'en-GB' : 'nl-BE', { hour: '2-digit', minute: '2-digit' });
+            const time = item.allDay ? t('notifyMsg.today') : formatTime(when, get().settings.timeFormat);
             const body = item.kind === 'longRunning' ? t('notifyMsg.longRunning', { n: item.hours }) : t(`notifyMsg.${item.kind}`, { time });
             notifyTargets.set(item.id, item.target);
             platform.notify({ id: item.id, title: item.title || t('event.untitled'), body });
@@ -754,11 +769,45 @@ export const useStore = create((set, get) => {
       );
       // A failed query never clears entries (or the running timer); Notion's lag after a start or
       // stop on this device is covered for a minute.
-      const { entries, stoppedElsewhere } = reconcileEntries({ loaded, previous: get().entries, failed: Object.keys(timeErrors), recentlyStarted, recentlyStopped, now: Date.now() });
+      const { entries, stoppedElsewhere } = reconcileEntries({ loaded, previous: get().entries, failed: Object.keys(timeErrors), recentlyStarted, recentlyStopped, now: Date.now(), preferredId: get().activeTimerId });
       set({ entries, timeErrors });
       if (stoppedElsewhere && projects.some((p) => p.id === stoppedElsewhere.projectId)) toast(t('timer.stoppedElsewhere'));
     },
-    running: () => currentRunning(get().entries),
+    running: () => currentRunning(get().entries, get().activeTimerId),
+    /** "Hier verdergaan": with several running timers, this device shows and stops this one. */
+    continueHere(entry) {
+      get().platform.storage.set(ACTIVE_TIMER_KEY, entry.id);
+      set({ activeTimerId: entry.id, panel: { type: 'time', id: entry.id } });
+    },
+    /** The last 15 stopped entries over all time projects (Time Tracker's "Recent"); a failed load keeps the old list. */
+    async loadRecent() {
+      const projects = get().timeProjects();
+      if (!projects.length) {
+        set({ recent: { list: [], loading: false, error: null } });
+        return;
+      }
+      set((s) => ({ recent: { ...s.recent, loading: true } }));
+      let error = null;
+      const lists = await Promise.all(
+        projects.map(async (p) => {
+          try {
+            const schema = await get().schemaFor(p.time.db);
+            const statusType = (schema.props.find((x) => x.name === p.time.status) || {}).type || 'status';
+            const pages = await api.notion.query(p.time.db, recentQuery(p.time, statusType));
+            return pages.filter((pg) => !pg.archived).map((pg) => entryFromPage(pg, p.time, p.id));
+          } catch (e) {
+            error = errText(e);
+            return get().recent.list.filter((x) => x.projectId === p.id);
+          }
+        }),
+      );
+      set({ recent: { list: mergeRecent(lists), loading: false, error } });
+    },
+    /** ▶ on an entry: a new timer with the same project, description, task, opdracht and extra values. */
+    restartEntry(entry) {
+      const d = restartDetails(entry);
+      return get().startTimer({ projectId: d.projectId, description: d.description, taskPageId: d.taskPageId, opdrachtId: d.opdrachtId, extraValues: d.extraValues });
+    },
     projectOfTask: (task) => get().settings.projects.find((p) => p.id === task.projectId) || null,
 
     /** The extra fields of a project's time database with their live types (no options), and how many can't be shown. */
@@ -788,12 +837,12 @@ export const useStore = create((set, get) => {
     /** The entry's page is gone in Notion (deleted or no longer shared): say so and forget it here. */
     async pageGone(entry) {
       recentlyStarted.delete(entry.id);
-      set((s) => ({ entries: s.entries.filter((e) => e.id !== entry.id), panel: s.panel && (s.panel.id === entry.id || s.panel.entryId === entry.id) ? null : s.panel }));
+      set((s) => ({ entries: s.entries.filter((e) => e.id !== entry.id), recent: { ...s.recent, list: s.recent.list.filter((e) => e.id !== entry.id) }, panel: s.panel && (s.panel.id === entry.id || s.panel.entryId === entry.id) ? null : s.panel }));
       await get().ask({ title: t('timer.pageGoneTitle'), body: `${t('timer.pageGoneBody')} ${t('timer.pageGoneHint')}`, options: [{ value: true, label: t('common.close'), primary: true }] });
     },
 
     /** Starts a timer; another running timer is stopped first after "Timer wisselen?". */
-    async startTimer({ projectId, description, task = null, opdrachtId = null, start = null, extraValues = null }) {
+    async startTimer({ projectId, description, task = null, taskPageId: taskPage = null, opdrachtId = null, start = null, extraValues = null }) {
       const project = get().settings.projects.find((p) => p.id === projectId);
       if (!project || !project.time) {
         toast(t('timer.noConfig'), 'error');
@@ -808,17 +857,19 @@ export const useStore = create((set, get) => {
       }
       const cfg = project.time;
       const statusType = get().timeStatusType[project.id] || 'status';
-      const taskPageId = task && task.src === 'notion' ? task.id : null;
+      const taskPageId = task && task.src === 'notion' ? task.id : taskPage;
       try {
         // Without values (a start from a task), the fields' default values are written, as on Android.
         let extra = {};
         if (extraValues) extra = extraProperties((await get().extraTypes(project)).defs, extraValues);
         else if ((project.time.extraProps || []).length) extra = await get().extraTypes(project).then((x) => extraProperties(x.defs, initialExtraValues(x.defs)), () => ({}));
-        const page = await api.notion.create(cfg.db, startProperties(cfg, statusType, { description: description ?? (task ? task.title : ''), start: start || new Date(), taskPageId, opdrachtId, extra }));
+        const page = await api.notion.create(cfg.db, startProperties(cfg, statusType, { description: description ?? (task ? task.title : ''), start: start || new Date(), taskPageId, opdrachtId, extra, dateFormat: get().settings.dateFormat }));
         const entry = { ...entryFromPage(page, cfg, project.id), taskKey: task ? task.key : null };
         recentlyStarted.set(entry.id, Date.now());
         get().platform.storage.set(LAST_TIME_PROJECT_KEY, project.id);
-        set((s) => ({ entries: [...s.entries.filter((e) => e.id !== entry.id), entry] }));
+        // The new timer is this device's timer, also when other timers still run.
+        get().platform.storage.set(ACTIVE_TIMER_KEY, entry.id);
+        set((s) => ({ entries: [...s.entries.filter((e) => e.id !== entry.id), entry], activeTimerId: entry.id }));
         timerPush?.started(entry);
         return true;
       } catch (e) {
@@ -861,7 +912,7 @@ export const useStore = create((set, get) => {
       const stopEnd = end || new Date();
       try {
         const extra = extraValues ? extraProperties(defs, extraValues, { clear: true }) : {};
-        await api.notion.update(entry.id, stopProperties(cfg, get().timeStatusType[project.id] || 'status', { start: entry.start, end: stopEnd, description: desc, opdrachtId: opdracht, extra }));
+        await api.notion.update(entry.id, stopProperties(cfg, get().timeStatusType[project.id] || 'status', { start: entry.start, end: stopEnd, description: desc, opdrachtId: opdracht, extra, dateFormat: get().settings.dateFormat }));
         if (opdracht) {
           const mem = get().platform.storage.get('planner.opdracht') || {};
           mem[entry.taskIds[0] || 'none'] = opdracht;
@@ -873,7 +924,7 @@ export const useStore = create((set, get) => {
         recentlyStopped.set(entry.id, { at: Date.now(), entry: stopped });
         set((s) => ({ entries: s.entries.map((e) => (e.id === entry.id ? stopped : e)) }));
         if (entry.running) timerPush?.stopped(entry.id);
-        await get().loadTime();
+        await Promise.all([get().loadTime(), get().loadRecent()]);
         return true;
       } catch (e) {
         if (isPageGone(e)) {
@@ -890,10 +941,11 @@ export const useStore = create((set, get) => {
       if (!project || !project.time) return false;
       try {
         const extra = extraValues ? extraProperties((await get().extraTypes(project)).defs, extraValues, { clear: true }) : {};
-        await api.notion.update(entry.id, editProperties(project.time, { description, start, end: entry.running ? null : end, opdrachtId, extra }));
-        set((s) => ({ entries: s.entries.map((e) => (e.id === entry.id ? { ...e, description, start, ...(entry.running ? {} : { end }), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) } : e)) }));
-        timerPush?.changed({ ...entry, description: description || '', start: start || entry.start, opdrachtIds: opdrachtId === undefined ? entry.opdrachtIds : opdrachtId ? [opdrachtId] : [] });
-        await get().loadTime();
+        await api.notion.update(entry.id, editProperties(project.time, { description, start, end: entry.running ? null : end, opdrachtId, extra, dateFormat: get().settings.dateFormat }));
+        const edit = (e) => (e.id === entry.id ? { ...e, description, start, ...(entry.running ? {} : { end }), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) } : e);
+        set((s) => ({ entries: s.entries.map(edit), recent: { ...s.recent, list: s.recent.list.map(edit) } }));
+        if (entry.running) timerPush?.changed({ ...entry, description: description || '', start: start || entry.start, opdrachtIds: opdrachtId === undefined ? entry.opdrachtIds : opdrachtId ? [opdrachtId] : [] });
+        await Promise.all([get().loadTime(), get().loadRecent()]);
         return true;
       } catch (e) {
         if (isPageGone(e)) await get().pageGone(entry);
@@ -910,7 +962,7 @@ export const useStore = create((set, get) => {
       if (!project || !project.time) return false;
       try {
         const extra = extraValues ? extraProperties((await get().extraTypes(project)).defs, extraValues, { clear: true }) : {};
-        await api.notion.update(entry.id, editProperties(project.time, { description, start, extra, titleStart: start || entry.start }));
+        await api.notion.update(entry.id, editProperties(project.time, { description, start, extra, titleStart: start || entry.start, dateFormat: get().settings.dateFormat }));
         set((s) => ({
           entries: s.entries.map((e) =>
             e.id === entry.id ? { ...e, ...(description !== undefined ? { description: description.trim() } : {}), ...(start ? { start } : {}), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) } : e,
@@ -929,9 +981,10 @@ export const useStore = create((set, get) => {
       const cfg = project.time;
       const statusType = get().timeStatusType[project.id] || 'status';
       try {
-        const props = { ...startProperties(cfg, statusType, { description, start, opdrachtId }), ...stopProperties({ ...cfg, roundingMinutes: 0 }, statusType, { start, end, opdrachtId }) };
+        const dateFormat = get().settings.dateFormat;
+        const props = { ...startProperties(cfg, statusType, { description, start, opdrachtId, dateFormat }), ...stopProperties({ ...cfg, roundingMinutes: 0 }, statusType, { start, end, opdrachtId, dateFormat }) };
         await api.notion.create(cfg.db, props);
-        await get().loadTime();
+        await Promise.all([get().loadTime(), get().loadRecent()]);
         return true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -947,11 +1000,11 @@ export const useStore = create((set, get) => {
         await api.notion.archive(entry.id);
         recentlyStarted.delete(entry.id);
         if (entry.running) timerPush?.stopped(entry.id);
-        set((s) => ({ entries: s.entries.filter((e) => e.id !== entry.id), panel: null }));
+        set((s) => ({ entries: s.entries.filter((e) => e.id !== entry.id), recent: { ...s.recent, list: s.recent.list.filter((e) => e.id !== entry.id) }, panel: null }));
         return true;
       } catch (e) {
         if (isPageGone(e)) {
-          set((s) => ({ entries: s.entries.filter((x) => x.id !== entry.id), panel: null }));
+          set((s) => ({ entries: s.entries.filter((x) => x.id !== entry.id), recent: { ...s.recent, list: s.recent.list.filter((x) => x.id !== entry.id) }, panel: null }));
           return true;
         }
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -996,8 +1049,8 @@ export const useStore = create((set, get) => {
 
 // The tray (Windows) shows the running timer.
 useStore.subscribe((s, prev) => {
-  if (s.entries === prev.entries || !s.platform) return;
-  const r = currentRunning(s.entries);
+  if ((s.entries === prev.entries && s.activeTimerId === prev.activeTimerId) || !s.platform) return;
+  const r = currentRunning(s.entries, s.activeTimerId);
   s.platform.setTimerState(r ? { running: true, description: r.description, startedAt: r.start.getTime(), color: s.settings.projects?.find((p) => p.id === r.projectId)?.color } : { running: false });
 });
 

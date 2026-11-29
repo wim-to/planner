@@ -287,3 +287,12 @@ kbd { font: 12px var(--font); border: 1px solid var(--border-strong); border-bot
 @media (forced-colors: active) {
   .block, .card, .chip-ev { border: 1px solid CanvasText; }
 }
+
+/* ---- Windows mini timer (a small window with only the timer) ---- */
+.mini { display: flex; flex-direction: column; height: 100%; }
+.mini-bar { padding: 6px 6px 6px 12px; border-bottom: 1px solid var(--border); background: var(--surface); min-height: 44px; }
+.mini-body { padding: 12px; overflow: auto; flex: 1; min-height: 0; }
+.mini-time { font: 600 28px/1.2 var(--font-display); font-variant-numeric: tabular-nums; }
+
+/* ---- Windows 11 Mica: the window's base layer shows the desktop tint; cards and bars stay solid ---- */
+:root.mica body, :root.mica .sidebar, :root.mica .dock { background: transparent; }

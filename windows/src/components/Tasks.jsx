@@ -42,7 +42,7 @@ export function TaskCard({ task }) {
         <div className="ttl">{task.title || t('task.untitled')}</div>
         <div className="meta">
           {project && <span>{project.name}</span>}
-          {deadline && <span className={late ? 'late' : ''}>{fmtDate(deadline, locale)}{!isDateOnly(task.deadline) ? ` ${fmtTime(deadline, locale)}` : ''}</span>}
+          {deadline && <span className={late ? 'late' : ''}>{fmtDate(deadline, locale)}{!isDateOnly(task.deadline) ? ` ${fmtTime(deadline)}` : ''}</span>}
           {task.ps && <span>{t('task.plannedAt', { when: fmtDate(parseAny(task.ps), locale) })}</span>}
         </div>
       </button>

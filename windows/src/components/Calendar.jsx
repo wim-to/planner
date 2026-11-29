@@ -8,6 +8,7 @@ import { DEFAULT_TASK_MINUTES, atMinutes, dayBlocks, insertIndex, minutesAt, sna
 import { totalsByDay } from '../lib/timeTracking.js';
 import { startDrag, useDropTarget } from '../dnd.js';
 import { fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+import { hourLabel } from '../lib/format.js';
 import { defaultView } from '../lib/settings.js';
 
 export function useVisibleData() {
@@ -110,6 +111,7 @@ function TimeGrid({ days }) {
   const locale = useLocale();
   const dur = useDuration();
   const hours = useStore((s) => s.settings.hours);
+  const timeFormat = useStore((s) => s.settings.timeFormat);
   const entries = useStore((s) => s.entries);
   const now = useStore((s) => s.now);
   const setAnchor = useStore((s) => s.setAnchor);
@@ -159,7 +161,7 @@ function TimeGrid({ days }) {
           <div className="hours" aria-hidden="true">
             {Array.from({ length: 23 }, (_, i) => (
               <div key={i} className="hour-label" style={{ top: (i + 1) * hourH }}>
-                {String(i + 1).padStart(2, '0')}:00
+                {hourLabel(i + 1, timeFormat)}
               </div>
             ))}
           </div>
@@ -279,7 +281,7 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
               type="button"
               className={`time-bar ${en.running ? 'running' : ''}`}
               style={{ top, height: h, '--c': (project(en.projectId) || {}).color }}
-              title={`${en.description || t('timer.noDescription')} ${fmtTime(en.start, locale)}`}
+              title={`${en.description || t('timer.noDescription')} ${fmtTime(en.start)}`}
               aria-label={`${t('time.entry')}: ${en.description || t('timer.noDescription')}`}
               onClick={() => openPanel({ type: 'time', id: en.id })}
             />
@@ -290,7 +292,7 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
       {hint && <div className="drop-hint" style={{ top: (hint.start / 60) * hourH, height: (hint.duration / 60) * hourH }} />}
       {sel && (
         <div className="ghost-sel" style={{ top: (sel.start / 60) * hourH, height: ((sel.end - sel.start) / 60) * hourH }}>
-          {fmtTime(atMinutes(day, sel.start), locale)} – {fmtTime(atMinutes(day, sel.end), locale)}
+          {fmtTime(atMinutes(day, sel.start))} – {fmtTime(atMinutes(day, sel.end))}
         </div>
       )}
     </div>
@@ -299,7 +301,7 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
 
 function Block({ block, hourH, now }) {
   const t = useT();
-  const locale = useLocale();
+  useLocale();
   const colors = useColors();
   const openPanel = useStore((s) => s.openPanel);
   const addToSlot = useStore((s) => s.addToSlot);
@@ -359,7 +361,7 @@ function Block({ block, hourH, now }) {
       style={style}
       role="button"
       tabIndex={0}
-      aria-label={`${title}, ${fmtTime(start, locale)} – ${fmtTime(end, locale)}${block.kind === 'slot' ? `, ${t('kind.slot')}` : block.kind === 'meeting' ? `, ${t('kind.meeting')}` : ''}`}
+      aria-label={`${title}, ${fmtTime(start)} – ${fmtTime(end)}${block.kind === 'slot' ? `, ${t('kind.slot')}` : block.kind === 'meeting' ? `, ${t('kind.meeting')}` : ''}`}
       onPointerDown={onPointerDown}
       onClick={dragOk ? undefined : open}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}
@@ -369,11 +371,11 @@ function Block({ block, hourH, now }) {
         <span className="ellipsis">{title}</span>
       </div>
       <div className="bm">
-        {fmtTime(start, locale)}
+        {fmtTime(start)}
         {!short && (
           <>
             {' '}
-            <span className="bm-end">– {fmtTime(end, locale)}</span>
+            <span className="bm-end">– {fmtTime(end)}</span>
           </>
         )}
       </div>

@@ -1,0 +1,160 @@
+package to.wim.planner.ui.time
+
+import android.content.Intent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import to.wim.planner.R
+import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.TimeEntry
+import to.wim.planner.data.model.TimeTracking
+import to.wim.planner.ui.Format
+import to.wim.planner.ui.calendar.CalendarModel
+import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.components.FullScreenDialog
+import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.dialogs.DeleteEntryConfirm
+import to.wim.planner.viewmodel.PlannerViewModel
+
+/**
+ * "Tijd" (from the menu), as Time Tracker's main screen: a new timer, "Lopende timers" when more than
+ * one runs (stop, open, discard, continue here) and "Recent", the last 15 stopped entries with ▶.
+ */
+@Composable
+fun TimeScreen(model: CalendarModel, vm: PlannerViewModel, onNewTimer: () -> Unit, onOpenEntry: (TimeEntry) -> Unit, onDismiss: () -> Unit) {
+    var confirmDelete by remember { mutableStateOf<TimeEntry?>(null) }
+    FullScreenDialog(title = stringResource(R.string.time), confirm = null, back = true, onDismiss = onDismiss, onConfirm = {}) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FilledTonalButton(onClick = onNewTimer, modifier = Modifier.padding(horizontal = 16.dp).heightIn(min = 48.dp)) {
+                Icon(Icons.Rounded.Add, null, Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text(stringResource(R.string.new_timer))
+            }
+            val running = TimeTracking.runningTimers(model.data.entries)
+            if (running.size > 1) {
+                Heading(stringResource(R.string.time_running_list))
+                val here = model.data.running?.id
+                running.forEach { e ->
+                    EntryRow(model, e, subtitleExtra = if (e.id == here) stringResource(R.string.timer_this_device) else null, onClick = { vm.continueHere(e) }, clickLabel = stringResource(R.string.timer_continue_here), onDelete = { confirmDelete = e }) {
+                        IconButton(onClick = { vm.stopTimer(e) }) { Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop_this, title(model, e))) }
+                    }
+                }
+            }
+            Heading(stringResource(R.string.time_recent))
+            if (model.state.recentError) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.width(12.dp))
+                    Text(stringResource(R.string.time_recent_error), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = vm::loadRecent) { Text(stringResource(R.string.action_retry)) }
+                }
+            }
+            val recent = model.data.recent
+            if (recent.isEmpty() && !model.state.recentError) {
+                Text(
+                    stringResource(R.string.time_recent_none),
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            recent.forEach { e ->
+                EntryRow(model, e, subtitleExtra = null, onClick = { onOpenEntry(e) }, clickLabel = stringResource(R.string.action_edit), onDelete = { confirmDelete = e }) {
+                    IconButton(onClick = { vm.restartEntry(e) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_restart)) }
+                }
+            }
+        }
+    }
+    confirmDelete?.let { e ->
+        DeleteEntryConfirm(e, onConfirm = {
+            confirmDelete = null
+            vm.deleteEntry(e) {}
+        }, onDismiss = { confirmDelete = null })
+    }
+}
+
+private fun title(model: CalendarModel, e: TimeEntry): String = e.description.ifBlank { model.settings.project(e.projectId)?.name.orEmpty() }
+
+@Composable
+private fun Heading(text: String) {
+    Text(
+        text,
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+/** One entry: project colour, description, project with date and times; open in Notion and delete as the settings allow. */
+@Composable
+private fun EntryRow(
+    model: CalendarModel,
+    e: TimeEntry,
+    subtitleExtra: String?,
+    onClick: () -> Unit,
+    clickLabel: String,
+    onDelete: () -> Unit,
+    trailing: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    val project = model.settings.project(e.projectId)
+    val zone = model.zone
+    val day = Dates.dayOf(e.start, zone)
+    val times = Format.time(e.start) + "–" + (e.end?.let { Format.time(it) } ?: TimeTracking.clock(model.now - e.start))
+    val subtitle = listOfNotNull(project?.name, Format.numericDate(day) + " " + times, subtitleExtra).joinToString(" · ")
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f).heightIn(min = 56.dp).clickable(onClickLabel = clickLabel, onClick = onClick).padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ColorDot(hexColor(project?.color), size = 12)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title(model, e), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        val url = e.url
+        if (model.settings.showNotionLink && url != null) {
+            IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_notion)) }
+        }
+        if (model.settings.showArchiveAction) {
+            val label = stringResource(if (e.running) R.string.timer_discard else R.string.action_delete)
+            IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, label) }
+        }
+        trailing()
+    }
+}

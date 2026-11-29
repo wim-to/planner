@@ -5,9 +5,9 @@ const { cleanNotification, cleanTimerState, menuItems, tooltip } = require('./tr
 test('the tray shows the running timer and offers stop; idle offers start', () => {
   const timer = cleanTimerState({ running: true, description: 'Offerte', startedAt: 0 });
   assert.equal(tooltip(timer, 'nl', 65 * 60000), 'Timer loopt 1:05: Offerte');
-  assert.deepEqual(menuItems(timer, { locale: 'en', autostart: true }).map((i) => i.id || i.type), ['open', 'stop', 'separator', 'autostart', 'separator', 'quit']);
-  assert.equal(menuItems({ running: false }, { locale: 'nl' })[1].id, 'start');
-  assert.equal(menuItems({ running: false }, { locale: 'nl', autostart: true })[3].checked, true);
+  assert.deepEqual(menuItems(timer, { locale: 'en', autostart: true }).map((i) => i.id || i.type), ['open', 'mini', 'stop', 'separator', 'autostart', 'separator', 'quit']);
+  assert.equal(menuItems({ running: false }, { locale: 'nl' })[2].id, 'start');
+  assert.equal(menuItems({ running: false }, { locale: 'nl', autostart: true })[4].checked, true);
   assert.equal(tooltip(cleanTimerState(null), 'nl'), 'Planner');
 });
 

@@ -5,6 +5,7 @@ import to.wim.planner.R
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.DeadlineGroup
+import to.wim.planner.data.model.DisplayFormat
 import to.wim.planner.data.repo.LoadError
 import to.wim.planner.data.repo.Notice
 import java.time.Instant
@@ -20,9 +21,28 @@ object Format {
     private val locale: Locale get() = Locale.getDefault()
     private val zone: ZoneId get() = ZoneId.systemDefault()
 
-    fun time(ms: Long): String = DateTimeFormatter.ofPattern("HH:mm", locale).format(Instant.ofEpochMilli(ms).atZone(zone))
+    /** The synced time format ("24h" or "12h"), set from the settings in [to.wim.planner.MainActivity] and the app. */
+    @Volatile var timeFormat: String = DisplayFormat.TIME_FORMATS[0]
 
+    /** The synced date format for numeric dates (DD/MM/YYYY, MM/DD/YYYY or YYYY-MM-DD). */
+    @Volatile var dateFormat: String = DisplayFormat.DATE_FORMATS[0]
+
+    fun time(ms: Long): String {
+        val t = Instant.ofEpochMilli(ms).atZone(zone)
+        return DisplayFormat.time(t.hour, t.minute, timeFormat)
+    }
+
+    /** A minute of the day as a stored value, always 24 hours ("08:30"); [minuteLabel] is what is shown. */
     fun minuteText(minute: Int): String = String.format(locale, "%02d:%02d", minute / 60, minute % 60)
+
+    /** A minute of the day as the user reads it, in the chosen time format. */
+    fun minuteLabel(minute: Int): String = DisplayFormat.time(minute / 60, minute % 60, timeFormat)
+
+    /** The label of an hour line in the calendar: 14:00, or with 12h the short 2 PM. */
+    fun hourLabel(hour: Int): String = DisplayFormat.hour(hour, timeFormat)
+
+    /** A date in numbers, in the chosen date format. */
+    fun numericDate(day: LocalDate): String = DisplayFormat.date(day, dateFormat)
 
     fun range(start: Long, end: Long): String = time(start) + "–" + time(end)
 

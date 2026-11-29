@@ -33,5 +33,11 @@ export function createElectronPlatform(api, storage) {
     updateReady: () => api.updateReady(),
     onUpdateReady: (cb) => api.onUpdateReady(cb),
     installUpdate: () => api.installUpdate(),
+    // The mini timer window and its "always on top" setting (device-only, kept by the main process).
+    getMini: () => api.getMini(),
+    setMini: (value) => api.setMini(value),
+    onMiniChanged: (cb) => api.onMiniChanged(cb),
+    getAlwaysOnTop: () => api.getAlwaysOnTop(),
+    setAlwaysOnTop: (value) => api.setAlwaysOnTop(value),
   };
 }

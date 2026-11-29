@@ -176,7 +176,7 @@ function EventPanel({ calId, id, onClose }) {
           </select>
         </Field>
       )}
-      {canEdit ? <TimeFields value={form} onChange={(v) => setForm({ ...form, ...v })} allowAllDay={!isSlot} /> : <p style={{ margin: 0 }}>{ev.allDay ? ev.start.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' }) : `${ev.start.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}, ${fmtTime(ev.start, locale)} – ${fmtTime(ev.end, locale)}`}</p>}
+      {canEdit ? <TimeFields value={form} onChange={(v) => setForm({ ...form, ...v })} allowAllDay={!isSlot} /> : <p style={{ margin: 0 }}>{ev.allDay ? ev.start.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' }) : `${ev.start.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}, ${fmtTime(ev.start)} – ${fmtTime(ev.end)}`}</p>}
       {canEdit && (
         <div className="grid2">
           <Field label={t('event.calendar')}>
@@ -396,9 +396,12 @@ const fieldsOf = (entry) => ({ description: entry.description, start: entry.star
 
 function TimePanel({ id, onClose }) {
   const t = useT();
-  const entry = useStore((s) => s.entries.find((e) => e.id === id));
+  // An entry of the loaded weeks, or one from "Recent".
+  const entry = useStore((s) => s.entries.find((e) => e.id === id) || s.recent.list.find((e) => e.id === id));
   const project = useStore((s) => (entry ? s.settings.projects.find((p) => p.id === entry.projectId) : null));
-  const { saveEntry, deleteEntry, stopTimer, autoSaveEntry, ask, platform } = useStore.getState();
+  const showNotionLink = useStore((s) => s.settings.showNotionLink);
+  const showArchiveAction = useStore((s) => s.settings.showArchiveAction);
+  const { saveEntry, deleteEntry, stopTimer, autoSaveEntry, restartEntry, ask, platform } = useStore.getState();
   const options = useOpdrachtOptions(project);
   const info = useExtraDefs(entry ? entry.projectId : null);
   const [form, setForm] = useState(null);
@@ -521,13 +524,22 @@ function TimePanel({ id, onClose }) {
           <button type="button" className={running ? 'btn' : 'btn primary'} onClick={save}>
             {t('common.save')}
           </button>
-          <IconButton label={t('task.openNotion')} onClick={() => platform.openExternal(entry.url)}>
-            <Open16Regular />
-          </IconButton>
+          {!running && (
+            <IconButton label={t('timer.restart')} onClick={async () => (await restartEntry(entry)) && onClose()}>
+              <Play16Filled />
+            </IconButton>
+          )}
+          {showNotionLink && (
+            <IconButton label={t('task.openNotion')} onClick={() => platform.openExternal(entry.url)}>
+              <Open16Regular />
+            </IconButton>
+          )}
           <span className="grow" />
-          <IconButton label={running ? t('timer.discard') : t('common.delete')} className="icon-btn danger" onClick={() => deleteEntry(entry)}>
-            <Delete20Regular />
-          </IconButton>
+          {showArchiveAction && (
+            <IconButton label={running ? t('timer.discard') : t('common.delete')} className="icon-btn danger" onClick={() => deleteEntry(entry)}>
+              <Delete20Regular />
+            </IconButton>
+          )}
         </>
       }
     >

@@ -31,17 +31,15 @@ object TimeTracking {
         return s to e
     }
 
-    private val DATE_FORMATS = listOf("dd/MM/yyyy", "MM/dd/yyyy", "yyyy-MM-dd").map { java.time.format.DateTimeFormatter.ofPattern(it) }
-
-    /** The Notion title of an entry without a description: its start date as DD/MM/YYYY (never "Untitled"). */
-    fun fallbackTitle(start: Long, zone: ZoneId): String = DATE_FORMATS[0].format(Dates.dayOf(start, zone))
+    /** The Notion title of an entry without a description: its start date in the chosen [dateFormat] (never "Untitled"). */
+    fun fallbackTitle(start: Long, zone: ZoneId, dateFormat: String = DisplayFormat.DATE_FORMATS[0]): String = DisplayFormat.date(Dates.dayOf(start, zone), dateFormat)
 
     /** True when [title] is such a date title (any of Time Tracker's date formats): it reads as empty. */
     fun isFallbackTitle(title: String, start: Long, zone: ZoneId): Boolean {
         val t = title.trim()
         if (t.isEmpty()) return false
         val day = Dates.dayOf(start, zone)
-        return DATE_FORMATS.any { it.format(day) == t }
+        return DisplayFormat.DATE_FORMATS.any { DisplayFormat.date(day, it) == t }
     }
 
     /** Pause after the last keystroke before a running timer's description is saved. */
@@ -111,8 +109,34 @@ object TimeTracking {
         } / Dates.MINUTE
     }
 
-    /** The timer Planner shows as running: the newest running entry (a timer any app started is adopted). */
-    fun current(entries: List<TimeEntry>): TimeEntry? = entries.filter { it.running }.maxByOrNull { it.start }
+    /**
+     * The timer Planner shows as running: the one chosen with "Hier verdergaan" on this device
+     * ([preferredId]) while it still runs, else the newest running entry (a timer any app started is adopted).
+     */
+    fun current(entries: List<TimeEntry>, preferredId: String? = null): TimeEntry? =
+        entries.firstOrNull { preferredId != null && it.id == preferredId && it.running } ?: entries.filter { it.running }.maxByOrNull { it.start }
+
+    /** Every running entry, the newest first: "Lopende timers" shows them when there is more than one. */
+    fun runningTimers(entries: List<TimeEntry>): List<TimeEntry> = entries.filter { it.running }.sortedByDescending { it.start }
+
+    /** How many entries "Recent" shows, as Time Tracker. */
+    const val RECENT_LIMIT = 15
+
+    /** The Notion filter of a project's recent entries: the done ones. */
+    fun recentFilter(cfg: TimeConfig, statusType: String): JsonObject =
+        jsonOf("property" to cfg.status, (if (statusType == "select") "select" else "status") to mapOf("equals" to cfg.done))
+
+    /** Their order: the newest first. */
+    fun recentSorts(cfg: TimeConfig): JsonArray = JsonArray(listOf(jsonOf("property" to cfg.date, "direction" to "descending")))
+
+    /** The recent entries over all time projects: stopped ones only, each once, the newest first, at most [limit]. */
+    fun mergeRecent(lists: List<List<TimeEntry>>, limit: Int = RECENT_LIMIT): List<TimeEntry> =
+        lists.flatten().filter { !it.running }.distinctBy { it.id }.sortedByDescending { it.start }.take(limit)
+
+    /** What ▶ on an entry starts again: the same project, description, task, opdracht and extra values. */
+    data class Restart(val projectId: String, val description: String, val taskId: String?, val opdrachtId: String?, val extraValues: Map<String, String>)
+
+    fun restartDetails(entry: TimeEntry): Restart = Restart(entry.projectId, entry.description, entry.taskIds.firstOrNull(), entry.opdrachtIds.firstOrNull(), entry.extraValues)
 
     /** `opdracht` auto-fill: the only active option, else the one remembered for this task, else ask. */
     fun pickOpdracht(options: List<String>, remembered: String?): String? = when {
@@ -183,7 +207,7 @@ object TimeTracking {
         JsonObject(mapOf("title" to JsonArray(if (text.isEmpty()) emptyList() else listOf(jsonOf("text" to mapOf("content" to text))))))
 
     /** The title of an entry: its description, or its start date when the description is empty. */
-    private fun entryTitle(description: String, start: Long, zone: ZoneId): JsonElement = titleValue(description.trim().ifEmpty { fallbackTitle(start, zone) })
+    private fun entryTitle(description: String, start: Long, zone: ZoneId, dateFormat: String): JsonElement = titleValue(description.trim().ifEmpty { fallbackTitle(start, zone, dateFormat) })
 
     /** Properties of a new running timer. [statusType] is "status" or "select" (from the database schema). */
     fun startProperties(
@@ -195,9 +219,10 @@ object TimeTracking {
         opdrachtId: String?,
         zone: ZoneId,
         extra: Map<String, JsonElement> = emptyMap(),
+        dateFormat: String = DisplayFormat.DATE_FORMATS[0],
     ): JsonObject {
         val props = LinkedHashMap<String, JsonElement>(extra)
-        props[cfg.title] = entryTitle(description, start, zone)
+        props[cfg.title] = entryTitle(description, start, zone, dateFormat)
         // The exact start, seconds included, as Time Tracker writes it.
         props[cfg.date] = jsonOf("date" to mapOf("start" to Dates.offsetIso(start, zone)))
         props[cfg.status] = statusValue(statusType, cfg.running)
@@ -216,11 +241,12 @@ object TimeTracking {
         opdrachtId: String?,
         zone: ZoneId,
         extra: Map<String, JsonElement> = emptyMap(),
+        dateFormat: String = DisplayFormat.DATE_FORMATS[0],
     ): JsonObject {
         val props = LinkedHashMap<String, JsonElement>(extra)
         props[cfg.date] = jsonOf("date" to mapOf("start" to Dates.offsetIso(start, zone), "end" to Dates.offsetIso(end, zone)))
         props[cfg.status] = statusValue(statusType, cfg.done)
-        if (description != null) props[cfg.title] = entryTitle(description, start, zone)
+        if (description != null) props[cfg.title] = entryTitle(description, start, zone, dateFormat)
         if (cfg.opdracht != null && opdrachtId != null) props[cfg.opdracht] = relation(listOf(opdrachtId))
         return JsonObject(props)
     }
@@ -241,9 +267,10 @@ object TimeTracking {
         zone: ZoneId,
         extra: Map<String, JsonElement> = emptyMap(),
         writeDate: Boolean = true,
+        dateFormat: String = DisplayFormat.DATE_FORMATS[0],
     ): JsonObject {
         val props = LinkedHashMap<String, JsonElement>(extra)
-        if (description != null) props[cfg.title] = entryTitle(description, start, zone)
+        if (description != null) props[cfg.title] = entryTitle(description, start, zone, dateFormat)
         val range = if (end != null) mapOf("start" to Dates.offsetIso(start, zone), "end" to Dates.offsetIso(end, zone)) else mapOf("start" to Dates.offsetIso(start, zone))
         if (writeDate) props[cfg.date] = jsonOf("date" to range)
         if (cfg.opdracht != null && opdrachtId != null) props[cfg.opdracht] = relation(if (opdrachtId.isEmpty()) emptyList() else listOf(opdrachtId))

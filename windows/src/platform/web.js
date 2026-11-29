@@ -79,6 +79,12 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
     updateReady: async () => null,
     onUpdateReady: () => () => {},
     installUpdate: async () => false,
+    // The mini timer is a Windows window; the website has none.
+    getMini: async () => false,
+    setMini: () => {},
+    onMiniChanged: () => () => {},
+    getAlwaysOnTop: async () => null,
+    setAlwaysOnTop: () => {},
     /** Redeems ?service=&code=&state= after the sign-in; returns {service} or {service, error}, or null. */
     async completeSignIn() {
       const answer = readCallback(location.search);

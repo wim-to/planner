@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { restoreBounds, DEFAULT } = require('./windowState.cjs');
+const { miniBounds, restoreBounds, DEFAULT } = require('./windowState.cjs');
 
 const screenA = { x: 0, y: 0, width: 1920, height: 1040 };
 
@@ -23,4 +23,10 @@ test('drops a position on a monitor that is gone, and clamps the size', () => {
   assert.equal(out.x, undefined);
   assert.equal(out.width, 1920);
   assert.equal(out.height, 480);
+});
+
+test('the mini timer opens where it was, else in the bottom right corner; never taller than the screen', () => {
+  assert.deepEqual(miniBounds({ x: 200, y: 100 }, [screenA]), { x: 200, y: 100, width: 340, height: 620 });
+  assert.deepEqual(miniBounds({ x: 5000, y: 100 }, [screenA]), { x: 1920 - 340 - 16, y: 1040 - 620 - 16, width: 340, height: 620 });
+  assert.deepEqual(miniBounds(null, [{ x: 0, y: 0, width: 1280, height: 600 }]), { x: 1280 - 340 - 16, y: 600 - 560 - 16, width: 340, height: 560 });
 });

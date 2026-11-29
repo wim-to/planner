@@ -112,6 +112,11 @@ export function createNotion(request) {
   }
   return {
     queryAll,
+    /** One page of a query, with the body's own page_size and sorts (the recent entries). */
+    async query(dbId, body = {}) {
+      const data = await n({ method: 'POST', path: `databases/${dbId}/query`, body });
+      return data.results || [];
+    },
     async searchDatabases(query = '') {
       const data = await n({ method: 'POST', path: 'search', body: { query, filter: { property: 'object', value: 'database' }, page_size: 50 } });
       return (data.results || []).map((db) => ({ id: db.id, title: plain(db.title) || 'Untitled' }));

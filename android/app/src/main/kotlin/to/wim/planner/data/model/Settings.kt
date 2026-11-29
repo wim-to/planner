@@ -23,6 +23,14 @@ data class PlannerSettings(
     val projects: List<Project> = emptyList(),
     val groupByProject: Boolean = false,
     val notify: NotifySettings = NotifySettings(),
+    /** Numeric dates: "DD/MM/YYYY", "MM/DD/YYYY" or "YYYY-MM-DD" (Time Tracker's options, [DisplayFormat]). */
+    val dateFormat: String = DisplayFormat.DATE_FORMATS[0],
+    /** Clock times: "24h" or "12h". */
+    val timeFormat: String = DisplayFormat.TIME_FORMATS[0],
+    /** Time entries show "Openen in Notion". */
+    val showNotionLink: Boolean = true,
+    /** Time entries show delete (and running ones discard) in lists and the entry dialog. */
+    val showArchiveAction: Boolean = true,
     val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     fun project(id: String?): Project? = projects.firstOrNull { it.id == id }
@@ -148,6 +156,10 @@ object SettingsCodec {
             projects = d.a("projects").mapNotNull { decodeProject(it as? JsonObject) },
             groupByProject = d.b("groupByProject") ?: false,
             notify = decodeNotify(d.o("notify")),
+            dateFormat = d.s("dateFormat")?.takeIf { it in DisplayFormat.DATE_FORMATS } ?: DisplayFormat.DATE_FORMATS[0],
+            timeFormat = d.s("timeFormat")?.takeIf { it in DisplayFormat.TIME_FORMATS } ?: DisplayFormat.TIME_FORMATS[0],
+            showNotionLink = d.b("showNotionLink") ?: true,
+            showArchiveAction = d.b("showArchiveAction") ?: true,
             raw = d,
         )
     }
@@ -239,6 +251,10 @@ object SettingsCodec {
             "projects" to JsonArray(s.projects.map(::encodeProject)),
             "groupByProject" to JsonPrimitive(s.groupByProject),
             "notify" to encodeNotify(s.notify),
+            "dateFormat" to JsonPrimitive(s.dateFormat),
+            "timeFormat" to JsonPrimitive(s.timeFormat),
+            "showNotionLink" to JsonPrimitive(s.showNotionLink),
+            "showArchiveAction" to JsonPrimitive(s.showArchiveAction),
         ),
     )
 

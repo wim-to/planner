@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import to.wim.planner.data.model.DisplayFormat
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,6 +98,7 @@ fun SettingsScreen(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val view by vm.view.collectAsState()
     var editing by remember { mutableStateOf<Project?>(null) }
     var colorFor by remember { mutableStateOf<String?>(null) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -133,7 +135,11 @@ fun SettingsScreen(
                 },
             ) {
                 when (st.status) {
-                    AccountStatus.CONNECTED -> TextButton(onClick = { vm.disconnect(s) }) { Text(stringResource(R.string.action_disconnect)) }
+                    AccountStatus.CONNECTED -> Row {
+                        // As Time Tracker: Notion's own page picker again, to share more (or fewer) pages with Planner.
+                        if (s == Service.NOTION) TextButton(onClick = { onSignIn(s) }) { Text(stringResource(R.string.action_choose_pages)) }
+                        TextButton(onClick = { vm.disconnect(s) }) { Text(stringResource(R.string.action_disconnect)) }
+                    }
                     AccountStatus.EXPIRED -> TextButton(onClick = { onSignIn(s) }) { Text(stringResource(R.string.action_sign_in_again)) }
                     AccountStatus.DISCONNECTED -> TextButton(onClick = { onSignIn(s) }, enabled = !needsGoogle) { Text(stringResource(R.string.action_connect)) }
                 }
@@ -222,21 +228,46 @@ fun SettingsScreen(
             Text(stringResource(R.string.hours), Modifier.weight(1f))
             ChoiceField(
                 label = stringResource(R.string.hours_from),
-                value = Format.minuteText(settings.hoursFrom * 60),
+                value = Format.hourLabel(settings.hoursFrom),
                 options = (0..22).toList(),
-                optionLabel = { Format.minuteText(it * 60) },
+                optionLabel = { Format.hourLabel(it) },
                 onChoose = { h -> vm.updateSettings { it.copy(hoursFrom = h, hoursTo = maxOf(it.hoursTo, h + 1)) } },
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(0.dp),
             )
             ChoiceField(
                 label = stringResource(R.string.hours_to),
-                value = Format.minuteText(settings.hoursTo * 60),
+                value = Format.hourLabel(settings.hoursTo),
                 options = ((settings.hoursFrom + 1)..24).toList(),
-                optionLabel = { Format.minuteText(it * 60) },
+                optionLabel = { Format.hourLabel(it) },
                 onChoose = { h -> vm.updateSettings { it.copy(hoursTo = h) } },
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(0.dp),
+            )
+        }
+        ChoiceField(
+            label = stringResource(R.string.date_format),
+            value = settings.dateFormat,
+            options = DisplayFormat.DATE_FORMATS,
+            optionLabel = { it },
+            onChoose = { f -> vm.updateSettings { it.copy(dateFormat = f) } },
+        )
+        SegmentedChoice(
+            label = stringResource(R.string.time_format),
+            options = DisplayFormat.TIME_FORMATS,
+            selected = settings.timeFormat,
+            optionLabel = { stringResource(if (it == "12h") R.string.time_12h else R.string.time_24h) },
+            onChoose = { f -> vm.updateSettings { it.copy(timeFormat = f) } },
+        )
+        SwitchRow(title = stringResource(R.string.show_notion_link), checked = settings.showNotionLink, onChange = { v -> vm.updateSettings { it.copy(showNotionLink = v) } })
+        SwitchRow(title = stringResource(R.string.show_archive_action), checked = settings.showArchiveAction, onChange = { v -> vm.updateSettings { it.copy(showArchiveAction = v) } })
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Kept on this device only (as Time Tracker), off by default so the app's own colours show.
+            SwitchRow(
+                title = stringResource(R.string.dynamic_color),
+                subtitle = stringResource(R.string.dynamic_color_help),
+                checked = view.dynamicColor,
+                onChange = vm::setDynamicColor,
             )
         }
 

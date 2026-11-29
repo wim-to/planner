@@ -3,8 +3,8 @@
 // live here because the main process has no access to the window's translations.
 
 const STRINGS = {
-  nl: { open: 'Planner openen', start: 'Timer starten', stop: 'Timer stoppen', autostart: 'Starten bij aanmelden', quit: 'Afsluiten', idle: 'Planner', running: 'Timer loopt' },
-  en: { open: 'Open Planner', start: 'Start timer', stop: 'Stop timer', autostart: 'Start at sign-in', quit: 'Quit', idle: 'Planner', running: 'Timer running' },
+  nl: { open: 'Planner openen', mini: 'Mini-timer', start: 'Timer starten', stop: 'Timer stoppen', autostart: 'Starten bij aanmelden', quit: 'Afsluiten', idle: 'Planner', running: 'Timer loopt' },
+  en: { open: 'Open Planner', mini: 'Mini timer', start: 'Start timer', stop: 'Stop timer', autostart: 'Start at sign-in', quit: 'Quit', idle: 'Planner', running: 'Timer running' },
 };
 const strings = (locale) => STRINGS[locale] || STRINGS.nl;
 
@@ -37,6 +37,7 @@ function menuItems(timer, { locale, autostart }) {
   const s = strings(locale);
   return [
     { id: 'open', label: s.open },
+    { id: 'mini', label: s.mini },
     timer.running ? { id: 'stop', label: s.stop } : { id: 'start', label: s.start },
     { type: 'separator' },
     { id: 'autostart', label: s.autostart, type: 'checkbox', checked: !!autostart },

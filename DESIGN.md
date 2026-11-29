@@ -309,7 +309,8 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
 ### Planner on Android
 
 Planner's Android app (`android/`) follows the Material 3 rules above with its own seed
-`#2D7FF9` and no Dynamic color, so it looks the same as Windows and the web on every phone.
+`#2D7FF9`, so it looks the same as Windows and the web on every phone. As the shared rule says,
+Settings › Weergave offers a Dynamic color switch on Android 12+ (device-only, off by default).
 
 - Top app bar: menu, the month as the title (the year only when it isn't this year) as a button
   that opens a date picker, Vandaag, previous, next, search. On wide windows (840dp and up) the

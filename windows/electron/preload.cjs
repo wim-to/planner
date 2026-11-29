@@ -31,4 +31,9 @@ contextBridge.exposeInMainWorld('plannerAPI', {
   updateReady: () => ipcRenderer.invoke('update:ready'),
   onUpdateReady: subscribe('update:ready'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
+  getMini: () => ipcRenderer.invoke('window:getMini'),
+  setMini: (value) => ipcRenderer.invoke('window:setMini', value),
+  onMiniChanged: subscribe('window:mini'),
+  getAlwaysOnTop: () => ipcRenderer.invoke('window:getAlwaysOnTop'),
+  setAlwaysOnTop: (value) => ipcRenderer.invoke('window:setAlwaysOnTop', value),
 });

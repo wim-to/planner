@@ -60,6 +60,8 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
 ```
 { v: 1,
   theme: "system"|"light"|"dark", lang: "nl"|"en", weekStart: 1, hours: {from: 7, to: 20},
+  dateFormat: "DD/MM/YYYY"|"MM/DD/YYYY"|"YYYY-MM-DD", timeFormat: "24h"|"12h",
+  showNotionLink: true, showArchiveAction: true,
   view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null} },
   slotCal: <calendarId>|null,            // the "Planner" calendar for time slots
   projects: [ { id, name, color: "#hex", hidden: bool,
@@ -78,6 +80,13 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
 when it was chosen; the live type from the database schema wins. `defaultValue` is text (Android's
 form): multi-select comma-separated, checkbox `"true"`/`"false"`, people/relation one id. A bare
 string in the list is read as `{propName}`; unknown keys are kept. Older apps ignore the key.
+`dateFormat`, `timeFormat`, `showNotionLink` and `showArchiveAction` (Wim, 2026-11-29, Time
+Tracker's keys with its options and defaults; an unknown value reads as the default, older apps
+ignore them): numeric dates (and the empty-description title) and every clock time (24h `14:05`,
+12h `02:05 PM`; the calendar's hour lines `14:00` / `2 PM`) use the formats, written-out dates
+follow the language; the two switches show or hide "Openen in Notion" and delete/discard on time
+entries (the panel, Recent and Lopende timers). Device-only, not synced: Android's "Dynamische
+kleuren" and Windows' "Mini-timer altijd bovenop".
 Planning and deadline props are guessed from names when not set (plan|gepland|inplan|schedul|
 werkdatum|do date; deadline|due|vervaldatum|einddatum|uiterlijk), editable in Settings.
 
@@ -158,16 +167,25 @@ A timer is a page in the project's time-entries database: title = description, d
 and status = running option while running; on stop date `{start, end}` (start and end each
 rounded to the nearest `roundingMinutes`, half up, the end at least one step after the start; with
 rounding off, whole minutes) and status = done option. An empty description is written as the start
-date (DD/MM/YYYY), and such a title (also D/M/YYYY or YYYY-MM-DD) reads back as an empty description.
+date in the chosen `dateFormat` (default DD/MM/YYYY), and such a title (also D/M/YYYY or YYYY-MM-DD) reads back as an empty description.
 Task link: relation to the Notion task when `taskRelation` is set. `opdracht` relation, when set,
 is required at Stop (auto-filled when the task/opdracht has exactly one active option; else
-picker, remembering the last one per task). Only one running timer; starting another asks
+picker, remembering the last one per task). Starting a timer while one runs asks
 "Timer wisselen?". A new timer can take "Start" (HH:MM, the latest such moment not after
 now, so a later time is yesterday; empty = now) and a running one "Einde" (the first such
 moment after the start, so an earlier time is the next day; empty = now; rounded like a normal
 stop, kept through the stop questions). In the entry panel an end before the start asks "Bedoel je
 de volgende dag?" (Volgende dag / Aanpassen). Poll every 60 s; a running page made by any app
-is adopted (the newest when there are several). For 60 s after this device started or stopped a
+is adopted (the newest when there are several). When more than one runs (started elsewhere),
+"Lopende timers" lists them all with Stop, Openen in Notion, Verwijderen and **Hier verdergaan**,
+which makes that one this device's timer (bar, tray/notification, Stop; device-only, as long as it
+runs).
+
+**Recent** (as Time Tracker): the last 15 stopped entries over all time projects (status = done,
+newest first, one Notion query per project, loaded with every refresh). Each opens its panel and
+has ▶ (start again with the same description, task, opdracht and extra fields; "Timer wisselen?"
+when one runs), Openen in Notion and Verwijderen. When it can't load, a line with **Opnieuw
+proberen** shows and the old list stays. ▶ is also in the panel of a stopped entry. For 60 s after this device started or stopped a
 timer, the poll keeps it as it is (Notion's search lags); a timer that disappears otherwise shows
 "Timer is op een ander apparaat gestopt." A page Notion no longer finds (404) on stop, save or
 delete opens "Pagina niet gevonden in Notion" and drops the entry; any other failed stop shows a
@@ -227,10 +245,21 @@ writes to Notion for it. Messages: [api.md](api.md), Planner server.
   deadline, people, other simple props, then Planning section). Create via drag on empty grid or
   "+" (Afspraak / Tijdslot / Tijd).
 - **Timer**: header chip with running time + stop; start from task card/panel play button or a
-  new timer without task (omschrijving, project, opdracht).
+  new timer without task (omschrijving, project, opdracht). The Tijd tab (Windows/web) and the
+  "Tijd" screen from the menu (Android) hold Lopende timers (when more than one runs) and Recent
+  (section 5).
+- **Vernieuwen** (Windows and web, top bar, as Time Tracker's refresh): loads the calendars, tasks,
+  time entries and Recent again at once (the 60 s poll).
+- **Mini-timer** (Windows only, not the website; Wim 2026-11-29, as Time Tracker's mini window): the
+  same window shrinks to a small timer (340×620: refresh, back to the full window, the running timer,
+  new timer, Lopende timers and Recent), from the top-bar button or the tray menu. "Mini-timer altijd
+  bovenop" (Settings › Windows, device-only, on by default) keeps it above other windows. The mini
+  size and position are remembered on this PC. On Windows 11 (build 22621+) the window uses Mica.
 - **Settings**: accounts (Google, Notion, ClickUp: connect / disconnect / status), calendars
   (on, colour, slot calendar), projects (name, colour, order, task sources, time tracking),
-  display (theme, hours, week start, language), export/import.
+  display (theme, hours, week start, language, date and time format, "Toon Openen in Notion",
+  "Toon verwijderen"; Android 12+ also "Dynamische kleuren", device-only, off by default), Notion
+  "Pagina's kiezen" while connected (Notion's page picker again), export/import.
 - **Agendasynchronisatie** (calendar sync; Wim, 2026-11-28: advanced, desktop and web only, NOT on
   Android or the phone layout ≤599 px; it must really copy events). A port of Wim's Apps Script
   "Calendar Sync", same settings key `calsync` in the synced settings document, same field names:

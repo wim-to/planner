@@ -3,12 +3,16 @@ import { Checkmark16Filled, Cloud16Regular, Dismiss20Regular } from '@fluentui/r
 import { useStore } from '../store/useStore.js';
 import { intlLocale, translate } from '../i18n.js';
 import { GOOGLE_COLORS } from '../lib/settings.js';
+import { formatDate, formatTime } from '../lib/format.js';
 
 export function useT() {
   const lang = useStore((s) => s.settings.lang);
   return (key, vars) => translate(lang, key, vars);
 }
+/** The page's locale. A component that shows dates or times calls this, so it also redraws when the date or time format changes. */
 export function useLocale() {
+  useStore((s) => s.settings.timeFormat);
+  useStore((s) => s.settings.dateFormat);
   return intlLocale(useStore((s) => s.settings.lang));
 }
 
@@ -207,8 +211,13 @@ export function useDuration() {
   };
 }
 
-export function fmtTime(d, locale) {
-  return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+/** A clock time in the chosen time format (Settings › Weergave). */
+export function fmtTime(d) {
+  return formatTime(d, useStore.getState().settings.timeFormat);
+}
+/** A numeric date in the chosen date format (Settings › Weergave). */
+export function fmtNumDate(d) {
+  return formatDate(d, useStore.getState().settings.dateFormat);
 }
 export function fmtDate(d, locale, opts = { weekday: 'short', day: 'numeric', month: 'short' }) {
   return d.toLocaleDateString(locale, opts);

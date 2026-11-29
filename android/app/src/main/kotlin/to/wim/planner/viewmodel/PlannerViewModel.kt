@@ -43,11 +43,13 @@ data class ViewState(
     val anchor: LocalDate = LocalDate.now(),
     val onboarded: Boolean = false,
     val ready: Boolean = false,
+    /** Material You colours from the wallpaper (Android 12+, this device only, off by default as Time Tracker). */
+    val dynamicColor: Boolean = false,
 )
 
 /** A timer that waits for the user: switch from the running one, or a description or opdracht at Stop. */
 sealed interface TimerPrompt {
-    data class Switch(val running: TimeEntry, val projectId: String, val description: String, val task: Task?, val start: Long? = null, val extraValues: Map<String, String> = emptyMap()) : TimerPrompt
+    data class Switch(val running: TimeEntry, val projectId: String, val description: String, val task: Task?, val start: Long? = null, val extraValues: Map<String, String> = emptyMap(), val restart: TimeTracking.Restart? = null) : TimerPrompt
 
     /** Stop needs an opdracht; [description] is one typed at Stop, still to be written; [end] a chosen "Stoppen om". */
     data class PickOpdracht(val entry: TimeEntry, val options: List<Pair<String, String>>, val then: (() -> Unit)?, val description: String? = null, val end: Long? = null) : TimerPrompt
@@ -110,7 +112,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             container.ensureStarted()
             val v = CalView.of(device.get(KEY_VIEW) ?: repo.settings.value.view)
             val anchor = device.get(KEY_ANCHOR)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
-            _view.value = ViewState(v, anchor, device.get(KEY_ONBOARDED) == "1", ready = true)
+            _view.value = ViewState(v, anchor, device.get(KEY_ONBOARDED) == "1", ready = true, dynamicColor = device.get(KEY_DYNAMIC_COLOR) == "1")
             if (accounts.isConnected(Service.GOOGLE)) {
                 repo.syncDocs()
                 if (repo.settings.value.projects.isNotEmpty()) markOnboarded()
@@ -262,6 +264,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun notificationsAsked(): Boolean = device.get(KEY_NOTIFY_ASKED) == "1"
 
+    fun setDynamicColor(on: Boolean) {
+        _view.value = _view.value.copy(dynamicColor = on)
+        viewModelScope.launch { device.set(KEY_DYNAMIC_COLOR, if (on) "1" else null) }
+    }
+
     fun markNotificationsAsked() {
         viewModelScope.launch { device.set(KEY_NOTIFY_ASKED, "1") }
     }
@@ -379,7 +386,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------ time tracking
 
-    fun running(): TimeEntry? = TimeTracking.current(state.value.data.entries)
+    fun running(): TimeEntry? = state.value.data.running
 
     /** Starts a timer, now or at [start] ("Begonnen om"); asks "Timer wisselen?" when another one runs. */
     fun startTimer(projectId: String, description: String, task: Task?, start: Long? = null, extraValues: Map<String, String> = emptyMap()) {
@@ -389,6 +396,34 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         viewModelScope.launch { startNow(projectId, description, task, start, extraValues) }
+    }
+
+    /** ▶ on a stopped entry: a new timer with the same description, task, opdracht and extra fields. */
+    fun restartEntry(entry: TimeEntry) {
+        val d = TimeTracking.restartDetails(entry)
+        val run = running()
+        if (run != null) {
+            _prompt.value = TimerPrompt.Switch(run, d.projectId, d.description, null, null, d.extraValues, restart = d)
+            return
+        }
+        viewModelScope.launch { restartNow(d) }
+    }
+
+    private suspend fun restartNow(d: TimeTracking.Restart) {
+        val cfg = settings.value.project(d.projectId)?.time
+        if (cfg?.descriptionRequired == true && d.description.isBlank()) {
+            _notices.emit(Notice.DescriptionRequired)
+            return
+        }
+        if (repo.startTimer(d.projectId, d.description, null, d.opdrachtId, null, d.extraValues, taskPageId = d.taskId) != null) device.set(KEY_LAST_PROJECT, d.projectId)
+    }
+
+    /** "Hier verder": this device follows [entry] when more than one timer runs. */
+    fun continueHere(entry: TimeEntry) = repo.continueHere(entry)
+
+    /** Loads "Recent" again (its Retry). */
+    fun loadRecent() {
+        viewModelScope.launch { repo.loadRecent() }
     }
 
     private suspend fun startNow(projectId: String, description: String, task: Task?, start: Long? = null, extraValues: Map<String, String> = emptyMap()) {
@@ -420,7 +455,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun confirmSwitch() {
         val p = _prompt.value as? TimerPrompt.Switch ?: return
         _prompt.value = null
-        stopTimer(p.running) { viewModelScope.launch { startNow(p.projectId, p.description, p.task, p.start, p.extraValues) } }
+        stopTimer(p.running) { viewModelScope.launch { if (p.restart != null) restartNow(p.restart) else startNow(p.projectId, p.description, p.task, p.start, p.extraValues) } }
     }
 
     fun dismissPrompt() {
@@ -535,5 +570,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_LAST_PROJECT = "last_time_project"
         private const val KEY_NOTIFY_ASKED = "notify_asked"
         private const val AHEAD_MAX_AGE_MS = 10 * 60_000L
+        private const val KEY_DYNAMIC_COLOR = "dynamic_color"
     }
 }
