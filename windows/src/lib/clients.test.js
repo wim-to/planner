@@ -38,6 +38,21 @@ test('Google: events are paged and read; writes never notify guests by default',
   assert.equal(await g.event('c1', 'gone'), null);
 });
 
+test('Google: a new event with guests is inserted with its attendees; invitations only when asked', async () => {
+  const made = { status: 200, data: { id: 'n', start: { dateTime: '2026-11-28T09:00:00+01:00' }, end: { dateTime: '2026-11-28T10:00:00+01:00' }, organizer: { self: true }, attendees: [{ email: 'ik@x.be', self: true, organizer: true }, { email: 'an@x.be' }] } };
+  const { request, calls } = fake([made, made]);
+  const g = createGoogle(request);
+  const body = { summary: 'Overleg', attendees: [{ email: 'an@x.be' }] };
+  const ev = await g.insert('ik@x.be', body);
+  assert.equal(calls[0].method, 'POST');
+  assert.equal(calls[0].query.sendUpdates, 'none');
+  assert.deepEqual(calls[0].body.attendees, [{ email: 'an@x.be' }]);
+  assert.equal(ev.hasGuests, true);
+  assert.equal(ev.organizerSelf, true);
+  await g.insert('ik@x.be', body, 'all');
+  assert.equal(calls[1].query.sendUpdates, 'all');
+});
+
 test('Google: an event with only the user as attendee has no guests', () => {
   const e = fromGoogle({ id: 'x', start: { dateTime: '2026-11-28T09:00:00Z' }, end: { dateTime: '2026-11-28T10:00:00Z' }, attendees: [{ self: true }] }, 'c');
   assert.equal(e.hasGuests, false);

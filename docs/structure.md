@@ -70,6 +70,7 @@ planner/
 │       │   ├── commands.js           Search, keyboard shortcuts, undo
 │       │   ├── newKinds.js           What "+" offers (Afspraak, Tijdslot, Taak, Timer), timer now or for a chosen range, where a task can go
 │       │   ├── recurring.js          "This event / this and following / all" edits
+│       │   ├── guests.js             Guest chips, suggestions and the attendees written to Google
 │       │   ├── onboarding.js         First-run steps
 │       │   ├── dates.js, pkce.js, webSession.js
 │       └── locales/                  nl-BE (default), en-GB, fr, de, es, it
@@ -99,7 +100,7 @@ planner/
             │   ├── data/
             │   │   ├── api/          GoogleCalendarClient, NotionClient, ClickUpClient, SyncClient, PushClient, Http (retries)
             │   │   ├── auth/         Accounts and Auth: PKCE sign-in through the server, token renewal
-            │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Agenda, TaskProps, SyncMerge
+            │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Guests, Agenda, TaskProps, SyncMerge
             │   │   └── repo/         PlannerRepository, DocSyncer (synced documents), PushRegistrar (push token), AndroidStores (DataStore, tokens, offline copy), Notices
             │   ├── notify/           Notifications, Alarms, Background (reschedule, timer notification), Receivers (reminder, Stop, boot, refresh job), TimerPushService (timer pushes)
             │   ├── widget/           Widgets.kt: the five Glance widgets and their receivers

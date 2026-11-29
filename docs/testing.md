@@ -31,7 +31,7 @@ CI runs the script tests, unit tests and lint, then builds the debug and release
 
 ## What is covered
 
-All tests are unit tests. Windows and website: 178 tests across 28 files:
+All tests are unit tests. Windows and website: 186 tests across 29 files:
 
 | File | Covers |
 |---|---|
@@ -44,11 +44,12 @@ All tests are unit tests. Windows and website: 178 tests across 28 files:
 | `src/lib/syncDoc.test.js` | Offline copy, changed keys, debounced save, 409 merge, pull without losing unsaved keys |
 | `src/lib/timeTracking.test.js` | Rounding, schema detection, start and stop write the same properties as Time Tracker for Notion, required fields (also extra fields), the start date as the title of an empty description, the poll's 60 s guards and "stopped on another device", a page Notion no longer finds, "next day" for an end before the start, when the description auto-saves; the title in the chosen date format; Recent (query, merge, at most 15), the running timers and "Hier verdergaan", what ▶ starts again |
 | `src/lib/extraFields.test.js` | Extra fields: the stored list (at most five, old string form, unknown keys kept), which properties can be one, the Notion value per type written, cleared and read back, default values, required fields |
-| `src/lib/clients.test.js` | Google, Notion and ClickUp clients: paging, guests never notified by default, done tasks, task fields, a single-page Notion query (Recent) |
+| `src/lib/clients.test.js` | Google, Notion and ClickUp clients: paging, guests never notified by default, a new event's guests and its sendUpdates, done tasks, task fields, a single-page Notion query (Recent) |
 | `src/lib/calsync.test.js` | Sync label (adopting an existing `Sync-NNNNN:`), settings with the Apps Script field names, token on/off with the frequency, run and clear calls |
 | `src/lib/timerPush.test.js` | Timer events for the phones: what a start, edit and stop send, in order, the stopped entry named in the next start, nothing without Google, a failed send doesn't block the next |
 | `src/lib/notify.test.js` | Which reminders fire when: own and calendar-default popups, all-day items, planned tasks and deadlines, long-running timers |
 | `src/lib/newKinds.test.js` | What "+" offers (Afspraak, Tijdslot, Taak, Timer only with time tracking), which kind it opens with, a timer now or for a chosen range, where a new task can go |
+| `src/lib/guests.test.js` | Guests: plausible addresses, chips from Enter/comma/"Name <address>", duplicates and your own address skipped, when the list is editable, suggestions from loaded events, attendees written with kept entries unchanged |
 | `src/lib/commands.test.js` | Search, shortcuts (never while typing), undo window, RSVP and join links, "this event / this and following / all" edits of recurring events (`recurring.js`) |
 | `src/lib/onboarding.test.js` | First-run steps, going back without Google, skip and finish |
 | `src/lib/webSession.test.js` | Web sign-in (PKCE, start page, callback), addresses (Google direct, Notion/ClickUp through the server), renewal; Notion and ClickUp from the server (`/tokens`): taken on a new browser, uploaded once from an older sign-in, disconnect everywhere (also when offline), server renewal and 410, Google needed first |
@@ -61,7 +62,7 @@ All tests are unit tests. Windows and website: 178 tests across 28 files:
 | `electron/buildConfig.test.cjs` | The real app keeps its name, app ID and installer ID; the Dev build is a separate app |
 | `electron/bundlePath.test.cjs` | `app://bundle/` maps only to files inside `dist/` |
 
-Android: JVM tests in `android/app/src/test/` (169 tests):
+Android: JVM tests in `android/app/src/test/` (177 tests):
 
 | File | Covers |
 |---|---|
@@ -77,7 +78,8 @@ Android: JVM tests in `android/app/src/test/` (169 tests):
 | `NewKindsTest` | What + offers (the same kinds and order as Windows' `newKinds.js`), a timer now or for a picked time (one hour) |
 | `DisplayFormatTest` | Date formats, clock times in 24h and 12h and the hour labels, the same output as Windows' `format.js` |
 | `ExtraFieldsTest` | Extra fields as on Windows: the stored list, the Notion value per type written, cleared and read back, default values, required fields |
-| `ApiClientsTest`, `CalendarExtrasTest` | Google, Notion and ClickUp parsing; reminders, series, video links and RSVP |
+| `GuestsTest` | Guests as on Windows: plausible addresses, adding and removing chips, your own address and duplicates skipped, when the list is editable, suggestions, the attendees written (kept entries unchanged) |
+| `ApiClientsTest`, `CalendarExtrasTest` | Google, Notion and ClickUp parsing; reminders, series, video links and RSVP; a new event's guests |
 | `AccountsTest`, `ServerAccountsTest`, `TokensClientTest`, `DocSyncerTest` | Sign-in and renewal; Notion and ClickUp from the server (`/tokens`) as on the web and Windows; the synced documents: offline copy, save, 409 merge |
 | `FormatTest`, `AppLanguageTest` | Month titles, the widget's "next" text and lengths as "1 u 42" in the app's language; the app language as a locale (nl-BE, en-GB, fr-FR, de-DE, es-ES, it-IT), System following the phone or English |
 | `BackupRulesTest` | Only the settings file is backed up; tokens and caches never |

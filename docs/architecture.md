@@ -61,6 +61,7 @@ Google is signed in on each device; **Notion and ClickUp follow the Google accou
 - **A task in the calendar:** dragging a Notion task writes its planning date property; a ClickUp task's plan date is kept in the synced `planning` document (ClickUp gets only the deadline and status).
 - **A time slot:** an event in the chosen time-slot calendar whose description lists the project and its tasks with links ([planner-spec.md](planner-spec.md), section 4). Reordering or adding tasks rewrites the description.
 - **A meeting:** tasks linked to an event with guests are kept in `planning.meetings`, so nothing is written into the invitation. Writes to events with guests ask first whether to notify them.
+- **Guests:** the guest chips, suggestions and the attendees written to Google follow the same rules in `windows/src/lib/guests.js` and Android's `data/model/Guests.kt` (kept attendees are sent back unchanged, like an RSVP). A new or changed guest list asks whether Google should e-mail the guests (`sendUpdates=all` or `none`).
 - **Undo:** the last change can be undone for six seconds. Recurring events ask "this event / this and following / all".
 
 ### Time tracking

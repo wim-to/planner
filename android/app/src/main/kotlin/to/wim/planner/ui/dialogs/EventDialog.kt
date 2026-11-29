@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.automirrored.outlined.Notes
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,6 +48,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -58,6 +63,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,6 +75,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -77,6 +85,8 @@ import to.wim.planner.R
 import to.wim.planner.data.api.EventDraft
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.Guest
+import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.SeriesScope
 import to.wim.planner.data.model.Slots
@@ -121,6 +131,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val slotInfo = existing?.let { Slots.parse(it.description, it.title, model.settings) }
     val writable = model.data.calendars.filter { it.writable }
     val canEdit = existing == null || (model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true && existing.organizerSelf)
+    // Guests are edited only on your own events (an invitation keeps its list and RSVP), never on a slot.
+    val editGuests = canEdit && !isSlot && Guests.canEdit(existing == null, existing?.organizerSelf ?: true, existing?.guests?.isNotEmpty() == true)
     val context = LocalContext.current
 
     var title by rememberSaveable { mutableStateOf(existing?.title.orEmpty()) }
@@ -140,7 +152,12 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val slotTasks = remember { mutableStateListOf<Task>().apply { existing?.let { addAll(model.state.membership.members[it.key].orEmpty()) } } }
     var picking by remember { mutableStateOf(false) }
     var pickingMeeting by remember { mutableStateOf(false) }
+    var guests by rememberSaveable(stateSaver = GuestListSaver) { mutableStateOf(existing?.let { Guests.of(it.attendees) }.orEmpty()) }
+    var guestText by rememberSaveable { mutableStateOf("") }
+    val knownGuests = remember(model.data.events) { Guests.known(model.data.events) }
+    val ownAddresses = (listOfNotNull(model.data.calendars.firstOrNull { it.primary }?.id, cal) + existing?.attendees.orEmpty().filter { it.self }.map { it.email }).filter { '@' in it }
     var askNotify by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    var askInvite by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
     var askScope by remember { mutableStateOf<((SeriesScope) -> Unit)?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -160,14 +177,24 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         endMin = Dates.minuteOfDay(newEnd, zone)
     }
 
-    // A change to an event with guests asks whether to tell them; a repeating one asks which part.
-    fun withChoices(action: (notify: Boolean, scope: SeriesScope) -> Unit) {
-        val guests = existing?.guests?.isNotEmpty() == true
-        val run = { scope: SeriesScope -> if (guests) askNotify = { n -> action(n, scope) } else action(false, scope) }
+    // A changed guest list asks whether Google should email the guests; another change to an event
+    // with guests asks whether to tell them; a repeating one asks which part.
+    fun withChoices(guestsChanged: Boolean, action: (notify: Boolean, scope: SeriesScope) -> Unit) {
+        val hasGuests = existing?.guests?.isNotEmpty() == true
+        val run = { scope: SeriesScope ->
+            when {
+                guestsChanged -> askInvite = { n -> action(n, scope) }
+                hasGuests -> askNotify = { n -> action(n, scope) }
+                else -> action(false, scope)
+            }
+        }
         if (existing?.recurringEventId != null) askScope = run else run(SeriesScope.THIS)
     }
 
     fun save() {
+        // An address still in the field counts too.
+        val finalGuests = if (editGuests) Guests.add(guests, guestText, ownAddresses, knownGuests).list else guests
+        val changedGuests = editGuests && Guests.changed(existing?.let { Guests.of(it.attendees) }.orEmpty(), finalGuests)
         val draft = EventDraft(
             title = title.ifBlank { if (isSlot) model.settings.project(project)?.name.orEmpty() else "" },
             start = startMs,
@@ -176,8 +203,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             description = if (isSlot) null else description.takeIf { existing == null || it != existing.description },
             location = location.takeIf { existing == null || it != existing.location },
             free = free,
+            guests = if (changedGuests) finalGuests else null,
         )
-        withChoices { notify, scope ->
+        withChoices(changedGuests) { notify, scope ->
             saving = true
             vm.saveEvent(existing, cal, draft, notify, if (isSlot) project else null, if (isSlot) slotTasks.toList() else null, scope) { ok ->
                 saving = false
@@ -280,13 +308,17 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 enabled = canEdit,
             ) { Text(stringResource(if (free) R.string.availability_free else R.string.availability_busy), style = MaterialTheme.typography.bodyLarge) }
             FormDivider()
+            if (editGuests) {
+                GuestEditor(guests, { guests = it }, guestText, { guestText = it }, ownAddresses, knownGuests)
+                FormDivider()
+            }
             FormRow(Icons.Outlined.Place) {
                 PlainField(location, { location = it }, stringResource(R.string.location_hint), Modifier.weight(1f), enabled = canEdit)
             }
             FormRow(Icons.AutoMirrored.Outlined.Notes, top = true) {
                 PlainField(description, { description = it }, stringResource(R.string.description_hint), Modifier.weight(1f), enabled = canEdit, singleLine = false)
             }
-            if (existing != null) Invitation(existing, vm, context)
+            if (existing != null) Invitation(existing, vm, context, showGuests = !editGuests)
             if (existing != null && existing.guests.isNotEmpty()) {
                 FormDivider()
                 // The tasks linked to this meeting live in Planner's own synced storage.
@@ -333,6 +365,15 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             dismissButton = { TextButton(onClick = { askNotify = null; go(true) }) { Text(stringResource(R.string.notify_guests_yes)) } },
         )
     }
+    askInvite?.let { go ->
+        AlertDialog(
+            onDismissRequest = { askInvite = null },
+            title = { Text(stringResource(R.string.invite_guests_title)) },
+            text = { Text(stringResource(if (existing == null) R.string.invite_guests_body_new else R.string.invite_guests_body_changed)) },
+            confirmButton = { Button(onClick = { askInvite = null; go(true) }) { Text(stringResource(R.string.notify_guests_yes)) } },
+            dismissButton = { TextButton(onClick = { askInvite = null; go(false) }) { Text(stringResource(R.string.notify_guests_no)) } },
+        )
+    }
     askScope?.let { go -> ScopeDialog(onPick = { askScope = null; go(it) }, onDismiss = { askScope = null }) }
     if (confirmDelete && existing != null) {
         ConfirmDialog(
@@ -341,7 +382,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             confirm = stringResource(R.string.action_delete),
             onConfirm = {
                 confirmDelete = false
-                withChoices { notify, scope -> vm.deleteEvent(existing, notify, scope) { ok -> if (ok) onDismiss() } }
+                withChoices(false) { notify, scope -> vm.deleteEvent(existing, notify, scope) { ok -> if (ok) onDismiss() } }
             },
             onDismiss = { confirmDelete = false },
         )
@@ -416,9 +457,9 @@ private fun SlotTasks(slotTasks: MutableList<Task>, onOpenTask: (Task) -> Unit, 
 
 /** Ja / Nee / Misschien for an invitation, Deelnemen for a video call, and the guests: rows led by an icon. */
 @Composable
-private fun Invitation(e: CalEvent, vm: PlannerViewModel, context: android.content.Context) {
+private fun Invitation(e: CalEvent, vm: PlannerViewModel, context: android.content.Context, showGuests: Boolean) {
     val me = e.selfAttendee
-    if (me == null && e.joinUrl == null && e.guests.isEmpty()) return
+    if (me == null && e.joinUrl == null && (e.guests.isEmpty() || !showGuests)) return
     FormDivider()
     e.joinUrl?.let { url ->
         FormRow(Icons.Outlined.Videocam) {
@@ -437,12 +478,72 @@ private fun Invitation(e: CalEvent, vm: PlannerViewModel, context: android.conte
             }
         }
     }
-    if (e.guests.isNotEmpty()) {
+    if (showGuests && e.guests.isNotEmpty()) {
         FormRow(Icons.Outlined.Groups, top = true) {
             Column(Modifier.weight(1f).padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 e.guests.forEach { g -> Text(g.name ?: g.email, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
+    }
+}
+
+private val GuestListSaver = listSaver<List<Guest>, String>(
+    save = { list -> list.flatMap { listOf(it.email, it.name) } },
+    restore = { flat -> flat.chunked(2).map { Guest(it[0], it.getOrElse(1) { "" }) } },
+)
+
+/**
+ * "Gasten toevoegen": the guests as chips (tap one to remove it), an address field (Done, comma or
+ * semicolon adds it) and suggestions from the guests of the loaded events.
+ */
+@Composable
+private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, text: String, onText: (String) -> Unit, own: List<String>, known: List<Guest>) {
+    var invalid by rememberSaveable { mutableStateOf("") }
+    fun commit(value: String) {
+        if (value.isBlank()) return
+        val r = Guests.add(guests, value, own, known)
+        if (r.list.size != guests.size) onChange(r.list)
+        onText(r.rest)
+        invalid = r.rest
+    }
+    FormRow(Icons.Outlined.Groups, top = guests.isNotEmpty()) {
+        Column(Modifier.weight(1f)) {
+            if (guests.isNotEmpty()) {
+                FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    guests.forEach { g ->
+                        val remove = stringResource(R.string.guest_remove, g.name.ifEmpty { g.email })
+                        InputChip(
+                            selected = false,
+                            onClick = { onChange(Guests.remove(guests, g.email)) },
+                            label = { Text(g.name.ifEmpty { g.email }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            trailingIcon = { Icon(Icons.Rounded.Close, null, Modifier.size(InputChipDefaults.IconSize)) },
+                            modifier = Modifier.semantics { contentDescription = remove },
+                        )
+                    }
+                }
+            }
+            PlainField(
+                text,
+                { v ->
+                    invalid = ""
+                    if (v.contains(',') || v.contains(';')) commit(v) else onText(v)
+                },
+                stringResource(R.string.guests_add),
+                Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done, autoCorrectEnabled = false),
+                keyboardActions = KeyboardActions(onDone = { commit(text) }),
+            )
+        }
+    }
+    if (invalid.isNotEmpty()) {
+        Text(stringResource(R.string.guest_invalid, invalid), Modifier.padding(start = FormIndent, end = 16.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+    }
+    Guests.suggest(known, text, guests, own).forEach { g ->
+        ListItem(
+            headlineContent = { Text(g.name.ifEmpty { g.email }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            supportingContent = if (g.name.isNotEmpty()) ({ Text(g.email, maxLines = 1, overflow = TextOverflow.Ellipsis) }) else null,
+            modifier = Modifier.padding(start = FormIndent - 16.dp).selectable(false, onClick = { commit(g.email) }, role = Role.Button),
+        )
     }
 }
 

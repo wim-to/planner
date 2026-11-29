@@ -15,6 +15,7 @@ import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired } 
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
+import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { endSeriesBefore, followingRecurrence, shiftSeriesTimes } from '../lib/recurring.js';
 import { buildSchedule, createNotifier, normalizeNotify } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
@@ -332,9 +333,11 @@ export const useStore = create((set, get) => {
       }
     },
 
-    async createEvent({ calId, title, start, end, allDay = false, transparency, description }) {
+    /** A new event; with `guests`, Google emails them an invitation only when `sendUpdates` is 'all'. */
+    async createEvent({ calId, title, start, end, allDay = false, transparency, description, guests, sendUpdates = 'none' }) {
       return get().eventWrite(async () => {
-        const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(start, end, allDay), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}) });
+        const attendees = guests && guests.length ? { attendees: mergeAttendees([], guests) } : {};
+        const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(start, end, allDay), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}), ...attendees }, sendUpdates);
         set((s) => ({ events: [...s.events, ev] }));
         return ev;
       });
@@ -346,12 +349,28 @@ export const useStore = create((set, get) => {
       return get().ask({ title: t(`recurring.${verb}Title`), options: [{ value: 'this', label: t('recurring.this'), primary: true }, { value: 'following', label: t('recurring.following') }, { value: 'all', label: t('recurring.all') }], cancel: true });
     },
 
+    /** Asks whether Google should email the guests about a new or changed guest list: 'all', 'none' or null (cancel). */
+    askInvite(isNew) {
+      return get().ask({ title: t('invite.title'), body: t(isNew ? 'invite.bodyNew' : 'invite.bodyChanged'), options: [{ value: 'all', label: t('notify.yes'), primary: true }, { value: 'none', label: t('notify.no') }], cancel: true });
+    },
+
+    /** Your own addresses (never added as a guest): the primary calendar and the given one. */
+    ownAddresses(calId) {
+      const primary = get().calendars.find((c) => c.primary);
+      return [primary && primary.id, calId].filter((x) => x && x.includes('@'));
+    },
+
     /** Saves an event change; for an event with guests, asks whether to notify them first. */
     async saveEvent(ev, changes) {
       const scope = changes.noUndo ? 'this' : await get().askScope(ev, 'edit');
       if (!scope) return null;
       let sendUpdates = 'none';
-      if (ev.hasGuests) {
+      const newGuests = changes.guests && guestsChanged(guestsOf(ev.rawAttendees), changes.guests) ? changes.guests : null;
+      if (newGuests) {
+        const choice = await get().askInvite(false);
+        if (!choice) return null;
+        sendUpdates = choice;
+      } else if (ev.hasGuests) {
         const choice = await get().ask({ title: t('notify.title'), body: t('notify.body'), options: [{ value: 'none', label: t('notify.no'), primary: true }, { value: 'all', label: t('notify.yes') }], cancel: true });
         if (!choice) return null;
         sendUpdates = choice;
@@ -363,10 +382,13 @@ export const useStore = create((set, get) => {
         if (changes.transparency !== undefined) body.transparency = changes.transparency;
         const allDay = changes.allDay ?? ev.allDay;
         if (changes.start) Object.assign(body, toGoogleTimes(changes.start, changes.end, allDay));
+        if (newGuests && scope === 'this') body.attendees = mergeAttendees(ev.rawAttendees, newGuests);
         if (scope !== 'this') {
           const series = await api.google.event(ev.calId, ev.recurringEventId);
           if (!series) throw new Error(t('recurring.seriesGone'));
+          const attendees = newGuests ? mergeAttendees(series.rawAttendees, newGuests) : null;
           if (scope === 'all') {
+            if (attendees) body.attendees = attendees;
             if (changes.start) {
               const shifted = shiftSeriesTimes(series, ev, changes.start, changes.end);
               Object.assign(body, toGoogleTimes(shifted.start, shifted.end, allDay));
@@ -379,10 +401,10 @@ export const useStore = create((set, get) => {
               description: body.description ?? series.description,
               location: series.location,
               transparency: body.transparency ?? series.transparency,
-              attendees: series.rawAttendees,
+              attendees: attendees || series.rawAttendees,
               recurrence: followingRecurrence(series.recurrence),
               ...toGoogleTimes(changes.start || ev.start, changes.end || ev.end, allDay),
-            });
+            }, sendUpdates);
           }
           await get().loadEvents({ quiet: true });
           set({ panel: null });
