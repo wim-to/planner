@@ -10,7 +10,7 @@ import { defaultSettings, defaultView, newProject, normalizeSettings, sourceFiel
 import { addDays, addMinutes, dayStart, offsetISO, parseYMD, viewRange, ymd } from '../lib/dates.js';
 import { checkMeetingLink, linkToMeeting, parseSlot, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, pickOpdracht, reconcileEntries, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
-import { extraFieldDefs, extraProperties, missingRequired } from '../lib/extraFields.js';
+import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
@@ -806,8 +806,10 @@ export const useStore = create((set, get) => {
       const statusType = get().timeStatusType[project.id] || 'status';
       const taskPageId = task && task.src === 'notion' ? task.id : null;
       try {
+        // Without values (a start from a task), the fields' default values are written, as on Android.
         let extra = {};
         if (extraValues) extra = extraProperties((await get().extraTypes(project)).defs, extraValues);
+        else if ((project.time.extraProps || []).length) extra = await get().extraTypes(project).then((x) => extraProperties(x.defs, initialExtraValues(x.defs)), () => ({}));
         const page = await api.notion.create(cfg.db, startProperties(cfg, statusType, { description: description ?? (task ? task.title : ''), start: start || new Date(), taskPageId, opdrachtId, extra }));
         const entry = { ...entryFromPage(page, cfg, project.id), taskKey: task ? task.key : null };
         recentlyStarted.set(entry.id, Date.now());

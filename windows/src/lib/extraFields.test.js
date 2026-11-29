@@ -113,3 +113,15 @@ test('required fields that are empty block Stop; a checkbox is never empty', () 
   assert.deepEqual(missingRequired(defs, { A: 'x', B: ['a'] }), []);
   assert.equal(isEmptyValue('number', '0'), false);
 });
+
+test('a start without values (from a task) writes only the fields that have a default value', () => {
+  const defs = [
+    { name: 'Tags', type: 'multi_select', defaultValue: 'a,b' },
+    { name: 'Note', type: 'rich_text', defaultValue: null },
+    { name: 'Billable', type: 'checkbox', defaultValue: 'true' },
+  ];
+  assert.deepEqual(extraProperties(defs, initialExtraValues(defs)), {
+    Tags: { multi_select: [{ name: 'a' }, { name: 'b' }] },
+    Billable: { checkbox: true },
+  });
+});
