@@ -3,7 +3,7 @@
 //   task  = {key, src: 'notion'|'clickup', id, title, url, projectId, deadline, ps, pe, done}
 //   event = {id, calId, title, start: Date, end: Date, allDay, hasGuests, description, status, selfDeclined}
 
-import { addDays, dayStart, offsetISO, parseAny, isDateOnly, ymd, minutesOfDay } from './dates.js';
+import { addDays, dayStart, offsetISO, parseAny, isDateOnly, ymd, minutesOfDay, sameDay } from './dates.js';
 
 export const SLOT_HEADER = 'Tijdslot van de Planner';
 export const DEFAULT_TASK_MINUTES = 60;
@@ -328,4 +328,20 @@ export function dropIntoList(items, item, index) {
 export function insertIndex(y, rows) {
   for (let i = 0; i < rows.length; i += 1) if (y < rows[i].top + rows[i].height / 2) return i;
   return rows.length;
+}
+
+/**
+ * The "Planning" list (as Google Calendar's schedule): for each of `days`, its items in order
+ * (all-day first, then by start). A day without items is left out, except today; a day whose
+ * events are not loaded yet is left out too. Returns [{day, items}].
+ */
+export function scheduleDays({ days, today, ...data }) {
+  const out = [];
+  for (const day of days) {
+    if (!eventsLoadedOn(day, data.loadedRange)) continue;
+    const { allDay, timed } = dayBlocks({ day, ...data });
+    const items = [...allDay, ...timed.sort((a, b) => a.start - b.start)];
+    if (items.length || sameDay(day, today)) out.push({ day, items });
+  }
+  return out;
 }

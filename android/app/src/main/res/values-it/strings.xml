@@ -46,6 +46,8 @@
     <string name="view_3day">3 giorni</string>
     <string name="view_week">Settimana</string>
     <string name="view_month">Mese</string>
+    <string name="view_schedule">Programma</string>
+    <string name="schedule_nothing">Niente in programma</string>
     <string name="all_day">Tutto il giorno</string>
     <string name="day_empty">Niente in programma</string>
     <string name="choose_date">Scegli una data</string>
@@ -415,6 +417,7 @@
     <string name="time_group_by_project">Raggruppa per progetto</string>
     <string name="time_no_project">Nessun progetto</string>
     <string name="time_recent_none">Ancora nessuna voce di tempo fermata.</string>
+    <string name="time_day_none">Ancora niente registrato in questo giorno.</string>
     <string name="time_recent_error">Impossibile caricare le voci di tempo recenti.</string>
     <string name="timer_restart">Riavvia con gli stessi dati</string>
     <string name="timer_continue_here">Continua qui</string>

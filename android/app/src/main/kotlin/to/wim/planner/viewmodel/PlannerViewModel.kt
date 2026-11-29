@@ -174,11 +174,35 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         refreshJob = viewModelScope.launch { reloadNow() }
     }
 
-    private suspend fun reloadNow(manual: Boolean = false) {
+    /** The loaded stretch around what is shown (see [CalendarRange.loadWindow]), as times. */
+    private fun window(): Pair<Long, Long> {
+        val (first, end) = CalendarRange.loadWindow(visibleDays(), settings.value.weekStart)
+        return Dates.startOfDay(first, zone) to Dates.startOfDay(end, zone)
+    }
+
+    /** The window that is being loaded now, so a view change inside it does not start it again. */
+    @Volatile private var loading: Pair<Long, Long>? = null
+
+    /** Loads only when the shown days are outside what is loaded (or being loaded). */
+    private fun reloadIfNeeded() {
         val days = visibleDays()
         val from = Dates.startOfDay(days.first(), zone)
         val to = Dates.startOfDay(days.last().plusDays(1), zone)
-        repo.refresh(from, to, manual)
+        val data = state.value.data
+        val inside = { a: Long, b: Long -> b > a && from >= a && to <= b }
+        val busy = loading
+        if (inside(data.rangeFrom, data.rangeTo) || (busy != null && inside(busy.first, busy.second))) return
+        reload()
+    }
+
+    private suspend fun reloadNow(manual: Boolean = false) {
+        val (from, to) = window()
+        loading = from to to
+        try {
+            repo.refresh(from, to, manual)
+        } finally {
+            if (loading == from to to) loading = null
+        }
         // The widgets' coming days, at most every few minutes (a no-op when the range above covers them).
         repo.refreshAhead(AHEAD_MAX_AGE_MS)
     }
@@ -196,7 +220,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun setView(v: CalView) {
         _view.value = _view.value.copy(view = v)
         viewModelScope.launch { device.set(KEY_VIEW, v.id) }
-        reload()
+        reloadIfNeeded()
     }
 
     fun step(forward: Boolean) = setAnchor(CalendarRange.step(_view.value.view, _view.value.anchor, forward))
@@ -211,7 +235,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val before = visibleDays()
         _view.value = _view.value.copy(anchor = day)
         viewModelScope.launch { device.set(KEY_ANCHOR, day.toString()) }
-        if (visibleDays() != before) reload()
+        if (visibleDays() != before) reloadIfNeeded()
     }
 
     // ------------------------------------------------------------ outside entry points

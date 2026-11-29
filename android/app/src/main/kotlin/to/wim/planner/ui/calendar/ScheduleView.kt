@@ -1,0 +1,171 @@
+package to.wim.planner.ui.calendar
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
+import androidx.compose.material.icons.outlined.CheckCircleOutline
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import to.wim.planner.R
+import to.wim.planner.data.model.Agenda
+import to.wim.planner.data.model.AgendaItem
+import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.ScheduleInput
+import to.wim.planner.data.model.Task
+import to.wim.planner.ui.Format
+import to.wim.planner.ui.components.hexColor
+import java.time.LocalDate
+
+/**
+ * "Planning" (Wim, 2026-11-29): four weeks from the chosen day as one list, as Google Calendar's
+ * schedule. A day with nothing on it is left out (today always shows); a month heading starts
+ * each new month. A tap on a date opens that day, a tap on an item opens it.
+ */
+@Composable
+fun ScheduleView(
+    days: List<LocalDate>,
+    model: CalendarModel,
+    onOpenDay: (LocalDate) -> Unit,
+    onOpenEvent: (CalEvent) -> Unit,
+    onOpenTask: (Task) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
+    val today = Dates.dayOf(model.now, model.zone)
+    val list = Agenda.schedule(days, today, input, model.state.membership, model.settings, model.zone) { model.eventsLoaded(it) }
+    LazyColumn(modifier, contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp)) {
+        list.forEachIndexed { i, (d, items) ->
+            if (i == 0 || d.month != list[i - 1].first.month) {
+                item(key = "m:$d") {
+                    Text(
+                        Format.monthYear(d),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = if (i == 0) 4.dp else 16.dp, bottom = 8.dp),
+                    )
+                }
+            }
+            item(key = "d:$d") { ScheduleDay(d, d == today, items, model, onOpenDay, onOpenEvent, onOpenTask) }
+        }
+    }
+}
+
+@Composable
+private fun ScheduleDay(
+    day: LocalDate,
+    isToday: Boolean,
+    items: List<AgendaItem>,
+    model: CalendarModel,
+    onOpenDay: (LocalDate) -> Unit,
+    onOpenEvent: (CalEvent) -> Unit,
+    onOpenTask: (Task) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
+        // The date: weekday over the day number, today in a filled circle.
+        Column(
+            Modifier.width(56.dp).clip(RoundedCornerShape(12.dp)).clickable { onOpenDay(day) }
+                .semantics { contentDescription = Format.dayLong(day) }.padding(vertical = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            val accent = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            Text(Format.dayShort(day), style = MaterialTheme.typography.labelMedium, color = accent)
+            Box(Modifier.size(36.dp).background(if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
+                Text(
+                    day.dayOfMonth.toString(),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (isToday) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (items.isEmpty()) {
+                Text(
+                    stringResource(R.string.schedule_nothing),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                )
+            }
+            items.forEach { a -> ScheduleItem(a, model, onOpenEvent, onOpenTask) }
+        }
+    }
+}
+
+/** One item as a card in its colour, like a block in the day view: title, time and the slot's or meeting's tasks. */
+@Composable
+private fun ScheduleItem(a: AgendaItem, model: CalendarModel, onOpenEvent: (CalEvent) -> Unit, onOpenTask: (Task) -> Unit) {
+    val past = a.end <= model.now
+    val color = pastColor(hexColor(a.color), past)
+    val shape = RoundedCornerShape(BLOCK_RADIUS)
+    val icon = when {
+        a.task != null -> Icons.Outlined.CheckCircleOutline
+        a.slot -> Icons.AutoMirrored.Outlined.ListAlt
+        a.event?.guests?.isNotEmpty() == true -> Icons.Outlined.Groups
+        else -> Icons.Outlined.Event
+    }
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(blockFill(color, if (a.slot) 0.45f else 1f))
+            .clickable { a.event?.let(onOpenEvent) ?: a.task?.let(onOpenTask) }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = blockAccent(color), modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                a.title.ifBlank { stringResource(R.string.no_title) },
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            if (a.allDay) stringResource(R.string.all_day) else Format.range(a.start, a.end),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 24.dp),
+        )
+        a.tasks.forEach { t ->
+            Text(
+                "· " + t.title,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 24.dp).clickable { onOpenTask(t) },
+            )
+        }
+    }
+}

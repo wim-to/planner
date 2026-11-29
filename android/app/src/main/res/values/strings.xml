@@ -46,6 +46,8 @@
     <string name="view_3day">3 days</string>
     <string name="view_week">Week</string>
     <string name="view_month">Month</string>
+    <string name="view_schedule">Schedule</string>
+    <string name="schedule_nothing">Nothing planned</string>
     <string name="all_day">All day</string>
     <string name="day_empty">Nothing planned</string>
     <string name="choose_date">Choose a date</string>
@@ -408,6 +410,7 @@
     <string name="time_group_by_project">Group by project</string>
     <string name="time_no_project">No project</string>
     <string name="time_recent_none">No stopped time entries yet.</string>
+    <string name="time_day_none">Nothing logged on this day yet.</string>
     <string name="time_recent_error">Recent time entries could not be loaded.</string>
     <string name="timer_restart">Start again with the same details</string>
     <string name="timer_continue_here">Continue here</string>

@@ -36,9 +36,12 @@ export default {
   'view.3day': '3 Tage',
   'view.week': 'Woche',
   'view.month': 'Monat',
+  'view.schedule': 'Terminübersicht',
+  'cal.nothingPlanned': 'Nichts geplant',
   'view.today': 'Heute',
   'view.prev': 'Zurück',
   'view.next': 'Weiter',
+  'view.chooseDate': 'Datum wählen',
 
   'tabs.label': 'Aufgaben und Zeit',
   'tabs.tasks': 'Aufgaben',

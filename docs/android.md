@@ -18,7 +18,7 @@ Google account, and the two synced documents.
 | `PlannerRepository` | `data/repo` | Loads the visible days from every source, keeps the last good data per source, writes plans, slots, events and time entries, emits notices with undo |
 | Plain logic | `data/model` | Settings codec, slots, membership (slot and meeting tasks), planning, time tracking, reminders, recurrence, agenda and search, Notion property edits. No Android types; unit tested on the JVM |
 | `PlannerViewModel` | `viewmodel` | Screen state as `StateFlow`: view and date, the 60 s refresh, dialogs, timers, notices |
-| UI | `ui/` | Calendar (day, 3 days, week, month), Tasks sheet or pane, dialogs, settings, onboarding, search, drag and drop, the Tijd screen (`ui/time/TimeScreen.kt`: Lopende timers, Recent); "+" (FAB menu, or a bottom sheet at a tapped free time) is the only way to make something new, forms are bottom sheets (`InputSheet`) or full screens |
+| UI | `ui/` | Calendar (day, 3 days, week, month, planning), Tasks sheet or pane, dialogs, settings, onboarding, search, drag and drop, the Tijd screen (`ui/time/TimeScreen.kt`: Lopende timers, Recent); "+" (FAB menu, or a bottom sheet at a tapped free time) is the only way to make something new, forms are bottom sheets (`InputSheet`) or full screens |
 | Notifications | `notify/` | Alarms for reminders, the ongoing timer notification with Stop, the periodic background refresh, the boot receiver, timer pushes from Windows and the website (`TimerPushService`, Firebase Cloud Messaging) |
 | Timer pushes | `data/repo/PushRegistrar.kt`, `data/api/PushClient.kt`, `data/model/RemoteTimer.kt` | Registers the phone's Firebase push token with the Planner server while signed in with Google; applies a pushed timer to the loaded entries ([architecture.md](architecture.md#timer-notifications-on-the-phone-firebase-cloud-messaging)) |
 | Widgets | `widget/Widgets.kt` | Vandaag, Volgende, Taken, Timer, Week, Planning and Agenda en taken home-screen widgets (Glance) |
@@ -28,7 +28,9 @@ Google account, and the two synced documents.
 
 - **Start:** the first run shows the setup steps (Google, calendars, slot calendar, Notion or
   ClickUp, first project). After that the calendar opens on the last view and date.
-- **Loading:** every visible range is loaded from Google Calendar, Notion and ClickUp in parallel.
+- **Loading:** the whole month around what is shown (from the week before to the week after) is
+  loaded from Google Calendar, Notion and ClickUp in parallel, so switching between day, 3 days,
+  week and month, or moving inside that stretch, shows what is loaded at once without a new load.
   A source that fails keeps its last good data and shows its own error above the calendar. The
   screen refreshes every 60 seconds while it is open, and on pull to refresh. The last loaded data
   is kept on the phone, so the app opens offline with what it last saw.
@@ -56,8 +58,8 @@ Google account, and the two synced documents.
   Alle afspraken". "This and following" ends the old series just before the instance (RRULE UNTIL)
   and starts a new one with the same rule.
 - **Undo:** moving or deleting an event and saving a task show a snackbar with Undo for 6 seconds.
-- **Moving around:** tap the month in the top bar to jump to any date. The view (Dag, 3 dagen,
-  Week, Maand) is chosen in the menu, or on a wide screen (tablet, unfolded phone) with the
+- **Moving around:** tap the month in the top bar to fold out a month (`ui/calendar/MiniMonth.kt`)
+  and tap a day to go there. The view (Dag, 3 dagen, Week, Maand, Planning: `ui/calendar/ScheduleView.kt`) is chosen in the menu, or on a wide screen (tablet, unfolded phone) with the
   segmented buttons in the top bar.
 - **Time:** the menu's **Tijd** opens Recent (the last 15 stopped entries, with ▶) and, when more
   than one timer runs, Lopende timers ("Hier verdergaan" makes one this phone's timer for the
@@ -101,11 +103,13 @@ Glance widgets, refreshed by `Background.update`:
 |---|---|---|
 | Vandaag | Today's events and planned tasks, with a "now" marker | An item opens it; + makes a new event |
 | Volgende | The next item with a countdown, and the running timer | Opens the item |
-| Taken | Open tasks by deadline group, filtered by project (tap the header to change) | ▶ starts a timer (or opens the app when one runs); a task opens it |
+| Taken | Open tasks by deadline group, filtered by project (tap the filter chip to change) | ▶ starts a timer (or opens the app when one runs); a task opens it |
 | Timer | The running timer (ticks by itself), or Start | Stop stops it like the notification; Start opens the new-timer form |
 | Week | The coming 7 days with how busy each is | A day opens it in the day view |
 | Planning | Everything in the next 14 days, per day (only days with something on them) | An item opens it; a day heading opens that day; + makes a new event |
 | Agenda en taken | Today's agenda, then the open tasks that are late or due today | An item or task opens it; ▶ starts a timer |
+
+A tap on a widget's title opens the app.
 
 Every widget shows the coming days whatever the app has open (see "The coming days" above).
 

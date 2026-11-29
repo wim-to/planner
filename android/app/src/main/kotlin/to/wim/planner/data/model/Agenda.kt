@@ -56,6 +56,24 @@ object Agenda {
         return (events + tasks).sortedWith(compareBy({ !it.allDay }, { it.start }, { it.title.lowercase() }))
     }
 
+    /**
+     * The Planning view (as Google Calendar's schedule): [days] that have something on them, each
+     * with its agenda; [today] always shows, even when empty. Days whose events are not loaded yet
+     * ([loaded] false) are left out, so nothing flashes up in the wrong place.
+     */
+    fun schedule(
+        days: List<LocalDate>,
+        today: LocalDate,
+        input: ScheduleInput,
+        membership: Membership,
+        settings: PlannerSettings,
+        zone: ZoneId,
+        loaded: (LocalDate) -> Boolean,
+    ): List<Pair<LocalDate, List<AgendaItem>>> = days.filter(loaded).mapNotNull { d ->
+        val items = day(d, input, membership, settings, zone)
+        if (items.isEmpty() && d != today) null else d to items
+    }
+
     /** The next thing that has not ended yet (timed items only), for the "Volgende" widget. */
     fun next(now: Long, input: ScheduleInput, membership: Membership, settings: PlannerSettings, zone: ZoneId): AgendaItem? {
         val today = Dates.dayOf(now, zone)

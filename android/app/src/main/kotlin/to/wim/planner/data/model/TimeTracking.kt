@@ -98,6 +98,16 @@ object TimeTracking {
     /** Duration in minutes for day totals and the task's Tijd section. */
     fun minutes(entries: List<TimeEntry>, now: Long): Long = entries.sumOf { ((it.end ?: now) - it.start).coerceAtLeast(0) } / Dates.MINUTE
 
+    /**
+     * The day's list in the Tijd tab: Notion and Toggl entries that start on [day], earliest first
+     * (as the PC and the website).
+     */
+    fun dayList(entries: List<TimeEntry>, day: java.time.LocalDate, zone: ZoneId): List<TimeEntry> {
+        val from = Dates.startOfDay(day, zone)
+        val to = Dates.startOfDay(day.plusDays(1), zone)
+        return entries.filter { it.start in from until to }.sortedBy { it.start }
+    }
+
     /** Total per day of what is logged, in minutes (an entry over midnight counts on each day). */
     fun dayTotal(entries: List<TimeEntry>, day: java.time.LocalDate, now: Long, zone: ZoneId): Long {
         val from = Dates.startOfDay(day, zone)

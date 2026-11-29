@@ -294,6 +294,26 @@ project is not offered in the new-timer dialog.
 
 ## 6. Screens and behaviour (reference: planner-shadcn artifact; Android: mockups canvas)
 
+- **Loading window** (Wim, 2026-11-29, every platform): events, time entries and Toggl are loaded
+  for the whole month(s) around the shown days, from the week before to the week after. A view or
+  date change inside that window shows at once without loading; outside it the new window loads.
+  The 60 s poll and Vernieuwen reload the current window.
+- **Planning view** (Wim, 2026-11-29, every platform; settings `view` value `schedule`, "Planning"
+  in Dutch): four weeks from the chosen day as one list, as Google Calendar's schedule. Each day
+  with something on it shows its date (weekday and number, today in a filled circle) and its items
+  in order (all-day first, then by start), each a card in its colour with the time and the tasks of
+  a slot or meeting. Days without items are left out, today always shows ("Niets gepland"); a month
+  heading starts each new month. Previous/next (or a swipe) moves four weeks; a tap on a date opens
+  that day; a task dropped on a day is planned on it for the whole day.
+- **Fold-out month** (Wim, 2026-11-29, every platform): a tap on the period title folds a month out
+  under the top bar, as in Google Calendar (the arrow turns). Its arrows show another month; a tap
+  on a day goes there in the current view and folds it back. It replaces the date picker.
+- **Month view drag and drop** (Wim, 2026-11-29): a task dropped on a day is planned on it for the
+  whole day. While something is dragged, every day gets a thin primary outline, and the day under
+  the finger a thick one with a light fill. On Android an event or task can be dragged from the
+  chosen day's list below the month onto another day: an event keeps its time, a task becomes
+  planned for the whole day.
+
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
   overlapping events side by side, an all-day row only when a shown day has an all-day item (or
   while a task is dragged), day headers on one line (weekday, date, logged time with a timer icon as "1 u 42"), past items
@@ -325,6 +345,10 @@ project is not offered in the new-timer dialog.
   document and the meeting is never written. Planning a task at a time of its own (a drop on the
   grid, or the task's Planning section) always takes it out of its slot and meeting; undo puts it
   back. Windows/web: a task in a slot or meeting also moves up/down with Alt+↑ / Alt+↓.
+  **Drop targets** (Wim, 2026-11-29): while a task is dragged, every slot and meeting that takes it
+  gets a primary-colour outline, and the one it would land in a thicker outline with a light fill
+  and the insertion line. A finger (or pointer) up to 12 dp outside a slot or meeting still lands
+  in it, so a short meeting is easy to hit; side-by-side events count by the one under it.
 - **Side panel** (Windows/web) or full screen (Android) for an event (Afspraak: title, time, calendar, free/busy; Tijdslot:
   project + ordered tasks; Tijd: time entry edit; Taak: Notion/ClickUp properties: status,
   deadline, people, other simple props, then Planning section).
@@ -357,11 +381,11 @@ project is not offered in the new-timer dialog.
   (width, header with title and Sluiten, field spacing, actions in the footer: primary first,
   delete on the far right), and every Android bottom sheet the same layout.
 - **Timer**: header chip with running time + stop; start from task card/panel play button or with
-  "+" → Timer. The Tijd tab (every platform) holds Lopende timers (when more than one runs) and Recent
-  (section 5).
+  "+" → Timer. The Tijd tab (every platform) holds Lopende timers (when more than one runs), the shown
+  day's entries with their total (Notion and Toggl Track, earliest first; a Toggl entry opens
+  read only) and Recent (section 5).
   **Per project groeperen** (Wim, 2026-11-29; a switch on the Tijd tab / Tijd screen, the synced
-  setting `groupByProject`, so it follows you across devices): the day's entries and Recent (Windows
-  and web) or Recent (Android) become one block per project, with the project colour and name and the
+  setting `groupByProject`, so it follows you across devices): the day's entries and Recent become one block per project, with the project colour and name and the
   total time of the block, in the order of the projects in Settings; entries without a project
   ("Geen project") come last, and inside a block the order stays as without grouping.
 - **Vernieuwen** (Windows and web, top bar, as Time Tracker's refresh): loads the calendars, tasks,

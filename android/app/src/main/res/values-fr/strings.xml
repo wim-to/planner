@@ -46,6 +46,8 @@
     <string name="view_3day">3 jours</string>
     <string name="view_week">Semaine</string>
     <string name="view_month">Mois</string>
+    <string name="view_schedule">Planning</string>
+    <string name="schedule_nothing">Rien de prévu</string>
     <string name="all_day">Toute la journée</string>
     <string name="day_empty">Rien de prévu</string>
     <string name="choose_date">Choisir une date</string>
@@ -415,6 +417,7 @@
     <string name="time_group_by_project">Grouper par projet</string>
     <string name="time_no_project">Aucun projet</string>
     <string name="time_recent_none">Aucune saisie de temps arrêtée pour l’instant.</string>
+    <string name="time_day_none">Rien d’enregistré ce jour-là pour l’instant.</string>
     <string name="time_recent_error">Impossible de charger les saisies de temps récentes.</string>
     <string name="timer_restart">Redémarrer avec les mêmes informations</string>
     <string name="timer_continue_here">Continuer ici</string>

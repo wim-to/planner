@@ -15,7 +15,8 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 
 ## 2. The calendar
 
-- **Dag**, **3 dagen**, **Week**, **Maand** at the top (on a phone, a list). **Vandaag** and the arrows move through time.
+- **Dag**, **3 dagen**, **Week**, **Maand**, **Planning** at the top (on a phone, a list). **Vandaag** and the arrows move through time. Click the period title to fold out a month and pick a day.
+- **Planning** lists the next four weeks from the chosen day, day by day, like Google Calendar's schedule. Days without anything are left out.
 - Appointments show an icon for their kind: a plain appointment, a meeting with guests, or a time slot with its tasks listed.
 - Click an appointment to open it on the right: change the title, time and calendar, answer an invitation (**Ja**, **Nee**, **Misschien**), or **Deelnemen** to join the video call. Drag it to move it to another time or day.
 - **+** at the top makes a new appointment, time slot or time entry. Dragging with the mouse over an empty part of the calendar does the same for that time.
@@ -26,7 +27,7 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 ## 3. Tasks and time slots
 
 - The **Taken** tab on the right (on a phone, the panel at the bottom) lists the open tasks of your projects, grouped by deadline: **Te laat**, **Vandaag**, **Morgen**, **Rest van deze week**, **Volgende week**, **Over twee weken**, **Rest van deze maand**, **Volgende maand**, **Later** and **Zonder deadline**.
-- **Drag a task into the calendar** to plan it. For Notion the planning date is written to the task; for ClickUp it is kept in Planner (ClickUp only gets the deadline and status).
+- **Drag a task into the calendar** to plan it (in **Maand** and **Planning**: onto a day, for the whole day). While you drag, the time slots and meetings it can go into are outlined. For Notion the planning date is written to the task; for ClickUp it is kept in Planner (ClickUp only gets the deadline and status).
 - **Drag a task onto a time slot** to add it to that slot, or onto a meeting to link it. A time slot lists its tasks in order; reorder or remove them in its panel.
 - Click a task to open it: status, deadline, planning, and a link to open it in Notion or ClickUp.
 
@@ -80,8 +81,11 @@ The Android app works like the website and Windows, with these differences:
   screen list. On a tablet or a wide phone in landscape it is a pane next to the calendar.
 - **Plan a task:** touch and hold it, then drag it into the calendar, onto a time slot or meeting, or
   back onto Tasks. A task inside a slot or meeting can be dragged out the same way.
-- **Another day or week:** swipe the calendar left or right. The ☰ button opens the menu with the
-  views, calendars and projects.
+- **Another day or week:** swipe the calendar left or right, or tap the month at the top to fold
+  out a month and tap a day. The ☰ button opens the menu with the views (Dag, 3 dagen, Week, Maand,
+  Planning), calendars and projects.
+- **Month view:** drag a task onto a day to plan it for that day; drag an appointment from the day's
+  list below the month onto another day to move it there at the same time.
 - **New:** the + button offers Afspraak, Tijdslot and Timer. Tapping an empty spot in the calendar
   makes a new event there. In the month view, a day without events has **Afspraak toevoegen**. The
   timer button at the top starts a new timer. Pull down to refresh.
@@ -109,5 +113,5 @@ The Android app works like the website and Windows, with these differences:
   be a few minutes late).
 - **Widgets:** touch and hold the home screen, choose Widgets and look for Planner: Vandaag,
   Volgende, Taken, Timer, Week, Planning (everything in the next two weeks, scrollable) and Agenda
-  en taken (today's agenda with the tasks due today). In the Taken widget, tap the header to show
-  another project.
+  en taken (today's agenda with the tasks due today). Tap a widget's title to open the app. In the Taken
+  widget, tap the filter chip to show another project.

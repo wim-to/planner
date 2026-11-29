@@ -145,11 +145,14 @@ function TopBar() {
   const filtered = useStore((s) => s.calendars.some((c) => !s.calOn(c.id)) || s.settings.projects.some((p) => p.hidden));
   const a = parseYMD(anchor);
   const title = periodTitle(view, a, viewRange(view, a, weekStart).days, locale);
+  const monthOpen = useStore((s) => s.monthOpen);
+  const toggleMonth = useStore((s) => s.toggleMonth);
   const views = [
     ['day', t('view.day')],
     ['3day', t('view.3day')],
     ['week', t('view.week')],
     ['month', t('view.month')],
+    ['schedule', t('view.schedule')],
   ];
   return (
     <header className="topbar">
@@ -174,7 +177,11 @@ function TopBar() {
         <ChevronRight20Regular />
       </IconButton>
       <h1 className="period grow ellipsis" aria-live="polite">
-        {title}
+        {/* Tapping the period folds a month out below it, as in Google Calendar. */}
+        <button type="button" className="period-btn" aria-expanded={monthOpen} aria-label={`${title}, ${t('view.chooseDate')}`} onClick={toggleMonth}>
+          <span className="ellipsis">{title}</span>
+          {monthOpen ? <ChevronUp16Regular /> : <ChevronDown16Regular />}
+        </button>
       </h1>
       <TimerChip />
       <span className="topbar-break" aria-hidden="true" />

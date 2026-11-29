@@ -36,9 +36,12 @@ export default {
   'view.3day': '3 giorni',
   'view.week': 'Settimana',
   'view.month': 'Mese',
+  'view.schedule': 'Programma',
+  'cal.nothingPlanned': 'Niente in programma',
   'view.today': 'Oggi',
   'view.prev': 'Precedente',
   'view.next': 'Successivo',
+  'view.chooseDate': 'Scegli una data',
 
   'tabs.label': 'Attività e tempo',
   'tabs.tasks': 'Attività',
