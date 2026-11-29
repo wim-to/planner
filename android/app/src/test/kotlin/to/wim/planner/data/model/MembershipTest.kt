@@ -93,4 +93,25 @@ class MembershipTest {
         assertEquals(Placement(0, 2), p["z"])
         assertEquals(Placement(0, 1), p["w"])
     }
+
+    @Test
+    fun `meeting tasks follow their order numbers, then planning start, then title`() {
+        val c = "c".repeat(32)
+        val tasks = listOf(task(a, iso("14:00"), iso("15:00"), "Alfa"), task(b, iso("14:00"), iso("15:00"), "Beta"), task(c, iso("14:00"), iso("15:00"), "Gamma"))
+        val old = mapOf("notion:$a" to MeetingLink("work", "m1"), "notion:$b" to MeetingLink("work", "m1"), "notion:$c" to MeetingLink("work", "m1"))
+        assertEquals(listOf(a, b, c), MembershipRules.compute(listOf(meeting()), tasks, settings, old, zone).members["work|m1"]!!.map { it.id })
+        val ordered = old + ("notion:$c" to MeetingLink("work", "m1", 0)) + ("notion:$a" to MeetingLink("work", "m1", 1))
+        assertEquals(listOf(c, a, b), MembershipRules.compute(listOf(meeting()), tasks, settings, ordered, zone).members["work|m1"]!!.map { it.id })
+    }
+
+    @Test
+    fun `placing a task in a meeting numbers all its tasks and keeps other meetings`() {
+        val links = mapOf("k1" to MeetingLink("work", "m1", 0), "k2" to MeetingLink("work", "m1", 1), "k3" to MeetingLink("work", "m1", 2), "x" to MeetingLink("work", "m2", 5))
+        // k1 dragged down between k2 and k3 (the line at row 2).
+        val moved = MeetingOrder.place(links, "work", "m1", listOf("k1", "k2", "k3"), "k1", 2)
+        assertEquals(listOf("k2", "k1", "k3"), moved.filterValues { it.ev == "m1" }.entries.sortedBy { it.value.o }.map { it.key })
+        assertEquals(MeetingLink("work", "m2", 5), moved["x"])
+        val added = MeetingOrder.place(links, "work", "m1", listOf("k1", "k2", "k3"), "new", 1)
+        assertEquals(listOf("k1", "new", "k2", "k3"), added.filterValues { it.ev == "m1" }.entries.sortedBy { it.value.o }.map { it.key })
+    }
 }

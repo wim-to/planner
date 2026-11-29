@@ -39,6 +39,7 @@ import to.wim.planner.data.model.DeviceCalendar
 import to.wim.planner.data.model.DeviceCalendars
 import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.MeetingLink
+import to.wim.planner.data.model.MeetingOrder
 import to.wim.planner.data.model.Membership
 import to.wim.planner.data.model.MembershipRules
 import to.wim.planner.data.model.NotionSource
@@ -542,7 +543,7 @@ class PlannerRepository(
 
     /**
      * Plans [task] at [plan] (null = back to Taken). [hostKey]: the slot or meeting it was dropped
-     * into, [index]: its place in a slot. [keepHosts]: only move the planning (a task following
+     * into, [index]: its place in a slot or meeting (rows as drawn). [keepHosts]: only move the planning (a task following
      * its slot or meeting), leave slot lists and meeting links alone.
      */
     suspend fun planTask(task: Task, plan: Plan?, hostKey: String? = null, index: Int? = null, keepHosts: Boolean = false, quiet: Boolean = false): Boolean {
@@ -571,7 +572,13 @@ class PlannerRepository(
                 val oldHost = event(oldHostKey)
                 // Meeting links: set when dropped on a meeting, dropped when it leaves one.
                 if (newHost != null && !isSlot(newHost) && plan != null) {
-                    updatePlanning { it.copy(meetings = it.meetings + (task.meetingKey to MeetingLink(newHost.calendarId, newHost.id))) }
+                    if (index == null) {
+                        updatePlanning { it.copy(meetings = it.meetings + (task.meetingKey to MeetingLink(newHost.calendarId, newHost.id))) }
+                    } else {
+                        // Dropped at the insertion line: every task of the meeting gets its order number.
+                        val current = (if (oldHost?.key == newHost.key) oldMembers else _state.value.membership.members[newHost.key].orEmpty()).map { it.meetingKey }.distinct()
+                        updatePlanning { it.copy(meetings = MeetingOrder.place(it.meetings, newHost.calendarId, newHost.id, current, task.meetingKey, index)) }
+                    }
                 } else if (_planning.value.meetings.containsKey(task.meetingKey)) {
                     dropLink(task.meetingKey)
                 }
@@ -579,10 +586,9 @@ class PlannerRepository(
                     writeSlotTasks(oldHost, oldMembers.filter { it.id != task.id })
                 }
                 if (newHost != null && isSlot(newHost)) {
-                    val list = (_state.value.membership.members[newHost.key].orEmpty() + oldMembers.takeIf { oldHost?.key == newHost.key }.orEmpty())
-                        .distinctBy { it.id }.filter { it.id != task.id }.toMutableList()
-                    list.add((index ?: list.size).coerceIn(0, list.size), updated)
-                    writeSlotTasks(newHost, list)
+                    // [index] counts the rows as drawn: in its own slot the dragged row counts too (reorder).
+                    val current = if (oldHost?.key == newHost.key) oldMembers else _state.value.membership.members[newHost.key].orEmpty()
+                    writeSlotTasks(newHost, Slots.dropInto(current.distinctBy { it.id }, updated, index) { it.id })
                 }
             }
             if (!quiet) _notices.emit(if (plan == null) Notice.Unplanned(updated, previous) else Notice.Planned(updated, plan.start, previous))

@@ -46,4 +46,32 @@ class SlotsTest {
         assertEquals(n1, Slots.notionId("01234567-89ab-cdef-0123-456789abcdef"))
         assertEquals(n1, Slots.notionId("https://www.notion.so/Title-$n1?pvs=4"))
     }
+
+    @Test
+    fun `dropInto reorders by the row the insertion line is drawn at`() {
+        val list = listOf("a", "b", "c")
+        fun drop(x: String, i: Int?) = Slots.dropInto(list, x, i) { it }.joinToString("")
+        assertEquals("bac", drop("a", 2))
+        assertEquals("bca", drop("a", 3))
+        assertEquals("cab", drop("c", 0))
+        assertEquals("abc", drop("b", 1))
+        assertEquals("abc", drop("b", 2))
+    }
+
+    @Test
+    fun `dropInto inserts a task from elsewhere, null or too far means at the end`() {
+        val list = listOf("a", "b")
+        fun drop(x: String, i: Int?) = Slots.dropInto(list, x, i) { it }.joinToString("")
+        assertEquals("axb", drop("x", 1))
+        assertEquals("abx", drop("x", null))
+        assertEquals("abx", drop("x", 9))
+        assertEquals("xab", drop("x", -1))
+        assertEquals("x", Slots.dropInto(emptyList(), "x", 0) { it }.joinToString(""))
+    }
+
+    @Test
+    fun `dropInto replaces the moved entry with the new copy`() {
+        val list = listOf("a" to 1, "b" to 1)
+        assertEquals(listOf("b" to 1, "a" to 2), Slots.dropInto(list, "a" to 2, 2) { it.first })
+    }
 }
