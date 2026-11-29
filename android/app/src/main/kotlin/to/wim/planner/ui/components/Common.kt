@@ -152,7 +152,7 @@ fun ColorDot(color: Color, modifier: Modifier = Modifier, size: Int = 12, hollow
     Box(modifier.size(size.dp).then(if (hollow) Modifier.border(2.dp, color, CircleShape) else Modifier.background(color, CircleShape)))
 }
 
-/** A labelled value that opens a menu of options: Material's exposed dropdown menu, read-only. */
+/** A labelled value that opens a menu of options: Material's exposed dropdown menu, read-only. [isError]: a required choice still empty, in red. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T> ChoiceField(
@@ -166,6 +166,7 @@ fun <T> ChoiceField(
     leading: (@Composable (T) -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+    isError: Boolean = false,
 ) {
     var open by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = open, onExpandedChange = { if (enabled) open = it }, modifier = modifier.padding(contentPadding)) {
@@ -174,6 +175,7 @@ fun <T> ChoiceField(
             onValueChange = {},
             readOnly = true,
             enabled = enabled,
+            isError = isError,
             singleLine = true,
             label = {
                 Row(verticalAlignment = Alignment.CenterVertically) {

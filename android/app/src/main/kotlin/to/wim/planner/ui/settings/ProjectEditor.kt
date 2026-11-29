@@ -264,13 +264,21 @@ private fun TogglConfigEditor(g: TogglConfig, vm: PlannerViewModel, onChange: (T
     var scope by remember(g.scope) { mutableStateOf(g.scope) }
     var clients by remember(g.workspaceId) { mutableStateOf<List<TogglClientRef>?>(null) }
     var projects by remember(g.workspaceId) { mutableStateOf<List<TogglProject>?>(null) }
-    var failed by remember(g.workspaceId) { mutableStateOf(false) }
-    LaunchedEffect(Unit) { runCatching { vm.repo.togglWorkspaces() }.onSuccess { workspaces = it }.onFailure { failed = true } }
-    LaunchedEffect(g.workspaceId, scope) {
-        failed = false
+    // The workspaces and the scope's list fail on their own; Opnieuw proberen loads what is missing.
+    var attempt by remember { mutableIntStateOf(0) }
+    var spacesFailed by remember { mutableStateOf(false) }
+    var listFailed by remember(g.workspaceId) { mutableStateOf(false) }
+    val failed = spacesFailed || listFailed
+    LaunchedEffect(attempt) {
+        if (workspaces != null) return@LaunchedEffect
+        spacesFailed = false
+        runCatching { vm.repo.togglWorkspaces() }.onSuccess { workspaces = it }.onFailure { spacesFailed = true }
+    }
+    LaunchedEffect(g.workspaceId, scope, attempt) {
+        listFailed = false
         when (scope) {
-            TogglConfig.CLIENT -> if (clients == null) runCatching { vm.repo.togglClients(g.workspaceId) }.onSuccess { clients = it }.onFailure { failed = true }
-            TogglConfig.PROJECT -> if (projects == null) runCatching { vm.repo.togglProjects(g.workspaceId) }.onSuccess { projects = it }.onFailure { failed = true }
+            TogglConfig.CLIENT -> if (clients == null) runCatching { vm.repo.togglClients(g.workspaceId) }.onSuccess { clients = it }.onFailure { listFailed = true }
+            TogglConfig.PROJECT -> if (projects == null) runCatching { vm.repo.togglProjects(g.workspaceId) }.onSuccess { projects = it }.onFailure { listFailed = true }
         }
     }
     SourceCard(
@@ -322,7 +330,10 @@ private fun TogglConfigEditor(g: TogglConfig, vm: PlannerViewModel, onChange: (T
                 contentPadding = CardField,
             )
         }
-        if (failed) Text(stringResource(R.string.load_failed), Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        if (failed) {
+            Text(stringResource(R.string.load_failed), Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = { attempt++ }, modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.action_retry)) }
+        }
         Text(stringResource(R.string.toggl_read_only), Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

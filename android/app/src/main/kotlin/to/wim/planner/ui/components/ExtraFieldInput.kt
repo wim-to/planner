@@ -84,6 +84,7 @@ fun ExtraFieldInputs(
                         optionLabel = { id -> if (id.isEmpty()) none else d.options.firstOrNull { it.first == id }?.second.orEmpty() },
                         onChoose = { onChange(d.name, it) },
                         contentPadding = contentPadding,
+                        isError = bad,
                     )
                 }
                 "multi_select" -> Column(Modifier.padding(contentPadding)) {
