@@ -209,6 +209,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var entryOpen by remember { mutableStateOf<TimeEntry?>(null) }
     // "+" → Timer (start now), a time picked in the calendar (the "+" choice at that time) and Timer at that time.
     var newTimer by remember { mutableStateOf(false) }
+    // The task the new-timer form is filled in with (the play button in a task's panel).
+    var newTimerTask by remember { mutableStateOf<Task?>(null) }
     var newAt by remember { mutableStateOf<Long?>(null) }
     var timerAt by remember { mutableStateOf<Long?>(null) }
     var pageGone by remember { mutableStateOf(false) }
@@ -542,7 +544,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     eventTarget?.let { EventDialog(it, model, vm, onOpenTask = { t -> taskOpen = t }, onDismiss = { eventTarget = null }) }
     taskOpen?.let { t ->
         val live = state.data.tasks.firstOrNull { it.id == t.id } ?: t
-        TaskDialog(live, model, vm, onOpenEntry = openEntry, onDismiss = { taskOpen = null })
+        TaskDialog(live, model, vm, onOpenEntry = openEntry, onStartTimer = { t -> taskOpen = null; newTimerTask = t; newTimer = true }, onDismiss = { taskOpen = null })
     }
     entryOpen?.let { e ->
         if (e.readOnly) {
@@ -554,7 +556,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             TimeEntryDialog(live, model, vm, onDismiss = { entryOpen = null })
         }
     }
-    if (newTimer) NewTimerSheet(model, vm, onDismiss = { newTimer = false })
+    if (newTimer) NewTimerSheet(model, vm, task = newTimerTask, onDismiss = { newTimer = false; newTimerTask = null })
     newAt?.let { at -> NewAtSheet(at, kinds, zone, onPick = { onNew(it, at) }, onDismiss = { newAt = null }) }
     timerAt?.let { at -> TimerRangeSheet(at, model, vm, onDismiss = { timerAt = null }) }
     if (pageGone) {

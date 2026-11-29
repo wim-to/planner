@@ -91,6 +91,7 @@ import to.wim.planner.data.model.ClickUpSource
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.NotionSource
 import to.wim.planner.data.model.Plan
+import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.ui.Format
@@ -381,11 +382,13 @@ private fun timeProjects(model: CalendarModel) = model.settings.projects.filter 
  * extra fields (opdracht is asked at Stop when needed). A bottom sheet, as every form.
  */
 @Composable
-fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit) {
+fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit, task: Task? = null) {
     val projects = timeProjects(model)
-    var description by rememberSaveable { mutableStateOf("") }
-    var project by rememberSaveable { mutableStateOf(projects.firstOrNull()?.id) }
-    var chosen by rememberSaveable { mutableStateOf(false) }
+    // From a task's panel: its title and project, and the timer is linked to the task.
+    val fromTask = NewKinds.timerTask(task, projects.map { it.id })
+    var description by rememberSaveable { mutableStateOf(fromTask?.title.orEmpty()) }
+    var project by rememberSaveable { mutableStateOf(fromTask?.projectId ?: projects.firstOrNull()?.id) }
+    var chosen by rememberSaveable { mutableStateOf(fromTask != null) }
     // "Begonnen om"; null starts now.
     var since by rememberSaveable { mutableStateOf<Int?>(null) }
     var info by remember { mutableStateOf<PlannerRepository.ExtraInfo?>(null) }
@@ -421,7 +424,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                 onClick = {
                     val start = since?.let { TimeTracking.startAt(it, System.currentTimeMillis(), model.zone) }
                     val chosen = opdracht.ifEmpty { opdrachten?.singleOrNull()?.first.orEmpty() }.ifEmpty { null }
-                    project?.let { vm.startTimer(it, description.trim(), null, start, extras, chosen) }
+                    project?.let { vm.startTimer(it, description.trim(), fromTask?.takeIf { t -> t.projectId == it }, start, extras, chosen) }
                     onDismiss()
                 },
                 enabled = project != null && info != null && (!required || description.isNotBlank()),
