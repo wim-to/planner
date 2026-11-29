@@ -52,6 +52,28 @@ class SettingsAndMergeTest {
     }
 
     @Test
+    fun `date and time formats and the display switches are read, checked and written back`() {
+        val d = SettingsCodec.decode(json("""{}"""))
+        assertEquals("DD/MM/YYYY", d.dateFormat)
+        assertEquals("24h", d.timeFormat)
+        assertEquals(true, d.showNotionLink)
+        assertEquals(true, d.showArchiveAction)
+        val s = SettingsCodec.decode(json("""{"dateFormat":"YYYY-MM-DD","timeFormat":"12h","showNotionLink":false,"showArchiveAction":false}"""))
+        assertEquals("YYYY-MM-DD", s.dateFormat)
+        assertEquals("12h", s.timeFormat)
+        assertEquals(false, s.showNotionLink)
+        assertEquals(false, s.showArchiveAction)
+        val odd = SettingsCodec.decode(json("""{"dateFormat":"D.M.Y","timeFormat":"am/pm"}"""))
+        assertEquals("DD/MM/YYYY", odd.dateFormat)
+        assertEquals("24h", odd.timeFormat)
+        val out = SettingsCodec.encode(s)
+        assertEquals(JsonPrimitive("YYYY-MM-DD"), out["dateFormat"])
+        assertEquals(JsonPrimitive("12h"), out["timeFormat"])
+        assertEquals(JsonPrimitive(false), out["showNotionLink"])
+        assertEquals(JsonPrimitive(false), out["showArchiveAction"])
+    }
+
+    @Test
     fun `defaults for a missing or odd document`() {
         val s = SettingsCodec.decode(json("""{"lang":"nl-BE","weekStart":0,"hours":{"from":22,"to":3}}"""))
         assertEquals("nl", s.lang)

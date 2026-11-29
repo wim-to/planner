@@ -83,6 +83,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import to.wim.planner.R
+import to.wim.planner.ui.Format
 import to.wim.planner.ui.theme.ReadableWidth
 import to.wim.planner.ui.theme.readableWidth
 
@@ -331,7 +332,7 @@ fun DatePickerButton(label: String, day: LocalDate?, text: String, onPick: (Loca
 @Composable
 fun TimePickerButton(label: String, minute: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
-    val text = "%02d:%02d".format(minute / 60, minute % 60)
+    val text = Format.minuteLabel(minute)
     OutlinedButton(
         onClick = { open = true },
         contentPadding = PickerPadding,
@@ -344,11 +345,11 @@ fun TimePickerButton(label: String, minute: Int, onPick: (Int) -> Unit, modifier
     if (open) TimePickerDialogFor(label, minute, onPick, onDismiss = { open = false })
 }
 
-/** Material's time picker (24 hours) in a dialog. */
+/** Material's time picker in a dialog (24 hours, or AM/PM with the 12h time format). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimePickerDialogFor(label: String, minute: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
-    val state = rememberTimePickerState(minute / 60, minute % 60, is24Hour = true)
+    val state = rememberTimePickerState(minute / 60, minute % 60, is24Hour = Format.timeFormat != "12h")
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(label) },
@@ -446,7 +447,7 @@ fun DateText(label: String, day: LocalDate, text: String, onPick: (LocalDate) ->
 @Composable
 fun TimeText(label: String, minute: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     var open by remember { mutableStateOf(false) }
-    val text = "%02d:%02d".format(minute / 60, minute % 60)
+    val text = Format.minuteLabel(minute)
     Box(
         modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { open = true }.padding(horizontal = 8.dp).semantics { contentDescription = "$label: $text" },
         contentAlignment = Alignment.CenterEnd,

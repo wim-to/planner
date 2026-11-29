@@ -273,7 +273,7 @@ fun TimeGrid(
                 Column(Modifier.width(GUTTER).fillMaxHeight()) {
                     for (h in from until to) {
                         Box(Modifier.height(HOUR).fillMaxWidth().padding(end = 6.dp), contentAlignment = Alignment.TopEnd) {
-                            if (h > from) Text(Format.minuteText(h * 60), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.offset(y = (-7).dp))
+                            if (h > from) Text(Format.hourLabel(h), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.offset(y = (-7).dp))
                         }
                     }
                 }

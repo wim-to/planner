@@ -396,4 +396,22 @@
     <string name="extra_missing">Sommige velden van dit project kunnen niet getoond worden: ze zijn hernoemd of verwijderd in Notion, of ze verwijzen naar een database die niet met Planner gedeeld is.</string>
     <string name="extra_options_failed">De keuzes van sommige velden konden niet geladen worden.</string>
     <string name="extra_required_before_stop">Vul de verplichte velden (rood) in voor je stopt.</string>
+    <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->
+    <string name="time_running_list">Lopende timers</string>
+    <string name="time_recent">Recent</string>
+    <string name="time_recent_none">Nog geen gestopte tijdregistraties.</string>
+    <string name="time_recent_error">Recente tijdregistraties konden niet geladen worden.</string>
+    <string name="timer_restart">Opnieuw starten met dezelfde gegevens</string>
+    <string name="timer_continue_here">Hier verdergaan</string>
+    <string name="timer_this_device">Op dit apparaat</string>
+    <string name="timer_stop_this">%1$s stoppen</string>
+    <string name="date_format">Datumnotatie</string>
+    <string name="time_format">Tijdnotatie</string>
+    <string name="time_24h">24 uur</string>
+    <string name="time_12h">12 uur</string>
+    <string name="show_notion_link">Toon \"Openen in Notion\"</string>
+    <string name="show_archive_action">Toon verwijderen</string>
+    <string name="dynamic_color">Dynamische kleuren</string>
+    <string name="dynamic_color_help">Kleuren van je achtergrond gebruiken (alleen op dit apparaat)</string>
+    <string name="action_choose_pages">Pagina\'s kiezen</string>
 </resources>

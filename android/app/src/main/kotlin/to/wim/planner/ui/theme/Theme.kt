@@ -1,6 +1,9 @@
 package to.wim.planner.ui.theme
 
 import android.app.Activity
+import android.os.Build
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -89,7 +92,7 @@ internal val DarkColors = darkColorScheme(
 
 /** [theme] is the synced setting: "system", "light" or "dark". */
 @Composable
-fun PlannerTheme(theme: String = "system", content: @Composable () -> Unit) {
+fun PlannerTheme(theme: String = "system", dynamicColor: Boolean = false, content: @Composable () -> Unit) {
     val dark = when (theme) {
         "dark" -> true
         "light" -> false
@@ -105,5 +108,10 @@ fun PlannerTheme(theme: String = "system", content: @Composable () -> Unit) {
             }
         }
     }
-    MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, content = content)
+    val colors = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> if (dark) dynamicDarkColorScheme(view.context) else dynamicLightColorScheme(view.context)
+        dark -> DarkColors
+        else -> LightColors
+    }
+    MaterialTheme(colorScheme = colors, content = content)
 }

@@ -267,7 +267,7 @@ class NextWidget : GlanceAppWidget() {
 @Composable
 internal fun NextContent(st: PlannerState, settings: PlannerSettings, now: Long) {
     val ctx = LocalContext.current
-    val run = TimeTracking.current(st.data.entries)
+    val run = st.data.running
     val next = Agenda.next(now, input(st), st.membership, settings, zone)
     Frame(onClick = Widgets.open(ctx, next?.event?.let { "event:${it.key}" } ?: next?.task?.let { "task:${it.id}" } ?: "")) {
         Column(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -315,7 +315,7 @@ internal fun TasksContent(st: PlannerState, settings: PlannerSettings, now: Long
     val ctx = LocalContext.current
     val filter = chosen?.takeIf { f -> settings.projects.any { it.id == f } }
     val today = Dates.dayOf(now, zone)
-    val running = TimeTracking.current(st.data.entries) != null
+    val running = st.data.running != null
     val tasks = st.data.tasks.filter { !it.done && settings.project(it.projectId)?.hidden != true && (filter == null || it.projectId == filter) }
     val groups = TaskGrouping.group(tasks, today, settings.weekStart, settings.projects.map { it.id }) { !Planning.inTaken(it, now, zone) }
     Frame {
@@ -403,7 +403,7 @@ class TimerWidget : GlanceAppWidget() {
 @Composable
 internal fun TimerContent(st: PlannerState, settings: PlannerSettings) {
     val ctx = LocalContext.current
-    val run = TimeTracking.current(st.data.entries)
+    val run = st.data.running
     Frame {
         Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             if (run == null) {
@@ -558,7 +558,7 @@ internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: L
     val ctx = LocalContext.current
     val today = Dates.dayOf(now, zone)
     val items = Agenda.day(today, input(st), st.membership, settings, zone).filter { it.allDay || it.end > now }
-    val running = TimeTracking.current(st.data.entries) != null
+    val running = st.data.running != null
     val tasks = st.data.tasks.filter { !it.done && settings.project(it.projectId)?.hidden != true }
     val due = TaskGrouping.group(tasks, today, settings.weekStart, settings.projects.map { it.id }) { true }
         .filter { it.group == DeadlineGroup.Late || it.group == DeadlineGroup.Today }

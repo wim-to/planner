@@ -250,4 +250,44 @@ class TimeTrackingTest {
         assertEquals(on("2026-11-28", "23:30"), TimeTracking.stopAt(start, 23 * 60 + 30, now, zone))
         assertEquals(on("2026-11-29", "01:00"), TimeTracking.stopAt(start, 60, now, zone))
     }
+    @Test
+    fun `the empty-description title follows the chosen date format`() {
+        val start = at("09:05")
+        assertEquals("11/28/2026", TimeTracking.fallbackTitle(start, zone, "MM/DD/YYYY"))
+        assertEquals("""{"title":[{"text":{"content":"2026-11-28"}}]}""", TimeTracking.startProperties(cfg, "status", "", start, null, null, zone, dateFormat = "YYYY-MM-DD")["Naam"].toString())
+        assertEquals("""{"title":[{"text":{"content":"11/28/2026"}}]}""", TimeTracking.stopProperties(cfg, "status", start, at("10:00"), "", null, zone, dateFormat = "MM/DD/YYYY")["Naam"].toString())
+    }
+
+    @Test
+    fun `the timer chosen with continue here wins while it runs, else the newest`() {
+        val a = TimeEntry("a", "p", "", at("08:00"), null, running = true)
+        val b = TimeEntry("b", "p", "", at("09:00"), null, running = true)
+        assertEquals("a", TimeTracking.current(listOf(a, b), "a")?.id)
+        assertEquals("b", TimeTracking.current(listOf(a.copy(running = false, end = at("08:30")), b), "a")?.id)
+        assertEquals("b", TimeTracking.current(listOf(a, b), "gone")?.id)
+        assertEquals(listOf("b", "a"), TimeTracking.runningTimers(listOf(a, b, b.copy(id = "c", running = false, end = at("10:00")))).map { it.id })
+    }
+
+    @Test
+    fun `recent holds the stopped entries of every project, newest first, at most 15`() {
+        assertEquals("""{"property":"Status","status":{"equals":"Klaar"}}""", TimeTracking.recentFilter(cfg, "status").toString())
+        assertEquals("""{"property":"Status","select":{"equals":"Klaar"}}""", TimeTracking.recentFilter(cfg, "select").toString())
+        assertEquals("""[{"property":"Datum","direction":"descending"}]""", TimeTracking.recentSorts(cfg).toString())
+        val p1 = (0 until 10).map { TimeEntry("a$it", "p1", "", at("08:00") + it * Dates.HOUR, at("08:00") + it * Dates.HOUR + 1) }
+        val p2 = (0 until 10).map { TimeEntry("b$it", "p2", "", at("08:30") + it * Dates.HOUR, at("08:30") + it * Dates.HOUR + 1) }
+        val running = TimeEntry("r", "p2", "", at("23:00"), null, running = true)
+        val merged = TimeTracking.mergeRecent(listOf(p1, p2 + running + p2[0]))
+        assertEquals(15, merged.size)
+        assertEquals("b9", merged.first().id)
+        assertTrue(merged.none { it.running })
+        assertEquals(merged.map { it.id }.distinct(), merged.map { it.id })
+        assertEquals(merged.sortedByDescending { it.start }, merged)
+    }
+
+    @Test
+    fun `start again keeps project, description, task, opdracht and extra values`() {
+        val e = TimeEntry("1", "p", "Mail", at("09:00"), at("10:00"), taskIds = listOf("t"), opdrachtIds = listOf("o"), extraValues = mapOf("Klant" to "Intern"))
+        assertEquals(TimeTracking.Restart("p", "Mail", "t", "o", mapOf("Klant" to "Intern")), TimeTracking.restartDetails(e))
+        assertEquals(TimeTracking.Restart("p", "", null, null, emptyMap()), TimeTracking.restartDetails(TimeEntry("2", "p", "", at("09:00"), at("10:00"))))
+    }
 }

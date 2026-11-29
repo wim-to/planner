@@ -146,6 +146,7 @@ import to.wim.planner.ui.dialogs.QuickAdd
 import to.wim.planner.ui.dialogs.QuickAddDialog
 import to.wim.planner.ui.dialogs.TaskDialog
 import to.wim.planner.ui.dialogs.TimeEntryDialog
+import to.wim.planner.ui.time.TimeScreen
 import to.wim.planner.ui.dialogs.TimerPromptDialog
 import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragItem
@@ -201,6 +202,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var showSettings by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf(false) }
     var fullTasks by remember { mutableStateOf(false) }
+    var timeScreen by remember { mutableStateOf(false) }
     var fabOpen by remember { mutableStateOf(false) }
     var pickDate by remember { mutableStateOf(false) }
     var moveAsk by remember { mutableStateOf<Pair<CalEvent, Long>?>(null) }
@@ -289,7 +291,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         newItem(kind, now, zone, { eventTarget = it }, { newTimer = true })
     }
     // A new timer from the app bar: Notion connected and a project with time tracking set up.
-    val running = TimeTracking.current(model.data.entries)
+    val running = model.data.running
     val canTime = accounts[Service.NOTION]?.status == AccountStatus.CONNECTED && settings.projects.any { it.time?.ready == true }
     // Open tasks still waiting in Taken, for the count next to the sheet's title.
     val openCount = model.data.tasks.count { model.taskVisible(it) && Planning.inTaken(it, now, zone) }
@@ -340,6 +342,15 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         )
                     }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 28.dp))
+                    if (canTime) {
+                        NavigationDrawerItem(
+                            label = { Text(stringResource(R.string.time)) },
+                            icon = { Icon(Icons.Outlined.Timer, null) },
+                            selected = false,
+                            onClick = { timeScreen = true; scope.launch { drawer.close() } },
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
+                    }
                     NavigationDrawerItem(
                         label = { Text(stringResource(R.string.settings)) },
                         icon = { Icon(Icons.Outlined.Settings, null) },
@@ -444,7 +455,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // "+" and its menu, over a scrim while open.
             // Hidden while dragging, while Taken is pulled up and while a panel covers the screen.
             val sheetUp = !wide && (sheet.bottomSheetState.targetValue == SheetValue.Expanded || sheet.bottomSheetState.currentValue == SheetValue.Expanded)
-            val panelOpen = eventTarget != null || taskOpen != null || entryOpen != null || newTimer || quickAdd != null || showSettings || search || fullTasks
+            val panelOpen = eventTarget != null || taskOpen != null || entryOpen != null || newTimer || quickAdd != null || showSettings || search || fullTasks || timeScreen
             val fabVisible = !drag.dragging && !sheetUp && !panelOpen
             LaunchedEffect(fabVisible) { if (!fabVisible) fabOpen = false }
             // Above the Taken sheet's peek on a phone, and above the timer bar while a timer runs.
@@ -488,8 +499,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         val live = state.data.tasks.firstOrNull { it.id == t.id } ?: t
         TaskDialog(live, model, vm, onOpenEntry = openEntry, onDismiss = { taskOpen = null })
     }
+    if (timeScreen) TimeScreen(model, vm, onNewTimer = { newTimer = true }, onOpenEntry = openEntry, onDismiss = { timeScreen = false })
     entryOpen?.let { e ->
-        val live = state.data.entries.firstOrNull { it.id == e.id } ?: e
+        // A running or visible entry, or one of "Recent".
+        val live = state.data.entries.firstOrNull { it.id == e.id } ?: state.data.recent.firstOrNull { it.id == e.id } ?: e
         TimeEntryDialog(live, model, vm, onDismiss = { entryOpen = null })
     }
     if (newTimer) NewTimerDialog(model, vm, onDismiss = { newTimer = false })
@@ -608,7 +621,7 @@ private fun FabMenu(open: Boolean, setOpen: (Boolean) -> Unit, onNew: (NewKind) 
 /** The running timer: project colour, description, live counter and stop; tapping the bar edits it. */
 @Composable
 private fun TimerBar(model: CalendarModel, vm: PlannerViewModel, onOpen: (TimeEntry) -> Unit) {
-    val run = TimeTracking.current(model.data.entries) ?: return
+    val run = model.data.running ?: return
     val project = model.settings.project(run.projectId)
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.fillMaxWidth()) {
         Row(

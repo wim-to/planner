@@ -78,7 +78,14 @@ data class PlannerData(
     val email: String? = null,
     val clickupUser: CuUser? = null,
     val updatedAt: Long? = null,
-)
+    /** "Recent": the last 15 stopped entries over all time projects. */
+    val recent: List<TimeEntry> = emptyList(),
+    /** The running timer chosen with "Hier verdergaan" when several run (device-only, in the cache). */
+    val activeTimerId: String? = null,
+) {
+    /** The timer this device shows (notification, timer bar, widgets): the chosen one, else the newest running. */
+    val running: TimeEntry? get() = TimeTracking.current(entries, activeTimerId)
+}
 
 /** What the screens observe: the data plus per-source errors and loading flags. */
 data class PlannerState(
@@ -89,6 +96,8 @@ data class PlannerState(
     /** True until the first load (or the cache) has data. */
     val initial: Boolean = true,
     val syncError: LoadError? = null,
+    /** "Recent" could not be loaded (the list keeps what it had). */
+    val recentError: Boolean = false,
 )
 
 /**
@@ -235,9 +244,11 @@ class PlannerRepository(
             }
             val taskJob = async { loadTasks(s, old, errors) }
             val timeJob = async { loadEntries(s, from, to, old, errors) }
+            val recentJob = async { loadRecentEntries(s, old.recent) }
             val events = evJob.await()
             val (tasks, schemas, cuUser) = taskJob.await()
             val (entries, timeSchemas) = timeJob.await()
+            val (recent, recentFailed) = recentJob.await()
             val data = PlannerData(
                 calendars = calendars,
                 events = events,
@@ -249,9 +260,11 @@ class PlannerRepository(
                 email = email,
                 clickupUser = cuUser,
                 updatedAt = clock(),
+                recent = recent,
+                activeTimerId = old.activeTimerId,
             )
             if (writes == 0) setData(data, initial = false)
-            _state.update { it.copy(errors = errors, loading = false) }
+            _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed) }
             cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), data))
         }
         followMovedHosts(from, to)
@@ -344,6 +357,40 @@ class PlannerRepository(
         val r = TimeTracking.reconcile(loaded, old.entries, failed, recentlyStarted, recentlyStopped, clock())
         if (r.stoppedElsewhere != null && timeProjects.any { it.id == r.stoppedElsewhere.projectId }) _notices.emit(Notice.TimerStoppedElsewhere)
         r.entries to schemas
+    }
+
+    /**
+     * The last 15 stopped entries over all time projects (Time Tracker's "Recent"): per project the
+     * done ones, newest first. A project that fails keeps what [old] had for it; the flag says so.
+     */
+    private suspend fun loadRecentEntries(s: PlannerSettings, old: List<TimeEntry>): Pair<List<TimeEntry>, Boolean> = coroutineScope {
+        if (!accounts.isConnected(Service.NOTION)) return@coroutineScope old to false
+        val z = zone()
+        var failed = false
+        val lists = s.projects.filter { it.time?.ready == true }.map { p ->
+            async {
+                val cfg = p.time!!
+                try {
+                    val type = statusType(cfg.db, cfg.status)
+                    notion.query(cfg.db, TimeTracking.recentFilter(cfg, type), TimeTracking.recentSorts(cfg), maxPages = 1).mapNotNull { TimeTracking.parseEntry(it, cfg, p.id, z) }
+                } catch (e: Exception) {
+                    failed = true
+                    old.filter { it.projectId == p.id }
+                }
+            }
+        }.awaitAll()
+        TimeTracking.mergeRecent(lists) to failed
+    }
+
+    /** "Opnieuw proberen" under Recent. */
+    suspend fun loadRecent() {
+        val (recent, failed) = loadRecentEntries(_settings.value, _state.value.data.recent)
+        _state.update { st -> st.copy(data = st.data.copy(recent = recent), recentError = failed) }
+    }
+
+    /** "Hier verdergaan": with several running timers, this device shows and stops [entry]. */
+    fun continueHere(entry: TimeEntry) {
+        _state.update { st -> st.copy(data = st.data.copy(activeTimerId = entry.id)) }
     }
 
     private fun setData(data: PlannerData, initial: Boolean) {
@@ -752,7 +799,7 @@ class PlannerRepository(
 
     // ---------------------------------------------------------------- time tracking
 
-    fun runningEntry(): TimeEntry? = TimeTracking.current(_state.value.data.entries)
+    fun runningEntry(): TimeEntry? = _state.value.data.running
 
     /**
      * A timer change pushed from Windows or the website (RemoteTimer): changes the entries here
@@ -768,8 +815,16 @@ class PlannerRepository(
         return changed
     }
 
+    /** Changes the entries; the same change reaches the copy of an entry in "Recent". */
     private fun replaceEntries(transform: (List<TimeEntry>) -> List<TimeEntry>) {
-        _state.update { st -> st.copy(data = st.data.copy(entries = transform(st.data.entries))) }
+        _state.update { st ->
+            val entries = transform(st.data.entries)
+            val byId = entries.associateBy { it.id }
+            val ids = st.data.entries.map { it.id }.toSet()
+            // An entry dropped from the list (deleted, gone) leaves Recent too; an edited one is updated there.
+            val recent = st.data.recent.mapNotNull { r -> byId[r.id] ?: r.takeIf { it.id !in ids } }
+            st.copy(data = st.data.copy(entries = entries, recent = recent))
+        }
     }
 
     private suspend fun statusType(db: String, prop: String): String {
@@ -826,19 +881,21 @@ class PlannerRepository(
      * Starts a timer (the running one, if any, has to be stopped first by the caller), now or at
      * [start] ("Begonnen om"), with its [extraValues].
      */
-    suspend fun startTimer(projectId: String, description: String, task: Task?, opdrachtId: String?, start: Long? = null, extraValues: Map<String, String> = emptyMap()): TimeEntry? {
+    suspend fun startTimer(projectId: String, description: String, task: Task?, opdrachtId: String?, start: Long? = null, extraValues: Map<String, String> = emptyMap(), taskPageId: String? = null): TimeEntry? {
         val p = _settings.value.project(projectId)
         val cfg = p?.time?.takeIf { it.ready } ?: return null.also { _notices.emit(Notice.TimeNotSetUp) }
         val now = start ?: clock()
         val z = zone()
-        val taskId = task?.takeIf { it.kind == SourceKind.NOTION }?.id
+        val taskId = task?.takeIf { it.kind == SourceKind.NOTION }?.id ?: taskPageId
         return try {
             val extra = if (extraValues.isEmpty()) emptyMap() else ExtraFields.properties(extraTypes(cfg), extraValues, z)
-            val page = notion.createPage(cfg.db, TimeTracking.startProperties(cfg, statusType(cfg.db, cfg.status), description, now, taskId, opdrachtId, z, extra))
+            val page = notion.createPage(cfg.db, TimeTracking.startProperties(cfg, statusType(cfg.db, cfg.status), description, now, taskId, opdrachtId, z, extra, _settings.value.dateFormat))
             val entry = TimeTracking.parseEntry(page, cfg, p.id, z)
                 ?: TimeEntry(Slots.notionId(page.s("id").orEmpty()) ?: "", p.id, description, now, null, true, listOfNotNull(taskId), extraValues = extraValues)
             recentlyStarted[entry.id] = clock()
             replaceEntries { it + entry.copy(running = true, end = null) }
+            // The new timer is this device's timer, also when other timers still run.
+            _state.update { st -> st.copy(data = st.data.copy(activeTimerId = entry.id)) }
             entry
         } catch (e: Exception) {
             report(e, Service.NOTION)
@@ -889,14 +946,16 @@ class PlannerRepository(
         return try {
             val extra = if (extraValues.isNullOrEmpty()) emptyMap() else ExtraFields.properties(extraTypes(cfg), extraValues, z, clear = true)
             val props = if (stopping && end != null) {
-                TimeTracking.stopProperties(cfg, statusType(cfg.db, cfg.status), start, end, description, opdrachtId, z, extra)
+                TimeTracking.stopProperties(cfg, statusType(cfg.db, cfg.status), start, end, description, opdrachtId, z, extra, _settings.value.dateFormat)
             } else {
-                TimeTracking.editProperties(cfg, description ?: entry.description, start, end, opdrachtId, z, extra)
+                TimeTracking.editProperties(cfg, description ?: entry.description, start, end, opdrachtId, z, extra, dateFormat = _settings.value.dateFormat)
             }
             notion.updatePage(entry.id, props)
             if (stopping) {
                 recentlyStarted.remove(entry.id)
                 recentlyStopped[entry.id] = clock() to updated
+                // The stopped entry is the newest in Recent at once.
+                _state.update { st -> st.copy(data = st.data.copy(recent = TimeTracking.mergeRecent(listOf(listOf(updated), st.data.recent)))) }
             }
             if (!quiet) _notices.emit(if (stopping) Notice.TimerStopped else Notice.TimerSaved)
             true
@@ -920,7 +979,7 @@ class PlannerRepository(
         val z = zone()
         return try {
             val extra = if (extraValues.isNullOrEmpty()) emptyMap() else ExtraFields.properties(extraTypes(cfg), extraValues, z, clear = true)
-            notion.updatePage(entry.id, TimeTracking.editProperties(cfg, description, start ?: entry.start, null, null, z, extra, writeDate = start != null))
+            notion.updatePage(entry.id, TimeTracking.editProperties(cfg, description, start ?: entry.start, null, null, z, extra, writeDate = start != null, dateFormat = _settings.value.dateFormat))
             replaceEntries { list ->
                 list.map {
                     if (it.id != entry.id) it else it.copy(
@@ -947,6 +1006,7 @@ class PlannerRepository(
     suspend fun deleteEntry(entry: TimeEntry): Boolean = try {
         notion.archivePage(entry.id)
         replaceEntries { list -> list.filter { it.id != entry.id } }
+        _state.update { st -> st.copy(data = st.data.copy(recent = st.data.recent.filter { it.id != entry.id })) }
         true
     } catch (e: Exception) {
         report(e, Service.NOTION)

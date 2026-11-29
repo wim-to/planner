@@ -47,7 +47,7 @@ object Background {
             emptyList()
         }
         Alarms.schedule(app, reminders)
-        val run = TimeTracking.current(d.entries)
+        val run = d.running
         if (run != null) {
             Notifications.showTimer(
                 app,

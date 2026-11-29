@@ -23,6 +23,11 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
+import android.content.Intent
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -88,6 +93,7 @@ import androidx.compose.foundation.selection.toggleable
 @Composable
 fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit) {
     val zone = model.zone
+    val context = LocalContext.current
     val project = model.settings.project(entry.projectId)
     val cfg = project?.time
     val opdracht0 = entry.opdrachtIds.firstOrNull().orEmpty()
@@ -184,9 +190,17 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
             }
         },
         actions = {
+            // ▶ starts a stopped entry again (as Time Tracker's Recent).
+            if (!running) IconButton(onClick = { vm.restartEntry(entry); onDismiss() }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_restart)) }
+            val url = entry.url
+            if (model.settings.showNotionLink && url != null) {
+                IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_notion)) }
+            }
             // A running timer is discarded, never blocked by what a stop would require.
-            val label = stringResource(if (TimeTracking.deleteConfirm(entry) == TimeTracking.DeleteConfirm.DISCARD_TIMER) R.string.timer_discard else R.string.action_delete)
-            IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, label) }
+            if (model.settings.showArchiveAction) {
+                val label = stringResource(if (TimeTracking.deleteConfirm(entry) == TimeTracking.DeleteConfirm.DISCARD_TIMER) R.string.timer_discard else R.string.action_delete)
+                IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, label) }
+            }
         },
     ) {
         PlainField(
