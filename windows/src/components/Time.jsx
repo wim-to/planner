@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { ArrowClockwise20Regular, Delete16Regular, ErrorCircle16Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, sameDay } from '../lib/dates.js';
-import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, capitalize, fmtNumDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, capitalize, fmtShortDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
 import { currentRunning, runningTimers, startAt } from '../lib/timeTracking.js';
 import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime } from '../lib/newKinds.js';
@@ -145,7 +145,7 @@ export function TimePane({ mini = false }) {
 /** "Lopende timers": every running entry (any day, any project) when more than one runs, as Time Tracker. */
 function RunningTimers() {
   const t = useT();
-  useLocale();
+  const locale = useLocale();
   const entries = useStore((s) => s.entries);
   const activeTimerId = useStore((s) => s.activeTimerId);
   const projects = useStore((s) => s.settings.projects);
@@ -170,7 +170,7 @@ function RunningTimers() {
                 <span className="stack grow" style={{ gap: 0, minWidth: 0 }}>
                   <span className="ellipsis">{title}</span>
                   <span className="muted small ellipsis">
-                    {p ? p.name : ''} · {sameDay(e.start, new Date()) ? '' : `${fmtNumDate(e.start)} `}
+                    {p ? p.name : ''} · {sameDay(e.start, new Date()) ? '' : `${fmtShortDate(e.start, locale)} `}
                     {fmtTime(e.start)}
                     {here ? ` · ${t('timer.thisDevice')}` : ''}
                   </span>
@@ -200,7 +200,7 @@ function RunningTimers() {
 /** "Recent": the last 15 stopped entries over all time projects, each with ▶ (start again with the same details). */
 function RecentEntries() {
   const t = useT();
-  useLocale();
+  const locale = useLocale();
   const recent = useStore((s) => s.recent);
   const grouped = useStore((s) => s.settings.groupByProject);
   const projects = useStore((s) => s.settings.projects);
@@ -232,8 +232,9 @@ function RecentEntries() {
                   <span className="stack grow" style={{ gap: 0, minWidth: 0 }}>
                     <span className="ellipsis">{e.description || t('timer.noDescription')}</span>
                     <span className="muted small ellipsis">
-                      {p ? `${p.name} · ` : ''}
-                      {fmtNumDate(e.start)} {fmtTime(e.start)}–{e.end ? fmtTime(e.end) : ''}
+                      {/* Grouped, the project is the group's heading: the row keeps the room for the date and times. */}
+                      {p && !grouped ? `${p.name} · ` : ''}
+                      {fmtShortDate(e.start, locale)} {fmtTime(e.start)}–{e.end ? fmtTime(e.end) : ''}
                     </span>
                   </span>
                 </button>

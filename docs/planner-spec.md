@@ -211,7 +211,10 @@ runs).
 **Recent** (as Time Tracker): the last 15 stopped entries over all time projects (status = done,
 newest first, one Notion query per project, loaded with every refresh). Each opens its panel and
 has ▶ (start again with the same description, task, opdracht and extra fields; "Timer wisselen?"
-when one runs), Openen in Notion and Verwijderen. When it can't load, a line with **Opnieuw
+when one runs), Openen in Notion and Verwijderen. Its second line is the project (left out when
+grouped by project: the block's heading names it), then a short date (the weekday and day and month
+in the order of `dateFormat`, e.g. `di 24/11`; the year only for another year; Lopende timers use
+the same for a timer from another day) and the times. When it can't load, a line with **Opnieuw
 proberen** shows and the old list stays. ▶ is also in the panel of a stopped entry. For 60 s after this device started or stopped a
 timer, the poll keeps it as it is (Notion's search lags); a timer that disappears otherwise shows
 "Timer is op een ander apparaat gestopt." A page Notion no longer finds (404) on stop, save or
