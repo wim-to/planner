@@ -1,5 +1,8 @@
 package to.wim.planner.ui.dialogs
 
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.graphics.Color
+import to.wim.planner.ui.components.InputSheet
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -443,28 +446,23 @@ private fun Invitation(e: CalEvent, vm: PlannerViewModel, context: android.conte
     }
 }
 
-/** "Deze afspraak / Deze en volgende / Alle afspraken" for a repeating event. */
+/**
+ * "Deze afspraak / Deze en volgende / Alle afspraken" for a repeating event: a question with an
+ * answer button each (as the question on Windows and the web), no fields.
+ */
 @Composable
 fun ScopeDialog(onPick: (SeriesScope) -> Unit, onDismiss: () -> Unit) {
-    var scope by remember { mutableStateOf(SeriesScope.THIS) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.scope_title)) },
-        text = {
-            Column {
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
                 listOf(SeriesScope.THIS to R.string.scope_this, SeriesScope.FOLLOWING to R.string.scope_following, SeriesScope.ALL to R.string.scope_all).forEach { (s, label) ->
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(scope == s, onClick = { scope = s }, role = Role.RadioButton),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(scope == s, null)
-                        Text(stringResource(label), Modifier.padding(start = 12.dp))
-                    }
+                    TextButton(onClick = { onPick(s) }) { Text(stringResource(label)) }
                 }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
             }
         },
-        confirmButton = { TextButton(onClick = { onPick(scope) }) { Text(stringResource(R.string.action_ok)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -472,23 +470,24 @@ fun ScopeDialog(onPick: (SeriesScope) -> Unit, onDismiss: () -> Unit) {
 @Composable
 fun TaskPicker(tasks: List<Task>, onPick: (Task) -> Unit, onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.slot_add_task)) },
-        text = {
-            Column {
-                OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.search)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                val list = tasks.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }.sortedBy { it.title.lowercase() }.take(40)
-                if (list.isEmpty()) Text(stringResource(R.string.tasks_empty), Modifier.padding(top = 12.dp))
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                    items(list.size) { i ->
-                        val t = list[i]
-                        ListItem(headlineContent = { Text(t.title) }, supportingContent = { Text(Format.value(t.ps).ifEmpty { stringResource(R.string.not_planned) }) }, modifier = Modifier.selectable(false, onClick = { onPick(t) }, role = Role.Button))
-                    }
-                }
-            }
-        },
-        confirmButton = {},
+    InputSheet(
+        title = stringResource(R.string.slot_add_task),
+        onDismiss = onDismiss,
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
+    ) {
+        OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.search)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        val list = tasks.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }.sortedBy { it.title.lowercase() }.take(40)
+        if (list.isEmpty()) Text(stringResource(R.string.tasks_empty), Modifier.padding(top = 12.dp))
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 360.dp)) {
+            items(list.size) { i ->
+                val t = list[i]
+                ListItem(
+                    headlineContent = { Text(t.title) },
+                    supportingContent = { Text(Format.value(t.ps).ifEmpty { stringResource(R.string.not_planned) }) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.selectable(false, onClick = { onPick(t) }, role = Role.Button),
+                )
+            }
+        }
+    }
 }

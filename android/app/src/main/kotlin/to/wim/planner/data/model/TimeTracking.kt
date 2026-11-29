@@ -252,6 +252,24 @@ object TimeTracking {
     }
 
     /**
+     * Properties of an entry recorded afterwards for a chosen range ("+" → Timer with a time range
+     * picked in the calendar): title, start and end as chosen (no rounding) and the done status, as
+     * the web app's `createEntry`.
+     */
+    fun entryProperties(
+        cfg: TimeConfig,
+        statusType: String,
+        description: String,
+        start: Long,
+        end: Long,
+        zone: ZoneId,
+        dateFormat: String = DisplayFormat.DATE_FORMATS[0],
+    ): JsonObject = JsonObject(
+        startProperties(cfg, statusType, description, start, null, null, zone, dateFormat = dateFormat) +
+            stopProperties(cfg, statusType, start, end, description, null, zone, dateFormat = dateFormat),
+    )
+
+    /**
      * Properties for editing an entry, running or not (web `editProperties`): description, start
      * (and end when stopped) and the opdracht. A running entry keeps its open range and its
      * running status, so no status is written. [opdrachtId] null leaves the relation as it is; an

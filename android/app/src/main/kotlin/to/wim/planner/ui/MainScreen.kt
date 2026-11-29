@@ -141,9 +141,17 @@ import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.dialogs.EventDialog
 import to.wim.planner.ui.dialogs.EventTarget
-import to.wim.planner.ui.dialogs.NewTimerDialog
+import to.wim.planner.ui.dialogs.NewTimerSheet
 import to.wim.planner.ui.dialogs.QuickAdd
-import to.wim.planner.ui.dialogs.QuickAddDialog
+import to.wim.planner.ui.dialogs.TaskSheet
+import to.wim.planner.ui.dialogs.TimerRangeSheet
+import to.wim.planner.ui.components.InputSheet
+import to.wim.planner.data.model.NewKind
+import to.wim.planner.data.model.NewKinds
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.graphics.Color
 import to.wim.planner.ui.dialogs.TaskDialog
 import to.wim.planner.ui.dialogs.TimeEntryDialog
 import to.wim.planner.ui.time.TimeScreen
@@ -196,7 +204,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var eventTarget by remember { mutableStateOf<EventTarget?>(null) }
     var taskOpen by remember { mutableStateOf<Task?>(null) }
     var entryOpen by remember { mutableStateOf<TimeEntry?>(null) }
+    // "+" → Timer (start now), a time picked in the calendar (the "+" choice at that time) and Timer at that time.
     var newTimer by remember { mutableStateOf(false) }
+    var newAt by remember { mutableStateOf<Long?>(null) }
+    var timerAt by remember { mutableStateOf<Long?>(null) }
     var pageGone by remember { mutableStateOf(false) }
     var quickAdd by remember { mutableStateOf<QuickAdd?>(null) }
     var showSettings by remember { mutableStateOf(false) }
@@ -286,13 +297,22 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val openEntry = { e: TimeEntry -> entryOpen = e }
     val play = { t: Task -> vm.startTimer(t.projectId, t.title, t) }
     // The days the task groups show one by one; in the month view the week of the chosen day (as on Windows and the web).
-    val onNew = { kind: NewKind ->
-        fabOpen = false
-        newItem(kind, now, zone, { eventTarget = it }, { newTimer = true })
-    }
-    // A new timer from the app bar: Notion connected and a project with time tracking set up.
+    // Timer in "+": Notion connected and a project with time tracking set up.
     val running = model.data.running
     val canTime = accounts[Service.NOTION]?.status == AccountStatus.CONNECTED && settings.projects.any { it.time?.ready == true }
+    val kinds = NewKinds.offered(canTime)
+    // "+" (no time: the next hour, a timer starts now) or the choice at a time picked in the calendar.
+    val onNew = { kind: NewKind, at: Long? ->
+        fabOpen = false
+        newAt = null
+        val start = at ?: Dates.at(Dates.dayOf(now, zone), (Dates.minuteOfDay(now, zone) / 60 + 1) * 60 % (24 * 60), zone)
+        when (kind) {
+            NewKind.EVENT -> eventTarget = EventTarget.New(start, false)
+            NewKind.SLOT -> eventTarget = EventTarget.New(start, true)
+            NewKind.TASK -> quickAdd = QuickAdd()
+            NewKind.TIMER -> if (NewKinds.timerStartsNow(at)) newTimer = true else timerAt = at
+        }
+    }
     // Open tasks still waiting in Taken, for the count next to the sheet's title.
     val openCount = model.data.tasks.count { model.taskVisible(it) && Planning.inTaken(it, now, zone) }
 
@@ -388,7 +408,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             IconButton(onClick = { vm.step(false) }) { Icon(Icons.Rounded.ChevronLeft, stringResource(R.string.previous)) }
                             IconButton(onClick = { vm.step(true) }) { Icon(Icons.Rounded.ChevronRight, stringResource(R.string.next)) }
                         }
-                        if (canTime && running == null) IconButton(onClick = { newTimer = true }) { Icon(Icons.Outlined.Timer, stringResource(R.string.new_timer)) }
                         IconButton(onClick = { search = true }) { Icon(Icons.Rounded.Search, stringResource(R.string.search)) }
                     },
                 )
@@ -402,11 +421,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 MonthView(
                                     days, view.anchor, view.anchor, model,
                                     onSelect = vm::setAnchor, onOpenDay = vm::openDay, onOpenEvent = openEvent, onOpenTask = openTask,
-                                    onNewEvent = { d -> eventTarget = EventTarget.New(newEventStart(d, now, zone), false) },
+                                    onNewEvent = { d -> newAt = newEventStart(d, now, zone) },
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             } else {
-                                TimeGrid(days, model, drag, openEvent, openTask, openEntry, onCreateAt = { eventTarget = EventTarget.New(it, false) }, onOpenDay = vm::openDay, modifier = Modifier.fillMaxSize())
+                                TimeGrid(days, model, drag, openEvent, openTask, openEntry, onCreateAt = { newAt = it }, onOpenDay = vm::openDay, modifier = Modifier.fillMaxSize())
                             }
                         }
                     }
@@ -414,7 +433,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 }
             }
             val tasks: @Composable (Modifier, Boolean) -> Unit = { mod, inSheet ->
-                TasksPanel(model, drag, openTask, play, onQuickAdd = { quickAdd = QuickAdd() }, onSetup = { showSettings = true }, onRetry = vm::reload, modifier = mod) {
+                TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, modifier = mod) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -455,7 +474,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // "+" and its menu, over a scrim while open.
             // Hidden while dragging, while Taken is pulled up and while a panel covers the screen.
             val sheetUp = !wide && (sheet.bottomSheetState.targetValue == SheetValue.Expanded || sheet.bottomSheetState.currentValue == SheetValue.Expanded)
-            val panelOpen = eventTarget != null || taskOpen != null || entryOpen != null || newTimer || quickAdd != null || showSettings || search || fullTasks || timeScreen
+            val panelOpen = eventTarget != null || taskOpen != null || entryOpen != null || newTimer || newAt != null || timerAt != null || quickAdd != null || showSettings || search || fullTasks || timeScreen
             val fabVisible = !drag.dragging && !sheetUp && !panelOpen
             LaunchedEffect(fabVisible) { if (!fabVisible) fabOpen = false }
             // Above the Taken sheet's peek on a phone, and above the timer bar while a timer runs.
@@ -468,7 +487,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 exit = fadeOut(Motion.exit()) + scaleOut(Motion.exit(), targetScale = 0.8f),
                 modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = fabBottom),
             ) {
-                FabMenu(fabOpen, { fabOpen = it }, onNew)
+                FabMenu(fabOpen, { fabOpen = it }, kinds) { onNew(it, null) }
             }
 
             // The lifted item follows the finger.
@@ -499,13 +518,15 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         val live = state.data.tasks.firstOrNull { it.id == t.id } ?: t
         TaskDialog(live, model, vm, onOpenEntry = openEntry, onDismiss = { taskOpen = null })
     }
-    if (timeScreen) TimeScreen(model, vm, onNewTimer = { newTimer = true }, onOpenEntry = openEntry, onDismiss = { timeScreen = false })
+    if (timeScreen) TimeScreen(model, vm, onOpenEntry = openEntry, onDismiss = { timeScreen = false })
     entryOpen?.let { e ->
         // A running or visible entry, or one of "Recent".
         val live = state.data.entries.firstOrNull { it.id == e.id } ?: state.data.recent.firstOrNull { it.id == e.id } ?: e
         TimeEntryDialog(live, model, vm, onDismiss = { entryOpen = null })
     }
-    if (newTimer) NewTimerDialog(model, vm, onDismiss = { newTimer = false })
+    if (newTimer) NewTimerSheet(model, vm, onDismiss = { newTimer = false })
+    newAt?.let { at -> NewAtSheet(at, kinds, zone, onPick = { onNew(it, at) }, onDismiss = { newAt = null }) }
+    timerAt?.let { at -> TimerRangeSheet(at, model, vm, onDismiss = { timerAt = null }) }
     if (pageGone) {
         // As Time Tracker: the time entry's page was deleted in Notion (or is no longer shared).
         AlertDialog(
@@ -515,13 +536,13 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             confirmButton = { TextButton(onClick = { pageGone = false }) { Text(stringResource(R.string.action_close)) } },
         )
     }
-    quickAdd?.let { QuickAddDialog(it, model, vm, onDismiss = { quickAdd = null }) }
+    quickAdd?.let { TaskSheet(it, model, vm, onDismiss = { quickAdd = null }) }
     prompt?.let { TimerPromptDialog(it, vm) }
     if (search) SearchScreen(model, onOpenTask = { taskOpen = it; search = false }, onOpenEvent = { eventTarget = EventTarget.Existing(it); search = false }, onDismiss = { search = false })
     if (fullTasks) {
         FullScreenDialog(title = stringResource(R.string.tasks), confirm = null, back = true, onDismiss = { fullTasks = false }, onConfirm = {}) {
             Box(Modifier.fillMaxWidth().heightIn(min = 400.dp, max = 2000.dp)) {
-                TasksPanel(model, drag, { taskOpen = it }, play, onQuickAdd = { quickAdd = QuickAdd() }, onSetup = { showSettings = true }, onRetry = vm::reload, modifier = Modifier.fillMaxWidth().heightIn(max = 2000.dp), containerColor = MaterialTheme.colorScheme.surface)
+                TasksPanel(model, drag, { taskOpen = it }, play, onSetup = { showSettings = true }, onRetry = vm::reload, modifier = Modifier.fillMaxWidth().heightIn(max = 2000.dp), containerColor = MaterialTheme.colorScheme.surface)
             }
         }
     }
@@ -563,14 +584,37 @@ private fun ViewSwitch(current: CalView, onChoose: (CalView) -> Unit, modifier: 
     }
 }
 
-private enum class NewKind { EVENT, SLOT, TIME }
+/** The icon and label of each kind "+" can make; the same in the FAB menu and the choice at a time. */
+private fun kindLook(kind: NewKind): Pair<Int, ImageVector> = when (kind) {
+    NewKind.EVENT -> R.string.kind_event to Icons.Outlined.Event
+    NewKind.SLOT -> R.string.kind_slot to Icons.AutoMirrored.Outlined.ListAlt
+    NewKind.TASK -> R.string.kind_task to Icons.Outlined.TaskAlt
+    NewKind.TIMER -> R.string.kind_timer to Icons.Outlined.Timer
+}
 
-private fun newItem(kind: NewKind, now: Long, zone: ZoneId, open: (EventTarget) -> Unit, timer: () -> Unit) {
-    val start = Dates.at(Dates.dayOf(now, zone), (Dates.minuteOfDay(now, zone) / 60 + 1) * 60 % (24 * 60), zone)
-    when (kind) {
-        NewKind.EVENT -> open(EventTarget.New(start, false))
-        NewKind.SLOT -> open(EventTarget.New(start, true))
-        NewKind.TIME -> timer()
+/**
+ * A tap on a free time in the calendar: what to make there (the "+" choice, at that time). A
+ * timer here records an hour from that time instead of starting now.
+ */
+@Composable
+private fun NewAtSheet(at: Long, kinds: List<NewKind>, zone: ZoneId, onPick: (NewKind) -> Unit, onDismiss: () -> Unit) {
+    InputSheet(title = stringResource(R.string.action_new), onDismiss = onDismiss) {
+        Text(
+            Format.dayMedium(Dates.dayOf(at, zone)) + " · " + Format.minuteLabel(Dates.minuteOfDay(at, zone)),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column {
+            kinds.forEach { kind ->
+                val (label, icon) = kindLook(kind)
+                ListItem(
+                    headlineContent = { Text(stringResource(label)) },
+                    leadingContent = { Icon(icon, null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable(role = Role.Button) { onPick(kind) },
+                )
+            }
+        }
     }
 }
 
@@ -588,18 +632,18 @@ private fun FabScrim(open: Boolean, onClose: () -> Unit) {
     }
 }
 
-/** "+" opens Afspraak / Tijdslot / Tijd; the "+" turns into a close and Back closes the menu. */
+/**
+ * "+", the one way to make something new: Afspraak / Tijdslot / Taak / Timer (with time tracking).
+ * The "+" turns into a close and Back closes the menu.
+ */
 @Composable
-private fun FabMenu(open: Boolean, setOpen: (Boolean) -> Unit, onNew: (NewKind) -> Unit) {
+private fun FabMenu(open: Boolean, setOpen: (Boolean) -> Unit, kinds: List<NewKind>, onNew: (NewKind) -> Unit) {
     val reduced = rememberReducedMotion()
     BackHandler(open) { setOpen(false) }
     val turn by animateFloatAsState(if (open) 45f else 0f, if (reduced) androidx.compose.animation.core.snap() else Motion.enter(), label = "fab")
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        listOf(
-            Triple(NewKind.EVENT, R.string.kind_event, Icons.Outlined.Event),
-            Triple(NewKind.SLOT, R.string.kind_slot, Icons.AutoMirrored.Outlined.ListAlt),
-            Triple(NewKind.TIME, R.string.kind_timer, Icons.Outlined.Timer),
-        ).forEach { (kind, label, icon) ->
+        kinds.forEach { kind ->
+            val (label, icon) = kindLook(kind)
             AnimatedVisibility(
                 open,
                 enter = if (reduced) EnterTransition.None else fadeIn(Motion.enter()) + slideInVertically(Motion.enter()) { it / 2 },
