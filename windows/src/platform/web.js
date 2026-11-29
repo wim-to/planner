@@ -42,6 +42,7 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
       location.assign(startUrl(origin, service, challenge));
       return new Promise(() => {});
     },
+    connectKey: async (service, key) => sessions.connectKey(service, key),
     cancelSignIn: async () => {},
     signOut: async (service) => sessions.signOut(service),
     async request(service, req) {

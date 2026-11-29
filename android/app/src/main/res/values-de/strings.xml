@@ -116,7 +116,6 @@
     <string name="tasks_no_source">Noch keine Aufgabenquelle. Verknüpfe eine Notion-Datenbank oder ClickUp-Liste mit einem Projekt.</string>
     <string name="tasks_setup">Projekte einrichten</string>
     <string name="tasks_error">Aufgaben konnten nicht geladen werden</string>
-    <string name="tasks_full_screen">Aufgaben im Vollbild anzeigen</string>
     <string name="drop_to_tasks">Hier ablegen, um es aus dem Kalender zu nehmen</string>
     <string name="deadline_short">Fällig %1$s</string>
     <string name="group_late">Überfällig</string>
@@ -229,7 +228,6 @@
     <string name="level_folder">Ordner</string>
     <string name="level_list">Liste</string>
     <string name="time_tracking">Zeiterfassung</string>
-    <string name="time_tracking_set_up">Zeiterfassung einrichten</string>
     <string name="time_tracking_remove">Zeiterfassung entfernen</string>
     <string name="time_database">Datenbank für Zeiteinträge</string>
     <string name="time_date_prop">Datumsfeld</string>
@@ -427,4 +425,22 @@
     <string name="opdracht_later">Beim Stoppen wählen</string>
     <string name="slot_no_tasks_saved">Noch keine Aufgaben. Füge unten eine hinzu oder ziehe eine Aufgabe im Kalender auf dieses Zeitfenster.</string>
     <string name="drag_to_reorder">Ziehen zum Neuordnen</string>
+    <string name="place_toggl">Toggl Track</string>
+    <string name="error_toggl_rate_limited">Toggl: Anfragelimit erreicht, bitte später erneut versuchen.</string>
+    <string name="time_tracking_notion">Notion-Datenbank</string>
+    <string name="toggl_key">API-Schlüssel</string>
+    <string name="toggl_key_help">In Toggl: Profil › API-Token</string>
+    <string name="toggl_key_refused">Toggl lehnt diesen Schlüssel ab</string>
+    <string name="toggl_connect_failed">Toggl ist nicht erreichbar. Verbindung prüfen und erneut versuchen.</string>
+    <string name="toggl_workspace">Arbeitsbereich</string>
+    <string name="toggl_scope">Umfang</string>
+    <string name="toggl_client">Kunde</string>
+    <string name="toggl_project">Projekt</string>
+    <string name="toggl_read_only">Toggl-Einträge sind in Planner schreibgeschützt.</string>
+    <string name="toggl_remove">Toggl für dieses Projekt ausschalten</string>
+    <string name="toggl_no_description">(keine Beschreibung)</string>
+    <string name="toggl_no_project">(kein Projekt)</string>
+    <string name="toggl_edit">In Toggl bearbeiten</string>
+    <string name="toggl_entry_running">Läuft</string>
+    <string name="toggl_entry_duration">Dauer</string>
 </resources>

@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import to.wim.planner.R
 import to.wim.planner.data.api.GoogleCalendarClient
 import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.Agenda
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Overlap
 import to.wim.planner.data.model.Planning
@@ -111,6 +112,9 @@ data class CalendarModel(val state: PlannerState, val settings: PlannerSettings,
     fun taskColor(t: Task): Color = hexColor(settings.project(t.projectId)?.color)
 
     fun taskVisible(t: Task) = !t.done && settings.project(t.projectId)?.hidden != true
+
+    /** Whether [day]'s events are loaded; planned tasks wait for them (no loose block flashing up first). */
+    fun eventsLoaded(day: LocalDate) = Agenda.eventsLoaded(data.rangeFrom, data.rangeTo, Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone))
 }
 
 /**
@@ -174,8 +178,9 @@ fun TimeGrid(
 ) {
     val zone = model.zone
     val today = Dates.dayOf(model.now, zone)
-    val from = model.settings.hoursFrom
-    val to = model.settings.hoursTo
+    // The grid always holds the whole day, as on the PC; "Dag begint om" only sets where it opens.
+    val from = 0
+    val to = 24
     val density = LocalDensity.current
     val hourPx = with(density) { HOUR.toPx() }
     val gutterPx = with(density) { GUTTER.toPx() }
@@ -231,7 +236,7 @@ fun TimeGrid(
         Row(Modifier.fillMaxWidth()) {
             Spacer(Modifier.width(GUTTER))
             days.forEach { day ->
-                val total = TimeTracking.dayTotal(model.data.entries, day, model.now, zone)
+                val total = TimeTracking.dayTotal(model.data.entries + model.state.toggl, day, model.now, zone)
                 DayHeader(day, day == today, total, Modifier.weight(1f)) { onOpenDay(day) }
             }
         }
@@ -261,7 +266,7 @@ fun TimeGrid(
         val scroll = rememberScrollState()
         LaunchedEffect(Unit) {
             // Open at the current hour when today is shown, else at the start of the day range.
-            val h = if (today in days) (Dates.minuteOfDay(model.now, zone) / 60 - 1 - from).coerceAtLeast(0) else 0
+            val h = GridScroll.openHour(today in days, Dates.minuteOfDay(model.now, zone), model.settings.hoursFrom, model.settings.hoursTo)
             scroll.scrollTo((h * hourPx).toInt())
         }
         val outline = MaterialTheme.colorScheme.outlineVariant
@@ -399,7 +404,8 @@ private fun blocks(day: LocalDate, model: CalendarModel): List<Block> {
     val m = model.state.membership
     val events = model.data.events.filter { !it.allDay && model.visible(it) && it.start < to && it.end > from }
         .map { Block(it.key, maxOf(it.start, from), minOf(it.end, to), event = it) }
-    val tasks = model.data.tasks.filter { model.taskVisible(it) && m.hostOf[it.id] == null }.mapNotNull { t ->
+    val loaded = model.eventsLoaded(day)
+    val tasks = model.data.tasks.filter { loaded && model.taskVisible(it) && m.hostOf[it.id] == null }.mapNotNull { t ->
         val p = Planning.planOf(t, zone) ?: return@mapNotNull null
         if (p.allDay || p.start >= to || p.end <= from) null else Block("task:${t.id}", maxOf(p.start, from), minOf(p.end, to), task = t)
     }
@@ -411,7 +417,8 @@ private fun allDayItems(day: LocalDate, model: CalendarModel): List<Pair<CalEven
     val from = Dates.startOfDay(day, zone)
     val to = Dates.startOfDay(day.plusDays(1), zone)
     val events = model.data.events.filter { it.allDay && model.visible(it) && it.start < to && it.end > from }.map { it to null }
-    val tasks = model.data.tasks.filter { model.taskVisible(it) }.mapNotNull { t ->
+    val loaded = model.eventsLoaded(day)
+    val tasks = model.data.tasks.filter { loaded && model.taskVisible(it) }.mapNotNull { t ->
         val p = Planning.planOf(t, zone) ?: return@mapNotNull null
         if (p.allDay && p.start < to && p.end > from) null to t else null
     }
@@ -432,8 +439,8 @@ private fun DayColumn(
     modifier: Modifier,
 ) {
     val zone = model.zone
-    val from = model.settings.hoursFrom
-    val to = model.settings.hoursTo
+    val from = 0
+    val to = 24
     val density = LocalDensity.current
     val placement = remember(blocks) { Overlap.place(blocks.map { Overlap.Item(it.key, it.start, it.end) }) }
     val dayStart = Dates.startOfDay(day, zone)
@@ -474,7 +481,9 @@ private fun DayColumn(
             }
         }
         // Logged time: a thin lane on the right, in the project's colour, striped while running.
-        model.data.entries.forEach { e ->
+        // Toggl entries (read only) share the lane with the Notion ones.
+        val noDescription = stringResource(R.string.toggl_no_description)
+        (model.data.entries + model.state.toggl).forEach { e ->
             val end = e.end ?: model.now
             if (e.start >= dayEnd || end <= dayStart) return@forEach
             val top = yOf(maxOf(e.start, dayStart), day, from, to, zone, hourPx)
@@ -498,7 +507,7 @@ private fun DayColumn(
                         }
                     }
                     .clickable { onOpenEntry(e) }
-                    .semantics { contentDescription = e.description + ", " + Format.range(e.start, end) },
+                    .semantics { contentDescription = e.description.ifBlank { if (e.readOnly) noDescription else "" } + ", " + Format.range(e.start, end) },
             )
         }
         // The drop preview: a block at the snapped time with the time as a label.

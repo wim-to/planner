@@ -113,7 +113,10 @@ function TimeGrid({ days }) {
   const dur = useDuration();
   const hours = useStore((s) => s.settings.hours);
   const timeFormat = useStore((s) => s.settings.timeFormat);
-  const entries = useStore((s) => s.entries);
+  const notionEntries = useStore((s) => s.entries);
+  const togglEntries = useStore((s) => s.togglEntries);
+  // Toggl Track's entries (read only) share the lane and the day totals.
+  const entries = useMemo(() => (togglEntries.length ? [...notionEntries, ...togglEntries] : notionEntries), [notionEntries, togglEntries]);
   const now = useStore((s) => s.now);
   const setAnchor = useStore((s) => s.setAnchor);
   const setView = useStore((s) => s.setView);

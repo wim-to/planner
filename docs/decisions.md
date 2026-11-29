@@ -706,3 +706,28 @@ of 2026-11-28.
   exactly the same keys and placeholders; Android lint checks every string is translated.
 - **The picker** is a dropdown on Android (seven options don't fit segmented buttons), with each
   language named in itself.
+
+## Planner: Toggl Track as a read-only time source (2026-11-29)
+
+Wim asked to add "read-only Toggl Track time registrations (via API key)" as an alternative in a
+project's time tracking settings, with a scope of user + workspace, client or project, and a link
+to edit in Toggl.
+
+- **New host:** `api.track.toggl.com` (Toggl Track API v9), GET only, on every platform. Windows
+  and Android call it directly; the website goes through the worker's `/api/toggl/`, which refuses
+  anything but GET. No new dependency.
+- **The key** is Toggl's personal API token. It is kept like the Notion and ClickUp sign-ins: one
+  per Google account, sealed (AES-GCM) on the worker under `tk:<sub>:toggl`, handed to each device,
+  stored there like the other sign-ins (Windows `safeStorage`, Android encrypted preferences, web
+  localStorage), never in the synced settings. One key for all projects (a key per project would
+  need a second storage scheme for a rare case; a project's scope picks the workspace, client or
+  project instead). Before it is kept, Toggl's `GET me` checks it.
+- **Settings format:** `project.toggl` (spec section 3), never together with `time`; older apps
+  keep the key unchanged and show no Toggl entries.
+- **Throttle:** Toggl's free plan allows about 30 API calls an hour, so all Toggl projects share
+  one `me/time_entries` call per load, the same range is loaded at most every 5 minutes, and never
+  twice within 60 s (Vernieuwen included). A 402/429 keeps what is shown and says so.
+- **Read only:** Toggl entries never become timers (no Stop, edit, delete, Recent, notifications,
+  push or widgets); the panel's **Bewerken in Toggl** opens `https://track.toggl.com/timer`,
+  because Toggl has no link to a single entry.
+

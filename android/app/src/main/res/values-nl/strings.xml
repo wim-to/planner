@@ -116,7 +116,6 @@
     <string name="tasks_no_source">Nog geen takenbron. Koppel een Notion-database of ClickUp-lijst aan een project.</string>
     <string name="tasks_setup">Projecten instellen</string>
     <string name="tasks_error">Taken laden lukte niet</string>
-    <string name="tasks_full_screen">Taken op volledig scherm</string>
     <string name="drop_to_tasks">Loslaten om uit de agenda te halen</string>
     <string name="deadline_short">Deadline %1$s</string>
     <string name="group_late">Te laat</string>
@@ -229,7 +228,6 @@
     <string name="level_folder">Map</string>
     <string name="level_list">Lijst</string>
     <string name="time_tracking">Tijdregistratie</string>
-    <string name="time_tracking_set_up">Tijdregistratie instellen</string>
     <string name="time_tracking_remove">Tijdregistratie verwijderen</string>
     <string name="time_database">Database met tijdregistraties</string>
     <string name="time_date_prop">Datumveld</string>
@@ -427,4 +425,22 @@
     <string name="opdracht_later">Kiezen bij het stoppen</string>
     <string name="slot_no_tasks_saved">Nog geen taken. Voeg er hieronder een toe, of sleep een taak naar dit tijdslot in de agenda.</string>
     <string name="drag_to_reorder">Sleep om de volgorde te wijzigen</string>
+    <string name="place_toggl">Toggl Track</string>
+    <string name="error_toggl_rate_limited">Toggl: limiet van het aantal opvragingen bereikt, probeer het later opnieuw.</string>
+    <string name="time_tracking_notion">Notion-database</string>
+    <string name="toggl_key">API-sleutel</string>
+    <string name="toggl_key_help">In Toggl: Profiel › API Token</string>
+    <string name="toggl_key_refused">Toggl weigert deze sleutel</string>
+    <string name="toggl_connect_failed">Toggl is niet bereikbaar. Controleer de verbinding en probeer het opnieuw.</string>
+    <string name="toggl_workspace">Werkruimte</string>
+    <string name="toggl_scope">Bereik</string>
+    <string name="toggl_client">Klant</string>
+    <string name="toggl_project">Project</string>
+    <string name="toggl_read_only">Toggl-registraties zijn alleen-lezen in Planner.</string>
+    <string name="toggl_remove">Toggl uitzetten voor dit project</string>
+    <string name="toggl_no_description">(geen omschrijving)</string>
+    <string name="toggl_no_project">(geen project)</string>
+    <string name="toggl_edit">Bewerken in Toggl</string>
+    <string name="toggl_entry_running">Loopt</string>
+    <string name="toggl_entry_duration">Duur</string>
 </resources>

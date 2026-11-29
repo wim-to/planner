@@ -116,7 +116,6 @@
     <string name="tasks_no_source">Aún no hay fuente de tareas. Vincula una base de datos de Notion o una lista de ClickUp a un proyecto.</string>
     <string name="tasks_setup">Configurar proyectos</string>
     <string name="tasks_error">No se pudieron cargar las tareas</string>
-    <string name="tasks_full_screen">Mostrar tareas a pantalla completa</string>
     <string name="drop_to_tasks">Suelta aquí para sacarlo del calendario</string>
     <string name="deadline_short">Vence %1$s</string>
     <string name="group_late">Atrasadas</string>
@@ -229,7 +228,6 @@
     <string name="level_folder">Carpeta</string>
     <string name="level_list">Lista</string>
     <string name="time_tracking">Registro de tiempo</string>
-    <string name="time_tracking_set_up">Configurar el registro de tiempo</string>
     <string name="time_tracking_remove">Quitar el registro de tiempo</string>
     <string name="time_database">Base de datos de registros de tiempo</string>
     <string name="time_date_prop">Campo de fecha</string>
@@ -434,4 +432,22 @@
     <string name="opdracht_later">Elegir al detener</string>
     <string name="slot_no_tasks_saved">Aún no hay tareas. Añade una abajo o arrastra una tarea a esta franja en el calendario.</string>
     <string name="drag_to_reorder">Arrastra para reordenar</string>
+    <string name="place_toggl">Toggl Track</string>
+    <string name="error_toggl_rate_limited">Toggl: límite de solicitudes alcanzado, inténtalo de nuevo más tarde.</string>
+    <string name="time_tracking_notion">Base de datos de Notion</string>
+    <string name="toggl_key">Clave de API</string>
+    <string name="toggl_key_help">En Toggl: Perfil › Token de API</string>
+    <string name="toggl_key_refused">Toggl rechaza esta clave</string>
+    <string name="toggl_connect_failed">No se puede acceder a Toggl. Comprueba la conexión e inténtalo de nuevo.</string>
+    <string name="toggl_workspace">Espacio de trabajo</string>
+    <string name="toggl_scope">Alcance</string>
+    <string name="toggl_client">Cliente</string>
+    <string name="toggl_project">Proyecto</string>
+    <string name="toggl_read_only">Los registros de Toggl son de solo lectura en Planner.</string>
+    <string name="toggl_remove">Desactivar Toggl para este proyecto</string>
+    <string name="toggl_no_description">(sin descripción)</string>
+    <string name="toggl_no_project">(sin proyecto)</string>
+    <string name="toggl_edit">Editar en Toggl</string>
+    <string name="toggl_entry_running">En curso</string>
+    <string name="toggl_entry_duration">Duración</string>
 </resources>

@@ -6,7 +6,7 @@
 // the plain `authPlain.<service>` field so the app keeps working. Electron-free (store and
 // safeStorage are passed in), so it is unit tested in tokens.test.cjs.
 
-const SERVICES = ['google', 'notion', 'clickup'];
+const SERVICES = ['google', 'notion', 'clickup', 'toggl'];
 
 function isSession(value) {
   return !!value && typeof value === 'object' && typeof value.accessToken === 'string' && !!value.accessToken;

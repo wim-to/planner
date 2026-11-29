@@ -81,10 +81,10 @@ function tokenServer(entries = {}) {
     calls.push(`${method} ${url.replace(ORIGIN, '')}`);
     const body = init.body ? JSON.parse(init.body) : undefined;
     if (url === `${ORIGIN}/tokens`) {
-      const out = { notion: server.entries.notion || null, clickup: server.entries.clickup || null, expired: server.expired };
+      const out = { notion: server.entries.notion || null, clickup: server.entries.clickup || null, toggl: server.entries.toggl || null, expired: server.expired };
       return reply(200, out);
     }
-    const m = /\/tokens\/(notion|clickup)(\/refresh)?$/.exec(url);
+    const m = /\/tokens\/(notion|clickup|toggl)(\/refresh)?$/.exec(url);
     if (m && m[2]) return server.refreshAnswer || reply(410, { error: 'expired' });
     if (m && method === 'PUT') {
       server.uploaded = body;
@@ -95,6 +95,7 @@ function tokenServer(entries = {}) {
       delete server.entries[m[1]];
       return reply(200, { ok: true });
     }
+    if (url.startsWith(`${ORIGIN}/api/toggl/`)) return reply(init.headers.Authorization === `Basic ${btoa('goodkey123:api_token')}` ? 200 : 403, { email: 'wim@example.com' });
     if (url.startsWith(`${ORIGIN}/api/notion/`)) return reply(init.headers.Authorization === `Bearer ${server.good}` ? 200 : 401, {});
     return reply(404, {});
   };
@@ -243,4 +244,18 @@ test('calendar sync on the web: the session adds the refresh token to PUT /calsy
   assert.equal(seen[0][0], `${ORIGIN}/calsync/token`);
   assert.equal(seen[0][1].body, '{"refresh_token":"r"}');
   assert.equal(seen[0][1].headers.Authorization, 'Bearer g');
+});
+
+test('Toggl: the typed key is checked through the pass-through, kept by the server, sent as Basic', async () => {
+  const storage = withGoogle();
+  const { server, calls } = tokenServer();
+  const s = createWebSessions({ storage, fetchImpl: server.fetchImpl, origin: ORIGIN });
+  await assert.rejects(s.connectKey('toggl', 'badkey1234'), /KEY_REFUSED/);
+  await assert.rejects(s.connectKey('toggl', 'x'), /KEY_REFUSED/);
+  assert.deepEqual(await s.connectKey('toggl', 'goodkey123'), { connected: true, workspaceName: 'wim@example.com' });
+  assert.equal(server.uploaded.access_token, 'goodkey123');
+  assert.equal(storage.get('planner.auth.toggl').server, true);
+  assert.equal((await s.request('toggl', { path: 'me/workspaces' })).status, 200);
+  assert.ok(calls.includes('GET /api/toggl/me/workspaces'));
+  assert.ok(!calls.some((c) => c.includes('/tokens/toggl/refresh')));
 });

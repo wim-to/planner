@@ -76,7 +76,9 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
                     taskRelation: <relation prop>|null, opdracht: <relation prop>|null,
                     roundingMinutes: 0|5|10|15|30, descriptionRequired: bool,
                     extraProps: [ {propName: <property>, type: <Notion type>|null,
-                                   required: bool, defaultValue: <text>|null} ] } } ],
+                                   required: bool, defaultValue: <text>|null} ] },
+     toggl: null | { workspaceId: <number>, workspaceName: <text>,
+                     scope: "workspace"|"client"|"project", id: <number>|null, name: <text>|null } } ],
   groupByProject: false }
 ```
 `time.extraProps` (Wim, 2026-11-29, for parity with Time Tracker; the same shape as Time Tracker's
@@ -247,6 +249,45 @@ signed in with Google (settings sync) there is no extra switch. The phone follow
 no timer of its own (or shows that same timer, or the one the sender switched away from) and never
 writes to Notion for it. Messages: [api.md](api.md), Planner server.
 
+### Toggl Track (read only, Wim 2026-11-29)
+
+A project's time tracking is either a Notion time database (`time`, above) or **Toggl Track**
+(`toggl`), never both: choosing one clears the other. Toggl entries are only shown, never written:
+no timer, Stop, edit, delete, ▶ or extra fields for them in Planner, and they are not in Recent,
+Lopende timers, the running timer chip, reminders or the phone's timer notification. A Toggl
+project is not offered in the new-timer dialog.
+
+- **The key**: Toggl's personal API token (Toggl: Profile settings → API Token), entered in the
+  project's time card. One Toggl key per Google account, shared by every project, kept by the
+  Planner server like the Notion and ClickUp sign-ins (`PUT /tokens/toggl` with
+  `{access_token: <API token>, workspace_name: <Toggl e-mail>}`, `GET /tokens` → `toggl`,
+  `DELETE /tokens/toggl`; no renewal: a refused key (401/403) only fetches `GET /tokens` again).
+  Before it is sent to the server the app checks it with `GET me` (401/403 → "Toggl weigert deze
+  sleutel"). Settings › Accounts lists Toggl with its e-mail and Loskoppelen once connected.
+- **Scope** (always the key's own user): `workspace` (all of my entries in that workspace),
+  `client` (my entries on the projects of that Toggl client) or `project` (my entries on that Toggl
+  project). `id` is the client or project id (null for workspace); `name` and `workspaceName` are
+  labels for Settings.
+- **API** (`https://api.track.toggl.com/api/v9/`, only GET, header
+  `Authorization: Basic base64(<token>:api_token)`; the web goes through
+  `https://planner.wim.to/api/toggl/<path>`, which allows only GET): `me`, `me/workspaces`,
+  `workspaces/{wid}/clients`, `workspaces/{wid}/projects?per_page=200&page=<n>` (until a page has
+  fewer than 200; `client_id` per project), `me/time_entries?start_date=<ISO>&end_date=<ISO>`
+  (every workspace; `workspace_id`, `project_id`, `description`, `start`, `stop`, `duration`
+  negative while running).
+- **Loading**: one `me/time_entries` call for all Toggl projects, for the loaded calendar range
+  (one day before to one day after, as the Notion query), with the projects list per workspace
+  cached for 6 hours. Toggl allows only about 30 calls an hour on its free plan, so Toggl is loaded
+  at most once every 5 minutes for the same range (a range not loaded yet, and Vernieuwen, load at
+  once but never twice within 60 s). A refused call keeps the entries shown; 402/429 shows "Toggl:
+  limiet van het aantal opvragingen bereikt, probeer het later opnieuw." in the time errors.
+- **Shown**: an entry is the project's when it is in the workspace and matches the scope; an entry
+  that matches several Planner projects shows once, for the first. Entries show in the day columns'
+  time lane (project colour, striped while running), in the day totals and the day's list in Tijd.
+  Clicking one opens a read-only panel (the shared side panel; on Android a sheet): description,
+  project (the Toggl project name), date, start–end and duration, and **Bewerken in Toggl**, which
+  opens `https://track.toggl.com/timer` (Toggl has no link to a single entry).
+
 ## 6. Screens and behaviour (reference: planner-shadcn artifact; Android: mockups canvas)
 
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
@@ -264,8 +305,9 @@ writes to Notion for it. Messages: [api.md](api.md), Planner server.
   project colour bar + name, deadline, and a drag handle (shown on hover or focus on a PC, always
   on touch screens). Filter "Tonen" (calendars + projects) sits in the top bar
   next to search (it changes the whole view) with a dot while something is hidden. Desktop ≥900 px:
-  right sidebar with tabs Taken / Tijd; below that a dock under the calendar; phone: bottom sheet.
-  Full-screen Taken board option.
+  right sidebar with tabs Taken / Tijd; below that a dock under the calendar; Android: the same two
+  tabs in the bottom sheet (phone) or side pane (tablet), Tijd only with time tracking set up
+  (Wim, 2026-11-29). Task rows show a drag handle. Full-screen Taken board option (Windows/web).
 - **Plan by dragging** a task onto the calendar (creates the planning), into a slot (adds to it),
   onto Taken (unplans), reorder inside a slot with an insertion line. Android: long-press lifts.
   The tasks drawn inside a slot or meeting can be dragged too (Wim, 2026-11-29): onto an empty spot
@@ -310,8 +352,7 @@ writes to Notion for it. Messages: [api.md](api.md), Planner server.
   (width, header with title and Sluiten, field spacing, actions in the footer: primary first,
   delete on the far right), and every Android bottom sheet the same layout.
 - **Timer**: header chip with running time + stop; start from task card/panel play button or with
-  "+" → Timer. The Tijd tab (Windows/web) and the
-  "Tijd" screen from the menu (Android) hold Lopende timers (when more than one runs) and Recent
+  "+" → Timer. The Tijd tab (every platform) holds Lopende timers (when more than one runs) and Recent
   (section 5).
 - **Vernieuwen** (Windows and web, top bar, as Time Tracker's refresh): loads the calendars, tasks,
   time entries and Recent again at once (the 60 s poll).
@@ -358,8 +399,12 @@ writes to Notion for it. Messages: [api.md](api.md), Planner server.
     1 dag (default 15 min, applies to timed items); "Om … bij een hele dag" time picker (default
     09:00) for date-only planning/deadlines (on that day; 1 dag vooraf = the day before at that
     time). Done tasks never notify.
-  - **Tijdregistratie**: as Time Tracker: an ongoing notification while a timer runs, live
-    elapsed time, actions Stop (and Open); it stops the entry in Notion itself so it works with the
+  - **Tijdregistratie**: as Time Tracker: an ongoing notification while a timer runs, titled
+    "⏱ Project – description", the elapsed time as 00:12:34 ticking every second, the whole
+    notification in the project's colour and one Stop button (a tap opens the timer). On Android the
+    whole-colour notification and the 00:12:34 line need a foreground service (asked of Wim,
+    2026-11-29); until then the colour is the accent and Android's clock counts in the header. Stop
+    writes the end to Notion itself, so it works with the
     app closed; failed stop → failed state with retry. Improvement over Time Tracker: a reminder
     "Timer loopt al <n> uur" after 8 hours (setting "Herinner na", Uit / 4 / 8 / 10 uur).
     When the project requires a description and the timer has none, Stop opens the timer in the
@@ -377,10 +422,14 @@ writes to Notion for it. Messages: [api.md](api.md), Planner server.
     it or, in a narrow column, small below it. The all-day row only shows when a shown day has an
     all-day item, or while a task is dragged (so it can still be dropped there); no label.
   - Swipe sideways on the calendar (all four views) for the previous or next period; the content
-    follows the finger and slides on past a quarter of the width or with a fling. The drawer opens
+    follows the finger and slides on past a quarter of the width or with a fling. The 3-day view
+    moves day by day: as many days as columns dragged (at least one for a fling; Wim, 2026-11-29).
+  - The day, 3-day and week grid always covers 00:00-24:00, as on the PC; "Dag begint om" sets
+    where it opens (today: an hour before now). Planned tasks of a day show once that day's events
+    are loaded, so a task inside a slot or meeting never flashes up as a loose block first. The drawer opens
     with the menu button only. On a phone the top bar has no previous/next arrows (a wide window
     keeps them) and no timer button: a new timer is made with +. While the Taken sheet is pulled up the + button rides on its top edge (the sheet never slides under it) and hides once the sheet opens fully; it also hides while a panel is open.
-  - Month: a chosen day without events shows "Geen afspraken" and "Afspraak toevoegen", in an area
+  - Month: a chosen day without events shows "Geen afspraken" (adding goes through +), in an area
     of fixed height so the weeks above don't move.
   - Afspraak and Tijdslot form as in Google Calendar: a large title without a box ("Titel
     toevoegen"; a slot shows its project there), "Opslaan" filled in the top bar, then rows led by

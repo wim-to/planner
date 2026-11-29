@@ -174,11 +174,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         refreshJob = viewModelScope.launch { reloadNow() }
     }
 
-    private suspend fun reloadNow() {
+    private suspend fun reloadNow(manual: Boolean = false) {
         val days = visibleDays()
         val from = Dates.startOfDay(days.first(), zone)
         val to = Dates.startOfDay(days.last().plusDays(1), zone)
-        repo.refresh(from, to)
+        repo.refresh(from, to, manual)
         // The widgets' coming days, at most every few minutes (a no-op when the range above covers them).
         repo.refreshAhead(AHEAD_MAX_AGE_MS)
     }
@@ -186,7 +186,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun pullToRefresh() {
         viewModelScope.launch {
             repo.syncDocs()
-            reloadNow()
+            // Vernieuwen also asks Toggl at once (not twice within a minute).
+            reloadNow(manual = true)
         }
     }
 
@@ -199,6 +200,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun step(forward: Boolean) = setAnchor(CalendarRange.step(_view.value.view, _view.value.anchor, forward))
+
+    /** Moves the 3-day view [days] days back or forward (a swipe moves it day by day). */
+    fun shiftDays(days: Int) = setAnchor(_view.value.anchor.plusDays(days.toLong()))
 
     fun today() = setAnchor(LocalDate.now())
 

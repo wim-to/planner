@@ -122,7 +122,9 @@ fun SettingsScreen(
         }
 
         SectionTitle(stringResource(R.string.settings_accounts))
-        listOf(Service.GOOGLE, Service.NOTION, Service.CLICKUP).forEach { s ->
+        // Toggl is connected from a project's time tracking; it is listed here once it is.
+        val listed = listOf(Service.GOOGLE, Service.NOTION, Service.CLICKUP) + listOfNotNull(Service.TOGGL.takeIf { accounts[it]?.status == AccountStatus.CONNECTED })
+        listed.forEach { s ->
             val st = accounts[s] ?: AccountState()
             // Notion and ClickUp are kept per Google account (spec section 3), so Google comes first.
             val needsGoogle = s.linked && st.status == AccountStatus.DISCONNECTED &&
@@ -286,6 +288,8 @@ fun SettingsScreen(
             vm = vm,
             notionConnected = accounts[Service.NOTION]?.status == AccountStatus.CONNECTED,
             clickUpConnected = accounts[Service.CLICKUP]?.status == AccountStatus.CONNECTED,
+            googleConnected = accounts[Service.GOOGLE]?.status == AccountStatus.CONNECTED,
+            togglConnected = accounts[Service.TOGGL]?.status == AccountStatus.CONNECTED,
             onSave = { np ->
                 vm.updateSettings { s -> s.copy(projects = if (s.projects.any { it.id == np.id }) s.projects.map { if (it.id == np.id) np else it } else s.projects + np) }
                 editing = null

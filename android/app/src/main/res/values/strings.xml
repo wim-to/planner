@@ -116,7 +116,6 @@
     <string name="tasks_no_source">No task source yet. Link a Notion database or ClickUp list to a project.</string>
     <string name="tasks_setup">Set up projects</string>
     <string name="tasks_error">Could not load tasks</string>
-    <string name="tasks_full_screen">Show tasks full screen</string>
     <string name="drop_to_tasks">Drop here to take it out of the calendar</string>
     <string name="deadline_short">Due %1$s</string>
     <string name="group_late">Overdue</string>
@@ -229,7 +228,6 @@
     <string name="level_folder">Folder</string>
     <string name="level_list">List</string>
     <string name="time_tracking">Time tracking</string>
-    <string name="time_tracking_set_up">Set up time tracking</string>
     <string name="time_tracking_remove">Remove time tracking</string>
     <string name="time_database">Time entries database</string>
     <string name="time_date_prop">Date field</string>
@@ -427,4 +425,22 @@
     <string name="opdracht_later">Choose when stopping</string>
     <string name="slot_no_tasks_saved">No tasks yet. Add one below, or drag a task onto this time slot in the calendar.</string>
     <string name="drag_to_reorder">Drag to reorder</string>
+    <string name="place_toggl">Toggl Track</string>
+    <string name="error_toggl_rate_limited">Toggl: request limit reached, try again later.</string>
+    <string name="time_tracking_notion">Notion database</string>
+    <string name="toggl_key">API key</string>
+    <string name="toggl_key_help">In Toggl: Profile › API Token</string>
+    <string name="toggl_key_refused">Toggl refuses this key</string>
+    <string name="toggl_connect_failed">Could not reach Toggl. Check the connection and try again.</string>
+    <string name="toggl_workspace">Workspace</string>
+    <string name="toggl_scope">Scope</string>
+    <string name="toggl_client">Client</string>
+    <string name="toggl_project">Project</string>
+    <string name="toggl_read_only">Toggl entries are read only in Planner.</string>
+    <string name="toggl_remove">Turn off Toggl for this project</string>
+    <string name="toggl_no_description">(no description)</string>
+    <string name="toggl_no_project">(no project)</string>
+    <string name="toggl_edit">Edit in Toggl</string>
+    <string name="toggl_entry_running">Running</string>
+    <string name="toggl_entry_duration">Duration</string>
 </resources>

@@ -20,6 +20,14 @@ data class AgendaItem(
 
 /** Day agendas for the widgets and the month view, and search. Plain, so it is unit tested. */
 object Agenda {
+    /**
+     * True when the events of [dayStart, dayEnd) are loaded ([rangeFrom, rangeTo) is the loaded
+     * range; 0, 0 = nothing loaded yet). Until then planned tasks stay hidden on that day, so a task
+     * that belongs in a time slot or meeting does not flash up as a loose block first.
+     */
+    fun eventsLoaded(rangeFrom: Long, rangeTo: Long, dayStart: Long, dayEnd: Long): Boolean =
+        rangeTo > rangeFrom && dayStart >= rangeFrom && dayEnd <= rangeTo
+
     fun visible(e: CalEvent, s: PlannerSettings) = (s.cal[e.calendarId]?.on != false || e.calendarId == s.slotCal) && !e.declined
 
     fun projectVisible(t: Task, s: PlannerSettings) = s.project(t.projectId)?.hidden != true
