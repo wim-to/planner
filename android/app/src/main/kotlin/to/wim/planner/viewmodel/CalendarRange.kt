@@ -39,4 +39,14 @@ object CalendarRange {
             CalView.MONTH -> anchor.withDayOfMonth(1).plusMonths(n)
         }
     }
+
+    /**
+     * How many days a sideways swipe in the 3-day view moves: the number of day columns the finger
+     * dragged (rounded), at least one for a fling, at most the three shown. 0 means stay.
+     */
+    fun swipeDays(dragPx: Float, widthPx: Float, columns: Int, fling: Boolean): Int {
+        if (widthPx <= 0f || columns <= 0) return 0
+        val n = Math.round(kotlin.math.abs(dragPx) / (widthPx / columns))
+        return (if (n == 0 && fling) 1 else n).coerceIn(0, columns)
+    }
 }

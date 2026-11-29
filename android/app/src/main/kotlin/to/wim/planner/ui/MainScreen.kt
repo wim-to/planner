@@ -416,12 +416,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 Column(mod) {
                     Errors(model)
                     PullToRefreshBox(isRefreshing = state.loading && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
-                        PeriodSwipe(enabled = !drag.dragging, onStep = vm::step, modifier = Modifier.fillMaxSize()) {
+                        PeriodSwipe(enabled = !drag.dragging, onStep = vm::step, columns = if (view.view == CalView.THREE_DAYS) 3 else 0, onShift = vm::shiftDays, modifier = Modifier.fillMaxSize()) {
                             if (view.view == CalView.MONTH) {
                                 MonthView(
                                     days, view.anchor, view.anchor, model,
                                     onSelect = vm::setAnchor, onOpenDay = vm::openDay, onOpenEvent = openEvent, onOpenTask = openTask,
-                                    onNewEvent = { d -> newAt = newEventStart(d, now, zone) },
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             } else {
@@ -709,21 +708,20 @@ private fun Errors(model: CalendarModel) {
     }
 }
 
-/** A new event from a day without a time: the next whole hour today, else 9:00. */
-private fun newEventStart(day: java.time.LocalDate, now: Long, zone: ZoneId): Long =
-    if (day == Dates.dayOf(now, zone) && Dates.minuteOfDay(now, zone) < 23 * 60) {
-        Dates.at(day, (Dates.minuteOfDay(now, zone) / 60 + 1) * 60, zone)
-    } else {
-        Dates.at(day, 9 * 60, zone)
-    }
-
 /**
  * A sideways swipe over the calendar goes to the previous or next period: the content follows the
  * finger, and past a quarter of the width (or with a fling) it slides out and the new period slides
  * in. Vertical scrolling and long-press drags keep working: they consume the pointer first.
  */
 @Composable
-private fun PeriodSwipe(enabled: Boolean, onStep: (Boolean) -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun PeriodSwipe(
+    enabled: Boolean,
+    onStep: (Boolean) -> Unit,
+    columns: Int,
+    onShift: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
     val offset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val reduced = rememberReducedMotion()
@@ -731,7 +729,7 @@ private fun PeriodSwipe(enabled: Boolean, onStep: (Boolean) -> Unit, modifier: M
     Box(
         modifier
             .clipToBounds()
-            .pointerInput(enabled) {
+            .pointerInput(enabled, columns) {
                 if (!enabled) return@pointerInput
                 val tracker = VelocityTracker()
                 detectHorizontalDragGestures(
@@ -745,6 +743,22 @@ private fun PeriodSwipe(enabled: Boolean, onStep: (Boolean) -> Unit, modifier: M
                     onDragEnd = {
                         val width = size.width.toFloat()
                         val v = tracker.calculateVelocity().x
+                        if (columns > 0) {
+                            // 3 days: move by the day columns dragged, so it scrolls day by day.
+                            val flung = abs(v) > fling && sign(v) == sign(offset.value)
+                            val n = CalendarRange.swipeDays(offset.value, width, columns, flung)
+                            val dir = if (offset.value < 0) 1 else -1
+                            scope.launch {
+                                if (n == 0) {
+                                    offset.animateTo(0f)
+                                    return@launch
+                                }
+                                if (!reduced) offset.animateTo(-dir * n * width / columns, Motion.exit())
+                                onShift(dir * n)
+                                offset.snapTo(0f)
+                            }
+                            return@detectHorizontalDragGestures
+                        }
                         val go = abs(offset.value) > width * 0.25f || (abs(v) > fling && sign(v) == sign(offset.value))
                         scope.launch {
                             if (!go) {
