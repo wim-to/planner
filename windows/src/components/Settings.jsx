@@ -6,6 +6,7 @@ import { ArrowDown16Regular, ArrowLeft20Regular, ArrowSwap16Regular, ArrowUp16Re
 import { useStore } from '../store/useStore.js';
 import { ROUNDING, VIEWS, exportSettings, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
+import { LANGUAGE_CHOICES, LANGUAGE_NAMES } from '../lib/language.js';
 import { LEADS, LONG_RUNNING, normalizeNotify } from '../lib/notify.js';
 import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
 import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
@@ -730,7 +731,7 @@ function Display() {
       </div>
       <div className="grid2">
         <Field label={t('settings.language')}>
-          <Select value={s.lang} onChange={(v) => set({ lang: v })} options={[['nl', 'Nederlands'], ['en', 'English']]} />
+          <Select value={s.lang} onChange={(v) => set({ lang: v })} options={LANGUAGE_CHOICES.map((l) => [l, l === 'system' ? t('settings.langSystem') : LANGUAGE_NAMES[l]])} />
         </Field>
         <Field label={t('settings.weekStart')}>
           <Select value={String(s.weekStart)} onChange={(v) => set({ weekStart: Number(v) })} options={[['1', t('settings.monday')], ['0', t('settings.sunday')]]} />

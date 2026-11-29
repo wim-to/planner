@@ -6,7 +6,7 @@ import { useStore } from './store/useStore.js';
 import { parseYMD, periodTitle, shiftAnchor, viewRange } from './lib/dates.js';
 import { SHORTCUTS, search, shortcutFor } from './lib/commands.js';
 import { ONBOARDING_KEY, currentStep } from './lib/onboarding.js';
-import { intlLocale } from './i18n.js';
+import { intlLocale, resolveLang } from './i18n.js';
 import { BrandMark, Confirm, Dialog, IconButton, Segmented, Toasts, fmtDate, fmtTime, useLocale, useMedia, useT } from './components/ui.jsx';
 import { Calendar } from './components/Calendar.jsx';
 import { Board, FilterDialog, TaskList, TasksToolbar } from './components/Tasks.jsx';
@@ -19,13 +19,16 @@ import { defaultView } from './lib/settings.js';
 function useTheme() {
   const theme = useStore((s) => s.settings.theme);
   const lang = useStore((s) => s.settings.lang);
+  const platform = useStore((s) => s.platform);
   const dark = useMedia('(prefers-color-scheme: dark)');
   useEffect(() => {
     document.documentElement.dataset.theme = theme === 'system' ? (dark ? 'dark' : 'light') : theme;
   }, [theme, dark]);
   useEffect(() => {
     document.documentElement.lang = intlLocale(lang);
-  }, [lang]);
+    // The tray menu and the sign-in page (main process) use the same language; "system" is resolved here.
+    platform?.setLocale(resolveLang(lang));
+  }, [lang, platform]);
 }
 
 export function App() {

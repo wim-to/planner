@@ -38,12 +38,16 @@ function createPkce(randomBytes = crypto.randomBytes) {
 const PAGE_STRINGS = {
   en: { done: 'Signed in. You can close this tab and go back to Planner.', failed: 'Sign-in did not finish. Go back to Planner and try again.' },
   nl: { done: 'Aangemeld. Je kunt dit tabblad sluiten en teruggaan naar de Planner.', failed: 'Aanmelden is niet gelukt. Ga terug naar de Planner en probeer het opnieuw.' },
+  fr: { done: 'Connecté. Vous pouvez fermer cet onglet et revenir à Planner.', failed: 'La connexion n’a pas abouti. Revenez à Planner et réessayez.' },
+  de: { done: 'Angemeldet. Du kannst diesen Tab schließen und zu Planner zurückkehren.', failed: 'Die Anmeldung wurde nicht abgeschlossen. Geh zurück zu Planner und versuche es erneut.' },
+  es: { done: 'Sesión iniciada. Puedes cerrar esta pestaña y volver a Planner.', failed: 'No se completó el inicio de sesión. Vuelve a Planner e inténtalo de nuevo.' },
+  it: { done: 'Accesso eseguito. Puoi chiudere questa scheda e tornare a Planner.', failed: 'L’accesso non è stato completato. Torna a Planner e riprova.' },
 };
 
 function callbackPage(locale, ok) {
   const lang = String(locale || '').toLowerCase().split(/[-_]/)[0];
   const text = (PAGE_STRINGS[lang] || PAGE_STRINGS.en)[ok ? 'done' : 'failed'];
-  return `<!DOCTYPE html><html lang="${lang === 'nl' ? 'nl' : 'en'}"><head><meta charset="utf-8"><title>Planner</title>
+  return `<!DOCTYPE html><html lang="${PAGE_STRINGS[lang] ? lang : 'en'}"><head><meta charset="utf-8"><title>Planner</title>
 <style>body{font-family:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f3f3f3;color:#1b1b1b}p{max-width:24rem;text-align:center;font-size:15px;line-height:1.5}@media (prefers-color-scheme:dark){body{background:#202020;color:#f3f3f3}}</style>
 </head><body><p>${text}</p></body></html>`;
 }
