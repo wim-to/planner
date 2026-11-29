@@ -163,6 +163,15 @@ the edits first. Logged entries
 show as a thin lane on the right of each day column (striped while running), day totals under
 the dates, and a "Tijd" section in the task panel (logged vs planned).
 
+Timer notifications on the phone (as Time Tracker, through Firebase Cloud Messaging, Wim
+2026-11-29): starting, editing, stopping or discarding a running timer on Windows or the website
+sends that action through the Planner server (`POST /push/timer`) to every phone signed in with the
+same Google account, which shows, updates or removes its timer notification and refreshes the
+widgets at once instead of at its next refresh. Only actions on the sending device are sent. While
+signed in with Google (settings sync) there is no extra switch. The phone follows only while it runs
+no timer of its own (or shows that same timer, or the one the sender switched away from) and never
+writes to Notion for it. Messages: [api.md](api.md), Planner server.
+
 ## 6. Screens and behaviour (reference: planner-shadcn artifact; Android: mockups canvas)
 
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
@@ -228,7 +237,9 @@ the dates, and a "Tijd" section in the task panel (logged vs planned).
     app closed; failed stop → failed state with retry. Improvement over Time Tracker: a reminder
     "Timer loopt al <n> uur" after 8 hours (setting "Herinner na", Uit / 4 / 8 / 10 uur).
     When the project requires a description and the timer has none, Stop opens the timer in the
-    app instead (a notification can't ask for text).
+    app instead (a notification can't ask for text). The notification has the project's colour,
+    and follows a timer started, changed or stopped on Windows or the website within seconds
+    (push, section 5).
   - Tapping a notification opens the event/task panel. Notifications are scheduled from the
     cached data and rescheduled after every refresh (Android: a periodic background refresh,
     ~30 min, plus on boot; exact alarms where allowed, else inexact). Settings are in the synced

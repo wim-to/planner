@@ -44,6 +44,7 @@ export function webBase(service, origin) {
   if (service === 'clickup') return `${origin}/api/clickup/`;
   if (service === 'sync') return `${origin}/sync/`;
   if (service === 'calsync') return `${origin}/calsync/`;
+  if (service === 'push') return `${origin}/push/`;
   throw new Error('Unknown service');
 }
 
@@ -307,7 +308,7 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
   }
 
   async function request(service, req) {
-    const account = service === 'sync' || service === 'calsync' ? 'google' : service;
+    const account = service === 'sync' || service === 'calsync' || service === 'push' ? 'google' : service;
     const tok = await token(account);
     if (!tok) return { status: 401, data: { error: 'not_signed_in' } };
     // Turning on the server's calendar sync hands it the Google refresh token (same contract as

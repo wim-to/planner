@@ -72,8 +72,9 @@ object Notifications {
     /**
      * The ongoing notification while a timer runs: live elapsed time, Stop and Open. With
      * [stopOpensApp] (a required description is empty) Stop opens the timer in the app instead.
+     * [color] is the project's colour (accent of the notification).
      */
-    fun showTimer(ctx: Context, e: TimeEntry, projectName: String?, problem: String? = null, stopOpensApp: Boolean = false) {
+    fun showTimer(ctx: Context, e: TimeEntry, projectName: String?, problem: String? = null, stopOpensApp: Boolean = false, color: Int? = null) {
         val failed = problem != null && !stopOpensApp
         if (!canPost(ctx)) return
         val stop = if (stopOpensApp) openIntent(ctx, "time:${e.id}", TIMER_ID + 2) else PendingIntent.getBroadcast(
@@ -92,6 +93,7 @@ object Notifications {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+            .apply { if (color != null) setColor(color) }
             .setContentIntent(openIntent(ctx, "time:${e.id}", TIMER_ID))
             .addAction(0, ctx.getString(if (failed) R.string.action_retry else R.string.timer_stop), stop)
             .addAction(0, ctx.getString(R.string.action_open), openIntent(ctx, "time:${e.id}", TIMER_ID + 1))

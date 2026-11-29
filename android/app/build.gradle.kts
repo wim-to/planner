@@ -4,6 +4,9 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    // Reads app/google-services.json (Firebase project planner-wim, for the timer notifications
+    // pushed from Windows and the website; see docs/decisions.md). That file holds no secrets.
+    alias(libs.plugins.google.services)
 }
 
 // App identity: the only place to change the package / application ID. Phones treat a
@@ -157,6 +160,16 @@ dependencies {
 
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
+
+    // Push messages from the Planner server: a timer started on Windows or the website shows its
+    // notification here (notify/TimerPushService.kt). Only Cloud Messaging; analytics is off.
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
+    constraints {
+        // Firebase (Play services) brings in Fragment 1.1, which breaks registerForActivityResult
+        // (the notification permission request); lint refuses it. Not a new library: only its version.
+        implementation(libs.androidx.fragment)
+    }
 
     testImplementation(libs.junit)
 }
