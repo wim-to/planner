@@ -296,7 +296,8 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   Every text pair in `src/index.css` is checked for 4.5:1.
 - The icon is d-kalender-taart: a calendar page with a pie-chart slice.
 - Layout: a top bar (brand, Vandaag, arrows, the period as the page title, the running timer,
-  views, search, new, settings), the calendar, and a Taken / Tijd sidebar from 900 px; under 900
+  views, search, new, settings), the calendar, and a Taken / Tijd sidebar from 900 px (the
+  button that opens Taken as a board sits on the tab row); under 900
   px the sidebar becomes a dock at the bottom that folds away. Under 600 px the top bar wraps the
   period onto its own row and the view switch becomes a list.
 - A block takes its calendar's colour, or its project's colour for tasks and time slots. Kinds of

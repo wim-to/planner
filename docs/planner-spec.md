@@ -314,7 +314,8 @@ project is not offered in the new-timer dialog.
   in the grid (or the all-day row) = planned there on their own and out of the slot / meeting
   link; onto another slot or meeting = out of the old one, into the new one (slot: at the
   insertion line); inside their own slot or meeting = reorder (slot: the description order;
-  meeting: the links' order numbers `o`, section 4). The insertion
+  meeting: the links' order numbers `o`, section 4); the event panel lists a slot's and a
+  meeting's tasks the same way, with Hoger / Lager as the keyboard way to reorder. The insertion
   index counts the rows as drawn, the dragged one included. A slot only takes or lets go of tasks
   when its calendar is writable; a meeting always can, because its links live in the `planning`
   document and the meeting is never written. Planning a task at a time of its own (a drop on the
@@ -515,7 +516,9 @@ project is not offered in the new-timer dialog.
   - Time tracking database: Notion.
   - Task list inside an event with guests (Afspraak panel): cloud (Planner).
   Labels are translated like any other UI text.
-- Errors are shown per source (not one global failure); everything works offline-read from the
+- Errors are shown per source (not one global failure); a request that gets no answer at all
+  shows one translated "no connection" line instead of the browser's own text, and Taken does not
+  claim "no open tasks" while a source failed to load. Everything works offline-read from the
   last cache where cheap; never lose a user edit silently.
 
 ## 7. Identity
