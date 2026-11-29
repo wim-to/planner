@@ -7,7 +7,8 @@ import java.time.ZoneId
  *  - Time slot (an event in the slot calendar): the task list in its description decides, as
  *    long as the task is still planned on the same day; a task whose planning no longer matches
  *    the slot's time follows the slot ([corrections]).
- *  - Meeting: only through an explicit link in the synced `planning` document. A linked task
+ *  - Meeting: only through an explicit link in the synced `planning` document (ordered by the
+ *    link's order number, then planning start, then title). A linked task
  *    follows the meeting when it moved; a link whose meeting is not in the loaded events is
  *    reported in [missing] so the caller can check whether it moved away or is gone.
  *  - Every other planned task is a loose block of its own.
@@ -78,11 +79,11 @@ object MembershipRules {
             if (p == null || p.allDay || p.start != ev.start || p.end != ev.end) corrections += t to Plan(ev.start, ev.end, false)
         }
 
-        // Order: slots by their description, meetings by planning start then title.
+        // Order: slots by their description, meetings by order number, then planning start, then title.
         val sorted = members.mapValues { (k, list) ->
             val ev = eventByKey[k]
             if (ev != null && ev.calendarId == slotCal) list.toList()
-            else list.sortedWith(compareBy({ Planning.planOf(it, zone)?.start ?: Long.MAX_VALUE }, { it.title.lowercase() }))
+            else MeetingOrder.sort(list, meetings) { Planning.planOf(it, zone)?.start }
         }
         return Membership(sorted, hostOf, corrections, missing, drop)
     }
