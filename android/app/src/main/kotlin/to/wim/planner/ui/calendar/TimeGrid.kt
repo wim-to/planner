@@ -96,6 +96,12 @@ data class CalendarModel(val state: PlannerState, val settings: PlannerSettings,
 
     fun isSlot(e: CalEvent) = e.calendarId == settings.slotCal
 
+    /**
+     * Whether tasks can be dragged into or out of [e]: a slot's list is in its description, so its
+     * calendar must be writable; a meeting's links live in the planning document, so always.
+     */
+    fun takesTasks(e: CalEvent) = if (isSlot(e)) data.calendars.firstOrNull { it.id == e.calendarId }?.writable == true else e.guests.isNotEmpty()
+
     fun eventColor(e: CalEvent): Color {
         if (isSlot(e)) settings.project(Slots.parse(e.description, e.title, settings).projectId)?.let { return hexColor(it.color) }
         val pref = settings.cal[e.calendarId]?.color
@@ -202,14 +208,15 @@ fun TimeGrid(
                 if (e.allDay) return@firstOrNull false
                 val top = yOf(b.start, day, from, to, zone, hourPx)
                 val bottom = yOf(b.end, day, from, to, zone, hourPx)
-                local.y in top..bottom && (model.isSlot(e) || e.guests.isNotEmpty())
+                local.y in top..bottom && model.takesTasks(e)
             }
             val index = host?.let { b ->
                 val top = yOf(b.start, day, from, to, zone, hourPx)
-                val n = m.members[b.key].orEmpty().count { it.id != dragged?.task?.id }
+                // Counted among the rows as drawn (the dragged one included), as the insertion line shows it.
+                val n = m.members[b.key].orEmpty().size
                 ((local.y - top - headerPx) / rowPx).roundToInt().coerceIn(0, n)
             }
-            DropHit.Time(start, host?.key, index.takeIf { host?.event?.let(model::isSlot) == true })
+            DropHit.Time(start, host?.key, index)
         }
         drag.register("allday") { p ->
             val c = allDayRow[0]?.takeIf { it.isAttached } ?: return@register null
@@ -229,7 +236,7 @@ fun TimeGrid(
         Row(Modifier.fillMaxWidth()) {
             Spacer(Modifier.width(GUTTER))
             days.forEach { day ->
-                val total = TimeTracking.dayTotal(model.data.entries, day, model.now, zone)
+                val total = TimeTracking.dayTotal(model.data.entries + model.state.toggl, day, model.now, zone)
                 DayHeader(day, day == today, total, Modifier.weight(1f)) { onOpenDay(day) }
             }
         }
@@ -474,7 +481,9 @@ private fun DayColumn(
             }
         }
         // Logged time: a thin lane on the right, in the project's colour, striped while running.
-        model.data.entries.forEach { e ->
+        // Toggl entries (read only) share the lane with the Notion ones.
+        val noDescription = stringResource(R.string.toggl_no_description)
+        (model.data.entries + model.state.toggl).forEach { e ->
             val end = e.end ?: model.now
             if (e.start >= dayEnd || end <= dayStart) return@forEach
             val top = yOf(maxOf(e.start, dayStart), day, from, to, zone, hourPx)
@@ -498,7 +507,7 @@ private fun DayColumn(
                         }
                     }
                     .clickable { onOpenEntry(e) }
-                    .semantics { contentDescription = e.description + ", " + Format.range(e.start, end) },
+                    .semantics { contentDescription = e.description.ifBlank { if (e.readOnly) noDescription else "" } + ", " + Format.range(e.start, end) },
             )
         }
         // The drop preview: a block at the snapped time with the time as a label.
@@ -590,7 +599,7 @@ private fun EventBlock(
             Row(
                 Modifier.fillMaxWidth().height(SLOT_ROW).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.7f))
                     .clickable { onOpenTask(t) }
-                    .dragSource(drag) { DragItem.TaskItem(t, e.key) }
+                    .then(if (model.takesTasks(e)) Modifier.dragSource(drag) { DragItem.TaskItem(t, e.key) } else Modifier)
                     .padding(horizontal = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

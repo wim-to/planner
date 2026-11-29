@@ -3,9 +3,32 @@ package to.wim.planner.data.model
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
-/** Which meeting a task belongs to: Google calendar id and event id. */
-data class MeetingLink(val cal: String, val ev: String)
+/**
+ * Which meeting a task belongs to: Google calendar id and event id, and [o], its place among the
+ * meeting's tasks once they were reordered (null: links from before 2026-11-29 or older apps; those
+ * come after the numbered ones, by planning start, then title).
+ */
+data class MeetingLink(val cal: String, val ev: String, val o: Int? = null)
+
+/** The order inside a meeting (same rules as `meetingTasks` / `placeInMeeting` on Windows and the web). */
+object MeetingOrder {
+    /** The meeting's tasks in display order: order number first, then planning start, then title. */
+    fun sort(tasks: List<Task>, links: Map<String, MeetingLink>, start: (Task) -> Long?): List<Task> =
+        tasks.sortedWith(compareBy({ links[it.meetingKey]?.o ?: Int.MAX_VALUE }, { start(it) ?: Long.MAX_VALUE }, { it.title.lowercase() }))
+
+    /** [links] with order numbers 0, 1, 2, … for these meeting keys of [cal]/[ev], in this order. */
+    fun number(links: Map<String, MeetingLink>, cal: String, ev: String, keys: List<String>): Map<String, MeetingLink> =
+        links + keys.mapIndexed { i, k -> k to MeetingLink(cal, ev, i) }
+
+    /**
+     * [links] after the task with meeting key [moved] is dropped at insertion [index] among
+     * [current] (the meeting's keys as drawn, [moved] included when it already is in it).
+     */
+    fun place(links: Map<String, MeetingLink>, cal: String, ev: String, current: List<String>, moved: String, index: Int?): Map<String, MeetingLink> =
+        number(links, cal, ev, Slots.dropInto(current, moved, index) { it })
+}
 
 /**
  * The second synced document, `planning` (spec section 4): ClickUp planning (kept by Planner
@@ -28,7 +51,7 @@ data class PlanningDoc(
                 val o = v as? JsonObject ?: return@mapNotNull null
                 val cal = o.s("cal") ?: return@mapNotNull null
                 val ev = o.s("ev") ?: return@mapNotNull null
-                k to MeetingLink(cal, ev)
+                k to MeetingLink(cal, ev, (o["o"] as? JsonPrimitive)?.intOrNull)
             }?.toMap().orEmpty()
             return PlanningDoc(plans, meetings, d)
         }
@@ -37,7 +60,11 @@ data class PlanningDoc(
             p.raw,
             mapOf(
                 "plans" to JsonObject(p.plans.mapValues { (_, v) -> jsonOf("ps" to v.ps, "pe" to (v.pe ?: JsonNull)) }),
-                "meetings" to JsonObject(p.meetings.mapValues { (_, m) -> JsonObject(mapOf("cal" to JsonPrimitive(m.cal), "ev" to JsonPrimitive(m.ev))) }),
+                "meetings" to JsonObject(
+                    p.meetings.mapValues { (_, m) ->
+                        JsonObject(mapOf("cal" to JsonPrimitive(m.cal), "ev" to JsonPrimitive(m.ev)) + (m.o?.let { mapOf("o" to JsonPrimitive(it)) } ?: emptyMap()))
+                    },
+                ),
             ),
         )
     }

@@ -8,7 +8,7 @@ import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js'
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { defaultSettings, defaultView, newProject, normalizeSettings, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, offsetISO, parseYMD, viewRange, ymd } from '../lib/dates.js';
-import { checkMeetingLink, linkToMeeting, parseSlot, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, dropIntoList, linkToMeeting, orderMeeting, parseSlot, placeInMeeting, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired } from '../lib/extraFields.js';
@@ -19,6 +19,7 @@ import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { endSeriesBefore, followingRecurrence, shiftSeriesTimes } from '../lib/recurring.js';
 import { buildSchedule, createNotifier, normalizeNotify } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
+import { createToggl, isTogglLimit, mapTogglEntries, shouldLoad, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
 import { translate } from '../i18n.js';
 
 const POLL_MS = 60000;
@@ -29,6 +30,10 @@ const undo = createUndo();
 let notifier = null;
 let timerPush = null;
 const notifyTargets = new Map();
+// Toggl Track (read only): the last load {key, at} and each workspace's projects {at, list}, against
+// Toggl's hourly limit (lib/toggl.js shouldLoad).
+let togglLast = null;
+const togglProjectsCache = new Map();
 
 const normalizePlanning = (x) => ({ ...(x && typeof x === 'object' ? x : {}), plans: { ...(x && x.plans) }, meetings: { ...(x && x.meetings) } });
 export const sourceId = (project, i) => `${project.id}#${i}`;
@@ -100,7 +105,7 @@ export const useStore = create((set, get) => {
     planning: emptyPlanning(),
     syncStatus: 'saved',
     device: { view: null, anchor: ymd(new Date()), tab: 'tasks', board: false, dockOpen: true },
-    accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false } },
+    accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false }, toggl: { connected: false } },
     signingIn: null,
     calendars: [],
     calError: null,
@@ -111,6 +116,9 @@ export const useStore = create((set, get) => {
     schemas: {},
     cu: { user: null, teams: [] },
     entries: [],
+    // Toggl Track's entries (read only), apart from the Notion entries so timers never touch them.
+    togglEntries: [],
+    togglErrors: {},
     // "Recent": the last 15 stopped entries over all time projects.
     recent: { list: [], loading: false, error: null },
     activeTimerId: null,
@@ -127,7 +135,7 @@ export const useStore = create((set, get) => {
 
     // ---------- start ----------
     async init(platform) {
-      api = { google: createGoogle(platform.request), notion: createNotion(platform.request), clickup: createClickUp(platform.request), calsync: createCalsyncClient(platform.request) };
+      api = { google: createGoogle(platform.request), notion: createNotion(platform.request), clickup: createClickUp(platform.request), toggl: createToggl(platform.request), calsync: createCalsyncClient(platform.request) };
       // Timer notifications on the phones: tied to the Google sign-in, which settings sync uses too.
       timerPush = createTimerPush({ send: (body) => platform.request('push', { method: 'POST', path: 'timer', body }), enabled: () => get().accounts.google.connected });
       const device = readDevice(platform.storage);
@@ -157,7 +165,7 @@ export const useStore = create((set, get) => {
       platform.onAuthChanged(async () => {
         const accounts = await platform.accounts();
         set({ accounts });
-        for (const svc of ['google', 'notion', 'clickup']) if (accounts[svc].expired) toast(t('toast.expired', { service: t(`service.${svc}`) }), 'error');
+        for (const svc of ['google', 'notion', 'clickup']) if (accounts[svc]?.expired) toast(t('toast.expired', { service: t(`service.${svc}`) }), 'error');
       });
       platform.onFocus(() => get().refreshAll({ quiet: true }));
       platform.onTrayAction((action) => {
@@ -198,7 +206,7 @@ export const useStore = create((set, get) => {
     async refreshNow() {
       if (!get().accounts.google.connected) return;
       await get().syncAccounts();
-      await get().poll();
+      await Promise.all([get().poll(), get().loadToggl({ force: true })]);
     },
 
     async refreshAll({ quiet = false } = {}) {
@@ -224,10 +232,28 @@ export const useStore = create((set, get) => {
         set({ signingIn: null });
       }
     },
+    /** Toggl Track: the API token typed in a project's time card. Returns true when connected. */
+    async connectToggl(key) {
+      set({ signingIn: 'toggl' });
+      try {
+        await get().platform.connectKey('toggl', key);
+        set({ accounts: await get().platform.accounts() });
+        return true;
+      } catch (e) {
+        toast(/KEY_REFUSED/.test(errText(e)) ? t('toggl.keyRefused') : signInFailedText('toggl', e), 'error');
+        return false;
+      } finally {
+        set({ signingIn: null });
+      }
+    },
     cancelSignIn: () => get().platform.cancelSignIn(),
     async signOut(service) {
       await get().platform.signOut(service);
       set({ accounts: await get().platform.accounts() });
+      if (service === 'toggl' || service === 'google') {
+        togglLast = null;
+        set({ togglEntries: [], togglErrors: {} });
+      }
       if (service !== 'google') set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).filter(([sid]) => !get().sourceOf(sid) || get().sourceOf(sid).type !== service)) }));
       saveCache();
     },
@@ -571,28 +597,58 @@ export const useStore = create((set, get) => {
         return false;
       }
     },
+    /**
+     * Plans a task at a time or day of its own (a drop on the grid, the task panel): it also
+     * leaves the slot and meeting it was in, so it stands on its own (Android: planTask without a host).
+     */
     async planAt(task, start, minutes, allDay = false) {
       const r = allDay ? planRange(start, null, true) : planRange(start, addMinutes(start, minutes));
       const prev = { ps: task.ps, pe: task.pe };
+      const hosts = get().hostsOf(task);
       const ok = await get().setPlanning(task, r.ps, r.pe);
-      if (ok) get().pushUndo(t('undo.planned'), () => get().setPlanning(findTask(task.key) || task, prev.ps, prev.pe));
+      if (ok) {
+        await get().leaveHosts(task, hosts);
+        get().pushUndo(t('undo.planned'), async () => {
+          await get().setPlanning(findTask(task.key) || task, prev.ps, prev.pe);
+          await get().restoreHosts(findTask(task.key) || task, hosts);
+        });
+      }
       return ok;
     },
     /** Off the calendar: no planning, out of its slot and meeting. */
     async unplan(task) {
-      await get().removeFromAllSlots(task);
-      const link = get().planning.meetings[task.key];
-      if (link) get().unlinkMeeting(task.key);
+      const hosts = get().hostsOf(task);
+      await get().leaveHosts(task, hosts);
       const prev = { ps: task.ps, pe: task.pe };
       if (await get().setPlanning(task, null, null))
         get().pushUndo(t('undo.unplanned'), async () => {
           await get().setPlanning(findTask(task.key) || task, prev.ps, prev.pe);
-          if (link) {
-            const planning = { ...get().planning, meetings: { ...get().planning.meetings, [task.key]: link } };
-            set({ planning });
-            docs.planning.change(planning);
-          }
+          await get().restoreHosts(findTask(task.key) || task, hosts);
         });
+    },
+    /** The slots (with the task's place in each) and the meeting link a task is in now. */
+    hostsOf(task) {
+      const slots = get()
+        .events.filter((x) => x.calId === get().settings.slotCal)
+        .map((ev) => ({ ev, index: parseSlot(ev.description).keys.indexOf(task.key) }))
+        .filter((x) => x.index !== -1);
+      return { slots, link: get().planning.meetings[task.key] || null };
+    },
+    async leaveHosts(task, hosts) {
+      for (const { ev } of hosts.slots) await get().removeFromSlot(task, ev);
+      if (hosts.link) get().unlinkMeeting(task.key);
+    },
+    /** Undo of leaveHosts: back into its slot at its old place, or its meeting link back. */
+    async restoreHosts(task, hosts) {
+      for (const { ev, index } of hosts.slots) {
+        const cur = get().events.find((x) => x.calId === ev.calId && x.id === ev.id);
+        if (cur) await get().addToSlot(task, cur, index);
+      }
+      if (hosts.link) {
+        const planning = { ...get().planning, meetings: { ...get().planning.meetings, [task.key]: hosts.link } };
+        set({ planning });
+        docs.planning.change(planning);
+      }
     },
     async updateTask(task, changes) {
       try {
@@ -682,12 +738,16 @@ export const useStore = create((set, get) => {
         return saved;
       });
     },
+    /**
+     * Puts a task into a slot at insertion index `index` (rows as drawn; null = at the end). Already
+     * in this slot: it moves there (reorder). It leaves any other slot and its meeting link.
+     */
     async addToSlot(task, ev, index) {
-      const items = get().slotItems(ev).filter((x) => x.key !== task.key);
+      const items = dropIntoList(get().slotItems(ev), { key: task.key, title: task.title, url: task.url }, index);
       for (const other of get().events.filter((x) => x.calId === get().settings.slotCal && x.id !== ev.id)) {
         if (parseSlot(other.description).keys.includes(task.key)) await get().writeSlot(other, get().slotItems(other).filter((x) => x.key !== task.key));
       }
-      items.splice(index == null ? items.length : Math.min(index, items.length), 0, { key: task.key, title: task.title, url: task.url });
+      if (get().planning.meetings[task.key]) get().unlinkMeeting(task.key);
       const saved = await get().writeSlot(ev, items);
       if (saved) await get().setPlanning(task, offsetISO(ev.start), offsetISO(ev.end));
     },
@@ -719,13 +779,24 @@ export const useStore = create((set, get) => {
     },
 
     // ---------- meetings (explicit links in the planning document) ----------
-    async linkMeeting(task, ev) {
-      const { meetings, plan } = linkToMeeting(get().planning.meetings, task, ev);
+    /**
+     * Links a task to a meeting. With `index` (a drop at the insertion line, rows as drawn) every
+     * task of the meeting gets its order number; without it the link has none (old order).
+     */
+    async linkMeeting(task, ev, index) {
+      const cur = get().planning.meetings;
+      const { meetings, plan } = index == null ? linkToMeeting(cur, task, ev) : placeInMeeting(cur, task, ev, index, Object.fromEntries(allTasks().map((x) => [x.key, x])));
       const planning = { ...get().planning, meetings };
       set({ planning });
       docs.planning.change(planning);
       await get().removeFromAllSlots(task);
       await get().setPlanning(task, plan.ps, plan.pe);
+    },
+    /** Reorders the tasks inside a meeting (keys in their new order): order numbers in the links. */
+    reorderMeeting(ev, keys) {
+      const planning = { ...get().planning, meetings: orderMeeting(get().planning.meetings, ev, keys) };
+      set({ planning });
+      docs.planning.change(planning);
     },
     unlinkMeeting(key) {
       const planning = { ...get().planning, meetings: unlinkFromMeeting(get().planning.meetings, key) };
@@ -758,6 +829,11 @@ export const useStore = create((set, get) => {
     // ---------- time tracking ----------
     timeProjects: () => get().settings.projects.filter((p) => p.time && get().accounts.notion.connected),
     async loadTime() {
+      const toggl = get().loadToggl();
+      await get().loadNotionTime();
+      await toggl;
+    },
+    async loadNotionTime() {
       const projects = get().timeProjects();
       if (!projects.length) {
         set({ entries: [], timeErrors: {} });
@@ -794,6 +870,45 @@ export const useStore = create((set, get) => {
       if (stoppedElsewhere && projects.some((p) => p.id === stoppedElsewhere.projectId)) toast(t('timer.stoppedElsewhere'));
     },
     running: () => currentRunning(get().entries, get().activeTimerId),
+
+    // ---------- Toggl Track (read only, spec section 5) ----------
+    togglProjects: () => (get().accounts.toggl?.connected ? get().settings.projects.filter((p) => p.toggl) : []),
+    /** A Toggl workspace's projects, kept 6 hours (names, and which client each belongs to). */
+    async togglWorkspaceProjects(wid, { fresh = false } = {}) {
+      const cached = togglProjectsCache.get(wid);
+      if (cached && !fresh && Date.now() - cached.at < TOGGL_PROJECTS_MS) return cached.list;
+      const list = await api.toggl.projects(wid);
+      togglProjectsCache.set(wid, { at: Date.now(), list });
+      return list;
+    },
+    togglWorkspaces: () => api.toggl.workspaces(),
+    togglClients: (wid) => api.toggl.clients(wid),
+    /** Toggl's entries for the loaded range: one call for every Toggl project, throttled for Toggl's hourly limit. */
+    async loadToggl({ force = false } = {}) {
+      const projects = get().togglProjects();
+      if (!projects.length) {
+        if (get().togglEntries.length || Object.keys(get().togglErrors).length) set({ togglEntries: [], togglErrors: {} });
+        return;
+      }
+      const r = range();
+      const from = dayStart(addDays(r.start, -1));
+      const to = dayStart(addDays(r.end, 2));
+      const key = `${from.toISOString()}|${to.toISOString()}|${projects.map((p) => `${p.id}:${p.toggl.workspaceId}:${p.toggl.scope}:${p.toggl.id}`).join(',')}`;
+      if (!shouldLoad(togglLast, key, Date.now(), force)) return;
+      togglLast = { key, at: Date.now() };
+      try {
+        const raws = await api.toggl.timeEntries(from, to);
+        const byWs = {};
+        for (const wid of new Set(projects.map((p) => p.toggl.workspaceId))) {
+          byWs[wid] = await get().togglWorkspaceProjects(wid).catch(() => togglProjectsCache.get(wid)?.list || []);
+        }
+        set({ togglEntries: mapTogglEntries(raws, projects, byWs), togglErrors: {} });
+      } catch (e) {
+        // A refused call keeps what is shown.
+        const error = isTogglLimit(e) ? t('toggl.limit') : errText(e);
+        set({ togglErrors: Object.fromEntries(projects.map((p) => [p.id, error])) });
+      }
+    },
     /** "Hier verdergaan": with several running timers, this device shows and stops this one. */
     continueHere(entry) {
       get().platform.storage.set(ACTIVE_TIMER_KEY, entry.id);

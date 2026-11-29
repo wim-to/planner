@@ -37,13 +37,14 @@ All tests are unit tests. Windows and website: 186 tests across 29 files:
 |---|---|
 | `src/i18n.test.js` | every language (nl, en, fr, de, es, it) has exactly the same keys and placeholders; no em dashes or empty strings; every key the code uses exists; placeholders and the Dutch fallback |
 | `src/lib/dates.test.js` | Local-time ISO with offset, date-only days, week and month ranges, the period title |
-| `src/lib/planning.test.js` | Time-slot descriptions written and read exactly as the spec; meeting links; deadline buckets; day layout and drag snapping |
+| `src/lib/planning.test.js` | Time-slot descriptions written and read exactly as the spec; meeting links; deadline buckets; day layout and drag snapping; a task dropped into, out of or within a slot or meeting (`dropIntoList`); meeting order numbers (`meetingTasks`, `orderMeeting`, `placeInMeeting`) |
 | `src/lib/settings.test.js` | The synced settings document: defaults, cleaning, unknown keys kept, projects and guessed properties, the date and time formats, the two display switches and every language value |
 | `src/lib/language.test.js` | The language setting: System, Nederlands, English, Français, Deutsch, Español, Italiano; System follows the first supported system language, else English; dates per language (nl-BE, en-GB, fr-FR, de-DE, es-ES, it-IT) |
 | `src/lib/format.test.js` | Date formats (DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD), clock times in 24h and 12h, the calendar's hour labels, as Time Tracker |
 | `src/lib/syncDoc.test.js` | Offline copy, changed keys, debounced save, 409 merge, pull without losing unsaved keys |
 | `src/lib/timeTracking.test.js` | Rounding, schema detection, start and stop write the same properties as Time Tracker for Notion, required fields (also extra fields), the start date as the title of an empty description, the poll's 60 s guards and "stopped on another device", a page Notion no longer finds, "next day" for an end before the start, when the description auto-saves; the title in the chosen date format; Recent (query, merge, at most 15), the running timers and "Hier verdergaan", what ▶ starts again |
 | `src/lib/extraFields.test.js` | Extra fields: the stored list (at most five, old string form, unknown keys kept), which properties can be one, the Notion value per type written, cleared and read back, default values, required fields |
+| `src/lib/toggl.test.js` | Toggl Track (read only): the project's `toggl` settings, which entries belong to which project per scope (workspace, client, project), running entries, only GET calls and paging, the 5-minute / 60 s load throttle, the hourly-limit error |
 | `src/lib/clients.test.js` | Google, Notion and ClickUp clients: paging, guests never notified by default, a new event's guests and its sendUpdates, done tasks, task fields, a single-page Notion query (Recent) |
 | `src/lib/calsync.test.js` | Sync label (adopting an existing `Sync-NNNNN:`), settings with the Apps Script field names, token on/off with the frequency, run and clear calls |
 | `src/lib/timerPush.test.js` | Timer events for the phones: what a start, edit and stop send, in order, the stopped entry named in the next start, nothing without Google, a failed send doesn't block the next |
@@ -66,10 +67,10 @@ Android: JVM tests in `android/app/src/test/` (177 tests):
 
 | File | Covers |
 |---|---|
-| `SettingsAndMergeTest` | The synced settings document: defaults, odd values, unknown keys such as `calsync` kept, the date and time formats and the display switches, every language value, the merge rule, Google Calendar's colours and the order new projects get them |
+| `SettingsAndMergeTest` | The synced settings document: defaults, odd values, unknown keys such as `calsync` kept, the date and time formats and the display switches, every language value, the merge rule, the meeting links' optional order number `o`, Google Calendar's colours and the order new projects get them |
 | `NotifySettingsTest` | The `notify` key with the web app's field names, rejected values, unknown keys kept |
 | `RemindersTest` | Which reminders fire when: own and calendar-default popups, hidden calendars and declined events, planned tasks with a lead, all-day items at the chosen time (a day lead the day before), deadlines, done tasks, long-running timers |
-| `SlotsTest`, `MembershipTest`, `PlanningTest` | Slot descriptions exactly as the spec; which tasks belong to a slot or meeting; planning values; why Taken is empty (no source, a load error, nothing open) |
+| `SlotsTest`, `MembershipTest`, `PlanningTest` | Slot descriptions exactly as the spec; a slot's list after a drop (`dropInto`, same rule as Windows); which tasks belong to a slot or meeting and in which order (`MeetingOrder`); planning values; why Taken is empty (no source, a load error, nothing open) |
 | `RecurrenceTest` | "This and following": the old series ends before the instance, the new one keeps the rule; which id an edit goes to |
 | `AgendaTest` | Day agendas for the widgets, the next item, a day's load, search |
 | `DeviceCalendarsTest` | Phone calendars: stable ids, which ones are extra (not already from Google), events from the Calendar Provider (all-day dates, declined), no duplicates; the widgets' coming days next to the app's range |
@@ -104,6 +105,7 @@ For each pull request (before or after it is merged: merging only waits for gree
 
 - [ ] Windows and https://planner.wim.to: sign in with Google, Notion and ClickUp; drag a task into the week; open a time slot; start and stop a timer (the Notion row gets its start, end and status); with an extra field set up, fill it in and see it in Notion.
 - [ ] Dark mode on and off: text stays readable.
+- [ ] Toggl Track: in a project's Tijdregistratie choose Toggl Track, paste the API token, pick a workspace and a client or project; your Toggl entries show in the time lane and the Tijd tab (Windows, website and phone), a click opens the read-only panel and Bewerken in Toggl opens Toggl. Loskoppelen under Accounts removes it on every device.
 - [ ] Windows: the mini timer (top-bar button and tray menu) stays on top with "Mini-timer altijd bovenop" on and not with it off; back to the full window; on Windows 11 the window shows Mica. Recent shows stopped entries and ▶ starts one again (also on Android, from the menu's Tijd). Date and time format 12h/YYYY-MM-DD change the calendar and the panels on every platform.
 - [ ] Android: sign in, drag a task from the Tasks sheet into the week, start and stop a timer from the notification, add the five widgets, share a link from the browser to Planner.
 - [ ] Every language (Settings › Weergave › Taal, on every platform): English, Français, Deutsch, Español and Italiano show all text translated, with dates in that language; Systeem follows the language of Windows, the browser or the phone (English when Planner doesn't have it). The widgets and the tray menu follow.

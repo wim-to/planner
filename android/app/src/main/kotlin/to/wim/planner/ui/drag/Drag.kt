@@ -33,7 +33,7 @@ sealed interface DragItem {
 
 /** Where the finger is now. */
 sealed interface DropHit {
-    /** A time in the grid; [hostKey] is the slot or meeting under the finger, [index] the place in a slot. */
+    /** A time in the grid; [hostKey] is the slot or meeting under the finger, [index] the place in a slot or meeting. */
     data class Time(val start: Long, val hostKey: String?, val index: Int?) : DropHit
 
     data class AllDay(val day: LocalDate) : DropHit

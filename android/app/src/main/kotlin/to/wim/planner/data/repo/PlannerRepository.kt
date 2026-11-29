@@ -27,6 +27,7 @@ import to.wim.planner.data.api.EventDraft
 import to.wim.planner.data.api.GoogleCalendarClient
 import to.wim.planner.data.api.NotionClient
 import to.wim.planner.data.api.NotionSchema
+import to.wim.planner.data.api.TogglClient
 import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.NotSignedInException
 import to.wim.planner.data.auth.Service
@@ -39,6 +40,7 @@ import to.wim.planner.data.model.DeviceCalendar
 import to.wim.planner.data.model.DeviceCalendars
 import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.MeetingLink
+import to.wim.planner.data.model.MeetingOrder
 import to.wim.planner.data.model.Membership
 import to.wim.planner.data.model.MembershipRules
 import to.wim.planner.data.model.NotionSource
@@ -62,6 +64,14 @@ import to.wim.planner.data.model.TimeConfig
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimeFields
 import to.wim.planner.data.model.TimeTracking
+import to.wim.planner.data.model.Toggl
+import to.wim.planner.data.model.TogglClientRef
+import to.wim.planner.data.model.TogglMe
+import to.wim.planner.data.model.TogglProject
+import to.wim.planner.data.model.TogglProjectsCache
+import to.wim.planner.data.model.TogglRawEntry
+import to.wim.planner.data.model.TogglThrottle
+import to.wim.planner.data.model.TogglWorkspace
 import to.wim.planner.data.model.a
 import to.wim.planner.data.model.jsonOf
 import to.wim.planner.data.model.o
@@ -89,12 +99,35 @@ data class PlannerData(
     val recent: List<TimeEntry> = emptyList(),
     /** The running timer chosen with "Hier verdergaan" when several run (device-only, in the cache). */
     val activeTimerId: String? = null,
+    /**
+     * Toggl Track (read only), kept apart from [entries] so the timers never see it: my entries as
+     * Toggl gave them for [togglFrom, togglTo), when Toggl was last asked ([togglAt], 0 = never) and
+     * the projects of each workspace (read at most every 6 hours). The matching with Planner's
+     * projects is done when shown ([PlannerState.toggl]).
+     */
+    val togglRaw: List<TogglRawEntry> = emptyList(),
+    val togglFrom: Long = 0,
+    val togglTo: Long = 0,
+    val togglAt: Long = 0,
+    val togglProjects: Map<Long, TogglProjectsCache> = emptyMap(),
 ) {
     /** The app's events plus the coming days outside its range (widgets, reminders). */
     val eventsAhead: List<CalEvent> get() = Agenda.withAhead(events, rangeFrom, rangeTo, ahead)
 
     /** The timer this device shows (notification, timer bar, widgets): the chosen one, else the newest running. */
     val running: TimeEntry? get() = TimeTracking.current(entries, activeTimerId)
+}
+
+/** What connecting Toggl Track with an API key came to. */
+sealed interface TogglConnect {
+    data object Connected : TogglConnect
+
+    /** Toggl refuses this key (401/403). */
+    data object Refused : TogglConnect
+
+    data object RateLimited : TogglConnect
+
+    data class Failed(val offline: Boolean) : TogglConnect
 }
 
 /**
@@ -119,6 +152,8 @@ data class PlannerState(
     val syncError: LoadError? = null,
     /** "Recent" could not be loaded (the list keeps what it had). */
     val recentError: Boolean = false,
+    /** Toggl Track entries of the Planner projects that use it: read only, not part of the timers ([PlannerData.entries]). */
+    val toggl: List<TimeEntry> = emptyList(),
 )
 
 /**
@@ -131,6 +166,7 @@ class PlannerRepository(
     private val google: GoogleCalendarClient,
     private val notion: NotionClient,
     private val clickup: ClickUpClient,
+    private val toggl: TogglClient,
     private val settingsSync: DocSyncer,
     private val planningSync: DocSyncer,
     private val cache: CacheFile?,
@@ -232,8 +268,11 @@ class PlannerRepository(
 
     // ---------------------------------------------------------------- loading
 
-    /** Loads calendars, events of [from, to), tasks and time entries; each source fails on its own. */
-    suspend fun refresh(from: Long, to: Long) = loadMutex.withLock {
+    /**
+     * Loads calendars, events of [from, to), tasks and time entries; each source fails on its own.
+     * [manual] (pull to refresh) loads Toggl at once instead of waiting for its 5 minutes.
+     */
+    suspend fun refresh(from: Long, to: Long, manual: Boolean = false) = loadMutex.withLock {
         if (!accounts.isConnected(Service.GOOGLE)) return@withLock
         _state.update { it.copy(loading = true) }
         val errors = HashMap<String, LoadError>()
@@ -249,6 +288,7 @@ class PlannerRepository(
             val taskJob = async { loadTasks(s, old, errors) }
             val timeJob = async { loadEntries(s, from, to, old, errors) }
             val recentJob = async { loadRecentEntries(s, old.recent) }
+            val togglJob = async { loadToggl(s, from, to, old, errors, manual) }
             val events = evJob.await()
             val (tasks, schemas, cuUser) = taskJob.await()
             val (entries, timeSchemas) = timeJob.await()
@@ -256,6 +296,7 @@ class PlannerRepository(
             val (aFrom, aTo) = aheadWindow()
             val covers = from <= aFrom && to >= aTo
             val (recent, recentFailed) = recentJob.await()
+            val togglLoad = togglJob.await()
             val data = PlannerData(
                 calendars = calendars,
                 events = events,
@@ -271,6 +312,11 @@ class PlannerRepository(
                 aheadAt = if (covers) clock() else old.aheadAt,
                 recent = recent,
                 activeTimerId = old.activeTimerId,
+                togglRaw = togglLoad.raw,
+                togglFrom = togglLoad.from,
+                togglTo = togglLoad.to,
+                togglAt = togglLoad.at,
+                togglProjects = togglLoad.projects,
             )
             if (writes == 0) setData(data, initial = false)
             _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed) }
@@ -349,6 +395,61 @@ class PlannerRepository(
             async { runCatching { device.events(c, c.id, from, to, z) }.getOrDefault(emptyList()) }
         }.awaitAll().flatten()
         googleEvents + DeviceCalendars.withoutDuplicates(phoneEvents, googleEvents)
+    }
+
+    private data class TogglLoad(
+        val raw: List<TogglRawEntry>,
+        val from: Long,
+        val to: Long,
+        val at: Long,
+        val projects: Map<Long, TogglProjectsCache>,
+    )
+
+    /**
+     * My Toggl entries for [from, to) (a day more on each side) with the projects of the workspaces
+     * the Planner projects use. Toggl allows few calls: see [TogglThrottle] and [Toggl.PROJECTS_MAX_AGE_MS].
+     * A refused or failed call keeps what was shown and reports an error per Toggl project.
+     */
+    private suspend fun loadToggl(
+        s: PlannerSettings,
+        from: Long,
+        to: Long,
+        old: PlannerData,
+        errors: MutableMap<String, LoadError>,
+        manual: Boolean,
+    ): TogglLoad {
+        val configs = Toggl.configs(s.projects)
+        if (configs.isEmpty()) return TogglLoad(emptyList(), 0, 0, 0, emptyMap())
+        val keep = TogglLoad(old.togglRaw, old.togglFrom, old.togglTo, old.togglAt, old.togglProjects)
+        fun keepErrors() {
+            for ((p, _) in configs) _state.value.errors["toggl:${p.id}"]?.let { errors["toggl:${p.id}"] = it }
+        }
+        if (!accounts.isConnected(Service.TOGGL)) {
+            for ((p, _) in configs) errors["toggl:${p.id}"] = errorOf(NotSignedInException(Service.TOGGL), Service.TOGGL, p.name)
+            return TogglLoad(emptyList(), 0, 0, 0, old.togglProjects)
+        }
+        val now = clock()
+        val stale = Toggl.staleWorkspaces(Toggl.workspaces(s.projects), old.togglProjects, now)
+        val entriesDue = TogglThrottle.shouldLoad(old.togglAt, old.togglFrom, old.togglTo, from, to, now, manual)
+        if (!TogglThrottle.mayLoad(old.togglAt, now) || (!entriesDue && stale.isEmpty())) {
+            // Nothing asked: what failed last time is still the state of things.
+            keepErrors()
+            return keep
+        }
+        val projects = HashMap(old.togglProjects)
+        return try {
+            for (w in stale) projects[w] = TogglProjectsCache(now, toggl.projects(w))
+            if (entriesDue) {
+                val raw = toggl.timeEntries(from - Dates.DAY, to + Dates.DAY)
+                TogglLoad(raw, from, to, now, projects)
+            } else {
+                TogglLoad(old.togglRaw, old.togglFrom, old.togglTo, now, projects)
+            }
+        } catch (e: Exception) {
+            for ((p, _) in configs) errors["toggl:${p.id}"] = errorOf(e, Service.TOGGL, p.name)
+            // The attempt counts, so a refused call is not repeated every minute.
+            TogglLoad(old.togglRaw, from, to, now, projects)
+        }
     }
 
     private data class TaskLoad(val tasks: List<Task>, val schemas: Map<String, NotionSchema>, val user: CuUser?)
@@ -475,12 +576,15 @@ class PlannerRepository(
     }
 
     private fun setData(data: PlannerData, initial: Boolean) {
-        _state.update { it.copy(data = data, initial = initial && it.initial, membership = membershipOf(data)) }
+        _state.update { it.copy(data = data, initial = initial && it.initial, membership = membershipOf(data), toggl = togglOf(data)) }
     }
 
     private fun recompute() {
-        _state.update { it.copy(membership = membershipOf(it.data)) }
+        _state.update { it.copy(membership = membershipOf(it.data), toggl = togglOf(it.data)) }
     }
+
+    private fun togglOf(d: PlannerData): List<TimeEntry> =
+        Toggl.entries(d.togglRaw, _settings.value.projects, Toggl.catalog(d.togglProjects))
 
     /**
      * [st] with the coming days added to its events (and the slots and meetings among them
@@ -542,7 +646,7 @@ class PlannerRepository(
 
     /**
      * Plans [task] at [plan] (null = back to Taken). [hostKey]: the slot or meeting it was dropped
-     * into, [index]: its place in a slot. [keepHosts]: only move the planning (a task following
+     * into, [index]: its place in a slot or meeting (rows as drawn). [keepHosts]: only move the planning (a task following
      * its slot or meeting), leave slot lists and meeting links alone.
      */
     suspend fun planTask(task: Task, plan: Plan?, hostKey: String? = null, index: Int? = null, keepHosts: Boolean = false, quiet: Boolean = false): Boolean {
@@ -571,7 +675,13 @@ class PlannerRepository(
                 val oldHost = event(oldHostKey)
                 // Meeting links: set when dropped on a meeting, dropped when it leaves one.
                 if (newHost != null && !isSlot(newHost) && plan != null) {
-                    updatePlanning { it.copy(meetings = it.meetings + (task.meetingKey to MeetingLink(newHost.calendarId, newHost.id))) }
+                    if (index == null) {
+                        updatePlanning { it.copy(meetings = it.meetings + (task.meetingKey to MeetingLink(newHost.calendarId, newHost.id))) }
+                    } else {
+                        // Dropped at the insertion line: every task of the meeting gets its order number.
+                        val current = (if (oldHost?.key == newHost.key) oldMembers else _state.value.membership.members[newHost.key].orEmpty()).map { it.meetingKey }.distinct()
+                        updatePlanning { it.copy(meetings = MeetingOrder.place(it.meetings, newHost.calendarId, newHost.id, current, task.meetingKey, index)) }
+                    }
                 } else if (_planning.value.meetings.containsKey(task.meetingKey)) {
                     dropLink(task.meetingKey)
                 }
@@ -579,10 +689,9 @@ class PlannerRepository(
                     writeSlotTasks(oldHost, oldMembers.filter { it.id != task.id })
                 }
                 if (newHost != null && isSlot(newHost)) {
-                    val list = (_state.value.membership.members[newHost.key].orEmpty() + oldMembers.takeIf { oldHost?.key == newHost.key }.orEmpty())
-                        .distinctBy { it.id }.filter { it.id != task.id }.toMutableList()
-                    list.add((index ?: list.size).coerceIn(0, list.size), updated)
-                    writeSlotTasks(newHost, list)
+                    // [index] counts the rows as drawn: in its own slot the dragged row counts too (reorder).
+                    val current = if (oldHost?.key == newHost.key) oldMembers else _state.value.membership.members[newHost.key].orEmpty()
+                    writeSlotTasks(newHost, Slots.dropInto(current.distinctBy { it.id }, updated, index) { it.id })
                 }
             }
             if (!quiet) _notices.emit(if (plan == null) Notice.Unplanned(updated, previous) else Notice.Planned(updated, plan.start, previous))
@@ -1177,6 +1286,43 @@ class PlannerRepository(
 
     suspend fun clickUpSpaceLists(team: String, space: String) = clickup.spaceLists(team, space)
 
+    // ---------------------------------------------------------------- Toggl Track (Settings)
+
+    /** Checks the API key with Toggl, then lets the Planner server keep it for this Google account. */
+    suspend fun connectToggl(token: String): TogglConnect {
+        val key = token.trim()
+        if (key.isEmpty()) return TogglConnect.Refused
+        return try {
+            val me: TogglMe = toggl.verify(key)
+            accounts.connectKey(Service.TOGGL, key, me.email)
+            TogglConnect.Connected
+        } catch (e: ApiException) {
+            when {
+                e.code == 401 || e.code == 403 -> TogglConnect.Refused
+                e.rateLimited -> TogglConnect.RateLimited
+                else -> TogglConnect.Failed(e.offline)
+            }
+        } catch (e: Exception) {
+            TogglConnect.Failed(e is java.io.IOException)
+        }
+    }
+
+    suspend fun togglWorkspaces(): List<TogglWorkspace> = toggl.workspaces()
+
+    suspend fun togglClients(workspace: Long): List<TogglClientRef> = toggl.clients(workspace)
+
+    /** The projects of a workspace: the list kept for 6 hours, else read again. */
+    suspend fun togglProjects(workspace: Long): List<TogglProject> {
+        val cached = _state.value.data.togglProjects[workspace]
+        if (cached != null && clock() - cached.at < Toggl.PROJECTS_MAX_AGE_MS) return cached.projects
+        val list = toggl.projects(workspace)
+        _state.update { st ->
+            val d = st.data.copy(togglProjects = st.data.togglProjects + (workspace to TogglProjectsCache(clock(), list)))
+            st.copy(data = d, toggl = togglOf(d))
+        }
+        return list
+    }
+
     /** Forget what was loaded (after disconnecting Google). */
     suspend fun clear() {
         _state.value = PlannerState(initial = false)
@@ -1191,13 +1337,16 @@ class PlannerRepository(
     }
 
     private fun errorOf(e: Throwable, service: Service?, label: String): LoadError = when (e) {
-        is ApiException -> LoadError(e.service ?: service, label, e.offline, e.message)
+        is ApiException -> LoadError(e.service ?: service, label, e.offline, if (e.rateLimited) RATE_LIMITED else e.message)
         is NotSignedInException -> LoadError(e.service, label, false, "signed_out")
         else -> LoadError(service, label, e is java.io.IOException, e.message)
     }
 
     companion object {
         const val DEBOUNCE_MS = 1000L
+
+        /** [LoadError.detail] of a Toggl call that was refused for too many calls. */
+        const val RATE_LIMITED = "rate_limited"
 
         /** Days ahead the widgets and the reminders look: the Planning widget shows two weeks. */
         const val AHEAD_DAYS = 15L

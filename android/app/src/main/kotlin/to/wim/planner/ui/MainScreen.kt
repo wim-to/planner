@@ -156,6 +156,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.ui.graphics.Color
 import to.wim.planner.ui.dialogs.TaskDialog
 import to.wim.planner.ui.dialogs.TimeEntryDialog
+import to.wim.planner.ui.dialogs.TogglEntryDialog
 import to.wim.planner.ui.time.TimeList
 import to.wim.planner.ui.dialogs.TimerPromptDialog
 import to.wim.planner.ui.drag.DragController
@@ -533,9 +534,14 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         TaskDialog(live, model, vm, onOpenEntry = openEntry, onDismiss = { taskOpen = null })
     }
     entryOpen?.let { e ->
-        // A running or visible entry, or one of "Recent".
-        val live = state.data.entries.firstOrNull { it.id == e.id } ?: state.data.recent.firstOrNull { it.id == e.id } ?: e
-        TimeEntryDialog(live, model, vm, onDismiss = { entryOpen = null })
+        if (e.readOnly) {
+            // Toggl Track: shown, never edited.
+            TogglEntryDialog(state.toggl.firstOrNull { it.id == e.id } ?: e, model, onDismiss = { entryOpen = null })
+        } else {
+            // A running or visible entry, or one of "Recent".
+            val live = state.data.entries.firstOrNull { it.id == e.id } ?: state.data.recent.firstOrNull { it.id == e.id } ?: e
+            TimeEntryDialog(live, model, vm, onDismiss = { entryOpen = null })
+        }
     }
     if (newTimer) NewTimerSheet(model, vm, onDismiss = { newTimer = false })
     newAt?.let { at -> NewAtSheet(at, kinds, zone, onPick = { onNew(it, at) }, onDismiss = { newAt = null }) }

@@ -216,7 +216,7 @@ function showWindow() {
 
 // ---- IPC: accounts and the network door ----
 
-const SERVICES = ['google', 'notion', 'clickup'];
+const SERVICES = ['google', 'notion', 'clickup', 'toggl'];
 const checkService = (service) => {
   if (!SERVICES.includes(service)) throw new Error('Unknown service');
   return service;
@@ -239,6 +239,11 @@ handle('auth:signIn', async (_event, service) => {
     // The browser had the focus; bring the app back.
     showWindow();
   }
+});
+// Toggl Track: the API token the user typed (auth.cjs checks its form and asks Toggl).
+handle('auth:connectKey', (_event, service, key) => {
+  if (service !== 'toggl' || typeof key !== 'string' || key.length > 200) throw new Error('Invalid key');
+  return auth.connectKey(service, key);
 });
 handle('auth:cancelSignIn', () => auth.cancelSignIn());
 handle('auth:signOut', (_event, service) => auth.signOut(checkService(service)));

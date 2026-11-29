@@ -66,6 +66,16 @@ import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.model.TaskSource
 import to.wim.planner.data.model.TimeConfig
+import to.wim.planner.data.model.TogglClientRef
+import to.wim.planner.data.model.TogglConfig
+import to.wim.planner.data.model.TogglProject
+import to.wim.planner.data.model.TogglWorkspace
+import to.wim.planner.data.repo.TogglConnect
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import to.wim.planner.ui.components.ChoiceField
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
@@ -86,6 +96,8 @@ fun ProjectEditor(
     vm: PlannerViewModel,
     notionConnected: Boolean,
     clickUpConnected: Boolean,
+    googleConnected: Boolean,
+    togglConnected: Boolean,
     onSave: (Project) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
@@ -94,7 +106,9 @@ fun ProjectEditor(
     var color by remember { mutableStateOf(project.color) }
     var hidden by remember { mutableStateOf(project.hidden) }
     val sources = remember { mutableStateListOf<TaskSource>().apply { addAll(project.sources) } }
-    var time by remember { mutableStateOf(project.time) }
+    // The time tracking is a Notion database or Toggl, never both ([Project.withTime], [Project.withToggl]).
+    var tracking by remember { mutableStateOf(project) }
+    var choosingToggl by remember { mutableStateOf(false) }
     var pickColor by remember { mutableStateOf(false) }
     var addNotion by remember { mutableStateOf(false) }
     var addClickUp by remember { mutableStateOf(false) }
@@ -108,7 +122,7 @@ fun ProjectEditor(
         confirm = stringResource(R.string.action_save),
         confirmEnabled = name.isNotBlank(),
         onDismiss = onDismiss,
-        onConfirm = { onSave(project.copy(name = name.trim(), color = color, hidden = hidden, sources = sources.toList(), time = time)) },
+        onConfirm = { onSave(project.copy(name = name.trim(), color = color, hidden = hidden, sources = sources.toList(), time = tracking.time, toggl = tracking.toggl)) },
         actions = { if (!isNew) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_delete)) } },
     ) {
         Column(Modifier.padding(horizontal = 16.dp)) {
@@ -133,13 +147,18 @@ fun ProjectEditor(
             Text(stringResource(R.string.sources_connect_first), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
-        // Time entries are pages in a Notion database.
-        SectionTitle(stringResource(R.string.time_tracking), place = Place.NOTION)
-        val t = time
-        if (t == null) {
-            Row(Modifier.padding(horizontal = 8.dp)) { AddButton(stringResource(R.string.time_tracking_set_up), enabled = notionConnected) { pickTimeDb = true } }
-        } else {
-            TimeConfigEditor(t, vm, notionConnected, onChange = { time = it }, onPickDb = { pickTimeDb = true }, onRemove = { time = null })
+        // Time entries are pages in a Notion database, or read from Toggl Track.
+        val t = tracking.time
+        val g = tracking.toggl
+        SectionTitle(stringResource(R.string.time_tracking), place = if (t != null) Place.NOTION else if (g != null) Place.TOGGL else null)
+        when {
+            t != null -> TimeConfigEditor(t, vm, notionConnected, onChange = { tracking = tracking.withTime(it) }, onPickDb = { pickTimeDb = true }, onRemove = { tracking = tracking.withTime(null) })
+            g != null -> TogglConfigEditor(g, vm, onChange = { tracking = tracking.withToggl(it) }, onRemove = { tracking = tracking.withToggl(null); choosingToggl = false })
+            choosingToggl -> TogglSetUp(vm, googleConnected, togglConnected, onReady = { tracking = tracking.withToggl(it) }, onCancel = { choosingToggl = false })
+            else -> FlowRow(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                AddButton(stringResource(R.string.time_tracking_notion), enabled = notionConnected) { pickTimeDb = true }
+                AddButton(stringResource(R.string.place_toggl), enabled = true) { choosingToggl = true }
+            }
         }
         notTimeDb?.let { Text(stringResource(R.string.time_not_time_db, it), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }
@@ -154,8 +173,9 @@ fun ProjectEditor(
                 val sc = runCatching { vm.repo.schema(db.id) }.getOrNull()
                 val guess = sc?.let { TimeFields.detect(db.id, db.title, it.titleProp, it.timeProps()) }
                 notTimeDb = if (sc != null && guess == null) db.title.ifBlank { db.id } else null
-                if (guess != null) time = guess
-                if (sc == null) time = TimeConfig(db = db.id, title = "", date = "", status = "", running = "", done = "", dbTitle = db.title)
+                if (guess != null) tracking = tracking.withTime(guess)
+                if (sc == null) tracking = tracking.withTime(TimeConfig(db = db.id, title = "", date = "", status = "", running = "", done = "", dbTitle = db.title))
+                choosingToggl = false
             }
         }, onDismiss = { pickTimeDb = false })
     }
@@ -163,6 +183,153 @@ fun ProjectEditor(
     if (confirmDelete) {
         ConfirmDialog(stringResource(R.string.project_delete_title), project.name, stringResource(R.string.action_delete), onConfirm = { confirmDelete = false; onDelete() }, onDismiss = { confirmDelete = false })
     }
+}
+
+/**
+ * Toggl Track chosen for a project without a key yet: the API key (checked with Toggl, then kept
+ * by the Planner server) and, once connected, the first workspace as the project's scope.
+ */
+@Composable
+private fun TogglSetUp(vm: PlannerViewModel, googleConnected: Boolean, togglConnected: Boolean, onReady: (TogglConfig) -> Unit, onCancel: () -> Unit) {
+    var key by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<Int?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var loadFailed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val ready by rememberUpdatedState(onReady)
+    LaunchedEffect(togglConnected, attempt) {
+        if (!togglConnected) return@LaunchedEffect
+        loadFailed = false
+        runCatching { vm.repo.togglWorkspaces() }
+            .onSuccess { list -> list.firstOrNull()?.let { ready(TogglConfig(it.id, it.name, TogglConfig.WORKSPACE)) } ?: run { loadFailed = true } }
+            .onFailure { loadFailed = true }
+    }
+    SourceCard(
+        Place.TOGGL,
+        stringResource(R.string.place_toggl),
+        null,
+        actions = { IconButton(onClick = onCancel) { Icon(Icons.Outlined.Close, stringResource(R.string.action_cancel)) } },
+    ) {
+        if (!togglConnected) {
+            OutlinedTextField(
+                key,
+                { key = it; error = null },
+                label = { Text(stringResource(R.string.toggl_key)) },
+                supportingText = { Text(error?.let { stringResource(it) } ?: stringResource(R.string.toggl_key_help)) },
+                isError = error != null,
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                modifier = Modifier.fillMaxWidth().padding(CardField),
+            )
+            if (!googleConnected) Text(stringResource(R.string.account_needs_google), Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            error = when (vm.repo.connectToggl(key)) {
+                                TogglConnect.Connected -> { key = ""; null }
+                                TogglConnect.Refused -> R.string.toggl_key_refused
+                                TogglConnect.RateLimited -> R.string.error_toggl_rate_limited
+                                is TogglConnect.Failed -> R.string.toggl_connect_failed
+                            }
+                            busy = false
+                        }
+                    },
+                    enabled = googleConnected && key.isNotBlank() && !busy,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(stringResource(R.string.action_connect)) }
+                if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            }
+        } else if (loadFailed) {
+            Text(stringResource(R.string.load_failed), Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = { attempt++ }, modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.action_retry)) }
+        } else {
+            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        }
+    }
+}
+
+/**
+ * A project's Toggl setup: workspace, scope (the whole workspace, one client or one project) and
+ * the client or project; Toggl entries are only shown in Planner, never written.
+ */
+@Composable
+private fun TogglConfigEditor(g: TogglConfig, vm: PlannerViewModel, onChange: (TogglConfig) -> Unit, onRemove: () -> Unit) {
+    var workspaces by remember { mutableStateOf<List<TogglWorkspace>?>(null) }
+    // A scope chosen but not completed with a client or project yet: the setup stays as it was until it is.
+    var scope by remember(g.scope) { mutableStateOf(g.scope) }
+    var clients by remember(g.workspaceId) { mutableStateOf<List<TogglClientRef>?>(null) }
+    var projects by remember(g.workspaceId) { mutableStateOf<List<TogglProject>?>(null) }
+    var failed by remember(g.workspaceId) { mutableStateOf(false) }
+    LaunchedEffect(Unit) { runCatching { vm.repo.togglWorkspaces() }.onSuccess { workspaces = it }.onFailure { failed = true } }
+    LaunchedEffect(g.workspaceId, scope) {
+        failed = false
+        when (scope) {
+            TogglConfig.CLIENT -> if (clients == null) runCatching { vm.repo.togglClients(g.workspaceId) }.onSuccess { clients = it }.onFailure { failed = true }
+            TogglConfig.PROJECT -> if (projects == null) runCatching { vm.repo.togglProjects(g.workspaceId) }.onSuccess { projects = it }.onFailure { failed = true }
+        }
+    }
+    SourceCard(
+        Place.TOGGL,
+        stringResource(R.string.place_toggl),
+        g.workspaceName.ifBlank { null },
+        actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.toggl_remove)) } },
+    ) {
+        val spaces = workspaces.orEmpty().ifEmpty { listOf(TogglWorkspace(g.workspaceId, g.workspaceName)) }
+        ChoiceField(
+            label = stringResource(R.string.toggl_workspace),
+            value = g.workspaceName.ifBlank { g.workspaceId.toString() },
+            options = spaces,
+            optionLabel = { it.name.ifBlank { it.id.toString() } },
+            onChoose = { w -> if (w.id != g.workspaceId) onChange(TogglConfig(w.id, w.name, TogglConfig.WORKSPACE, raw = g.raw)) },
+            enabled = workspaces != null,
+            contentPadding = CardField,
+        )
+        ChoiceField(
+            label = stringResource(R.string.toggl_scope),
+            value = stringResource(scopeLabel(scope)),
+            options = TogglConfig.SCOPES,
+            optionLabel = { stringResource(scopeLabel(it)) },
+            onChoose = { s ->
+                scope = s
+                if (s == TogglConfig.WORKSPACE) onChange(g.copy(scope = s, id = null, name = null))
+            },
+            contentPadding = CardField,
+        )
+        val chosen = if (g.scope == scope) g.name ?: g.id?.toString() else null
+        val none = stringResource(R.string.none)
+        when (scope) {
+            TogglConfig.CLIENT -> ChoiceField(
+                label = stringResource(R.string.toggl_client),
+                value = chosen ?: none,
+                options = clients.orEmpty(),
+                optionLabel = { it.name },
+                onChoose = { c -> onChange(g.copy(scope = scope, id = c.id, name = c.name)) },
+                enabled = clients != null,
+                contentPadding = CardField,
+            )
+            TogglConfig.PROJECT -> ChoiceField(
+                label = stringResource(R.string.toggl_project),
+                value = chosen ?: none,
+                options = projects.orEmpty(),
+                optionLabel = { it.name },
+                onChoose = { p -> onChange(g.copy(scope = scope, id = p.id, name = p.name)) },
+                enabled = projects != null,
+                contentPadding = CardField,
+            )
+        }
+        if (failed) Text(stringResource(R.string.load_failed), Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.toggl_read_only), Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private fun scopeLabel(scope: String) = when (scope) {
+    TogglConfig.CLIENT -> R.string.toggl_client
+    TogglConfig.PROJECT -> R.string.toggl_project
+    else -> R.string.toggl_workspace
 }
 
 /** A task source or the time database: a card with its place, name and actions on top, its fields below. */

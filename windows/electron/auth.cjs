@@ -14,7 +14,8 @@
 //     focus and after a 401 the app takes them from there (GET /tokens, POST
 //     /tokens/<service>/refresh). This PC keeps only the access token; the server renews Notion
 //     (it rotates refresh tokens). A sign-in from before that is uploaded once. ClickUp tokens
-//     don't expire.
+//     don't expire. Toggl Track (read only) is connected with the API token the user types
+//     (connectKey): checked with Toggl's /me, then kept by the server the same way.
 //
 // Electron-free (browser, storage and fetch are passed in), so it is unit tested in auth.test.cjs.
 
@@ -25,9 +26,15 @@ const AUTH_SERVER_URL = 'https://planner.wim.to';
 const SIGN_IN_TIMEOUT_MS = 10 * 60 * 1000;
 const RENEW_EARLY_MS = 5 * 60 * 1000;
 const SIGN_IN_CANCELLED = 'SIGN_IN_CANCELLED';
-const REFRESHES = { google: true, notion: true, clickup: false };
+const REFRESHES = { google: true, notion: true, clickup: false, toggl: false };
 /** The sign-ins the Planner server keeps per Google account. */
-const LINKED = ['notion', 'clickup'];
+const LINKED = ['notion', 'clickup', 'toggl'];
+/** Services connected with a key the user types instead of a sign-in page (Toggl's API token). */
+const KEYED = ['toggl'];
+const TOGGL_ME = 'https://api.track.toggl.com/api/v9/me';
+
+/** Toggl's Basic authorization for an API token. */
+const togglAuthorization = (key) => `Basic ${Buffer.from(`${key}:api_token`).toString('base64')}`;
 
 function createPkce(randomBytes = crypto.randomBytes) {
   const verifier = randomBytes(32).toString('base64url');
@@ -178,7 +185,7 @@ function createAuth({
     for (const service of Object.keys(REFRESHES)) {
       const session = tokens.get(service);
       out[service] = session
-        ? { connected: true, ...(service === 'notion' ? { workspaceName: session.workspaceName || '' } : {}) }
+        ? { connected: true, ...(service === 'notion' || service === 'toggl' ? { workspaceName: session.workspaceName || '' } : {}) }
         : { connected: false, expired: !!flags.get(`expired.${service}`) };
     }
     return out;
@@ -274,6 +281,7 @@ function createAuth({
 
   async function signIn(service) {
     if (!Object.hasOwn(REFRESHES, service)) throw new Error('Unknown service');
+    if (KEYED.includes(service)) throw new Error('Use connectKey');
     // Notion and ClickUp are kept per Google account, so Google comes first.
     if (isLinked(service) && !tokens.get('google')) throw new Error('Sign-in failed (google_required)');
     pending?.cancel();
@@ -315,6 +323,37 @@ function createAuth({
     }
   }
 
+  /**
+   * Connects a service with a key (Toggl's API token): Toggl checks it, the server keeps it.
+   * Throws `Error('KEY_REFUSED')` when Toggl refuses it.
+   */
+  async function connectKey(service, key) {
+    if (!KEYED.includes(service)) throw new Error('Unknown service');
+    if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{8,200}$/.test(key.trim())) throw new Error('KEY_REFUSED');
+    if (!tokens.get('google')) throw new Error('Sign-in failed (google_required)');
+    const clean = key.trim();
+    let response;
+    try {
+      response = await fetchImpl(TOGGL_ME, { headers: { Accept: 'application/json', Authorization: togglAuthorization(clean) } });
+    } catch (err) {
+      throw new Error(`Network error reaching Toggl: ${err.message}`, { cause: err });
+    }
+    if (response.status === 401 || response.status === 403) throw new Error('KEY_REFUSED');
+    if (response.status !== 200) throw new Error(`Toggl: HTTP ${response.status}`);
+    const me = await response.json().catch(() => ({}));
+    const session = { accessToken: clean, refreshToken: null, expiresAt: null, workspaceName: String(me.email || me.fullname || '').slice(0, 300) };
+    tokens.set(service, session);
+    flags.set(`expired.${service}`, false);
+    flags.set(`unlink.${service}`, false);
+    try {
+      await upload(service, session);
+    } catch {
+      // Offline for now: sync() uploads it later.
+    }
+    onChange({ service, reason: 'signedIn' });
+    return accounts()[service];
+  }
+
   function cancelSignIn() {
     pending?.cancel();
   }
@@ -347,8 +386,8 @@ function createAuth({
     const current = tokens.get(service);
     if (!current) return null;
     if (!current.server && !(await upload(service, current))) throw new Error(`Could not renew the ${service} sign-in`);
-    if (service === 'clickup') {
-      // ClickUp tokens don't expire; another device may have connected again with a new one.
+    if (service === 'clickup' || service === 'toggl') {
+      // ClickUp tokens and Toggl keys don't expire; another device may have connected again with a new one.
       await sync();
       const latest = tokens.get(service);
       return latest && latest.accessToken !== failedToken ? latest.accessToken : null;
@@ -423,7 +462,7 @@ function createAuth({
   /** The stored refresh token (for the server's calendar sync only; never sent to the window). */
   const refreshToken = (service) => (tokens.get(service) || {}).refreshToken || null;
 
-  return { accounts, signIn, cancelSignIn, signOut, token, refresh, refreshToken, sync };
+  return { accounts, signIn, connectKey, cancelSignIn, signOut, token, refresh, refreshToken, sync };
 }
 
-module.exports = { AUTH_SERVER_URL, LINKED, SIGN_IN_CANCELLED, createAuth, createPkce, linkedSession, listenForCallback, sessionFrom, uploadBody };
+module.exports = { AUTH_SERVER_URL, KEYED, LINKED, togglAuthorization, SIGN_IN_CANCELLED, createAuth, createPkce, linkedSession, listenForCallback, sessionFrom, uploadBody };

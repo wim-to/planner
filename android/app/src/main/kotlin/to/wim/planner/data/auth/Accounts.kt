@@ -128,7 +128,30 @@ class Accounts(
     }
 
     /**
-     * Disconnects [service]. Notion and ClickUp are deleted on the server, so every device loses
+     * Connects Toggl Track with the user's API token ([token], already checked with `GET me`;
+     * [label] is the Toggl e-mail): the server keeps it per Google account like the other sign-ins.
+     * When the server can't be reached the token stays on this phone and a sync hands it over later.
+     */
+    suspend fun connectKey(service: Service, token: String, label: String?) {
+        check(service.linked && !service.refreshes) { "${service.id} has no API key" }
+        val acc = StoredAccount(accessToken = token, refreshToken = null, expiresAt = null, label = label)
+        store.saveUnlink(service, false)
+        val previous = store.load(service)
+        val srv = server
+        val handedOver = srv != null && runCatching { upload(srv, service, acc) }.getOrDefault(false)
+        if (handedOver) {
+            setLabel(service, label)
+        } else {
+            store.save(service, acc)
+            publish(service, acc)
+        }
+        // Adopting the server's copy already announced a first sign-in.
+        val announced = handedOver && (previous == null || previous.expired)
+        if (!announced) _events.emit(AccountEvent.SignedIn(service))
+    }
+
+    /**
+     * Disconnects [service]. Notion, ClickUp and Toggl are deleted on the server, so every device loses
      * them; if the server can't be reached, that happens on the next sync. Signing out of Google
      * drops the server's Notion and ClickUp copies here only: they come back with the next Google sign-in.
      */
@@ -237,8 +260,8 @@ class Accounts(
         if (!current.server && !upload(srv, service, current)) {
             throw java.io.IOException("Could not hand the ${service.id} sign-in to the server")
         }
-        if (service == Service.CLICKUP) {
-            // ClickUp tokens don't expire; another device may have connected again with a new one.
+        if (!service.refreshes) {
+            // ClickUp and Toggl tokens don't expire; another device may have connected again with a new one.
             syncServer()
             val latest = store.load(service)
             return latest?.takeIf { !it.expired && it.accessToken != failedToken }?.accessToken
@@ -320,6 +343,6 @@ class Accounts(
 
     companion object {
         const val RENEW_BEFORE_MS = 5 * 60_000L
-        val LINKED = listOf(Service.NOTION, Service.CLICKUP)
+        val LINKED = listOf(Service.NOTION, Service.CLICKUP, Service.TOGGL)
     }
 }
