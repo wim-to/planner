@@ -51,7 +51,7 @@ planner/
 │       ├── main.jsx                  React root
 │       ├── App.jsx                   Theme, first-run gate, top bar, views, sidebar/dock, search palette, shortcuts help
 │       ├── index.css                 Fluent 2 tokens (light and dark, contrast-checked) and all component styles
-│       ├── i18n.js, i18n.test.js     t(), locale choice; the test checks both languages have the same keys
+│       ├── i18n.js, i18n.test.js     translate(), the six locale tables; the test checks every language has the same keys
 │       ├── dnd.js                    Pointer drag and drop (mouse, pen, touch)
 │       ├── platform/                 The only place the UI touches the system: electron.js (window.plannerAPI),
 │       │                             web.js (redirect sign-in, localStorage), storage.js
@@ -62,6 +62,7 @@ planner/
 │       │   ├── planning.js           Time-slot descriptions, meeting links, deadline buckets, day layout
 │       │   ├── timeTracking.js       Timer rules shared with Time Tracker for Notion (also Recent, running timers, start again)
 │       │   ├── format.js             Date and time formats of Settings (as Time Tracker)
+│       │   ├── language.js           The language setting: System and the six languages, which one is used, the date locale
 │       │   ├── settings.js, syncDoc.js  The synced settings/planning documents, offline copy and merge
 │       │   ├── calsync.js            Calendar sync settings and server calls
 │       │   ├── timerPush.js          Tells the phones about timer actions (POST /push/timer)
@@ -70,7 +71,7 @@ planner/
 │       │   ├── recurring.js          "This event / this and following / all" edits
 │       │   ├── onboarding.js         First-run steps
 │       │   ├── dates.js, pkce.js, webSession.js
-│       └── locales/                  nl-BE (default), en-GB
+│       └── locales/                  nl-BE (default), en-GB, fr, de, es, it
 └── android/                          Android app (Gradle project root)
     ├── build.gradle.kts              Plugin declarations (versions come from the catalog)
     ├── settings.gradle.kts           rootProject.name "Planner" (the APK file name prefix)
@@ -116,8 +117,8 @@ planner/
             └── res/
                 ├── drawable/, mipmap-anydpi-v26/   Launcher icon layers, place and widget icons
                 ├── layout/                         The widget timer (a ticking Chronometer)
-                ├── values/, values-nl/             Strings (English, Dutch), colours, themes
-                └── xml/                            Backup rules (only the settings file), widget definitions
+                ├── values/, values-nl, -fr, -de, -es, -it/   Strings (English, Dutch, French, German, Spanish, Italian), colours, themes
+                └── xml/                            Backup rules (only the settings file), widget definitions, locales_config (per-app language)
 ```
 
 ## Responsibilities and layers

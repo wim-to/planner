@@ -50,7 +50,8 @@ The Android app is rebuilt as Planner (application ID `to.wim.planner`, Dev buil
   notifications through Firebase Cloud Messaging are back, see the entry of that date.*
 - **Two languages.** Planner is written for nl-BE with an English translation, like the website, so
   `values-fr`, `-de`, `-es` and `-it` were dropped. The language is a synced setting (`lang`),
-  applied by the app itself rather than by the phone's per-app language.
+  applied by the app itself rather than by the phone's per-app language. *Reversed on 2026-11-29:
+  six languages and System, see the entry of that date.*
 - **Icon:** the chosen Planner icon (blue calendar, `icon/blauw/d-kalender-taart`) for the launcher
   layers and `ic_launcher-playstore.png` (512 x 512) for the store listing.
 - **Rounding** of time entries follows Time Tracker and Windows: when the timer stops, the start
@@ -485,6 +486,8 @@ Considered: a separate web app (two UIs to keep the same).
 
 ## Planner: only Dutch (nl-BE) and English (en-GB) (2026-11-28)
 
+*Reversed on 2026-11-29: French, German, Spanish, Italian and System were added, see the entry of that date.*
+
 Planner ships in nl-BE (the default) and en-GB. Time Tracker's French, German, Spanish and Italian
 were not carried over: every text is new, and the owner uses Dutch. `src/i18n.test.js` checks that
 both files have the same keys and placeholders, that every key the code uses exists, and that no
@@ -643,3 +646,27 @@ on) and never writes to it. Calendars Google already gives are skipped (matched 
 id), events in both places are shown once (iCalendar UID and start), and the rest is read only.
 No new dependency. Phone calendar ids are a hash of account and name, so they stay the same across
 restarts and the normal per-calendar settings (on, colour) work for them.
+
+## Planner: six languages and System (2026-11-29)
+
+Wim asked for "absolute feature parity with Time Tracker", which has French, German, Spanish and
+Italian next to Dutch and English, and a "System" choice. This reverses "only Dutch and English"
+of 2026-11-28.
+
+- **The synced `lang` setting** can now be `system`, `nl`, `en`, `fr`, `de`, `es` or `it` (the
+  default stays `nl`). Any other tag maps by its language subtag (`de-AT` reads as `de`), an
+  unknown one as Dutch, the same on every platform (`windows/src/lib/language.js`,
+  `AppLanguage.kt`). An older app that gets a new value shows Dutch until it is updated.
+- **System** follows the language of Windows, the browser or the phone, and English when Planner
+  doesn't have it, as Time Tracker does. On Android it also follows the per-app language that
+  Android's settings choose for Planner (`res/xml/locales_config.xml`, Android 13 and later);
+  Planner's own choice wins when it isn't System. Because System is a synced value, each device
+  resolves it to its own language.
+- **Dates** use the language with a European region: nl-BE, en-GB, fr-FR, de-DE, es-ES, it-IT.
+- **Texts:** every Planner string is translated in `windows/src/locales/{fr,de,es,it}.js` and
+  `values-{fr,de,es,it}/strings.xml`, in Time Tracker's wording where the meaning is the same
+  ("vous" in French, informal in the others, as `DESIGN.md` says). The tray menu and the sign-in
+  page of the Windows app have them too. `src/i18n.test.js` checks that every language file has
+  exactly the same keys and placeholders; Android lint checks every string is translated.
+- **The picker** is a dropdown on Android (seven options don't fit segmented buttons), with each
+  language named in itself.

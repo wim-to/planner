@@ -10,7 +10,7 @@ const { createTokenStore } = require('./tokens.cjs');
 const { createAuth } = require('./auth.cjs');
 const { createApi } = require('./apiRequest.cjs');
 const { MIN, miniBounds, restoreBounds } = require('./windowState.cjs');
-const { cleanNotification, cleanTimerState, menuItems, tooltip } = require('./tray.cjs');
+const { LANGUAGES, cleanNotification, cleanTimerState, menuItems, tooltip } = require('./tray.cjs');
 const { DEFAULT_COLOR, encodePNG, tint } = require('./trayIcon.cjs');
 const { APP_ORIGIN, APP_SCHEME, resolveBundlePath } = require('./bundlePath.cjs');
 const { createUpdater, updatesEnabled } = require('./updater.cjs');
@@ -271,7 +271,7 @@ handle('window:setAlwaysOnTop', (_event, value) => {
   return value;
 });
 on('app:setLocale', (_event, value) => {
-  if (value === 'nl' || value === 'en') store.set('locale', value);
+  if (LANGUAGES.includes(value)) store.set('locale', value);
   updateTray();
 });
 
@@ -281,7 +281,7 @@ const autostart = () => app.getLoginItemSettings({ args: ['--hidden'] }).openAtL
 function setAutostart(value) {
   app.setLoginItemSettings({ openAtLogin: !!value, args: value ? ['--hidden'] : [] });
 }
-const locale = () => (store.get('locale') === 'en' ? 'en' : 'nl');
+const locale = () => (LANGUAGES.includes(store.get('locale')) ? store.get('locale') : 'nl');
 
 function trayAction(id) {
   if (id === 'quit') {

@@ -399,6 +399,7 @@ export default {
   'settings.deleteProjectBody': 'Het project verdwijnt uit Planner. Taken en tijd in Notion of ClickUp blijven staan.',
   'settings.display': 'Weergave',
   'settings.theme': 'Thema',
+  'settings.langSystem': 'Systeem',
   'settings.language': 'Taal',
   'settings.weekStart': 'Week begint op',
   'settings.monday': 'Maandag',

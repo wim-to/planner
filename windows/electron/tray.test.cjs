@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { cleanNotification, cleanTimerState, menuItems, tooltip } = require('./tray.cjs');
+const { LANGUAGES, cleanNotification, cleanTimerState, menuItems, tooltip } = require('./tray.cjs');
 
 test('the tray shows the running timer and offers stop; idle offers start', () => {
   const timer = cleanTimerState({ running: true, description: 'Offerte', startedAt: 0 });
@@ -18,4 +18,13 @@ test('what the window sends is cleaned', () => {
   assert.equal(cleanTimerState({ running: true, color: 'url(x)' }).color, null);
   assert.equal(cleanNotification({ id: 1, title: 'x' }), null);
   assert.deepEqual(cleanNotification({ id: 'a', title: 'T', body: 7 }), { id: 'a', title: 'T', body: '' });
+});
+
+test('the tray speaks every language of the window, and falls back to Dutch', () => {
+  assert.deepEqual(LANGUAGES, ['nl', 'en', 'fr', 'de', 'es', 'it']);
+  const ids = (locale) => menuItems({ running: true, startedAt: 0 }, { locale }).map((i) => i.label || i.type);
+  for (const l of LANGUAGES) for (const label of ids(l)) assert.ok(label, l);
+  assert.equal(menuItems({ running: false }, { locale: 'de' })[2].label, 'Timer starten');
+  assert.equal(tooltip({ running: true, startedAt: 0 }, 'fr', 60000), 'Minuteur en cours 0:01');
+  assert.deepEqual(ids('xx'), ids('nl'));
 });

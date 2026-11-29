@@ -240,6 +240,7 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="language">Language</string>
+    <string name="language_system">System</string>
     <string name="week_start">Week starts on</string>
     <string name="hours">Hours shown</string>
     <string name="hours_from">From</string>

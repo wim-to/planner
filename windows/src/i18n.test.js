@@ -4,21 +4,27 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import nl from './locales/nl-BE.js';
-import en from './locales/en-GB.js';
-import { translate } from './i18n.js';
+import { LOCALES, translate } from './i18n.js';
+import { LANGUAGES } from './lib/language.js';
 import { SHORTCUTS } from './lib/commands.js';
 import { EVENT_COLORS, FREQUENCIES } from './lib/calsync.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const vars = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
-test('both languages have the same keys and the same placeholders', () => {
-  assert.deepEqual(Object.keys(en).sort(), Object.keys(nl).sort());
-  for (const k of Object.keys(nl)) assert.deepEqual(vars(en[k]), vars(nl[k]), k);
+test('every language has a translation file', () => {
+  assert.deepEqual(Object.keys(LOCALES).sort(), [...LANGUAGES].sort());
+});
+
+test('every language has exactly the same keys and the same placeholders', () => {
+  for (const [lang, table] of Object.entries(LOCALES)) {
+    assert.deepEqual(Object.keys(table).sort(), Object.keys(nl).sort(), lang);
+    for (const k of Object.keys(nl)) assert.deepEqual(vars(table[k]), vars(nl[k]), `${lang} ${k}`);
+  }
 });
 
 test('no em dashes and no empty strings in the UI text', () => {
-  for (const table of [nl, en]) {
+  for (const table of Object.values(LOCALES)) {
     for (const [k, v] of Object.entries(table)) {
       assert.ok(v.trim(), k);
       assert.ok(!v.includes('—'), k);
@@ -63,5 +69,7 @@ test('every key the code uses exists', () => {
 test('translate fills placeholders and falls back to Dutch', () => {
   assert.equal(translate('en', 'cal.more', { n: 3 }), '+3 more');
   assert.equal(translate('xx', 'view.today'), 'Vandaag');
+  assert.equal(translate('de', 'view.today'), 'Heute');
+  assert.equal(translate('it', 'cal.more', { n: 2 }), '+2 altri');
   assert.equal(translate('nl', 'no.such.key'), 'no.such.key');
 });

@@ -5,7 +5,13 @@
 const STRINGS = {
   nl: { open: 'Planner openen', mini: 'Mini-timer', start: 'Timer starten', stop: 'Timer stoppen', autostart: 'Starten bij aanmelden', quit: 'Afsluiten', idle: 'Planner', running: 'Timer loopt' },
   en: { open: 'Open Planner', mini: 'Mini timer', start: 'Start timer', stop: 'Stop timer', autostart: 'Start at sign-in', quit: 'Quit', idle: 'Planner', running: 'Timer running' },
+  fr: { open: 'Ouvrir Planner', mini: 'Mini-minuteur', start: 'Démarrer le minuteur', stop: 'Arrêter le minuteur', autostart: 'Lancer à l’ouverture de session', quit: 'Quitter', idle: 'Planner', running: 'Minuteur en cours' },
+  de: { open: 'Planner öffnen', mini: 'Mini-Timer', start: 'Timer starten', stop: 'Timer stoppen', autostart: 'Bei der Anmeldung starten', quit: 'Beenden', idle: 'Planner', running: 'Timer läuft' },
+  es: { open: 'Abrir Planner', mini: 'Minitemporizador', start: 'Iniciar temporizador', stop: 'Detener temporizador', autostart: 'Iniciar al iniciar sesión', quit: 'Salir', idle: 'Planner', running: 'Temporizador en marcha' },
+  it: { open: 'Apri Planner', mini: 'Mini timer', start: 'Avvia timer', stop: 'Ferma timer', autostart: 'Avvia all’accesso', quit: 'Esci', idle: 'Planner', running: 'Timer in corso' },
 };
+/** The languages the window can send (`app:setLocale`); the same as the window's translations. */
+const LANGUAGES = Object.keys(STRINGS);
 const strings = (locale) => STRINGS[locale] || STRINGS.nl;
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -52,4 +58,4 @@ function cleanNotification(x) {
   return { id: x.id.slice(0, 200), title: x.title.slice(0, 200), body: typeof x.body === 'string' ? x.body.slice(0, 400) : '' };
 }
 
-module.exports = { cleanNotification, cleanTimerState, menuItems, tooltip };
+module.exports = { LANGUAGES, cleanNotification, cleanTimerState, menuItems, tooltip };
