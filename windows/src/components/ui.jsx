@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Checkmark16Filled, Cloud16Regular, Dismiss20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { intlLocale, translate } from '../i18n.js';
@@ -80,7 +81,90 @@ export function PlaceIcon({ place }) {
   );
 }
 
-/** A modal dialog: focus moves in, Escape closes, focus returns. */
+const PanelFoot = createContext(null);
+
+/**
+ * The one side panel every panel uses (event, task, time entry, "+", Tonen, Zoeken, the stop form,
+ * Settings and its pickers): the same width and place, the same header (title, Sluiten on the
+ * right), the body with the same spacing, and the actions in the footer (PanelActions). Every form
+ * lives in one, never in a pop-up (pop-ups are only for yes / no / OK). Escape closes it. With
+ * [autoFocus] the first field gets the focus, and the focus goes back when the panel closes.
+ */
+export function SidePanel({ title, onClose, children, className = '', autoFocus = false }) {
+  const t = useT();
+  const ref = useRef(null);
+  const [foot, setFoot] = useState(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  useEffect(() => {
+    const el = ref.current;
+    const prev = document.activeElement;
+    if (autoFocus) {
+      const first = el.querySelector('.panel-body input, .panel-body select, .panel-body textarea');
+      if (first) first.focus();
+    }
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !useStore.getState().confirm) {
+        e.stopPropagation();
+        closeRef.current();
+      }
+    };
+    el.addEventListener('keydown', onKey);
+    return () => {
+      el.removeEventListener('keydown', onKey);
+      if (autoFocus && prev && prev.focus && document.body.contains(prev)) prev.focus();
+    };
+  }, [autoFocus]);
+  return (
+    <aside className={`panel ${className}`} role="dialog" aria-label={title} ref={ref}>
+      <div className="panel-head">
+        <h2 className="ellipsis">{title}</h2>
+        <IconButton label={t('common.close')} onClick={onClose}>
+          <Dismiss20Regular />
+        </IconButton>
+      </div>
+      <div className="panel-body">
+        <PanelFoot.Provider value={foot}>{children}</PanelFoot.Provider>
+      </div>
+      <div className="panel-foot" ref={setFoot} />
+    </aside>
+  );
+}
+
+/**
+ * A panel's actions, always in its footer and in the same order: the primary action first, then
+ * the others, and [danger] (delete, discard) alone on the far right. A form's submit button names
+ * its form (`form="…"`), as the footer is outside it.
+ */
+export function PanelActions({ children, danger = null }) {
+  const node = useContext(PanelFoot);
+  if (!node) return null;
+  return createPortal(
+    <>
+      {children}
+      {danger && (
+        <>
+          <span className="grow" />
+          {danger}
+        </>
+      )}
+    </>,
+    node,
+  );
+}
+
+/** A form in a side panel: the fields with the panel's spacing; its actions go in PanelActions. */
+export function PanelForm({ id, onSubmit, children }) {
+  return (
+    <form id={id} className="panel-form" onSubmit={onSubmit}>
+      {children}
+    </form>
+  );
+}
+
+/** A modal pop-up, only for a question with yes / no / OK (Confirm) or plain information: focus moves in, Escape closes, focus returns. */
 export function Dialog({ title, onClose, children, className = '', labelledBy }) {
   const ref = useRef(null);
   const closeRef = useRef(onClose);

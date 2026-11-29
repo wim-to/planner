@@ -1,0 +1,48 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { NEW_KINDS, canTrackTime, initialKind, offeredKinds, taskTargets, timerMode } from './newKinds.js';
+
+test('"+" offers Afspraak, Tijdslot, Taak and, with time tracking, Timer', () => {
+  assert.deepEqual(NEW_KINDS, ['event', 'slot', 'task', 'timer']);
+  assert.deepEqual(offeredKinds({ canTrack: true }), ['event', 'slot', 'task', 'timer']);
+  assert.deepEqual(offeredKinds({ canTrack: false }), ['event', 'slot', 'task']);
+});
+
+test('the panel opens with the asked kind when it is offered, else Afspraak', () => {
+  const kinds = offeredKinds({ canTrack: false });
+  assert.equal(initialKind('task', kinds), 'task');
+  assert.equal(initialKind('timer', kinds), 'event');
+  assert.equal(initialKind(undefined, kinds), 'event');
+  assert.equal(initialKind('timer', offeredKinds({ canTrack: true })), 'timer');
+});
+
+test('a timer starts now without a chosen range, and records a chosen range', () => {
+  assert.equal(timerMode(undefined), 'now');
+  assert.equal(timerMode(null), 'now');
+  assert.equal(timerMode(Date.UTC(2026, 0, 5, 9)), 'range');
+  assert.equal(timerMode(0), 'range');
+});
+
+test('time tracking needs Notion and a project with time', () => {
+  const on = { notion: { connected: true } };
+  assert.equal(canTrackTime([{ id: 'a', time: { db: 'x' } }], on), true);
+  assert.equal(canTrackTime([{ id: 'a', time: null }], on), false);
+  assert.equal(canTrackTime([{ id: 'a', time: { db: 'x' } }], { notion: { connected: false } }), false);
+  assert.equal(canTrackTime([], on), false);
+});
+
+test('a task goes in a connected Notion database or ClickUp list', () => {
+  const projects = [
+    { id: 'w', sources: [{ type: 'notion', db: 'd1' }, { type: 'clickup', level: 'folder', id: 'f' }, { type: 'clickup', level: 'list', id: 'l' }] },
+    { id: 'p', sources: [{ type: 'notion', db: 'd2' }] },
+  ];
+  assert.deepEqual(
+    taskTargets(projects, { notion: { connected: true }, clickup: { connected: true } }).map((o) => o.value),
+    ['w#0', 'w#2', 'p#0'],
+  );
+  assert.deepEqual(
+    taskTargets(projects, { notion: { connected: false }, clickup: { connected: true } }).map((o) => o.value),
+    ['w#2'],
+  );
+  assert.deepEqual(taskTargets(projects, {}), []);
+});

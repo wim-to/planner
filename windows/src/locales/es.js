@@ -74,7 +74,8 @@ export default {
   'kind.slot': 'Franja horaria',
   'kind.meeting': 'Evento con invitados',
   'kind.event': 'Evento',
-  'kind.time': 'Tiempo',
+  'kind.task': 'Tarea',
+  'kind.timer': 'Temporizador',
 
   'notify.title': '¿Avisar a los invitados?',
   'notify.body': 'Este evento tiene invitados. ¿Quieres enviarles un correo sobre el cambio?',
@@ -156,8 +157,6 @@ export default {
 
   'quickAdd.needList': 'Elige una lista de ClickUp donde crear la tarea.',
   'quickAdd.done': 'Tarea creada',
-  'quickAdd.button': 'Tarea',
-  'quickAdd.title': 'Nueva tarea',
   'quickAdd.where': 'En',
   'quickAdd.noTarget': 'Primero añade una base de datos de Notion o una lista de ClickUp a un proyecto en Ajustes.',
   'quickAdd.add': 'Añadir',

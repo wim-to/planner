@@ -1002,6 +1002,28 @@ class PlannerRepository(
         }
     }
 
+    /**
+     * Records an entry afterwards for a range picked in the calendar ("+" → Timer at a chosen time),
+     * as the web app's `createEntry`: no rounding, done at once.
+     */
+    suspend fun createEntry(projectId: String, description: String, start: Long, end: Long): Boolean {
+        val p = _settings.value.project(projectId)
+        val cfg = p?.time?.takeIf { it.ready } ?: return false.also { _notices.emit(Notice.TimeNotSetUp) }
+        val z = zone()
+        return try {
+            val page = notion.createPage(cfg.db, TimeTracking.entryProperties(cfg, statusType(cfg.db, cfg.status), description, start, end, z, _settings.value.dateFormat))
+            val entry = TimeTracking.parseEntry(page, cfg, p.id, z)?.copy(running = false)
+                ?: TimeEntry(Slots.notionId(page.s("id").orEmpty()) ?: "", p.id, description, start, end, false, emptyList())
+            replaceEntries { it + entry }
+            _state.update { st -> st.copy(data = st.data.copy(recent = TimeTracking.mergeRecent(listOf(listOf(entry), st.data.recent)))) }
+            _notices.emit(Notice.TimerSaved)
+            true
+        } catch (e: Exception) {
+            report(e, Service.NOTION)
+            false
+        }
+    }
+
     /** Stops [entry] now or at [end] ("Stoppen om"), rounded the same way; [extraValues] are written with it. */
     suspend fun stopTimer(entry: TimeEntry, opdrachtId: String?, description: String? = null, end: Long? = null, extraValues: Map<String, String>? = null): Boolean {
         val p = _settings.value.project(entry.projectId)

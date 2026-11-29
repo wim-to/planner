@@ -74,7 +74,8 @@ export default {
   'kind.slot': 'Créneau',
   'kind.meeting': 'Événement avec invités',
   'kind.event': 'Événement',
-  'kind.time': 'Temps',
+  'kind.task': 'Tâche',
+  'kind.timer': 'Minuteur',
 
   'notify.title': 'Prévenir les invités ?',
   'notify.body': 'Cet événement a des invités. Voulez-vous leur envoyer un e-mail au sujet de la modification ?',
@@ -156,8 +157,6 @@ export default {
 
   'quickAdd.needList': 'Choisissez une liste ClickUp où créer la tâche.',
   'quickAdd.done': 'Tâche créée',
-  'quickAdd.button': 'Tâche',
-  'quickAdd.title': 'Nouvelle tâche',
   'quickAdd.where': 'Dans',
   'quickAdd.noTarget': 'Ajoutez d’abord une base de données Notion ou une liste ClickUp à un projet dans les Paramètres.',
   'quickAdd.add': 'Ajouter',
