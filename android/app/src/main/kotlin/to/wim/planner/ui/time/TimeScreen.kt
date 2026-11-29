@@ -162,7 +162,8 @@ private fun EntryRow(
     val project = model.settings.project(e.projectId)
     val zone = model.zone
     val day = Dates.dayOf(e.start, zone)
-    val times = Format.time(e.start) + "–" + (e.end?.let { Format.time(it) } ?: TimeTracking.clock(model.now - e.start))
+    // A running entry shows only its start, as on the PC ("16:30–28:42:10" read as a time range).
+    val times = Format.time(e.start) + (e.end?.let { "–" + Format.time(it) } ?: "")
     val subtitle = listOfNotNull(project?.name, Format.numericDate(day) + " " + times, subtitleExtra).joinToString(" · ")
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(

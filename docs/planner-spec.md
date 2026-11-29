@@ -284,7 +284,7 @@ project is not offered in the new-timer dialog.
 - **Shown**: an entry is the project's when it is in the workspace and matches the scope; an entry
   that matches several Planner projects shows once, for the first. Entries show in the day columns'
   time lane (project colour, striped while running), in the day totals and the day's list in Tijd.
-  Clicking one opens a read-only panel (the shared side panel; on Android a sheet): description,
+  Clicking one opens a read-only panel (the shared side panel; on Android full screen, as a time entry): description,
   project (the Toggl project name), date, start–end and duration, and **Bewerken in Toggl**, which
   opens `https://track.toggl.com/timer` (Toggl has no link to a single entry).
 
