@@ -38,6 +38,7 @@ import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.DeviceCalendar
 import to.wim.planner.data.model.DeviceCalendars
 import to.wim.planner.data.model.MeetingLink
+import to.wim.planner.data.model.MeetingOrder
 import to.wim.planner.data.model.Membership
 import to.wim.planner.data.model.MembershipRules
 import to.wim.planner.data.model.NotionSource
@@ -541,7 +542,7 @@ class PlannerRepository(
 
     /**
      * Plans [task] at [plan] (null = back to Taken). [hostKey]: the slot or meeting it was dropped
-     * into, [index]: its place in a slot. [keepHosts]: only move the planning (a task following
+     * into, [index]: its place in a slot or meeting (rows as drawn). [keepHosts]: only move the planning (a task following
      * its slot or meeting), leave slot lists and meeting links alone.
      */
     suspend fun planTask(task: Task, plan: Plan?, hostKey: String? = null, index: Int? = null, keepHosts: Boolean = false, quiet: Boolean = false): Boolean {
@@ -570,7 +571,13 @@ class PlannerRepository(
                 val oldHost = event(oldHostKey)
                 // Meeting links: set when dropped on a meeting, dropped when it leaves one.
                 if (newHost != null && !isSlot(newHost) && plan != null) {
-                    updatePlanning { it.copy(meetings = it.meetings + (task.meetingKey to MeetingLink(newHost.calendarId, newHost.id))) }
+                    if (index == null) {
+                        updatePlanning { it.copy(meetings = it.meetings + (task.meetingKey to MeetingLink(newHost.calendarId, newHost.id))) }
+                    } else {
+                        // Dropped at the insertion line: every task of the meeting gets its order number.
+                        val current = (if (oldHost?.key == newHost.key) oldMembers else _state.value.membership.members[newHost.key].orEmpty()).map { it.meetingKey }.distinct()
+                        updatePlanning { it.copy(meetings = MeetingOrder.place(it.meetings, newHost.calendarId, newHost.id, current, task.meetingKey, index)) }
+                    }
                 } else if (_planning.value.meetings.containsKey(task.meetingKey)) {
                     dropLink(task.meetingKey)
                 }

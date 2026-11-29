@@ -211,7 +211,7 @@ fun TimeGrid(
                 val n = m.members[b.key].orEmpty().size
                 ((local.y - top - headerPx) / rowPx).roundToInt().coerceIn(0, n)
             }
-            DropHit.Time(start, host?.key, index.takeIf { host?.event?.let(model::isSlot) == true })
+            DropHit.Time(start, host?.key, index)
         }
         drag.register("allday") { p ->
             val c = allDayRow[0]?.takeIf { it.isAttached } ?: return@register null

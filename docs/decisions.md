@@ -1,5 +1,19 @@
 # Technical decisions
 
+## 2026-11-29: Planning document: optional order number for meeting links
+
+Tasks inside a meeting can be reordered by dragging (Windows, the website, Android; Windows and
+the website also with Alt+↑ / Alt+↓), like tasks in a time slot. A slot keeps its order in its
+description, but a meeting is never written (private tasks must not end up in a shared event), and
+its linked tasks all share the meeting's time, so the old order (planning start, then title) could
+not be changed. Each link in the `planning` document's `meetings` therefore gets an optional
+`o` (0, 1, 2, …), written for every task of the meeting when one is dropped at its insertion line.
+
+Backward compatible: `o` is optional, a link without it sorts after the numbered ones by planning
+start, then title (the old order), and older apps ignore it. An older app that writes a link again
+drops its `o`, so that task falls back to the old order; nothing else breaks. Merging stays per
+link key.
+
 ## 2026-11-29: Time Tracker parity: earlier drops reversed, settings format extended (owner's approval)
 
 The owner asked for full parity with Time Tracker for Notion (presets excepted) and reversed the

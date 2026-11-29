@@ -54,7 +54,10 @@ retry once). Same for `/sync/planning`. Max 256 KB per document.
 Each device keeps a local copy (works offline), saves debounced (~1 s) after a change, pulls on
 start, on window focus/app resume and every 60 s. Merge on 409: take the remote document and
 re-apply the local keys changed since the last successful sync (top-level keys for settings,
-per task id for the ClickUp plan). Device-only state (window size, current view and date, dock
+per task id for the ClickUp plan and per task key for the meeting links). The `planning`
+document is `{ updatedAt, plans: {…}, meetings: { "<notion|clickup>:<taskId>": { cal, ev, o? } } }`
+(section 4); `o` (Wim, 2026-11-29) is an optional order number inside the meeting: apps that
+don't know it ignore it, and a link without it sorts after the numbered ones. Device-only state (window size, current view and date, dock
 height, panel widths, the Google sign-in) is NOT in the synced document. Settings also offers
 "Exporteren"/"Importeren" (JSON) as a backup.
 
@@ -148,7 +151,7 @@ The apps (web, Windows, Android, the same behaviour):
   (32 hex) and `app.clickup.com/t/<id>` URLs, in order. A task "in" a slot gets its planning set
   to the slot's time as well, so it also looks planned in Notion/ClickUp.
 - **Meeting membership** (Wim, 2026-11-28): explicit, stored only in the synced `planning`
-  document, key `meetings`: `{ "<notion|clickup>:<taskId>": { cal: <calendarId>, ev: <eventId> } }`
+  document, key `meetings`: `{ "<notion|clickup>:<taskId>": { cal: <calendarId>, ev: <eventId>, o?: <number> } }`
   (merged per key). The meeting itself is never written: private tasks must never end up in a
   shared event or trigger invitations. A task planned at the same time as a meeting WITHOUT a link
   is a loose task and is drawn as its own block beside the meeting. Adding a task to a meeting =
@@ -156,7 +159,11 @@ The apps (web, Windows, Android, the same behaviour):
   Planner moves the linked tasks' planning along on the next load; if the meeting is gone
   (deleted / declined), the link is dropped and the task stays a loose task at its planning.
   Removing a task from a meeting = drop the link (planning stays). Order inside a meeting =
-  planning start, then title.
+  the links' order number `o` (Wim, 2026-11-29: optional, 0, 1, 2, …), then planning start, then
+  title (links without `o`: written before 2026-11-29, by an older app, or added from the event
+  panel's task picker, come after the numbered ones in that old order). Dropping a task at the
+  insertion line of a meeting (or reordering inside it) writes `o` for every task of that
+  meeting; a link written again without the drop (e.g. by an older app) loses its `o`.
 - **Never touch other events implicitly**: only events in `slotCal` without attendees get a
   Planner description. Any event write uses `sendUpdates=none`, except when the user saves a
   change to an event with guests in the Afspraak panel: then a confirmation dialog asks
@@ -244,13 +251,13 @@ writes to Notion for it. Messages: [api.md](api.md), Planner server.
   The tasks drawn inside a slot or meeting can be dragged too (Wim, 2026-11-29): onto an empty spot
   in the grid (or the all-day row) = planned there on their own and out of the slot / meeting
   link; onto another slot or meeting = out of the old one, into the new one (slot: at the
-  insertion line); inside their own slot = reorder (the description order); back onto their own
-  meeting = nothing changes (a meeting's order stays planning start, then title). The insertion
+  insertion line); inside their own slot or meeting = reorder (slot: the description order;
+  meeting: the links' order numbers `o`, section 4). The insertion
   index counts the rows as drawn, the dragged one included. A slot only takes or lets go of tasks
   when its calendar is writable; a meeting always can, because its links live in the `planning`
   document and the meeting is never written. Planning a task at a time of its own (a drop on the
   grid, or the task's Planning section) always takes it out of its slot and meeting; undo puts it
-  back. Windows/web: a task in a slot also moves up/down with Alt+↑ / Alt+↓.
+  back. Windows/web: a task in a slot or meeting also moves up/down with Alt+↑ / Alt+↓.
 - **Side panel / dialog** for an event (Afspraak: title, time, calendar, free/busy; Tijdslot:
   project + ordered tasks; Tijd: time entry edit; Taak: Notion/ClickUp properties: status,
   deadline, people, other simple props, then Planning section). Create via drag on empty grid or

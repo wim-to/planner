@@ -117,13 +117,41 @@ export function unlinkFromMeeting(meetings, key) {
   return out;
 }
 
-/** Tasks linked to an event, ordered by planning start, then title. */
+/** A link's order number `o`, or Infinity when it has none (links written before 2026-11-29, older apps). */
+const linkOrder = (link) => (link && typeof link.o === 'number' && Number.isFinite(link.o) ? link.o : Infinity);
+
+/**
+ * Tasks linked to an event: by their order number `o` first (set by reordering), then the ones
+ * without one by planning start, then title (the order before order numbers existed).
+ */
 export function meetingTasks(meetings, event, tasksByKey) {
   return Object.entries(meetings || {})
     .filter(([, l]) => l && l.cal === event.calId && l.ev === event.id)
-    .map(([k]) => tasksByKey[k])
-    .filter(Boolean)
-    .sort((a, b) => (taskTimes(a)?.start || 0) - (taskTimes(b)?.start || 0) || String(a.title).localeCompare(String(b.title)));
+    .map(([k, l]) => ({ task: tasksByKey[k], o: linkOrder(l) }))
+    .filter((x) => x.task)
+    .sort((a, b) => (a.o === b.o ? 0 : a.o < b.o ? -1 : 1) || (taskTimes(a.task)?.start || 0) - (taskTimes(b.task)?.start || 0) || String(a.task.title).localeCompare(String(b.task.title)))
+    .map((x) => x.task);
+}
+
+/** The meetings map with order numbers 0, 1, 2, … for these task keys of `event`, in this order. */
+export function orderMeeting(meetings, event, keys) {
+  const out = { ...meetings };
+  keys.forEach((k, i) => {
+    out[k] = { ...(out[k] || {}), cal: event.calId, ev: event.id, o: i };
+  });
+  return out;
+}
+
+/**
+ * Links a task to a meeting at insertion index `index` among its tasks as drawn (the task itself
+ * counting when it already is in this meeting). Every task of the meeting then gets its order
+ * number. Returns the new meetings map and the planning to write.
+ */
+export function placeInMeeting(meetings, task, event, index, tasksByKey) {
+  const current = meetingTasks(meetings, event, tasksByKey).map((x) => ({ key: x.key }));
+  const keys = dropIntoList(current, { key: task.key }, index).map((x) => x.key);
+  const linked = linkToMeeting(meetings, task, event);
+  return { meetings: orderMeeting(linked.meetings, event, keys), plan: linked.plan };
 }
 
 // ---- deadline buckets (Taken) ----
@@ -277,18 +305,6 @@ export function dropIntoList(items, item, index) {
   const out = [...items];
   out.splice(at, 0, item);
   return out;
-}
-
-/**
- * What dropping a task that sits inside an event (`from`: {kind: 'slot'|'meeting', calId, id})
- * onto another place does. `to`: {kind: 'grid'|'slot'|'meeting', calId?, id?}.
- * Returns 'none' (dropped back on its own meeting: nothing to change), 'reorder' (same slot),
- * or 'move' (leave the old event, then plan at the drop or join the new event).
- */
-export function hostDrop(from, to) {
-  const same = !!from && !!to && to.kind !== 'grid' && from.calId === to.calId && from.id === to.id;
-  if (!same) return 'move';
-  return to.kind === 'slot' ? 'reorder' : 'none';
 }
 
 /** The insertion index for a pointer at y among rows [{top, height}]. */

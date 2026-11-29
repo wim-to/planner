@@ -122,6 +122,17 @@ class SettingsAndMergeTest {
     }
 
     @Test
+    fun `meeting order numbers are read and written, and absent when not set`() {
+        val doc = PlanningDoc.decode(json("""{"meetings":{"notion:a":{"cal":"c","ev":"e","o":2},"notion:b":{"cal":"c","ev":"e"},"notion:c":{"cal":"c","ev":"e","o":"x"}}}"""))
+        assertEquals(MeetingLink("c", "e", 2), doc.meetings["notion:a"])
+        assertEquals(MeetingLink("c", "e"), doc.meetings["notion:b"])
+        assertEquals(MeetingLink("c", "e"), doc.meetings["notion:c"])
+        val meetings = PlanningDoc.encode(doc)["meetings"]!!.jsonObject
+        assertEquals(JsonPrimitive(2), meetings["notion:a"]!!.jsonObject["o"])
+        assertNull(meetings["notion:b"]!!.jsonObject["o"])
+    }
+
+    @Test
     fun `project colours follow Google Calendar's colours`() {
         assertEquals(11, SettingsCodec.GOOGLE_COLORS.size)
         assertEquals("tomato" to "#D50000", SettingsCodec.GOOGLE_COLORS.first())

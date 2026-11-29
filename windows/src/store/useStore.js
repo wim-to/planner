@@ -8,7 +8,7 @@ import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js'
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { defaultSettings, defaultView, newProject, normalizeSettings, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, offsetISO, parseYMD, viewRange, ymd } from '../lib/dates.js';
-import { checkMeetingLink, dropIntoList, linkToMeeting, parseSlot, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, dropIntoList, linkToMeeting, orderMeeting, parseSlot, placeInMeeting, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired } from '../lib/extraFields.js';
@@ -732,13 +732,24 @@ export const useStore = create((set, get) => {
     },
 
     // ---------- meetings (explicit links in the planning document) ----------
-    async linkMeeting(task, ev) {
-      const { meetings, plan } = linkToMeeting(get().planning.meetings, task, ev);
+    /**
+     * Links a task to a meeting. With `index` (a drop at the insertion line, rows as drawn) every
+     * task of the meeting gets its order number; without it the link has none (old order).
+     */
+    async linkMeeting(task, ev, index) {
+      const cur = get().planning.meetings;
+      const { meetings, plan } = index == null ? linkToMeeting(cur, task, ev) : placeInMeeting(cur, task, ev, index, Object.fromEntries(allTasks().map((x) => [x.key, x])));
       const planning = { ...get().planning, meetings };
       set({ planning });
       docs.planning.change(planning);
       await get().removeFromAllSlots(task);
       await get().setPlanning(task, plan.ps, plan.pe);
+    },
+    /** Reorders the tasks inside a meeting (keys in their new order): order numbers in the links. */
+    reorderMeeting(ev, keys) {
+      const planning = { ...get().planning, meetings: orderMeeting(get().planning.meetings, ev, keys) };
+      set({ planning });
+      docs.planning.change(planning);
     },
     unlinkMeeting(key) {
       const planning = { ...get().planning, meetings: unlinkFromMeeting(get().planning.meetings, key) };

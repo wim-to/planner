@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarLtr16Regular, ErrorCircle16Regular, People16Regular, TaskListLtr20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { dayStart, minutesOfDay, sameDay, viewRange, weekday, ymd, parseYMD } from '../lib/dates.js';
-import { DEFAULT_TASK_MINUTES, atMinutes, dayBlocks, hostDrop, insertIndex, minutesAt, moveItem, snapStart } from '../lib/planning.js';
+import { DEFAULT_TASK_MINUTES, atMinutes, dayBlocks, insertIndex, minutesAt, moveItem, snapStart } from '../lib/planning.js';
 import { totalsByDay } from '../lib/timeTracking.js';
 import { startDrag, useDropTarget } from '../dnd.js';
 import { fmtTime, useDuration, useLocale, useT } from './ui.jsx';
@@ -308,6 +308,7 @@ function Block({ block, hourH, now }) {
   const linkMeeting = useStore((s) => s.linkMeeting);
   const reorderSlot = useStore((s) => s.reorderSlot);
   const slotItems = useStore((s) => s.slotItems);
+  const reorderMeeting = useStore((s) => s.reorderMeeting);
   const calendars = useStore((s) => s.calendars);
   const [ins, setIns] = useState(null);
   const listRef = useRef(null);
@@ -333,7 +334,7 @@ function Block({ block, hourH, now }) {
   const ref = useDropTarget({
     accepts: (p) => p.type === 'task' && listOk,
     onHover: (pt) => {
-      if (block.kind !== 'slot' || !listRef.current) return setIns(null);
+      if (!listRef.current) return setIns(block.kind === 'slot' ? 0 : null);
       const rows = [...listRef.current.querySelectorAll('li')].map((li) => {
         const r = li.getBoundingClientRect();
         return { top: r.top, height: r.height };
@@ -344,13 +345,12 @@ function Block({ block, hourH, now }) {
     onDrop: (_pt, p) => {
       const at = ins;
       setIns(null);
-      if (hostDrop(p.from, host) === 'none') return;
       if (block.kind === 'slot') addToSlot(p.task, ev, at);
-      else linkMeeting(p.task, ev);
+      else linkMeeting(p.task, ev, at);
     },
   });
   // A task inside the event: drag it to reorder (slot), onto another slot or meeting, or onto the
-  // grid to plan it on its own. Alt+Up/Down moves it inside a slot from the keyboard.
+  // grid to plan it on its own. Alt+Up/Down moves it inside its slot or meeting from the keyboard.
   const openTask = (task) => openPanel({ type: 'task', key: task.key });
   const taskDown = (e, task) => {
     if (task.missing) return; // a task Planner can't find: the event opens, as before
@@ -369,13 +369,14 @@ function Block({ block, hourH, now }) {
       if (!task.missing) openTask(task);
       return;
     }
-    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || block.kind !== 'slot' || !writable) return;
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !listOk) return;
     e.preventDefault();
     e.stopPropagation();
-    const items = slotItems(ev);
+    const items = block.kind === 'slot' ? slotItems(ev) : tasks;
     const to = e.key === 'ArrowUp' ? i - 1 : i + 2;
     if (to < 0 || to > items.length) return;
-    reorderSlot(ev, moveItem(items, i, to));
+    if (block.kind === 'slot') reorderSlot(ev, moveItem(items, i, to));
+    else reorderMeeting(ev, moveItem(items, i, to).map((x) => x.key));
   };
   const open = () => openPanel(isEvent ? { type: 'event', calId: ev.calId, id: ev.id } : { type: 'task', key: block.task.key });
   const dragOk = isEvent ? writable && !ev.allDay : true;
@@ -421,7 +422,7 @@ function Block({ block, hourH, now }) {
               key={task.key}
               className={!task.missing && listOk ? 'movable' : undefined}
               tabIndex={task.missing ? undefined : 0}
-              aria-keyshortcuts={block.kind === 'slot' && writable ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
+              aria-keyshortcuts={listOk ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
               onPointerDown={(e) => taskDown(e, task)}
               onClick={(e) => taskClick(e, task)}
               onKeyDown={(e) => onTaskKey(e, task, i)}
