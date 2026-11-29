@@ -59,7 +59,7 @@ All tests are unit tests. Windows and website: 165 tests across 26 files:
 | `electron/buildConfig.test.cjs` | The real app keeps its name, app ID and installer ID; the Dev build is a separate app |
 | `electron/bundlePath.test.cjs` | `app://bundle/` maps only to files inside `dist/` |
 
-Android: JVM tests in `android/app/src/test/` (155 (approx.) tests):
+Android: JVM tests in `android/app/src/test/` (162 tests):
 
 | File | Covers |
 |---|---|
