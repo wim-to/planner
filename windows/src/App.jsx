@@ -1,7 +1,7 @@
 // The shell: top bar, calendar, the Taken / Tijd sidebar (wide) or dock (narrow), panels,
 // keyboard shortcuts, settings and the first-run setup. Forms open in the side panel (Panels.jsx).
 import { useEffect, useRef, useState } from 'react';
-import { Add20Regular, ArrowClockwise20Regular, ChevronDown16Regular, ChevronLeft20Regular, ChevronRight20Regular, ChevronUp16Regular, Filter20Filled, Filter20Regular, PictureInPicture20Regular, Search20Regular, Settings20Regular } from '@fluentui/react-icons';
+import { Add20Regular, ArrowClockwise20Regular, CalendarToday20Regular, ChevronDown16Regular, ChevronLeft20Regular, ChevronRight20Regular, ChevronUp16Regular, Filter20Filled, Filter20Regular, PictureInPicture20Regular, Search20Regular, Settings20Regular } from '@fluentui/react-icons';
 import { useStore } from './store/useStore.js';
 import { parseYMD, periodTitle, shiftAnchor, viewRange } from './lib/dates.js';
 import { SHORTCUTS, shortcutFor } from './lib/commands.js';
@@ -132,6 +132,7 @@ function TopBar() {
   const { setView, setAnchor, openPanel, refreshNow, platform } = useStore.getState();
   const google = useStore((s) => s.accounts.google.connected);
   const [refreshing, setRefreshing] = useState(false);
+  const phone = useMedia('(max-width: 599px)');
   const refresh = async () => {
     setRefreshing(true);
     try {
@@ -156,9 +157,16 @@ function TopBar() {
         <BrandMark />
         <span>Planner</span>
       </div>
-      <button type="button" className="btn" onClick={() => setAnchor(new Date())}>
-        {t('view.today')}
-      </button>
+      {phone ? (
+        // On a phone the top bar has room for two rows only: Vandaag is an icon there, as in Google Calendar.
+        <IconButton label={t('view.today')} onClick={() => setAnchor(new Date())}>
+          <CalendarToday20Regular />
+        </IconButton>
+      ) : (
+        <button type="button" className="btn" onClick={() => setAnchor(new Date())}>
+          {t('view.today')}
+        </button>
+      )}
       <IconButton label={t('view.prev')} onClick={() => setAnchor(shiftAnchor(view, a, -1))}>
         <ChevronLeft20Regular />
       </IconButton>
@@ -180,7 +188,7 @@ function TopBar() {
           </option>
         ))}
       </select>
-      <IconButton label={t('search.open')} onClick={() => openPanel({ type: 'search' })}>
+      <IconButton label={t('search.open')} className="icon-btn topbar-top" onClick={() => openPanel({ type: 'search' })}>
         <Search20Regular />
       </IconButton>
       {google && (
@@ -203,7 +211,7 @@ function TopBar() {
           <PictureInPicture20Regular />
         </IconButton>
       )}
-      <IconButton label={t('settings.title')} onClick={() => openPanel({ type: 'settings' })}>
+      <IconButton label={t('settings.title')} className="icon-btn topbar-top" onClick={() => openPanel({ type: 'settings' })}>
         <Settings20Regular />
       </IconButton>
     </header>

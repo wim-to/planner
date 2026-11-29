@@ -291,7 +291,10 @@ kbd { font: 12px var(--font); border: 1px solid var(--border-strong); border-bot
   .topbar > .brand { order: 0; }
   .topbar > .period { order: 1; }
   .topbar > .timer-chip { order: 2; }
-  .topbar > .period { flex: 1 0 auto; }
+  .topbar > .period { flex: 1 1 auto; min-width: 0; }
+  /* Two rows: the period, the timer, search and settings on top; Vandaag (an icon here), the arrows, the view and the rest below. */
+  .topbar > .topbar-top { order: 2; }
+  .topbar > .brand { display: none; }
   .topbar > .topbar-break { display: block; order: 3; flex-basis: 100%; height: 0; }
   .topbar > * { order: 4; }
   .brand span, .hide-phone { display: none !important; }
