@@ -35,10 +35,11 @@ All tests are unit tests. Windows and website: 165 tests across 26 files:
 
 | File | Covers |
 |---|---|
-| `src/i18n.test.js` | nl-BE and en-GB have the same keys and placeholders; no em dashes or empty strings; every key the code uses exists; placeholders and the Dutch fallback |
+| `src/i18n.test.js` | every language (nl, en, fr, de, es, it) has exactly the same keys and placeholders; no em dashes or empty strings; every key the code uses exists; placeholders and the Dutch fallback |
 | `src/lib/dates.test.js` | Local-time ISO with offset, date-only days, week and month ranges, the period title |
 | `src/lib/planning.test.js` | Time-slot descriptions written and read exactly as the spec; meeting links; deadline buckets; day layout and drag snapping |
-| `src/lib/settings.test.js` | The synced settings document: defaults, cleaning, unknown keys kept, projects and guessed properties, the date and time formats and the two display switches |
+| `src/lib/settings.test.js` | The synced settings document: defaults, cleaning, unknown keys kept, projects and guessed properties, the date and time formats, the two display switches and every language value |
+| `src/lib/language.test.js` | The language setting: System, Nederlands, English, Français, Deutsch, Español, Italiano; System follows the first supported system language, else English; dates per language (nl-BE, en-GB, fr-FR, de-DE, es-ES, it-IT) |
 | `src/lib/format.test.js` | Date formats (DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD), clock times in 24h and 12h, the calendar's hour labels, as Time Tracker |
 | `src/lib/syncDoc.test.js` | Offline copy, changed keys, debounced save, 409 merge, pull without losing unsaved keys |
 | `src/lib/timeTracking.test.js` | Rounding, schema detection, start and stop write the same properties as Time Tracker for Notion, required fields (also extra fields), the start date as the title of an empty description, the poll's 60 s guards and "stopped on another device", a page Notion no longer finds, "next day" for an end before the start, when the description auto-saves; the title in the chosen date format; Recent (query, merge, at most 15), the running timers and "Hier verdergaan", what ▶ starts again |
@@ -54,7 +55,7 @@ All tests are unit tests. Windows and website: 165 tests across 26 files:
 | `electron/apiRequest.test.cjs` | Fixed host per service, refused shapes (`push` only posts `timer`), the token per service, one renewal on 401, a ClickUp 401 retried only with a newer token |
 | `electron/auth.test.cjs` | Windows sign-in through the server and a local callback, renewal, "sign in again"; the same `/tokens` behaviour as the web (hand-over, migration, disconnect everywhere, server renewal, ClickUp never renewed) |
 | `electron/tokens.test.cjs` | Sign-ins encrypted at rest, plain fallback, unreadable ones count as signed out |
-| `electron/tray.test.cjs` | Tray menu and tooltip with and without a running timer, the Mini-timer item |
+| `electron/tray.test.cjs` | Tray menu and tooltip with and without a running timer, the Mini-timer item, every language |
 | `electron/windowState.test.cjs` | Window size and position restored only on a screen that still exists; the mini timer's place, kept on a screen |
 | `electron/buildConfig.test.cjs` | The real app keeps its name, app ID and installer ID; the Dev build is a separate app |
 | `electron/bundlePath.test.cjs` | `app://bundle/` maps only to files inside `dist/` |
@@ -63,7 +64,7 @@ Android: JVM tests in `android/app/src/test/` (162 tests):
 
 | File | Covers |
 |---|---|
-| `SettingsAndMergeTest` | The synced settings document: defaults, odd values, unknown keys such as `calsync` kept, the date and time formats and the display switches, the merge rule, Google Calendar's colours and the order new projects get them |
+| `SettingsAndMergeTest` | The synced settings document: defaults, odd values, unknown keys such as `calsync` kept, the date and time formats and the display switches, every language value, the merge rule, Google Calendar's colours and the order new projects get them |
 | `NotifySettingsTest` | The `notify` key with the web app's field names, rejected values, unknown keys kept |
 | `RemindersTest` | Which reminders fire when: own and calendar-default popups, hidden calendars and declined events, planned tasks with a lead, all-day items at the chosen time (a day lead the day before), deadlines, done tasks, long-running timers |
 | `SlotsTest`, `MembershipTest`, `PlanningTest` | Slot descriptions exactly as the spec; which tasks belong to a slot or meeting; planning values; why Taken is empty (no source, a load error, nothing open) |
@@ -76,7 +77,7 @@ Android: JVM tests in `android/app/src/test/` (162 tests):
 | `ExtraFieldsTest` | Extra fields as on Windows: the stored list, the Notion value per type written, cleared and read back, default values, required fields |
 | `ApiClientsTest`, `CalendarExtrasTest` | Google, Notion and ClickUp parsing; reminders, series, video links and RSVP |
 | `AccountsTest`, `ServerAccountsTest`, `TokensClientTest`, `DocSyncerTest` | Sign-in and renewal; Notion and ClickUp from the server (`/tokens`) as on the web and Windows; the synced documents: offline copy, save, 409 merge |
-| `FormatTest`, `AppLanguageTest` | Month titles, the widget's "next" text and lengths as "1 u 42" in the app's language; the app language as a locale (nl-BE, en-GB) |
+| `FormatTest`, `AppLanguageTest` | Month titles, the widget's "next" text and lengths as "1 u 42" in the app's language; the app language as a locale (nl-BE, en-GB, fr-FR, de-DE, es-ES, it-IT), System following the phone or English |
 | `BackupRulesTest` | Only the settings file is backed up; tokens and caches never |
 | `RemoteTimerTest`, `PushRegistrarTest`, `PushClientTest` | Timer pushes: reading the message (ids as the app keeps them), following a start only without an own timer (or for the same or the switched-away entry), a stop ends only its entry, unknown projects ignored; registering the push token while signed in with Google and removing it before the sign-out; `/push/devices` with the Google token |
 
@@ -101,7 +102,7 @@ For each pull request (before or after it is merged: merging only waits for gree
 - [ ] Dark mode on and off: text stays readable.
 - [ ] Windows: the mini timer (top-bar button and tray menu) stays on top with "Mini-timer altijd bovenop" on and not with it off; back to the full window; on Windows 11 the window shows Mica. Recent shows stopped entries and ▶ starts one again (also on Android, from the menu's Tijd). Date and time format 12h/YYYY-MM-DD change the calendar and the panels on every platform.
 - [ ] Android: sign in, drag a task from the Tasks sheet into the week, start and stop a timer from the notification, add the five widgets, share a link from the browser to Planner.
-- [ ] English (Settings › Weergave › Taal, on every platform): all text is translated.
+- [ ] Every language (Settings › Weergave › Taal, on every platform): English, Français, Deutsch, Español and Italiano show all text translated, with dates in that language; Systeem follows the language of Windows, the browser or the phone (English when Planner doesn't have it). The widgets and the tray menu follow.
 - [ ] After a release: install over the previous version. Settings and a running timer are kept; you are asked to sign in with Notion once (older versions used an API key).
 
 ## Reading a crash from a release APK

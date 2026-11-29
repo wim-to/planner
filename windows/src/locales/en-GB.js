@@ -399,6 +399,7 @@ export default {
   'settings.deleteProjectBody': 'The project is removed from Planner. Tasks and time in Notion or ClickUp stay.',
   'settings.display': 'Display',
   'settings.theme': 'Theme',
+  'settings.langSystem': 'System',
   'settings.language': 'Language',
   'settings.weekStart': 'Week starts on',
   'settings.monday': 'Monday',

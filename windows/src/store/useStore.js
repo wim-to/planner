@@ -244,7 +244,6 @@ export const useStore = create((set, get) => {
       set({ settings: next });
       docs.settings.change(next);
       if (next.theme !== before.theme) get().platform.setTheme(next.theme);
-      if (next.lang !== before.lang) get().platform.setLocale(next.lang);
       return next;
     },
     flushSettings: () => docs.settings.flush(),

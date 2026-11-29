@@ -146,7 +146,7 @@ object SettingsCodec {
         val to = (hours.i("to") ?: 20).coerceIn(from + 1, 24)
         return PlannerSettings(
             theme = d.s("theme")?.takeIf { it in listOf("system", "light", "dark") } ?: "system",
-            lang = d.s("lang")?.lowercase()?.substringBefore('-')?.takeIf { it in listOf("nl", "en") } ?: "nl",
+            lang = AppLanguage.normalize(d.s("lang")),
             weekStart = (d.i("weekStart") ?: 1).let { if (it == 0) 7 else it }.coerceIn(1, 7),
             hoursFrom = from,
             hoursTo = to,

@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import to.wim.planner.data.model.AppLanguage
 import to.wim.planner.data.model.DisplayFormat
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -209,11 +210,12 @@ fun SettingsScreen(
             optionLabel = { stringResource(themeLabel(it)) },
             onChoose = { t -> vm.updateSettings { it.copy(theme = t) } },
         )
-        SegmentedChoice(
+        val languageLabel: @Composable (String) -> String = { l -> AppLanguage.NAMES[l] ?: stringResource(R.string.language_system) }
+        ChoiceField(
             label = stringResource(R.string.language),
-            options = listOf("nl", "en"),
-            selected = if (settings.lang == "en") "en" else "nl",
-            optionLabel = { if (it == "en") "English" else "Nederlands" },
+            value = languageLabel(AppLanguage.normalize(settings.lang)),
+            options = AppLanguage.CHOICES,
+            optionLabel = languageLabel,
             onChoose = { l -> vm.updateSettings { it.copy(lang = l) } },
         )
         val locale = LocalConfiguration.current.locales[0]

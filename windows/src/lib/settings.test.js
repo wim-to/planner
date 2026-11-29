@@ -79,3 +79,9 @@ test('date and time format and the Notion link / delete switches: Time Tracker o
   const bad = normalizeSettings({ dateFormat: 'D-M-Y', timeFormat: 12, showNotionLink: 'no' });
   assert.deepEqual([bad.dateFormat, bad.timeFormat, bad.showNotionLink], ['DD/MM/YYYY', '24h', true]);
 });
+
+test('every language and System are kept, other tags map by language', () => {
+  for (const lang of ['system', 'nl', 'en', 'fr', 'de', 'es', 'it']) assert.equal(normalizeSettings({ lang }).lang, lang);
+  assert.equal(normalizeSettings({ lang: 'de-AT' }).lang, 'de');
+  assert.equal(normalizeSettings({ lang: 'pl' }).lang, 'nl');
+});

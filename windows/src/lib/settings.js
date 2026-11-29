@@ -4,6 +4,7 @@
 
 import { normalizeExtraProps } from './extraFields.js';
 import { DATE_FORMATS, TIME_FORMATS } from './format.js';
+import { normalizeLang } from './language.js';
 
 export const VIEWS = ['day', '3day', 'week', 'month'];
 export const ROUNDING = [0, 5, 10, 15, 30];
@@ -97,7 +98,7 @@ export function normalizeSettings(input) {
   const x = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
   const out = { ...x, v: 1 };
   out.theme = ['system', 'light', 'dark'].includes(x.theme) ? x.theme : d.theme;
-  out.lang = x.lang === 'en' ? 'en' : 'nl';
+  out.lang = normalizeLang(x.lang);
   out.weekStart = x.weekStart === 0 ? 0 : 1;
   const from = int(x.hours?.from, 0, 23, d.hours.from);
   const to = int(x.hours?.to, 1, 24, d.hours.to);

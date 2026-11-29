@@ -164,8 +164,8 @@ private fun Chrono(e: TimeEntry) {
 @Composable
 private fun InAppLanguage(lang: String, content: @Composable () -> Unit) {
     val base = LocalContext.current
-    val locale = AppLanguage.locale(lang)
-    val ctx = remember(base, lang) {
+    val locale = AppLanguage.locale(lang, base.resources.configuration.locales[0])
+    val ctx = remember(base, locale) {
         val config = Configuration(base.resources.configuration).apply { setLocales(LocaleList(locale)) }
         base.createConfigurationContext(config)
     }
