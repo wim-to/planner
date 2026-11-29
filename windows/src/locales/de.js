@@ -501,6 +501,7 @@ export default {
   'common.refresh': 'Aktualisieren',
   'time.runningList': 'Laufende Timer',
   'time.recent': 'Zuletzt',
+  'time.groupByProject': 'Nach Projekt gruppieren',
   'time.recentNone': 'Noch keine gestoppten Zeiteinträge.',
   'time.recentError': 'Die letzten Zeiteinträge konnten nicht geladen werden.',
   'timer.restart': 'Mit denselben Angaben neu starten',

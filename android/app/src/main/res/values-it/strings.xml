@@ -414,6 +414,8 @@
     <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->
     <string name="time_running_list">Timer in corso</string>
     <string name="time_recent">Recenti</string>
+    <string name="time_group_by_project">Raggruppa per progetto</string>
+    <string name="time_no_project">Nessun progetto</string>
     <string name="time_recent_none">Ancora nessuna voce di tempo fermata.</string>
     <string name="time_recent_error">Impossibile caricare le voci di tempo recenti.</string>
     <string name="timer_restart">Riavvia con gli stessi dati</string>
