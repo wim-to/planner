@@ -95,6 +95,33 @@ class PlanningTest {
     }
 
     @Test
+    fun `the Taken widget leaves out groups with only planned tasks`() {
+        val today = LocalDate.parse("2026-11-04")
+        val tasks = listOf(
+            task(deadline = "2026-11-04", id = "1".repeat(32), title = "today"),
+            task(deadline = "2026-11-09", id = "2".repeat(32), title = "planned", ps = "2026-11-05T10:00:00+01:00"),
+            task(id = "3".repeat(32), title = "none planned", ps = "2026-11-05T11:00:00+01:00"),
+        )
+        val groups = TaskGrouping.group(tasks, today, 1, listOf("p1")) { it.ps != null }
+        assertEquals(listOf(DeadlineGroup.Today, DeadlineGroup.NextWeek, DeadlineGroup.NoDeadline), groups.map { it.group })
+        assertEquals(listOf(DeadlineGroup.Today), TaskGrouping.forWidget(groups).map { it.group })
+    }
+
+    @Test
+    fun `the agenda widget lists late and today's tasks, planned ones too`() {
+        val today = LocalDate.parse("2026-11-04")
+        val tasks = listOf(
+            task(deadline = "2026-11-01", id = "1".repeat(32), title = "late"),
+            task(deadline = "2026-11-04", id = "2".repeat(32), title = "today planned", ps = "2026-11-04T10:00:00+01:00"),
+            task(deadline = "2026-11-05", id = "3".repeat(32), title = "tomorrow"),
+            task(id = "4".repeat(32), title = "none"),
+        )
+        val due = TaskGrouping.dueToday(tasks, today, 1, listOf("p1"))
+        assertEquals(listOf(DeadlineGroup.Late, DeadlineGroup.Today), due.map { it.group })
+        assertEquals(listOf("late", "today planned"), due.flatMap { g -> g.open.map { it.title } })
+    }
+
+    @Test
     fun `periods never overlap at the end of a week or a month`() {
         val sunday = LocalDate.parse("2026-11-29")
         val sun = TaskGrouping.group(

@@ -317,7 +317,7 @@ internal fun TasksContent(st: PlannerState, settings: PlannerSettings, now: Long
     val today = Dates.dayOf(now, zone)
     val running = st.data.running != null
     val tasks = st.data.tasks.filter { !it.done && settings.project(it.projectId)?.hidden != true && (filter == null || it.projectId == filter) }
-    val groups = TaskGrouping.group(tasks, today, settings.weekStart, settings.projects.map { it.id }) { !Planning.inTaken(it, now, zone) }
+    val groups = TaskGrouping.forWidget(TaskGrouping.group(tasks, today, settings.weekStart, settings.projects.map { it.id }) { !Planning.inTaken(it, now, zone) })
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
             val title = ctx.getString(R.string.tasks)
@@ -560,8 +560,7 @@ internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: L
     val items = Agenda.day(today, input(st), st.membership, settings, zone).filter { it.allDay || it.end > now }
     val running = st.data.running != null
     val tasks = st.data.tasks.filter { !it.done && settings.project(it.projectId)?.hidden != true }
-    val due = TaskGrouping.group(tasks, today, settings.weekStart, settings.projects.map { it.id }) { true }
-        .filter { it.group == DeadlineGroup.Late || it.group == DeadlineGroup.Today }
+    val due = TaskGrouping.dueToday(tasks, today, settings.weekStart, settings.projects.map { it.id })
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
             Header(Format.dayLong(today).replaceFirstChar { it.titlecase() }, Widgets.open(ctx, "new:event"), ctx.getString(R.string.new_event))
