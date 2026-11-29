@@ -164,7 +164,7 @@ private fun EntryRow(
     val day = Dates.dayOf(e.start, zone)
     // A running entry shows only its start, as on the PC ("16:30–28:42:10" read as a time range).
     val times = Format.time(e.start) + (e.end?.let { "–" + Format.time(it) } ?: "")
-    val subtitle = listOfNotNull(project?.name, Format.numericDate(day) + " " + times, subtitleExtra).joinToString(" · ")
+    val subtitle = listOfNotNull(project?.name, Format.shortDate(day) + " " + times, subtitleExtra).joinToString(" · ")
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f).heightIn(min = 56.dp).clickable(onClickLabel = clickLabel, onClick = onClick).padding(start = 16.dp, end = 8.dp),

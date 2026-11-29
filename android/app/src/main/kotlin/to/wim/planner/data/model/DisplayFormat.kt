@@ -28,6 +28,21 @@ object DisplayFormat {
         }
     }
 
+    /**
+     * A short numeric date for narrow rows: day and month in the order of [format] (29/11, 11/29,
+     * 11-29), with the year only when [day] is not in [today]'s year.
+     */
+    fun shortDate(day: LocalDate, today: LocalDate, format: String = DATE_FORMATS[0]): String {
+        if (day.year != today.year) return date(day, format)
+        val d = pad(day.dayOfMonth)
+        val m = pad(day.monthValue)
+        return when (format) {
+            "MM/DD/YYYY" -> "$m/$d"
+            "YYYY-MM-DD" -> "$m-$d"
+            else -> "$d/$m"
+        }
+    }
+
     /** A clock time as 14:05 or, with 12h, 02:05 PM (as Time Tracker). */
     fun time(hour: Int, minute: Int, format: String = TIME_FORMATS[0]): String =
         if (format == "12h") "${pad(if (hour % 12 == 0) 12 else hour % 12)}:${pad(minute)} ${if (hour >= 12) "PM" else "AM"}" else "${pad(hour)}:${pad(minute)}"

@@ -209,7 +209,8 @@ which makes that one this device's timer (bar, tray/notification, Stop; device-o
 runs).
 
 **Recent** (as Time Tracker): the last 15 stopped entries over all time projects (status = done,
-newest first, one Notion query per project, loaded with every refresh). Each opens its panel and
+newest first, one Notion query per project, loaded with every refresh). A row shows a short date
+(weekday, day and month, the year only when it isn't this year) so it fits narrow phones. Each opens its panel and
 has ▶ (start again with the same description, task, opdracht and extra fields; "Timer wisselen?"
 when one runs), Openen in Notion and Verwijderen. When it can't load, a line with **Opnieuw
 proberen** shows and the old list stays. ▶ is also in the panel of a stopped entry. For 60 s after this device started or stopped a
