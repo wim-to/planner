@@ -1,7 +1,7 @@
 // The Google, Notion and ClickUp clients against a recorded fake `request`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGoogle, fromGoogle } from './google.js';
+import { createGoogle, fromGoogle, isNetworkError } from './google.js';
 import { createNotion, parseSchema, statusInfo, taskFromPage } from './notion.js';
 import { createClickUp, dueFromClickUp, dueToClickUp, taskFromClickUp } from './clickup.js';
 
@@ -130,4 +130,14 @@ test('Notion: one query page keeps its own page size and sorts (the recent entri
   assert.equal(calls.length, 1);
   assert.equal(calls[0].path, 'databases/db1/query');
   assert.deepEqual(calls[0].body, body);
+});
+
+test('isNetworkError: only a request that never got an answer (status 0)', async () => {
+  const offline = createGoogle(async () => ({ status: 0, data: { error: 'Failed to fetch' } }));
+  const refused = createGoogle(async () => ({ status: 403, data: { error: { message: 'Forbidden' } } }));
+  const e0 = await offline.calendars().catch((e) => e);
+  const e403 = await refused.calendars().catch((e) => e);
+  assert.equal(isNetworkError(e0), true);
+  assert.equal(isNetworkError(e403), false);
+  assert.equal(isNetworkError(null), false);
 });

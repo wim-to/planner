@@ -314,10 +314,6 @@ export function ProjectEditor({ project: p, onDeleted, compact = false }) {
 
       {!compact && (
         <>
-          <h3 className="row">
-            {t('settings.timeTracking')}
-            {(p.time || p.toggl) && <PlaceIcon place={p.toggl ? 'toggl' : 'notion'} />}
-          </h3>
           <TimeTracking project={p} onChanged={loadTime} />
           <div>
             <button type="button" className="btn small danger" onClick={remove}>
@@ -523,6 +519,24 @@ function ClickUpPicker({ onClose, onPick }) {
   );
 }
 
+/**
+ * The heading of a project's time tracking: "Tijdregistratie", then where it is kept (the Notion
+ * database or Toggl Track) and its actions on the same row, so the settings below need no card of their own.
+ */
+function TimeHeading({ place, name, children }) {
+  const t = useT();
+  return (
+    <div className="row" style={{ gap: 6 }}>
+      <h3 className="row" style={{ margin: 0, flex: 'none' }}>
+        {t('settings.timeTracking')}
+      </h3>
+      {place && <PlaceIcon place={place} />}
+      <span className="grow ellipsis muted">{name}</span>
+      {children}
+    </div>
+  );
+}
+
 function TimeTracking({ project: p, onChanged }) {
   const t = useT();
   const notion = useStore((s) => s.accounts.notion.connected);
@@ -563,49 +577,48 @@ function TimeTracking({ project: p, onChanged }) {
   }
   if (!p.time) {
     return (
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <button type="button" className="btn small" disabled={!notion} onClick={() => setPicker(true)}>
-          <PlaceIcon place="notion" />
-          {t('settings.chooseTimeDb')}
-        </button>
-        <button type="button" className="btn small" onClick={() => setTogglSetup(true)}>
-          <PlaceIcon place="toggl" />
-          {t('service.toggl')}
-        </button>
-        {picker && <NotionPicker title={t('settings.chooseTimeDb')} onClose={() => setPicker(false)} onPick={pick} />}
-      </div>
+      <>
+        <TimeHeading />
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="btn small" disabled={!notion} onClick={() => setPicker(true)}>
+            <PlaceIcon place="notion" />
+            {t('settings.chooseTimeDb')}
+          </button>
+          <button type="button" className="btn small" onClick={() => setTogglSetup(true)}>
+            <PlaceIcon place="toggl" />
+            {t('service.toggl')}
+          </button>
+          {picker && <NotionPicker title={t('settings.chooseTimeDb')} onClose={() => setPicker(false)} onPick={pick} />}
+        </div>
+      </>
     );
   }
   const c = p.time;
   return (
-    <div className="list">
-      <div className="card-s" style={{ padding: 10, gap: 8 }}>
-        <div className="row">
-          <PlaceIcon place="notion" />
-          <strong className="grow ellipsis">{c.dbTitle || t('settings.timeDb')}</strong>
-          <IconButton label={t('settings.otherTimeDb')} disabled={!notion} onClick={() => setPicker(true)}>
-            <ArrowSwap16Regular />
-          </IconButton>
-          <IconButton
-            label={t('settings.timeOff')}
-            onClick={() => {
-              updateProject(p.id, (x) => ({ ...x, time: null }));
-              onChanged();
-            }}
-          >
-            <Delete16Regular />
-          </IconButton>
-        </div>
-        <TimeFieldsEditor cfg={c} set={set} />
-        <div className="grid2">
-          <Field label={t('settings.rounding')}>
-            <Select value={String(c.roundingMinutes)} onChange={(v) => set({ roundingMinutes: Number(v) })} options={ROUNDING.map((m) => [String(m), m ? t('settings.minutes', { n: m }) : t('settings.noRounding')])} />
-          </Field>
-        </div>
-        <Check label={t('settings.descriptionRequired')} checked={c.descriptionRequired} onChange={(v) => set({ descriptionRequired: v })} />
+    <>
+      <TimeHeading place="notion" name={c.dbTitle || ''}>
+        <IconButton label={t('settings.otherTimeDb')} disabled={!notion} onClick={() => setPicker(true)}>
+          <ArrowSwap16Regular />
+        </IconButton>
+        <IconButton
+          label={t('settings.timeOff')}
+          onClick={() => {
+            updateProject(p.id, (x) => ({ ...x, time: null }));
+            onChanged();
+          }}
+        >
+          <Delete16Regular />
+        </IconButton>
+      </TimeHeading>
+      <TimeFieldsEditor cfg={c} set={set} />
+      <div className="grid2">
+        <Field label={t('settings.rounding')}>
+          <Select value={String(c.roundingMinutes)} onChange={(v) => set({ roundingMinutes: Number(v) })} options={ROUNDING.map((m) => [String(m), m ? t('settings.minutes', { n: m }) : t('settings.noRounding')])} />
+        </Field>
       </div>
+      <Check label={t('settings.descriptionRequired')} checked={c.descriptionRequired} onChange={(v) => set({ descriptionRequired: v })} />
       {picker && <NotionPicker title={t('settings.chooseTimeDb')} onClose={() => setPicker(false)} onPick={pick} />}
-    </div>
+    </>
   );
 }
 
@@ -669,13 +682,11 @@ function TogglTime({ project: p, onChanged, onOff }) {
     onChanged();
   };
   const header = (
-    <div className="row">
-      <PlaceIcon place="toggl" />
-      <strong className="grow ellipsis">{t('service.toggl')}</strong>
+    <TimeHeading place="toggl" name={t('service.toggl')}>
       <IconButton label={t('settings.timeOff')} onClick={onOff}>
         <Delete16Regular />
       </IconButton>
-    </div>
+    </TimeHeading>
   );
   if (!connected) {
     const submit = async (e) => {
@@ -683,7 +694,7 @@ function TogglTime({ project: p, onChanged, onOff }) {
       if (await connectToggl(key)) setKey('');
     };
     return (
-      <form className="card-s stack" style={{ padding: 10, gap: 8 }} onSubmit={submit}>
+      <form className="stack" style={{ gap: 10 }} onSubmit={submit}>
         {header}
         <Field label={t('toggl.key')} hint={google ? t('toggl.keyHint') : t('account.needsGoogle')}>
           <input className="input" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} disabled={!google} />
@@ -701,7 +712,7 @@ function TogglTime({ project: p, onChanged, onOff }) {
   const itemOptions = choices ? [['', '…'], ...choices.map((c) => [String(c.id), c.name])] : cfg && cfg.scope === scope && cfg.id ? [[String(cfg.id), cfg.name || String(cfg.id)]] : [['', t('common.loading')]];
   const itemValue = cfg && cfg.workspaceId === wid && cfg.scope === scope && cfg.id ? String(cfg.id) : '';
   return (
-    <div className="card-s stack" style={{ padding: 10, gap: 8 }}>
+    <>
       {header}
       <p className="muted small" style={{ margin: 0 }}>
         {t('toggl.readOnly')}
@@ -740,7 +751,7 @@ function TogglTime({ project: p, onChanged, onOff }) {
           <Select value={itemValue} onChange={(v) => save({ workspaceId: wid, scope, id: Number(v) })} options={itemOptions} disabled={!choices} />
         </Field>
       )}
-    </div>
+    </>
   );
 }
 

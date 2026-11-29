@@ -20,6 +20,22 @@ export function formatDate(d, dateFormat = DATE_FORMATS[0]) {
   return `${day}/${month}/${year}`;
 }
 
+/**
+ * A short date for a list row: the weekday (in the language of `locale`) and the day and month in
+ * the order of the date format, with the year only when it is not the year of `now`.
+ * "di 24/11", "Tue 11/24", "di 11-24"; another year: "di 24/11/2025".
+ */
+export function formatShortDate(d, dateFormat = DATE_FORMATS[0], locale = 'nl-BE', now = new Date()) {
+  if (!d) return '';
+  const weekday = d.toLocaleDateString(locale, { weekday: 'short' }).replace(/\.$/, '');
+  if (d.getFullYear() !== now.getFullYear()) return `${weekday} ${formatDate(d, dateFormat)}`;
+  const day = pad(d.getDate());
+  const month = pad(d.getMonth() + 1);
+  if (dateFormat === 'MM/DD/YYYY') return `${weekday} ${month}/${day}`;
+  if (dateFormat === 'YYYY-MM-DD') return `${weekday} ${month}-${day}`;
+  return `${weekday} ${day}/${month}`;
+}
+
 /** A clock time as 14:05 or, with 12h, 02:05 PM (as Time Tracker). */
 export function formatTime(d, timeFormat = TIME_FORMATS[0]) {
   if (!d) return '';

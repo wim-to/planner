@@ -307,6 +307,9 @@ export function moveItem(list, from, to) {
   return out;
 }
 
+/** The list with item `i` one place up (`step` -1) or down (+1): the Hoger / Lager buttons. */
+export const stepItem = (list, i, step) => moveItem(list, i, step < 0 ? i - 1 : i + 2);
+
 /**
  * A slot's task list after `item` is dropped at insertion index `index` (counted among the rows as
  * drawn, so the dragged row itself counts when it already is in this list; null = at the end).

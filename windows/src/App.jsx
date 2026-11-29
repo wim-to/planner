@@ -1,7 +1,7 @@
 // The shell: top bar, calendar, the Taken / Tijd sidebar (wide) or dock (narrow), panels,
 // keyboard shortcuts, settings and the first-run setup. Forms open in the side panel (Panels.jsx).
 import { useEffect, useRef, useState } from 'react';
-import { Add20Regular, ArrowClockwise20Regular, ChevronDown16Regular, ChevronLeft20Regular, ChevronRight20Regular, ChevronUp16Regular, Filter20Filled, Filter20Regular, PictureInPicture20Regular, Search20Regular, Settings20Regular } from '@fluentui/react-icons';
+import { Add20Regular, ArrowClockwise20Regular, CalendarToday20Regular, ChevronDown16Regular, ChevronLeft20Regular, ChevronRight20Regular, ChevronUp16Regular, Filter20Filled, Filter20Regular, PictureInPicture20Regular, Search20Regular, Settings20Regular } from '@fluentui/react-icons';
 import { useStore } from './store/useStore.js';
 import { parseYMD, periodTitle, shiftAnchor, viewRange } from './lib/dates.js';
 import { SHORTCUTS, shortcutFor } from './lib/commands.js';
@@ -9,7 +9,7 @@ import { ONBOARDING_KEY, currentStep } from './lib/onboarding.js';
 import { intlLocale, resolveLang } from './i18n.js';
 import { BrandMark, Confirm, Dialog, IconButton, Segmented, Toasts, useLocale, useMedia, useT } from './components/ui.jsx';
 import { Calendar } from './components/Calendar.jsx';
-import { Board, TaskList, TasksToolbar } from './components/Tasks.jsx';
+import { Board, BoardButton, TaskList } from './components/Tasks.jsx';
 import { MiniTimer, TimePane, TimerChip } from './components/Time.jsx';
 import { Panel } from './components/Panels.jsx';
 import { Onboarding } from './components/Onboarding.jsx';
@@ -132,6 +132,7 @@ function TopBar() {
   const { setView, setAnchor, openPanel, refreshNow, platform } = useStore.getState();
   const google = useStore((s) => s.accounts.google.connected);
   const [refreshing, setRefreshing] = useState(false);
+  const phone = useMedia('(max-width: 599px)');
   const refresh = async () => {
     setRefreshing(true);
     try {
@@ -156,9 +157,16 @@ function TopBar() {
         <BrandMark />
         <span>Planner</span>
       </div>
-      <button type="button" className="btn" onClick={() => setAnchor(new Date())}>
-        {t('view.today')}
-      </button>
+      {phone ? (
+        // On a phone the top bar has room for two rows only: Vandaag is an icon there, as in Google Calendar.
+        <IconButton label={t('view.today')} onClick={() => setAnchor(new Date())}>
+          <CalendarToday20Regular />
+        </IconButton>
+      ) : (
+        <button type="button" className="btn" onClick={() => setAnchor(new Date())}>
+          {t('view.today')}
+        </button>
+      )}
       <IconButton label={t('view.prev')} onClick={() => setAnchor(shiftAnchor(view, a, -1))}>
         <ChevronLeft20Regular />
       </IconButton>
@@ -180,7 +188,7 @@ function TopBar() {
           </option>
         ))}
       </select>
-      <IconButton label={t('search.open')} onClick={() => openPanel({ type: 'search' })}>
+      <IconButton label={t('search.open')} className="icon-btn topbar-top" onClick={() => openPanel({ type: 'search' })}>
         <Search20Regular />
       </IconButton>
       {google && (
@@ -203,7 +211,7 @@ function TopBar() {
           <PictureInPicture20Regular />
         </IconButton>
       )}
-      <IconButton label={t('settings.title')} onClick={() => openPanel({ type: 'settings' })}>
+      <IconButton label={t('settings.title')} className="icon-btn topbar-top" onClick={() => openPanel({ type: 'settings' })}>
         <Settings20Regular />
       </IconButton>
     </header>
@@ -241,17 +249,22 @@ function Main() {
   );
 }
 
-function SideTabs() {
+function SideTabs({ children }) {
   const t = useT();
   const tab = useStore((s) => s.device.tab);
   const setDevice = useStore((s) => s.setDevice);
   return (
-    <div className="tabs" role="tablist">
-      {['tasks', 'time'].map((x) => (
-        <button key={x} type="button" role="tab" id={`tab-${x}`} aria-selected={tab === x} aria-controls="side-pane" onClick={() => setDevice({ tab: x, dockOpen: true })}>
-          {t(`tabs.${x}`)}
-        </button>
-      ))}
+    <div className="tabs">
+      <div role="tablist" className="row grow" style={{ gap: 4 }}>
+        {['tasks', 'time'].map((x) => (
+          <button key={x} type="button" role="tab" id={`tab-${x}`} aria-selected={tab === x} aria-controls="side-pane" onClick={() => setDevice({ tab: x, dockOpen: true })}>
+            {t(`tabs.${x}`)}
+          </button>
+        ))}
+      </div>
+      {/* Taken as a board: its button sits on the tab row, so the list gets the room below. */}
+      {tab === 'tasks' && <BoardButton />}
+      {children}
     </div>
   );
 }
@@ -260,7 +273,6 @@ function SidePane() {
   const tab = useStore((s) => s.device.tab);
   return (
     <>
-      {tab === 'tasks' && <TasksToolbar />}
       <div className="pane" id="side-pane" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {tab === 'tasks' ? <TaskList /> : <TimePane />}
       </div>
@@ -284,14 +296,11 @@ function Dock() {
   const setDevice = useStore((s) => s.setDevice);
   return (
     <section className={`dock ${open ? '' : 'closed'}`} aria-label={t('tabs.label')}>
-      <div className="row" style={{ paddingRight: 8 }}>
-        <div className="grow">
-          <SideTabs />
-        </div>
+      <SideTabs>
         <IconButton label={open ? t('dock.close') : t('dock.open')} aria-expanded={open} onClick={() => setDevice({ dockOpen: !open })}>
           {open ? <ChevronDown16Regular /> : <ChevronUp16Regular />}
         </IconButton>
-      </div>
+      </SideTabs>
       {open && <SidePane />}
     </section>
   );
