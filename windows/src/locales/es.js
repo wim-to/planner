@@ -493,6 +493,7 @@ export default {
   'common.refresh': 'Actualizar',
   'time.runningList': 'Temporizadores en marcha',
   'time.recent': 'Recientes',
+  'time.groupByProject': 'Agrupar por proyecto',
   'time.recentNone': 'Aún no hay registros de tiempo detenidos.',
   'time.recentError': 'No se pudieron cargar los registros de tiempo recientes.',
   'timer.restart': 'Volver a iniciar con los mismos datos',

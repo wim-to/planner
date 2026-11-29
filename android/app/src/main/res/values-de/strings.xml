@@ -403,6 +403,8 @@
     <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->
     <string name="time_running_list">Laufende Timer</string>
     <string name="time_recent">Zuletzt</string>
+    <string name="time_group_by_project">Nach Projekt gruppieren</string>
+    <string name="time_no_project">Kein Projekt</string>
     <string name="time_recent_none">Noch keine gestoppten Zeiteinträge.</string>
     <string name="time_recent_error">Die letzten Zeiteinträge konnten nicht geladen werden.</string>
     <string name="timer_restart">Mit denselben Angaben neu starten</string>

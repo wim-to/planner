@@ -249,6 +249,11 @@ writes to Notion for it. Messages: [api.md](api.md), Planner server.
   new timer without task (omschrijving, project, opdracht). The Tijd tab (Windows/web) and the
   "Tijd" screen from the menu (Android) hold Lopende timers (when more than one runs) and Recent
   (section 5).
+  **Per project groeperen** (Wim, 2026-11-29; a switch on the Tijd tab / Tijd screen, the synced
+  setting `groupByProject`, so it follows you across devices): the day's entries and Recent (Windows
+  and web) or Recent (Android) become one block per project, with the project colour and name and the
+  total time of the block, in the order of the projects in Settings; entries without a project
+  ("Geen project") come last, and inside a block the order stays as without grouping.
 - **Vernieuwen** (Windows and web, top bar, as Time Tracker's refresh): loads the calendars, tasks,
   time entries and Recent again at once (the 60 s poll).
 - **Mini-timer** (Windows only, not the website; Wim 2026-11-29, as Time Tracker's mini window): the

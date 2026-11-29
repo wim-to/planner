@@ -493,6 +493,7 @@ export default {
   'common.refresh': 'Vernieuwen',
   'time.runningList': 'Lopende timers',
   'time.recent': 'Recent',
+  'time.groupByProject': 'Per project groeperen',
   'time.recentNone': 'Nog geen gestopte tijdregistraties.',
   'time.recentError': 'Recente tijdregistraties konden niet geladen worden.',
   'timer.restart': 'Opnieuw starten met dezelfde gegevens',

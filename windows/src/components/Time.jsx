@@ -6,6 +6,7 @@ import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, sameDay } from '../lib/dates.js';
 import { Dialog, Field, IconButton, capitalize, fmtNumDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
 import { currentRunning, runningTimers, startAt } from '../lib/timeTracking.js';
+import { groupByProject } from '../lib/timeGroups.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
 
@@ -43,6 +44,44 @@ export function TimerChip() {
   );
 }
 
+/** The entries as one list, or (the "Per project" switch) one block per project with its name, colour and total. */
+function EntryGroups({ entries, grouped, render }) {
+  const t = useT();
+  const dur = useDuration();
+  const projects = useStore((s) => s.settings.projects);
+  if (!grouped) return <div className="list">{entries.map(render)}</div>;
+  return (
+    <div className="stack" style={{ gap: 10 }}>
+      {groupByProject(entries, projects).map((g) => {
+        const name = g.project ? g.project.name : t('slot.noProject');
+        return (
+          <section key={g.projectId || 'none'} className="bucket" aria-label={name}>
+            <h3>
+              <span className="sq" style={{ '--c': g.project ? g.project.color : undefined }} aria-hidden="true" />
+              <span className="grow ellipsis">{name}</span>
+              <span className="muted">{dur(g.minutes)}</span>
+            </h3>
+            <div className="list">{g.entries.map(render)}</div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The "Per project" switch (synced setting groupByProject) above the lists of entries. */
+function GroupSwitch() {
+  const t = useT();
+  const on = useStore((s) => s.settings.groupByProject);
+  const updateSettings = useStore((s) => s.updateSettings);
+  return (
+    <label className="check" style={{ alignSelf: 'flex-start' }}>
+      <input type="checkbox" checked={on} onChange={(e) => updateSettings((x) => ({ ...x, groupByProject: e.target.checked }))} />
+      {t('time.groupByProject')}
+    </label>
+  );
+}
+
 export function TimePane({ mini = false }) {
   const t = useT();
   const locale = useLocale();
@@ -52,6 +91,7 @@ export function TimePane({ mini = false }) {
   const projects = useStore((s) => s.settings.projects);
   const notion = useStore((s) => s.accounts.notion.connected);
   const openPanel = useStore((s) => s.openPanel);
+  const grouped = useStore((s) => s.settings.groupByProject);
   const anchor = useStore((s) => s.device.anchor);
   const day = new Date(`${anchor}T00:00:00`);
   const timeProjects = projects.filter((p) => p.time);
@@ -70,6 +110,7 @@ export function TimePane({ mini = false }) {
         </div>
       ))}
       <RunningTimers />
+      <GroupSwitch />
       {!mini && (
         <>
           <div className="row">
@@ -77,8 +118,10 @@ export function TimePane({ mini = false }) {
             <span className="muted">{dur(total)}</span>
           </div>
           {list.length ? (
-            <div className="list">
-              {list.map((e) => {
+            <EntryGroups
+              entries={list}
+              grouped={grouped}
+              render={(e) => {
                 const p = projects.find((x) => x.id === e.projectId);
                 return (
                   <button key={e.id} type="button" className="list-row result" onClick={() => openPanel({ type: 'time', id: e.id })}>
@@ -89,8 +132,8 @@ export function TimePane({ mini = false }) {
                     </span>
                   </button>
                 );
-              })}
-            </div>
+              }}
+            />
           ) : (
             <p className="empty">{t('time.none')}</p>
           )}
@@ -161,6 +204,7 @@ function RecentEntries() {
   const t = useT();
   useLocale();
   const recent = useStore((s) => s.recent);
+  const grouped = useStore((s) => s.settings.groupByProject);
   const projects = useStore((s) => s.settings.projects);
   const showNotionLink = useStore((s) => s.settings.showNotionLink);
   const showArchiveAction = useStore((s) => s.settings.showArchiveAction);
@@ -178,8 +222,10 @@ function RecentEntries() {
         </div>
       )}
       {recent.list.length ? (
-        <div className="list">
-          {recent.list.map((e) => {
+        <EntryGroups
+          entries={recent.list}
+          grouped={grouped}
+          render={(e) => {
             const p = projects.find((x) => x.id === e.projectId);
             return (
               <div key={e.id} className="list-row">
@@ -208,8 +254,8 @@ function RecentEntries() {
                 </IconButton>
               </div>
             );
-          })}
-        </div>
+          }}
+        />
       ) : (
         !recent.loading && !recent.error && <p className="muted small" style={{ margin: 0 }}>{t('time.recentNone')}</p>
       )}

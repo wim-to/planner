@@ -23,6 +23,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +41,7 @@ import androidx.core.net.toUri
 import to.wim.planner.R
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.TimeEntry
+import to.wim.planner.data.model.TimeGroups
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
@@ -91,10 +93,19 @@ fun TimeScreen(model: CalendarModel, vm: PlannerViewModel, onNewTimer: () -> Uni
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            recent.forEach { e ->
+            if (recent.isNotEmpty()) GroupSwitch(model.settings.groupByProject) { on -> vm.updateSettings { it.copy(groupByProject = on) } }
+            val recentRow: @Composable (TimeEntry) -> Unit = { e ->
                 EntryRow(model, e, subtitleExtra = null, onClick = { onOpenEntry(e) }, clickLabel = stringResource(R.string.action_edit), onDelete = { confirmDelete = e }) {
                     IconButton(onClick = { vm.restartEntry(e) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_restart)) }
                 }
+            }
+            if (model.settings.groupByProject) {
+                TimeGroups.byProject(recent, model.settings.projects, model.now).forEach { g ->
+                    GroupHeader(g.project?.name ?: stringResource(R.string.time_no_project), hexColor(g.project?.color), Format.duration(g.minutes, stringResource(R.string.hour_short)))
+                    g.entries.forEach { recentRow(it) }
+                }
+            } else {
+                recent.forEach { recentRow(it) }
             }
         }
     }
@@ -103,6 +114,26 @@ fun TimeScreen(model: CalendarModel, vm: PlannerViewModel, onNewTimer: () -> Uni
             confirmDelete = null
             vm.deleteEntry(e) {}
         }, onDismiss = { confirmDelete = null })
+    }
+}
+
+/** The "Per project groeperen" switch above the list of entries (synced setting groupByProject). */
+@Composable
+private fun GroupSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.time_group_by_project), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Switch(checked = on, onCheckedChange = onChange)
+    }
+}
+
+/** A project block: colour dot, name and the total of its entries. */
+@Composable
+private fun GroupHeader(name: String, color: androidx.compose.ui.graphics.Color, total: String) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        ColorDot(color, size = 12)
+        Spacer(Modifier.width(16.dp))
+        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(total, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

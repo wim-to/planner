@@ -493,6 +493,7 @@ export default {
   'common.refresh': 'Actualiser',
   'time.runningList': 'Minuteurs en cours',
   'time.recent': 'Récents',
+  'time.groupByProject': 'Grouper par projet',
   'time.recentNone': 'Aucune saisie de temps arrêtée pour l’instant.',
   'time.recentError': 'Impossible de charger les saisies de temps récentes.',
   'timer.restart': 'Redémarrer avec les mêmes informations',

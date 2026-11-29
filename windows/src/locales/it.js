@@ -493,6 +493,7 @@ export default {
   'common.refresh': 'Aggiorna',
   'time.runningList': 'Timer in corso',
   'time.recent': 'Recenti',
+  'time.groupByProject': 'Raggruppa per progetto',
   'time.recentNone': 'Ancora nessuna voce di tempo fermata.',
   'time.recentError': 'Impossibile caricare le voci di tempo recenti.',
   'timer.restart': 'Riavvia con gli stessi dati',

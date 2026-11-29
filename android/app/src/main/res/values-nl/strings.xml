@@ -403,6 +403,8 @@
     <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->
     <string name="time_running_list">Lopende timers</string>
     <string name="time_recent">Recent</string>
+    <string name="time_group_by_project">Per project groeperen</string>
+    <string name="time_no_project">Geen project</string>
     <string name="time_recent_none">Nog geen gestopte tijdregistraties.</string>
     <string name="time_recent_error">Recente tijdregistraties konden niet geladen worden.</string>
     <string name="timer_restart">Opnieuw starten met dezelfde gegevens</string>
