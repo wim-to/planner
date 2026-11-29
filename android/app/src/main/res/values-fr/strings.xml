@@ -246,9 +246,7 @@
     <string name="language">Langue</string>
     <string name="language_system">Système</string>
     <string name="week_start">La semaine commence le</string>
-    <string name="hours">Heures affichées</string>
-    <string name="hours_from">De</string>
-    <string name="hours_to">À</string>
+    <string name="hours_from">La journée commence à</string>
     <string name="place_google">Google Agenda</string>
     <string name="place_notion">Notion</string>
     <string name="place_clickup">ClickUp</string>

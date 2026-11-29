@@ -431,7 +431,8 @@ project is not offered in the new-timer dialog.
     follows the finger and slides on past a quarter of the width or with a fling. The 3-day view
     moves day by day: as many days as columns dragged (at least one for a fling; Wim, 2026-11-29).
   - The day, 3-day and week grid always covers 00:00-24:00, as on the PC; "Dag begint om" sets
-    where it opens (today: an hour before now). Planned tasks of a day show once that day's events
+    where it opens (today: an hour before now). Android's Settings offer only "Dag begint om": the
+    PC's "Dag eindigt om" fits its hour rows to the window, and the phone keeps a fixed row height. Planned tasks of a day show once that day's events
     are loaded, so a task inside a slot or meeting never flashes up as a loose block first. The drawer opens
     with the menu button only. On a phone the top bar has no previous/next arrows (a wide window
     keeps them) and no timer button: a new timer is made with +. While the Taken sheet is pulled up the + button rides on its top edge (the sheet never slides under it) and hides once the sheet opens fully; it also hides while a panel is open.

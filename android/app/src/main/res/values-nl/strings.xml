@@ -246,9 +246,7 @@
     <string name="language">Taal</string>
     <string name="language_system">Systeem</string>
     <string name="week_start">Week begint op</string>
-    <string name="hours">Getoonde uren</string>
-    <string name="hours_from">Van</string>
-    <string name="hours_to">Tot</string>
+    <string name="hours_from">Dag begint om</string>
     <string name="place_google">Google Agenda</string>
     <string name="place_notion">Notion</string>
     <string name="place_clickup">ClickUp</string>
