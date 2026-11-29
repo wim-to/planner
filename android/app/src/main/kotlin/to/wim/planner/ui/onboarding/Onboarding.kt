@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -118,8 +119,10 @@ fun Onboarding(
                     2 -> {
                         Text(stringResource(R.string.onboarding_slot), style = MaterialTheme.typography.headlineSmall)
                         Text(stringResource(R.string.onboarding_slot_body))
-                        SectionTitle(stringResource(R.string.slot_calendar), Modifier.padding(0.dp), place = Place.GOOGLE)
+                        // The screen has its own 24dp margins: the heading and field line up with the text above.
+                        SectionTitle(stringResource(R.string.slot_calendar), place = Place.GOOGLE, padding = PaddingValues(top = 16.dp))
                         ChoiceField(
+                            contentPadding = PaddingValues(0.dp),
                             label = stringResource(R.string.field_calendar),
                             value = calendars.firstOrNull { it.id == settings.slotCal }?.name ?: stringResource(R.string.none),
                             options = listOf<CalendarInfo?>(null) + calendars.filter { it.writable },

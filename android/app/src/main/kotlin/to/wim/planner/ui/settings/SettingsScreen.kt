@@ -7,10 +7,8 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -228,27 +226,15 @@ fun SettingsScreen(
             optionLabel = { java.time.DayOfWeek.of(it).getDisplayName(java.time.format.TextStyle.FULL, locale) },
             onChoose = { d -> vm.updateSettings { it.copy(weekStart = d) } },
         )
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.hours), Modifier.weight(1f))
-            ChoiceField(
-                label = stringResource(R.string.hours_from),
-                value = Format.hourLabel(settings.hoursFrom),
-                options = (0..22).toList(),
-                optionLabel = { Format.hourLabel(it) },
-                onChoose = { h -> vm.updateSettings { it.copy(hoursFrom = h, hoursTo = maxOf(it.hoursTo, h + 1)) } },
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(0.dp),
-            )
-            ChoiceField(
-                label = stringResource(R.string.hours_to),
-                value = Format.hourLabel(settings.hoursTo),
-                options = ((settings.hoursFrom + 1)..24).toList(),
-                optionLabel = { Format.hourLabel(it) },
-                onChoose = { h -> vm.updateSettings { it.copy(hoursTo = h) } },
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(0.dp),
-            )
-        }
+        // The grid always shows the whole day; this is the hour it opens at (an hour before now on
+        // today). The end hour stays in the synced settings for the PC, which fits its rows to it.
+        ChoiceField(
+            label = stringResource(R.string.hours_from),
+            value = Format.hourLabel(settings.hoursFrom),
+            options = (0..22).toList(),
+            optionLabel = { Format.hourLabel(it) },
+            onChoose = { h -> vm.updateSettings { it.copy(hoursFrom = h, hoursTo = maxOf(it.hoursTo, h + 1)) } },
+        )
         ChoiceField(
             label = stringResource(R.string.date_format),
             value = settings.dateFormat,

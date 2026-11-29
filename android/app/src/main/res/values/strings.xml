@@ -3,7 +3,7 @@
 
     <!-- General -->
     <string name="app_name">Planner</string>
-    <string name="action_add">Add</string>
+    <string name="action_create">Create</string>
     <string name="action_back">Back</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_change">Change</string>
@@ -246,9 +246,7 @@
     <string name="language">Language</string>
     <string name="language_system">System</string>
     <string name="week_start">Week starts on</string>
-    <string name="hours">Hours shown</string>
-    <string name="hours_from">From</string>
-    <string name="hours_to">To</string>
+    <string name="hours_from">Day starts at</string>
     <string name="place_google">Google Calendar</string>
     <string name="place_notion">Notion</string>
     <string name="place_clickup">ClickUp</string>

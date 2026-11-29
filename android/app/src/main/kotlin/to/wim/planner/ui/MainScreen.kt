@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -164,6 +165,7 @@ import to.wim.planner.ui.drag.DragItem
 import to.wim.planner.ui.drag.DropHit
 import to.wim.planner.ui.settings.SettingsScreen
 import to.wim.planner.ui.tasks.TasksPanel
+import to.wim.planner.ui.theme.scrimAlpha
 import to.wim.planner.ui.theme.Motion
 import to.wim.planner.ui.theme.rememberReducedMotion
 import to.wim.planner.viewmodel.CalView
@@ -209,6 +211,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var entryOpen by remember { mutableStateOf<TimeEntry?>(null) }
     // "+" → Timer (start now), a time picked in the calendar (the "+" choice at that time) and Timer at that time.
     var newTimer by remember { mutableStateOf(false) }
+    // The task the new-timer form is filled in with (the play button in a task's panel).
+    var newTimerTask by remember { mutableStateOf<Task?>(null) }
     var newAt by remember { mutableStateOf<Long?>(null) }
     var timerAt by remember { mutableStateOf<Long?>(null) }
     var pageGone by remember { mutableStateOf(false) }
@@ -542,7 +546,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     eventTarget?.let { EventDialog(it, model, vm, onOpenTask = { t -> taskOpen = t }, onDismiss = { eventTarget = null }) }
     taskOpen?.let { t ->
         val live = state.data.tasks.firstOrNull { it.id == t.id } ?: t
-        TaskDialog(live, model, vm, onOpenEntry = openEntry, onDismiss = { taskOpen = null })
+        TaskDialog(live, model, vm, onOpenEntry = openEntry, onStartTimer = { t -> taskOpen = null; newTimerTask = t; newTimer = true }, onDismiss = { taskOpen = null })
     }
     entryOpen?.let { e ->
         if (e.readOnly) {
@@ -554,7 +558,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             TimeEntryDialog(live, model, vm, onDismiss = { entryOpen = null })
         }
     }
-    if (newTimer) NewTimerSheet(model, vm, onDismiss = { newTimer = false })
+    if (newTimer) NewTimerSheet(model, vm, task = newTimerTask, onDismiss = { newTimer = false; newTimerTask = null })
     newAt?.let { at -> NewAtSheet(at, kinds, zone, onPick = { onNew(it, at) }, onDismiss = { newAt = null }) }
     timerAt?.let { at -> TimerRangeSheet(at, model, vm, onDismiss = { timerAt = null }) }
     if (pageGone) {
@@ -649,7 +653,7 @@ private fun FabScrim(open: Boolean, onClose: () -> Unit) {
         val close = stringResource(R.string.action_close)
         Box(
             Modifier.fillMaxSize()
-                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = scrimAlpha(MaterialTheme.colorScheme.surface.luminance() < 0.5f)))
                 .clickable(interactionSource = null, indication = null, onClickLabel = close, onClick = onClose),
         )
     }

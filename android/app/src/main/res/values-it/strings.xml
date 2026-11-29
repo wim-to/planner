@@ -3,7 +3,7 @@
 
     <!-- General -->
     <string name="app_name">Planner</string>
-    <string name="action_add">Aggiungi</string>
+    <string name="action_create">Crea</string>
     <string name="action_back">Indietro</string>
     <string name="action_cancel">Annulla</string>
     <string name="action_change">Cambia</string>
@@ -246,9 +246,7 @@
     <string name="language">Lingua</string>
     <string name="language_system">Sistema</string>
     <string name="week_start">La settimana inizia di</string>
-    <string name="hours">Ore mostrate</string>
-    <string name="hours_from">Dalle</string>
-    <string name="hours_to">Alle</string>
+    <string name="hours_from">La giornata inizia alle</string>
     <string name="place_google">Google Calendar</string>
     <string name="place_notion">Notion</string>
     <string name="place_clickup">ClickUp</string>

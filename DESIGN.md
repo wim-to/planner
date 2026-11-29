@@ -361,8 +361,8 @@ Settings › Weergave offers a Dynamic color switch on Android 12+ (device-only,
   in Material's order (Cancel or Back, then the primary action on the right). The system's date and
   time pickers stay as they are. The running timer is a secondaryContainer
   bar with the time in tabular figures.
-- Settings: a large top app bar with back; switches and checkboxes take the whole row; Theme and
-  Language are segmented buttons; the chosen colour in the colour picker carries a check.
+- Settings: a large top app bar with back; switches and checkboxes take the whole row; Theme is a
+  segmented button and Language a dropdown (exposed dropdown field, too many options for a row); the chosen colour in the colour picker carries a check.
 - Search: a rounded search field; results start with a 40dp tile in the item's colour with a task
   or event icon.
 - Widgets use the app's own light and dark colour schemes on a rounded surface.

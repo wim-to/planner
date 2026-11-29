@@ -45,6 +45,9 @@ object Format {
     /** A date in numbers, in the chosen date format. */
     fun numericDate(day: LocalDate): String = DisplayFormat.date(day, dateFormat)
 
+    /** A short date for list rows: weekday, day and month, the year only when it isn't this year ("zo 29/11"). */
+    fun shortDate(day: LocalDate): String = dayShort(day) + " " + DisplayFormat.shortDate(day, LocalDate.now(zone), dateFormat)
+
     fun range(start: Long, end: Long): String = time(start) + "–" + time(end)
 
     fun dayShort(day: LocalDate): String = day.dayOfWeek.getDisplayName(TextStyle.SHORT, locale).removeSuffix(".")

@@ -80,7 +80,7 @@ import to.wim.planner.viewmodel.PlannerViewModel
 
 /** Taak: status, deadline, people and other simple properties, then Planning, then Tijd. */
 @Composable
-fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry) -> Unit, onDismiss: () -> Unit) {
+fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry) -> Unit, onStartTimer: (Task) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val zone = model.zone
     // Notion: the page's own properties. ClickUp: statuses and members of the list.
@@ -265,7 +265,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             }
         }
         PlanningSection(task, model, vm)
-        TimeSection(task, model, vm, onOpenEntry)
+        TimeSection(task, model, onOpenEntry, onStartTimer)
     }
 
     pickPeople?.let { prop ->
@@ -332,9 +332,9 @@ private fun PlanningSection(task: Task, model: CalendarModel, vm: PlannerViewMod
                 TimePickerButton(stringResource(R.string.field_end), endMin.coerceAtMost(24 * 60 - 1), { endMin = it })
             }
         }
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(allDay, role = Role.Switch) { allDay = it }, verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.all_day), Modifier.weight(1f))
-            Switch(allDay, { allDay = it })
+            Switch(allDay, onCheckedChange = null)
         }
         val picked = if (allDay) Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), true) else Plan(Dates.at(day, startMin, zone), Dates.at(day, endMin, zone), false)
         // A planned task only offers "Inplannen" once its planning is changed here.
@@ -352,9 +352,9 @@ private fun PlanningSection(task: Task, model: CalendarModel, vm: PlannerViewMod
     }
 }
 
-/** Tijd: logged time for this task against what is planned, its entries, and a play button. */
+/** Tijd: logged time for this task against what is planned, its entries, and a play button that opens the new-timer form with the task filled in (as on the PC). */
 @Composable
-private fun TimeSection(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry) -> Unit) {
+private fun TimeSection(task: Task, model: CalendarModel, onOpenEntry: (TimeEntry) -> Unit, onStartTimer: (Task) -> Unit) {
     val project = model.settings.project(task.projectId)
     if (project?.time?.ready != true) return
     val entries = model.data.entries.filter { task.id in it.taskIds }.sortedByDescending { it.start }
@@ -366,7 +366,7 @@ private fun TimeSection(task: Task, model: CalendarModel, vm: PlannerViewModel, 
             if (planned != null) stringResource(R.string.time_logged_vs_planned, Format.duration(logged, stringResource(R.string.hour_short)), Format.duration(planned, stringResource(R.string.hour_short))) else stringResource(R.string.time_logged_unplanned, Format.duration(logged, stringResource(R.string.hour_short))),
             Modifier.weight(1f),
         )
-        IconButton(onClick = { vm.startTimer(task.projectId, task.title, task) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start_for, task.title)) }
+        IconButton(onClick = { onStartTimer(task) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start_for, task.title)) }
     }
     entries.take(10).forEach { e ->
         ListItem(

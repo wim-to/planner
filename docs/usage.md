@@ -32,7 +32,7 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 
 ## 4. Tracking time
 
-- Press ▶ next to a task, the timer button in the top bar, or **Nieuwe timer** in the **Tijd** tab, to start a timer. Forgot to start it? Fill in **Start** (empty: now; a time later than now is yesterday). It is a row in the project's Notion time-tracking database, the same as Time Tracker for Notion, so a timer started in either app shows in both.
+- Press ▶ next to a task to start a timer for it at once, ▶ in a task's panel to open the new-timer form with the task filled in, or **+ › Timer** for a new one. Forgot to start it? Fill in **Start** (empty: now; a time later than now is yesterday). It is a row in the project's Notion time-tracking database, the same as Time Tracker for Notion, so a timer started in either app shows in both.
 - The running timer is shown at the top; ■ stops it. Click it to change its description, opdracht or start time, or fill in **Einde** to stop it at an earlier time (empty: now; a time before the start is the next day). The stop is rounded the same way as a normal stop. If the project asks for a description, Planner asks for it at stop. **Timer verwijderen** cancels a running timer, also when required fields are empty.
 - Changes to a running timer save by themselves: the description shortly after you stop typing (Enter or clicking elsewhere saves at once), the start time and the extra fields a moment after a change. If **Einde** is before the start, Planner asks **Bedoel je de volgende dag?**
 - Without a description, the Notion page is named after the start date (for example 28/11/2026); Planner shows such a timer without a description.
@@ -89,8 +89,10 @@ The Android app works like the website and Windows, with these differences:
   description, opdracht, date or **Start**, or to set **Einde** (empty: now) to stop it at that time;
   **Stoppen** saves and stops, **Timer verwijderen** throws the timer away without recording it.
   The project's extra fields show in the same places as on the PC.
-- **Tijd** (in the ☰ menu): **Nieuwe timer**, **Lopende timers** when more than one runs (tap one to
-  continue it on this phone) and **Recent**, the last 15 stopped entries with ▶ to start one again.
+- **Tijd** (the second tab of the Taken panel at the bottom, once a project tracks time): **Lopende
+  timers** when more than one runs (tap one to continue it on this phone) and **Recent**, the last 15
+  stopped entries with ▶ to start one again (**Per project groeperen** groups them). A new timer is
+  made with **+ › Timer**.
   A stopped entry's dialog has ▶ too.
 - **Dynamische kleuren** (Settings › Weergave, Android 12 and later, this phone only): the app takes
   the colours of your wallpaper. Off by default.

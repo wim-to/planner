@@ -10,6 +10,12 @@ object NewKinds {
     /** A timer starts now, unless a time was picked in the calendar: then it records that range. */
     fun timerStartsNow(pickedStart: Long?): Boolean = pickedStart == null
 
+    /**
+     * The task the new-timer form starts from (the play button in a task's panel opens the form, as
+     * on the PC): only when its project tracks time, else the form starts empty.
+     */
+    fun timerTask(task: Task?, timeProjectIds: Collection<String>): Task? = task?.takeIf { it.projectId in timeProjectIds }
+
     /** The range a picked time stands for: one hour from [start], as a new event. */
     fun pickedRange(start: Long): Pair<Long, Long> = start to start + Dates.HOUR
 

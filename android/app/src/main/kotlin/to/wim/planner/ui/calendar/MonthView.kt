@@ -160,6 +160,9 @@ fun AgendaRow(a: AgendaItem, now: Long, onOpenEvent: (CalEvent) -> Unit, onOpenT
             Text(if (a.tasks.isEmpty()) time else time + " · " + a.tasks.joinToString(", ") { it.title }, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
         leadingContent = { ColorDot(pastColor(hexColor(a.color), a.end <= now), size = 12) },
+        // The + button's width kept free on the right, so it never covers a title, even when the
+        // day's list is too short to scroll it clear (the bottom padding covers longer lists).
+        trailingContent = { Spacer(Modifier.width(56.dp)) },
         modifier = Modifier.heightIn(min = 56.dp).clickable {
             a.event?.let(onOpenEvent) ?: a.task?.let(onOpenTask)
         },

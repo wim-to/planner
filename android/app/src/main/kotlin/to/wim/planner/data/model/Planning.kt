@@ -120,4 +120,14 @@ object TaskGrouping {
             keyed[g]?.let { list -> TaskGroup(g, list.filterNot(isPlanned), list.filter(isPlanned)) }
         }
     }
+
+    /**
+     * The Taken widget: only the groups with tasks still to plan (it has no "N ingepland" row, so
+     * a group of planned tasks only would be a heading with nothing under it).
+     */
+    fun forWidget(groups: List<TaskGroup>): List<TaskGroup> = groups.filter { it.open.isNotEmpty() }
+
+    /** The "Agenda en taken" widget: every open task that is late or due today, planned or not. */
+    fun dueToday(tasks: List<Task>, today: LocalDate, weekStart: Int, projectOrder: List<String>): List<TaskGroup> =
+        group(tasks, today, weekStart, projectOrder) { false }.filter { it.group == DeadlineGroup.Late || it.group == DeadlineGroup.Today }
 }

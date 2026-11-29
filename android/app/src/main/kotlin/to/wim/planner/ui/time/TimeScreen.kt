@@ -4,6 +4,8 @@ import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -116,9 +118,9 @@ fun TimeList(model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry
 /** The "Per project groeperen" switch above the list of entries (synced setting groupByProject). */
 @Composable
 private fun GroupSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(on, role = Role.Switch, onValueChange = onChange).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.time_group_by_project), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Switch(checked = on, onCheckedChange = onChange)
+        Switch(checked = on, onCheckedChange = null)
     }
 }
 
@@ -160,8 +162,9 @@ private fun EntryRow(
     val project = model.settings.project(e.projectId)
     val zone = model.zone
     val day = Dates.dayOf(e.start, zone)
-    val times = Format.time(e.start) + "–" + (e.end?.let { Format.time(it) } ?: TimeTracking.clock(model.now - e.start))
-    val subtitle = listOfNotNull(project?.name, Format.numericDate(day) + " " + times, subtitleExtra).joinToString(" · ")
+    // A running entry shows only its start, as on the PC ("16:30–28:42:10" read as a time range).
+    val times = Format.time(e.start) + (e.end?.let { "–" + Format.time(it) } ?: "")
+    val subtitle = listOfNotNull(project?.name, Format.shortDate(day) + " " + times, subtitleExtra).joinToString(" · ")
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f).heightIn(min = 56.dp).clickable(onClickLabel = clickLabel, onClick = onClick).padding(start = 16.dp, end = 8.dp),
@@ -171,7 +174,8 @@ private fun EntryRow(
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(title(model, e), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Two lines: next to three icon buttons on a phone one line cut off the times.
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         val url = e.url

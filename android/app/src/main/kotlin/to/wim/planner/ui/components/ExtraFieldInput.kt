@@ -27,6 +27,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
 import to.wim.planner.R
 import to.wim.planner.data.model.ExtraDef
 import to.wim.planner.data.model.ExtraFields
@@ -52,6 +55,7 @@ fun ExtraFieldInputs(
     onDone: (String) -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
 ) {
+    val dir = LocalLayoutDirection.current
     Column(modifier) {
         defs.forEach { d ->
             val label = if (d.required) "${d.name} *" else d.name
@@ -59,7 +63,13 @@ fun ExtraFieldInputs(
             val bad = d.name in invalid
             val labelColor = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
             when (d.type) {
-                "checkbox" -> CheckRow(label, value.lowercase() == "true", { onChange(d.name, it.toString()) })
+                // The box lines up with the start of the other fields (the form's indent), not the icon column.
+                "checkbox" -> CheckRow(
+                    label,
+                    value.lowercase() == "true",
+                    { onChange(d.name, it.toString()) },
+                    padding = PaddingValues(start = contentPadding.calculateStartPadding(dir), end = contentPadding.calculateEndPadding(dir)),
+                )
                 "select", "status", "people", "relation" -> {
                     val none = stringResource(R.string.extra_choose)
                     val known = d.options.firstOrNull { it.first == value }?.second
@@ -74,6 +84,7 @@ fun ExtraFieldInputs(
                         optionLabel = { id -> if (id.isEmpty()) none else d.options.firstOrNull { it.first == id }?.second.orEmpty() },
                         onChoose = { onChange(d.name, it) },
                         contentPadding = contentPadding,
+                        isError = bad,
                     )
                 }
                 "multi_select" -> Column(Modifier.padding(contentPadding)) {

@@ -34,4 +34,13 @@ class DisplayFormatTest {
         assertEquals("12 PM", DisplayFormat.hour(12, "12h"))
         assertEquals("12 AM", DisplayFormat.hour(24, "12h"))
     }
+
+    @Test
+    fun `short dates leave out this year and keep the chosen order`() {
+        val today = LocalDate.of(2026, 11, 29)
+        assertEquals("07/03", DisplayFormat.shortDate(day, today))
+        assertEquals("03/07", DisplayFormat.shortDate(day, today, "MM/DD/YYYY"))
+        assertEquals("03-07", DisplayFormat.shortDate(day, today, "YYYY-MM-DD"))
+        assertEquals("07/03/2025", DisplayFormat.shortDate(LocalDate.of(2025, 3, 7), today))
+    }
 }

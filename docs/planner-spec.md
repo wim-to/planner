@@ -209,7 +209,8 @@ which makes that one this device's timer (bar, tray/notification, Stop; device-o
 runs).
 
 **Recent** (as Time Tracker): the last 15 stopped entries over all time projects (status = done,
-newest first, one Notion query per project, loaded with every refresh). Each opens its panel and
+newest first, one Notion query per project, loaded with every refresh). A row shows a short date
+(weekday, day and month, the year only when it isn't this year) so it fits narrow phones. Each opens its panel and
 has ▶ (start again with the same description, task, opdracht and extra fields; "Timer wisselen?"
 when one runs), Openen in Notion and Verwijderen. Its second line is the project (left out when
 grouped by project: the block's heading names it), then a short date (the weekday and day and month
@@ -287,7 +288,7 @@ project is not offered in the new-timer dialog.
 - **Shown**: an entry is the project's when it is in the workspace and matches the scope; an entry
   that matches several Planner projects shows once, for the first. Entries show in the day columns'
   time lane (project colour, striped while running), in the day totals and the day's list in Tijd.
-  Clicking one opens a read-only panel (the shared side panel; on Android a sheet): description,
+  Clicking one opens a read-only panel (the shared side panel; on Android full screen, as a time entry): description,
   project (the Toggl project name), date, start–end and duration, and **Bewerken in Toggl**, which
   opens `https://track.toggl.com/timer` (Toggl has no link to a single entry).
 
@@ -435,7 +436,8 @@ project is not offered in the new-timer dialog.
     follows the finger and slides on past a quarter of the width or with a fling. The 3-day view
     moves day by day: as many days as columns dragged (at least one for a fling; Wim, 2026-11-29).
   - The day, 3-day and week grid always covers 00:00-24:00, as on the PC; "Dag begint om" sets
-    where it opens (today: an hour before now). Planned tasks of a day show once that day's events
+    where it opens (today: an hour before now). Android's Settings offer only "Dag begint om": the
+    PC's "Dag eindigt om" fits its hour rows to the window, and the phone keeps a fixed row height. Planned tasks of a day show once that day's events
     are loaded, so a task inside a slot or meeting never flashes up as a loose block first. The drawer opens
     with the menu button only. On a phone the top bar has no previous/next arrows (a wide window
     keeps them) and no timer button: a new timer is made with +. While the Taken sheet is pulled up the + button rides on its top edge (the sheet never slides under it) and hides once the sheet opens fully; it also hides while a panel is open.

@@ -20,6 +20,14 @@ class NewKindsTest {
     }
 
     @Test
+    fun `the new-timer form starts from a task only when its project tracks time`() {
+        val task = Task("a".repeat(32), SourceKind.NOTION, "https://notion.so/x", "p1", "notion:db1", "Offerte")
+        assertEquals(task, NewKinds.timerTask(task, listOf("p1", "p2")))
+        assertEquals(null, NewKinds.timerTask(task, listOf("p2")))
+        assertEquals(null, NewKinds.timerTask(null, listOf("p1")))
+    }
+
+    @Test
     fun `a picked time stands for one hour`() {
         assertEquals(1_000L to 1_000L + Dates.HOUR, NewKinds.pickedRange(1_000L))
     }
