@@ -302,8 +302,9 @@ project is not offered in the new-timer dialog.
   planned tasks collapse behind "N ingepland". Card = title,
   project colour bar + name, deadline. Filter "Tonen" (calendars + projects) sits in the top bar
   next to search (it changes the whole view) with a dot while something is hidden. Desktop ≥900 px:
-  right sidebar with tabs Taken / Tijd; below that a dock under the calendar; phone: bottom sheet.
-  Full-screen Taken board option.
+  right sidebar with tabs Taken / Tijd; below that a dock under the calendar; Android: the same two
+  tabs in the bottom sheet (phone) or side pane (tablet), Tijd only with time tracking set up
+  (Wim, 2026-11-29). Task rows show a drag handle. Full-screen Taken board option (Windows/web).
 - **Plan by dragging** a task onto the calendar (creates the planning), into a slot (adds to it),
   onto Taken (unplans), reorder inside a slot with an insertion line. Android: long-press lifts.
   The tasks drawn inside a slot or meeting can be dragged too (Wim, 2026-11-29): onto an empty spot
@@ -343,8 +344,7 @@ project is not offered in the new-timer dialog.
   (width, header with title and Sluiten, field spacing, actions in the footer: primary first,
   delete on the far right), and every Android bottom sheet the same layout.
 - **Timer**: header chip with running time + stop; start from task card/panel play button or with
-  "+" → Timer. The Tijd tab (Windows/web) and the
-  "Tijd" screen from the menu (Android) hold Lopende timers (when more than one runs) and Recent
+  "+" → Timer. The Tijd tab (every platform) holds Lopende timers (when more than one runs) and Recent
   (section 5).
   **Per project groeperen** (Wim, 2026-11-29; a switch on the Tijd tab / Tijd screen, the synced
   setting `groupByProject`, so it follows you across devices): the day's entries and Recent (Windows
@@ -396,8 +396,12 @@ project is not offered in the new-timer dialog.
     1 dag (default 15 min, applies to timed items); "Om … bij een hele dag" time picker (default
     09:00) for date-only planning/deadlines (on that day; 1 dag vooraf = the day before at that
     time). Done tasks never notify.
-  - **Tijdregistratie**: as Time Tracker: an ongoing notification while a timer runs, live
-    elapsed time, actions Stop (and Open); it stops the entry in Notion itself so it works with the
+  - **Tijdregistratie**: as Time Tracker: an ongoing notification while a timer runs, titled
+    "⏱ Project – description", the elapsed time as 00:12:34 ticking every second, the whole
+    notification in the project's colour and one Stop button (a tap opens the timer). On Android the
+    whole-colour notification and the 00:12:34 line need a foreground service (asked of Wim,
+    2026-11-29); until then the colour is the accent and Android's clock counts in the header. Stop
+    writes the end to Notion itself, so it works with the
     app closed; failed stop → failed state with retry. Improvement over Time Tracker: a reminder
     "Timer loopt al <n> uur" after 8 hours (setting "Herinner na", Uit / 4 / 8 / 10 uur).
     When the project requires a description and the timer has none, Stop opens the timer in the
@@ -415,10 +419,14 @@ project is not offered in the new-timer dialog.
     it or, in a narrow column, small below it. The all-day row only shows when a shown day has an
     all-day item, or while a task is dragged (so it can still be dropped there); no label.
   - Swipe sideways on the calendar (all four views) for the previous or next period; the content
-    follows the finger and slides on past a quarter of the width or with a fling. The drawer opens
+    follows the finger and slides on past a quarter of the width or with a fling. The 3-day view
+    moves day by day: as many days as columns dragged (at least one for a fling; Wim, 2026-11-29).
+  - The day, 3-day and week grid always covers 00:00-24:00, as on the PC; "Dag begint om" sets
+    where it opens (today: an hour before now). Planned tasks of a day show once that day's events
+    are loaded, so a task inside a slot or meeting never flashes up as a loose block first. The drawer opens
     with the menu button only. On a phone the top bar has no previous/next arrows (a wide window
     keeps them) and no timer button: a new timer is made with +. The + button hides while the Taken sheet is pulled up and while a panel is open.
-  - Month: a chosen day without events shows "Geen afspraken" and "Afspraak toevoegen", in an area
+  - Month: a chosen day without events shows "Geen afspraken" (adding goes through +), in an area
     of fixed height so the weeks above don't move.
   - Afspraak and Tijdslot form as in Google Calendar: a large title without a box ("Titel
     toevoegen"; a slot shows its project there), "Opslaan" filled in the top bar, then rows led by

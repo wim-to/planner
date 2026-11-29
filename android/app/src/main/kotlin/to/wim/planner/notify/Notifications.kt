@@ -69,43 +69,80 @@ object Notifications {
         post(ctx, r.id.hashCode(), n)
     }
 
+    /** What the running-timer notification shows. */
+    data class TimerSpec(
+        val entryId: String,
+        val start: Long,
+        val title: String,
+        val problem: String?,
+        val failed: Boolean,
+        val stopOpensApp: Boolean,
+        val color: Int?,
+    )
+
+    @Volatile var timer: TimerSpec? = null
+        private set
+
     /**
-     * The ongoing notification while a timer runs: live elapsed time, Stop and Open. With
-     * [stopOpensApp] (a required description is empty) Stop opens the timer in the app instead.
-     * [color] is the project's colour (accent of the notification).
+     * The ongoing notification while a timer runs, laid out as in Time Tracker: "⏱ Project –
+     * description", the elapsed time ticking as 00:12:34, the project's colour and one Stop button;
+     * a tap opens the timer. With [stopOpensApp] (a required description or field is empty) Stop
+     * opens the timer in the app instead. Without a foreground service Android shows the colour
+     * only as an accent and counts the time in the header ([timerNotification] with ticking = false).
      */
     fun showTimer(ctx: Context, e: TimeEntry, projectName: String?, problem: String? = null, stopOpensApp: Boolean = false, color: Int? = null) {
-        val failed = problem != null && !stopOpensApp
         if (!canPost(ctx)) return
-        val stop = if (stopOpensApp) openIntent(ctx, "time:${e.id}", TIMER_ID + 2) else PendingIntent.getBroadcast(
+        val spec = TimerSpec(
+            entryId = e.id,
+            start = e.start,
+            title = TimerText.title(projectName, e.description, ctx.getString(R.string.time)),
+            problem = problem,
+            failed = problem != null && !stopOpensApp,
+            stopOpensApp = stopOpensApp,
+            color = color,
+        )
+        timer = spec
+        post(ctx, TIMER_ID, timerNotification(ctx, spec, ticking = false))
+    }
+
+    /** The notification for [spec]: [ticking] when the service rewrites the elapsed time every second. */
+    fun timerNotification(ctx: Context, spec: TimerSpec, ticking: Boolean): android.app.Notification {
+        val stop = if (spec.stopOpensApp) openIntent(ctx, "time:${spec.entryId}", TIMER_ID + 2) else PendingIntent.getBroadcast(
             ctx,
             0,
-            Intent(ctx, TimerReceiver::class.java).setAction(TimerReceiver.ACTION_STOP).putExtra(TimerReceiver.EXTRA_ENTRY, e.id),
+            Intent(ctx, TimerReceiver::class.java).setAction(TimerReceiver.ACTION_STOP).putExtra(TimerReceiver.EXTRA_ENTRY, spec.entryId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val n = NotificationCompat.Builder(ctx, CH_TIMER)
+        val seconds = (System.currentTimeMillis() - spec.start) / 1000
+        return NotificationCompat.Builder(ctx, CH_TIMER)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle(e.description.ifBlank { projectName ?: ctx.getString(R.string.time) })
-            .setContentText(problem ?: projectName.orEmpty())
-            .setWhen(e.start)
-            .setUsesChronometer(!failed)
-            .setShowWhen(true)
+            .setContentTitle(spec.title)
+            .apply {
+                if (ticking) {
+                    setContentText(TimerText.text(seconds, spec.problem)).setShowWhen(false)
+                } else {
+                    // No service to redraw it: Android's own clock counts in the header.
+                    setContentText(spec.problem.orEmpty()).setWhen(spec.start).setShowWhen(true).setUsesChronometer(!spec.failed)
+                }
+            }
             .setOngoing(true)
             // As Time Tracker: the running timer (project and description) also shows on the lock screen.
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
+            .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
-            .apply { if (color != null) setColor(color) }
-            .setContentIntent(openIntent(ctx, "time:${e.id}", TIMER_ID))
-            .addAction(0, ctx.getString(if (failed) R.string.action_retry else R.string.timer_stop), stop)
-            .addAction(0, ctx.getString(R.string.action_open), openIntent(ctx, "time:${e.id}", TIMER_ID + 1))
+            .apply { if (spec.color != null) setColor(spec.color).setColorized(true) }
+            .setContentIntent(openIntent(ctx, "time:${spec.entryId}", TIMER_ID))
+            .addAction(R.drawable.ic_w_stop, ctx.getString(if (spec.failed) R.string.action_retry else R.string.timer_stop), stop)
             .build()
-        post(ctx, TIMER_ID, n)
     }
 
-    fun hideTimer(ctx: Context) = NotificationManagerCompat.from(ctx).cancel(TIMER_ID)
+    fun hideTimer(ctx: Context) {
+        timer = null
+        NotificationManagerCompat.from(ctx).cancel(TIMER_ID)
+    }
 
-    private fun post(ctx: Context, id: Int, n: android.app.Notification) {
+    fun post(ctx: Context, id: Int, n: android.app.Notification) {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
             androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {

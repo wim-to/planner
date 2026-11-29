@@ -116,7 +116,6 @@
     <string name="tasks_no_source">Aún no hay fuente de tareas. Vincula una base de datos de Notion o una lista de ClickUp a un proyecto.</string>
     <string name="tasks_setup">Configurar proyectos</string>
     <string name="tasks_error">No se pudieron cargar las tareas</string>
-    <string name="tasks_full_screen">Mostrar tareas a pantalla completa</string>
     <string name="drop_to_tasks">Suelta aquí para sacarlo del calendario</string>
     <string name="deadline_short">Vence %1$s</string>
     <string name="group_late">Atrasadas</string>

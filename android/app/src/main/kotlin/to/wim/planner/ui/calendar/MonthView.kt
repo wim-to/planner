@@ -20,12 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,7 +65,6 @@ fun MonthView(
     onOpenDay: (LocalDate) -> Unit,
     onOpenEvent: (CalEvent) -> Unit,
     onOpenTask: (Task) -> Unit,
-    onNewEvent: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
@@ -145,14 +139,8 @@ fun MonthView(
         val list = agendas[selected] ?: Agenda.day(selected, input, model.state.membership, model.settings, model.zone)
         Box(Modifier.fillMaxWidth().weight(0.9f)) {
             if (list.isEmpty()) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    Text(stringResource(R.string.day_no_events), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = { onNewEvent(selected) }, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding, modifier = Modifier.padding(top = 4.dp).heightIn(min = 48.dp)) {
-                        Icon(Icons.Rounded.Add, null, Modifier.size(ButtonDefaults.IconSize))
-                        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                        Text(stringResource(R.string.event_add))
-                    }
-                }
+                // Adding goes through the + button, as on days that have events.
+                Text(stringResource(R.string.day_no_events), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             } else {
                 // Room at the bottom, so the + button never covers the last item.
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {

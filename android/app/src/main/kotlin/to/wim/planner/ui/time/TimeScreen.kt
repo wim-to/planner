@@ -2,7 +2,10 @@ package to.wim.planner.ui.time
 
 import android.content.Intent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,19 +49,18 @@ import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.components.ColorDot
-import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.dialogs.DeleteEntryConfirm
 import to.wim.planner.viewmodel.PlannerViewModel
 
 /**
- * "Tijd" (from the menu), as Time Tracker's main screen: "Lopende timers" when more than one runs (stop, open, discard, continue here) and "Recent", the last 15 stopped entries with ▶.
+ * "Tijd", the second tab next to Taken (bottom sheet on a phone, side pane on a tablet), as Time Tracker's main screen: "Lopende timers" when more than one runs (stop, open, discard, continue here) and "Recent", the last 15 stopped entries with ▶.
  */
 @Composable
-fun TimeScreen(model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry) -> Unit, onDismiss: () -> Unit) {
+fun TimeList(model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry) -> Unit, modifier: Modifier = Modifier) {
     var confirmDelete by remember { mutableStateOf<TimeEntry?>(null) }
-    FullScreenDialog(title = stringResource(R.string.time), confirm = null, back = true, onDismiss = onDismiss, onConfirm = {}) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Box(modifier) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val running = TimeTracking.runningTimers(model.data.entries)
             if (running.size > 1) {
                 Heading(stringResource(R.string.time_running_list))

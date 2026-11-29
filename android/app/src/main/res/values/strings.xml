@@ -116,7 +116,6 @@
     <string name="tasks_no_source">No task source yet. Link a Notion database or ClickUp list to a project.</string>
     <string name="tasks_setup">Set up projects</string>
     <string name="tasks_error">Could not load tasks</string>
-    <string name="tasks_full_screen">Show tasks full screen</string>
     <string name="drop_to_tasks">Drop here to take it out of the calendar</string>
     <string name="deadline_short">Due %1$s</string>
     <string name="group_late">Overdue</string>
