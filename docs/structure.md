@@ -25,7 +25,8 @@ planner/
 │   └── src/                          index.js (routes), oauth.js (sign-in with Google, Notion, ClickUp), sync.js (settings
 │                                     and planning documents), proxy.js (Notion/ClickUp pass-through for the web),
 │                                     calsync.js (calendar sync on a schedule), tokens.js (Notion and ClickUp
-│                                     sign-ins per Google account), page.js (browser pages), tests
+│                                     sign-ins per Google account), push.js + fcm.js (timer notifications to the
+│                                     phones through Firebase Cloud Messaging), page.js (browser pages), tests
 ├── windows/                          The Electron app, and the React UI shared with the website
 │   ├── .nvmrc                        Node.js version (24), used by CI and for development
 │   ├── package.json                  Scripts (dev, build, build:web, check, dist, dist:dev), electron-builder config
@@ -62,6 +63,7 @@ planner/
 │       │   ├── timeTracking.js       Timer rules shared with Time Tracker for Notion
 │       │   ├── settings.js, syncDoc.js  The synced settings/planning documents, offline copy and merge
 │       │   ├── calsync.js            Calendar sync settings and server calls
+│       │   ├── timerPush.js          Tells the phones about timer actions (POST /push/timer)
 │       │   ├── notify.js             Which reminders to show when
 │       │   ├── commands.js           Search, keyboard shortcuts, undo
 │       │   ├── recurring.js          "This event / this and following / all" edits
@@ -82,7 +84,8 @@ planner/
     │   └── tests/                    unittest suites for both Python scripts
     └── app/
         ├── build.gradle.kts          App ID to.wim.planner, versioning, signing, lint, dependencies, printApkBaseName
-        ├── proguard-rules.pro        Notes on R8 (no extra keep rules needed)
+        ├── proguard-rules.pro        Notes on R8 and the keep rules it needs (Firebase brings its own)
+        ├── google-services.json      Firebase project planner-wim (timer notifications); no secrets
         ├── src/debug/res/values*/    Debug build only: the "Planner Dev" name, in every language
         ├── src/test/kotlin/…/        JVM unit tests (see testing.md)
         └── src/main/
@@ -91,11 +94,11 @@ planner/
             │   ├── PlannerApp.kt     Creates accounts, repository and stores; starts notifications and the refresh
             │   ├── MainActivity.kt   Compose host; sign-in links, notification and widget targets, shared text
             │   ├── data/
-            │   │   ├── api/          GoogleCalendarClient, NotionClient, ClickUpClient, SyncClient, Http (retries)
+            │   │   ├── api/          GoogleCalendarClient, NotionClient, ClickUpClient, SyncClient, PushClient, Http (retries)
             │   │   ├── auth/         Accounts and Auth: PKCE sign-in through the server, token renewal
-            │   │   ├── model/        Plain logic: Settings, Slots, Membership, Planning, TimeTracking, Reminders, Recurrence, Agenda, TaskProps, SyncMerge
-            │   │   └── repo/         PlannerRepository, DocSyncer (synced documents), AndroidStores (DataStore, tokens, offline copy), Notices
-            │   ├── notify/           Notifications, Alarms, Background (reschedule, timer notification), Receivers (reminder, Stop, boot, refresh job)
+            │   │   ├── model/        Plain logic: Settings, Slots, Membership, Planning, TimeTracking, RemoteTimer, Reminders, Recurrence, Agenda, TaskProps, SyncMerge
+            │   │   └── repo/         PlannerRepository, DocSyncer (synced documents), PushRegistrar (push token), AndroidStores (DataStore, tokens, offline copy), Notices
+            │   ├── notify/           Notifications, Alarms, Background (reschedule, timer notification), Receivers (reminder, Stop, boot, refresh job), TimerPushService (timer pushes)
             │   ├── widget/           Widgets.kt: the five Glance widgets and their receivers
             │   ├── ui/
             │   │   ├── calendar/     TimeGrid (day, 3 days, week), MonthView
