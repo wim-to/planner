@@ -324,8 +324,11 @@ kbd { font: 12px var(--font); border: 1px solid var(--border-strong); border-bot
   .topbar > .brand { order: 0; }
   .topbar > .period { order: 1; }
   .topbar > .timer-chip { order: 2; }
-  .topbar > .period { flex: 1 1 auto; min-width: 0; }
-  /* Two rows: the period, the timer, search and settings on top; Vandaag (an icon here), the arrows, the view and the rest below. */
+  /* Two rows: the period, the timer, search and settings on top; Vandaag (an icon here), the arrows, the view and the rest below.
+     The period and the view list start from no width and take the room that is left (up to their own width),
+     so a narrow phone shortens them instead of pushing a button onto a third row. */
+  .topbar > .period { flex: 1 1 0; min-width: 0; }
+  .topbar > select.input { flex: 1 1 0; min-width: 0; max-width: max-content; }
   .topbar > .topbar-top { order: 2; }
   .topbar > .brand { display: none; }
   .topbar > .topbar-break { display: block; order: 3; flex-basis: 100%; height: 0; }
@@ -341,6 +344,8 @@ kbd { font: 12px var(--font); border: 1px solid var(--border-strong); border-bot
   .mcell .chip-ev { font-size: 11px; }
 }
 @media (pointer: coarse) { .icon-btn { width: 44px; height: 44px; } .color-pick { width: 36px; height: 36px; } }
+/* A phone's top bar: 40 px wide (44 px high) buttons, 2 px apart, so its second row fits from 360 px. */
+@media (pointer: coarse) and (max-width: 599px) { .topbar { column-gap: 2px; } .topbar .icon-btn { width: 40px; } }
 @media (min-width: 600px) { .only-phone { display: none !important; } }
 @media (min-width: 900px) { .narrow-only { display: none !important; } }
 @media (prefers-reduced-motion: no-preference) {
