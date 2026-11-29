@@ -256,15 +256,16 @@ function Main() {
   );
 }
 
-function SideTabs({ children }) {
+function SideTabs({ children, onTab }) {
   const t = useT();
   const tab = useStore((s) => s.device.tab);
   const setDevice = useStore((s) => s.setDevice);
+  const pick = onTab || setDevice;
   return (
     <div className="tabs">
       <div role="tablist" className="row grow" style={{ gap: 4 }}>
         {['tasks', 'time'].map((x) => (
-          <button key={x} type="button" role="tab" id={`tab-${x}`} aria-selected={tab === x} aria-controls="side-pane" onClick={() => setDevice({ tab: x, dockOpen: true })}>
+          <button key={x} type="button" role="tab" id={`tab-${x}`} aria-selected={tab === x} aria-controls="side-pane" onClick={() => pick({ tab: x, dockOpen: true })}>
             {t(`tabs.${x}`)}
           </button>
         ))}
@@ -299,12 +300,21 @@ function Sidebar() {
 
 function Dock() {
   const t = useT();
-  const open = useStore((s) => s.device.dockOpen);
+  const dockOpen = useStore((s) => s.device.dockOpen);
+  const monthOpen = useStore((s) => s.monthOpen);
+  const toggleMonth = useStore((s) => s.toggleMonth);
   const setDevice = useStore((s) => s.setDevice);
+  // While the month is folded out under the title, the dock folds down to its tab row so the whole
+  // month fits above it (on a phone there is no room for both). Opening the dock folds the month back.
+  const open = dockOpen && !monthOpen;
+  const show = (patch) => {
+    if (monthOpen && patch.dockOpen) toggleMonth();
+    setDevice(patch);
+  };
   return (
     <section className={`dock ${open ? '' : 'closed'}`} aria-label={t('tabs.label')}>
-      <SideTabs>
-        <IconButton label={open ? t('dock.close') : t('dock.open')} aria-expanded={open} onClick={() => setDevice({ dockOpen: !open })}>
+      <SideTabs onTab={show}>
+        <IconButton label={open ? t('dock.close') : t('dock.open')} aria-expanded={open} onClick={() => show({ dockOpen: !open })}>
           {open ? <ChevronDown16Regular /> : <ChevronUp16Regular />}
         </IconButton>
       </SideTabs>

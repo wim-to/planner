@@ -125,6 +125,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -188,6 +189,9 @@ private val VIEWS = listOf(
     ViewOption(CalView.MONTH, R.string.view_month, Icons.Outlined.CalendarViewMonth, Icons.Rounded.CalendarViewMonth),
     ViewOption(CalView.SCHEDULE, R.string.view_schedule, Icons.Outlined.ViewAgenda, Icons.Rounded.ViewAgenda),
 )
+
+/** How much of the Taken sheet shows on a phone while it is folded down. */
+private val SHEET_PEEK = 128.dp
 
 /** The planner: drawer, top bar, calendar, Taken (sheet on a phone, pane on a tablet), FAB, timer bar. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -424,10 +428,15 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     },
                 )
             }
-            val calendar: @Composable (Modifier) -> Unit = { mod ->
+            // monthMax: the room the folded-out month may take. On a phone that is the space above the
+            // Taken sheet's peek, so the sheet never covers its last week; on a very short screen it scrolls.
+            val calendar: @Composable (Modifier, Dp) -> Unit = { mod, monthMax ->
                 Column(mod) {
                     AnimatedVisibility(monthOpen, enter = expandVertically(), exit = shrinkVertically()) {
-                        MiniMonth(view.anchor, today, settings.weekStart, onPick = { vm.setAnchor(it); monthOpen = false })
+                        MiniMonth(
+                            view.anchor, today, settings.weekStart, onPick = { vm.setAnchor(it); monthOpen = false },
+                            modifier = Modifier.heightIn(max = monthMax).verticalScroll(rememberScrollState()),
+                        )
                     }
                     Errors(model)
                     PullToRefreshBox(isRefreshing = state.loading && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
@@ -489,7 +498,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             if (wide) {
                 Scaffold(topBar = topBar, snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 80.dp)) }) { pad ->
                     Row(Modifier.padding(pad).fillMaxSize()) {
-                        calendar(Modifier.weight(1f).fillMaxHeight())
+                        calendar(Modifier.weight(1f).fillMaxHeight(), Dp.Unspecified)
                         VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         tasks(Modifier.width(360.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow), false)
                     }
@@ -499,14 +508,24 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     // While dragging from the sheet, fold it down so the calendar is free; it is the drop zone again.
                     if (drag.dragging && sheet.bottomSheetState.currentValue == SheetValue.Expanded) sheet.bottomSheetState.partialExpand()
                 }
+                // The month folded out under the title and the pulled-up Taken sheet don't fit together:
+                // opening the month folds the sheet down to its peek, pulling the sheet up folds the month back.
+                LaunchedEffect(monthOpen) {
+                    if (monthOpen && sheet.bottomSheetState.currentValue == SheetValue.Expanded) sheet.bottomSheetState.partialExpand()
+                }
+                LaunchedEffect(sheet.bottomSheetState.targetValue) {
+                    if (sheet.bottomSheetState.targetValue == SheetValue.Expanded) monthOpen = false
+                }
                 BottomSheetScaffold(
                     scaffoldState = sheet,
                     topBar = topBar,
                     snackbarHost = { SnackbarHost(snackbar) },
-                    sheetPeekHeight = 128.dp,
+                    sheetPeekHeight = SHEET_PEEK,
                     sheetContent = { tasks(Modifier.fillMaxWidth().heightIn(min = 300.dp).fillMaxHeight(0.85f), true) },
                 ) { pad ->
-                    calendar(Modifier.padding(pad).fillMaxSize())
+                    BoxWithConstraints(Modifier.padding(pad).fillMaxSize()) {
+                        calendar(Modifier.fillMaxSize(), (maxHeight - SHEET_PEEK).coerceAtLeast(96.dp))
+                    }
                 }
             }
 
@@ -518,12 +537,12 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             LaunchedEffect(fabVisible) { if (!fabVisible) fabOpen = false }
             // Above the Taken sheet's peek on a phone, and above the timer bar while a timer runs.
             val timerShown = running != null
-            val fabBottom = (if (wide) 16.dp else 128.dp + 16.dp) + (if (timerShown) 64.dp else 0.dp)
+            val fabBottom = (if (wide) 16.dp else SHEET_PEEK + 16.dp) + (if (timerShown) 64.dp else 0.dp)
             FabScrim(fabOpen && fabVisible) { fabOpen = false }
             // On a phone "+" rides on the Taken sheet's top edge while the sheet is pulled up, so the
             // sheet never slides under it (its shadow drawn over the sheet looked broken).
             val boxHeight = constraints.maxHeight
-            val peekPx = with(LocalDensity.current) { 128.dp.roundToPx() }
+            val peekPx = with(LocalDensity.current) { SHEET_PEEK.roundToPx() }
             AnimatedVisibility(
                 fabVisible,
                 enter = fadeIn(Motion.enter()) + scaleIn(Motion.enter(), initialScale = 0.8f),
