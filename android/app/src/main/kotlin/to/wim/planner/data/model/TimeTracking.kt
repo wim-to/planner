@@ -14,17 +14,81 @@ import java.time.ZoneId
  */
 object TimeTracking {
     /**
-     * Start and end written at Stop. With rounding on, the end is rounded up to whole steps of
-     * [roundingMinutes] counted from the start, at least one step; the start stays as it is.
-     * Seconds are dropped from both, as Time Tracker does.
+     * Start and end written at Stop, as Time Tracker and the web app (`roundEntry`): with rounding
+     * on, start and end are each rounded to the nearest whole step of [roundingMinutes] (half up),
+     * and the entry is at least one step long. Without rounding both are kept to the minute.
      */
     fun stopTimes(start: Long, end: Long, roundingMinutes: Int): Pair<Long, Long> {
-        val s = start - start % Dates.MINUTE
-        val e = maxOf(end - end % Dates.MINUTE, s)
-        if (roundingMinutes <= 0) return s to e
+        if (roundingMinutes <= 0) {
+            val s = Math.floorDiv(start, Dates.MINUTE) * Dates.MINUTE
+            return s to maxOf(Math.floorDiv(maxOf(end, start), Dates.MINUTE) * Dates.MINUTE, s)
+        }
         val step = roundingMinutes * Dates.MINUTE
-        val steps = maxOf(1L, (e - s + step - 1) / step)
-        return s to s + steps * step
+        fun round(ms: Long) = Math.floorDiv(ms + step / 2, step) * step
+        val s = round(start)
+        var e = round(maxOf(end, start))
+        if (e - s < step) e = s + step
+        return s to e
+    }
+
+    private val DATE_FORMATS = listOf("dd/MM/yyyy", "MM/dd/yyyy", "yyyy-MM-dd").map { java.time.format.DateTimeFormatter.ofPattern(it) }
+
+    /** The Notion title of an entry without a description: its start date as DD/MM/YYYY (never "Untitled"). */
+    fun fallbackTitle(start: Long, zone: ZoneId): String = DATE_FORMATS[0].format(Dates.dayOf(start, zone))
+
+    /** True when [title] is such a date title (any of Time Tracker's date formats): it reads as empty. */
+    fun isFallbackTitle(title: String, start: Long, zone: ZoneId): Boolean {
+        val t = title.trim()
+        if (t.isEmpty()) return false
+        val day = Dates.dayOf(start, zone)
+        return DATE_FORMATS.any { it.format(day) == t }
+    }
+
+    /** Pause after the last keystroke before a running timer's description is saved. */
+    const val DESCRIPTION_AUTOSAVE_DELAY_MS = 800L
+
+    /** Saves only a real change while typing; an emptied description waits for Done, leaving the dialog or Stop. */
+    fun shouldAutoSaveDescription(draft: String, saved: String): Boolean = draft.trim().isNotEmpty() && draft.trim() != saved.trim()
+
+    /** True when an "Einde" at [minuteOfDay] falls on the day after [start]: "Bedoel je de volgende dag?". */
+    fun stopAtNextDay(start: Long, minuteOfDay: Int?, zone: ZoneId): Boolean =
+        minuteOfDay != null && Dates.dayOf(stopAt(start, minuteOfDay, start, zone), zone) != Dates.dayOf(start, zone)
+
+    /** How long Notion's query may lag behind a start or stop made on this device. */
+    const val RECENT_MS = 60_000L
+
+    data class Reconciled(val entries: List<TimeEntry>, val stoppedElsewhere: TimeEntry?)
+
+    /**
+     * A fresh load merged with what this device just did (web `reconcileEntries`): an entry stopped
+     * here less than a minute ago that still reads as running keeps its stopped version; one started
+     * here less than a minute ago that is missing is kept; projects whose load failed keep their old
+     * entries. Also the timer that was running before and was stopped on another device.
+     */
+    fun reconcile(
+        loaded: List<TimeEntry>,
+        previous: List<TimeEntry>,
+        failed: Set<String>,
+        recentlyStarted: Map<String, Long>,
+        recentlyStopped: Map<String, Pair<Long, TimeEntry>>,
+        now: Long,
+    ): Reconciled {
+        fun fresh(at: Long?) = at != null && now - at < RECENT_MS
+        val out = loaded.map { e -> recentlyStopped[e.id]?.takeIf { e.running && fresh(it.first) }?.second ?: e }.toMutableList()
+        val ids = out.map { it.id }.toMutableSet()
+        for (e in previous) {
+            if (e.id in ids) continue
+            if (e.projectId in failed || (e.running && fresh(recentlyStarted[e.id]))) {
+                out += e
+                ids += e.id
+            }
+        }
+        val before = current(previous)
+        val elsewhere = before?.takeIf {
+            it.projectId !in failed && !fresh(recentlyStopped[it.id]?.first) && !fresh(recentlyStarted[it.id]) &&
+                out.firstOrNull { e -> e.id == it.id }?.running != true
+        }
+        return Reconciled(out, elsewhere)
     }
 
     /** Running time of a timer as h:mm:ss for the timer bar. */
@@ -58,21 +122,31 @@ object TimeTracking {
     }
 
     /** What keeps a timer from stopping until the user supplies it. */
-    enum class StopBlocker { DESCRIPTION, OPDRACHT }
+    enum class StopBlocker { DESCRIPTION, OPDRACHT, EXTRA }
 
     /**
      * What blocks a stop (web `stopBlocker`): a required description that is empty, else an
-     * opdracht the project needs, has [hasOptions] to choose from and that is not set.
+     * opdracht the project needs, has [hasOptions] to choose from and that is not set, else a
+     * required extra field that is empty ([missingExtra]: their names).
      */
-    fun stopBlocker(cfg: TimeConfig?, description: String, opdrachtId: String?, hasOptions: Boolean): StopBlocker? = when {
+    fun stopBlocker(cfg: TimeConfig?, description: String, opdrachtId: String?, hasOptions: Boolean, missingExtra: List<String> = emptyList()): StopBlocker? = when {
         cfg == null -> null
         cfg.descriptionRequired && description.isBlank() -> StopBlocker.DESCRIPTION
         cfg.opdracht != null && opdrachtId.isNullOrEmpty() && hasOptions -> StopBlocker.OPDRACHT
+        missingExtra.isNotEmpty() -> StopBlocker.EXTRA
         else -> null
     }
 
-    /** A stop from outside the app (notification) can't ask for a description: it has to open the app. */
-    fun stopNeedsApp(cfg: TimeConfig?, description: String): Boolean = stopBlocker(cfg, description, "-", false) == StopBlocker.DESCRIPTION
+    /**
+     * A stop from outside the app (notification) can't ask for text: it opens the app when a
+     * required description or a required extra field is empty. Without the schema the stored
+     * values are checked as text (a checkbox is never empty).
+     */
+    fun stopNeedsApp(cfg: TimeConfig?, entry: TimeEntry): Boolean {
+        if (cfg == null) return false
+        if (stopBlocker(cfg, entry.description, "-", false) == StopBlocker.DESCRIPTION) return true
+        return cfg.extraProps.any { ep -> ep.required && ep.type != "checkbox" && ExtraFields.isEmpty(ep.type ?: "rich_text", entry.extraValues[ep.propName]) }
+    }
 
     /** How deleting an entry is confirmed (web `deleteConfirmKeys`): a running timer is discarded, a logged one deleted. */
     enum class DeleteConfirm { DISCARD_TIMER, DELETE_ENTRY }
@@ -108,6 +182,9 @@ object TimeTracking {
     fun titleValue(text: String): JsonElement =
         JsonObject(mapOf("title" to JsonArray(if (text.isEmpty()) emptyList() else listOf(jsonOf("text" to mapOf("content" to text))))))
 
+    /** The title of an entry: its description, or its start date when the description is empty. */
+    private fun entryTitle(description: String, start: Long, zone: ZoneId): JsonElement = titleValue(description.trim().ifEmpty { fallbackTitle(start, zone) })
+
     /** Properties of a new running timer. [statusType] is "status" or "select" (from the database schema). */
     fun startProperties(
         cfg: TimeConfig,
@@ -117,10 +194,12 @@ object TimeTracking {
         taskId: String?,
         opdrachtId: String?,
         zone: ZoneId,
+        extra: Map<String, JsonElement> = emptyMap(),
     ): JsonObject {
-        val props = LinkedHashMap<String, JsonElement>()
-        props[cfg.title] = titleValue(description)
-        props[cfg.date] = jsonOf("date" to mapOf("start" to Dates.offsetIso(start - start % Dates.MINUTE, zone)))
+        val props = LinkedHashMap<String, JsonElement>(extra)
+        props[cfg.title] = entryTitle(description, start, zone)
+        // The exact start, seconds included, as Time Tracker writes it.
+        props[cfg.date] = jsonOf("date" to mapOf("start" to Dates.offsetIso(start, zone)))
         props[cfg.status] = statusValue(statusType, cfg.running)
         if (cfg.taskRelation != null && taskId != null) props[cfg.taskRelation] = relation(listOf(taskId))
         if (cfg.opdracht != null && opdrachtId != null) props[cfg.opdracht] = relation(listOf(opdrachtId))
@@ -136,11 +215,12 @@ object TimeTracking {
         description: String?,
         opdrachtId: String?,
         zone: ZoneId,
+        extra: Map<String, JsonElement> = emptyMap(),
     ): JsonObject {
-        val props = LinkedHashMap<String, JsonElement>()
+        val props = LinkedHashMap<String, JsonElement>(extra)
         props[cfg.date] = jsonOf("date" to mapOf("start" to Dates.offsetIso(start, zone), "end" to Dates.offsetIso(end, zone)))
         props[cfg.status] = statusValue(statusType, cfg.done)
-        if (description != null) props[cfg.title] = titleValue(description)
+        if (description != null) props[cfg.title] = entryTitle(description, start, zone)
         if (cfg.opdracht != null && opdrachtId != null) props[cfg.opdracht] = relation(listOf(opdrachtId))
         return JsonObject(props)
     }
@@ -149,13 +229,23 @@ object TimeTracking {
      * Properties for editing an entry, running or not (web `editProperties`): description, start
      * (and end when stopped) and the opdracht. A running entry keeps its open range and its
      * running status, so no status is written. [opdrachtId] null leaves the relation as it is; an
-     * empty string clears it. Edited times are kept as typed, without rounding.
+     * empty string clears it. Edited times are kept as typed, without rounding. With [writeDate]
+     * false only the description (and [extra]) is written: the auto-save of a running timer.
      */
-    fun editProperties(cfg: TimeConfig, description: String, start: Long, end: Long?, opdrachtId: String?, zone: ZoneId): JsonObject {
-        val props = LinkedHashMap<String, JsonElement>()
-        props[cfg.title] = titleValue(description)
+    fun editProperties(
+        cfg: TimeConfig,
+        description: String?,
+        start: Long,
+        end: Long?,
+        opdrachtId: String?,
+        zone: ZoneId,
+        extra: Map<String, JsonElement> = emptyMap(),
+        writeDate: Boolean = true,
+    ): JsonObject {
+        val props = LinkedHashMap<String, JsonElement>(extra)
+        if (description != null) props[cfg.title] = entryTitle(description, start, zone)
         val range = if (end != null) mapOf("start" to Dates.offsetIso(start, zone), "end" to Dates.offsetIso(end, zone)) else mapOf("start" to Dates.offsetIso(start, zone))
-        props[cfg.date] = jsonOf("date" to range)
+        if (writeDate) props[cfg.date] = jsonOf("date" to range)
         if (cfg.opdracht != null && opdrachtId != null) props[cfg.opdracht] = relation(if (opdrachtId.isEmpty()) emptyList() else listOf(opdrachtId))
         return JsonObject(props)
     }
@@ -170,16 +260,18 @@ object TimeTracking {
         val statusProp = props.o(cfg.status)
         val status = statusProp?.o("status")?.s("name") ?: statusProp?.o("select")?.s("name")
         val running = status == cfg.running || (end == null && status != cfg.done && status == null)
+        val title = NotionProps.plainText(props.o(cfg.title))
         return TimeEntry(
             id = Slots.notionId(id) ?: id,
             projectId = projectId,
-            description = NotionProps.plainText(props.o(cfg.title)),
+            description = if (isFallbackTitle(title, start, zone)) "" else title,
             start = start,
             end = if (running) null else end,
             running = running,
             taskIds = cfg.taskRelation?.let { NotionProps.relationIds(props.o(it)) }.orEmpty(),
             opdrachtIds = cfg.opdracht?.let { NotionProps.relationIds(props.o(it)) }.orEmpty(),
             url = page.s("url"),
+            extraValues = ExtraFields.valuesFromPage(props, cfg.extraProps, zone),
         )
     }
 }
@@ -191,7 +283,7 @@ object TimeTracking {
  */
 object TimeFields {
     /** A property of the time database: its name, its Notion type and (status/select) its options. */
-    data class Prop(val name: String, val type: String, val options: List<String> = emptyList())
+    data class Prop(val name: String, val type: String, val options: List<String> = emptyList(), val relationDb: String? = null)
 
     /** What each field can be set to. */
     data class Options(

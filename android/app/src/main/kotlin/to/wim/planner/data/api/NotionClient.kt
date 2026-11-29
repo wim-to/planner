@@ -112,6 +112,16 @@ class NotionClient(private val caller: ServiceCaller, private val base: String =
             ),
         )
 
+    /** Every page of a related database (id to title), for an extra field of type relation. */
+    suspend fun relationPages(databaseId: String): List<Pair<String, String>> {
+        val sc = schema(databaseId)
+        return query(databaseId, null, maxPages = 5).mapNotNull { pg ->
+            if (pg["archived"] == JsonPrimitive(true)) return@mapNotNull null
+            val id = pg.s("id") ?: return@mapNotNull null
+            id to NotionProps.plainText(pg.o("properties").o(sc.titleProp)).ifBlank { "…" }
+        }
+    }
+
     suspend fun users(): List<Person> {
         val out = mutableListOf<Person>()
         var cursor: String? = null

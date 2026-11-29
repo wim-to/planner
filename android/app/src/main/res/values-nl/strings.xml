@@ -374,4 +374,26 @@
         <item quantity="one">%1$d ingepland</item>
         <item quantity="other">%1$d ingepland</item>
     </plurals>
+
+    <!-- Extra fields and timer reliability -->
+    <string name="timer_needs_fields">Vul de verplichte velden in de app in om deze timer te stoppen.</string>
+    <string name="notice_timer_stopped_elsewhere">Timer is op een ander apparaat gestopt.</string>
+    <string name="page_gone_title">Pagina niet gevonden in Notion</string>
+    <string name="page_gone_body">De tijdregistratie kon niet worden bewaard: de pagina is verwijderd of niet meer toegankelijk.</string>
+    <string name="page_gone_hint">Zet de pagina terug vanuit de Notion-prullenbak, of maak ze opnieuw aan als je de registratie nodig hebt.</string>
+    <string name="timer_next_day_title">Einde ligt voor de start</string>
+    <string name="timer_next_day_body">Bedoel je de volgende dag?</string>
+    <string name="timer_next_day">Volgende dag</string>
+    <string name="timer_edit_end">Aanpassen</string>
+    <string name="timer_fields_title">Velden nodig</string>
+    <string name="extra_title">Extra velden</string>
+    <string name="extra_property">Eigenschap</string>
+    <string name="extra_required">Verplicht</string>
+    <string name="extra_remove">%1$s verwijderen</string>
+    <string name="extra_add">Veld toevoegen</string>
+    <string name="extra_none_available">Deze database heeft geen andere eigenschappen die Planner kan invullen.</string>
+    <string name="extra_choose">Kiezen…</string>
+    <string name="extra_missing">Sommige velden van dit project kunnen niet getoond worden: ze zijn hernoemd of verwijderd in Notion, of ze verwijzen naar een database die niet met Planner gedeeld is.</string>
+    <string name="extra_options_failed">De keuzes van sommige velden konden niet geladen worden.</string>
+    <string name="extra_required_before_stop">Vul de verplichte velden (rood) in voor je stopt.</string>
 </resources>

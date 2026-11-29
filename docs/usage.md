@@ -34,8 +34,14 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 
 - Press ▶ next to a task, the timer button in the top bar, or **Nieuwe timer** in the **Tijd** tab, to start a timer. Forgot to start it? Fill in **Start** (empty: now; a time later than now is yesterday). It is a row in the project's Notion time-tracking database, the same as Time Tracker for Notion, so a timer started in either app shows in both.
 - The running timer is shown at the top; ■ stops it. Click it to change its description, opdracht or start time, or fill in **Einde** to stop it at an earlier time (empty: now; a time before the start is the next day). The stop is rounded the same way as a normal stop. If the project asks for a description, Planner asks for it at stop. **Timer verwijderen** cancels a running timer, also when required fields are empty.
+- Changes to a running timer save by themselves: the description shortly after you stop typing (Enter or clicking elsewhere saves at once), the start time and the extra fields a moment after a change. If **Einde** is before the start, Planner asks **Bedoel je de volgende dag?**
+- Without a description, the Notion page is named after the start date (for example 28/11/2026); Planner shows such a timer without a description.
+- A stop rounds the start and the end to the nearest step of the project's rounding (half up), at least one step long.
+- If the timer was stopped on another device, Planner says **Timer is op een ander apparaat gestopt.** If its Notion page was deleted, **Pagina niet gevonden in Notion** explains what to do. If a stop fails for another reason, the message has **Opnieuw proberen**.
+- **Nieuwe timer** picks the project you used last on this device.
 - The **Tijd** tab shows what you tracked per day.
 - Set up time tracking per project: **Instellingen › Projecten › Bewerken › Tijdregistratie**, then choose the database. Planner fills in its fields (description, date, status, running and stopped value, task link, opdracht); change any of them later in the same box. Also set rounding and whether a description is required.
+- **Extra velden** (in the same box, up to five): other properties of the time database to fill in with every timer, such as a tag, a number, a person or a link to another database. **Veld toevoegen** adds one; tick **Verplicht** to make it required. They show on the new-timer form, in the timer panel and, for required ones that are still empty, when you stop. A required field that is empty stops **Stop** until it is filled in (Stop in the tray or the phone's notification opens Planner for it). The same fields show in Time Tracker for Notion.
 
 ## 5. Search and keyboard
 
@@ -78,6 +84,7 @@ The Android app works like the website and Windows, with these differences:
 - **Timer:** a new timer has an optional **Start** (empty: now). Tap the timer bar to change the
   description, opdracht, date or **Start**, or to set **Einde** (empty: now) to stop it at that time;
   **Stoppen** saves and stops, **Timer verwijderen** throws the timer away without recording it.
+  The project's extra fields show in the same places as on the PC.
 - **Empty Tasks:** without a task source, **Projecten instellen** opens the settings; when a source
   failed to load, **Opnieuw proberen** tries again; otherwise **Nieuwe taak** adds one.
 - **Meetings:** **Taak koppelen** in a meeting links a task to it, the same as dragging it onto the

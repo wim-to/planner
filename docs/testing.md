@@ -31,7 +31,7 @@ CI runs the script tests, unit tests and lint, then builds the debug and release
 
 ## What is covered
 
-All tests are unit tests. Windows and website: 122 tests across 20 files:
+All tests are unit tests. Windows and website: 151 tests across 24 files:
 
 | File | Covers |
 |---|---|
@@ -40,7 +40,8 @@ All tests are unit tests. Windows and website: 122 tests across 20 files:
 | `src/lib/planning.test.js` | Time-slot descriptions written and read exactly as the spec; meeting links; deadline buckets; day layout and drag snapping |
 | `src/lib/settings.test.js` | The synced settings document: defaults, cleaning, unknown keys kept, projects and guessed properties |
 | `src/lib/syncDoc.test.js` | Offline copy, changed keys, debounced save, 409 merge, pull without losing unsaved keys |
-| `src/lib/timeTracking.test.js` | Rounding, schema detection, start and stop write the same properties as Time Tracker for Notion, required fields |
+| `src/lib/timeTracking.test.js` | Rounding, schema detection, start and stop write the same properties as Time Tracker for Notion, required fields (also extra fields), the start date as the title of an empty description, the poll's 60 s guards and "stopped on another device", a page Notion no longer finds, "next day" for an end before the start, when the description auto-saves |
+| `src/lib/extraFields.test.js` | Extra fields: the stored list (at most five, old string form, unknown keys kept), which properties can be one, the Notion value per type written, cleared and read back, default values, required fields |
 | `src/lib/clients.test.js` | Google, Notion and ClickUp clients: paging, guests never notified by default, done tasks, task fields |
 | `src/lib/calsync.test.js` | Sync label (adopting an existing `Sync-NNNNN:`), settings with the Apps Script field names, token on/off with the frequency, run and clear calls |
 | `src/lib/timerPush.test.js` | Timer events for the phones: what a start, edit and stop send, in order, the stopped entry named in the next start, nothing without Google, a failed send doesn't block the next |
@@ -68,7 +69,8 @@ Android: JVM tests in `android/app/src/test/` (135 tests):
 | `RecurrenceTest` | "This and following": the old series ends before the instance, the new one keeps the rule; which id an edit goes to |
 | `AgendaTest` | Day agendas for the widgets, the next item, a day's load, search |
 | `TaskPropsTest` | Reading, writing and diffing the Notion properties the task dialog edits (the undo) |
-| `TimeTrackingTest` | Rounding and the properties written on start, stop and edit (running or not, opdracht cleared), as Time Tracker for Notion; what blocks a stop (description, then opdracht); discard vs delete; "Start" (yesterday when later than now) and "Einde" (next day when before the start); the time fields guessed from a database and the drop-down choices |
+| `TimeTrackingTest` | Rounding and the properties written on start, stop and edit (running or not, opdracht cleared), as Time Tracker for Notion; what blocks a stop (description, then opdracht, then a required extra field); the start date as the title of an empty description; the poll's 60 s guards and "stopped on another device"; "next day" for an end before the start; when the description auto-saves; discard vs delete; "Start" (yesterday when later than now) and "Einde" (next day when before the start); the time fields guessed from a database and the drop-down choices |
+| `ExtraFieldsTest` | Extra fields as on Windows: the stored list, the Notion value per type written, cleared and read back, default values, required fields |
 | `ApiClientsTest`, `CalendarExtrasTest` | Google, Notion and ClickUp parsing; reminders, series, video links and RSVP |
 | `AccountsTest`, `ServerAccountsTest`, `TokensClientTest`, `DocSyncerTest` | Sign-in and renewal; Notion and ClickUp from the server (`/tokens`) as on the web and Windows; the synced documents: offline copy, save, 409 merge |
 | `FormatTest`, `AppLanguageTest` | Month titles, the widget's "next" text and lengths as "1 u 42" in the app's language; the app language as a locale (nl-BE, en-GB) |
@@ -92,7 +94,7 @@ No coverage tool is configured.
 
 For each pull request (before or after it is merged: merging only waits for green CI), install the Dev installer and/or the debug APK from the CI run (the installer installs as *Planner Dev*, the APK as *Planner Dev*, each next to the real app) and follow the steps in the pull request. Before a release, also check:
 
-- [ ] Windows and https://planner.wim.to: sign in with Google, Notion and ClickUp; drag a task into the week; open a time slot; start and stop a timer (the Notion row gets its start, end and status).
+- [ ] Windows and https://planner.wim.to: sign in with Google, Notion and ClickUp; drag a task into the week; open a time slot; start and stop a timer (the Notion row gets its start, end and status); with an extra field set up, fill it in and see it in Notion.
 - [ ] Dark mode on and off: text stays readable.
 - [ ] Android: sign in, drag a task from the Tasks sheet into the week, start and stop a timer from the notification, add the five widgets, share a link from the browser to Planner.
 - [ ] English (Settings › Weergave › Taal, on every platform): all text is translated.

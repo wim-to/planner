@@ -68,9 +68,16 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
      time: null | { db: <time-entries databaseId>, title: <title prop>, date: <date prop>,
                     status: <status/select prop>, running: <option>, done: <option>,
                     taskRelation: <relation prop>|null, opdracht: <relation prop>|null,
-                    roundingMinutes: 0|5|10|15|30, descriptionRequired: bool } } ],
+                    roundingMinutes: 0|5|10|15|30, descriptionRequired: bool,
+                    extraProps: [ {propName: <property>, type: <Notion type>|null,
+                                   required: bool, defaultValue: <text>|null} ] } } ],
   groupByProject: false }
 ```
+`time.extraProps` (Wim, 2026-11-29, for parity with Time Tracker; the same shape as Time Tracker's
+"extra properties"): at most 5, each property once, not one of the fields above. `type` is the type
+when it was chosen; the live type from the database schema wins. `defaultValue` is text (Android's
+form): multi-select comma-separated, checkbox `"true"`/`"false"`, people/relation one id. A bare
+string in the list is read as `{propName}`; unknown keys are kept. Older apps ignore the key.
 Planning and deadline props are guessed from names when not set (plan|gepland|inplan|schedul|
 werkdatum|do date; deadline|due|vervaldatum|einddatum|uiterlijk), editable in Settings.
 
@@ -148,15 +155,40 @@ The apps (web, Windows, Android, the same behaviour):
 ## 5. Time tracking (same rules as Time Tracker for Notion, so its apps adopt Planner's timers)
 
 A timer is a page in the project's time-entries database: title = description, date `{start}`
-and status = running option while running; on stop date `{start, end}` (end rounded up to
-`roundingMinutes` from start, minimum one step when rounding is on) and status = done option.
+and status = running option while running; on stop date `{start, end}` (start and end each
+rounded to the nearest `roundingMinutes`, half up, the end at least one step after the start; with
+rounding off, whole minutes) and status = done option. An empty description is written as the start
+date (DD/MM/YYYY), and such a title (also D/M/YYYY or YYYY-MM-DD) reads back as an empty description.
 Task link: relation to the Notion task when `taskRelation` is set. `opdracht` relation, when set,
 is required at Stop (auto-filled when the task/opdracht has exactly one active option; else
 picker, remembering the last one per task). Only one running timer; starting another asks
 "Timer wisselen?". A new timer can take "Start" (HH:MM, the latest such moment not after
 now, so a later time is yesterday; empty = now) and a running one "Einde" (the first such
 moment after the start, so an earlier time is the next day; empty = now; rounded like a normal
-stop, kept through the stop questions). Poll every 60 s; a running page made by any app is adopted.
+stop, kept through the stop questions). In the entry panel an end before the start asks "Bedoel je
+de volgende dag?" (Volgende dag / Aanpassen). Poll every 60 s; a running page made by any app
+is adopted (the newest when there are several). For 60 s after this device started or stopped a
+timer, the poll keeps it as it is (Notion's search lags); a timer that disappears otherwise shows
+"Timer is op een ander apparaat gestopt." A page Notion no longer finds (404) on stop, save or
+delete opens "Pagina niet gevonden in Notion" and drops the entry; any other failed stop shows a
+message with **Opnieuw proberen**. The new-timer dialog preselects the last project used on this device
+(device-only).
+
+**Auto-save of a running timer:** the description saves 800 ms after the last keystroke (Enter or
+leaving the field saves at once), the start and the extra fields 600 ms after a change. The 60 s
+poll fills in only fields that are not being edited.
+
+**Extra fields** (`time.extraProps`): edited in Settings in the project's time card (property,
+"Verplicht", remove, "Veld toevoegen"). Shown with the property's own name on the new-timer dialog,
+the entry panel and the stop dialog, one input per type: text, number, select/status (options from
+the schema), multi-select (toggle chips), date (date and time), checkbox, url, email, phone, files
+(an external URL), people (the workspace's Notion users) and relation (the pages of the related
+database). Values are written at start (empty ones left out, so Notion's own defaults stay; a start
+from a task uses the default values), auto-saved while running, cleared in Notion when emptied, and
+read back from each page. A required empty field blocks Stop: the stop dialog asks for it, and the
+tray/notification Stop opens the app for it. Fields that were renamed or deleted in Notion are
+skipped with the warning "Sommige velden van dit project kunnen niet getoond worden: …"; options that can't be
+loaded show a warning too.
 "Nieuwe timer" sits in the top bar while no timer runs (the running timer chip takes its place).
 A running entry can be edited like a stopped one (description, opdracht, date, start); Stop saves
 the edits first. Logged entries

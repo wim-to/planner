@@ -1,5 +1,17 @@
 # Technical decisions
 
+## 2026-11-29: Settings format extended with extra fields for time tracking (owner's approval)
+
+For parity with Time Tracker for Notion, the owner approved extending the synced settings: a
+project's `time` gets `extraProps: [{propName, type, required, defaultValue}]` (at most five), the
+shape Time Tracker already uses, so a field set up in one app reads the same in the other. Older
+Planner versions ignore the key and keep it (unknown keys are kept on both platforms). Default
+values are text, as Android stores them; Windows turns them into its input values. People come from
+Notion's user list (`GET /v1/users`) and relation choices from the related database's pages, both on
+`api.notion.com`, so no new host. The last project used for a new timer is device-only
+(`planner.lastTimeProject` in the app's storage, `last_time_project` in Android's device store,
+never backed up). No new dependencies.
+
 ## 2026-11-28: Android: Planner instead of Time Tracker, without Firebase
 
 The Android app is rebuilt as Planner (application ID `to.wim.planner`, Dev build
@@ -15,9 +27,10 @@ The Android app is rebuilt as Planner (application ID `to.wim.planner`, Dev buil
   applied by the app itself rather than by the phone's per-app language.
 - **Icon:** the chosen Planner icon (blue calendar, `icon/blauw/d-kalender-taart`) for the launcher
   layers and `ic_launcher-playstore.png` (512 x 512) for the store listing.
-- **Rounding** of time entries reads the spec as Time Tracker does: when the timer stops, the start
-  stays and the end is rounded up to whole steps of the project's rounding minutes counted from the
-  start, at least one step.
+- **Rounding** of time entries follows Time Tracker and Windows: when the timer stops, the start
+  and the end are each rounded to the nearest step of the project's rounding minutes (half up), the
+  end at least one step after the start. (Corrected 2026-11-29: the first Android build kept the
+  start and rounded the end up from it.)
 
 ## 2026-11-28: Android: notifications without WorkManager, widgets with Glance
 

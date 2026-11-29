@@ -113,3 +113,84 @@ test('a chosen stop time is the first such moment after the start', () => {
   assert.deepEqual(stopAt(start, '23:30', now), new Date(2026, 10, 28, 23, 30));
   assert.deepEqual(stopAt(start, '01:00', now), new Date(2026, 10, 29, 1, 0));
 });
+
+test('an empty description is written as the start date and read back as empty', async () => {
+  const { fallbackTitle, isFallbackTitle } = await import('./timeTracking.js');
+  const cfg = { title: 'Naam', date: 'Datum', status: 'Status', running: 'Lopend', done: 'Gestopt', roundingMinutes: 15, extraProps: [{ propName: 'Notitie' }] };
+  const start = at(9, 5);
+  assert.equal(fallbackTitle(start), '28/11/2026');
+  assert.equal(startProperties(cfg, 'status', { description: ' ', start }).Naam.title[0].text.content, '28/11/2026');
+  assert.equal(stopProperties(cfg, 'status', { start, end: at(10, 0), description: '' }).Naam.title[0].text.content, '28/11/2026');
+  assert.ok(isFallbackTitle('2026-11-28', start));
+  assert.ok(isFallbackTitle('11/28/2026', start));
+  assert.ok(!isFallbackTitle('29/11/2026', start));
+  const page = { id: 'p', properties: { Naam: { title: [{ plain_text: '28/11/2026' }] }, Datum: { date: { start: start.toISOString() } }, Status: { status: { name: 'Lopend' } }, Notitie: { type: 'rich_text', rich_text: [{ plain_text: 'x' }] } } };
+  const e = entryFromPage(page, cfg, 'pr');
+  assert.equal(e.description, '');
+  assert.deepEqual(e.extraValues, { Notitie: 'x' });
+});
+
+test('start and edit write the extra values; an edit writes only what is given', () => {
+  const cfg = { title: 'Naam', date: 'Datum', status: 'Status', running: 'Lopend', done: 'Gestopt', opdracht: 'Opdracht' };
+  const extra = { Notitie: { rich_text: [] } };
+  assert.deepEqual(startProperties(cfg, 'status', { description: 'a', start: at(9, 0), extra }).Notitie, { rich_text: [] });
+  assert.deepEqual(Object.keys(editProperties(cfg, { extra })), ['Notitie']);
+  assert.deepEqual(Object.keys(editProperties(cfg, { description: '', titleStart: at(9, 0) })), ['Naam']);
+  assert.equal(editProperties(cfg, { description: '', titleStart: at(9, 0) }).Naam.title[0].text.content, '28/11/2026');
+});
+
+test('a required extra field blocks the stop after description and opdracht', () => {
+  const cfg = { descriptionRequired: true, opdracht: 'Opdracht' };
+  assert.equal(stopBlocker(cfg, { description: '', opdrachtId: null, missingExtra: ['A'] }), 'description');
+  assert.equal(stopBlocker(cfg, { description: 'x', opdrachtId: null, missingExtra: ['A'] }), 'opdracht');
+  assert.equal(stopBlocker(cfg, { description: 'x', opdrachtId: 'o', missingExtra: ['A'] }), 'extra');
+  assert.equal(stopBlocker(cfg, { description: 'x', opdrachtId: 'o' }), null);
+});
+
+test('the newest running entry is the timer, and Notion lag after a start or stop is covered for a minute', async () => {
+  const { currentRunning, reconcileEntries } = await import('./timeTracking.js');
+  const a = { id: 'a', projectId: 'p', running: true, start: at(8, 0) };
+  const b = { id: 'b', projectId: 'p', running: true, start: at(9, 0) };
+  assert.equal(currentRunning([a, b, { id: 'c', running: false, start: at(10, 0) }]).id, 'b');
+  const now = at(12, 0).getTime();
+  // Just stopped here, Notion still says running: the stopped version stays.
+  const stoppedB = { ...b, running: false, end: at(11, 0) };
+  let r = reconcileEntries({ loaded: [a, b], previous: [a, stoppedB], recentlyStopped: new Map([['b', { at: now - 5000, entry: stoppedB }]]), now });
+  assert.equal(r.entries.find((e) => e.id === 'b').running, false);
+  assert.equal(r.stoppedElsewhere, null);
+  // Just started here, not in the query yet: kept, not "stopped elsewhere".
+  r = reconcileEntries({ loaded: [], previous: [b], recentlyStarted: new Map([['b', now - 5000]]), now });
+  assert.deepEqual(r.entries.map((e) => e.id), ['b']);
+  assert.equal(r.stoppedElsewhere, null);
+  // After a minute the guard is gone: the timer was stopped on another device.
+  r = reconcileEntries({ loaded: [{ ...b, running: false }], previous: [b], recentlyStarted: new Map([['b', now - 61000]]), now });
+  assert.equal(r.stoppedElsewhere.id, 'b');
+  r = reconcileEntries({ loaded: [], previous: [b], now });
+  assert.equal(r.stoppedElsewhere.id, 'b');
+  // A failed query keeps the project's entries and never says "stopped elsewhere".
+  r = reconcileEntries({ loaded: [], previous: [b], failed: ['p'], now });
+  assert.deepEqual(r.entries.map((e) => e.id), ['b']);
+  assert.equal(r.stoppedElsewhere, null);
+});
+
+test('a 404 or object_not_found means the page is gone', async () => {
+  const { isPageGone } = await import('./timeTracking.js');
+  assert.ok(isPageGone({ status: 404 }));
+  assert.ok(isPageGone({ status: 400, message: 'object_not_found' }));
+  assert.ok(isPageGone(new Error('Could not find page with ID: x')));
+  assert.ok(!isPageGone({ status: 500, message: 'boom' }));
+});
+
+test('an end before the start time asks whether the next day is meant', async () => {
+  const { stopAtNextDay } = await import('./timeTracking.js');
+  assert.equal(stopAtNextDay(at(9, 0), '08:30'), true);
+  assert.equal(stopAtNextDay(at(9, 0), '10:00'), false);
+  assert.equal(stopAtNextDay(at(9, 0), ''), false);
+});
+
+test('the description of a running timer is auto-saved only when it really changed and is not empty', async () => {
+  const { shouldAutoSaveDescription } = await import('./timeTracking.js');
+  assert.equal(shouldAutoSaveDescription('Mail ', 'Mail'), false);
+  assert.equal(shouldAutoSaveDescription('', 'Mail'), false);
+  assert.equal(shouldAutoSaveDescription('Mails', 'Mail'), true);
+});
