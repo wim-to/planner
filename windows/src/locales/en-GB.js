@@ -501,6 +501,7 @@ export default {
   'common.refresh': 'Refresh',
   'time.runningList': 'Running timers',
   'time.recent': 'Recent',
+  'time.groupByProject': 'Group by project',
   'time.recentNone': 'No stopped time entries yet.',
   'time.recentError': 'Recent time entries could not be loaded.',
   'timer.restart': 'Start again with the same details',

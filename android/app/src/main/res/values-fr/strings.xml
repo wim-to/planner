@@ -414,6 +414,8 @@
     <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->
     <string name="time_running_list">Minuteurs en cours</string>
     <string name="time_recent">Récents</string>
+    <string name="time_group_by_project">Grouper par projet</string>
+    <string name="time_no_project">Aucun projet</string>
     <string name="time_recent_none">Aucune saisie de temps arrêtée pour l’instant.</string>
     <string name="time_recent_error">Impossible de charger les saisies de temps récentes.</string>
     <string name="timer_restart">Redémarrer avec les mêmes informations</string>

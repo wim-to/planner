@@ -414,6 +414,8 @@
     <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->
     <string name="time_running_list">Temporizadores en marcha</string>
     <string name="time_recent">Recientes</string>
+    <string name="time_group_by_project">Agrupar por proyecto</string>
+    <string name="time_no_project">Sin proyecto</string>
     <string name="time_recent_none">Aún no hay registros de tiempo detenidos.</string>
     <string name="time_recent_error">No se pudieron cargar los registros de tiempo recientes.</string>
     <string name="timer_restart">Volver a iniciar con los mismos datos</string>
