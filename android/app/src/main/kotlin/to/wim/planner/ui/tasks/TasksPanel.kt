@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.KeyboardReturn
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -246,9 +247,12 @@ fun TaskRow(t: Task, model: CalendarModel, drag: DragController, onOpenTask: (Ta
         Modifier.fillMaxWidth().heightIn(min = 64.dp)
             .clickable { onOpenTask(t) }
             .dragSource(drag) { DragItem.TaskItem(t, model.state.membership.hostOf[t.id]) }
-            .padding(start = 16.dp, end = if (playable) 4.dp else 16.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 4.dp, end = if (playable) 4.dp else 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Shows the row can be dragged (press and hold) onto the calendar.
+        Icon(Icons.Rounded.DragIndicator, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline)
+        Spacer(Modifier.width(4.dp))
         Icon(statusIcon(t.statusGroup), t.status, Modifier.size(20.dp), tint = color)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

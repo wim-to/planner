@@ -116,7 +116,6 @@
     <string name="tasks_no_source">Noch keine Aufgabenquelle. Verknüpfe eine Notion-Datenbank oder ClickUp-Liste mit einem Projekt.</string>
     <string name="tasks_setup">Projekte einrichten</string>
     <string name="tasks_error">Aufgaben konnten nicht geladen werden</string>
-    <string name="tasks_full_screen">Aufgaben im Vollbild anzeigen</string>
     <string name="drop_to_tasks">Hier ablegen, um es aus dem Kalender zu nehmen</string>
     <string name="deadline_short">Fällig %1$s</string>
     <string name="group_late">Überfällig</string>

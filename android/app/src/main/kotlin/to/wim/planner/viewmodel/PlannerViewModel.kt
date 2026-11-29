@@ -201,6 +201,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun step(forward: Boolean) = setAnchor(CalendarRange.step(_view.value.view, _view.value.anchor, forward))
 
+    /** Moves the 3-day view [days] days back or forward (a swipe moves it day by day). */
+    fun shiftDays(days: Int) = setAnchor(_view.value.anchor.plusDays(days.toLong()))
+
     fun today() = setAnchor(LocalDate.now())
 
     fun setAnchor(day: LocalDate) {

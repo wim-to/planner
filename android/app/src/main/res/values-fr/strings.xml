@@ -116,7 +116,6 @@
     <string name="tasks_no_source">Pas encore de source de tâches. Liez une base de données Notion ou une liste ClickUp à un projet.</string>
     <string name="tasks_setup">Configurer les projets</string>
     <string name="tasks_error">Impossible de charger les tâches</string>
-    <string name="tasks_full_screen">Afficher les tâches en plein écran</string>
     <string name="drop_to_tasks">Déposez ici pour le retirer de l’agenda</string>
     <string name="deadline_short">Échéance %1$s</string>
     <string name="group_late">En retard</string>

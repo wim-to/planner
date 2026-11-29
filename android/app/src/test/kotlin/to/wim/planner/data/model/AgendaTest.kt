@@ -1,6 +1,7 @@
 package to.wim.planner.data.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -86,5 +87,14 @@ class AgendaTest {
         assertTrue(events.isEmpty())
         assertEquals(listOf("a"), Agenda.search("  overleg GENT ", i, settings).second.map { it.id })
         assertEquals(emptyList<Task>() to emptyList<CalEvent>(), Agenda.search("   ", i, settings))
+    }
+
+    @Test
+    fun eventsLoadedOnlyInsideTheLoadedRange() {
+        assertTrue(Agenda.eventsLoaded(100, 400, 100, 200))
+        assertTrue(Agenda.eventsLoaded(100, 400, 300, 400))
+        assertFalse(Agenda.eventsLoaded(100, 400, 400, 500))
+        assertFalse(Agenda.eventsLoaded(100, 400, 0, 100))
+        assertFalse(Agenda.eventsLoaded(0, 0, 0, 100))
     }
 }

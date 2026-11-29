@@ -116,7 +116,6 @@
     <string name="tasks_no_source">Nog geen takenbron. Koppel een Notion-database of ClickUp-lijst aan een project.</string>
     <string name="tasks_setup">Projecten instellen</string>
     <string name="tasks_error">Taken laden lukte niet</string>
-    <string name="tasks_full_screen">Taken op volledig scherm</string>
     <string name="drop_to_tasks">Loslaten om uit de agenda te halen</string>
     <string name="deadline_short">Deadline %1$s</string>
     <string name="group_late">Te laat</string>

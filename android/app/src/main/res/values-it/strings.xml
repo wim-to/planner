@@ -116,7 +116,6 @@
     <string name="tasks_no_source">Ancora nessuna fonte di attività. Collega un database Notion o un elenco ClickUp a un progetto.</string>
     <string name="tasks_setup">Configura i progetti</string>
     <string name="tasks_error">Impossibile caricare le attività</string>
-    <string name="tasks_full_screen">Mostra le attività a schermo intero</string>
     <string name="drop_to_tasks">Rilascia qui per toglierlo dal calendario</string>
     <string name="deadline_short">Scade %1$s</string>
     <string name="group_late">In ritardo</string>
