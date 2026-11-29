@@ -1,18 +1,17 @@
 // The shell: top bar, calendar, the Taken / Tijd sidebar (wide) or dock (narrow), panels,
-// dialogs, the search palette, keyboard shortcuts, settings and the first-run setup.
-import { useEffect, useMemo, useRef, useState } from 'react';
+// keyboard shortcuts, settings and the first-run setup. Forms open in the side panel (Panels.jsx).
+import { useEffect, useRef, useState } from 'react';
 import { Add20Regular, ArrowClockwise20Regular, ChevronDown16Regular, ChevronLeft20Regular, ChevronRight20Regular, ChevronUp16Regular, Filter20Filled, Filter20Regular, PictureInPicture20Regular, Search20Regular, Settings20Regular } from '@fluentui/react-icons';
 import { useStore } from './store/useStore.js';
 import { parseYMD, periodTitle, shiftAnchor, viewRange } from './lib/dates.js';
-import { SHORTCUTS, search, shortcutFor } from './lib/commands.js';
+import { SHORTCUTS, shortcutFor } from './lib/commands.js';
 import { ONBOARDING_KEY, currentStep } from './lib/onboarding.js';
 import { intlLocale, resolveLang } from './i18n.js';
-import { BrandMark, Confirm, Dialog, IconButton, Segmented, Toasts, fmtDate, fmtTime, useLocale, useMedia, useT } from './components/ui.jsx';
+import { BrandMark, Confirm, Dialog, IconButton, Segmented, Toasts, useLocale, useMedia, useT } from './components/ui.jsx';
 import { Calendar } from './components/Calendar.jsx';
-import { Board, FilterDialog, TaskList, TasksToolbar } from './components/Tasks.jsx';
+import { Board, TaskList, TasksToolbar } from './components/Tasks.jsx';
 import { MiniTimer, TimePane, TimerChip } from './components/Time.jsx';
 import { Panel } from './components/Panels.jsx';
-import { Settings } from './components/Settings.jsx';
 import { Onboarding } from './components/Onboarding.jsx';
 import { defaultView } from './lib/settings.js';
 
@@ -37,11 +36,9 @@ export function App() {
   const ready = useStore((s) => s.ready);
   const accounts = useStore((s) => s.accounts);
   const platform = useStore((s) => s.platform);
-  const settingsOpen = useStore((s) => s.settingsOpen);
   const board = useStore((s) => s.device.board);
   const mini = useStore((s) => s.mini);
   const [onboarding, setOnboarding] = useState(null);
-  const [palette, setPalette] = useState(false);
   const [help, setHelp] = useState(false);
 
   useEffect(() => {
@@ -62,13 +59,13 @@ export function App() {
     }
   }, [returning, platform]);
 
-  useShortcuts({ blocked: step !== null || settingsOpen || palette || help, openSearch: () => setPalette(true), openHelp: () => setHelp(true) });
+  useShortcuts({ blocked: step !== null || help, openHelp: () => setHelp(true) });
 
   if (!ready) return <p className="empty">{t('common.loading')}</p>;
   if (step !== null) return <Onboarding step={step} onChange={saveOnboarding} />;
   if (mini) {
     return (
-      <div className="app">
+      <div className="app mini-app">
         <MiniTimer />
         <Panel />
         <Confirm />
@@ -78,12 +75,10 @@ export function App() {
   }
   return (
     <div className="app">
-      <TopBar onSearch={() => setPalette(true)} />
+      <TopBar />
       <Main />
       {board && <Board />}
       <Panel />
-      {settingsOpen && <Settings />}
-      {palette && <Palette onClose={() => setPalette(false)} />}
       {help && <HelpDialog onClose={() => setHelp(false)} />}
       <Confirm />
       <Toasts />
@@ -91,17 +86,17 @@ export function App() {
   );
 }
 
-function useShortcuts({ blocked, openSearch, openHelp }) {
+function useShortcuts({ blocked, openHelp }) {
   const ref = useRef({});
   useEffect(() => {
-    ref.current = { blocked, openSearch, openHelp };
+    ref.current = { blocked, openHelp };
   });
   useEffect(() => {
     const onKey = (e) => {
       const action = shortcutFor(e);
       if (!action) return;
       const s = useStore.getState();
-      const { blocked: isBlocked, openSearch: search, openHelp: helpOpen } = ref.current;
+      const { blocked: isBlocked, openHelp: helpOpen } = ref.current;
       if (action === 'escape') {
         if (s.confirm || isBlocked) return;
         if (s.panel) s.closePanel();
@@ -111,7 +106,7 @@ function useShortcuts({ blocked, openSearch, openHelp }) {
       if (isBlocked || s.confirm) return;
       if (action === 'search') {
         e.preventDefault();
-        search();
+        s.openPanel({ type: 'search' });
         return;
       }
       if (s.panel && action !== 'help') return;
@@ -128,7 +123,7 @@ function useShortcuts({ blocked, openSearch, openHelp }) {
   }, []);
 }
 
-function TopBar({ onSearch }) {
+function TopBar() {
   const t = useT();
   const locale = useLocale();
   const view = useStore((s) => s.device.view || defaultView(s.settings.view, window.innerWidth));
@@ -147,7 +142,6 @@ function TopBar({ onSearch }) {
   };
   // A dot on "Tonen" when a calendar or project is hidden.
   const filtered = useStore((s) => s.calendars.some((c) => !s.calOn(c.id)) || s.settings.projects.some((p) => p.hidden));
-  const [filter, setFilter] = useState(false);
   const a = parseYMD(anchor);
   const title = periodTitle(view, a, viewRange(view, a, weekStart).days, locale);
   const views = [
@@ -186,15 +180,14 @@ function TopBar({ onSearch }) {
           </option>
         ))}
       </select>
-      <IconButton label={t('search.open')} onClick={onSearch}>
+      <IconButton label={t('search.open')} onClick={() => openPanel({ type: 'search' })}>
         <Search20Regular />
       </IconButton>
       {google && (
-        <IconButton label={filtered ? t('filter.titleActive') : t('filter.title')} className={`icon-btn${filtered ? ' has-dot' : ''}`} onClick={() => setFilter(true)}>
+        <IconButton label={filtered ? t('filter.titleActive') : t('filter.title')} className={`icon-btn${filtered ? ' has-dot' : ''}`} onClick={() => openPanel({ type: 'filter' })}>
           {filtered ? <Filter20Filled /> : <Filter20Regular />}
         </IconButton>
       )}
-      {filter && <FilterDialog onClose={() => setFilter(false)} />}
       {google && (
         <IconButton label={t('new.title')} onClick={() => openPanel({ type: 'new' })}>
           <Add20Regular />
@@ -210,7 +203,7 @@ function TopBar({ onSearch }) {
           <PictureInPicture20Regular />
         </IconButton>
       )}
-      <IconButton label={t('settings.title')} onClick={() => useStore.setState({ settingsOpen: true })}>
+      <IconButton label={t('settings.title')} onClick={() => openPanel({ type: 'settings' })}>
         <Settings20Regular />
       </IconButton>
     </header>
@@ -304,79 +297,7 @@ function Dock() {
   );
 }
 
-/** Ctrl+K: tasks and events by title. */
-function Palette({ onClose }) {
-  const t = useT();
-  const locale = useLocale();
-  const [q, setQ] = useState('');
-  const [sel, setSel] = useState(0);
-  const tasksMap = useStore((s) => s.tasks);
-  const events = useStore((s) => s.events);
-  const slotCal = useStore((s) => s.settings.slotCal);
-  const results = useMemo(() => {
-    const seen = new Set();
-    const tasks = Object.values(tasksMap)
-      .flatMap((v) => v.list)
-      .filter((x) => !seen.has(x.key) && seen.add(x.key));
-    return search(q, { tasks, events: events.filter((e) => e.status !== 'cancelled') }, 20);
-  }, [q, tasksMap, events]);
-  const open = (r) => {
-    const s = useStore.getState();
-    onClose();
-    if (r.type === 'task') s.openPanel({ type: 'task', key: r.item.key });
-    else {
-      s.setAnchor(r.item.start);
-      s.openPanel({ type: 'event', calId: r.item.calId, id: r.item.id });
-    }
-  };
-  const onKey = (e) => {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setSel((i) => Math.min(i + 1, results.length - 1));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setSel((i) => Math.max(i - 1, 0));
-    } else if (e.key === 'Enter' && results[sel]) {
-      e.preventDefault();
-      open(results[sel]);
-    }
-  };
-  const when = (r) => {
-    if (!r.when) return '';
-    const d = r.when instanceof Date ? r.when : new Date(r.when.length === 10 ? `${r.when}T00:00:00` : r.when);
-    return r.type === 'event' && !r.item.allDay ? `${fmtDate(d, locale)} ${fmtTime(d)}` : fmtDate(d, locale);
-  };
-  return (
-    <Dialog title={t('search.title')} onClose={onClose} className="palette">
-      <input
-        className="input"
-        role="combobox"
-        aria-expanded={results.length > 0}
-        aria-controls="palette-list"
-        aria-activedescendant={results[sel] ? `pr-${sel}` : undefined}
-        aria-label={t('search.title')}
-        placeholder={t('search.placeholder')}
-        value={q}
-        onChange={(e) => {
-          setQ(e.target.value);
-          setSel(0);
-        }}
-        onKeyDown={onKey}
-      />
-      <div id="palette-list" role="listbox" aria-label={t('search.results')}>
-        {results.map((r, i) => (
-          <button key={`${r.type}:${r.key}`} id={`pr-${i}`} type="button" role="option" aria-selected={i === sel} className="result" tabIndex={-1} onClick={() => open(r)} onMouseEnter={() => setSel(i)}>
-            <span className="chip">{t(r.type === 'task' ? 'search.task' : r.item.calId === slotCal ? 'kind.slot' : 'search.event')}</span>
-            <span className="grow ellipsis">{r.title || t('event.untitled')}</span>
-            <span className="muted small">{when(r)}</span>
-          </button>
-        ))}
-        {q.trim() && !results.length && <p className="empty">{t('search.none')}</p>}
-      </div>
-    </Dialog>
-  );
-}
-
+/** "?": the keyboard shortcuts. Information with OK only, so a pop-up. */
 function HelpDialog({ onClose }) {
   const t = useT();
   return (

@@ -74,7 +74,8 @@ export default {
   'kind.slot': 'Zeitfenster',
   'kind.meeting': 'Termin mit Gästen',
   'kind.event': 'Termin',
-  'kind.time': 'Zeit',
+  'kind.task': 'Aufgabe',
+  'kind.timer': 'Timer',
 
   'notify.title': 'Gäste benachrichtigen?',
   'notify.body': 'Dieser Termin hat Gäste. Möchtest du ihnen eine E-Mail über die Änderung senden?',
@@ -107,6 +108,13 @@ export default {
   'event.going': 'Nimmst du teil?',
   'event.guests1': '1 Gast',
   'event.guests': '{n} Gäste',
+  'guests.add': 'Gäste hinzufügen',
+  'guests.label': 'Gäste',
+  'guests.remove': '{name} entfernen',
+  'guests.invalid': 'Keine gültige E-Mail-Adresse: {text}',
+  'invite.title': 'Gäste per E-Mail benachrichtigen?',
+  'invite.bodyNew': 'Soll Google den Gästen eine Einladung per E-Mail senden?',
+  'invite.bodyChanged': 'Du hast Gäste hinzugefügt oder entfernt. Soll Google ihnen eine E-Mail senden (eine Einladung an neue Gäste, eine Absage an entfernte)?',
   'event.description': 'Beschreibung',
   'event.openGoogle': 'In Google Kalender öffnen',
 
@@ -149,8 +157,6 @@ export default {
 
   'quickAdd.needList': 'Wähle eine ClickUp-Liste, in der die Aufgabe erstellt wird.',
   'quickAdd.done': 'Aufgabe erstellt',
-  'quickAdd.button': 'Aufgabe',
-  'quickAdd.title': 'Neue Aufgabe',
   'quickAdd.where': 'In',
   'quickAdd.noTarget': 'Füge zuerst in den Einstellungen einem Projekt eine Notion-Datenbank oder ClickUp-Liste hinzu.',
   'quickAdd.add': 'Hinzufügen',

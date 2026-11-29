@@ -44,7 +44,7 @@ Planner on Windows and the web is one React UI (`windows/src/`) that runs in two
 | Platform adapter | `windows/src/platform/` | The same interface on Windows and the web. |
 | Store | `windows/src/store/useStore.js` | Loading calendars, events, tasks and timers; planning, saving, undo; synced documents; notifications. |
 | API clients | `windows/src/lib/google.js`, `notion.js`, `clickup.js` | Calls through `platform.request`; never notify guests unless the user confirms. |
-| UI | `windows/src/App.jsx`, `components/` | Top bar, calendar (day, 3 days, week, month), tasks and time sidebar (a dock on the phone), side panels, settings, first-run setup, search palette. |
+| UI | `windows/src/App.jsx`, `components/` | Top bar, calendar (day, 3 days, week, month), tasks and time sidebar (a dock on the phone), side panels (one shell, `SidePanel`/`PanelActions`/`PanelForm` in `ui.jsx`, for every panel: event, task, time entry, "+", Tonen, Zoeken, the stop form, Settings and its pickers; pop-ups only for yes / no / OK), first-run setup. |
 
 The website build (`npm run build:web`, Vite `--mode web`) writes `web/dist`, which the worker serves with Workers static assets. Its CSP allows `connect-src 'self' https://www.googleapis.com`: Google Calendar is called directly, Notion and ClickUp through the same-origin proxy (their APIs refuse browser calls).
 
@@ -61,6 +61,7 @@ Google is signed in on each device; **Notion and ClickUp follow the Google accou
 - **A task in the calendar:** dragging a Notion task writes its planning date property; a ClickUp task's plan date is kept in the synced `planning` document (ClickUp gets only the deadline and status).
 - **A time slot:** an event in the chosen time-slot calendar whose description lists the project and its tasks with links ([planner-spec.md](planner-spec.md), section 4). Reordering or adding tasks rewrites the description. The tasks inside a slot or meeting can be dragged out (planned on their own), into another slot or meeting, or within their slot (reorder); the list after a drop comes from one rule on both platforms (`dropIntoList` in `windows/src/lib/planning.js`, `Slots.dropInto` on Android), the insertion index counting the rows as drawn. A meeting keeps its order in the optional order number `o` of each link in the `planning` document (`orderMeeting` / `placeInMeeting` on Windows, `MeetingOrder` on Android).
 - **A meeting:** tasks linked to an event with guests are kept in `planning.meetings`, so nothing is written into the invitation. Writes to events with guests ask first whether to notify them.
+- **Guests:** the guest chips, suggestions and the attendees written to Google follow the same rules in `windows/src/lib/guests.js` and Android's `data/model/Guests.kt` (kept attendees are sent back unchanged, like an RSVP). A new or changed guest list asks whether Google should e-mail the guests (`sendUpdates=all` or `none`).
 - **Undo:** the last change can be undone for six seconds. Recurring events ask "this event / this and following / all".
 
 ### Time tracking
@@ -68,6 +69,10 @@ Google is signed in on each device; **Notion and ClickUp follow the Google accou
 A timer is a page in the project's Notion time-entries database, with the same properties as Time Tracker for Notion, so either app adopts the other's running timer ([planner-spec.md](planner-spec.md), section 5). The extra fields of a time database (`project.time.extraProps`) have their rules in `src/lib/extraFields.js` and, on Android, `data/model/ExtraFields.kt`, the same per Notion type; the poll's guards (`reconcileEntries` / `TimeTracking.reconcile`) keep a timer this device just started or stopped as it is for 60 seconds.
 
 "Recent" (the last 15 stopped entries, `recentQuery`/`mergeRecent` in `src/lib/timeTracking.js`, `TimeTracking.recentFilter`/`mergeRecent` on Android) is one Notion query per time project, run with every refresh next to the running timers; a failed project keeps its old entries and shows "Opnieuw proberen". When several timers run, `currentRunning(entries, activeTimerId)` / `TimeTracking.current(entries, activeTimerId)` picks this device's timer: the one chosen with "Hier verdergaan" while it runs, else the newest. The choice is device-only (Windows/web `localStorage` `planner.activeTimer`, Android the cache file). Date and time display goes through `src/lib/format.js` and `data/model/DisplayFormat.kt` (the same output); the synced `dateFormat` also names a timer without a description.
+
+### Making something new: one "+"
+
+"+" is the only way to create an item, the same in both apps: Afspraak, Tijdslot, Taak and Timer (`offeredKinds` in `src/lib/newKinds.js`, `NewKinds.offered` on Android; Timer only with time tracking). Windows and the web open it in the side panel (panel type `new`, with `kind`, `start`/`end` and an optional `task`; `newTimer` from the tray is the same panel with Timer); Android opens the FAB menu, or for a tapped free time a bottom sheet with the same choice. Timer starts now (`startTimer`) without a chosen time and records the chosen range otherwise (`createEntry` / `PlannerRepository.createEntry`, `TimeTracking.entryProperties`). Every form is in a side panel (`SidePanel` in `components/ui.jsx`, the one shell all panels share: header, body, actions footer) or, on Android, a bottom sheet (`InputSheet`) or full screen; `Dialog`/`Confirm` and `AlertDialog` are only for yes / no / OK.
 
 ### Mini timer (Windows)
 

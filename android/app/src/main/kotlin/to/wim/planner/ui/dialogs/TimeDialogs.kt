@@ -1,6 +1,13 @@
 package to.wim.planner.ui.dialogs
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.input.ImeAction
+import to.wim.planner.data.model.NewKinds
+import to.wim.planner.ui.components.InputSheet
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -351,10 +358,16 @@ private fun CancelOrDiscard(entry: TimeEntry, vm: PlannerViewModel) {
     if (confirm) DeleteEntryConfirm(entry, onConfirm = { confirm = false; vm.discardTimer(entry) }, onDismiss = { confirm = false })
 }
 
-/** A new timer without a task: omschrijving and project (opdracht is asked at Stop when needed). */
+/** The projects a timer can go in: time tracking set up. */
+private fun timeProjects(model: CalendarModel) = model.settings.projects.filter { it.time?.ready == true }
+
+/**
+ * "+" → Timer, no time picked: "Nu starten" with omschrijving, project, "Begonnen om" and the
+ * extra fields (opdracht is asked at Stop when needed). A bottom sheet, as every form.
+ */
 @Composable
-fun NewTimerDialog(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit) {
-    val projects = model.settings.projects.filter { it.time?.ready == true }
+fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit) {
+    val projects = timeProjects(model)
     var description by rememberSaveable { mutableStateOf("") }
     var project by rememberSaveable { mutableStateOf(projects.firstOrNull()?.id) }
     var chosen by rememberSaveable { mutableStateOf(false) }
@@ -375,43 +388,11 @@ fun NewTimerDialog(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> 
         extras = ExtraFields.initialValues(i.defs)
     }
     val required = model.settings.project(project)?.time?.descriptionRequired == true
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.new_timer)) },
-        text = {
-            if (projects.isEmpty()) {
-                Text(stringResource(R.string.notice_time_not_set_up))
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        description,
-                        { description = it },
-                        label = { Text(stringResource(if (required) R.string.field_description_required else R.string.field_description)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    ChoiceField(
-                        label = stringResource(R.string.field_project),
-                        value = model.settings.project(project)?.name.orEmpty(),
-                        options = projects,
-                        optionLabel = { it.name },
-                        onChoose = {
-                            project = it.id
-                            chosen = true
-                        },
-                        leading = { ColorDot(hexColor(it.color)) },
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OptionalTime(stringResource(R.string.timer_started_at), stringResource(R.string.timer_started_at_hint), since, Dates.minuteOfDay(model.now, model.zone)) { since = it }
-                    }
-                    info?.let { i ->
-                        ExtraFieldInputs(i.defs, extras, { name, v -> extras = extras + (name to v) }, missing = i.missing, optionsFailed = i.optionsFailed, contentPadding = PaddingValues(vertical = 4.dp))
-                    }
-                }
-            }
-        },
+    InputSheet(
+        title = stringResource(R.string.new_timer),
+        onDismiss = onDismiss,
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     val start = since?.let { TimeTracking.startAt(it, System.currentTimeMillis(), model.zone) }
                     project?.let { vm.startTimer(it, description.trim(), null, start, extras) }
@@ -420,11 +401,102 @@ fun NewTimerDialog(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> 
                 enabled = project != null && info != null && (!required || description.isNotBlank()),
             ) { Text(stringResource(R.string.timer_start)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
+    ) {
+        if (projects.isEmpty()) {
+            Text(stringResource(R.string.notice_time_not_set_up))
+            return@InputSheet
+        }
+        OutlinedTextField(
+            description,
+            { description = it },
+            label = { Text(stringResource(if (required) R.string.field_description_required else R.string.field_description)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        ChoiceField(
+            label = stringResource(R.string.field_project),
+            value = model.settings.project(project)?.name.orEmpty(),
+            options = projects,
+            optionLabel = { it.name },
+            onChoose = {
+                project = it.id
+                chosen = true
+            },
+            leading = { ColorDot(hexColor(it.color)) },
+            contentPadding = PaddingValues(vertical = 4.dp),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OptionalTime(stringResource(R.string.timer_started_at), stringResource(R.string.timer_started_at_hint), since, Dates.minuteOfDay(model.now, model.zone)) { since = it }
+        }
+        info?.let { i ->
+            ExtraFieldInputs(i.defs, extras, { name, v -> extras = extras + (name to v) }, missing = i.missing, optionsFailed = i.optionsFailed, contentPadding = PaddingValues(vertical = 4.dp))
+        }
+    }
 }
 
-/** "Timer wisselen?" and the opdracht picker at Stop. */
+/**
+ * "+" → Timer at a time picked in the calendar: records that range (an hour, to adjust) in Notion
+ * instead of starting a timer, as on Windows and the web.
+ */
+@Composable
+fun TimerRangeSheet(start: Long, model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit) {
+    val zone = model.zone
+    val projects = timeProjects(model)
+    val (from, to) = NewKinds.pickedRange(start)
+    var description by rememberSaveable { mutableStateOf("") }
+    var project by rememberSaveable { mutableStateOf(projects.firstOrNull()?.id) }
+    var day by remember { mutableStateOf(Dates.dayOf(from, zone)) }
+    var startMin by remember { mutableIntStateOf(Dates.minuteOfDay(from, zone)) }
+    var endMin by remember { mutableIntStateOf(Dates.minuteOfDay(to, zone).let { if (it == 0) 24 * 60 else it }) }
+    var saving by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val last = vm.lastTimeProject()
+        if (projects.any { it.id == last }) project = last
+    }
+    val required = model.settings.project(project)?.time?.descriptionRequired == true
+    InputSheet(
+        title = stringResource(R.string.kind_timer),
+        onDismiss = onDismiss,
+        confirmButton = {
+            Button(
+                onClick = {
+                    val p = project ?: return@Button
+                    saving = true
+                    vm.createEntry(p, description.trim(), Dates.at(day, startMin, zone), Dates.at(day, endMin, zone)) { ok -> saving = false; if (ok) onDismiss() }
+                },
+                enabled = project != null && endMin > startMin && !saving && (!required || description.isNotBlank()),
+            ) { Text(stringResource(R.string.action_add)) }
+        },
+    ) {
+        if (projects.isEmpty()) {
+            Text(stringResource(R.string.notice_time_not_set_up))
+            return@InputSheet
+        }
+        OutlinedTextField(
+            description,
+            { description = it },
+            label = { Text(stringResource(if (required) R.string.field_description_required else R.string.field_description)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        ChoiceField(
+            label = stringResource(R.string.field_project),
+            value = model.settings.project(project)?.name.orEmpty(),
+            options = projects,
+            optionLabel = { it.name },
+            onChoose = { project = it.id },
+            leading = { ColorDot(hexColor(it.color)) },
+            contentPadding = PaddingValues(vertical = 4.dp),
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            DatePickerButton(stringResource(R.string.field_date), day, Format.dayMedium(day), { day = it })
+            TimePickerButton(stringResource(R.string.field_start), startMin, { m -> val len = endMin - startMin; startMin = m; endMin = (m + len).coerceAtMost(24 * 60) })
+            TimePickerButton(stringResource(R.string.field_end), endMin, { endMin = it })
+        }
+    }
+}
+
+/** "Timer wisselen?" (a yes / no question) and, in a sheet, what a stop still needs. */
 @Composable
 fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
     when (prompt) {
@@ -437,73 +509,72 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
         )
         is TimerPrompt.PickOpdracht -> {
             var pick by remember { mutableStateOf<String?>(null) }
-            AlertDialog(
-                onDismissRequest = vm::dismissPrompt,
-                title = { Text(stringResource(R.string.opdracht_title)) },
-                text = {
-                    androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 400.dp)) {
-                        items(prompt.options.size) { i ->
-                            val (id, name) = prompt.options[i]
-                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(pick == id, onClick = { pick = id }, role = Role.RadioButton), verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(pick == id, null)
-                                Text(name, Modifier.padding(start = 12.dp))
-                            }
+            InputSheet(
+                title = stringResource(R.string.opdracht_title),
+                onDismiss = vm::dismissPrompt,
+                confirmButton = { Button(onClick = { pick?.let(vm::stopWithOpdracht) }, enabled = pick != null) { Text(stringResource(R.string.timer_stop)) } },
+                dismissButton = { CancelOrDiscard(prompt.entry, vm) },
+            ) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                    items(prompt.options.size) { i ->
+                        val (id, name) = prompt.options[i]
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(pick == id, onClick = { pick = id }, role = Role.RadioButton), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(pick == id, null)
+                            Text(name, Modifier.padding(start = 12.dp))
                         }
                     }
-                },
-                confirmButton = { TextButton(onClick = { pick?.let(vm::stopWithOpdracht) }, enabled = pick != null) { Text(stringResource(R.string.timer_stop)) } },
-                dismissButton = { CancelOrDiscard(prompt.entry, vm) },
-            )
+                }
+            }
         }
         is TimerPrompt.NeedDescription -> {
             var text by rememberSaveable { mutableStateOf("") }
-            AlertDialog(
-                onDismissRequest = vm::dismissPrompt,
-                title = { Text(stringResource(R.string.timer_description_title)) },
-                text = {
-                    OutlinedTextField(
-                        text,
-                        { text = it },
-                        label = { Text(stringResource(R.string.field_description_required)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                },
-                confirmButton = { TextButton(onClick = { vm.stopWithDescription(text) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.timer_stop)) } },
+            InputSheet(
+                title = stringResource(R.string.timer_description_title),
+                onDismiss = vm::dismissPrompt,
+                confirmButton = { Button(onClick = { vm.stopWithDescription(text) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.timer_stop)) } },
                 dismissButton = { CancelOrDiscard(prompt.entry, vm) },
-            )
+            ) {
+                OutlinedTextField(
+                    text,
+                    { text = it },
+                    label = { Text(stringResource(R.string.field_description_required)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
         is TimerPrompt.NeedExtras -> {
             var values by remember { mutableStateOf(ExtraFields.initialValues(prompt.defs, prompt.entry.extraValues)) }
             val still = ExtraFields.missingRequired(prompt.defs, values)
-            AlertDialog(
-                onDismissRequest = vm::dismissPrompt,
-                title = { Text(stringResource(R.string.timer_fields_title)) },
-                text = {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        Text(stringResource(R.string.extra_required_before_stop), style = MaterialTheme.typography.bodyMedium)
-                        ExtraFieldInputs(
-                            prompt.defs.filter { it.name in prompt.missing },
-                            values,
-                            { name, v -> values = values + (name to v) },
-                            invalid = still,
-                            contentPadding = PaddingValues(vertical = 4.dp),
-                        )
-                    }
-                },
-                confirmButton = { TextButton(onClick = { vm.stopWithExtras(values.filterKeys { it in prompt.missing }) }, enabled = still.isEmpty()) { Text(stringResource(R.string.timer_stop)) } },
+            InputSheet(
+                title = stringResource(R.string.timer_fields_title),
+                onDismiss = vm::dismissPrompt,
+                confirmButton = { Button(onClick = { vm.stopWithExtras(values.filterKeys { it in prompt.missing }) }, enabled = still.isEmpty()) { Text(stringResource(R.string.timer_stop)) } },
                 dismissButton = { CancelOrDiscard(prompt.entry, vm) },
-            )
+            ) {
+                Text(stringResource(R.string.extra_required_before_stop), style = MaterialTheme.typography.bodyMedium)
+                ExtraFieldInputs(
+                    prompt.defs.filter { it.name in prompt.missing },
+                    values,
+                    { name, v -> values = values + (name to v) },
+                    invalid = still,
+                    contentPadding = PaddingValues(vertical = 4.dp),
+                )
+            }
         }
     }
 }
 
-/** What a quick add starts with (from "+ Taak" or a shared link). */
+/** What a new task starts with (from "+" or a shared link). */
 data class QuickAdd(val title: String = "", val link: String? = null)
 
-/** "+ Taak": project, its Notion database or ClickUp list, title, optional deadline and planning. */
+/**
+ * "+" → Taak: where (a Notion database or ClickUp list), title, link, optional deadline and
+ * planning. Toevoegen (or Done on the keyboard) adds it and empties the fields for the next one,
+ * as on Windows; a task from a shared link closes the sheet when it is added.
+ */
 @Composable
-fun QuickAddDialog(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit) {
+fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit) {
     val zone = model.zone
     val targets = model.settings.projects.flatMap { p ->
         p.sources.filter { it is NotionSource || (it is ClickUpSource && it.level == "list") }.map { p to it }
@@ -516,21 +587,35 @@ fun QuickAddDialog(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, 
     var day by remember { mutableStateOf(Dates.dayOf(model.now, zone)) }
     var startMin by remember { mutableIntStateOf(9 * 60) }
     var saving by remember { mutableStateOf(false) }
-    FullScreenDialog(
+    var added by remember { mutableIntStateOf(0) }
+    val canAdd = target != null && title.isNotBlank() && !saving
+    val add = add@{
+        val (p, src) = target ?: return@add
+        if (!canAdd) return@add
+        saving = true
+        val pl = if (plan) Plan(Dates.at(day, startMin, zone), Dates.at(day, startMin, zone) + Dates.HOUR, false) else null
+        vm.createTask(p.id, src.key, title.trim(), link.trim().ifEmpty { null }, deadline, pl) { ok ->
+            saving = false
+            if (!ok) return@createTask
+            if (start.link != null) {
+                onDismiss()
+            } else {
+                added++
+                title = ""
+                link = ""
+                deadline = null
+                plan = false
+            }
+        }
+    }
+    InputSheet(
         title = stringResource(R.string.quick_add_task),
-        confirm = stringResource(R.string.action_add),
-        confirmEnabled = target != null && title.isNotBlank() && !saving,
         onDismiss = onDismiss,
-        onConfirm = {
-            val (p, src) = target ?: return@FullScreenDialog
-            saving = true
-            val pl = if (plan) Plan(Dates.at(day, startMin, zone), Dates.at(day, startMin, zone) + Dates.HOUR, false) else null
-            vm.createTask(p.id, src.key, title.trim(), link.trim().ifEmpty { null }, deadline, pl) { ok -> saving = false; if (ok) onDismiss() }
-        },
+        confirmButton = { Button(onClick = add, enabled = canAdd) { Text(stringResource(R.string.action_add)) } },
     ) {
         if (targets.isEmpty()) {
-            Text(stringResource(R.string.quick_add_no_source), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            return@FullScreenDialog
+            Text(stringResource(R.string.quick_add_no_source), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            return@InputSheet
         }
         ChoiceField(
             label = stringResource(R.string.field_where),
@@ -539,25 +624,34 @@ fun QuickAddDialog(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, 
             optionLabel = { "${it.first.name}: ${it.second.title}" },
             onChoose = { target = it },
             leading = { ColorDot(hexColor(it.first.color)) },
+            contentPadding = PaddingValues(vertical = 4.dp),
         )
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.field_title)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(link, { link = it }, label = { Text(stringResource(R.string.field_link)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.field_deadline), Modifier.weight(1f))
-                DatePickerButton(stringResource(R.string.field_deadline), deadline, deadline?.let(Format::dayMedium) ?: stringResource(R.string.none), { deadline = it })
-                if (deadline != null) IconButton(onClick = { deadline = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
-            }
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(plan, role = Role.Switch) { plan = it }, verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.quick_add_plan), Modifier.weight(1f))
-                Switch(plan, onCheckedChange = null)
-            }
-            if (plan) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DatePickerButton(stringResource(R.string.field_date), day, Format.dayMedium(day), { day = it })
-                    TimePickerButton(stringResource(R.string.field_start), startMin, { startMin = it })
-                }
+        OutlinedTextField(
+            title,
+            { title = it },
+            label = { Text(stringResource(R.string.field_title)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { add() }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(link, { link = it }, label = { Text(stringResource(R.string.field_link)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.field_deadline), Modifier.weight(1f))
+            DatePickerButton(stringResource(R.string.field_deadline), deadline, deadline?.let(Format::dayMedium) ?: stringResource(R.string.none), { deadline = it })
+            if (deadline != null) IconButton(onClick = { deadline = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
+        }
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(plan, role = Role.Switch) { plan = it }, verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.quick_add_plan), Modifier.weight(1f))
+            Switch(plan, onCheckedChange = null)
+        }
+        if (plan) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DatePickerButton(stringResource(R.string.field_date), day, Format.dayMedium(day), { day = it })
+                TimePickerButton(stringResource(R.string.field_start), startMin, { startMin = it })
             }
         }
+        // The snackbar is behind the sheet: say here that the last one was added.
+        if (added > 0) Text(stringResource(R.string.notice_task_created), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
 }

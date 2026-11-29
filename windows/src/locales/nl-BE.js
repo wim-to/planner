@@ -74,7 +74,8 @@ export default {
   'kind.slot': 'Tijdslot',
   'kind.meeting': 'Afspraak met genodigden',
   'kind.event': 'Afspraak',
-  'kind.time': 'Tijd',
+  'kind.task': 'Taak',
+  'kind.timer': 'Timer',
 
   'notify.title': 'Genodigden verwittigen?',
   'notify.body': 'Deze afspraak heeft genodigden. Wil je hen een mail sturen over de wijziging?',
@@ -107,6 +108,13 @@ export default {
   'event.going': 'Ga je?',
   'event.guests1': '1 genodigde',
   'event.guests': '{n} genodigden',
+  'guests.add': 'Gasten toevoegen',
+  'guests.label': 'Gasten',
+  'guests.remove': '{name} verwijderen',
+  'guests.invalid': 'Geen geldig e-mailadres: {text}',
+  'invite.title': 'Gasten mailen?',
+  'invite.bodyNew': 'Moet Google de gasten een uitnodiging mailen?',
+  'invite.bodyChanged': 'Je hebt gasten toegevoegd of verwijderd. Moet Google hen mailen (een uitnodiging voor nieuwe gasten, een annulering voor wie weg is)?',
   'event.description': 'Beschrijving',
   'event.openGoogle': 'Openen in Google Agenda',
 
@@ -149,8 +157,6 @@ export default {
 
   'quickAdd.needList': 'Kies een ClickUp-lijst om een taak in te maken.',
   'quickAdd.done': 'Taak gemaakt',
-  'quickAdd.button': 'Taak',
-  'quickAdd.title': 'Nieuwe taak',
   'quickAdd.where': 'In',
   'quickAdd.noTarget': 'Voeg eerst een Notion-database of ClickUp-lijst toe aan een project in Instellingen.',
   'quickAdd.add': 'Toevoegen',
