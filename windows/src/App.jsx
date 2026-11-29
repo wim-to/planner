@@ -1,7 +1,7 @@
 // The shell: top bar, calendar, the Taken / Tijd sidebar (wide) or dock (narrow), panels,
 // dialogs, the search palette, keyboard shortcuts, settings and the first-run setup.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Add20Regular, ChevronDown16Regular, ChevronLeft20Regular, ChevronRight20Regular, ChevronUp16Regular, Filter20Filled, Filter20Regular, Search20Regular, Settings20Regular } from '@fluentui/react-icons';
+import { Add20Regular, ArrowClockwise20Regular, ChevronDown16Regular, ChevronLeft20Regular, ChevronRight20Regular, ChevronUp16Regular, Filter20Filled, Filter20Regular, PictureInPicture20Regular, Search20Regular, Settings20Regular } from '@fluentui/react-icons';
 import { useStore } from './store/useStore.js';
 import { parseYMD, periodTitle, shiftAnchor, viewRange } from './lib/dates.js';
 import { SHORTCUTS, search, shortcutFor } from './lib/commands.js';
@@ -10,7 +10,7 @@ import { intlLocale } from './i18n.js';
 import { BrandMark, Confirm, Dialog, IconButton, Segmented, Toasts, fmtDate, fmtTime, useLocale, useMedia, useT } from './components/ui.jsx';
 import { Calendar } from './components/Calendar.jsx';
 import { Board, FilterDialog, TaskList, TasksToolbar } from './components/Tasks.jsx';
-import { TimePane, TimerChip } from './components/Time.jsx';
+import { MiniTimer, TimePane, TimerChip } from './components/Time.jsx';
 import { Panel } from './components/Panels.jsx';
 import { Settings } from './components/Settings.jsx';
 import { Onboarding } from './components/Onboarding.jsx';
@@ -36,6 +36,7 @@ export function App() {
   const platform = useStore((s) => s.platform);
   const settingsOpen = useStore((s) => s.settingsOpen);
   const board = useStore((s) => s.device.board);
+  const mini = useStore((s) => s.mini);
   const [onboarding, setOnboarding] = useState(null);
   const [palette, setPalette] = useState(false);
   const [help, setHelp] = useState(false);
@@ -62,6 +63,16 @@ export function App() {
 
   if (!ready) return <p className="empty">{t('common.loading')}</p>;
   if (step !== null) return <Onboarding step={step} onChange={saveOnboarding} />;
+  if (mini) {
+    return (
+      <div className="app">
+        <MiniTimer />
+        <Panel />
+        <Confirm />
+        <Toasts />
+      </div>
+    );
+  }
   return (
     <div className="app">
       <TopBar onSearch={() => setPalette(true)} />
@@ -120,8 +131,17 @@ function TopBar({ onSearch }) {
   const view = useStore((s) => s.device.view || defaultView(s.settings.view, window.innerWidth));
   const anchor = useStore((s) => s.device.anchor);
   const weekStart = useStore((s) => s.settings.weekStart);
-  const { setView, setAnchor, openPanel } = useStore.getState();
+  const { setView, setAnchor, openPanel, refreshNow, platform } = useStore.getState();
   const google = useStore((s) => s.accounts.google.connected);
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await refreshNow();
+    } finally {
+      setRefreshing(false);
+    }
+  };
   // A dot on "Tonen" when a calendar or project is hidden.
   const filtered = useStore((s) => s.calendars.some((c) => !s.calOn(c.id)) || s.settings.projects.some((p) => p.hidden));
   const [filter, setFilter] = useState(false);
@@ -175,6 +195,16 @@ function TopBar({ onSearch }) {
       {google && (
         <IconButton label={t('new.title')} onClick={() => openPanel({ type: 'new' })}>
           <Add20Regular />
+        </IconButton>
+      )}
+      {google && (
+        <IconButton label={t('common.refresh')} onClick={refresh} disabled={refreshing}>
+          <ArrowClockwise20Regular />
+        </IconButton>
+      )}
+      {platform && platform.kind === 'windows' && (
+        <IconButton label={t('mini.open')} onClick={() => platform.setMini(true)}>
+          <PictureInPicture20Regular />
         </IconButton>
       )}
       <IconButton label={t('settings.title')} onClick={() => useStore.setState({ settingsOpen: true })}>
@@ -311,7 +341,7 @@ function Palette({ onClose }) {
   const when = (r) => {
     if (!r.when) return '';
     const d = r.when instanceof Date ? r.when : new Date(r.when.length === 10 ? `${r.when}T00:00:00` : r.when);
-    return r.type === 'event' && !r.item.allDay ? `${fmtDate(d, locale)} ${fmtTime(d, locale)}` : fmtDate(d, locale);
+    return r.type === 'event' && !r.item.allDay ? `${fmtDate(d, locale)} ${fmtTime(d)}` : fmtDate(d, locale);
   };
   return (
     <Dialog title={t('search.title')} onClose={onClose} className="palette">

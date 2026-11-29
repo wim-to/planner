@@ -2,25 +2,28 @@
 // sign-ins (tokens.cjs, auth.cjs) and makes every network call for the window (apiRequest.cjs),
 // so the page itself never sees a token and can only reach the four fixed hosts.
 const { app, BrowserWindow, Menu, Notification, Tray, ipcMain, nativeImage, nativeTheme, net, protocol, safeStorage, screen, shell, systemPreferences } = require('electron');
+const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const Store = require('electron-store');
 const { createTokenStore } = require('./tokens.cjs');
 const { createAuth } = require('./auth.cjs');
 const { createApi } = require('./apiRequest.cjs');
-const { restoreBounds } = require('./windowState.cjs');
+const { MIN, miniBounds, restoreBounds } = require('./windowState.cjs');
 const { cleanNotification, cleanTimerState, menuItems, tooltip } = require('./tray.cjs');
 const { DEFAULT_COLOR, encodePNG, tint } = require('./trayIcon.cjs');
 const { APP_ORIGIN, APP_SCHEME, resolveBundlePath } = require('./bundlePath.cjs');
 const { createUpdater, updatesEnabled } = require('./updater.cjs');
 
 // encryptionKey only obfuscates the file; the sign-ins inside are encrypted with DPAPI (tokens.cjs).
-const store = new Store({ encryptionKey: 'planner-local-config-v1', defaults: { window: null, locale: 'nl' } });
+const store = new Store({ encryptionKey: 'planner-local-config-v1', defaults: { window: null, locale: 'nl', mini: false, miniPosition: null, alwaysOnTop: true } });
 
 let mainWindow = null;
 let tray = null;
 let quitting = false;
 let timerState = { running: false };
+// The mini timer: the window shows only the timer, small and (when chosen) always on top.
+let mini = store.get('mini') === true;
 // Started by Windows at sign-in ("Starten bij aanmelden"): stay in the tray until opened.
 const startHidden = process.argv.includes('--hidden');
 
@@ -67,6 +70,12 @@ function on(channel, listener) {
 const assetPath = (name) => path.join(__dirname, '..', 'assets', name);
 const THEME_SOURCES = { system: 'system', light: 'light', dark: 'dark' };
 const background = () => (nativeTheme.shouldUseDarkColors ? '#1c1c1c' : '#f7f7f7');
+// Mica (as Time Tracker) needs Windows 11 22H2 (build 22621) or later; elsewhere the window stays opaque.
+const useMica = (() => {
+  if (process.platform !== 'win32') return false;
+  const build = Number(os.release().split('.')[2]);
+  return Number.isFinite(build) && build >= 22621;
+})();
 
 function accentColor() {
   try {
@@ -79,6 +88,11 @@ function accentColor() {
 
 function saveBounds() {
   if (!mainWindow) return;
+  if (mini) {
+    const { x, y } = mainWindow.getBounds();
+    store.set('miniPosition', { x, y });
+    return;
+  }
   const maximized = mainWindow.isMaximized();
   const bounds = maximized ? mainWindow.getNormalBounds() : mainWindow.getBounds();
   store.set('window', { ...bounds, maximized });
@@ -90,9 +104,9 @@ function createWindow() {
   const bounds = restoreBounds(store.get('window'), [primary, ...areas.filter((a) => a !== primary)]);
   mainWindow = new BrowserWindow({
     ...bounds,
-    minWidth: 360,
-    minHeight: 480,
-    backgroundColor: background(),
+    minWidth: MIN.width,
+    minHeight: MIN.height,
+    ...(useMica ? { backgroundMaterial: 'mica', backgroundColor: '#00000000' } : { backgroundColor: background() }),
     autoHideMenuBar: true,
     show: false,
     icon: assetPath(process.platform === 'win32' ? 'icon.ico' : 'icon-256.png'),
@@ -104,7 +118,8 @@ function createWindow() {
       sandbox: true,
     },
   });
-  if (bounds.maximized) mainWindow.maximize();
+  if (mini) layoutMini();
+  else if (bounds.maximized) mainWindow.maximize();
   mainWindow.once('ready-to-show', () => {
     if (!startHidden) mainWindow.show();
   });
@@ -120,6 +135,7 @@ function createWindow() {
   const query = new URLSearchParams();
   const accent = accentColor();
   if (accent) query.set('accent', accent);
+  if (useMica) query.set('mica', '1');
   if (process.env.VITE_DEV_SERVER_URL) {
     const url = new URL(process.env.VITE_DEV_SERVER_URL);
     for (const [key, value] of query) url.searchParams.set(key, value);
@@ -147,6 +163,48 @@ function createWindow() {
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+}
+
+const workAreas = () => {
+  const primary = screen.getPrimaryDisplay().workArea;
+  return [primary, ...screen.getAllDisplays().map((d) => d.workArea).filter((a) => a !== primary)];
+};
+
+function layoutMini() {
+  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+  mainWindow.setMinimumSize(300, 400);
+  mainWindow.setResizable(false);
+  mainWindow.setMaximizable(false);
+  mainWindow.setFullScreenable(false);
+  mainWindow.setBounds(miniBounds(store.get('miniPosition'), workAreas()));
+  mainWindow.setAlwaysOnTop(store.get('alwaysOnTop') !== false);
+}
+
+function layoutFull() {
+  mainWindow.setAlwaysOnTop(false);
+  mainWindow.setResizable(true);
+  mainWindow.setMaximizable(true);
+  mainWindow.setFullScreenable(true);
+  mainWindow.setMinimumSize(MIN.width, MIN.height);
+  const b = restoreBounds(store.get('window'), workAreas());
+  if (b.x != null) mainWindow.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height });
+  else {
+    mainWindow.setSize(b.width, b.height);
+    mainWindow.center();
+  }
+  if (b.maximized) mainWindow.maximize();
+}
+
+/** Switches between the full planner and the mini timer; the page follows through 'window:mini'. */
+function setMini(value) {
+  if (!mainWindow) createWindow();
+  if (value === mini) return;
+  saveBounds();
+  mini = value;
+  store.set('mini', value);
+  if (value) layoutMini();
+  else layoutFull();
+  mainWindow.webContents.send('window:mini', value);
 }
 
 function showWindow() {
@@ -195,7 +253,22 @@ handle('shell:openExternal', (_event, url) => {
 
 on('app:setTheme', (_event, theme) => {
   nativeTheme.themeSource = THEME_SOURCES[theme] || 'system';
-  mainWindow?.setBackgroundColor(background());
+  if (!useMica) mainWindow?.setBackgroundColor(background());
+});
+
+// The mini timer (device-only). Both take a boolean, nothing else.
+handle('window:getMini', () => mini);
+handle('window:setMini', (_event, value) => {
+  if (typeof value !== 'boolean') throw new Error('Invalid value');
+  setMini(value);
+  return mini;
+});
+handle('window:getAlwaysOnTop', () => store.get('alwaysOnTop') !== false);
+handle('window:setAlwaysOnTop', (_event, value) => {
+  if (typeof value !== 'boolean') throw new Error('Invalid value');
+  store.set('alwaysOnTop', value);
+  if (mini && mainWindow) mainWindow.setAlwaysOnTop(value);
+  return value;
 });
 on('app:setLocale', (_event, value) => {
   if (value === 'nl' || value === 'en') store.set('locale', value);
@@ -222,6 +295,7 @@ function trayAction(id) {
     return;
   }
   showWindow();
+  if (id === 'mini') setMini(true);
   if (id === 'start' || id === 'stop') mainWindow?.webContents.send('tray:action', id);
 }
 

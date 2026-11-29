@@ -1,17 +1,17 @@
 // Tijd: the running timer, a new timer, the day's entries, and the stop dialog when Notion needs
 // an opdracht or a description first.
 import { useEffect, useState } from 'react';
-import { Delete16Regular, ErrorCircle16Regular, Play16Filled, Stop16Filled, Timer20Regular } from '@fluentui/react-icons';
+import { ArrowClockwise20Regular, Delete16Regular, ErrorCircle16Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled, Timer20Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, sameDay } from '../lib/dates.js';
-import { Dialog, Field, IconButton, capitalize, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
-import { currentRunning, startAt } from '../lib/timeTracking.js';
+import { Dialog, Field, IconButton, capitalize, fmtNumDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+import { currentRunning, runningTimers, startAt } from '../lib/timeTracking.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
 
 export function TimerChip() {
   const t = useT();
-  const running = useStore((s) => currentRunning(s.entries));
+  const running = useStore((s) => currentRunning(s.entries, s.activeTimerId));
   const stopTimer = useStore((s) => s.stopTimer);
   const openPanel = useStore((s) => s.openPanel);
   const canTrack = useStore((s) => s.accounts.notion.connected && s.settings.projects.some((p) => p.time));
@@ -43,7 +43,7 @@ export function TimerChip() {
   );
 }
 
-export function TimePane() {
+export function TimePane({ mini = false }) {
   const t = useT();
   const locale = useLocale();
   const dur = useDuration();
@@ -69,28 +69,200 @@ export function TimePane() {
           {t('time.loadError', { project: (projects.find((p) => p.id === pid) || {}).name || '', error: err })}
         </div>
       ))}
-      <div className="row">
-        <h3 className="grow" style={{ fontSize: 14 }}>{capitalize(day.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
-        <span className="muted">{dur(total)}</span>
-      </div>
-      {list.length ? (
-        <div className="list">
-          {list.map((e) => {
-            const p = projects.find((x) => x.id === e.projectId);
-            return (
-              <button key={e.id} type="button" className="list-row result" onClick={() => openPanel({ type: 'time', id: e.id })}>
-                <span className="sq" style={{ '--c': p ? p.color : undefined }} aria-hidden="true" />
-                <span className="grow ellipsis">{e.description || t('timer.noDescription')}</span>
-                <span className="muted small">
-                  {fmtTime(e.start, locale)}–{e.end ? fmtTime(e.end, locale) : t('timer.now')}
+      <RunningTimers />
+      {!mini && (
+        <>
+          <div className="row">
+            <h3 className="grow" style={{ fontSize: 14 }}>{capitalize(day.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
+            <span className="muted">{dur(total)}</span>
+          </div>
+          {list.length ? (
+            <div className="list">
+              {list.map((e) => {
+                const p = projects.find((x) => x.id === e.projectId);
+                return (
+                  <button key={e.id} type="button" className="list-row result" onClick={() => openPanel({ type: 'time', id: e.id })}>
+                    <span className="sq" style={{ '--c': p ? p.color : undefined }} aria-hidden="true" />
+                    <span className="grow ellipsis">{e.description || t('timer.noDescription')}</span>
+                    <span className="muted small">
+                      {fmtTime(e.start)}–{e.end ? fmtTime(e.end) : t('timer.now')}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="empty">{t('time.none')}</p>
+          )}
+        </>
+      )}
+      <RecentEntries />
+    </div>
+  );
+}
+
+/** "Lopende timers": every running entry (any day, any project) when more than one runs, as Time Tracker. */
+function RunningTimers() {
+  const t = useT();
+  useLocale();
+  const entries = useStore((s) => s.entries);
+  const activeTimerId = useStore((s) => s.activeTimerId);
+  const projects = useStore((s) => s.settings.projects);
+  const showNotionLink = useStore((s) => s.settings.showNotionLink);
+  const showArchiveAction = useStore((s) => s.settings.showArchiveAction);
+  const { stopTimer, deleteEntry, continueHere, platform } = useStore.getState();
+  const list = runningTimers(entries);
+  const current = currentRunning(entries, activeTimerId);
+  if (list.length < 2) return null;
+  return (
+    <section className="stack" style={{ gap: 8 }} aria-labelledby="running-title">
+      <h3 id="running-title" style={{ fontSize: 14 }}>{t('time.runningList')}</h3>
+      <div className="list">
+        {list.map((e) => {
+          const p = projects.find((x) => x.id === e.projectId);
+          const title = e.description || t('timer.noDescription');
+          const here = current && current.id === e.id;
+          return (
+            <div key={e.id} className="list-row">
+              <span className="sq" style={{ '--c': p ? p.color : undefined }} aria-hidden="true" />
+              <button type="button" className="result grow" style={{ padding: '4px 0', minWidth: 0 }} onClick={() => continueHere(e)} title={here ? t('timer.thisDevice') : t('timer.continueHere')}>
+                <span className="stack grow" style={{ gap: 0, minWidth: 0 }}>
+                  <span className="ellipsis">{title}</span>
+                  <span className="muted small ellipsis">
+                    {p ? p.name : ''} · {sameDay(e.start, new Date()) ? '' : `${fmtNumDate(e.start)} `}
+                    {fmtTime(e.start)}
+                    {here ? ` · ${t('timer.thisDevice')}` : ''}
+                  </span>
                 </span>
               </button>
+              {showNotionLink && e.url && (
+                <IconButton label={t('task.openNotion')} onClick={() => platform.openExternal(e.url)}>
+                  <Open16Regular />
+                </IconButton>
+              )}
+              {showArchiveAction && (
+                <IconButton label={t('timer.discard')} className="icon-btn danger" onClick={() => deleteEntry(e)}>
+                  <Delete16Regular />
+                </IconButton>
+              )}
+              <IconButton label={t('timer.stopThis', { title })} onClick={() => stopTimer(e)}>
+                <Stop16Filled />
+              </IconButton>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** "Recent": the last 15 stopped entries over all time projects, each with ▶ (start again with the same details). */
+function RecentEntries() {
+  const t = useT();
+  useLocale();
+  const recent = useStore((s) => s.recent);
+  const projects = useStore((s) => s.settings.projects);
+  const showNotionLink = useStore((s) => s.settings.showNotionLink);
+  const showArchiveAction = useStore((s) => s.settings.showArchiveAction);
+  const { restartEntry, deleteEntry, loadRecent, openPanel, platform } = useStore.getState();
+  return (
+    <section className="stack" style={{ gap: 8 }} aria-labelledby="recent-title">
+      <h3 id="recent-title" style={{ fontSize: 14 }}>{t('time.recent')}</h3>
+      {recent.error && (
+        <div className="error-line" role="alert">
+          <ErrorCircle16Regular aria-hidden="true" style={{ flex: 'none', marginTop: 2 }} />
+          <span className="grow">{t('time.recentError')}</span>
+          <button type="button" className="btn small" onClick={() => loadRecent()}>
+            {t('common.retry')}
+          </button>
+        </div>
+      )}
+      {recent.list.length ? (
+        <div className="list">
+          {recent.list.map((e) => {
+            const p = projects.find((x) => x.id === e.projectId);
+            return (
+              <div key={e.id} className="list-row">
+                <span className="sq" style={{ '--c': p ? p.color : undefined }} aria-hidden="true" />
+                <button type="button" className="result grow" style={{ padding: '4px 0', minWidth: 0 }} onClick={() => openPanel({ type: 'time', id: e.id })}>
+                  <span className="stack grow" style={{ gap: 0, minWidth: 0 }}>
+                    <span className="ellipsis">{e.description || t('timer.noDescription')}</span>
+                    <span className="muted small ellipsis">
+                      {p ? `${p.name} · ` : ''}
+                      {fmtNumDate(e.start)} {fmtTime(e.start)}–{e.end ? fmtTime(e.end) : ''}
+                    </span>
+                  </span>
+                </button>
+                {showNotionLink && e.url && (
+                  <IconButton label={t('task.openNotion')} onClick={() => platform.openExternal(e.url)}>
+                    <Open16Regular />
+                  </IconButton>
+                )}
+                {showArchiveAction && (
+                  <IconButton label={t('common.delete')} className="icon-btn danger" onClick={() => deleteEntry(e)}>
+                    <Delete16Regular />
+                  </IconButton>
+                )}
+                <IconButton label={t('timer.restart')} onClick={() => restartEntry(e)}>
+                  <Play16Filled />
+                </IconButton>
+              </div>
             );
           })}
         </div>
       ) : (
-        <p className="empty">{t('time.none')}</p>
+        !recent.loading && !recent.error && <p className="muted small" style={{ margin: 0 }}>{t('time.recentNone')}</p>
       )}
+    </section>
+  );
+}
+
+/** The Windows mini timer: a small window (always on top when chosen) with only the timer, as Time Tracker. */
+export function MiniTimer() {
+  const t = useT();
+  const running = useStore((s) => currentRunning(s.entries, s.activeTimerId));
+  const project = useStore((s) => (running ? s.settings.projects.find((p) => p.id === running.projectId) : null));
+  const google = useStore((s) => s.accounts.google.connected);
+  const { stopTimer, openPanel, refreshNow, platform } = useStore.getState();
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!running) return undefined;
+    const id = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [running]);
+  return (
+    <div className="mini">
+      <header className="row mini-bar">
+        <h1 className="grow" style={{ fontSize: 14 }}>{t('mini.open')}</h1>
+        {google && (
+          <IconButton label={t('common.refresh')} onClick={() => refreshNow()}>
+            <ArrowClockwise20Regular />
+          </IconButton>
+        )}
+        <IconButton label={t('mini.close')} onClick={() => platform.setMini(false)}>
+          <FullScreenMaximize20Regular />
+        </IconButton>
+      </header>
+      <div className="mini-body stack">
+        {running && (
+          <div className="card-s mini-clock" role="timer" aria-label={t('timer.running')}>
+            <button type="button" className="result" style={{ padding: 0 }} onClick={() => openPanel({ type: 'time', id: running.id })}>
+              <span className="stack grow" style={{ gap: 2, minWidth: 0 }}>
+                <span className="row muted small">
+                  <span className="sq" style={{ '--c': project ? project.color : undefined }} aria-hidden="true" />
+                  <span className="ellipsis">{project ? project.name : ''}</span>
+                </span>
+                <span className="ellipsis">{running.description || t('timer.noDescription')}</span>
+                <span className="mini-time">{clock(Date.now() - running.start.getTime())}</span>
+              </span>
+            </button>
+            <button type="button" className="btn primary" onClick={() => stopTimer(running)}>
+              <Stop16Filled /> {t('timer.stop')}
+            </button>
+          </div>
+        )}
+        {google ? <TimePane mini /> : <p className="empty">{t('signin.body')}</p>}
+      </div>
     </div>
   );
 }

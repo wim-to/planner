@@ -3,6 +3,7 @@
 // are kept as they are so no device throws away another device's settings.
 
 import { normalizeExtraProps } from './extraFields.js';
+import { DATE_FORMATS, TIME_FORMATS } from './format.js';
 
 export const VIEWS = ['day', '3day', 'week', 'month'];
 export const ROUNDING = [0, 5, 10, 15, 30];
@@ -36,6 +37,10 @@ export function defaultSettings() {
     slotCal: null,
     projects: [],
     groupByProject: false,
+    dateFormat: DATE_FORMATS[0],
+    timeFormat: TIME_FORMATS[0],
+    showNotionLink: true,
+    showArchiveAction: true,
   };
 }
 
@@ -111,6 +116,12 @@ export function normalizeSettings(input) {
     .map(normalizeProject)
     .filter((p) => p && !seen.has(p.id) && seen.add(p.id));
   out.groupByProject = x.groupByProject === true;
+  // Time Tracker's display settings (Wim, 2026-11-29): date and time format, and whether time
+  // entries show "Openen in Notion" and delete.
+  out.dateFormat = DATE_FORMATS.includes(x.dateFormat) ? x.dateFormat : d.dateFormat;
+  out.timeFormat = TIME_FORMATS.includes(x.timeFormat) ? x.timeFormat : d.timeFormat;
+  out.showNotionLink = x.showNotionLink !== false;
+  out.showArchiveAction = x.showArchiveAction !== false;
   return out;
 }
 

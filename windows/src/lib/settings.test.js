@@ -67,3 +67,15 @@ test('the time config keeps up to five extra fields in Time Tracker shape', () =
   ]);
   assert.deepEqual(normalizeSettings({ projects: [{ id: 'a', time: { db: 'd' } }] }).projects[0].time.extraProps, []);
 });
+
+test('date and time format and the Notion link / delete switches: Time Tracker options, defaults on', () => {
+  const d = normalizeSettings({});
+  assert.equal(d.dateFormat, 'DD/MM/YYYY');
+  assert.equal(d.timeFormat, '24h');
+  assert.equal(d.showNotionLink, true);
+  assert.equal(d.showArchiveAction, true);
+  const s = normalizeSettings({ dateFormat: 'YYYY-MM-DD', timeFormat: '12h', showNotionLink: false, showArchiveAction: false });
+  assert.deepEqual([s.dateFormat, s.timeFormat, s.showNotionLink, s.showArchiveAction], ['YYYY-MM-DD', '12h', false, false]);
+  const bad = normalizeSettings({ dateFormat: 'D-M-Y', timeFormat: 12, showNotionLink: 'no' });
+  assert.deepEqual([bad.dateFormat, bad.timeFormat, bad.showNotionLink], ['DD/MM/YYYY', '24h', true]);
+});

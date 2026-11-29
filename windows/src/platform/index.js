@@ -10,6 +10,8 @@
 //   onAuthChanged(cb), onFocus(cb)       return an unsubscribe function
 //   completeSignIn()          web: redeems a sign-in answer in the address; Windows: null
 //   storage                   {get(key), set(key, value)} for the local cache (JSON)
+//   getMini(), setMini(on), onMiniChanged(cb)   Windows mini timer window (web: always false)
+//   getAlwaysOnTop(), setAlwaysOnTop(on)        the mini timer stays on top (web: null)
 import { createElectronPlatform } from './electron.js';
 import { createWebPlatform } from './web.js';
 import { localJson } from './storage.js';
