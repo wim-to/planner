@@ -202,7 +202,9 @@ body.dragging-task .block.takes-tasks { outline: 1.5px solid color-mix(in srgb, 
 body.dragging-task .block.takes-tasks.drop-target { outline: 2px solid var(--accent); background-color: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
 .period-btn { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; border: 0; background: transparent; font: inherit; color: inherit; padding: 2px 6px; border-radius: var(--r-m); cursor: pointer; }
 .period-btn:hover { background: var(--surface-2); }
-.mini-month { border-bottom: 1px solid var(--border); padding: 8px 16px 12px; display: flex; flex-direction: column; align-items: center; }
+/* The calendar below gives up its height first; only on a very short window does the month shrink, and then it scrolls instead of running under the dock. */
+.mini-month { flex: 0 1 auto; min-height: 0; overflow-y: auto; border-bottom: 1px solid var(--border); padding: 8px 16px 12px; display: flex; flex-direction: column; align-items: center; }
+.mini-month > * { flex: none; }
 .mini-head { display: flex; align-items: center; gap: 4px; width: 100%; max-width: 320px; }
 .mini-title { flex: 1; font-weight: 600; font-size: 14px; text-transform: capitalize; }
 .mini-grid { display: grid; grid-template-columns: repeat(7, 40px); justify-items: center; row-gap: 2px; }

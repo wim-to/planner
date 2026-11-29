@@ -307,7 +307,11 @@ project is not offered in the new-timer dialog.
   that day; a task dropped on a day is planned on it for the whole day.
 - **Fold-out month** (Wim, 2026-11-29, every platform): a tap on the period title folds a month out
   under the top bar, as in Google Calendar (the arrow turns). Its arrows show another month; a tap
-  on a day goes there in the current view and folds it back. It replaces the date picker.
+  on a day goes there in the current view and folds it back. It replaces the date picker. Where
+  Taken and Tijd sit below the calendar (the website on a phone or narrow window, the Android
+  phone), the whole month always shows above them: opening it folds Taken down to its tab row (the
+  website) or its peek (Android), and opening Taken again (a tab, the arrow, pulling the sheet up)
+  folds the month back. On a very short screen the month scrolls instead of running under Taken.
 - **Month view drag and drop** (Wim, 2026-11-29): a task dropped on a day is planned on it for the
   whole day. While something is dragged, every day gets a thin primary outline, and the day under
   the finger a thick one with a light fill. On Android an event or task can be dragged from the
