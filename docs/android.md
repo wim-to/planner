@@ -19,7 +19,8 @@ Google account, and the two synced documents.
 | Plain logic | `data/model` | Settings codec, slots, membership (slot and meeting tasks), planning, time tracking, reminders, recurrence, agenda and search, Notion property edits. No Android types; unit tested on the JVM |
 | `PlannerViewModel` | `viewmodel` | Screen state as `StateFlow`: view and date, the 60 s refresh, dialogs, timers, notices |
 | UI | `ui/` | Calendar (day, 3 days, week, month), Tasks sheet or pane, dialogs, settings, onboarding, search, drag and drop |
-| Notifications | `notify/` | Alarms for reminders, the ongoing timer notification with Stop, the periodic background refresh, the boot receiver |
+| Notifications | `notify/` | Alarms for reminders, the ongoing timer notification with Stop, the periodic background refresh, the boot receiver, timer pushes from Windows and the website (`TimerPushService`, Firebase Cloud Messaging) |
+| Timer pushes | `data/repo/PushRegistrar.kt`, `data/api/PushClient.kt`, `data/model/RemoteTimer.kt` | Registers the phone's Firebase push token with the Planner server while signed in with Google; applies a pushed timer to the loaded entries ([architecture.md](architecture.md#timer-notifications-on-the-phone-firebase-cloud-messaging)) |
 | Widgets | `widget/Widgets.kt` | Vandaag, Volgende, Taken, Timer and Week home-screen widgets (Glance) |
 
 ## Flow
@@ -59,7 +60,12 @@ Google account, and the two synced documents.
   receiver schedules it again after a restart or an update.
 - The running timer has an ongoing notification with its running time and **Stop**. Stop writes to
   Notion itself, so it works with the app closed. When it fails, the notification says so and offers
-  **Opnieuw proberen**; an opdracht that cannot be chosen alone sends you to the app.
+  **Opnieuw proberen**; an opdracht that cannot be chosen alone sends you to the app. The
+  notification has the project's colour.
+- **A timer started, changed or stopped on Windows or the website** arrives as a Firebase push
+  message (`TimerPushService`): the notification and the widgets follow within seconds, also with
+  the app closed. A timer started on the phone is never replaced, and removing the notification for
+  a timer stopped elsewhere writes nothing to Notion.
 - Notifications are asked for once (Android 13+). Settings show when they or exact alarms are off,
   with a link to the phone's settings.
 
@@ -80,7 +86,7 @@ Glance widgets, refreshed by `Background.update`:
 | What | Where | Backed up |
 |---|---|---|
 | Synced settings and their sync state | DataStore `planner_settings` | Yes (Android backup) |
-| Device-only state: view, date, the planning document, remembered choices | DataStore `planner_device` | No |
+| Device-only state: view, date, the planning document, remembered choices, the push token the server has | DataStore `planner_device` | No |
 | Sign-ins (Google; for Notion and ClickUp only the access token, the server keeps the rest) | EncryptedSharedPreferences `planner_tokens` | No |
 | Last loaded data (offline copy) | One JSON file in the no-backup folder | No |
 | Scheduled reminder ids | SharedPreferences `planner_alarms` | No |

@@ -44,12 +44,13 @@ All tests are unit tests. Windows and website: 151 tests across 24 files:
 | `src/lib/extraFields.test.js` | Extra fields: the stored list (at most five, old string form, unknown keys kept), which properties can be one, the Notion value per type written, cleared and read back, default values, required fields |
 | `src/lib/clients.test.js` | Google, Notion and ClickUp clients: paging, guests never notified by default, done tasks, task fields |
 | `src/lib/calsync.test.js` | Sync label (adopting an existing `Sync-NNNNN:`), settings with the Apps Script field names, token on/off with the frequency, run and clear calls |
+| `src/lib/timerPush.test.js` | Timer events for the phones: what a start, edit and stop send, in order, the stopped entry named in the next start, nothing without Google, a failed send doesn't block the next |
 | `src/lib/notify.test.js` | Which reminders fire when: own and calendar-default popups, all-day items, planned tasks and deadlines, long-running timers |
 | `src/lib/commands.test.js` | Search, shortcuts (never while typing), undo window, RSVP and join links, "this event / this and following / all" edits of recurring events (`recurring.js`) |
 | `src/lib/onboarding.test.js` | First-run steps, going back without Google, skip and finish |
 | `src/lib/webSession.test.js` | Web sign-in (PKCE, start page, callback), addresses (Google direct, Notion/ClickUp through the server), renewal; Notion and ClickUp from the server (`/tokens`): taken on a new browser, uploaded once from an older sign-in, disconnect everywhere (also when offline), server renewal and 410, Google needed first |
 | `src/platform/web.test.js` | Redirect sign-in keeps the verifier per tab; the callback is redeemed and the address cleaned; forged callbacks refused |
-| `electron/apiRequest.test.cjs` | Fixed host per service, refused shapes, the token per service, one renewal on 401, a ClickUp 401 retried only with a newer token |
+| `electron/apiRequest.test.cjs` | Fixed host per service, refused shapes (`push` only posts `timer`), the token per service, one renewal on 401, a ClickUp 401 retried only with a newer token |
 | `electron/auth.test.cjs` | Windows sign-in through the server and a local callback, renewal, "sign in again"; the same `/tokens` behaviour as the web (hand-over, migration, disconnect everywhere, server renewal, ClickUp never renewed) |
 | `electron/tokens.test.cjs` | Sign-ins encrypted at rest, plain fallback, unreadable ones count as signed out |
 | `electron/tray.test.cjs` | Tray menu and tooltip with and without a running timer |
@@ -57,7 +58,7 @@ All tests are unit tests. Windows and website: 151 tests across 24 files:
 | `electron/buildConfig.test.cjs` | The real app keeps its name, app ID and installer ID; the Dev build is a separate app |
 | `electron/bundlePath.test.cjs` | `app://bundle/` maps only to files inside `dist/` |
 
-Android: JVM tests in `android/app/src/test/` (129 tests):
+Android: JVM tests in `android/app/src/test/` (135 tests):
 
 | File | Covers |
 |---|---|
@@ -74,10 +75,11 @@ Android: JVM tests in `android/app/src/test/` (129 tests):
 | `AccountsTest`, `ServerAccountsTest`, `TokensClientTest`, `DocSyncerTest` | Sign-in and renewal; Notion and ClickUp from the server (`/tokens`) as on the web and Windows; the synced documents: offline copy, save, 409 merge |
 | `FormatTest`, `AppLanguageTest` | Month titles, the widget's "next" text and lengths as "1 u 42" in the app's language; the app language as a locale (nl-BE, en-GB) |
 | `BackupRulesTest` | Only the settings file is backed up; tokens and caches never |
+| `RemoteTimerTest`, `PushRegistrarTest`, `PushClientTest` | Timer pushes: reading the message (ids as the app keeps them), following a start only without an own timer (or for the same or the switched-away entry), a stop ends only its entry, unknown projects ignored; registering the push token while signed in with Google and removing it before the sign-out; `/push/devices` with the Google token |
 
 Plus the release-script tests in `android/scripts/tests/` (version parsing and bumping, version codes, keystore-secret decoding).
 
-Worker (`worker/`): 52 tests in `src/index.test.js` (sign-in start, callback and token swap for Google, Notion and ClickUp, the website and its files), `src/sync.test.js` (settings and planning documents per Google account, 409 on an older base), `src/proxy.test.js` (Notion and ClickUp pass-through for the website, nothing else) `src/calsync.test.js` (copies, private and custom modes, buffers, labels, the schedule, clearing copies) and `src/tokens.test.js` (Notion and ClickUp sign-ins per Google account: sealed at rest, refresh tokens never in an answer, renewal by the server with the rotated pair stored, a refused renewal deletes, disconnect, unknown services, at most one renewal per call), run with `node --test` in the "Worker" CI job.
+Worker (`worker/`): 66 tests in `src/index.test.js` (sign-in start, callback and token swap for Google, Notion and ClickUp, the website and its files), `src/sync.test.js` (settings and planning documents per Google account, 409 on an older base), `src/proxy.test.js` (Notion and ClickUp pass-through for the website, nothing else) `src/calsync.test.js` (copies, private and custom modes, buffers, labels, the schedule, clearing copies) and `src/tokens.test.js` (Notion and ClickUp sign-ins per Google account: sealed at rest, refresh tokens never in an answer, renewal by the server with the rotated pair stored, a refused renewal deletes, disconnect, unknown services, at most one renewal per call) and `src/push.test.js` (timer notifications: phones per Google account, at most 10, only the push token stored, unregister, gone tokens forgotten, the FCM access token reused, nothing sent without the secret, refused input, the signed JWT checked with the public key), run with `node --test` in the "Worker" CI job.
 
 ## Strategy
 

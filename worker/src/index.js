@@ -6,9 +6,12 @@
 //                                       (tokens.js, KV), so they follow the Google account
 //  - /calsync/...                       calendar sync: copies events between calendars (calsync.js,
 //                                       also run every 15 minutes by the cron trigger)
+//  - /push/...                          timer notifications on the phones through Firebase Cloud
+//                                       Messaging (push.js, fcm.js; phone tokens per Google account in KV)
 //  - everything else                    the web version itself (../web/dist, built from windows/)
 // Client IDs are in wrangler.toml (public). Secrets, set in the Cloudflare dashboard and never in this
-// repository: GOOGLE_CLIENT_SECRET, NOTION_CLIENT_SECRET, CLICKUP_CLIENT_SECRET and STATE_SECRET.
+// repository: GOOGLE_CLIENT_SECRET, NOTION_CLIENT_SECRET, CLICKUP_CLIENT_SECRET, STATE_SECRET and (optional)
+// FCM_SERVICE_ACCOUNT.
 // See docs/sign-in-setup.md.
 
 import { appRedirect, authorizeUrl, challengeFor, exchangeToken, parseStart, SERVICES, signState, verifyState } from './oauth.js';
@@ -17,6 +20,7 @@ import { handleProxy } from './proxy.js';
 import { handleSync } from './sync.js';
 import { handleCalsync, scheduledCalsync } from './calsync.js';
 import { handleTokens } from './tokens.js';
+import { handlePush } from './push.js';
 
 const json = (status, body) =>
   new Response(JSON.stringify(body), {
@@ -93,6 +97,7 @@ export async function handleRequest(request, env, fetchImpl = fetch) {
   if (url.pathname.startsWith('/sync/')) return handleSync(request, env, fetchImpl);
   if (url.pathname === '/tokens' || url.pathname.startsWith('/tokens/')) return handleTokens(request, env, fetchImpl);
   if (url.pathname.startsWith('/calsync/')) return handleCalsync(request, env, fetchImpl);
+  if (url.pathname.startsWith('/push/')) return handlePush(request, env, fetchImpl);
   if (env.ASSETS) return env.ASSETS.fetch(request);
   return json(404, { error: 'not_found' });
 }

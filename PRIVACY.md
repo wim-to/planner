@@ -1,8 +1,8 @@
 # Privacy policy
 
-_Last updated: 2026-11-28_
+_Last updated: 2026-11-29_
 
-Planner (web, Windows and Android) plans your Notion and ClickUp tasks in your Google Calendar and tracks your time in Notion. The apps have no analytics, advertising or crash reporting. The website counts visits with Cloudflare Web Analytics (see below). The same text is on the website: `web/public/privacy.html` (https://planner.wim.to/privacy.html).
+Planner (web, Windows and Android) plans your Notion and ClickUp tasks in your Google Calendar and tracks your time in Notion. The apps have no analytics, advertising or crash reporting. Timer notifications on Android go through Google's Firebase Cloud Messaging (see below). The website counts visits with Cloudflare Web Analytics (see below). The same text is on the website: `web/public/privacy.html` (https://planner.wim.to/privacy.html).
 
 ## What Planner reads and changes
 
@@ -10,6 +10,7 @@ Planner (web, Windows and Android) plans your Notion and ClickUp tasks in your G
 - **Notion (api.notion.com).** You choose on Notion's own page which pages and databases Planner may use. Planner reads your tasks and time entries there, and creates and updates them when you plan a task or track time. When you add an extra field for a person to a time database, Planner reads the list of people in your Notion workspace (names) to offer them as choices; it keeps that list only in memory.
 - **ClickUp (api.clickup.com).** Planner reads the tasks in the workspaces you allow, and updates their dates, assignees and status when you change them in Planner.
 - **Updates (Windows app only).** A few times a day the installed app asks GitHub (github.com) whether a newer Planner release exists and, if so, downloads it from GitHub's release storage. It sends nothing about you or your data, only what any download sends (such as your IP address), under [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
+- **Google Firebase Cloud Messaging (Android, while signed in with Google).** Delivers the timer notifications below. To get a push address, the Android app registers with Firebase, which sees your phone's app installation ID and IP address, under [Google's privacy policy](https://policies.google.com/privacy) and the [Firebase privacy information](https://firebase.google.com/support/privacy). The message itself carries the timer details below. No Firebase analytics or crash reporting is used.
 - Nothing is sent anywhere else. Links you open from the app (a Notion page, a ClickUp task, a video call) open in your browser.
 
 Planner's use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.
@@ -23,6 +24,7 @@ A small Cloudflare Worker run for this app (`worker/`).
 - *Your settings across devices:* the server keeps two small documents per Google account: your Planner settings (projects, colours, which calendars, databases and lists to use, notification and calendar sync choices) and your planning (the dates you planned ClickUp tasks on, and which tasks you added to which meeting, by task and event id). They hold no task contents, events, time entries or sign-in tokens.
 - *Your Notion and ClickUp connections across devices:* so you connect Notion and ClickUp only once, the server keeps those sign-ins (the tokens Notion and ClickUp gave Planner) per Google account, encrypted, and gives them to the other browsers and devices where you sign in with the same Google account. It renews the Notion sign-in itself, so the renewal token never leaves the server. **Loskoppelen** (disconnect) of Notion or ClickUp on any device deletes it from the server and so from every device.
 - *Calendar sync (only if you turn it on):* to copy events between your calendars on a schedule while no app is open, the server keeps your Google renewal token, encrypted, and uses it only to read your chosen source calendars and write copies into your chosen destination calendar. It keeps the time and the counts of the last run, never the events. Setting **Automatisch synchroniseren** to **Uit** deletes the token.
+- *Timer notifications on the phone:* each Android phone signed in with Google gives the server its push address (a Firebase Cloud Messaging token), which it keeps under your Google account, at most 10 per account. When you start, change, stop or discard a timer on Windows or the website, that device sends the timer (its Notion page ID, project, start time, description and linked task and opdracht IDs) to the server, which passes it on to your phones through Firebase and does not keep it. Signing out of Google on the phone removes its push address.
 - *Visit counts (website only):* the website at planner.wim.to uses Cloudflare Web Analytics, which counts page views and load times without cookies and without following you across sites. It sees no tasks, events or sign-ins. The Windows and Android apps don't use it.
 - Cloudflare, which runs it, sees the requests like any web host does (for example your IP address), under [Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/).
 
@@ -40,21 +42,28 @@ The Windows uninstaller keeps your settings folder, so a reinstall picks up wher
 ## Android
 
 The Android app calls the same services as above (Google Calendar, Notion, ClickUp and Planner's
-server for signing in, your Notion and ClickUp connections and the two synced documents) and nothing else. It does not use the server's
+server for signing in, your Notion and ClickUp connections, the two synced documents and the push
+address for timer notifications) and Firebase Cloud Messaging, and nothing else. It does not use the server's
 pass-through.
 
 - **Stored on the phone:** your sign-ins, encrypted with the Android Keystore
   (`EncryptedSharedPreferences`); your settings; a copy of what was last loaded, so the app opens
-  offline; the view and date you last used; the project you last started a timer for; and which reminders are scheduled. Your sign-ins, the
-  copy and the reminders are never included in Android's backup or phone-to-phone transfer. Your
+  offline; the view and date you last used; the project you last started a timer for; which reminders are scheduled; and, while signed in
+  with Google, the push address the server has for the phone. Your sign-ins, the copy, the push
+  address and the reminders are never included in Android's backup or phone-to-phone transfer. Your
   settings can be, if you turned Android's backup on. Uninstalling the app deletes everything.
 - **Reminders and widgets** are worked out on the phone from that copy. Every 30 minutes, when there
   is a network, the app loads the coming days in the background to keep them up to date.
+- **A timer from the PC or the website** arrives as a push message and only changes the timer
+  notification and the widgets on the phone; nothing is written to Notion for it.
 - **Sharing to Planner:** text you share from another app is only used to fill in the new task.
 
 Permissions:
 
 - **Internet:** to talk to the services above.
+- **Receive push messages** (`com.google.android.c2dm.permission.RECEIVE`), **network state** and
+  **wake lock**: added by Firebase Cloud Messaging, to receive timer notifications from the PC and
+  the website. Network state and wake lock are also used by the widgets' background updates.
 - **Notifications:** reminders and the running timer. You can refuse it; the app works without.
 - **Alarms and reminders** (`SCHEDULE_EXACT_ALARM`): so reminders come on the minute. Without it they can be a few minutes late.
 - **Run at startup** (`RECEIVE_BOOT_COMPLETED`): to schedule the reminders and the background refresh again after the phone restarts.

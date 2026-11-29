@@ -38,6 +38,7 @@ test('web addresses: Google direct, Notion and ClickUp through the same origin',
   assert.equal(buildWebUrl('notion', ORIGIN, 'databases/x/query'), `${ORIGIN}/api/notion/databases/x/query`);
   assert.equal(buildWebUrl('clickup', ORIGIN, 'team/1/task', { 'space_ids[]': ['a', 'b'] }), `${ORIGIN}/api/clickup/team/1/task?space_ids%5B%5D=a&space_ids%5B%5D=b`);
   assert.equal(buildWebUrl('sync', ORIGIN, 'settings'), `${ORIGIN}/sync/settings`);
+  assert.equal(buildWebUrl('push', ORIGIN, 'timer'), `${ORIGIN}/push/timer`);
   assert.throws(() => buildWebUrl('google', ORIGIN, '../x'));
   assert.throws(() => buildWebUrl('google', ORIGIN, '//evil.example/x'));
 });

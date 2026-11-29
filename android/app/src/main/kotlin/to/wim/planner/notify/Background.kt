@@ -1,5 +1,6 @@
 package to.wim.planner.notify
 
+import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -11,6 +12,7 @@ import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Reminders
 import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.data.model.TimeTracking
+import to.wim.planner.ui.components.hexColor
 import to.wim.planner.widget.Widgets
 import java.time.ZoneId
 
@@ -53,6 +55,7 @@ object Background {
                 settings.project(run.projectId)?.name,
                 problem?.takeIf { it.first == run.id }?.second,
                 stopOpensApp = TimeTracking.stopNeedsApp(settings.project(run.projectId)?.time, run),
+                color = settings.project(run.projectId)?.color?.let { hexColor(it).toArgb() },
             )
         } else {
             problem = null

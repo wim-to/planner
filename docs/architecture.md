@@ -38,7 +38,7 @@ Planner on Windows and the web is one React UI (`windows/src/`) that runs in two
 | Component | File | Responsibility |
 |---|---|---|
 | Main process | `windows/electron/main.cjs` | Window (size and position remembered), tray with the running timer, close to tray, start with Windows (`--hidden`), notifications, single instance, `app://` protocol, CSP, navigation and permission blocking. Registers every IPC handler through `handle()` (sender check). |
-| Network door | `windows/electron/apiRequest.cjs` | One fixed host per service (Google Calendar, Notion, ClickUp, `planner.wim.to/sync/` and `/calsync/`); adds the token the renderer never sees; renews once on 401. |
+| Network door | `windows/electron/apiRequest.cjs` | One fixed host per service (Google Calendar, Notion, ClickUp, `planner.wim.to/sync/`, `/calsync/` and `/push/timer`); adds the token the renderer never sees; renews once on 401. |
 | Sign-in | `windows/electron/auth.cjs`, `tokens.cjs` | Sign-in through the server with a local callback; tokens encrypted with `safeStorage`; Notion and ClickUp taken from and handed to the server (`/tokens`). |
 | Preload bridge | `windows/electron/preload.cjs` | `window.plannerAPI` through `contextBridge` ([api.md](api.md)). |
 | Platform adapter | `windows/src/platform/` | The same interface on Windows and the web. |
@@ -67,6 +67,41 @@ Google is signed in on each device; **Notion and ClickUp follow the Google accou
 
 A timer is a page in the project's Notion time-entries database, with the same properties as Time Tracker for Notion, so either app adopts the other's running timer ([planner-spec.md](planner-spec.md), section 5). The extra fields of a time database (`project.time.extraProps`) have their rules in `src/lib/extraFields.js` and, on Android, `data/model/ExtraFields.kt`, the same per Notion type; the poll's guards (`reconcileEntries` / `TimeTracking.reconcile`) keep a timer this device just started or stopped as it is for 60 seconds.
 
+### Timer notifications on the phone (Firebase Cloud Messaging)
+
+Each device sees the others' timers by loading Notion (every 60 seconds while open, every 30
+minutes in the background on Android). So that a timer started on the PC shows on the phone at once,
+the timer actions go through the Planner server to the phone as a push message:
+
+1. **Android registers** (`data/repo/PushRegistrar.kt`, `data/api/PushClient.kt`): while signed in
+   with Google (which settings sync uses) the app asks Firebase for a push token (auto-init is off,
+   so none exists before) and hands it to `PUT /push/devices`. At start, and after every Google
+   sign-in; a new token from Firebase (`onNewToken`) is registered too. **Afmelden** of Google first
+   removes it (`DELETE /push/devices`) and deletes the Firebase token. The registered token is kept
+   in the device-only DataStore (`planner_device`, never backed up).
+2. **Windows and the website send** (`windows/src/lib/timerPush.js`, called from the store): after
+   starting, editing (description, start, opdracht), stopping or discarding a running timer on that
+   device, `POST /push/timer` through the platform door (`request('push', …)`, Google bearer). Only
+   actions on the device itself are sent, never what a refresh brings in, so two open devices don't
+   echo each other. Events go out in order; the entry stopped last is named in the next start
+   (`previousEntryId`), because push messages can arrive out of order. Tied to the Google sign-in,
+   like settings sync; no extra switch. A failure changes nothing in the app.
+3. **The worker passes it on** (`worker/src/push.js`, `fcm.js`) to every phone of that Google
+   account as a high-priority data message (FCM HTTP v1 API, service account key in the secret
+   `FCM_SERVICE_ACCOUNT`, JWT signed with WebCrypto). It keeps only the phones' tokens (at most 10
+   per account, `dev:<sub>` in KV) and forgets tokens Firebase reports gone. Without the secret it
+   sends nothing. At most 12 outgoing calls per message (Workers Free allows 50).
+4. **Android shows it** (`notify/TimerPushService.kt`, rules in `data/model/RemoteTimer.kt`): the
+   running entry is added to or updated in the loaded entries (or marked stopped), and
+   `Background.update` shows, updates or removes the existing timer notification (in the project's
+   colour) and refreshes the widgets. A start is followed only while the phone runs no timer of its
+   own, or shows that one or the one the sender switched away from: **a timer started on the phone
+   is never replaced**. A stop only ends the entry it names. Nothing is written to Notion; the next
+   refresh reads the real entries.
+
+Only Windows and the website send; the phone sends no pushes (the PC sees a phone's timer at its
+60-second refresh). See [decisions.md](decisions.md) (2026-11-29).
+
 ### Settings and planning sync
 
 `src/lib/syncDoc.js` keeps a local copy, saves 1 s after a change with the version it was based on, pulls on start, on focus and every minute, and on a 409 merges the local unsaved keys onto the newer copy.
@@ -88,6 +123,7 @@ Settings (key `calsync`, the owner's Apps Script field names) are edited in Sett
 | Synced settings and planning | Server (Workers KV, per Google account) | same |
 | Calendar sync token | Server, encrypted, only while a frequency is on | same |
 | Notion and ClickUp sign-ins | Server, encrypted, per Google account (`/tokens`); on the PC only the access token | same; in the browser only the access token |
+| Phones' push tokens (timer notifications) | Server, per Google account (`/push/devices`), at most 10; the PC sends but stores none | same |
 
 The Dev build uses `%APPDATA%\Planner Dev`.
 
