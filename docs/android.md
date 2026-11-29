@@ -18,7 +18,7 @@ Google account, and the two synced documents.
 | `PlannerRepository` | `data/repo` | Loads the visible days from every source, keeps the last good data per source, writes plans, slots, events and time entries, emits notices with undo |
 | Plain logic | `data/model` | Settings codec, slots, membership (slot and meeting tasks), planning, time tracking, reminders, recurrence, agenda and search, Notion property edits. No Android types; unit tested on the JVM |
 | `PlannerViewModel` | `viewmodel` | Screen state as `StateFlow`: view and date, the 60 s refresh, dialogs, timers, notices |
-| UI | `ui/` | Calendar (day, 3 days, week, month), Tasks sheet or pane, dialogs, settings, onboarding, search, drag and drop |
+| UI | `ui/` | Calendar (day, 3 days, week, month), Tasks sheet or pane, dialogs, settings, onboarding, search, drag and drop, the Tijd screen (`ui/time/TimeScreen.kt`: new timer, Lopende timers, Recent) |
 | Notifications | `notify/` | Alarms for reminders, the ongoing timer notification with Stop, the periodic background refresh, the boot receiver, timer pushes from Windows and the website (`TimerPushService`, Firebase Cloud Messaging) |
 | Timer pushes | `data/repo/PushRegistrar.kt`, `data/api/PushClient.kt`, `data/model/RemoteTimer.kt` | Registers the phone's Firebase push token with the Planner server while signed in with Google; applies a pushed timer to the loaded entries ([architecture.md](architecture.md#timer-notifications-on-the-phone-firebase-cloud-messaging)) |
 | Widgets | `widget/Widgets.kt` | Vandaag, Volgende, Taken, Timer and Week home-screen widgets (Glance) |
@@ -43,6 +43,13 @@ Google account, and the two synced documents.
 - **Moving around:** tap the month in the top bar to jump to any date. The view (Dag, 3 dagen,
   Week, Maand) is chosen in the menu, or on a wide screen (tablet, unfolded phone) with the
   segmented buttons in the top bar.
+- **Time:** the menu's **Tijd** opens Recent (the last 15 stopped entries, with ▶) and, when more
+  than one timer runs, Lopende timers ("Hier verdergaan" makes one this phone's timer for the
+  bar, the notification and the widgets). The timer notification is public, so it shows on the
+  lock screen. Clock times and numeric dates use the synced `timeFormat` and `dateFormat`
+  (`ui/Format.kt` through `data/model/DisplayFormat.kt`; the time picker switches to AM/PM with
+  12h). **Dynamische kleuren** (Android 12+, device-only, off by default) uses
+  `dynamicLightColorScheme`/`dynamicDarkColorScheme` in `PlannerTheme`.
 
 ## Notifications and the background
 
@@ -86,9 +93,9 @@ Glance widgets, refreshed by `Background.update`:
 | What | Where | Backed up |
 |---|---|---|
 | Synced settings and their sync state | DataStore `planner_settings` | Yes (Android backup) |
-| Device-only state: view, date, the planning document, remembered choices, the push token the server has | DataStore `planner_device` | No |
+| Device-only state: view, date, the planning document, remembered choices, the push token the server has, Dynamische kleuren | DataStore `planner_device` | No |
 | Sign-ins (Google; for Notion and ClickUp only the access token, the server keeps the rest) | EncryptedSharedPreferences `planner_tokens` | No |
-| Last loaded data (offline copy) | One JSON file in the no-backup folder | No |
+| Last loaded data (offline copy, with Recent and the timer chosen with "Hier verdergaan") | One JSON file in the no-backup folder | No |
 | Scheduled reminder ids | SharedPreferences `planner_alarms` | No |
 
 `res/xml/backup_rules.xml` and `data_extraction_rules.xml` include only `planner_settings`

@@ -45,7 +45,7 @@ planner/
 │   │   ├── tokens.cjs                The sign-ins encrypted at rest with safeStorage (DPAPI)
 │   │   ├── tray.cjs                  Tray menu and tooltip (with the running timer)
 │   │   ├── updater.cjs               Automatic updates from GitHub Releases (not in the Dev build)
-│   │   ├── windowState.cjs           Window size and position, kept on a screen that still exists
+│   │   ├── windowState.cjs           Window size and position (and the mini timer's), kept on a screen that still exists
 │   │   └── bundlePath.cjs            Safe app://bundle/ → dist/ file mapping
 │   └── src/
 │       ├── main.jsx                  React root
@@ -56,11 +56,12 @@ planner/
 │       ├── platform/                 The only place the UI touches the system: electron.js (window.plannerAPI),
 │       │                             web.js (redirect sign-in, localStorage), storage.js
 │       ├── store/useStore.js         All state and actions (Zustand): load, plan, save, undo, timers, sync
-│       ├── components/               Calendar, Tasks, Time, Panels (event, slot, task, new), Settings, Onboarding, ui
+│       ├── components/               Calendar, Tasks, Time (with Lopende timers, Recent, the Windows mini timer), Panels (event, slot, task, new), Settings, Onboarding, ui
 │       ├── lib/                      Plain modules, each with a *.test.js where it has logic
 │       │   ├── google.js, notion.js, clickup.js   The three API clients (through the platform's request door)
 │       │   ├── planning.js           Time-slot descriptions, meeting links, deadline buckets, day layout
-│       │   ├── timeTracking.js       Timer rules shared with Time Tracker for Notion
+│       │   ├── timeTracking.js       Timer rules shared with Time Tracker for Notion (also Recent, running timers, start again)
+│       │   ├── format.js             Date and time formats of Settings (as Time Tracker)
 │       │   ├── settings.js, syncDoc.js  The synced settings/planning documents, offline copy and merge
 │       │   ├── calsync.js            Calendar sync settings and server calls
 │       │   ├── timerPush.js          Tells the phones about timer actions (POST /push/timer)
@@ -96,7 +97,7 @@ planner/
             │   ├── data/
             │   │   ├── api/          GoogleCalendarClient, NotionClient, ClickUpClient, SyncClient, PushClient, Http (retries)
             │   │   ├── auth/         Accounts and Auth: PKCE sign-in through the server, token renewal
-            │   │   ├── model/        Plain logic: Settings, Slots, Membership, Planning, TimeTracking, RemoteTimer, Reminders, Recurrence, Agenda, TaskProps, SyncMerge
+            │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, TimeTracking, RemoteTimer, Reminders, Recurrence, Agenda, TaskProps, SyncMerge
             │   │   └── repo/         PlannerRepository, DocSyncer (synced documents), PushRegistrar (push token), AndroidStores (DataStore, tokens, offline copy), Notices
             │   ├── notify/           Notifications, Alarms, Background (reschedule, timer notification), Receivers (reminder, Stop, boot, refresh job), TimerPushService (timer pushes)
             │   ├── widget/           Widgets.kt: the five Glance widgets and their receivers
@@ -105,6 +106,7 @@ planner/
             │   │   ├── tasks/        TasksPanel (the Tasks sheet or pane)
             │   │   ├── dialogs/      EventDialog, TaskDialog, TimeDialogs (time entry, new timer, quick add)
             │   │   ├── settings/     SettingsScreen, ProjectEditor, ColorPicker
+            │   │   ├── time/         TimeScreen (the menu's Tijd: new timer, Lopende timers, Recent)
             │   │   ├── onboarding/   First-run steps
             │   │   ├── drag/         Drag and drop between Tasks and the calendar
             │   │   ├── components/   Shared rows, pickers, dialogs, place hints

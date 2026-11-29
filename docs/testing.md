@@ -31,18 +31,19 @@ CI runs the script tests, unit tests and lint, then builds the debug and release
 
 ## What is covered
 
-All tests are unit tests. Windows and website: 151 tests across 24 files:
+All tests are unit tests. Windows and website: 165 tests across 26 files:
 
 | File | Covers |
 |---|---|
 | `src/i18n.test.js` | nl-BE and en-GB have the same keys and placeholders; no em dashes or empty strings; every key the code uses exists; placeholders and the Dutch fallback |
 | `src/lib/dates.test.js` | Local-time ISO with offset, date-only days, week and month ranges, the period title |
 | `src/lib/planning.test.js` | Time-slot descriptions written and read exactly as the spec; meeting links; deadline buckets; day layout and drag snapping |
-| `src/lib/settings.test.js` | The synced settings document: defaults, cleaning, unknown keys kept, projects and guessed properties |
+| `src/lib/settings.test.js` | The synced settings document: defaults, cleaning, unknown keys kept, projects and guessed properties, the date and time formats and the two display switches |
+| `src/lib/format.test.js` | Date formats (DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD), clock times in 24h and 12h, the calendar's hour labels, as Time Tracker |
 | `src/lib/syncDoc.test.js` | Offline copy, changed keys, debounced save, 409 merge, pull without losing unsaved keys |
-| `src/lib/timeTracking.test.js` | Rounding, schema detection, start and stop write the same properties as Time Tracker for Notion, required fields (also extra fields), the start date as the title of an empty description, the poll's 60 s guards and "stopped on another device", a page Notion no longer finds, "next day" for an end before the start, when the description auto-saves |
+| `src/lib/timeTracking.test.js` | Rounding, schema detection, start and stop write the same properties as Time Tracker for Notion, required fields (also extra fields), the start date as the title of an empty description, the poll's 60 s guards and "stopped on another device", a page Notion no longer finds, "next day" for an end before the start, when the description auto-saves; the title in the chosen date format; Recent (query, merge, at most 15), the running timers and "Hier verdergaan", what ▶ starts again |
 | `src/lib/extraFields.test.js` | Extra fields: the stored list (at most five, old string form, unknown keys kept), which properties can be one, the Notion value per type written, cleared and read back, default values, required fields |
-| `src/lib/clients.test.js` | Google, Notion and ClickUp clients: paging, guests never notified by default, done tasks, task fields |
+| `src/lib/clients.test.js` | Google, Notion and ClickUp clients: paging, guests never notified by default, done tasks, task fields, a single-page Notion query (Recent) |
 | `src/lib/calsync.test.js` | Sync label (adopting an existing `Sync-NNNNN:`), settings with the Apps Script field names, token on/off with the frequency, run and clear calls |
 | `src/lib/timerPush.test.js` | Timer events for the phones: what a start, edit and stop send, in order, the stopped entry named in the next start, nothing without Google, a failed send doesn't block the next |
 | `src/lib/notify.test.js` | Which reminders fire when: own and calendar-default popups, all-day items, planned tasks and deadlines, long-running timers |
@@ -53,23 +54,24 @@ All tests are unit tests. Windows and website: 151 tests across 24 files:
 | `electron/apiRequest.test.cjs` | Fixed host per service, refused shapes (`push` only posts `timer`), the token per service, one renewal on 401, a ClickUp 401 retried only with a newer token |
 | `electron/auth.test.cjs` | Windows sign-in through the server and a local callback, renewal, "sign in again"; the same `/tokens` behaviour as the web (hand-over, migration, disconnect everywhere, server renewal, ClickUp never renewed) |
 | `electron/tokens.test.cjs` | Sign-ins encrypted at rest, plain fallback, unreadable ones count as signed out |
-| `electron/tray.test.cjs` | Tray menu and tooltip with and without a running timer |
-| `electron/windowState.test.cjs` | Window size and position restored only on a screen that still exists |
+| `electron/tray.test.cjs` | Tray menu and tooltip with and without a running timer, the Mini-timer item |
+| `electron/windowState.test.cjs` | Window size and position restored only on a screen that still exists; the mini timer's place, kept on a screen |
 | `electron/buildConfig.test.cjs` | The real app keeps its name, app ID and installer ID; the Dev build is a separate app |
 | `electron/bundlePath.test.cjs` | `app://bundle/` maps only to files inside `dist/` |
 
-Android: JVM tests in `android/app/src/test/` (135 tests):
+Android: JVM tests in `android/app/src/test/` (154 tests):
 
 | File | Covers |
 |---|---|
-| `SettingsAndMergeTest` | The synced settings document: defaults, odd values, unknown keys such as `calsync` kept, the merge rule, Google Calendar's colours and the order new projects get them |
+| `SettingsAndMergeTest` | The synced settings document: defaults, odd values, unknown keys such as `calsync` kept, the date and time formats and the display switches, the merge rule, Google Calendar's colours and the order new projects get them |
 | `NotifySettingsTest` | The `notify` key with the web app's field names, rejected values, unknown keys kept |
 | `RemindersTest` | Which reminders fire when: own and calendar-default popups, hidden calendars and declined events, planned tasks with a lead, all-day items at the chosen time (a day lead the day before), deadlines, done tasks, long-running timers |
 | `SlotsTest`, `MembershipTest`, `PlanningTest` | Slot descriptions exactly as the spec; which tasks belong to a slot or meeting; planning values; why Taken is empty (no source, a load error, nothing open) |
 | `RecurrenceTest` | "This and following": the old series ends before the instance, the new one keeps the rule; which id an edit goes to |
 | `AgendaTest` | Day agendas for the widgets, the next item, a day's load, search |
 | `TaskPropsTest` | Reading, writing and diffing the Notion properties the task dialog edits (the undo) |
-| `TimeTrackingTest` | Rounding and the properties written on start, stop and edit (running or not, opdracht cleared), as Time Tracker for Notion; what blocks a stop (description, then opdracht, then a required extra field); the start date as the title of an empty description; the poll's 60 s guards and "stopped on another device"; "next day" for an end before the start; when the description auto-saves; discard vs delete; "Start" (yesterday when later than now) and "Einde" (next day when before the start); the time fields guessed from a database and the drop-down choices |
+| `TimeTrackingTest` | Rounding and the properties written on start, stop and edit (running or not, opdracht cleared), as Time Tracker for Notion; what blocks a stop (description, then opdracht, then a required extra field); the start date as the title of an empty description; the poll's 60 s guards and "stopped on another device"; "next day" for an end before the start; when the description auto-saves; discard vs delete; "Start" (yesterday when later than now) and "Einde" (next day when before the start); the time fields guessed from a database and the drop-down choices; the title in the chosen date format; Recent (filter, order, merge, at most 15), the running timers and "Hier verdergaan", what ▶ starts again |
+| `DisplayFormatTest` | Date formats, clock times in 24h and 12h and the hour labels, the same output as Windows' `format.js` |
 | `ExtraFieldsTest` | Extra fields as on Windows: the stored list, the Notion value per type written, cleared and read back, default values, required fields |
 | `ApiClientsTest`, `CalendarExtrasTest` | Google, Notion and ClickUp parsing; reminders, series, video links and RSVP |
 | `AccountsTest`, `ServerAccountsTest`, `TokensClientTest`, `DocSyncerTest` | Sign-in and renewal; Notion and ClickUp from the server (`/tokens`) as on the web and Windows; the synced documents: offline copy, save, 409 merge |
@@ -96,6 +98,7 @@ For each pull request (before or after it is merged: merging only waits for gree
 
 - [ ] Windows and https://planner.wim.to: sign in with Google, Notion and ClickUp; drag a task into the week; open a time slot; start and stop a timer (the Notion row gets its start, end and status); with an extra field set up, fill it in and see it in Notion.
 - [ ] Dark mode on and off: text stays readable.
+- [ ] Windows: the mini timer (top-bar button and tray menu) stays on top with "Mini-timer altijd bovenop" on and not with it off; back to the full window; on Windows 11 the window shows Mica. Recent shows stopped entries and ▶ starts one again (also on Android, from the menu's Tijd). Date and time format 12h/YYYY-MM-DD change the calendar and the panels on every platform.
 - [ ] Android: sign in, drag a task from the Tasks sheet into the week, start and stop a timer from the notification, add the five widgets, share a link from the browser to Planner.
 - [ ] English (Settings › Weergave › Taal, on every platform): all text is translated.
 - [ ] After a release: install over the previous version. Settings and a running timer are kept; you are asked to sign in with Notion once (older versions used an API key).

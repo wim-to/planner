@@ -1,5 +1,31 @@
 # Technical decisions
 
+## 2026-11-29: Time Tracker parity: earlier drops reversed, settings format extended (owner's approval)
+
+The owner asked for full parity with Time Tracker for Notion (presets excepted) and reversed the
+drops of 2026-11-28 ("what Time Tracker's Windows app parts were dropped" and "no Dynamic color" in
+`DESIGN.md`). Added on Windows, the website and Android with the same behaviour:
+
+- **Recent** (the last 15 stopped entries of all time projects, ▶ to start one again, open in Notion,
+  delete, Retry when it can't load) and **Lopende timers** when more than one runs, with "Hier
+  verdergaan" (device-only: which running timer this device shows).
+- **Synced settings format extended** with Time Tracker's keys `dateFormat`, `timeFormat`,
+  `showNotionLink` and `showArchiveAction` (same options and defaults; older apps ignore and keep
+  them). The date format also names a timer without a description.
+- **Windows only:** the mini timer is back as a compact mode of the same window (not a second
+  window, so one poll and one set of notifications), with "Mini-timer altijd bovenop"
+  (device-only) and Mica on Windows 11 22H2+. The security setup is unchanged. The top bar's
+  refresh button is also on the website.
+- **Android:** the timer notification shows on the lock screen (`VISIBILITY_PUBLIC`) and a Dynamic
+  color switch (Android 12+, device-only, off by default).
+- Notion **Pagina's kiezen** while connected (Notion's own page picker, the existing sign-in).
+
+Not done, on purpose: presets (excluded by the owner); turning sync off per device (sync is a basic
+function per Google account that also carries the Notion and ClickUp connections and the ClickUp
+planning, spec section 3, so a device without it would lose those); deleting the synced settings
+(without "sync off" the device would upload them again at once, and it would need a new server
+endpoint). No new dependencies, hosts or permissions.
+
 ## 2026-11-29: Settings format extended with extra fields for time tracking (owner's approval)
 
 For parity with Time Tracker for Notion, the owner approved extending the synced settings: a
@@ -470,7 +496,9 @@ The Windows app no longer has Time Tracker's small always-on-top timer window, p
 `--preset=` argument, timer notifications to phones (Firebase) or the old settings sync per Notion
 user. Timers keep working with Time Tracker's rules (same Notion properties), so both apps adopt
 each other's running timer; the tray shows the running timer and can stop it. Closing the window
-keeps Planner in the tray; **Start bij aanmelden** starts it hidden (`--hidden`).
+keeps Planner in the tray; **Start bij aanmelden** starts it hidden (`--hidden`). *The mini timer
+was reversed on 2026-11-29 (owner's request), see the entry of that date; timer notifications to
+phones came back the same day.*
 
 ## Planner: automatic updates on Windows (2026-11-28)
 
