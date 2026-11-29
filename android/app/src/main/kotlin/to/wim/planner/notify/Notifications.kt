@@ -69,7 +69,7 @@ object Notifications {
         post(ctx, r.id.hashCode(), n)
     }
 
-    /** What the running-timer notification shows; [TimerService] redraws it every second. */
+    /** What the running-timer notification shows. */
     data class TimerSpec(
         val entryId: String,
         val start: Long,
@@ -87,9 +87,8 @@ object Notifications {
      * The ongoing notification while a timer runs, laid out as in Time Tracker: "⏱ Project –
      * description", the elapsed time ticking as 00:12:34, the project's colour and one Stop button;
      * a tap opens the timer. With [stopOpensApp] (a required description or field is empty) Stop
-     * opens the timer in the app instead. It runs as a foreground service (the only way Android
-     * colours a whole notification); where Android does not allow starting one, a plain
-     * notification with a ticking clock is shown instead.
+     * opens the timer in the app instead. Without a foreground service Android shows the colour
+     * only as an accent and counts the time in the header ([timerNotification] with ticking = false).
      */
     fun showTimer(ctx: Context, e: TimeEntry, projectName: String?, problem: String? = null, stopOpensApp: Boolean = false, color: Int? = null) {
         if (!canPost(ctx)) return
@@ -103,7 +102,7 @@ object Notifications {
             color = color,
         )
         timer = spec
-        if (!TimerService.start(ctx)) post(ctx, TIMER_ID, timerNotification(ctx, spec, ticking = false))
+        post(ctx, TIMER_ID, timerNotification(ctx, spec, ticking = false))
     }
 
     /** The notification for [spec]: [ticking] when the service rewrites the elapsed time every second. */
@@ -140,7 +139,6 @@ object Notifications {
 
     fun hideTimer(ctx: Context) {
         timer = null
-        TimerService.stop(ctx)
         NotificationManagerCompat.from(ctx).cancel(TIMER_ID)
     }
 
