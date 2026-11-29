@@ -10,6 +10,14 @@ test('builds URLs on the fixed host per service, with repeated query keys', () =
   assert.equal(buildUrl('notion', 'databases/abc/query', {}), 'https://api.notion.com/v1/databases/abc/query');
   assert.equal(buildUrl('clickup', 'team/1/task', { 'list_ids[]': ['9'] }), 'https://api.clickup.com/api/v2/team/1/task?list_ids%5B%5D=9');
   assert.equal(buildUrl('sync', 'planning', {}), 'https://planner.wim.to/sync/planning');
+  assert.equal(buildUrl('push', 'timer', {}), 'https://planner.wim.to/push/timer');
+});
+
+test('push only posts timer events', () => {
+  assert.equal(validate('push', { method: 'POST', path: 'timer', body: { event: 'stopped', entryId: 'e1' } }).method, 'POST');
+  assert.throws(() => validate('push', { method: 'PUT', path: 'devices', body: { token: 'x' } }));
+  assert.throws(() => validate('push', { method: 'POST', path: 'devices', body: { token: 'x' } }));
+  assert.throws(() => validate('push', { method: 'GET', path: 'timer' }));
 });
 
 test('refuses anything outside the allowed shape', () => {
@@ -56,6 +64,9 @@ test('adds the token per service (ClickUp without Bearer, Notion with its versio
   assert.equal(seen[0].init.body, '{"a":1}');
   assert.equal(seen[1].init.headers.Authorization, 'c1');
   assert.equal(seen[2].init.headers.Authorization, 'Bearer g1', 'sync uses the Google sign-in');
+  await api.request('push', { method: 'POST', path: 'timer', body: { event: 'stopped', entryId: 'e1' } });
+  assert.equal(seen[3].url, 'https://planner.wim.to/push/timer');
+  assert.equal(seen[3].init.headers.Authorization, 'Bearer g1', 'push uses the Google sign-in');
 });
 
 test('renews once on 401 and retries; without a sign-in it answers 401 without calling out', async () => {
