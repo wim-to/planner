@@ -1,7 +1,7 @@
 // The side panel (a full-screen sheet on a phone): Afspraak, Tijdslot, Taak, Tijd, and the
 // "new" chooser. Every drag in the calendar has a keyboard way here too (the Planning fields).
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown16Regular, ArrowUp16Regular, Delete20Regular, Dismiss20Regular, Open16Regular, Play16Filled, Stop16Filled, Video16Regular } from '@fluentui/react-icons';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ArrowDown16Regular, ArrowUp16Regular, Delete20Regular, Dismiss12Regular, Dismiss20Regular, Open16Regular, People16Regular, Play16Filled, Stop16Filled, Video16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { addMinutes, hm, parseAny, ymd } from '../lib/dates.js';
 import { DEFAULT_TASK_MINUTES, meetingTasks, parseSlot, taskTimes } from '../lib/planning.js';
@@ -11,6 +11,7 @@ import { NewTimerDialog, StopDialog, useOpdrachtOptions } from './Time.jsx';
 import { DESCRIPTION_AUTOSAVE_DELAY_MS, shouldAutoSaveDescription, stopAt, stopAtNextDay } from '../lib/timeTracking.js';
 import { EXTRA_AUTOSAVE_DELAY_MS, initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
+import { addGuests, canEditGuests, guestsOf, knownGuests, removeGuest, suggestGuests } from '../lib/guests.js';
 
 const join = (date, time) => {
   const [y, m, d] = date.split('-').map(Number);
@@ -87,6 +88,77 @@ function TimeFields({ value, onChange, allowAllDay = true, open = false, fromLab
   );
 }
 
+/**
+ * "Gasten toevoegen": chips for the guests, an address field (Enter, comma or semicolon adds it)
+ * and suggestions from the guests of the loaded events.
+ */
+function GuestEditor({ guests, onChange, own }) {
+  const t = useT();
+  const events = useStore((s) => s.events);
+  const known = useMemo(() => knownGuests(events), [events]);
+  const [text, setText] = useState('');
+  const [error, setError] = useState('');
+  const listId = useId();
+  const suggestions = suggestGuests(known, text, { exclude: guests, own });
+  const commit = (value) => {
+    if (!value.trim()) return;
+    const { list, rest } = addGuests(guests, value, { own, known });
+    if (list.length !== guests.length) onChange(list);
+    setText(rest);
+    setError(rest ? t('guests.invalid', { text: rest }) : '');
+  };
+  return (
+    <div className="field">
+      <span className="field-label row" style={{ gap: 6 }}>
+        <People16Regular aria-hidden="true" /> {t('guests.label')}
+      </span>
+      {guests.length > 0 && (
+        <ul className="guest-chips">
+          {guests.map((g) => (
+            <li key={g.email} className="guest-chip">
+              <span title={g.name ? `${g.name} <${g.email}>` : g.email}>{g.name || g.email}</span>
+              <IconButton label={t('guests.remove', { name: g.name || g.email })} onClick={() => onChange(removeGuest(guests, g.email))}>
+                <Dismiss12Regular />
+              </IconButton>
+            </li>
+          ))}
+        </ul>
+      )}
+      <input
+        className="input"
+        type="text"
+        inputMode="email"
+        autoComplete="off"
+        spellCheck={false}
+        list={listId}
+        placeholder={t('guests.add')}
+        aria-label={t('guests.add')}
+        value={text}
+        onChange={(e) => {
+          const v = e.target.value;
+          const picked = !e.nativeEvent.inputType || e.nativeEvent.inputType === 'insertReplacementText';
+          setError('');
+          if (/[,;]/.test(v) || (picked && suggestions.some((g) => g.email === v))) commit(v);
+          else setText(v);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit(text);
+          } else if (e.key === 'Backspace' && !text && guests.length) onChange(guests.slice(0, -1));
+        }}
+        onBlur={() => commit(text)}
+      />
+      <datalist id={listId}>
+        {suggestions.map((g) => (
+          <option key={g.email} value={g.email} label={g.name || undefined} />
+        ))}
+      </datalist>
+      {error && <p className="error-line" role="alert" style={{ margin: 0 }}>{error}</p>}
+    </div>
+  );
+}
+
 function TaskPicker({ exclude, onPick, label }) {
   const t = useT();
   const tasks = useStore((s) => s.tasks);
@@ -113,10 +185,10 @@ function EventPanel({ calId, id, onClose }) {
   const settings = useStore((s) => s.settings);
   const meetings = useStore((s) => s.planning.meetings);
   const tasksMap = useStore((s) => s.tasks);
-  const { saveEvent, deleteEvent, respond, slotItems, reorderSlot, removeFromSlot, addToSlot, writeSlot, linkMeeting, unlinkMeeting, openPanel, platform } = useStore.getState();
+  const { saveEvent, deleteEvent, respond, slotItems, reorderSlot, removeFromSlot, addToSlot, writeSlot, linkMeeting, unlinkMeeting, openPanel, ownAddresses, platform } = useStore.getState();
   const [form, setForm] = useState(null);
   useEffect(() => {
-    if (ev) setForm({ title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, calId: ev.calId, transparency: ev.transparency, description: ev.description });
+    if (ev) setForm({ title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, calId: ev.calId, transparency: ev.transparency, description: ev.description, guests: guestsOf(ev.rawAttendees) });
   }, [ev]);
   if (!ev || !form) return <Shell title={t('event.title')} onClose={onClose}><p className="muted">{t('event.gone')}</p></Shell>;
   const cal = calendars.find((c) => c.id === ev.calId);
@@ -129,8 +201,12 @@ function EventPanel({ calId, id, onClose }) {
   const projectName = isSlot ? parseSlot(ev.description, ev.title).project : null;
   const amAttendee = ev.attendees.some((a) => a.self) && !ev.organizerSelf;
   const guestCount = ev.attendees.filter((a) => !a.self).length;
+  // Guests are edited only on your own events (an invitation keeps its list and RSVP), never in the slot calendar.
+  const editGuests = canEdit && ev.calId !== settings.slotCal && canEditGuests({ organizerSelf: ev.organizerSelf, hasGuests: ev.hasGuests });
+  const own = [...ownAddresses(form.calId), ...ev.attendees.filter((a) => a.self).map((a) => a.email)];
   const save = async () => {
     const changes = { title: form.title, transparency: form.transparency, calId: form.calId };
+    if (editGuests) changes.guests = form.guests;
     if (form.start.getTime() !== ev.start.getTime() || form.end.getTime() !== ev.end.getTime() || form.allDay !== ev.allDay) Object.assign(changes, { start: form.start, end: form.end, allDay: form.allDay });
     if (!isSlot && form.description !== ev.description) changes.description = form.description;
     await saveEvent(ev, changes);
@@ -205,7 +281,7 @@ function EventPanel({ calId, id, onClose }) {
           <Segmented label={t('event.going')} value={ev.selfResponse} options={[['accepted', t('rsvp.yes')], ['declined', t('rsvp.no')], ['tentative', t('rsvp.maybe')]]} onChange={(v) => respond(ev, v)} />
         </div>
       )}
-      {ev.hasGuests && <p className="muted small" style={{ margin: 0 }}>{guestCount === 1 ? t('event.guests1') : t('event.guests', { n: guestCount })}</p>}
+      {editGuests ? <GuestEditor guests={form.guests} onChange={(guests) => setForm({ ...form, guests })} own={own} /> : ev.hasGuests && <p className="muted small" style={{ margin: 0 }}>{guestCount === 1 ? t('event.guests1') : t('event.guests', { n: guestCount })}</p>}
       {!isSlot && canEdit && (
         <Field label={t('event.description')}>
           <textarea className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
@@ -586,7 +662,7 @@ function NewPanel({ start, end, onClose }) {
   const t = useT();
   const calendars = useStore((s) => s.calendars);
   const settings = useStore((s) => s.settings);
-  const { createEvent, createSlot, createEntry, openPanel } = useStore.getState();
+  const { createEvent, createSlot, createEntry, openPanel, askInvite, ownAddresses } = useStore.getState();
   const writable = calendars.filter((c) => c.writable);
   const timeProjects = settings.projects.filter((p) => p.time);
   const [kind, setKind] = useState('event');
@@ -594,6 +670,7 @@ function NewPanel({ start, end, onClose }) {
   const [calId, setCalId] = useState((writable.find((c) => c.primary) || writable[0] || {}).id || '');
   const [projectName, setProjectName] = useState((settings.projects[0] || {}).name || '');
   const [timeProject, setTimeProject] = useState((timeProjects[0] || {}).id || '');
+  const [guests, setGuests] = useState([]);
   const [when, setWhen] = useState(() => {
     if (start) return { start: new Date(start), end: new Date(end), allDay: false };
     const s = new Date();
@@ -603,7 +680,12 @@ function NewPanel({ start, end, onClose }) {
   const submit = async (e) => {
     e.preventDefault();
     let made = null;
-    if (kind === 'event') made = await createEvent({ calId, title: title || t('event.untitled'), ...when });
+    if (kind === 'event') {
+      // With guests, ask first whether Google should email them an invitation.
+      const sendUpdates = guests.length ? await askInvite(true) : 'none';
+      if (!sendUpdates) return;
+      made = await createEvent({ calId, title: title || t('event.untitled'), ...when, guests, sendUpdates });
+    }
     if (kind === 'slot') made = await createSlot({ start: when.start, end: when.end, projectName });
     if (kind === 'time') made = await createEntry({ projectId: timeProject, description: title, start: when.start, end: when.end });
     if (made && made.id && kind !== 'time') openPanel({ type: 'event', calId: made.calId, id: made.id });
@@ -655,6 +737,7 @@ function NewPanel({ start, end, onClose }) {
           </Field>
         )}
         <TimeFields value={when} onChange={setWhen} allowAllDay={kind === 'event'} />
+        {kind === 'event' && <GuestEditor guests={guests} onChange={setGuests} own={ownAddresses(calId)} />}
         <div className="row">
           <button type="submit" className="btn primary" disabled={(kind === 'event' && !calId) || (kind === 'slot' && !settings.slotCal)}>
             {t('new.create')}

@@ -107,6 +107,13 @@ export default {
   'event.going': 'Vous participez ?',
   'event.guests1': '1 invité',
   'event.guests': '{n} invités',
+  'guests.add': 'Ajouter des invités',
+  'guests.label': 'Invités',
+  'guests.remove': 'Retirer {name}',
+  'guests.invalid': 'Adresse e-mail non valide : {text}',
+  'invite.title': 'Envoyer un e-mail aux invités ?',
+  'invite.bodyNew': 'Google doit-il envoyer une invitation par e-mail aux invités ?',
+  'invite.bodyChanged': 'Vous avez ajouté ou retiré des invités. Google doit-il leur envoyer un e-mail (une invitation aux nouveaux invités, une annulation aux invités retirés) ?',
   'event.description': 'Description',
   'event.openGoogle': 'Ouvrir dans Google Agenda',
 
