@@ -49,7 +49,8 @@ time.
   `isTrustedSender` IPC check in `windows/electron/main.cjs`, or the Electron fuses in
   `windows/package.json`.
 - Add network access beyond Google Calendar (`www.googleapis.com`), the Notion API
-  (`api.notion.com`), the ClickUp API (`api.clickup.com`), the Planner server (`planner.wim.to`,
+  (`api.notion.com`), the ClickUp API (`api.clickup.com`), the Toggl Track API, read only
+  (`api.track.toggl.com`, see `docs/decisions.md`), the Planner server (`planner.wim.to`,
   `worker/`) and, for the Windows app's automatic updates only, GitHub Releases of this repository
   (`github.com`, `*.githubusercontent.com`, see `docs/decisions.md`) and Firebase Cloud Messaging
   for timer notifications on the phone only (the Android app's `firebase-messaging`; the worker's
@@ -65,7 +66,7 @@ time.
   or the format of the synced settings and planning documents (every device reads them;
   `docs/planner-spec.md`, section 3).
 - Make the worker (`worker/`) store anything beyond the synced settings and planning documents,
-  the encrypted calendar sync token, the encrypted Notion and ClickUp sign-ins and the phones' push
+  the encrypted calendar sync token, the encrypted Notion and ClickUp sign-ins and Toggl API token and the phones' push
   tokens for timer notifications (`PRIVACY.md`), or change its addresses: the apps and the
   redirect URLs in the Google, Notion and ClickUp connection settings use them.
 - Run anything with administrator rights, or make the installer per-machine.

@@ -231,7 +231,7 @@ fun TimeGrid(
         Row(Modifier.fillMaxWidth()) {
             Spacer(Modifier.width(GUTTER))
             days.forEach { day ->
-                val total = TimeTracking.dayTotal(model.data.entries, day, model.now, zone)
+                val total = TimeTracking.dayTotal(model.data.entries + model.state.toggl, day, model.now, zone)
                 DayHeader(day, day == today, total, Modifier.weight(1f)) { onOpenDay(day) }
             }
         }
@@ -474,7 +474,9 @@ private fun DayColumn(
             }
         }
         // Logged time: a thin lane on the right, in the project's colour, striped while running.
-        model.data.entries.forEach { e ->
+        // Toggl entries (read only) share the lane with the Notion ones.
+        val noDescription = stringResource(R.string.toggl_no_description)
+        (model.data.entries + model.state.toggl).forEach { e ->
             val end = e.end ?: model.now
             if (e.start >= dayEnd || end <= dayStart) return@forEach
             val top = yOf(maxOf(e.start, dayStart), day, from, to, zone, hourPx)
@@ -498,7 +500,7 @@ private fun DayColumn(
                         }
                     }
                     .clickable { onOpenEntry(e) }
-                    .semantics { contentDescription = e.description + ", " + Format.range(e.start, end) },
+                    .semantics { contentDescription = e.description.ifBlank { if (e.readOnly) noDescription else "" } + ", " + Format.range(e.start, end) },
             )
         }
         // The drop preview: a block at the snapped time with the time as a label.

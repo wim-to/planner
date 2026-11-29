@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { ArrowClockwise20Regular, Delete16Regular, ErrorCircle16Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, sameDay } from '../lib/dates.js';
-import { Field, IconButton, PanelActions, PanelForm, SidePanel, capitalize, fmtNumDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, capitalize, fmtNumDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
 import { currentRunning, runningTimers, startAt } from '../lib/timeTracking.js';
 import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime } from '../lib/newKinds.js';
@@ -80,18 +80,24 @@ export function TimePane({ mini = false }) {
   const t = useT();
   const locale = useLocale();
   const dur = useDuration();
-  const entries = useStore((s) => s.entries);
-  const timeErrors = useStore((s) => s.timeErrors);
+  const notionEntries = useStore((s) => s.entries);
+  const togglEntries = useStore((s) => s.togglEntries);
+  const notionErrors = useStore((s) => s.timeErrors);
+  const togglErrors = useStore((s) => s.togglErrors);
   const projects = useStore((s) => s.settings.projects);
   const notion = useStore((s) => s.accounts.notion.connected);
+  const toggl = useStore((s) => !!s.accounts.toggl?.connected);
   const openPanel = useStore((s) => s.openPanel);
   const grouped = useStore((s) => s.settings.groupByProject);
   const anchor = useStore((s) => s.device.anchor);
   const day = new Date(`${anchor}T00:00:00`);
-  const timeProjects = projects.filter((p) => p.time);
-  const list = entries.filter((e) => e.start && sameDay(e.start, day)).sort((a, b) => a.start - b.start);
+  // Timers need a Notion time database; Toggl Track projects are only shown.
+  const timers = notion && projects.some((p) => p.time);
+  const togglOn = toggl && projects.some((p) => p.toggl);
+  const timeErrors = { ...notionErrors, ...togglErrors };
+  const list = [...notionEntries, ...togglEntries].filter((e) => e.start && sameDay(e.start, day)).sort((a, b) => a.start - b.start);
   const total = list.reduce((m, e) => m + ((e.end || (e.running ? new Date() : e.start)) - e.start) / 60000, 0);
-  if (!notion || !timeProjects.length) return <p className="empty">{t('time.notSetUp')}</p>;
+  if (!timers && !togglOn) return <p className="empty">{t('time.notSetUp')}</p>;
   return (
     <div className="stack">
       {Object.entries(timeErrors).map(([pid, err]) => (
@@ -118,6 +124,7 @@ export function TimePane({ mini = false }) {
                   <button key={e.id} type="button" className="list-row result" onClick={() => openPanel({ type: 'time', id: e.id })}>
                     <span className="sq" style={{ '--c': p ? p.color : undefined }} aria-hidden="true" />
                     <span className="grow ellipsis">{e.description || t('timer.noDescription')}</span>
+                    {e.readOnly && <PlaceIcon place="toggl" />}
                     <span className="muted small">
                       {fmtTime(e.start)}–{e.end ? fmtTime(e.end) : t('timer.now')}
                     </span>

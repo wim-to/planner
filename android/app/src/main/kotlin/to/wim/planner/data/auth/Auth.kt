@@ -12,16 +12,20 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 
-/** The three accounts Planner signs in to. Google is required, Notion and ClickUp are optional. */
+/**
+ * The accounts Planner signs in to. Google is required, Notion and ClickUp are optional, and so is
+ * Toggl Track, which is connected with the user's own API token instead of a browser sign-in.
+ */
 enum class Service(val id: String) {
     GOOGLE("google"),
     NOTION("notion"),
-    CLICKUP("clickup");
+    CLICKUP("clickup"),
+    TOGGL("toggl");
 
-    /** ClickUp tokens don't expire and can't be renewed. */
-    val refreshes: Boolean get() = this != CLICKUP
+    /** ClickUp and Toggl tokens don't expire and can't be renewed. */
+    val refreshes: Boolean get() = this == GOOGLE || this == NOTION
 
-    /** Notion and ClickUp are kept by the Planner server per Google account ([TokenServer]). */
+    /** Notion, ClickUp and Toggl are kept by the Planner server per Google account ([TokenServer]). */
     val linked: Boolean get() = this != GOOGLE
 
     companion object {

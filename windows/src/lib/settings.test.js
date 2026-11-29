@@ -85,3 +85,13 @@ test('every language and System are kept, other tags map by language', () => {
   assert.equal(normalizeSettings({ lang: 'de-AT' }).lang, 'de');
   assert.equal(normalizeSettings({ lang: 'pl' }).lang, 'nl');
 });
+
+test('a project keeps Toggl Track (read only) unless it has a Notion time database', () => {
+  const toggl = { workspaceId: 3, workspaceName: 'Werk', scope: 'client', id: 8, name: 'Klant' };
+  const s = normalizeSettings({ projects: [{ id: 'a', name: 'A', toggl }, { id: 'b', name: 'B', toggl, time: { db: 'd' } }, { id: 'c', name: 'C', toggl: { scope: 'project' } }] });
+  assert.deepEqual(s.projects[0].toggl, toggl);
+  assert.equal(s.projects[1].toggl, null, 'never both: Notion wins');
+  assert.ok(s.projects[1].time);
+  assert.equal(s.projects[2].toggl, null);
+  assert.equal(newProject(defaultSettings(), 'X').toggl, null);
+});

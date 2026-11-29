@@ -229,7 +229,6 @@
     <string name="level_folder">Folder</string>
     <string name="level_list">List</string>
     <string name="time_tracking">Time tracking</string>
-    <string name="time_tracking_set_up">Set up time tracking</string>
     <string name="time_tracking_remove">Remove time tracking</string>
     <string name="time_database">Time entries database</string>
     <string name="time_date_prop">Date field</string>
@@ -426,4 +425,22 @@
     <string name="dynamic_color">Dynamic color</string>
     <string name="dynamic_color_help">Use colors from your wallpaper (this device only)</string>
     <string name="action_choose_pages">Choose pages</string>
+    <string name="place_toggl">Toggl Track</string>
+    <string name="error_toggl_rate_limited">Toggl: request limit reached, try again later.</string>
+    <string name="time_tracking_notion">Notion database</string>
+    <string name="toggl_key">API key</string>
+    <string name="toggl_key_help">In Toggl: Profile › API Token</string>
+    <string name="toggl_key_refused">Toggl refuses this key</string>
+    <string name="toggl_connect_failed">Could not reach Toggl. Check the connection and try again.</string>
+    <string name="toggl_workspace">Workspace</string>
+    <string name="toggl_scope">Scope</string>
+    <string name="toggl_client">Client</string>
+    <string name="toggl_project">Project</string>
+    <string name="toggl_read_only">Toggl entries are read only in Planner.</string>
+    <string name="toggl_remove">Turn off Toggl for this project</string>
+    <string name="toggl_no_description">(no description)</string>
+    <string name="toggl_no_project">(no project)</string>
+    <string name="toggl_edit">Edit in Toggl</string>
+    <string name="toggl_entry_running">Running</string>
+    <string name="toggl_entry_duration">Duration</string>
 </resources>

@@ -2,7 +2,8 @@
 // body", this module checks the request, builds the URL on a fixed host per service, adds the
 // sign-in token (which the renderer never sees) and retries once with a renewed token on 401.
 //
-// Hosts (and nothing else): Google Calendar, the Notion API, the ClickUp API and the Planner
+// Hosts (and nothing else): Google Calendar, the Notion API, the ClickUp API, the Toggl Track API
+// (only GET) and the Planner
 // server's /sync/ documents, /calsync/ (calendar sync on the server) and /push/timer (timer
 // notifications on the phones). Electron-free, unit tested in apiRequest.test.cjs.
 
@@ -10,6 +11,7 @@ const BASES = {
   google: 'https://www.googleapis.com/calendar/v3/',
   notion: 'https://api.notion.com/v1/',
   clickup: 'https://api.clickup.com/api/v2/',
+  toggl: 'https://api.track.toggl.com/api/v9/',
   sync: 'https://planner.wim.to/sync/',
   calsync: 'https://planner.wim.to/calsync/',
   push: 'https://planner.wim.to/push/',
@@ -19,6 +21,8 @@ const METHODS = {
   google: ['GET', 'POST', 'PATCH', 'DELETE'],
   notion: ['GET', 'POST', 'PATCH'],
   clickup: ['GET', 'PUT', 'POST'],
+  // Toggl Track is shown read only.
+  toggl: ['GET'],
   sync: ['GET', 'PUT'],
   calsync: ['GET', 'PUT', 'POST', 'DELETE'],
   push: ['POST'],
@@ -84,6 +88,7 @@ function createApi({ auth, fetchImpl = (...args) => fetch(...args) }) {
     const headers = { Accept: 'application/json' };
     if (clean.body !== undefined) headers['Content-Type'] = 'application/json';
     if (service === 'clickup') headers.Authorization = token;
+    else if (service === 'toggl') headers.Authorization = `Basic ${Buffer.from(`${token}:api_token`).toString('base64')}`;
     else headers.Authorization = `Bearer ${token}`;
     if (service === 'notion') headers['Notion-Version'] = NOTION_VERSION;
     const response = await fetchImpl(buildUrl(service, clean.path, clean.query), { method: clean.method, headers, body: clean.body });
@@ -110,11 +115,12 @@ function createApi({ auth, fetchImpl = (...args) => fetch(...args) }) {
     const token = await auth.token(account);
     if (!token) return { status: 401, data: { error: 'not_signed_in' } };
     let result = await send(service, clean, token);
-    if (result.status === 401 && account === 'clickup') {
-      // Only retried when the server has a newer ClickUp token than the one that was refused.
+    const refused = result.status === 401 || (account === 'toggl' && result.status === 403);
+    if (refused && (account === 'clickup' || account === 'toggl')) {
+      // Only retried when the server has a newer ClickUp token (or Toggl key) than the one that was refused.
       const renewed = await auth.refresh(account, token).catch(() => null);
       if (renewed && renewed !== token) result = await send(service, clean, renewed);
-    } else if (result.status === 401) {
+    } else if (refused) {
       const renewed = await auth.refresh(account, token);
       if (!renewed) return { status: 401, data: { error: 'not_signed_in' } };
       result = await send(service, clean, renewed);

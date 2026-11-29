@@ -229,7 +229,6 @@
     <string name="level_folder">Dossier</string>
     <string name="level_list">Liste</string>
     <string name="time_tracking">Suivi du temps</string>
-    <string name="time_tracking_set_up">Configurer le suivi du temps</string>
     <string name="time_tracking_remove">Retirer le suivi du temps</string>
     <string name="time_database">Base de données des saisies de temps</string>
     <string name="time_date_prop">Champ de date</string>
@@ -433,4 +432,22 @@
     <string name="dynamic_color">Couleurs dynamiques</string>
     <string name="dynamic_color_help">Utiliser les couleurs du fond d’écran (cet appareil uniquement)</string>
     <string name="action_choose_pages">Choisir les pages</string>
+    <string name="place_toggl">Toggl Track</string>
+    <string name="error_toggl_rate_limited">Toggl : limite de requêtes atteinte, réessayez plus tard.</string>
+    <string name="time_tracking_notion">Base de données Notion</string>
+    <string name="toggl_key">Clé API</string>
+    <string name="toggl_key_help">Dans Toggl : Profil › Jeton API</string>
+    <string name="toggl_key_refused">Toggl refuse cette clé</string>
+    <string name="toggl_connect_failed">Toggl est injoignable. Vérifiez la connexion et réessayez.</string>
+    <string name="toggl_workspace">Espace de travail</string>
+    <string name="toggl_scope">Portée</string>
+    <string name="toggl_client">Client</string>
+    <string name="toggl_project">Projet</string>
+    <string name="toggl_read_only">Les entrées Toggl sont en lecture seule dans Planner.</string>
+    <string name="toggl_remove">Désactiver Toggl pour ce projet</string>
+    <string name="toggl_no_description">(sans description)</string>
+    <string name="toggl_no_project">(sans projet)</string>
+    <string name="toggl_edit">Modifier dans Toggl</string>
+    <string name="toggl_entry_running">En cours</string>
+    <string name="toggl_entry_duration">Durée</string>
 </resources>

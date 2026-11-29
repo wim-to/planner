@@ -176,6 +176,46 @@ class ServerAccountsTest {
         assertTrue(server.calls.none { it.startsWith("delete") })
         assertTrue(server.entries.containsKey(Service.NOTION))
     }
+
+    @Test
+    fun `an API key is kept by the server and used on another phone`() = runBlocking {
+        accounts.connectKey(Service.TOGGL, "tk", "wim@x.nl")
+        assertEquals("tk", server.uploads.single().accessToken)
+        assertEquals("wim@x.nl", server.uploads.single().label)
+        assertEquals(true, store.load(Service.TOGGL)!!.server)
+        assertEquals(AccountState(AccountStatus.CONNECTED, "wim@x.nl"), accounts.state(Service.TOGGL))
+
+        val other = Accounts(MemoryTokenStore().apply { save(Service.GOOGLE, StoredAccount("g", "gr", null)) }, FakeAuthApi(), server) { now }
+        other.syncServer()
+        assertEquals("tk", other.token(Service.TOGGL))
+    }
+
+    @Test
+    fun `an API key stays on the phone when the server is unreachable and is uploaded later`() = runBlocking {
+        server.offline = true
+        accounts.connectKey(Service.TOGGL, "tk", "wim@x.nl")
+        assertEquals(AccountStatus.CONNECTED, accounts.state(Service.TOGGL).status)
+        assertEquals(false, store.load(Service.TOGGL)!!.server)
+        server.offline = false
+        accounts.syncServer()
+        assertEquals("tk", server.uploads.last().accessToken)
+        assertEquals(true, store.load(Service.TOGGL)!!.server)
+    }
+
+    @Test
+    fun `Toggl is disconnected on the server and never renewed`() = runBlocking {
+        accounts.connectKey(Service.TOGGL, "tk", "wim@x.nl")
+        // Nothing newer on the server: the key stays, no renewal call.
+        assertNull(accounts.refresh(Service.TOGGL, "tk"))
+        assertEquals(AccountStatus.CONNECTED, accounts.state(Service.TOGGL).status)
+        assertTrue(server.calls.none { it.startsWith("refresh") })
+        // Connected again with a new key on another phone.
+        server.entries[Service.TOGGL] = ServerToken("tk2", null, "wim@x.nl")
+        assertEquals("tk2", accounts.refresh(Service.TOGGL, "tk"))
+        accounts.disconnect(Service.TOGGL)
+        assertTrue(server.calls.contains("delete toggl g"))
+        assertEquals(AccountStatus.DISCONNECTED, accounts.state(Service.TOGGL).status)
+    }
 }
 
 class FakeAuthApi : AuthApi {

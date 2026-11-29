@@ -127,4 +127,8 @@ data class TimeEntry(
     val url: String? = null,
     /** Extra field values read from the page (strings, see ExtraFields). */
     val extraValues: Map<String, String> = emptyMap(),
+    /** A Toggl Track entry: only shown, never written (no timer, Stop, edit or delete). */
+    val readOnly: Boolean = false,
+    /** Toggl: the name of the entry's Toggl project. */
+    val togglProjectName: String? = null,
 )

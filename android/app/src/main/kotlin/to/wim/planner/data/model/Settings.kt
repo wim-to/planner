@@ -77,8 +77,16 @@ data class Project(
     val hidden: Boolean = false,
     val sources: List<TaskSource> = emptyList(),
     val time: TimeConfig? = null,
+    /** Time tracking in Toggl Track (read only); never together with [time]. */
+    val toggl: TogglConfig? = null,
     val raw: JsonObject = JsonObject(emptyMap()),
-)
+) {
+    /** Time tracking in a Notion database: choosing it turns Toggl off. */
+    fun withTime(config: TimeConfig?): Project = copy(time = config, toggl = if (config != null) null else toggl)
+
+    /** Time tracking in Toggl: choosing it turns the Notion time database off. */
+    fun withToggl(config: TogglConfig?): Project = copy(toggl = config, time = if (config != null) null else time)
+}
 
 sealed interface TaskSource {
     val title: String
@@ -130,6 +138,27 @@ data class TimeConfig(
     val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     val ready: Boolean get() = db.isNotBlank() && date.isNotBlank() && status.isNotBlank() && running.isNotBlank() && done.isNotBlank()
+}
+
+/**
+ * A project's Toggl Track time tracking (spec "Toggl Track"): which of my entries in [workspaceId]
+ * belong to the project. [scope] is workspace (all), client or project; [id] is the client or
+ * project id (null for workspace); [workspaceName] and [name] are labels for Settings.
+ */
+data class TogglConfig(
+    val workspaceId: Long,
+    val workspaceName: String,
+    val scope: String,
+    val id: Long? = null,
+    val name: String? = null,
+    val raw: JsonObject = JsonObject(emptyMap()),
+) {
+    companion object {
+        const val WORKSPACE = "workspace"
+        const val CLIENT = "client"
+        const val PROJECT = "project"
+        val SCOPES = listOf(WORKSPACE, CLIENT, PROJECT)
+    }
 }
 
 object SettingsCodec {
@@ -201,6 +230,24 @@ object SettingsCodec {
             hidden = o.b("hidden") ?: false,
             sources = o.a("sources").mapNotNull { decodeSource(it as? JsonObject) },
             time = decodeTime(o.o("time")),
+            toggl = decodeToggl(o.o("toggl")),
+            raw = o,
+        )
+    }
+
+    /** Null (turned off) unless the workspace, the scope and, for a client or project, its id are valid. */
+    private fun decodeToggl(o: JsonObject?): TogglConfig? {
+        if (o == null) return null
+        val workspace = o.l("workspaceId")?.takeIf { it > 0 } ?: return null
+        val scope = o.s("scope")?.takeIf { it in TogglConfig.SCOPES } ?: return null
+        val id = o.l("id")?.takeIf { it > 0 }
+        if (scope != TogglConfig.WORKSPACE && id == null) return null
+        return TogglConfig(
+            workspaceId = workspace,
+            workspaceName = o.s("workspaceName").orEmpty(),
+            scope = scope,
+            id = if (scope == TogglConfig.WORKSPACE) null else id,
+            name = o.s("name"),
             raw = o,
         )
     }
@@ -267,6 +314,19 @@ object SettingsCodec {
             "hidden" to JsonPrimitive(p.hidden),
             "sources" to JsonArray(p.sources.map(::encodeSource)),
             "time" to (p.time?.let(::encodeTime) ?: JsonNull),
+            // An older document without the key stays as it was; an invalid one is written as null.
+            "toggl" to if (p.toggl == null && "toggl" !in p.raw) null else (p.toggl?.let(::encodeToggl) ?: JsonNull),
+        ),
+    )
+
+    private fun encodeToggl(t: TogglConfig): JsonObject = overlay(
+        t.raw,
+        mapOf(
+            "workspaceId" to JsonPrimitive(t.workspaceId),
+            "workspaceName" to JsonPrimitive(t.workspaceName),
+            "scope" to JsonPrimitive(t.scope),
+            "id" to (t.id?.let(::JsonPrimitive) ?: JsonNull),
+            "name" to (t.name?.let(::JsonPrimitive) ?: JsonNull),
         ),
     )
 
