@@ -294,6 +294,11 @@ project is not offered in the new-timer dialog.
 
 ## 6. Screens and behaviour (reference: planner-shadcn artifact; Android: mockups canvas)
 
+- **Loading window** (Wim, 2026-11-29, every platform): events, time entries and Toggl are loaded
+  for the whole month(s) around the shown days, from the week before to the week after. A view or
+  date change inside that window shows at once without loading; outside it the new window loads.
+  The 60 s poll and Vernieuwen reload the current window.
+
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
   overlapping events side by side, an all-day row only when a shown day has an all-day item (or
   while a task is dragged), day headers on one line (weekday, date, logged time with a timer icon as "1 u 42"), past items

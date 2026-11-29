@@ -52,6 +52,23 @@ export function viewRange(view, anchor, weekStart = 1) {
   return { start, end: addDays(start, n), days: Array.from({ length: n }, (_, i) => addDays(start, i)) };
 }
 
+/**
+ * What is loaded for a view range: the whole month(s) it is in, from the week before to the week
+ * after, so switching views and moving around inside that stretch needs no new load (as on Android).
+ */
+export function loadWindow(r, weekStart = 1) {
+  const firstShown = r.start;
+  const lastShown = addDays(r.end, -1);
+  const monthStart = new Date(firstShown.getFullYear(), firstShown.getMonth(), 1);
+  const monthEnd = new Date(lastShown.getFullYear(), lastShown.getMonth() + 1, 0);
+  const start = addDays(monthStart, -weekday(monthStart, weekStart) - 7);
+  const end = addDays(monthEnd, -weekday(monthEnd, weekStart) + 14);
+  return { start, end };
+}
+
+/** Whether [range] lies inside [loaded] ({from, to}, or null). */
+export const rangeInside = (range, loaded) => !!loaded && range.start >= loaded.from && range.end <= loaded.to;
+
 /** The anchor after pressing next (dir 1) or previous (dir -1). */
 export function shiftAnchor(view, anchor, dir) {
   if (view === 'month') return new Date(anchor.getFullYear(), anchor.getMonth() + dir, 1);

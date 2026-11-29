@@ -7,7 +7,7 @@ import { createNotion, dateValue } from '../lib/notion.js';
 import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { defaultSettings, defaultView, newProject, normalizeSettings, sourceFields } from '../lib/settings.js';
-import { addDays, addMinutes, dayStart, offsetISO, parseYMD, viewRange, ymd } from '../lib/dates.js';
+import { addDays, addMinutes, dayStart, loadWindow, offsetISO, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
 import { checkMeetingLink, dropIntoList, linkToMeeting, orderMeeting, parseSlot, placeInMeeting, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
@@ -95,9 +95,17 @@ export const useStore = create((set, get) => {
     });
   const allTasks = () => Object.values(get().tasks).flatMap((v) => v.list);
   const findTask = (key) => allTasks().find((x) => x.key === key) || null;
-  const range = () => {
+  const shownRange = () => {
     const s = get();
     return viewRange(s.device.view || defaultView(s.settings.view, window.innerWidth), parseYMD(s.device.anchor), s.settings.weekStart);
+  };
+  // Everything loads for the whole month(s) around what is shown (see loadWindow).
+  const range = () => loadWindow(shownRange(), get().settings.weekStart);
+  // A view or date change loads only when the shown days are not loaded yet.
+  const loadShown = () => {
+    if (rangeInside(shownRange(), get().loadedRange)) return;
+    get().loadEvents();
+    get().loadTime();
   };
 
   return {
@@ -292,14 +300,12 @@ export const useStore = create((set, get) => {
     setView(view) {
       set((s) => ({ device: { ...s.device, view } }));
       saveDevice();
-      get().loadEvents();
-      get().loadTime();
+      loadShown();
     },
     setAnchor(date) {
       set((s) => ({ device: { ...s.device, anchor: ymd(date) } }));
       saveDevice();
-      get().loadEvents();
-      get().loadTime();
+      loadShown();
     },
     setDevice(patch) {
       set((s) => ({ device: { ...s.device, ...patch } }));

@@ -29,6 +29,17 @@ object CalendarRange {
         return (0 until view.days).map { first.plusDays(it.toLong()) }
     }
 
+    /**
+     * The days loaded for [days] (first day, exclusive end): the whole month(s) they are in, from the
+     * week before to the week after, so switching between day, 3 days, week and month and moving
+     * around inside that stretch needs no new load (Wim, 2026-11-29: every view loaded on its own).
+     */
+    fun loadWindow(days: List<LocalDate>, weekStart: Int): Pair<LocalDate, LocalDate> {
+        val first = Dates.weekStartOf(days.first().withDayOfMonth(1), weekStart).minusWeeks(1)
+        val last = days.last().withDayOfMonth(days.last().lengthOfMonth())
+        return first to Dates.weekStartOf(last, weekStart).plusWeeks(2)
+    }
+
     /** The anchor one step back or forward: a day, three days, a week or a month. */
     fun step(view: CalView, anchor: LocalDate, forward: Boolean): LocalDate {
         val n = if (forward) 1L else -1L

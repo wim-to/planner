@@ -28,7 +28,9 @@ Google account, and the two synced documents.
 
 - **Start:** the first run shows the setup steps (Google, calendars, slot calendar, Notion or
   ClickUp, first project). After that the calendar opens on the last view and date.
-- **Loading:** every visible range is loaded from Google Calendar, Notion and ClickUp in parallel.
+- **Loading:** the whole month around what is shown (from the week before to the week after) is
+  loaded from Google Calendar, Notion and ClickUp in parallel, so switching between day, 3 days,
+  week and month, or moving inside that stretch, shows what is loaded at once without a new load.
   A source that fails keeps its last good data and shows its own error above the calendar. The
   screen refreshes every 60 seconds while it is open, and on pull to refresh. The last loaded data
   is kept on the phone, so the app opens offline with what it last saw.

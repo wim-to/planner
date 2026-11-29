@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, clock, isoWeek, offsetISO, parseAny, periodTitle, shiftAnchor, snapMinutes, viewRange, weekday, ymd } from './dates.js';
+import { addDays, clock, isoWeek, offsetISO, parseAny, loadWindow, periodTitle, rangeInside, shiftAnchor, snapMinutes, viewRange, weekday, ymd } from './dates.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -53,4 +53,21 @@ test('periodTitle names the shown period', () => {
   const across = viewRange('week', new Date(2026, 11, 31), 1).days;
   assert.match(periodTitle('week', new Date(2026, 11, 31), across, 'en-GB'), /^28 Dec 2026 – 3 Jan 2027$/);
   assert.match(periodTitle('day', anchor, [anchor], 'en-GB'), /Wednesday/);
+});
+
+test('the load window covers the whole month from the week before to the week after', () => {
+  const sun = new Date(2026, 10, 29);
+  const w = loadWindow(viewRange('day', sun, 1), 1);
+  assert.equal(ymd(w.start), '2026-10-19');
+  assert.equal(ymd(w.end), '2026-12-14');
+  const loaded = { from: w.start, to: w.end };
+  for (const v of ['day', '3day', 'week', 'month']) assert.ok(rangeInside(viewRange(v, new Date(2026, 10, 10), 1), loaded), v);
+  assert.ok(!rangeInside(viewRange('week', new Date(2026, 11, 20), 1), loaded));
+  assert.ok(!rangeInside(viewRange('day', sun, 1), null));
+});
+
+test('a 3-day range across a month end loads both months', () => {
+  const w = loadWindow(viewRange('3day', new Date(2026, 10, 30), 1), 1);
+  assert.equal(ymd(w.start), '2026-10-19');
+  assert.equal(ymd(w.end), '2027-01-11');
 });
