@@ -102,7 +102,8 @@ object Notifications {
             color = color,
         )
         timer = spec
-        post(ctx, TIMER_ID, timerNotification(ctx, spec, ticking = false))
+        // Time Tracker shows the timer from a foreground service: colourised, ticking every second.
+        if (!TimerService.start(ctx)) post(ctx, TIMER_ID, timerNotification(ctx, spec, ticking = false))
     }
 
     /** The notification for [spec]: [ticking] when the service rewrites the elapsed time every second. */
@@ -139,6 +140,7 @@ object Notifications {
 
     fun hideTimer(ctx: Context) {
         timer = null
+        TimerService.stop(ctx)
         NotificationManagerCompat.from(ctx).cancel(TIMER_ID)
     }
 

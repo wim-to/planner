@@ -104,9 +104,8 @@ The Android app is rebuilt as Planner (application ID `to.wim.planner`, Dev buil
 - **Background refresh** is a periodic `JobScheduler` job (30 minutes, with a network) and a boot
   receiver, which needs no extra library. Its job id is far above the ids WorkManager hands out
   (WorkManager comes in with Glance and counts up from 0).
-- **The running timer** has an ongoing notification without a foreground service, as no work runs
-  while it shows. On Android 14 and later it can therefore be swiped away; it comes back on the
-  next change.
+- **The running timer** was first an ongoing notification without a foreground service; since
+  2026-11-29 it is one (see "Timer notification as a foreground service" below).
 - **Widgets use Jetpack Glance** (`androidx.glance:glance-appwidget` and `glance-material3` 1.2.0),
   Google's Compose-style library for home-screen widgets, maintained with the rest of AndroidX.
   Without it each of the five widgets would be hand-written RemoteViews layouts with their own list
@@ -658,9 +657,8 @@ owner by asking for it; `CLAUDE.md` now allows FCM for timer notifications only.
   order.
 - **The phone never replaces its own timer** with one from elsewhere, a stop only ends the entry
   it names, and nothing is written to Notion for a pushed timer: it only changes the loaded entries
-  until the next refresh reads Notion. Planner's timer notification is a plain ongoing notification
-  (no foreground service, unlike Time Tracker), so no extra permission is needed to show it from the
-  background. The notification now has the project's colour.
+  until the next refresh reads Notion. When Android doesn't allow the timer's foreground service
+  to start from the background, the plain ongoing notification is shown instead. The notification now has the project's colour.
 - **R8:** Firebase brings its own keep rules; the release build was checked (the service, Firebase's
   component registrars and its init provider survive minification), so `proguard-rules.pro` needs
   nothing new.
@@ -731,3 +729,15 @@ to edit in Toggl.
   push or widgets); the panel's **Bewerken in Toggl** opens `https://track.toggl.com/timer`,
   because Toggl has no link to a single entry.
 
+## 2026-11-29: Timer notification as a foreground service (Android)
+
+- **Why:** Wim asked for the same timer notification as Time Tracker. Android only colours the whole
+  notification (`setColorized`) for a foreground service, and a service is what redraws the
+  00:12:34 line every second. Wim approved the two permissions on 2026-11-29.
+- **How:** `notify/TimerService.kt`, type `specialUse` (no predefined type fits a work timer, as in
+  Time Tracker), permissions `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_SPECIAL_USE`
+  (`PRIVACY.md`). It runs only while a timer runs, does no network work itself (Stop still goes
+  through the existing receiver) and stops when the timer stops.
+- **Fallback:** when Android refuses to start it (Android 12+ from the background, for example a
+  pushed timer without a high-priority exemption), the same notification is posted plainly, with
+  Android's clock in the header.
