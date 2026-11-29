@@ -48,6 +48,19 @@ test('ClickUp calls go to api.clickup.com/api/v2 with the query string and the s
   assert.equal(upstream.calls[0].init.body, undefined);
 });
 
+test('Toggl calls go to api.track.toggl.com/api/v9, and only GET', async () => {
+  const upstream = recorder(200, []);
+  const response = await handleRequest(request('/api/toggl/me/time_entries?start_date=2026-11-01', { headers: { Authorization: 'Basic abc' } }), {}, upstream.fetchImpl);
+  assert.equal(response.status, 200);
+  assert.equal(upstream.calls[0].url, 'https://api.track.toggl.com/api/v9/me/time_entries?start_date=2026-11-01');
+  assert.equal(upstream.calls[0].init.headers.get('authorization'), 'Basic abc');
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+    const refused = await handleRequest(request('/api/toggl/workspaces/1/time_entries/2', { method }), {}, upstream.fetchImpl);
+    assert.equal(refused.status, 405);
+  }
+  assert.equal(upstream.calls.length, 1);
+});
+
 test('other websites, missing tokens and odd methods are refused without calling out', async () => {
   const upstream = recorder();
   const cases = [

@@ -9,9 +9,10 @@ Planner (web, Windows and Android) plans your Notion and ClickUp tasks in your G
 - **Google Calendar (www.googleapis.com).** When you sign in with Google, Planner asks for your name and e-mail address, read access to your list of calendars, and access to the events in your calendars. It shows your events, and creates, moves and deletes the appointments and time slots you plan in it. It also answers invitations (Ja, Nee, Misschien) when you ask it to.
 - **Notion (api.notion.com).** You choose on Notion's own page which pages and databases Planner may use. Planner reads your tasks and time entries there, and creates and updates them when you plan a task or track time. When you add an extra field for a person to a time database, Planner reads the list of people in your Notion workspace (names) to offer them as choices; it keeps that list only in memory.
 - **ClickUp (api.clickup.com).** Planner reads the tasks in the workspaces you allow, and updates their dates, assignees and status when you change them in Planner.
+- **Toggl Track (api.track.toggl.com, only if you turn it on for a project).** With the API token you enter, Planner reads your Toggl e-mail address, your workspaces, clients and projects (to pick from) and your own time entries in the weeks you look at, and shows them. It never changes anything in Toggl.
 - **Updates (Windows app only).** A few times a day the installed app asks GitHub (github.com) whether a newer Planner release exists and, if so, downloads it from GitHub's release storage. It sends nothing about you or your data, only what any download sends (such as your IP address), under [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 - **Google Firebase Cloud Messaging (Android, while signed in with Google).** Delivers the timer notifications below. To get a push address, the Android app registers with Firebase, which sees your phone's app installation ID and IP address, under [Google's privacy policy](https://policies.google.com/privacy) and the [Firebase privacy information](https://firebase.google.com/support/privacy). The message itself carries the timer details below. No Firebase analytics or crash reporting is used.
-- Nothing is sent anywhere else. Links you open from the app (a Notion page, a ClickUp task, a video call) open in your browser.
+- Nothing is sent anywhere else. Links you open from the app (a Notion page, a ClickUp task, a Toggl entry, a video call) open in your browser.
 
 Planner's use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.
 
@@ -19,10 +20,10 @@ Planner's use of information received from Google APIs adheres to the Google API
 
 A small Cloudflare Worker run for this app (`worker/`).
 
-- *Signing in:* it receives the one-time sign-in code from Google, Notion or ClickUp, or the renewal token when a sign-in needs renewing, passes it on together with the app's own secret, and returns the answer to the app. It does not keep these, except your Notion and ClickUp sign-ins (see below).
-- *Web version:* a web page may not call Notion's or ClickUp's API directly, so the web version sends those calls through the server (`/api/notion/`, `/api/clickup/`), which forwards them with your own sign-in and passes the answer back. It does not keep or log them. The Windows app calls Notion and ClickUp directly.
+- *Signing in:* it receives the one-time sign-in code from Google, Notion or ClickUp, or the renewal token when a sign-in needs renewing, passes it on together with the app's own secret, and returns the answer to the app. It does not keep these, except your Notion and ClickUp sign-ins and your Toggl API token (see below).
+- *Web version:* a web page may not call Notion's, ClickUp's or Toggl's API directly, so the web version sends those calls through the server (`/api/notion/`, `/api/clickup/`, `/api/toggl/`, the last one only for reading), which forwards them with your own sign-in and passes the answer back. It does not keep or log them. The Windows app calls Notion, ClickUp and Toggl directly.
 - *Your settings across devices:* the server keeps two small documents per Google account: your Planner settings (projects, colours, which calendars, databases and lists to use, display choices such as the date and time format, notification and calendar sync choices) and your planning (the dates you planned ClickUp tasks on, and which tasks you added to which meeting, by task and event id). They hold no task contents, events, time entries or sign-in tokens.
-- *Your Notion and ClickUp connections across devices:* so you connect Notion and ClickUp only once, the server keeps those sign-ins (the tokens Notion and ClickUp gave Planner) per Google account, encrypted, and gives them to the other browsers and devices where you sign in with the same Google account. It renews the Notion sign-in itself, so the renewal token never leaves the server. **Loskoppelen** (disconnect) of Notion or ClickUp on any device deletes it from the server and so from every device.
+- *Your Notion, ClickUp and Toggl connections across devices:* so you connect them only once, the server keeps those sign-ins (the tokens Notion and ClickUp gave Planner, and the Toggl API token you entered with your Toggl e-mail address) per Google account, encrypted, and gives them to the other browsers and devices where you sign in with the same Google account. It renews the Notion sign-in itself, so the renewal token never leaves the server. **Loskoppelen** (disconnect) of Notion, ClickUp or Toggl on any device deletes it from the server and so from every device.
 - *Calendar sync (only if you turn it on):* to copy events between your calendars on a schedule while no app is open, the server keeps your Google renewal token, encrypted, and uses it only to read your chosen source calendars and write copies into your chosen destination calendar. It keeps the time and the counts of the last run, never the events. Setting **Automatisch synchroniseren** to **Uit** deletes the token.
 - *Timer notifications on the phone:* each Android phone signed in with Google gives the server its push address (a Firebase Cloud Messaging token), which it keeps under your Google account, at most 10 per account. When you start, change, stop or discard a timer on Windows or the website, that device sends the timer (its Notion page ID, project, start time, description and linked task and opdracht IDs) to the server, which passes it on to your phones through Firebase and does not keep it. Signing out of Google on the phone removes its push address.
 - *Visit counts (website only):* the website at planner.wim.to uses Cloudflare Web Analytics, which counts page views and load times without cookies and without following you across sites. It sees no tasks, events or sign-ins. The Windows and Android apps don't use it.
@@ -30,10 +31,10 @@ A small Cloudflare Worker run for this app (`worker/`).
 
 ## What Planner stores on your device
 
-- **Your sign-ins** (the tokens Google, Notion and ClickUp gave the app; for Notion and ClickUp only the current access token, the server keeps the rest).
+- **Your sign-ins** (the tokens Google, Notion and ClickUp gave the app, and your Toggl API token; for Notion and ClickUp only the current access token, the server keeps the rest).
   - Windows: encrypted with Windows' own data protection (Electron `safeStorage`), in `%APPDATA%\Planner` (the Dev test build in `%APPDATA%\Planner Dev`).
   - Web: in the browser's local storage for planner.wim.to.
-  - **Loskoppelen** (disconnect) in Settings deletes a sign-in; for Notion and ClickUp also on the server and every other device. You can also revoke access at any time: Google in your Google Account, Notion under Settings > Connections, ClickUp under Settings > Apps.
+  - **Loskoppelen** (disconnect) in Settings deletes a sign-in; for Notion, ClickUp and Toggl also on the server and every other device. You can also revoke access at any time: Google in your Google Account, Notion under Settings > Connections, ClickUp under Settings > Apps, Toggl by resetting your API token in Toggl's profile settings.
 - **Your settings and a copy of what was last loaded**, so the app opens quickly: in the same place. This includes the project you last started a timer for, your recent time entries and which running timer you chose to continue here, which stay on this device.
 - **Reminders** (Meldingen) are worked out and shown on your own device. They send nothing.
 
@@ -41,8 +42,8 @@ The Windows uninstaller keeps your settings folder, so a reinstall picks up wher
 
 ## Android
 
-The Android app calls the same services as above (Google Calendar, Notion, ClickUp and Planner's
-server for signing in, your Notion and ClickUp connections, the two synced documents and the push
+The Android app calls the same services as above (Google Calendar, Notion, ClickUp, Toggl Track if
+you turn it on, and Planner's server for signing in, your Notion, ClickUp and Toggl connections, the two synced documents and the push
 address for timer notifications) and Firebase Cloud Messaging, and nothing else. It does not use the server's
 pass-through.
 

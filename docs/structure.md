@@ -23,8 +23,8 @@ planner/
 ├── worker/                           Planner's server at planner.wim.to (Cloudflare Worker, no dependencies)
 │   ├── wrangler.toml                 Worker name, planner.wim.to, public client IDs, KV, cron, [assets] = ../web/dist, [build]
 │   └── src/                          index.js (routes), oauth.js (sign-in with Google, Notion, ClickUp), sync.js (settings
-│                                     and planning documents), proxy.js (Notion/ClickUp pass-through for the web),
-│                                     calsync.js (calendar sync on a schedule), tokens.js (Notion and ClickUp
+│                                     and planning documents), proxy.js (Notion/ClickUp/Toggl pass-through for the web),
+│                                     calsync.js (calendar sync on a schedule), tokens.js (Notion, ClickUp and Toggl
 │                                     sign-ins per Google account), push.js + fcm.js (timer notifications to the
 │                                     phones through Firebase Cloud Messaging), page.js (browser pages), tests
 ├── windows/                          The Electron app, and the React UI shared with the website
@@ -59,6 +59,7 @@ planner/
 │       ├── components/               Calendar, Tasks, Time (with Lopende timers, Recent, the Windows mini timer), Panels (event, slot, task, new), Settings, Onboarding, ui
 │       ├── lib/                      Plain modules, each with a *.test.js where it has logic
 │       │   ├── google.js, notion.js, clickup.js   The three API clients (through the platform's request door)
+│       │   ├── toggl.js              Toggl Track, read only: GET client, scope matching, load throttle
 │       │   ├── planning.js           Time-slot descriptions, meeting links, deadline buckets, day layout
 │       │   ├── timeTracking.js       Timer rules shared with Time Tracker for Notion (also Recent, running timers, start again)
 │       │   ├── format.js             Date and time formats of Settings (as Time Tracker)

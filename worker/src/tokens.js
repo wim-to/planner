@@ -3,14 +3,16 @@
 // the identity and is signed in on each device; Notion and ClickUp are connected once.
 //
 //   PUT    /tokens/<service>          the token answer the app got from /auth/<service>/token
-//                                    (access_token, refresh_token, expires_in, workspace_*) -> 200
-//   GET    /tokens                    {notion, clickup, expired}: per service {access_token,
+//                                    (access_token, refresh_token, expires_in, workspace_*) -> 200;
+//                                    for Toggl {access_token: <API token>, workspace_name: <e-mail>}
+//   GET    /tokens                    {notion, clickup, toggl, expired}: per service {access_token,
 //                                    expires_at, workspace_name, workspace_id} or null
 //   POST   /tokens/<service>/refresh  {access_token?: the token that got a 401} -> 200 the fresh
 //                                    token | 410 when it can't be renewed (the entry is deleted)
 //   DELETE /tokens/<service>          disconnect on every device
 //
-// <service> is `notion` or `clickup`. Auth is the caller's Google access token, checked like
+// <service> is `notion`, `clickup` or `toggl` (Toggl Track's API token, entered by the user, with
+// the Toggl e-mail as workspace_name; it never expires and is never renewed). Auth is the caller's Google access token, checked like
 // /sync (sync.js). Stored in KV (binding SYNC) under `tk:<googleSub>:<service>`, sealed with
 // AES-GCM (key derived from STATE_SECRET with its own label), never in plain text. Refresh tokens
 // never leave the server: Notion rotates them on every renewal, so only the server renews. A call
@@ -19,7 +21,7 @@
 import { exchangeToken } from './oauth.js';
 import { googleUser } from './sync.js';
 
-export const TOKEN_SERVICES = ['notion', 'clickup'];
+export const TOKEN_SERVICES = ['notion', 'clickup', 'toggl'];
 export const RENEW_EARLY_MS = 5 * 60 * 1000;
 const MAX_TOKEN = 4096;
 const MAX_TEXT = 300;
@@ -75,6 +77,7 @@ export function entryFrom(service, body, now, previous = null) {
     expires_at: expiresIn ? now + expiresIn * 1000 : null,
     updated_at: now,
   };
+  if (service === 'toggl') entry.workspace_name = text(body.workspace_name) || null;
   if (service === 'notion') {
     entry.workspace_id = text(body.workspace_id) || (previous && previous.workspace_id) || null;
     entry.workspace_name = text(body.workspace_name) || (previous && previous.workspace_name) || null;

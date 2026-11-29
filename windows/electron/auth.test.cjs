@@ -88,8 +88,8 @@ function tokenServer(entries = {}) {
     assert.equal(u.origin, 'https://planner.wim.to');
     assert.equal(init.headers.Authorization, 'Bearer g', 'the Google token is the key');
     const body = init.body ? JSON.parse(init.body) : undefined;
-    if (u.pathname === '/tokens') return reply(200, { notion: server.entries.notion || null, clickup: server.entries.clickup || null, expired: server.expired });
-    const m = /^\/tokens\/(notion|clickup)(\/refresh)?$/.exec(u.pathname);
+    if (u.pathname === '/tokens') return reply(200, { notion: server.entries.notion || null, clickup: server.entries.clickup || null, toggl: server.entries.toggl || null, expired: server.expired });
+    const m = /^\/tokens\/(notion|clickup|toggl)(\/refresh)?$/.exec(u.pathname);
     if (m && m[2]) return server.refreshAnswer;
     if (m && method === 'PUT') {
       server.uploaded = body;
@@ -225,4 +225,43 @@ test('the callback listener only answers /callback on 127.0.0.1 and can be cance
   assert.equal((await fetch(`http://127.0.0.1:${port}/other`)).status, 404);
   listener.cancel();
   await assert.rejects(listener.result, /SIGN_IN_CANCELLED/);
+});
+
+test('Toggl: the typed key is checked with Toggl, kept by the server and never renewed', async () => {
+  const tokens = withGoogle();
+  const server = tokenServer();
+  const toggl = [];
+  const auth = createAuth({
+    tokens,
+    flags: memFlags(),
+    openBrowser: () => assert.fail('no browser'),
+    fetchImpl: async (url, init = {}) => {
+      if (String(url).startsWith('https://api.track.toggl.com/')) {
+        toggl.push(init.headers.Authorization);
+        return init.headers.Authorization === `Basic ${Buffer.from('goodkey123:api_token').toString('base64')}` ? reply(200, { email: 'wim@example.com' }) : reply(403, {});
+      }
+      return server.fetchImpl(url, init);
+    },
+  });
+  await assert.rejects(auth.connectKey('toggl', 'badkey1234'), /KEY_REFUSED/);
+  await assert.rejects(auth.connectKey('toggl', 'no spaces allowed'), /KEY_REFUSED/);
+  assert.equal(toggl.length, 1, 'a malformed key is refused without calling Toggl');
+  await assert.rejects(auth.signIn('toggl'), /connectKey/);
+  const account = await auth.connectKey('toggl', ' goodkey123 ');
+  assert.deepEqual(account, { connected: true, workspaceName: 'wim@example.com' });
+  assert.deepEqual(server.uploaded.access_token, 'goodkey123');
+  assert.equal(server.uploaded.workspace_name, 'wim@example.com');
+  assert.equal(tokens.get('toggl').server, true);
+  // A refused key only looks for a newer one on the server.
+  assert.equal(await auth.refresh('toggl', 'goodkey123'), null);
+  assert.ok(!server.calls.includes('POST /tokens/toggl/refresh'));
+  assert.equal(auth.accounts().toggl.connected, true);
+  await auth.signOut('toggl');
+  assert.ok(server.calls.includes('DELETE /tokens/toggl'));
+  assert.equal(auth.accounts().toggl.connected, false);
+});
+
+test('Toggl needs Google first', async () => {
+  const auth = createAuth({ tokens: memTokens(), flags: memFlags(), openBrowser: () => assert.fail(), fetchImpl: async () => assert.fail('no call') });
+  await assert.rejects(auth.connectKey('toggl', 'goodkey123'), /google_required/);
 });

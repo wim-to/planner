@@ -394,6 +394,52 @@ function TaskPanel({ taskKey, onClose }) {
 
 const fieldsOf = (entry) => ({ description: entry.description, start: entry.start, end: entry.end || new Date(), opdrachtId: entry.opdrachtIds[0] || '', extra: { ...(entry.extraValues || {}) } });
 
+/** A Toggl Track entry: shown only, edited in Toggl (spec section 5, "Toggl Track"). */
+function TogglPanel({ id, onClose }) {
+  const t = useT();
+  const locale = useLocale();
+  const dur = useDuration();
+  const entry = useStore((s) => s.togglEntries.find((e) => e.id === id));
+  const project = useStore((s) => (entry ? s.settings.projects.find((p) => p.id === entry.projectId) : null));
+  const platform = useStore((s) => s.platform);
+  const now = useStore((s) => s.now);
+  if (!entry) return null;
+  const end = entry.end || new Date(now);
+  return (
+    <Shell
+      title={t('toggl.entry')}
+      onClose={onClose}
+      foot={
+        <button type="button" className="btn primary" onClick={() => platform.openExternal(entry.url)}>
+          <Open16Regular /> {t('toggl.edit')}
+        </button>
+      }
+    >
+      <div className="row" style={{ gap: 8 }}>
+        <PlaceIcon place="toggl" />
+        <h3 className="grow" style={{ fontSize: 16, margin: 0, overflowWrap: 'anywhere' }}>
+          {entry.description || t('timer.noDescription')}
+        </h3>
+      </div>
+      <dl className="facts">
+        <dt>{t('toggl.project')}</dt>
+        <dd>
+          <span className="sq" style={{ '--c': project ? project.color : undefined }} aria-hidden="true" /> {[project?.name, entry.togglProject].filter(Boolean).join(' · ') || '–'}
+        </dd>
+        <dt>{t('event.date')}</dt>
+        <dd>{entry.start.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}</dd>
+        <dt>{t('toggl.time')}</dt>
+        <dd>
+          {fmtTime(entry.start)}–{entry.end ? fmtTime(entry.end) : t('timer.now')} · {dur((end - entry.start) / 60000)}
+        </dd>
+      </dl>
+      <p className="muted small" style={{ margin: 0 }}>
+        {t('toggl.readOnly')}
+      </p>
+    </Shell>
+  );
+}
+
 function TimePanel({ id, onClose }) {
   const t = useT();
   // An entry of the loaded weeks, or one from "Recent".
@@ -672,6 +718,7 @@ export function Panel() {
   if (!panel) return null;
   if (panel.type === 'event') return <EventPanel key={`${panel.calId}:${panel.id}`} calId={panel.calId} id={panel.id} onClose={close} />;
   if (panel.type === 'task') return <TaskPanel key={panel.key} taskKey={panel.key} onClose={close} />;
+  if (panel.type === 'time' && String(panel.id).startsWith('toggl:')) return <TogglPanel key={panel.id} id={panel.id} onClose={close} />;
   if (panel.type === 'time') return <TimePanel key={panel.id} id={panel.id} onClose={close} />;
   if (panel.type === 'new') return <NewPanel start={panel.start} end={panel.end} onClose={close} />;
   if (panel.type === 'newTimer') return <NewTimerDialog onClose={close} />;

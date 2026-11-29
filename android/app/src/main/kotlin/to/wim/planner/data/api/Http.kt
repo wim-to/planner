@@ -62,6 +62,9 @@ private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont 
 class ApiException(val service: Service?, val code: Int, message: String, val body: String = "") : Exception(message) {
     val offline: Boolean get() = code == 0
     val notFound: Boolean get() = code == 404 || code == 410
+
+    /** Toggl: 402 or 429, too many calls (the free plan allows about 30 an hour). */
+    val rateLimited: Boolean get() = service == Service.TOGGL && (code == 402 || code == 429)
 }
 
 /**
@@ -74,12 +77,14 @@ class ServiceCaller(
     private val service: Service,
     private val authHeader: (String) -> Pair<String, String> = { "Authorization" to "Bearer $it" },
     private val extraHeaders: Map<String, String> = emptyMap(),
+    /** The answers that count as "the token was refused" and renew it (Toggl answers 403 as well). */
+    private val refusedCodes: Set<Int> = setOf(401),
 ) {
     suspend fun call(method: String, url: String, body: JsonElement? = null): JsonElement? {
         val token = accounts.token(service)
         var r = send(method, url, body, token)
-        if (r.code == 401) {
-            val fresh = accounts.refresh(service, token) ?: throw ApiException(service, 401, "unauthorized")
+        if (r.code in refusedCodes) {
+            val fresh = accounts.refresh(service, token) ?: throw ApiException(service, r.code, errorText(r), r.body)
             r = send(method, url, body, fresh)
         }
         if (r.code !in 200..299) throw ApiException(service, r.code, errorText(r), r.body)

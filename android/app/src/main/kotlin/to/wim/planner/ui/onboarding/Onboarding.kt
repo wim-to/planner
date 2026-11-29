@@ -165,6 +165,8 @@ fun Onboarding(
             vm = vm,
             notionConnected = accounts[Service.NOTION]?.status == AccountStatus.CONNECTED,
             clickUpConnected = accounts[Service.CLICKUP]?.status == AccountStatus.CONNECTED,
+            googleConnected = accounts[Service.GOOGLE]?.status == AccountStatus.CONNECTED,
+            togglConnected = accounts[Service.TOGGL]?.status == AccountStatus.CONNECTED,
             onSave = { p -> vm.updateSettings { it.copy(projects = it.projects + p) }; project = false },
             onDelete = { project = false },
             onDismiss = { project = false },
