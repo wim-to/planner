@@ -101,6 +101,7 @@
     <string name="scope_following">Deze en volgende afspraken</string>
     <string name="scope_all">Alle afspraken</string>
     <string name="open_in_google">Openen in Google Agenda</string>
+    <string name="open_in_calendar_app">Openen in de agenda-app</string>
 
     <!-- Tasks -->
     <string name="tasks">Taken</string>
@@ -195,6 +196,8 @@
     <string name="account_expired">Aanmelding verlopen</string>
     <string name="account_needs_google">Meld je eerst aan met Google</string>
     <string name="calendars_none">Geen agenda\'s gevonden.</string>
+    <string name="device_calendars">Agenda\'s op dit toestel</string>
+    <string name="device_calendar_label">Op dit toestel</string>
     <string name="slot_calendar">Agenda voor tijdsloten</string>
     <string name="project_add">Project toevoegen</string>
     <string name="project_new">Nieuw project</string>

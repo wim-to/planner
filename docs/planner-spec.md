@@ -279,8 +279,17 @@ the dates, and a "Tijd" section in the task panel (logged vs planned).
      appointment; tap a day heading to open that day.
   7. **Agenda en taken**: today's agenda, then the open tasks that are overdue or due today, with
      the play button.
-  Widgets refresh with the background refresh and right after changes in the app; the running
+  Every widget shows today and the coming days whatever range the app has open (Wim, 2026-11-29:
+  the widgets showed only what the app had last loaded). Widgets refresh with the background
+  refresh and right after changes in the app; the running
   timer ticks via Chronometer-style text, not by refreshing every second.
+- **Calendars on this phone** (Android only; Wim, 2026-11-29: "lokale agendaopslag, zonder risico
+  op conflicten met de Google cloud"): a switch in Settings, Agenda's. Planner then reads the
+  phone's calendars (Calendar Provider, `READ_CALENDAR`) and shows those Google doesn't already give
+  (local calendars, other accounts) as read-only calendars; an event in both shows once. Planner
+  never writes to the phone's calendars. Offline, a Google calendar without a cached copy falls
+  back to the phone's copy. The switch is per phone; showing or hiding such a calendar and its
+  colour are normal calendar settings.
 - **Also in this release** (Wim, 2026-11-28: all except the Android tile/shortcuts):
   1. Search tasks and events (desktop Ctrl+K / Cmd+K palette; Android search bar in the top app bar).
   2. Desktop keyboard shortcuts like Google Calendar: D/X/W/M views, T today, J/K or arrows

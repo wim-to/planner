@@ -49,7 +49,11 @@ pass-through.
   copy and the reminders are never included in Android's backup or phone-to-phone transfer. Your
   settings can be, if you turned Android's backup on. Uninstalling the app deletes everything.
 - **Reminders and widgets** are worked out on the phone from that copy. Every 30 minutes, when there
-  is a network, the app loads the coming days in the background to keep them up to date.
+  is a network, the app loads the coming two weeks in the background to keep them up to date.
+- **Calendars on this phone** (off unless you turn it on in Settings): Planner then reads the
+  calendars stored on your phone, such as a local calendar or another account's, to show them
+  next to your Google calendars. It only reads them, never changes them, and sends nothing from
+  them anywhere: they stay on the phone, apart from the copy of what was last loaded.
 - **Sharing to Planner:** text you share from another app is only used to fill in the new task.
 
 Permissions:
@@ -58,6 +62,7 @@ Permissions:
 - **Notifications:** reminders and the running timer. You can refuse it; the app works without.
 - **Alarms and reminders** (`SCHEDULE_EXACT_ALARM`): so reminders come on the minute. Without it they can be a few minutes late.
 - **Run at startup** (`RECEIVE_BOOT_COMPLETED`): to schedule the reminders and the background refresh again after the phone restarts.
+- **Calendar** (`READ_CALENDAR`, read only): asked only when you turn on "Calendars on this phone". You can refuse it; Planner then shows only your Google calendars.
 
 If this changes, this file will be updated **before** the change is released.
 

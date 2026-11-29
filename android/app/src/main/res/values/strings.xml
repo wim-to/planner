@@ -101,6 +101,7 @@
     <string name="scope_following">This and following events</string>
     <string name="scope_all">All events</string>
     <string name="open_in_google">Open in Google Calendar</string>
+    <string name="open_in_calendar_app">Open in the calendar app</string>
 
     <!-- Tasks -->
     <string name="tasks">Tasks</string>
@@ -195,6 +196,8 @@
     <string name="account_expired">Sign-in expired</string>
     <string name="account_needs_google">Sign in with Google first</string>
     <string name="calendars_none">No calendars found.</string>
+    <string name="device_calendars">Calendars on this phone</string>
+    <string name="device_calendar_label">On this phone</string>
     <string name="slot_calendar">Calendar for time slots</string>
     <string name="project_add">Add project</string>
     <string name="project_new">New project</string>

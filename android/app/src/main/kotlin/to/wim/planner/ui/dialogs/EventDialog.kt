@@ -194,6 +194,19 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             existing?.htmlLink?.let { link ->
                 IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, link.toUri())) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_google)) }
             }
+            if (existing?.onDevice == true) {
+                // A phone calendar's event opens in the phone's calendar app (Planner only reads it).
+                IconButton(onClick = {
+                    val id = existing.id.substringBefore('_').toLongOrNull() ?: return@IconButton
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, android.content.ContentUris.withAppendedId(android.provider.CalendarContract.Events.CONTENT_URI, id))
+                                .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, existing.start)
+                                .putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, existing.end),
+                        )
+                    }
+                }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_calendar_app)) }
+            }
             if (existing != null && canEdit) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_delete)) }
         },
     ) {

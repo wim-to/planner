@@ -30,10 +30,13 @@ import to.wim.planner.data.api.NotionSchema
 import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.NotSignedInException
 import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.Agenda
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.ClickUpSource
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.DeviceCalendar
+import to.wim.planner.data.model.DeviceCalendars
 import to.wim.planner.data.model.MeetingLink
 import to.wim.planner.data.model.Membership
 import to.wim.planner.data.model.MembershipRules
@@ -72,7 +75,24 @@ data class PlannerData(
     val email: String? = null,
     val clickupUser: CuUser? = null,
     val updatedAt: Long? = null,
-)
+    /** The coming days, loaded apart from the app's range, for the widgets and the reminders. */
+    val ahead: List<CalEvent> = emptyList(),
+    val aheadAt: Long = 0,
+) {
+    /** The app's events plus the coming days outside its range (widgets, reminders). */
+    val eventsAhead: List<CalEvent> get() = Agenda.withAhead(events, rangeFrom, rangeTo, ahead)
+}
+
+/**
+ * The phone's own calendars (Android's Calendar Provider), read only. Empty when the user has
+ * not turned them on or has not allowed Planner to read them.
+ */
+interface DeviceCalendarSource {
+    suspend fun calendars(): List<DeviceCalendar>
+
+    /** Event instances of [calendar] in [from, to), as events of [asCalendarId]. */
+    suspend fun events(calendar: DeviceCalendar, asCalendarId: String, from: Long, to: Long, zone: ZoneId): List<CalEvent>
+}
 
 /** What the screens observe: the data plus per-source errors and loading flags. */
 data class PlannerState(
@@ -99,6 +119,7 @@ class PlannerRepository(
     private val planningSync: DocSyncer,
     private val cache: CacheFile?,
     private val scope: CoroutineScope,
+    private val device: DeviceCalendarSource? = null,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -197,36 +218,21 @@ class PlannerRepository(
         val errors = HashMap<String, LoadError>()
         val old = _state.value.data
         val z = zone()
-
-        val calendars = try {
-            google.calendars().also { errors.remove("calendars") }
-        } catch (e: Exception) {
-            errors["calendars"] = errorOf(e, Service.GOOGLE, "Google Agenda")
-            old.calendars
-        }
+        val (calendars, phone) = loadCalendars(old, errors)
         val email = calendars.firstOrNull { it.primary }?.id ?: old.email
         email?.let { accounts.setLabel(Service.GOOGLE, it) }
 
         val s = _settings.value
         coroutineScope {
-            val evJob = async {
-                val ids = calendars.map { it.id }.filter { s.cal[it]?.on != false || it == s.slotCal }
-                ids.map { id ->
-                    async {
-                        try {
-                            google.events(id, from, to, z)
-                        } catch (e: Exception) {
-                            errors["cal:$id"] = errorOf(e, Service.GOOGLE, calendars.firstOrNull { it.id == id }?.name ?: id)
-                            old.events.filter { it.calendarId == id && old.rangeFrom <= from && old.rangeTo >= to }
-                        }
-                    }
-                }.awaitAll().flatten()
-            }
+            val evJob = async { loadEvents(calendars, phone, s, from, to, old, errors) }
             val taskJob = async { loadTasks(s, old, errors) }
             val timeJob = async { loadEntries(s, from, to, old, errors) }
             val events = evJob.await()
             val (tasks, schemas, cuUser) = taskJob.await()
             val (entries, timeSchemas) = timeJob.await()
+            // A load that covers the coming days also renews them for the widgets.
+            val (aFrom, aTo) = aheadWindow()
+            val covers = from <= aFrom && to >= aTo
             val data = PlannerData(
                 calendars = calendars,
                 events = events,
@@ -238,12 +244,86 @@ class PlannerRepository(
                 email = email,
                 clickupUser = cuUser,
                 updatedAt = clock(),
+                ahead = if (covers) events.filter { it.end > aFrom && it.start < aTo } else old.ahead,
+                aheadAt = if (covers) clock() else old.aheadAt,
             )
             if (writes == 0) setData(data, initial = false)
             _state.update { it.copy(errors = errors, loading = false) }
             cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), data))
         }
         followMovedHosts(from, to)
+    }
+
+    /** Today and the next [AHEAD_DAYS] days: what the widgets and the reminders need. */
+    fun aheadWindow(): Pair<Long, Long> {
+        val z = zone()
+        val today = Dates.dayOf(clock(), z)
+        return Dates.startOfDay(today, z) to Dates.startOfDay(today.plusDays(AHEAD_DAYS), z)
+    }
+
+    /**
+     * Loads the events of the coming days on their own (not the tasks or the app's range), when
+     * they are older than [maxAgeMs]. The widgets then show the coming days whatever the app shows.
+     */
+    suspend fun refreshAhead(maxAgeMs: Long = 0) = loadMutex.withLock {
+        if (!accounts.isConnected(Service.GOOGLE)) return@withLock
+        val old = _state.value.data
+        if (maxAgeMs > 0 && clock() - old.aheadAt < maxAgeMs) return@withLock
+        val (from, to) = aheadWindow()
+        val errors = HashMap<String, LoadError>()
+        val (calendars, phone) = loadCalendars(old, errors)
+        val events = loadEvents(calendars, phone, _settings.value, from, to, old.copy(events = old.eventsAhead, rangeFrom = from, rangeTo = to), errors)
+        _state.update { st -> st.copy(data = st.data.copy(ahead = events, aheadAt = clock())) }
+        cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), _state.value.data))
+    }
+
+    /** Google's calendars plus the phone calendars that Google does not already have (read only). */
+    private suspend fun loadCalendars(old: PlannerData, errors: MutableMap<String, LoadError>): Pair<List<CalendarInfo>, List<DeviceCalendar>> {
+        val phone = device?.let { d -> runCatching { d.calendars() }.getOrNull() }.orEmpty()
+        val google = try {
+            google.calendars().also { errors.remove("calendars") }
+        } catch (e: Exception) {
+            errors["calendars"] = errorOf(e, Service.GOOGLE, "Google Agenda")
+            old.calendars.filterNot { DeviceCalendars.isDevice(it.id) }
+        }
+        return (google + DeviceCalendars.extra(phone, google).map(DeviceCalendars::info)) to phone
+    }
+
+    /**
+     * Events of [from, to) of every calendar that is on. A Google calendar that cannot be loaded
+     * keeps what was loaded before, or else the phone's copy of it. Phone calendars come last,
+     * without the events Google already gave.
+     */
+    private suspend fun loadEvents(
+        calendars: List<CalendarInfo>,
+        phone: List<DeviceCalendar>,
+        s: PlannerSettings,
+        from: Long,
+        to: Long,
+        old: PlannerData,
+        errors: MutableMap<String, LoadError>,
+    ): List<CalEvent> = coroutineScope {
+        val z = zone()
+        val on = calendars.map { it.id }.filter { s.cal[it]?.on != false || it == s.slotCal }
+        val googleEvents = on.filterNot { DeviceCalendars.isDevice(it) }.map { id ->
+            async {
+                try {
+                    google.events(id, from, to, z)
+                } catch (e: Exception) {
+                    errors["cal:$id"] = errorOf(e, Service.GOOGLE, calendars.firstOrNull { it.id == id }?.name ?: id)
+                    val mirror = DeviceCalendars.mirror(phone, id)
+                    if (old.rangeFrom <= from && old.rangeTo >= to || mirror == null || device == null) {
+                        old.events.filter { it.calendarId == id && old.rangeFrom <= from && old.rangeTo >= to }
+                    } else {
+                        runCatching { device.events(mirror, id, from, to, z) }.getOrDefault(emptyList())
+                    }
+                }
+            }
+        }.awaitAll().flatten()
+        val phoneEvents = if (device == null) emptyList() else on.mapNotNull { id -> phone.firstOrNull { it.id == id } }.map { c ->
+            async { runCatching { device.events(c, c.id, from, to, z) }.getOrDefault(emptyList()) }
+        }.awaitAll().flatten()
+        googleEvents + DeviceCalendars.withoutDuplicates(phoneEvents, googleEvents)
     }
 
     private data class TaskLoad(val tasks: List<Task>, val schemas: Map<String, NotionSchema>, val user: CuUser?)
@@ -333,6 +413,18 @@ class PlannerRepository(
 
     private fun recompute() {
         _state.update { it.copy(membership = membershipOf(it.data)) }
+    }
+
+    /**
+     * [st] with the coming days added to its events (and the slots and meetings among them
+     * filled), for the widgets and the reminders: they show today and the next days, whatever
+     * range the app has loaded.
+     */
+    fun withAhead(st: PlannerState): PlannerState {
+        val events = st.data.eventsAhead
+        if (events.size == st.data.events.size) return st
+        val data = st.data.copy(events = events, ahead = emptyList())
+        return st.copy(data = data, membership = membershipOf(data))
     }
 
     private fun membershipOf(d: PlannerData): Membership = MembershipRules.compute(
@@ -884,6 +976,9 @@ class PlannerRepository(
 
     companion object {
         const val DEBOUNCE_MS = 1000L
+
+        /** Days ahead the widgets and the reminders look: the Planning widget shows two weeks. */
+        const val AHEAD_DAYS = 15L
 
         fun settingsMerge(remote: JsonObject, local: JsonObject, base: JsonObject?) = SyncMerge.mergeSettings(remote, local, base)
 

@@ -20,7 +20,8 @@ Google account, and the two synced documents.
 | `PlannerViewModel` | `viewmodel` | Screen state as `StateFlow`: view and date, the 60 s refresh, dialogs, timers, notices |
 | UI | `ui/` | Calendar (day, 3 days, week, month), Tasks sheet or pane, dialogs, settings, onboarding, search, drag and drop |
 | Notifications | `notify/` | Alarms for reminders, the ongoing timer notification with Stop, the periodic background refresh, the boot receiver |
-| Widgets | `widget/Widgets.kt` | Vandaag, Volgende, Taken, Timer and Week home-screen widgets (Glance) |
+| Widgets | `widget/Widgets.kt` | Vandaag, Volgende, Taken, Timer, Week, Planning and Agenda en taken home-screen widgets (Glance) |
+| Phone calendars | `data/repo/DeviceCalendarStore.kt`, `data/model/DeviceCalendars.kt` | Reads the phone's own calendars through Android's Calendar Provider (read only), when turned on in Settings |
 
 ## Flow
 
@@ -30,6 +31,21 @@ Google account, and the two synced documents.
   A source that fails keeps its last good data and shows its own error above the calendar. The
   screen refreshes every 60 seconds while it is open, and on pull to refresh. The last loaded data
   is kept on the phone, so the app opens offline with what it last saw.
+- **The coming days:** apart from the visible range, the repository keeps today and the next 14
+  days (`ahead`) for the widgets and the reminders, so they don't depend on what the app shows. A
+  load that covers those days renews them; otherwise they are loaded on their own at most every
+  10 minutes while the app is open, and every 30 minutes in the background. Inside the visible
+  range the app's own list wins (`Agenda.withAhead`), so a change made in the app shows at once.
+- **Calendars on this phone** (Settings, Agenda's): when turned on, Planner asks for
+  `READ_CALENDAR` and reads the phone's calendars through the Calendar Provider. A calendar Planner
+  already reads from Google (same Google calendar id) is not shown again; the others (local
+  calendars, other accounts) are added read only, marked "Op dit toestel", and an event in both
+  places (same iCalendar UID and start) shows once. Planner never writes to the Calendar Provider,
+  so nothing can conflict with what Google syncs. When Google can't be reached and there is no
+  copy for the range, a Google calendar falls back to the phone's copy of it. Tapping such an event
+  shows it read only, with a button to open it in the phone's calendar app. Its reminders stay with
+  the phone's calendar app (Planner adds none, so nothing rings twice). The switch is kept on
+  the phone only.
 - **Planning:** long-press a task to drag it into the calendar (a time or the all-day row), into a
   time slot or meeting (it joins it at the drop position), or back onto Tasks (unplanned). The date
   is written to Notion, or for ClickUp to the synced `planning` document. Moving a slot moves its
@@ -55,7 +71,8 @@ Google account, and the two synced documents.
   device-only file, so a reschedule cancels the ones that are gone. A tap opens the event or task.
 - `Background.watch` reschedules, updates the timer notification and refreshes the widgets a second
   after the data or the settings change. A `JobScheduler` job does the same every 30 minutes with a
-  network (sync both documents, load today and the next 7 days) when the app is not open; the boot
+  network (sync both documents, load today and the next 14 days; while the app is open only those
+  days' events, so the visible range stays); the boot
   receiver schedules it again after a restart or an update.
 - The running timer has an ongoing notification with its running time and **Stop**. Stop writes to
   Notion itself, so it works with the app closed. When it fails, the notification says so and offers
@@ -74,6 +91,10 @@ Glance widgets, refreshed by `Background.update`:
 | Taken | Open tasks by deadline group, filtered by project (tap the header to change) | ▶ starts a timer (or opens the app when one runs); a task opens it |
 | Timer | The running timer (ticks by itself), or Start | Stop stops it like the notification; Start opens the new-timer dialog |
 | Week | The coming 7 days with how busy each is | A day opens it in the day view |
+| Planning | Everything in the next 14 days, per day (only days with something on them) | An item opens it; a day heading opens that day; + makes a new event |
+| Agenda en taken | Today's agenda, then the open tasks that are late or due today | An item or task opens it; ▶ starts a timer |
+
+Every widget shows the coming days whatever the app has open (see "The coming days" above).
 
 ## Data storage
 
@@ -82,7 +103,8 @@ Glance widgets, refreshed by `Background.update`:
 | Synced settings and their sync state | DataStore `planner_settings` | Yes (Android backup) |
 | Device-only state: view, date, the planning document, remembered choices | DataStore `planner_device` | No |
 | Sign-ins (Google; for Notion and ClickUp only the access token, the server keeps the rest) | EncryptedSharedPreferences `planner_tokens` | No |
-| Last loaded data (offline copy) | One JSON file in the no-backup folder | No |
+| Last loaded data (offline copy), including the coming days | One JSON file in the no-backup folder | No |
+| "Calendars on this phone" switch | DataStore `planner_device` | No |
 | Scheduled reminder ids | SharedPreferences `planner_alarms` | No |
 
 `res/xml/backup_rules.xml` and `data_extraction_rules.xml` include only `planner_settings`

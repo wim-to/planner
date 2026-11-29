@@ -18,6 +18,7 @@ import to.wim.planner.data.auth.AuthClient
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.repo.CacheFile
 import to.wim.planner.data.repo.DataStoreSyncState
+import to.wim.planner.data.repo.DeviceCalendarStore
 import to.wim.planner.data.repo.DevicePrefs
 import to.wim.planner.data.repo.DocApi
 import to.wim.planner.data.repo.DocSyncer
@@ -39,6 +40,8 @@ class PlannerApp : Application() {
     lateinit var repository: PlannerRepository
         private set
     lateinit var device: DevicePrefs
+        private set
+    lateinit var deviceCalendars: DeviceCalendarStore
         private set
 
     /** True while an activity is in front: the background refresh then leaves the loaded range alone. */
@@ -69,6 +72,7 @@ class PlannerApp : Application() {
             override suspend fun put(data: JsonObject, baseUpdatedAt: Long): PutResult = sync.put(doc, data, baseUpdatedAt)
         }
         device = DevicePrefs(this)
+        deviceCalendars = DeviceCalendarStore(this, device)
         repository = PlannerRepository(
             accounts = accounts,
             google = GoogleCalendarClient(googleCaller),
@@ -90,6 +94,7 @@ class PlannerApp : Application() {
             ),
             cache = CacheFile(this),
             scope = appScope,
+            device = deviceCalendars,
         )
         Notifications.createChannels(this)
         Background.watch(this)

@@ -67,6 +67,17 @@ object Agenda {
         }
     }
 
+    /**
+     * The events for the widgets and the reminders: what the app loaded for the range it shows,
+     * and the separately loaded coming days ([ahead]) outside that range. Inside the app's range
+     * its own list wins, so a change made in the app shows at once.
+     */
+    fun withAhead(events: List<CalEvent>, rangeFrom: Long, rangeTo: Long, ahead: List<CalEvent>): List<CalEvent> {
+        if (ahead.isEmpty()) return events
+        val keys = events.mapTo(HashSet()) { it.key }
+        return events + ahead.filter { it.key !in keys && (it.end <= rangeFrom || it.start >= rangeTo) }
+    }
+
     /** Planned minutes per day (events that are busy plus loose tasks), for the week widget. */
     fun load(day: LocalDate, input: ScheduleInput, membership: Membership, settings: PlannerSettings, zone: ZoneId): Long {
         val from = Dates.startOfDay(day, zone)
