@@ -42,6 +42,25 @@ object Slots {
         return SlotInfo(project?.id, ids)
     }
 
+    /**
+     * A slot's list after [moved] is dropped at insertion [index], counted among the rows as drawn
+     * (the moved row included when it already is in [current]; null = at the end). Already in the
+     * list: it moves there (reorder) and its entry is replaced by [moved]. Otherwise it is inserted.
+     * Same rule as `dropIntoList` on Windows and the web.
+     */
+    fun <T> dropInto(current: List<T>, moved: T, index: Int?, id: (T) -> Any): List<T> {
+        val at = (index ?: current.size).coerceIn(0, current.size)
+        val from = current.indexOfFirst { id(it) == id(moved) }
+        val out = current.toMutableList()
+        if (from < 0) {
+            out.add(at, moved)
+            return out
+        }
+        out.removeAt(from)
+        out.add(if (at > from) at - 1 else at, moved)
+        return out
+    }
+
     /** The description Planner writes: readable in Google Calendar and the only place the order lives. */
     fun format(projectName: String?, tasks: List<Pair<String, String>>): String {
         val sb = StringBuilder(HEADER)

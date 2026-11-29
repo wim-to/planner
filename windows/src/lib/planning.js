@@ -265,6 +265,32 @@ export function moveItem(list, from, to) {
   return out;
 }
 
+/**
+ * A slot's task list after `item` is dropped at insertion index `index` (counted among the rows as
+ * drawn, so the dragged row itself counts when it already is in this list; null = at the end).
+ * Already in the list: it moves (reorder). Otherwise it is inserted there.
+ */
+export function dropIntoList(items, item, index) {
+  const at = index == null ? items.length : Math.max(0, Math.min(index, items.length));
+  const from = items.findIndex((x) => x.key === item.key);
+  if (from !== -1) return moveItem(items, from, at);
+  const out = [...items];
+  out.splice(at, 0, item);
+  return out;
+}
+
+/**
+ * What dropping a task that sits inside an event (`from`: {kind: 'slot'|'meeting', calId, id})
+ * onto another place does. `to`: {kind: 'grid'|'slot'|'meeting', calId?, id?}.
+ * Returns 'none' (dropped back on its own meeting: nothing to change), 'reorder' (same slot),
+ * or 'move' (leave the old event, then plan at the drop or join the new event).
+ */
+export function hostDrop(from, to) {
+  const same = !!from && !!to && to.kind !== 'grid' && from.calId === to.calId && from.id === to.id;
+  if (!same) return 'move';
+  return to.kind === 'slot' ? 'reorder' : 'none';
+}
+
 /** The insertion index for a pointer at y among rows [{top, height}]. */
 export function insertIndex(y, rows) {
   for (let i = 0; i < rows.length; i += 1) if (y < rows[i].top + rows[i].height / 2) return i;

@@ -59,7 +59,7 @@ Google is signed in on each device; **Notion and ClickUp follow the Google accou
 ### Planning
 
 - **A task in the calendar:** dragging a Notion task writes its planning date property; a ClickUp task's plan date is kept in the synced `planning` document (ClickUp gets only the deadline and status).
-- **A time slot:** an event in the chosen time-slot calendar whose description lists the project and its tasks with links ([planner-spec.md](planner-spec.md), section 4). Reordering or adding tasks rewrites the description.
+- **A time slot:** an event in the chosen time-slot calendar whose description lists the project and its tasks with links ([planner-spec.md](planner-spec.md), section 4). Reordering or adding tasks rewrites the description. The tasks inside a slot or meeting can be dragged out (planned on their own), into another slot or meeting, or within their slot (reorder); the list after a drop comes from one rule on both platforms (`dropIntoList` in `windows/src/lib/planning.js`, `Slots.dropInto` on Android), the insertion index counting the rows as drawn.
 - **A meeting:** tasks linked to an event with guests are kept in `planning.meetings`, so nothing is written into the invitation. Writes to events with guests ask first whether to notify them.
 - **Undo:** the last change can be undone for six seconds. Recurring events ask "this event / this and following / all".
 

@@ -578,10 +578,9 @@ class PlannerRepository(
                     writeSlotTasks(oldHost, oldMembers.filter { it.id != task.id })
                 }
                 if (newHost != null && isSlot(newHost)) {
-                    val list = (_state.value.membership.members[newHost.key].orEmpty() + oldMembers.takeIf { oldHost?.key == newHost.key }.orEmpty())
-                        .distinctBy { it.id }.filter { it.id != task.id }.toMutableList()
-                    list.add((index ?: list.size).coerceIn(0, list.size), updated)
-                    writeSlotTasks(newHost, list)
+                    // [index] counts the rows as drawn: in its own slot the dragged row counts too (reorder).
+                    val current = if (oldHost?.key == newHost.key) oldMembers else _state.value.membership.members[newHost.key].orEmpty()
+                    writeSlotTasks(newHost, Slots.dropInto(current.distinctBy { it.id }, updated, index) { it.id })
                 }
             }
             if (!quiet) _notices.emit(if (plan == null) Notice.Unplanned(updated, previous) else Notice.Planned(updated, plan.start, previous))

@@ -241,6 +241,16 @@ writes to Notion for it. Messages: [api.md](api.md), Planner server.
   Full-screen Taken board option.
 - **Plan by dragging** a task onto the calendar (creates the planning), into a slot (adds to it),
   onto Taken (unplans), reorder inside a slot with an insertion line. Android: long-press lifts.
+  The tasks drawn inside a slot or meeting can be dragged too (Wim, 2026-11-29): onto an empty spot
+  in the grid (or the all-day row) = planned there on their own and out of the slot / meeting
+  link; onto another slot or meeting = out of the old one, into the new one (slot: at the
+  insertion line); inside their own slot = reorder (the description order); back onto their own
+  meeting = nothing changes (a meeting's order stays planning start, then title). The insertion
+  index counts the rows as drawn, the dragged one included. A slot only takes or lets go of tasks
+  when its calendar is writable; a meeting always can, because its links live in the `planning`
+  document and the meeting is never written. Planning a task at a time of its own (a drop on the
+  grid, or the task's Planning section) always takes it out of its slot and meeting; undo puts it
+  back. Windows/web: a task in a slot also moves up/down with Alt+↑ / Alt+↓.
 - **Side panel / dialog** for an event (Afspraak: title, time, calendar, free/busy; Tijdslot:
   project + ordered tasks; Tijd: time entry edit; Taak: Notion/ClickUp properties: status,
   deadline, people, other simple props, then Planning section). Create via drag on empty grid or

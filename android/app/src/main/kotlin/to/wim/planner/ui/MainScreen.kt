@@ -270,7 +270,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     drag.onDrop = { item, hit ->
         when (item) {
             is DragItem.TaskItem -> when (hit) {
-                is DropHit.Time -> vm.dropTask(item.task, hit.start, hit.hostKey, hit.index)
+                // Back onto its own meeting: nothing changes (a meeting keeps its own order).
+                is DropHit.Time -> if (hit.hostKey == null || hit.hostKey != item.fromHost || hit.index != null) vm.dropTask(item.task, hit.start, hit.hostKey, hit.index)
                 is DropHit.AllDay -> vm.planAllDay(item.task, hit.day)
                 DropHit.Taken -> if (item.task.ps != null) vm.unplan(item.task)
                 null -> {}

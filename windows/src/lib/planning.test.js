@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkMeetingLink, dayBlocks, deadlineBuckets, insertIndex, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, moveItem, parseSlot, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
+import { checkMeetingLink, dayBlocks, deadlineBuckets, dropIntoList, hostDrop, insertIndex, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, moveItem, parseSlot, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -123,4 +123,38 @@ test('drag snapping and reordering', () => {
   assert.deepEqual(moveItem(['a', 'b', 'c'], 0, 3), ['b', 'c', 'a']);
   assert.deepEqual(moveItem(['a', 'b', 'c'], 2, 0), ['c', 'a', 'b']);
   assert.equal(insertIndex(35, [{ top: 0, height: 40 }, { top: 40, height: 40 }]), 1);
+});
+
+test('dropIntoList reorders within a slot by the row the line is drawn at', () => {
+  const list = [{ key: 'a' }, { key: 'b' }, { key: 'c' }];
+  const keys = (l) => l.map((x) => x.key).join('');
+  // a dragged down between b and c: the line is at row 2.
+  assert.equal(keys(dropIntoList(list, { key: 'a' }, 2)), 'bac');
+  assert.equal(keys(dropIntoList(list, { key: 'a' }, 3)), 'bca');
+  assert.equal(keys(dropIntoList(list, { key: 'c' }, 0)), 'cab');
+  // Dropped on its own place: unchanged.
+  assert.equal(keys(dropIntoList(list, { key: 'b' }, 1)), 'abc');
+  assert.equal(keys(dropIntoList(list, { key: 'b' }, 2)), 'abc');
+});
+
+test('dropIntoList inserts a task from elsewhere, null or too far = at the end', () => {
+  const list = [{ key: 'a' }, { key: 'b' }];
+  const keys = (l) => l.map((x) => x.key).join('');
+  assert.equal(keys(dropIntoList(list, { key: 'x' }, 1)), 'axb');
+  assert.equal(keys(dropIntoList(list, { key: 'x' }, null)), 'abx');
+  assert.equal(keys(dropIntoList(list, { key: 'x' }, 9)), 'abx');
+  assert.equal(keys(dropIntoList(list, { key: 'x' }, -1)), 'xab');
+  assert.equal(keys(dropIntoList([], { key: 'x' }, 0)), 'x');
+});
+
+test('hostDrop: same slot reorders, same meeting does nothing, anything else moves', () => {
+  const slot = { kind: 'slot', calId: 'p', id: 's1' };
+  const meeting = { kind: 'meeting', calId: 'w', id: 'm1' };
+  assert.equal(hostDrop(slot, { kind: 'slot', calId: 'p', id: 's1' }), 'reorder');
+  assert.equal(hostDrop(meeting, { kind: 'meeting', calId: 'w', id: 'm1' }), 'none');
+  assert.equal(hostDrop(slot, { kind: 'slot', calId: 'p', id: 's2' }), 'move');
+  assert.equal(hostDrop(slot, meeting), 'move');
+  assert.equal(hostDrop(meeting, slot), 'move');
+  assert.equal(hostDrop(slot, { kind: 'grid' }), 'move');
+  assert.equal(hostDrop(null, slot), 'move');
 });

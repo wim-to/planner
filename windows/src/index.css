@@ -161,6 +161,9 @@ body.dragging-task .allday.empty { display: grid; }
 .block.drop-target { outline: 2px solid var(--accent); }
 .block ol { margin: 2px 0 0; padding-left: 16px; }
 .block li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.block li.movable { cursor: grab; border-radius: 3px; }
+.block li.movable:hover { background: color-mix(in srgb, var(--c) 18%, transparent); }
+.block li:focus-visible { outline-offset: 0; }
 .block.short { display: flex; gap: 6px; align-items: center; padding-top: 0; padding-bottom: 0; }
 .block.short .bt { flex: 0 1 auto; min-width: 0; }
 .block.short .bm { flex: none; }
