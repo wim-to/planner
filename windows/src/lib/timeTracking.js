@@ -2,6 +2,25 @@
 // each other's timers. A timer is a page in the project's time-entries database.
 
 import { offsetISO } from './dates.js';
+import { extraValuesFromPage } from './extraFields.js';
+
+const pad2 = (n) => String(n).padStart(2, '0');
+const DATE_FORMATS = [
+  (d) => `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`,
+  (d) => `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}/${d.getFullYear()}`,
+  (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`,
+];
+
+/** The Notion title of an entry without description: its start date as DD/MM/YYYY (never "Untitled"), as Time Tracker. */
+export const fallbackTitle = (start) => DATE_FORMATS[0](start);
+
+/** True when `title` is such a date title of the entry (any of Time Tracker's date formats): it reads as empty. */
+export function isFallbackTitle(title, start) {
+  const t = String(title || '').trim();
+  return !!t && !!start && DATE_FORMATS.some((f) => f(start) === t);
+}
+
+const titleValue = (description, start) => ({ title: [{ type: 'text', text: { content: String(description || '').trim() || fallbackTitle(start) } }] });
 
 const MIN = 60000;
 const roundTo = (ms, step) => Math.round(ms / (step * MIN)) * step * MIN;
@@ -68,9 +87,10 @@ const statusValue = (type, name) => (type === 'select' ? { select: { name } } : 
 const relation = (ids) => ({ relation: ids.map((id) => ({ id })) });
 
 /** Properties of a new running entry. */
-export function startProperties(cfg, statusType, { description, start, taskPageId = null, opdrachtId = null }) {
+export function startProperties(cfg, statusType, { description, start, taskPageId = null, opdrachtId = null, extra = {} }) {
   const props = {
-    [cfg.title]: { title: [{ type: 'text', text: { content: description || '' } }] },
+    ...extra,
+    [cfg.title]: titleValue(description, start),
     [cfg.date]: { date: { start: offsetISO(start) } },
     [cfg.status]: statusValue(statusType, cfg.running),
   };
@@ -80,35 +100,41 @@ export function startProperties(cfg, statusType, { description, start, taskPageI
 }
 
 /** Properties that stop an entry: rounded range and the done status. */
-export function stopProperties(cfg, statusType, { start, end, description, opdrachtId = null }) {
+export function stopProperties(cfg, statusType, { start, end, description, opdrachtId = null, extra = {} }) {
   const r = roundEntry(start, end, cfg.roundingMinutes);
   const props = {
+    ...extra,
     [cfg.date]: { date: { start: offsetISO(r.start), end: offsetISO(r.end) } },
     [cfg.status]: statusValue(statusType, cfg.done),
   };
-  if (description !== undefined) props[cfg.title] = { title: [{ type: 'text', text: { content: description } }] };
+  if (description !== undefined) props[cfg.title] = titleValue(description, start);
   if (cfg.opdracht && opdrachtId) props[cfg.opdracht] = relation([opdrachtId]);
   return props;
 }
 
 /**
- * Properties for editing an entry, running or not: description, start (and end when stopped) and
- * the opdracht. A running entry keeps its open range and its running status. Edited times are kept
- * as typed, without rounding.
+ * Properties for editing an entry, running or not: description, start (and end when stopped), the
+ * opdracht and the extra fields (`extra`, already Notion values). A running entry keeps its open
+ * range and its running status. Edited times are kept as typed, without rounding. A field left
+ * undefined is not written (the auto-save of a running timer writes only what changed); the date
+ * title of an empty description needs the start (`titleStart`, else `start`).
  */
-export function editProperties(cfg, { description, start, end = null, opdrachtId }) {
-  const props = {
-    [cfg.title]: { title: [{ type: 'text', text: { content: description || '' } }] },
-    [cfg.date]: { date: end ? { start: offsetISO(start), end: offsetISO(end) } : { start: offsetISO(start) } },
-  };
+export function editProperties(cfg, { description, start, end = null, opdrachtId, extra = {}, titleStart }) {
+  const props = { ...extra };
+  if (description !== undefined) props[cfg.title] = titleValue(description, titleStart || start);
+  if (start) props[cfg.date] = { date: end ? { start: offsetISO(start), end: offsetISO(end) } : { start: offsetISO(start) } };
   if (cfg.opdracht && opdrachtId !== undefined) props[cfg.opdracht] = relation(opdrachtId ? [opdrachtId] : []);
   return props;
 }
 
-/** What blocks a stop: 'description' or 'opdracht' when required and missing, else null. */
-export function stopBlocker(cfg, { description, opdrachtId }) {
+/**
+ * What blocks a stop: 'description' or 'opdracht' when required and missing, then 'extra' when a
+ * required extra field is empty (`missingExtra`: their names), else null.
+ */
+export function stopBlocker(cfg, { description, opdrachtId, missingExtra = [] }) {
   if (cfg.descriptionRequired && !String(description || '').trim()) return 'description';
   if (cfg.opdracht && !opdrachtId) return 'opdracht';
+  if (missingExtra.length) return 'extra';
   return null;
 }
 
@@ -120,17 +146,68 @@ export function entryFromPage(page, cfg, projectId) {
   const date = p[cfg.date]?.date;
   const statusName = p[cfg.status]?.status?.name ?? p[cfg.status]?.select?.name ?? '';
   const ids = (name) => (name && p[name]?.relation ? p[name].relation.map((r) => r.id) : []);
+  const start = date?.start ? new Date(date.start) : null;
+  const title = plain(p[cfg.title]?.title);
   return {
     id: page.id,
     projectId,
     url: page.url,
-    description: plain(p[cfg.title]?.title),
-    start: date?.start ? new Date(date.start) : null,
+    description: isFallbackTitle(title, start) ? '' : title,
+    start,
     end: date?.end ? new Date(date.end) : null,
     running: statusName === cfg.running && !!date?.start,
     taskIds: ids(cfg.taskRelation),
     opdrachtIds: ids(cfg.opdracht),
+    extraValues: extraValuesFromPage(page, cfg.extraProps),
   };
+}
+
+/** The timer Planner shows as running: the newest running entry (a timer any app started is adopted). */
+export function currentRunning(entries) {
+  let best = null;
+  for (const e of entries) if (e.running && e.start && (!best || e.start > best.start)) best = e;
+  return best;
+}
+
+/** How long Notion's query may lag behind a start or stop made on this device. */
+export const RECENT_MS = 60000;
+
+/**
+ * Merges a fresh load of entries with what this device just did, because Notion's query can lag:
+ * an entry stopped here less than a minute ago that still reads as running keeps its stopped
+ * version (`recentlyStopped`: id -> {at, entry}); an entry started here less than a minute ago that
+ * is missing from the load is kept (`recentlyStarted`: id -> at). Also tells whether the timer that
+ * was running (`previous`) was stopped on another device: it is no longer running and this device
+ * did not stop it. Projects whose load failed (`failed`) keep their old entries and never count.
+ */
+export function reconcileEntries({ loaded, previous = [], failed = [], recentlyStarted = new Map(), recentlyStopped = new Map(), now = Date.now() }) {
+  const fresh = (at) => at !== undefined && now - at < RECENT_MS;
+  const out = loaded.map((e) => {
+    const stopped = recentlyStopped.get(e.id);
+    return e.running && stopped && fresh(stopped.at) ? stopped.entry : e;
+  });
+  const ids = new Set(out.map((e) => e.id));
+  for (const e of previous) {
+    if (ids.has(e.id)) continue;
+    if (failed.includes(e.projectId) || (e.running && fresh(recentlyStarted.get(e.id)))) {
+      out.push(e);
+      ids.add(e.id);
+    }
+  }
+  const before = currentRunning(previous);
+  let stoppedElsewhere = null;
+  if (before && !failed.includes(before.projectId) && !fresh(recentlyStopped.get(before.id)?.at) && !fresh(recentlyStarted.get(before.id))) {
+    const nowEntry = out.find((e) => e.id === before.id);
+    if (!nowEntry || !nowEntry.running) stoppedElsewhere = before;
+  }
+  return { entries: out, stoppedElsewhere };
+}
+
+/** True when a Notion error means the page is gone (deleted, or no longer shared). */
+export function isPageGone(err) {
+  if (!err) return false;
+  if (err.status === 404 || err.status === 410) return true;
+  return /object_not_found|could not find page|page not found/i.test(String(err.message || err.code || ''));
 }
 
 /**
@@ -177,10 +254,29 @@ export function startAt(hhmm, now = new Date()) {
 
 /** "HH:MM" as the first such moment after `start`: the chosen end of a running timer. Empty
  *  means now. A time before the start is the next day. */
+/** True when an "Einde" `hhmm` falls on the day after the start (it is before the start time): "Bedoel je de volgende dag?". */
+export function stopAtNextDay(start, hhmm) {
+  if (!/^(\d{1,2}):(\d{2})$/.test(hhmm || '')) return false;
+  const end = stopAt(start, hhmm);
+  return end.getDate() !== start.getDate() || end.getMonth() !== start.getMonth() || end.getFullYear() !== start.getFullYear();
+}
+
 export function stopAt(start, hhmm, now = new Date()) {
   const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || '');
   if (!m) return now;
   const d = new Date(start.getFullYear(), start.getMonth(), start.getDate(), Number(m[1]), Number(m[2]));
   if (d <= start) d.setDate(d.getDate() + 1);
   return d;
+}
+
+/** Pause after the last keystroke before a running timer's description is written (Time Tracker: 800 ms). */
+export const DESCRIPTION_AUTOSAVE_DELAY_MS = 800;
+
+/**
+ * Saves only a real change while typing. An emptied description is not saved while typing (the
+ * page would get the date as its title until the next word); Enter, leaving the field or Stop saves it.
+ */
+export function shouldAutoSaveDescription(draft, saved) {
+  const d = String(draft ?? '').trim();
+  return d !== '' && d !== String(saved ?? '').trim();
 }

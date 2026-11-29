@@ -1,6 +1,6 @@
 // The side panel (a full-screen sheet on a phone): Afspraak, Tijdslot, Taak, Tijd, and the
 // "new" chooser. Every drag in the calendar has a keyboard way here too (the Planning fields).
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown16Regular, ArrowUp16Regular, Delete20Regular, Dismiss20Regular, Open16Regular, Play16Filled, Stop16Filled, Video16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { addMinutes, hm, parseAny, ymd } from '../lib/dates.js';
@@ -8,7 +8,9 @@ import { DEFAULT_TASK_MINUTES, meetingTasks, parseSlot, taskTimes } from '../lib
 import { propText } from '../lib/notion.js';
 import { Field, IconButton, PlaceIcon, Segmented, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
 import { NewTimerDialog, StopDialog, useOpdrachtOptions } from './Time.jsx';
-import { stopAt } from '../lib/timeTracking.js';
+import { DESCRIPTION_AUTOSAVE_DELAY_MS, shouldAutoSaveDescription, stopAt, stopAtNextDay } from '../lib/timeTracking.js';
+import { EXTRA_AUTOSAVE_DELAY_MS, initialExtraValues, missingRequired } from '../lib/extraFields.js';
+import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
 
 const join = (date, time) => {
   const [y, m, d] = date.split('-').map(Number);
@@ -390,50 +392,163 @@ function TaskPanel({ taskKey, onClose }) {
   );
 }
 
+const fieldsOf = (entry) => ({ description: entry.description, start: entry.start, end: entry.end || new Date(), opdrachtId: entry.opdrachtIds[0] || '', extra: { ...(entry.extraValues || {}) } });
+
 function TimePanel({ id, onClose }) {
   const t = useT();
   const entry = useStore((s) => s.entries.find((e) => e.id === id));
   const project = useStore((s) => (entry ? s.settings.projects.find((p) => p.id === entry.projectId) : null));
-  const { saveEntry, deleteEntry, stopTimer, platform } = useStore.getState();
+  const { saveEntry, deleteEntry, stopTimer, autoSaveEntry, ask, platform } = useStore.getState();
   const options = useOpdrachtOptions(project);
+  const info = useExtraDefs(entry ? entry.projectId : null);
   const [form, setForm] = useState(null);
+  // Fields the user changed that are not saved yet: a reload (the 60 s poll) never overwrites them.
+  const dirty = useRef(new Set());
+  const pending = useRef(new Map());
+  const formRef = useRef(form);
+  formRef.current = form;
+  const entryRef = useRef(entry);
+  entryRef.current = entry;
   useEffect(() => {
-    if (entry) setForm({ description: entry.description, start: entry.start, end: entry.end || new Date(), allDay: false, opdrachtId: entry.opdrachtIds[0] || '', stopAt: '' });
+    if (!entry) return;
+    setForm((f) => {
+      const fresh = fieldsOf(entry);
+      if (!f) return { ...fresh, allDay: false, stopAt: '' };
+      const next = { ...f };
+      for (const k of ['description', 'start', 'end', 'opdrachtId']) if (!dirty.current.has(k)) next[k] = fresh[k];
+      next.extra = { ...f.extra };
+      for (const [k, v] of Object.entries(fresh.extra)) if (!dirty.current.has(`x:${k}`)) next.extra[k] = v;
+      return next;
+    });
   }, [entry]);
+  useEffect(() => {
+    if (info) setForm((f) => (f ? { ...f, extra: initialExtraValues(info.defs, f.extra) } : f));
+  }, [info]);
+  useEffect(() => {
+    const timers = pending.current;
+    return () => {
+      for (const p of timers.values()) clearTimeout(p.timer);
+    };
+  }, []);
   if (!entry || !form) return <Shell title={t('time.entry')} onClose={onClose}><p className="muted">{t('time.gone')}</p></Shell>;
-  // A running entry is edited like a past one, only without an end; "Stop" saves the edits first.
-  const fields = { description: form.description, start: form.start, end: form.end, opdrachtId: project && project.time.opdracht ? form.opdrachtId || null : undefined };
+  const running = entry.running;
+
+  // A running timer saves itself while it is edited (as Time Tracker): the description 800 ms after
+  // the last keystroke (an emptied one only on Enter, leaving the field or Stop), the start and the
+  // extra fields 600 ms after a change.
+  const saveNow = async (key) => {
+    const p = pending.current.get(key);
+    if (p) clearTimeout(p.timer);
+    pending.current.delete(key);
+    const f = formRef.current;
+    const e = entryRef.current;
+    if (!f || !e || !e.running) return;
+    let patch;
+    let sent;
+    if (key === 'description') {
+      if (f.description.trim() === e.description.trim()) return dirty.current.delete(key);
+      patch = { description: f.description };
+      sent = f.description;
+    } else if (key === 'start') {
+      patch = { start: f.start };
+      sent = f.start;
+    } else {
+      const name = key.slice(2);
+      patch = { extraValues: { [name]: f.extra[name] } };
+      sent = f.extra[name];
+    }
+    if (await autoSaveEntry(e, patch)) {
+      const now = formRef.current;
+      const same = key === 'description' ? now.description === sent : key === 'start' ? now.start === sent : now.extra[key.slice(2)] === sent;
+      if (same) dirty.current.delete(key);
+    }
+  };
+  const later = (key, ms, when = () => true) => {
+    if (!running) return;
+    const p = pending.current.get(key);
+    if (p) clearTimeout(p.timer);
+    pending.current.set(key, { timer: setTimeout(() => when() && saveNow(key), ms) });
+  };
+  const flush = () => Promise.all([...pending.current.keys()].map(saveNow));
+  const change = (patch) => {
+    setForm((f) => ({ ...f, ...patch }));
+    if ('description' in patch) {
+      dirty.current.add('description');
+      later('description', DESCRIPTION_AUTOSAVE_DELAY_MS, () => shouldAutoSaveDescription(formRef.current.description, entryRef.current.description));
+    }
+    if ('start' in patch && patch.start !== form.start) {
+      dirty.current.add('start');
+      later('start', EXTRA_AUTOSAVE_DELAY_MS);
+    }
+    if ('end' in patch) dirty.current.add('end');
+    if ('opdrachtId' in patch) dirty.current.add('opdrachtId');
+  };
+  const changeExtra = (name, value) => {
+    setForm((f) => ({ ...f, extra: { ...f.extra, [name]: value } }));
+    dirty.current.add(`x:${name}`);
+    later(`x:${name}`, EXTRA_AUTOSAVE_DELAY_MS);
+  };
+  const opdrachtArg = project && project.time.opdracht ? form.opdrachtId || null : undefined;
+  const save = async () => {
+    for (const p of pending.current.values()) clearTimeout(p.timer);
+    pending.current.clear();
+    if (await saveEntry(entry, { description: form.description, start: form.start, end: form.end, opdrachtId: opdrachtArg, extraValues: form.extra })) dirty.current.clear();
+  };
+  // "Stop" saves what is still pending first. An end before the start time asks whether the next day is meant.
+  const stop = async () => {
+    if (form.stopAt && stopAtNextDay(form.start, form.stopAt)) {
+      const ok = await ask({ title: t('timer.nextDayTitle'), body: t('timer.nextDayBody'), options: [{ value: false, label: t('timer.editEnd') }, { value: true, label: t('timer.nextDay'), primary: true }] });
+      if (!ok) return;
+    }
+    await flush();
+    const e = entryRef.current;
+    if (!e) return;
+    const f = formRef.current;
+    if (await stopTimer({ ...e, description: f.description, start: f.start }, { description: f.description, opdrachtId: opdrachtArg || undefined, end: f.stopAt ? stopAt(f.start, f.stopAt) : null, extraValues: f.extra })) dirty.current.clear();
+  };
+  const missing = info ? missingRequired(info.defs, form.extra) : [];
   return (
     <Shell
-      title={entry.running ? t('timer.running') : t('time.entry')}
+      title={running ? t('timer.running') : t('time.entry')}
       onClose={onClose}
       foot={
         <>
-          {entry.running && (
-            <button type="button" className="btn primary" onClick={async () => (await saveEntry(entry, fields)) && stopTimer({ ...entry, description: form.description, start: form.start }, { description: form.description, opdrachtId: fields.opdrachtId || undefined, end: form.stopAt ? stopAt(form.start, form.stopAt) : null })}>
+          {running && (
+            <button type="button" className="btn primary" onClick={stop}>
               <Stop16Filled /> {t('timer.stop')}
             </button>
           )}
-          <button type="button" className={entry.running ? 'btn' : 'btn primary'} onClick={() => saveEntry(entry, fields)}>
+          <button type="button" className={running ? 'btn' : 'btn primary'} onClick={save}>
             {t('common.save')}
           </button>
           <IconButton label={t('task.openNotion')} onClick={() => platform.openExternal(entry.url)}>
             <Open16Regular />
           </IconButton>
           <span className="grow" />
-          <IconButton label={entry.running ? t('timer.discard') : t('common.delete')} className="icon-btn danger" onClick={() => deleteEntry(entry)}>
+          <IconButton label={running ? t('timer.discard') : t('common.delete')} className="icon-btn danger" onClick={() => deleteEntry(entry)}>
             <Delete20Regular />
           </IconButton>
         </>
       }
     >
       <Field label={t('time.description')}>
-        <input className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        <input
+          className="input"
+          value={form.description}
+          onChange={(e) => change({ description: e.target.value })}
+          onBlur={() => running && saveNow('description')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && running) {
+              e.preventDefault();
+              saveNow('description');
+            }
+          }}
+        />
       </Field>
       <p className="muted small" style={{ margin: 0 }}>{project ? project.name : ''}</p>
       {project && project.time.opdracht && (
         <Field label={t('time.opdracht')}>
-          <select className="input" value={form.opdrachtId} onChange={(e) => setForm({ ...form, opdrachtId: e.target.value })} disabled={!options}>
+          <select className="input" value={form.opdrachtId} onChange={(e) => change({ opdrachtId: e.target.value })} disabled={!options}>
             <option value="">{options ? t('time.opdrachtLater') : t('common.loading')}</option>
             {(options || []).map((o) => (
               <option key={o.id} value={o.id}>
@@ -443,12 +558,13 @@ function TimePanel({ id, onClose }) {
           </select>
         </Field>
       )}
-      <TimeFields value={form} onChange={(v) => setForm({ ...form, ...v })} allowAllDay={false} open={entry.running} fromLabel={t('timer.startedAt')} toLabel={t('timer.stopAt')} />
-      {entry.running && (
+      <TimeFields value={form} onChange={(v) => change({ start: v.start, end: v.end })} allowAllDay={false} open={running} fromLabel={t('timer.startedAt')} toLabel={t('timer.stopAt')} />
+      {running && (
         <Field label={t('timer.stopAt')} hint={t('timer.stopAtHint')}>
           <input className="input" style={{ width: 'auto', alignSelf: 'flex-start' }} type="time" step="300" value={form.stopAt} onChange={(e) => setForm({ ...form, stopAt: e.target.value })} />
         </Field>
       )}
+      <ExtraFields info={info} values={form.extra} onChange={changeExtra} onCommit={(name) => running && pending.current.has(`x:${name}`) && saveNow(`x:${name}`)} invalid={running ? missing : []} />
     </Shell>
   );
 }

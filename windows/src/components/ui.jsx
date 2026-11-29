@@ -168,6 +168,18 @@ export function Toasts() {
       {toasts.map((x) => (
         <div key={x.id} className={`toast ${x.kind}`}>
           <span>{x.text}</span>
+          {x.action && (
+            <button
+              type="button"
+              className="btn small primary"
+              onClick={() => {
+                useStore.setState((s) => ({ toasts: s.toasts.filter((y) => y.id !== x.id) }));
+                x.action.run();
+              }}
+            >
+              {x.action.label}
+            </button>
+          )}
           <IconButton label={t('common.close')} onClick={() => useStore.setState((s) => ({ toasts: s.toasts.filter((y) => y.id !== x.id) }))}>
             <Dismiss20Regular />
           </IconButton>

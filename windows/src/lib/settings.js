@@ -2,6 +2,8 @@
 // reads and writes the same shape; unknown keys (for example `calsync`, or keys a newer app adds)
 // are kept as they are so no device throws away another device's settings.
 
+import { normalizeExtraProps } from './extraFields.js';
+
 export const VIEWS = ['day', '3day', 'week', 'month'];
 export const ROUNDING = [0, 5, 10, 15, 30];
 /** Project colours: muted tones that stay readable as a tint on light and dark backgrounds. */
@@ -67,6 +69,7 @@ function normalizeTime(t) {
     opdracht: strOrNull(t.opdracht),
     roundingMinutes: ROUNDING.includes(t.roundingMinutes) ? t.roundingMinutes : 15,
     descriptionRequired: t.descriptionRequired === true,
+    extraProps: normalizeExtraProps(t.extraProps),
   };
 }
 

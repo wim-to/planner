@@ -8,6 +8,7 @@ import { ROUNDING, VIEWS, exportSettings, importSettings, sourceFields } from '.
 import { LEADS, LONG_RUNNING, normalizeNotify } from '../lib/notify.js';
 import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
 import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
+import { MAX_EXTRA_PROPS, extraPropChoices } from '../lib/extraFields.js';
 import { dateProps } from '../lib/notion.js';
 import { ColorPicker, Dialog, Field, IconButton, PlaceIcon, Segmented, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
 
@@ -659,6 +660,46 @@ function TimeFieldsEditor({ cfg, set }) {
       <Field label={t('time.opdracht')}>
         <Select value={cfg.opdracht || ''} onChange={(v) => set({ opdracht: v || null })} options={opts(o.relation, cfg.opdracht, true)} />
       </Field>
+      <ExtraPropsEditor cfg={cfg} schema={schema} set={set} />
+    </div>
+  );
+}
+
+/**
+ * "Extra velden": up to five more properties of the time database, shown on the timer forms; a
+ * Required one blocks Stop while it is empty. Other keys of a field (an Android default value)
+ * are kept.
+ */
+function ExtraPropsEditor({ cfg, schema, set }) {
+  const t = useT();
+  const list = cfg.extraProps || [];
+  const choices = extraPropChoices(schema, cfg);
+  const typeOf = (name) => (choices.find((c) => c.name === name) || {}).type || null;
+  const update = (next) => set({ extraProps: next });
+  const free = choices.filter((c) => !list.some((ep) => ep.propName === c.name));
+  return (
+    <div className="stack" style={{ gridColumn: '1 / -1', gap: 6 }}>
+      <span>{t('extra.title')}</span>
+      {list.map((ep, i) => (
+        <div key={ep.propName} className="row" style={{ gap: 8 }}>
+          <Select
+            label={t('extra.property')}
+            value={ep.propName}
+            onChange={(v) => update(list.map((x, j) => (j === i ? { ...x, propName: v, type: typeOf(v) } : x)))}
+            options={[...(choices.some((c) => c.name === ep.propName) ? [] : [[ep.propName, ep.propName]]), ...choices.filter((c) => c.name === ep.propName || !list.some((x) => x.propName === c.name)).map((c) => [c.name, c.name])]}
+          />
+          <Check label={t('extra.required')} checked={ep.required === true} onChange={(v) => update(list.map((x, j) => (j === i ? { ...x, required: v } : x)))} />
+          <IconButton label={t('extra.remove', { name: ep.propName })} onClick={() => update(list.filter((_, j) => j !== i))}>
+            <Delete16Regular />
+          </IconButton>
+        </div>
+      ))}
+      {list.length < MAX_EXTRA_PROPS && free.length > 0 && (
+        <button type="button" className="btn small" style={{ alignSelf: 'flex-start' }} onClick={() => update([...list, { propName: free[0].name, type: free[0].type, required: false, defaultValue: null }])}>
+          {t('extra.add')}
+        </button>
+      )}
+      {!list.length && !free.length && <p className="muted small" style={{ margin: 0 }}>{t('extra.noneAvailable')}</p>}
     </div>
   );
 }

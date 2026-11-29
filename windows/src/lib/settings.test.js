@@ -58,3 +58,12 @@ test('a phone opens in 3 days instead of a week', () => {
   assert.equal(defaultView('week', 1200), 'week');
   assert.equal(defaultView('month', 390), 'month');
 });
+
+test('the time config keeps up to five extra fields in Time Tracker shape', () => {
+  const s = normalizeSettings({ projects: [{ id: 'a', time: { db: 'd', extraProps: ['Notitie', { propName: 'Soort', type: 'select', required: true, defaultValue: 'Klant' }] } }] });
+  assert.deepEqual(s.projects[0].time.extraProps, [
+    { propName: 'Notitie', type: null, required: false, defaultValue: null },
+    { propName: 'Soort', type: 'select', required: true, defaultValue: 'Klant' },
+  ]);
+  assert.deepEqual(normalizeSettings({ projects: [{ id: 'a', time: { db: 'd' } }] }).projects[0].time.extraProps, []);
+});

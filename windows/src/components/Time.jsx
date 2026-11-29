@@ -2,14 +2,16 @@
 // an opdracht or a description first.
 import { useEffect, useState } from 'react';
 import { Delete16Regular, ErrorCircle16Regular, Play16Filled, Stop16Filled, Timer20Regular } from '@fluentui/react-icons';
-import { useStore } from '../store/useStore.js';
+import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, sameDay } from '../lib/dates.js';
 import { Dialog, Field, IconButton, capitalize, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
-import { startAt } from '../lib/timeTracking.js';
+import { currentRunning, startAt } from '../lib/timeTracking.js';
+import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
+import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
 
 export function TimerChip() {
   const t = useT();
-  const running = useStore((s) => s.entries.find((e) => e.running));
+  const running = useStore((s) => currentRunning(s.entries));
   const stopTimer = useStore((s) => s.stopTimer);
   const openPanel = useStore((s) => s.openPanel);
   const canTrack = useStore((s) => s.accounts.notion.connected && s.settings.projects.some((p) => p.time));
@@ -124,15 +126,26 @@ export function NewTimerDialog({ onClose, task = null }) {
   const allProjects = useStore((s) => s.settings.projects);
   const projects = allProjects.filter((p) => p.time);
   const startTimer = useStore((s) => s.startTimer);
-  const [projectId, setProjectId] = useState((task && projects.some((p) => p.id === task.projectId) && task.projectId) || (projects[0] || {}).id || '');
+  const storage = useStore((s) => s.platform && s.platform.storage);
+  // The task's project, else the project of the last timer started on this device, else the first.
+  const [projectId, setProjectId] = useState(() => {
+    const last = storage && storage.get(LAST_TIME_PROJECT_KEY);
+    return (task && projects.some((p) => p.id === task.projectId) && task.projectId) || (projects.some((p) => p.id === last) && last) || (projects[0] || {}).id || '';
+  });
   const [description, setDescription] = useState(task ? task.title : '');
   const [opdracht, setOpdracht] = useState('');
   const [since, setSince] = useState('');
   const project = projects.find((p) => p.id === projectId);
   const options = useOpdrachtOptions(project);
+  const info = useExtraDefs(projectId);
+  const [extra, setExtra] = useState({});
+  useEffect(() => {
+    if (info) setExtra(initialExtraValues(info.defs));
+  }, [info]);
   const submit = async (e) => {
     e.preventDefault();
-    if (await startTimer({ projectId, description, task, start: since ? startAt(since) : null, opdrachtId: opdracht || (options && options.length === 1 ? options[0].id : null) })) onClose();
+    if (!info) return;
+    if (await startTimer({ projectId, description, task, start: since ? startAt(since) : null, opdrachtId: opdracht || (options && options.length === 1 ? options[0].id : null), extraValues: extra })) onClose();
   };
   return (
     <Dialog title={t('timer.new')} onClose={onClose} labelledBy="nt-title">
@@ -165,11 +178,12 @@ export function NewTimerDialog({ onClose, task = null }) {
             </select>
           </Field>
         )}
+        <ExtraFields info={info} values={extra} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />
         <div className="acts">
           <button type="button" className="btn subtle" onClick={onClose}>
             {t('common.cancel')}
           </button>
-          <button type="submit" className="btn primary" disabled={!projectId}>
+          <button type="submit" className="btn primary" disabled={!projectId || !info}>
             <Play16Filled /> {t('timer.start')}
           </button>
         </div>
@@ -186,10 +200,22 @@ export function StopDialog({ entry, end = null, onClose }) {
   const [description, setDescription] = useState(entry.description);
   const [opdracht, setOpdracht] = useState(entry.opdrachtIds[0] || '');
   const options = useOpdrachtOptions(project);
+  const info = useExtraDefs(entry.projectId);
+  const [extra, setExtra] = useState(() => ({ ...(entry.extraValues || {}) }));
+  // The required extra fields that were empty when the stop was asked: they stay shown while filled in.
+  const [asked, setAsked] = useState(null);
+  useEffect(() => {
+    if (info && asked === null) {
+      setExtra((x) => initialExtraValues(info.defs, x));
+      setAsked(missingRequired(info.defs, entry.extraValues || {}));
+    }
+  }, [info, asked, entry.extraValues]);
+  const missing = info ? missingRequired(info.defs, extra) : [];
   const needDesc = project && project.time.descriptionRequired;
   const submit = async (e) => {
     e.preventDefault();
-    if (await stopTimer(entry, { description, opdrachtId: opdracht || null, end })) onClose();
+    if (!info || missing.length) return;
+    if (await stopTimer(entry, { description, opdrachtId: opdracht || null, end, extraValues: extra })) onClose();
   };
   return (
     <Dialog title={t('timer.stopTitle')} onClose={onClose} labelledBy="st-title">
@@ -211,6 +237,8 @@ export function StopDialog({ entry, end = null, onClose }) {
             </select>
           </Field>
         )}
+        {asked && asked.length > 0 && <ExtraFields info={info} values={extra} only={asked} invalid={missing} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />}
+        {missing.length > 0 && <p className="muted small" style={{ margin: 0 }}>{t('extra.requiredBeforeStop')}</p>}
         <div className="acts">
           <button type="button" className="btn subtle danger" onClick={async () => (await deleteEntry(entry)) && onClose()}>
             <Delete16Regular /> {t('timer.discard')}
@@ -219,7 +247,7 @@ export function StopDialog({ entry, end = null, onClose }) {
           <button type="button" className="btn subtle" onClick={onClose}>
             {t('common.cancel')}
           </button>
-          <button type="submit" className="btn primary">
+          <button type="submit" className="btn primary" disabled={!info || missing.length > 0}>
             <Stop16Filled /> {t('timer.stop')}
           </button>
         </div>
