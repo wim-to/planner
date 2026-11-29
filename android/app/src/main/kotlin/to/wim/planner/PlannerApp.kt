@@ -31,6 +31,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
+import to.wim.planner.ui.Format
 import to.wim.planner.notify.Alarms
 import to.wim.planner.notify.Background
 import to.wim.planner.notify.DeviceRegisteredPushToken
@@ -117,6 +118,13 @@ class PlannerApp : Application() {
         appScope.launch {
             accounts.events.collect { e ->
                 if (e is AccountEvent.SignedIn && e.service == Service.GOOGLE) runCatching { pushRegistrar.update() }
+            }
+        }
+        // The notification and widgets show clock times in the synced time format too.
+        appScope.launch {
+            repository.settings.collect {
+                Format.timeFormat = it.timeFormat
+                Format.dateFormat = it.dateFormat
             }
         }
         Notifications.createChannels(this)

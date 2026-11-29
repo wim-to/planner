@@ -3,24 +3,18 @@
 
 import { offsetISO } from './dates.js';
 import { extraValuesFromPage } from './extraFields.js';
+import { DATE_FORMATS, formatDate } from './format.js';
 
-const pad2 = (n) => String(n).padStart(2, '0');
-const DATE_FORMATS = [
-  (d) => `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`,
-  (d) => `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}/${d.getFullYear()}`,
-  (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`,
-];
-
-/** The Notion title of an entry without description: its start date as DD/MM/YYYY (never "Untitled"), as Time Tracker. */
-export const fallbackTitle = (start) => DATE_FORMATS[0](start);
+/** The Notion title of an entry without description: its start date in the chosen date format (never "Untitled"), as Time Tracker. */
+export const fallbackTitle = (start, dateFormat = DATE_FORMATS[0]) => formatDate(start, dateFormat);
 
 /** True when `title` is such a date title of the entry (any of Time Tracker's date formats): it reads as empty. */
 export function isFallbackTitle(title, start) {
   const t = String(title || '').trim();
-  return !!t && !!start && DATE_FORMATS.some((f) => f(start) === t);
+  return !!t && !!start && DATE_FORMATS.some((f) => formatDate(start, f) === t);
 }
 
-const titleValue = (description, start) => ({ title: [{ type: 'text', text: { content: String(description || '').trim() || fallbackTitle(start) } }] });
+const titleValue = (description, start, dateFormat) => ({ title: [{ type: 'text', text: { content: String(description || '').trim() || fallbackTitle(start, dateFormat) } }] });
 
 const MIN = 60000;
 const roundTo = (ms, step) => Math.round(ms / (step * MIN)) * step * MIN;
@@ -87,10 +81,10 @@ const statusValue = (type, name) => (type === 'select' ? { select: { name } } : 
 const relation = (ids) => ({ relation: ids.map((id) => ({ id })) });
 
 /** Properties of a new running entry. */
-export function startProperties(cfg, statusType, { description, start, taskPageId = null, opdrachtId = null, extra = {} }) {
+export function startProperties(cfg, statusType, { description, start, taskPageId = null, opdrachtId = null, extra = {}, dateFormat }) {
   const props = {
     ...extra,
-    [cfg.title]: titleValue(description, start),
+    [cfg.title]: titleValue(description, start, dateFormat),
     [cfg.date]: { date: { start: offsetISO(start) } },
     [cfg.status]: statusValue(statusType, cfg.running),
   };
@@ -100,14 +94,14 @@ export function startProperties(cfg, statusType, { description, start, taskPageI
 }
 
 /** Properties that stop an entry: rounded range and the done status. */
-export function stopProperties(cfg, statusType, { start, end, description, opdrachtId = null, extra = {} }) {
+export function stopProperties(cfg, statusType, { start, end, description, opdrachtId = null, extra = {}, dateFormat }) {
   const r = roundEntry(start, end, cfg.roundingMinutes);
   const props = {
     ...extra,
     [cfg.date]: { date: { start: offsetISO(r.start), end: offsetISO(r.end) } },
     [cfg.status]: statusValue(statusType, cfg.done),
   };
-  if (description !== undefined) props[cfg.title] = titleValue(description, start);
+  if (description !== undefined) props[cfg.title] = titleValue(description, start, dateFormat);
   if (cfg.opdracht && opdrachtId) props[cfg.opdracht] = relation([opdrachtId]);
   return props;
 }
@@ -119,9 +113,9 @@ export function stopProperties(cfg, statusType, { start, end, description, opdra
  * undefined is not written (the auto-save of a running timer writes only what changed); the date
  * title of an empty description needs the start (`titleStart`, else `start`).
  */
-export function editProperties(cfg, { description, start, end = null, opdrachtId, extra = {}, titleStart }) {
+export function editProperties(cfg, { description, start, end = null, opdrachtId, extra = {}, titleStart, dateFormat }) {
   const props = { ...extra };
-  if (description !== undefined) props[cfg.title] = titleValue(description, titleStart || start);
+  if (description !== undefined) props[cfg.title] = titleValue(description, titleStart || start, dateFormat);
   if (start) props[cfg.date] = { date: end ? { start: offsetISO(start), end: offsetISO(end) } : { start: offsetISO(start) } };
   if (cfg.opdracht && opdrachtId !== undefined) props[cfg.opdracht] = relation(opdrachtId ? [opdrachtId] : []);
   return props;
@@ -162,11 +156,52 @@ export function entryFromPage(page, cfg, projectId) {
   };
 }
 
-/** The timer Planner shows as running: the newest running entry (a timer any app started is adopted). */
-export function currentRunning(entries) {
+/**
+ * The timer Planner shows as running: the one chosen with "Hier verdergaan" on this device
+ * (`preferredId`) while it still runs, else the newest running entry (a timer any app started is adopted).
+ */
+export function currentRunning(entries, preferredId = null) {
   let best = null;
-  for (const e of entries) if (e.running && e.start && (!best || e.start > best.start)) best = e;
+  for (const e of entries) {
+    if (!e.running || !e.start) continue;
+    if (preferredId && e.id === preferredId) return e;
+    if (!best || e.start > best.start) best = e;
+  }
   return best;
+}
+
+/** Every running entry, the newest first: "Lopende timers" shows them when there is more than one. */
+export function runningTimers(entries) {
+  return entries.filter((e) => e.running && e.start).sort((a, b) => b.start - a.start);
+}
+
+/** How many entries "Recent" shows, as Time Tracker. */
+export const RECENT_LIMIT = 15;
+
+/** The Notion query of a project's recent entries: done, the newest first. */
+export function recentQuery(cfg, statusType = 'status') {
+  return { filter: { property: cfg.status, [statusType === 'select' ? 'select' : 'status']: { equals: cfg.done } }, sorts: [{ property: cfg.date, direction: 'descending' }], page_size: RECENT_LIMIT };
+}
+
+/** The recent entries over all time projects: stopped ones only, each once, the newest first, at most 15. */
+export function mergeRecent(lists, limit = RECENT_LIMIT) {
+  const seen = new Set();
+  return lists
+    .flat()
+    .filter((e) => e && e.start && !e.running && !seen.has(e.id) && seen.add(e.id))
+    .sort((a, b) => b.start - a.start)
+    .slice(0, limit);
+}
+
+/** What ▶ on an entry starts again: the same project, description, task, opdracht and extra values. */
+export function restartDetails(entry) {
+  return {
+    projectId: entry.projectId,
+    description: entry.description || '',
+    taskPageId: entry.taskIds[0] || null,
+    opdrachtId: entry.opdrachtIds[0] || null,
+    extraValues: { ...(entry.extraValues || {}) },
+  };
 }
 
 /** How long Notion's query may lag behind a start or stop made on this device. */
@@ -180,7 +215,7 @@ export const RECENT_MS = 60000;
  * was running (`previous`) was stopped on another device: it is no longer running and this device
  * did not stop it. Projects whose load failed (`failed`) keep their old entries and never count.
  */
-export function reconcileEntries({ loaded, previous = [], failed = [], recentlyStarted = new Map(), recentlyStopped = new Map(), now = Date.now() }) {
+export function reconcileEntries({ loaded, previous = [], failed = [], recentlyStarted = new Map(), recentlyStopped = new Map(), now = Date.now(), preferredId = null }) {
   const fresh = (at) => at !== undefined && now - at < RECENT_MS;
   const out = loaded.map((e) => {
     const stopped = recentlyStopped.get(e.id);
@@ -194,7 +229,7 @@ export function reconcileEntries({ loaded, previous = [], failed = [], recentlyS
       ids.add(e.id);
     }
   }
-  const before = currentRunning(previous);
+  const before = currentRunning(previous, preferredId);
   let stoppedElsewhere = null;
   if (before && !failed.includes(before.projectId) && !fresh(recentlyStopped.get(before.id)?.at) && !fresh(recentlyStarted.get(before.id))) {
     const nowEntry = out.find((e) => e.id === before.id);

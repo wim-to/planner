@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowDown16Regular, ArrowLeft20Regular, ArrowSwap16Regular, ArrowUp16Regular, ChevronRight16Regular, Delete16Regular, Open16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { ROUNDING, VIEWS, exportSettings, importSettings, sourceFields } from '../lib/settings.js';
+import { DATE_FORMATS } from '../lib/format.js';
 import { LEADS, LONG_RUNNING, normalizeNotify } from '../lib/notify.js';
 import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
 import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
@@ -132,9 +133,17 @@ function Accounts() {
                   {t('common.cancel')}
                 </button>
               ) : a.connected && !a.expired ? (
-                <button type="button" className="btn small" onClick={() => disconnect(svc)}>
-                  {t('account.disconnect')}
-                </button>
+                <span className="row" style={{ gap: 4 }}>
+                  {/* As Time Tracker: Notion's consent page again, to share more (or fewer) pages with Planner. */}
+                  {svc === 'notion' && (
+                    <button type="button" className="btn small" disabled={!!signingIn} onClick={() => signIn('notion')}>
+                      {t('settings.choosePages')}
+                    </button>
+                  )}
+                  <button type="button" className="btn small" onClick={() => disconnect(svc)}>
+                    {t('account.disconnect')}
+                  </button>
+                </span>
               ) : (
                 <button type="button" className="btn small primary" disabled={!!signingIn || needsGoogle} onClick={() => signIn(svc)}>
                   {a.expired ? t('account.reconnect') : t('account.connect')}
@@ -742,7 +751,15 @@ function Display() {
         <Field label={t('settings.hoursTo')}>
           <Select value={String(s.hours.to)} onChange={(v) => set({ hours: { ...s.hours, to: Number(v) } })} options={hours.slice(s.hours.from + 1)} />
         </Field>
+        <Field label={t('settings.dateFormat')}>
+          <Select value={s.dateFormat} onChange={(v) => set({ dateFormat: v })} options={DATE_FORMATS.map((f) => [f, f])} />
+        </Field>
+        <Field label={t('settings.timeFormat')}>
+          <Select value={s.timeFormat} onChange={(v) => set({ timeFormat: v })} options={[['24h', t('settings.time24')], ['12h', t('settings.time12')]]} />
+        </Field>
       </div>
+      <Check label={t('settings.showNotionLink')} checked={s.showNotionLink} onChange={(v) => set({ showNotionLink: v })} />
+      <Check label={t('settings.showArchiveAction')} checked={s.showArchiveAction} onChange={(v) => set({ showArchiveAction: v })} />
     </Section>
   );
 }
@@ -900,7 +917,7 @@ function CalendarSync() {
           <Select value={String(c.frequency)} onChange={(v) => edit((x) => ({ ...x, frequency: Number(v) }))} options={FREQUENCIES.map((f) => [String(f), freqLabel(f)])} />
         </Field>
       </div>
-      {status && status.lastRun && <p className="muted small" style={{ margin: 0 }}>{t('calsync.last', { time: `${fmtDate(new Date(status.lastRun), locale)} ${fmtTime(new Date(status.lastRun), locale)}` })}</p>}
+      {status && status.lastRun && <p className="muted small" style={{ margin: 0 }}>{t('calsync.last', { time: `${fmtDate(new Date(status.lastRun), locale)} ${fmtTime(new Date(status.lastRun))}` })}</p>}
       {reauth && (
         <div className="sub">
           <p className="small" style={{ margin: 0 }}>{t('calsync.reauthBody')}</p>
@@ -1055,8 +1072,12 @@ function WindowsStart() {
   const t = useT();
   const platform = useStore((s) => s.platform);
   const [on, setOn] = useState(null);
+  const [onTop, setOnTop] = useState(null);
   useEffect(() => {
-    if (platform.kind === 'windows') platform.getAutostart().then(setOn);
+    if (platform.kind === 'windows') {
+      platform.getAutostart().then(setOn);
+      platform.getAlwaysOnTop().then(setOnTop);
+    }
   }, [platform]);
   if (platform.kind !== 'windows' || on === null) return null;
   return (
@@ -1070,6 +1091,17 @@ function WindowsStart() {
         }}
       />
       <p className="muted small" style={{ margin: 0 }}>{t('settings.trayHelp')}</p>
+      {onTop !== null && (
+        <Check
+          label={t('settings.alwaysOnTop')}
+          checked={onTop}
+          onChange={(v) => {
+            platform.setAlwaysOnTop(v);
+            setOnTop(v);
+          }}
+        />
+      )}
+      <p className="muted small" style={{ margin: 0 }}>{t('settings.miniHelp')}</p>
     </Section>
   );
 }

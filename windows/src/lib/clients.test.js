@@ -106,3 +106,13 @@ test('ClickUp: tasks per level with my assignee filter; planning from the synced
   assert.equal(task.ps, '2026-11-28');
   assert.equal(task.url, 'https://app.clickup.com/t/t1');
 });
+
+test('Notion: one query page keeps its own page size and sorts (the recent entries)', async () => {
+  const { request, calls } = fake([{ status: 200, data: { results: [{ id: 'a' }], has_more: true, next_cursor: 'c2' } }]);
+  const body = { filter: { property: 'Status', status: { equals: 'Klaar' } }, sorts: [{ property: 'Datum', direction: 'descending' }], page_size: 15 };
+  const pages = await createNotion(request).query('db1', body);
+  assert.deepEqual(pages, [{ id: 'a' }]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].path, 'databases/db1/query');
+  assert.deepEqual(calls[0].body, body);
+});

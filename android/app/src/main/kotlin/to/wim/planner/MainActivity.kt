@@ -22,6 +22,7 @@ import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.repo.DataStoreSyncState
 import to.wim.planner.notify.Notifications
 import to.wim.planner.ui.PlannerRoot
+import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.LocalWeekStart
 import to.wim.planner.ui.theme.PlannerTheme
 import to.wim.planner.viewmodel.PlannerViewModel
@@ -61,11 +62,15 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             val settings by vm.settings.collectAsState()
+            val view by vm.view.collectAsState()
+            // Read by every clock time and numeric date (Format); set before the screens compose.
+            Format.timeFormat = settings.timeFormat
+            Format.dateFormat = settings.dateFormat
             LaunchedEffect(settings.lang) {
                 // Another device (or Settings) changed the language: rebuild with the new strings.
                 if (settings.lang != language && vm.view.first { it.ready }.ready) recreate()
             }
-            PlannerTheme(settings.theme) {
+            PlannerTheme(settings.theme, view.dynamicColor) {
                 CompositionLocalProvider(LocalWeekStart provides settings.weekStart) {
                     PlannerRoot(vm)
                 }

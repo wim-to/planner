@@ -67,6 +67,12 @@ Google is signed in on each device; **Notion and ClickUp follow the Google accou
 
 A timer is a page in the project's Notion time-entries database, with the same properties as Time Tracker for Notion, so either app adopts the other's running timer ([planner-spec.md](planner-spec.md), section 5). The extra fields of a time database (`project.time.extraProps`) have their rules in `src/lib/extraFields.js` and, on Android, `data/model/ExtraFields.kt`, the same per Notion type; the poll's guards (`reconcileEntries` / `TimeTracking.reconcile`) keep a timer this device just started or stopped as it is for 60 seconds.
 
+"Recent" (the last 15 stopped entries, `recentQuery`/`mergeRecent` in `src/lib/timeTracking.js`, `TimeTracking.recentFilter`/`mergeRecent` on Android) is one Notion query per time project, run with every refresh next to the running timers; a failed project keeps its old entries and shows "Opnieuw proberen". When several timers run, `currentRunning(entries, activeTimerId)` / `TimeTracking.current(entries, activeTimerId)` picks this device's timer: the one chosen with "Hier verdergaan" while it runs, else the newest. The choice is device-only (Windows/web `localStorage` `planner.activeTimer`, Android the cache file). Date and time display goes through `src/lib/format.js` and `data/model/DisplayFormat.kt` (the same output); the synced `dateFormat` also names a timer without a description.
+
+### Mini timer (Windows)
+
+The mini timer is the same window in a compact mode, not a second window: one renderer, one store, so there is no second poll or second set of notifications. `window:setMini` (through `handle()`, a boolean) resizes the window to `MINI` (`electron/windowState.cjs`, kept on screen with `miniBounds`), makes it always on top when "Mini-timer altijd bovenop" is on and tells the renderer (`window:mini`), which shows `MiniTimer`. The mini position and the always-on-top choice are device-only (electron-store). On Windows 11 22H2+ the window uses `backgroundMaterial: 'mica'` and the renderer makes its background transparent (`?mica=1`); older Windows keeps the solid background. The security setup is unchanged (sandbox, contextIsolation, CSP, sender checks).
+
 ### Timer notifications on the phone (Firebase Cloud Messaging)
 
 Each device sees the others' timers by loading Notion (every 60 seconds while open, every 30
@@ -119,11 +125,13 @@ Settings (key `calsync`, the owner's Apps Script field names) are edited in Sett
 | What | Windows | Website |
 |---|---|---|
 | Sign-ins | `%APPDATA%\Planner`, encrypted with `safeStorage` | `localStorage` (`planner.auth.<service>`) |
-| Local copy of data, device settings (view, open tab, first-run done) | `%APPDATA%\Planner` (the window's local storage) | `localStorage` |
+| Local copy of data, device settings (view, open tab, first-run done, the timer chosen with "Hier verdergaan") | `%APPDATA%\Planner` (the window's local storage) | `localStorage` |
 | Synced settings and planning | Server (Workers KV, per Google account) | same |
 | Calendar sync token | Server, encrypted, only while a frequency is on | same |
 | Notion and ClickUp sign-ins | Server, encrypted, per Google account (`/tokens`); on the PC only the access token | same; in the browser only the access token |
 | Phones' push tokens (timer notifications) | Server, per Google account (`/push/devices`), at most 10; the PC sends but stores none | same |
+
+Window size and position, the mini timer's position and "Mini-timer altijd bovenop" are in the main process's electron-store file in the same folder (Windows only).
 
 The Dev build uses `%APPDATA%\Planner Dev`.
 

@@ -194,3 +194,38 @@ test('the description of a running timer is auto-saved only when it really chang
   assert.equal(shouldAutoSaveDescription('', 'Mail'), false);
   assert.equal(shouldAutoSaveDescription('Mails', 'Mail'), true);
 });
+
+test('the empty-description title follows the chosen date format', async () => {
+  const { fallbackTitle } = await import('./timeTracking.js');
+  const cfg = { title: 'Naam', date: 'Datum', status: 'Status', running: 'Lopend', done: 'Gestopt', roundingMinutes: 15 };
+  const start = at(9, 5);
+  assert.equal(fallbackTitle(start, 'YYYY-MM-DD'), '2026-11-28');
+  assert.equal(startProperties(cfg, 'status', { description: '', start, dateFormat: 'MM/DD/YYYY' }).Naam.title[0].text.content, '11/28/2026');
+  assert.equal(stopProperties(cfg, 'status', { start, end: at(10, 0), description: '', dateFormat: 'YYYY-MM-DD' }).Naam.title[0].text.content, '2026-11-28');
+  assert.equal(editProperties(cfg, { description: '', titleStart: start, dateFormat: 'YYYY-MM-DD' }).Naam.title[0].text.content, '2026-11-28');
+});
+
+test('"Hier verdergaan": the chosen running timer wins while it runs; all running timers, newest first', async () => {
+  const { currentRunning, runningTimers } = await import('./timeTracking.js');
+  const a = { id: 'a', running: true, start: at(8, 0) };
+  const b = { id: 'b', running: true, start: at(9, 0) };
+  const c = { id: 'c', running: false, start: at(10, 0) };
+  assert.equal(currentRunning([a, b, c], 'a').id, 'a');
+  assert.equal(currentRunning([a, b, c], 'c').id, 'b');
+  assert.equal(currentRunning([a, b, c], 'gone').id, 'b');
+  assert.deepEqual(runningTimers([a, c, b]).map((e) => e.id), ['b', 'a']);
+});
+
+test('recent entries: the done ones of every project, newest first, at most 15; ▶ copies the details', async () => {
+  const { mergeRecent, recentQuery, restartDetails } = await import('./timeTracking.js');
+  const cfg = { status: 'Status', done: 'Gestopt', date: 'Datum' };
+  assert.deepEqual(recentQuery(cfg, 'select'), { filter: { property: 'Status', select: { equals: 'Gestopt' } }, sorts: [{ property: 'Datum', direction: 'descending' }], page_size: 15 });
+  assert.deepEqual(recentQuery(cfg).filter, { property: 'Status', status: { equals: 'Gestopt' } });
+  const e = (id, h, running = false) => ({ id, start: at(h, 0), running });
+  const merged = mergeRecent([[e('a', 8), e('b', 12)], [e('c', 10), e('a', 8), e('r', 13, true)]]);
+  assert.deepEqual(merged.map((x) => x.id), ['b', 'c', 'a']);
+  assert.equal(mergeRecent([Array.from({ length: 20 }, (_, i) => e(`x${i}`, i))]).length, 15);
+  const entry = { projectId: 'p', description: 'Mail', taskIds: ['t1'], opdrachtIds: ['o1'], extraValues: { Klant: 'Acme' } };
+  assert.deepEqual(restartDetails(entry), { projectId: 'p', description: 'Mail', taskPageId: 't1', opdrachtId: 'o1', extraValues: { Klant: 'Acme' } });
+  assert.deepEqual(restartDetails({ projectId: 'p', description: '', taskIds: [], opdrachtIds: [], extraValues: {} }), { projectId: 'p', description: '', taskPageId: null, opdrachtId: null, extraValues: {} });
+});

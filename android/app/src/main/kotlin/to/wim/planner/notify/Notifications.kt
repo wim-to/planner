@@ -91,6 +91,8 @@ object Notifications {
             .setUsesChronometer(!failed)
             .setShowWhen(true)
             .setOngoing(true)
+            // As Time Tracker: the running timer (project and description) also shows on the lock screen.
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .apply { if (color != null) setColor(color) }
