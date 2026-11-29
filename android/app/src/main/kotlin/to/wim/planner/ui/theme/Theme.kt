@@ -115,3 +115,9 @@ fun PlannerTheme(theme: String = "system", dynamicColor: Boolean = false, conten
     }
     MaterialTheme(colorScheme = colors, content = content)
 }
+
+/**
+ * How dark the scrim behind the open "+" menu is: Material 3's 32 % on a light theme; on a dark
+ * theme a black 32 % barely shows, so it is darker there.
+ */
+fun scrimAlpha(dark: Boolean): Float = if (dark) 0.6f else 0.32f
