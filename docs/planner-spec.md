@@ -325,6 +325,10 @@ project is not offered in the new-timer dialog.
   document and the meeting is never written. Planning a task at a time of its own (a drop on the
   grid, or the task's Planning section) always takes it out of its slot and meeting; undo puts it
   back. Windows/web: a task in a slot or meeting also moves up/down with Alt+↑ / Alt+↓.
+  **Drop targets** (Wim, 2026-11-29): while a task is dragged, every slot and meeting that takes it
+  gets a primary-colour outline, and the one it would land in a thicker outline with a light fill
+  and the insertion line. A finger (or pointer) up to 12 dp outside a slot or meeting still lands
+  in it, so a short meeting is easy to hit; side-by-side events count by the one under it.
 - **Side panel** (Windows/web) or full screen (Android) for an event (Afspraak: title, time, calendar, free/busy; Tijdslot:
   project + ordered tasks; Tijd: time entry edit; Taak: Notion/ClickUp properties: status,
   deadline, people, other simple props, then Planning section).

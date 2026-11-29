@@ -77,6 +77,11 @@ class DragController {
         hit = resolve(position)
     }
 
+    fun moveTo(at: Offset) {
+        position = at
+        hit = resolve(at)
+    }
+
     fun end() {
         val i = item ?: return
         val h = hit
@@ -112,7 +117,10 @@ fun Modifier.dragSource(controller: DragController, item: () -> DragItem?): Modi
                 },
                 onDrag = { change, amount ->
                     change.consume()
-                    controller.move(amount)
+                    // The finger's place on screen, even when the source moves under it (the Taken
+                    // sheet folds down as a drag starts); summed deltas would drift by that move.
+                    val c = coords[0]
+                    if (c != null && c.isAttached) controller.moveTo(c.localToWindow(change.position)) else controller.move(amount)
                 },
                 onDragEnd = { controller.end() },
                 onDragCancel = { controller.cancel() },

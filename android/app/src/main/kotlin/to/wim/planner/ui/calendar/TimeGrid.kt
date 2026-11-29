@@ -81,6 +81,7 @@ import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.repo.PlannerState
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.drag.DropTargets
 import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragItem
 import to.wim.planner.ui.drag.DropHit
@@ -187,6 +188,9 @@ fun TimeGrid(
     val gutterPx = with(density) { GUTTER.toPx() }
     val headerPx = with(density) { SLOT_HEADER.toPx() }
     val rowPx = with(density) { SLOT_ROW.toPx() }
+    val lanePx = with(density) { LANE.toPx() }
+    val slopPx = with(density) { 12.dp.toPx() }
+    val minBlockPx = with(density) { 18.dp.toPx() }
     val grid = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val allDayRow = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val m = model.state.membership
@@ -199,18 +203,29 @@ fun TimeGrid(
             val c = grid[0]?.takeIf { it.isAttached } ?: return@register null
             val local = c.windowToLocal(p)
             if (local.x < gutterPx || local.x > c.size.width || local.y < 0 || local.y > c.size.height) return@register null
-            val col = ((local.x - gutterPx) / ((c.size.width - gutterPx) / days.size)).toInt().coerceIn(0, days.size - 1)
+            val dayW = (c.size.width - gutterPx) / days.size
+            val col = ((local.x - gutterPx) / dayW).toInt().coerceIn(0, days.size - 1)
             val day = days[col]
             val minute = from * 60 + (local.y / hourPx * 60).toInt()
             val start = Dates.at(day, Planning.snapMinute(minute).coerceIn(0, 24 * 60 - 15), zone)
             val dragged = (drag.item as? DragItem.TaskItem)
-            val host = if (dragged == null) null else blocksByDay[day].orEmpty().firstOrNull { b ->
-                val e = b.event ?: return@firstOrNull false
-                if (e.allDay) return@firstOrNull false
-                val top = yOf(b.start, day, from, to, zone, hourPx)
-                val bottom = yOf(b.end, day, from, to, zone, hourPx)
-                local.y in top..bottom && model.takesTasks(e)
+            // The slot or meeting under the finger (or just next to it) takes the task, as drawn
+            // side by side with the events it overlaps.
+            val dayBlocks = blocksByDay[day].orEmpty()
+            val hostKey = if (dragged == null) null else {
+                val placement = Overlap.place(dayBlocks.map { Overlap.Item(it.key, it.start, it.end) })
+                val w = dayW - lanePx
+                val areas = dayBlocks.mapNotNull { b ->
+                    val e = b.event?.takeIf { !it.allDay } ?: return@mapNotNull null
+                    val p = placement[b.key]
+                    val cols = p?.columns ?: 1
+                    val left = w * (p?.column ?: 0) / cols
+                    val top = yOf(b.start, day, from, to, zone, hourPx)
+                    DropTargets.Area(b.key, left, left + w / cols, top, maxOf(yOf(b.end, day, from, to, zone, hourPx), top + minBlockPx), model.takesTasks(e))
+                }
+                DropTargets.host(areas, local.x - gutterPx - col * dayW, local.y, slopPx)
             }
+            val host = hostKey?.let { k -> dayBlocks.firstOrNull { it.key == k } }
             val index = host?.let { b ->
                 val top = yOf(b.start, day, from, to, zone, hourPx)
                 // Counted among the rows as drawn (the dragged one included), as the insertion line shows it.
@@ -558,7 +573,15 @@ private fun EventBlock(
     val accent = blockAccent(color)
     val fill = blockFill(color, if (slot) 0.45f else 1f)
     val shape = RoundedCornerShape(BLOCK_RADIUS)
-    val outline = if (slot || e.free) Modifier.dashedBorder(color, BLOCK_RADIUS) else Modifier.border(1.dp, color.copy(alpha = 0.6f), shape)
+    // While a task is dragged, every slot or meeting that takes it is marked; the one under the finger stands out.
+    val primary = MaterialTheme.colorScheme.primary
+    val target = drag.item is DragItem.TaskItem && model.takesTasks(e)
+    val outline = when {
+        insertAt != null -> Modifier.border(2.dp, primary, shape).background(primary.copy(alpha = 0.16f))
+        target -> Modifier.border(1.5.dp, primary.copy(alpha = 0.7f), shape)
+        slot || e.free -> Modifier.dashedBorder(color, BLOCK_RADIUS)
+        else -> Modifier.border(1.dp, color.copy(alpha = 0.6f), shape)
+    }
     val kids = model.state.membership.members[e.key].orEmpty()
     val icon = when {
         slot -> Icons.AutoMirrored.Outlined.ListAlt
