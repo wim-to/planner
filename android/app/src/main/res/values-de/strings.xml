@@ -3,7 +3,7 @@
 
     <!-- General -->
     <string name="app_name">Planner</string>
-    <string name="action_add">Hinzufügen</string>
+    <string name="action_create">Erstellen</string>
     <string name="action_back">Zurück</string>
     <string name="action_cancel">Abbrechen</string>
     <string name="action_change">Ändern</string>

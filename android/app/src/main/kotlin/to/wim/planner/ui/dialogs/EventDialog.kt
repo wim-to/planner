@@ -227,7 +227,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
 
     FullScreenDialog(
         title = "",
-        confirm = if (canEdit) stringResource(R.string.action_save) else null,
+        confirm = if (!canEdit) null else stringResource(if (existing == null) R.string.action_create else R.string.action_save),
         confirmEnabled = valid && !saving,
         filledConfirm = true,
         onDismiss = onDismiss,

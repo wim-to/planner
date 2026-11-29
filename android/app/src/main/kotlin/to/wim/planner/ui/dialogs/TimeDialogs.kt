@@ -507,7 +507,7 @@ fun TimerRangeSheet(start: Long, model: CalendarModel, vm: PlannerViewModel, onD
                     vm.createEntry(p, description.trim(), Dates.at(day, startMin, zone), Dates.at(day, endMin, zone)) { ok -> saving = false; if (ok) onDismiss() }
                 },
                 enabled = project != null && endMin > startMin && !saving && (!required || description.isNotBlank()),
-            ) { Text(stringResource(R.string.action_add)) }
+            ) { Text(stringResource(R.string.action_create)) }
         },
     ) {
         if (projects.isEmpty()) {
@@ -670,7 +670,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
     InputSheet(
         title = stringResource(R.string.quick_add_task),
         onDismiss = onDismiss,
-        confirmButton = { Button(onClick = add, enabled = canAdd) { Text(stringResource(R.string.action_add)) } },
+        confirmButton = { Button(onClick = add, enabled = canAdd) { Text(stringResource(R.string.action_create)) } },
         // The form stays open after adding, for the next task: closing it is no cancel.
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
     ) {
