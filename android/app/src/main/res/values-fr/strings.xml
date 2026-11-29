@@ -415,6 +415,7 @@
     <string name="time_group_by_project">Grouper par projet</string>
     <string name="time_no_project">Aucun projet</string>
     <string name="time_recent_none">Aucune saisie de temps arrêtée pour l’instant.</string>
+    <string name="time_day_none">Rien d’enregistré ce jour-là pour l’instant.</string>
     <string name="time_recent_error">Impossible de charger les saisies de temps récentes.</string>
     <string name="timer_restart">Redémarrer avec les mêmes informations</string>
     <string name="timer_continue_here">Continuer ici</string>

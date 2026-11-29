@@ -415,6 +415,7 @@
     <string name="time_group_by_project">Agrupar por proyecto</string>
     <string name="time_no_project">Sin proyecto</string>
     <string name="time_recent_none">Aún no hay registros de tiempo detenidos.</string>
+    <string name="time_day_none">Aún no hay nada registrado este día.</string>
     <string name="time_recent_error">No se pudieron cargar los registros de tiempo recientes.</string>
     <string name="timer_restart">Volver a iniciar con los mismos datos</string>
     <string name="timer_continue_here">Continuar aquí</string>

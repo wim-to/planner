@@ -408,6 +408,7 @@
     <string name="time_group_by_project">Per project groeperen</string>
     <string name="time_no_project">Geen project</string>
     <string name="time_recent_none">Nog geen gestopte tijdregistraties.</string>
+    <string name="time_day_none">Nog niets geregistreerd op deze dag.</string>
     <string name="time_recent_error">Recente tijdregistraties konden niet geladen worden.</string>
     <string name="timer_restart">Opnieuw starten met dezelfde gegevens</string>
     <string name="timer_continue_here">Hier verdergaan</string>

@@ -357,11 +357,11 @@ project is not offered in the new-timer dialog.
   (width, header with title and Sluiten, field spacing, actions in the footer: primary first,
   delete on the far right), and every Android bottom sheet the same layout.
 - **Timer**: header chip with running time + stop; start from task card/panel play button or with
-  "+" → Timer. The Tijd tab (every platform) holds Lopende timers (when more than one runs) and Recent
-  (section 5).
+  "+" → Timer. The Tijd tab (every platform) holds Lopende timers (when more than one runs), the shown
+  day's entries with their total (Notion and Toggl Track, earliest first; a Toggl entry opens
+  read only) and Recent (section 5).
   **Per project groeperen** (Wim, 2026-11-29; a switch on the Tijd tab / Tijd screen, the synced
-  setting `groupByProject`, so it follows you across devices): the day's entries and Recent (Windows
-  and web) or Recent (Android) become one block per project, with the project colour and name and the
+  setting `groupByProject`, so it follows you across devices): the day's entries and Recent become one block per project, with the project colour and name and the
   total time of the block, in the order of the projects in Settings; entries without a project
   ("Geen project") come last, and inside a block the order stays as without grouping.
 - **Vernieuwen** (Windows and web, top bar, as Time Tracker's refresh): loads the calendars, tasks,

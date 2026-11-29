@@ -300,4 +300,14 @@ class TimeTrackingTest {
         assertEquals(TimeTracking.Restart("p", "Mail", "t", "o", mapOf("Klant" to "Intern")), TimeTracking.restartDetails(e))
         assertEquals(TimeTracking.Restart("p", "", null, null, emptyMap()), TimeTracking.restartDetails(TimeEntry("2", "p", "", at("09:00"), at("10:00"))))
     }
+
+    @Test
+    fun `the day list holds Notion and Toggl entries starting that day, earliest first`() {
+        val day = LocalDate.of(2026, 11, 28)
+        val late = TimeEntry("n", "p", "", at("14:00"), at("15:00"))
+        val toggl = TimeEntry("t", "q", "", at("09:00"), at("10:00"), readOnly = true)
+        val yesterday = TimeEntry("y", "p", "", Dates.parse("2026-11-27T23:30:00", zone)!!, at("00:30"))
+        val tomorrow = TimeEntry("z", "p", "", Dates.parse("2026-11-29T08:00:00", zone)!!, null, running = true)
+        assertEquals(listOf("t", "n"), TimeTracking.dayList(listOf(late, yesterday, toggl, tomorrow), day, zone).map { it.id })
+    }
 }

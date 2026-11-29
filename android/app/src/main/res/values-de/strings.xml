@@ -408,6 +408,7 @@
     <string name="time_group_by_project">Nach Projekt gruppieren</string>
     <string name="time_no_project">Kein Projekt</string>
     <string name="time_recent_none">Noch keine gestoppten Zeiteinträge.</string>
+    <string name="time_day_none">An diesem Tag noch nichts erfasst.</string>
     <string name="time_recent_error">Die letzten Zeiteinträge konnten nicht geladen werden.</string>
     <string name="timer_restart">Mit denselben Angaben neu starten</string>
     <string name="timer_continue_here">Hier fortsetzen</string>

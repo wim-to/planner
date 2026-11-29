@@ -459,7 +459,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 if (canTime && sideTab == 1) {
                     Column(mod) {
                         header()
-                        TimeList(model, vm, onOpenEntry = openEntry, modifier = Modifier.fillMaxSize())
+                        TimeList(model, vm, day = view.anchor, onOpenEntry = openEntry, modifier = Modifier.fillMaxSize())
                     }
                 } else {
                     TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, modifier = mod, header = header)

@@ -59,7 +59,7 @@ import to.wim.planner.viewmodel.PlannerViewModel
  * "Tijd", the second tab next to Taken (bottom sheet on a phone, side pane on a tablet), as Time Tracker's main screen: "Lopende timers" when more than one runs (stop, open, discard, continue here) and "Recent", the last 15 stopped entries with ▶.
  */
 @Composable
-fun TimeList(model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry) -> Unit, modifier: Modifier = Modifier) {
+fun TimeList(model: CalendarModel, vm: PlannerViewModel, day: java.time.LocalDate, onOpenEntry: (TimeEntry) -> Unit, modifier: Modifier = Modifier) {
     var confirmDelete by remember { mutableStateOf<TimeEntry?>(null) }
     Box(modifier) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -72,6 +72,36 @@ fun TimeList(model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry
                         IconButton(onClick = { vm.stopTimer(e) }) { Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop_this, title(model, e))) }
                     }
                 }
+            }
+            // The shown day's entries, Toggl Track included (read only), as on the PC and the website.
+            val dayList = TimeTracking.dayList(model.data.entries + model.state.toggl, day, model.zone)
+            GroupSwitch(model.settings.groupByProject) { on -> vm.updateSettings { it.copy(groupByProject = on) } }
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(Format.dayLong(day).replaceFirstChar { it.titlecase() }, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    Format.duration(TimeTracking.minutes(dayList, model.now), stringResource(R.string.hour_short)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (dayList.isEmpty()) {
+                Text(
+                    stringResource(R.string.time_day_none),
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            val dayRow: @Composable (TimeEntry) -> Unit = { e ->
+                EntryRow(model, e, subtitleExtra = if (e.readOnly) stringResource(R.string.place_toggl) else null, onClick = { onOpenEntry(e) }, clickLabel = stringResource(R.string.action_open), onDelete = { confirmDelete = e }) {}
+            }
+            if (model.settings.groupByProject) {
+                TimeGroups.byProject(dayList, model.settings.projects, model.now).forEach { g ->
+                    GroupHeader(g.project?.name ?: stringResource(R.string.time_no_project), hexColor(g.project?.color), Format.duration(g.minutes, stringResource(R.string.hour_short)))
+                    g.entries.forEach { dayRow(it) }
+                }
+            } else {
+                dayList.forEach { dayRow(it) }
             }
             Heading(stringResource(R.string.time_recent))
             if (model.state.recentError) {
@@ -91,7 +121,6 @@ fun TimeList(model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (recent.isNotEmpty()) GroupSwitch(model.settings.groupByProject) { on -> vm.updateSettings { it.copy(groupByProject = on) } }
             val recentRow: @Composable (TimeEntry) -> Unit = { e ->
                 EntryRow(model, e, subtitleExtra = null, onClick = { onOpenEntry(e) }, clickLabel = stringResource(R.string.action_edit), onDelete = { confirmDelete = e }) {
                     IconButton(onClick = { vm.restartEntry(e) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_restart)) }
@@ -182,7 +211,7 @@ private fun EntryRow(
         if (model.settings.showNotionLink && url != null) {
             IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_notion)) }
         }
-        if (model.settings.showArchiveAction) {
+        if (model.settings.showArchiveAction && !e.readOnly) {
             val label = stringResource(if (e.running) R.string.timer_discard else R.string.action_delete)
             IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, label) }
         }
