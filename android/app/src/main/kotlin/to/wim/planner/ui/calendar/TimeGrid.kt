@@ -120,11 +120,11 @@ fun blockFill(color: Color, amount: Float = 1f): Color {
 }
 
 /**
- * A past item's colour: pulled halfway toward the surface, so only its fill and border fade. Its
+ * A past item's colour: pulled three quarters of the way toward the surface, so only its fill and border fade. Its
  * text stays solid (fading the text fails contrast).
  */
 @Composable
-fun pastColor(color: Color, past: Boolean): Color = if (past) lerp(color, MaterialTheme.colorScheme.surface, 0.5f) else color
+fun pastColor(color: Color, past: Boolean): Color = if (past) lerp(color, MaterialTheme.colorScheme.surface, 0.75f) else color
 
 /** An icon tint in [color] pulled toward onSurface so it stays visible on the tonal fill. */
 @Composable
