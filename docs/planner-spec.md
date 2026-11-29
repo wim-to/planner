@@ -228,7 +228,7 @@ writes to Notion for it. Messages: [api.md](api.md), Planner server.
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
   overlapping events side by side, an all-day row only when a shown day has an all-day item (or
   while a task is dragged), day headers on one line (weekday, date, logged time with a timer icon as "1 u 42"), past items
-  with faded fill and border (their text stays solid, for contrast), kind icon per event
+  with strongly faded fill and border (their text stays solid, for contrast), kind icon per event
   (afspraak / with guests / tijdslot), slot events in project colour with their task list.
 - **Taken** (tasks): grouped by deadline into periods relative to today, in time order: Te laat,
   Vandaag, Morgen, Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende

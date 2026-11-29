@@ -138,7 +138,9 @@ textarea.input { min-height: 72px; resize: vertical; }
 body.dragging-task .allday.empty { display: grid; }
 .allday .cell { border-left: 1px solid var(--border); padding: 2px; min-height: 28px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .gutter-label { font-size: 11px; color: var(--text-2); padding: 4px 6px; text-align: right; }
-.scroller { flex: 1; overflow: auto; position: relative; min-height: 0; }
+.scroller { flex: 1; overflow: auto; position: relative; min-height: 0; scrollbar-gutter: stable; }
+/* The day header and all-day row keep the same gutter as the scrolling grid below, so their columns line up. */
+.grid-head.gutter, .allday { overflow-y: hidden; scrollbar-gutter: stable; }
 .grid-body { display: grid; position: relative; }
 .hours { position: relative; }
 .hour-label { position: absolute; right: 6px; font-size: 11px; color: var(--text-2); transform: translateY(-50%); font-variant-numeric: tabular-nums; }
@@ -148,7 +150,7 @@ body.dragging-task .allday.empty { display: grid; }
 .now-line::before { content: ''; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--now); }
 .block { position: absolute; border-radius: var(--r-s); padding: 2px 6px 2px 8px; font-size: 12px; line-height: 1.3; overflow: hidden; background: color-mix(in srgb, var(--c) 20%, var(--surface)); border: 1px solid color-mix(in srgb, var(--c) 45%, var(--surface)); border-left: 3px solid var(--c); color: var(--text); text-align: left; z-index: 2; }
 .block:hover { z-index: 3; box-shadow: var(--shadow); }
-.block.past { background: color-mix(in srgb, var(--c) 8%, var(--surface)); border-color: color-mix(in srgb, var(--c) 25%, var(--surface)); }
+.block.past { background: color-mix(in srgb, var(--c) 4%, var(--surface)); border-color: color-mix(in srgb, var(--c) 12%, var(--surface)); border-left-color: color-mix(in srgb, var(--c) 40%, var(--surface)); }
 .block.past .bt { font-weight: 500; }
 .block { container-type: inline-size; }
 .block .bt { font-weight: 600; display: flex; gap: 4px; align-items: center; min-width: 0; }
@@ -173,7 +175,7 @@ body.dragging-task .allday.empty { display: grid; }
 .time-bar.running { background: repeating-linear-gradient(45deg, var(--c, var(--text-2)) 0 3px, transparent 3px 6px); opacity: 1; }
 .ghost-sel { position: absolute; left: 2px; right: 8px; background: color-mix(in srgb, var(--accent) 25%, transparent); border: 1px solid var(--accent); border-radius: var(--r-s); z-index: 4; pointer-events: none; font-size: 12px; padding: 2px 6px; }
 .drop-hint { position: absolute; left: 2px; right: 8px; border: 2px dashed var(--accent); border-radius: var(--r-s); z-index: 4; pointer-events: none; }
-.month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); flex: 1; overflow: auto; grid-auto-rows: minmax(96px, 1fr); }
+.month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); flex: 1; overflow: auto; scrollbar-gutter: stable; grid-auto-rows: minmax(96px, 1fr); }
 .mcell { border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 4px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .mcell.other { background: var(--surface-2); }
 .mcell .mnum { border: 0; background: transparent; font-weight: 600; font-size: 12px; align-self: flex-start; padding: 2px 6px; border-radius: 12px; }
