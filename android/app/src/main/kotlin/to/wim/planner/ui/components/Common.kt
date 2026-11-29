@@ -415,6 +415,8 @@ fun PlainField(
     enabled: Boolean = true,
     singleLine: Boolean = true,
     minLines: Int = 1,
+    keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
+    keyboardActions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default,
 ) {
     val color = MaterialTheme.colorScheme.onSurface
     androidx.compose.foundation.text.BasicTextField(
@@ -423,6 +425,8 @@ fun PlainField(
         enabled = enabled,
         singleLine = singleLine,
         minLines = minLines,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
         textStyle = style.copy(color = color),
         cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
         modifier = modifier.semantics { contentDescription = placeholder },

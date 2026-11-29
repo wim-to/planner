@@ -133,7 +133,7 @@ function TimeGrid({ days }) {
 
   return (
     <div className="cal-grid" style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1, '--hour': `${hourH}px` }}>
-      <div className="grid-head" style={{ gridTemplateColumns: cols }}>
+      <div className="grid-head gutter" style={{ gridTemplateColumns: cols }}>
         <div />
         {days.map((d) => (
           <div key={ymd(d)} className={`day-head ${sameDay(d, today) ? 'today' : ''}`}>
@@ -409,7 +409,7 @@ function MonthGrid({ days, anchor }) {
   const heads = days.slice(0, 7);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-      <div className="grid-head" style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' }}>
+      <div className="grid-head gutter" style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' }}>
         {heads.map((d) => (
           <div key={weekday(d, weekStart)} className="day-head">
             <div className="dname">{d.toLocaleDateString(locale, { weekday: 'short' })}</div>

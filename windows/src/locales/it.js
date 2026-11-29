@@ -109,6 +109,13 @@ export default {
   'event.going': 'Parteciperai?',
   'event.guests1': '1 invitato',
   'event.guests': '{n} invitati',
+  'guests.add': 'Aggiungi invitati',
+  'guests.label': 'Invitati',
+  'guests.remove': 'Rimuovi {name}',
+  'guests.invalid': 'Indirizzo email non valido: {text}',
+  'invite.title': 'Inviare un’email agli invitati?',
+  'invite.bodyNew': 'Vuoi che Google invii un invito via email agli invitati?',
+  'invite.bodyChanged': 'Hai aggiunto o rimosso invitati. Vuoi che Google invii loro un’email (un invito ai nuovi, un annullamento a quelli rimossi)?',
   'event.description': 'Descrizione',
   'event.openGoogle': 'Apri in Google Calendar',
 

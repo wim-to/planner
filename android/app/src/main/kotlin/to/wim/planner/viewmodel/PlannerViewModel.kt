@@ -357,7 +357,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val ok = if (existing == null) {
                 if (slotTasks != null) repo.createSlot(slotProject, draft.start, draft.end, slotTasks) != null
-                else repo.createEvent(calendarId, draft) != null
+                else repo.createEvent(calendarId, draft, notify) != null
             } else {
                 repo.updateEvent(existing, draft, notify, slotProject, slotTasks, scope)
             }

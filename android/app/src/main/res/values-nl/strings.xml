@@ -96,6 +96,12 @@
     <string name="notify_guests_body">Deze afspraak heeft genodigden. Moet Google hen een mail sturen over de wijziging?</string>
     <string name="notify_guests_yes">Verwittigen</string>
     <string name="notify_guests_no">Niet verwittigen</string>
+    <string name="guests_add">Gasten toevoegen</string>
+    <string name="guest_remove">%1$s verwijderen</string>
+    <string name="guest_invalid">Geen geldig e-mailadres: %1$s</string>
+    <string name="invite_guests_title">Gasten mailen?</string>
+    <string name="invite_guests_body_new">Moet Google de gasten een uitnodiging mailen?</string>
+    <string name="invite_guests_body_changed">Je hebt gasten toegevoegd of verwijderd. Moet Google hen mailen (een uitnodiging voor nieuwe gasten, een annulering voor wie weg is)?</string>
     <string name="scope_title">Terugkerende afspraak</string>
     <string name="scope_this">Deze afspraak</string>
     <string name="scope_following">Deze en volgende afspraken</string>

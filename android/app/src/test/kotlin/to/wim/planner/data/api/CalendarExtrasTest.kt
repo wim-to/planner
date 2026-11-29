@@ -57,4 +57,16 @@ class CalendarExtrasTest {
         assertEquals("me@x", e.selfAttendee?.email)
         assertEquals(true, e.declined)
     }
+
+    @Test
+    fun `a new event's guests are written as email and name, nothing without guests`() {
+        val draft = EventDraft("Overleg", 0, 3_600_000, false, guests = listOf(to.wim.planner.data.model.Guest("an@x.be", "An"), to.wim.planner.data.model.Guest("bo@x.be")))
+        val body = GoogleCalendarClient.body(draft, zone)
+        assertEquals(json("""{"a":[{"email":"an@x.be","displayName":"An"},{"email":"bo@x.be"}]}""")["a"], body["attendees"])
+        assertNull(GoogleCalendarClient.body(draft.copy(guests = emptyList()), zone)["attendees"])
+        assertNull(GoogleCalendarClient.body(draft.copy(guests = null), zone)["attendees"])
+        val e = event(""","organizer":{"self":true},"attendees":[{"email":"me@x","self":true,"organizer":true},{"email":"an@x.be","displayName":"An"}]""")
+        assertEquals(listOf("an@x.be"), e.guests.map { it.email })
+        assertEquals(true, e.organizerSelf)
+    }
 }

@@ -163,6 +163,23 @@ The apps (web, Windows, Android, the same behaviour):
   Planner description. Any event write uses `sendUpdates=none`, except when the user saves a
   change to an event with guests in the Afspraak panel: then a confirmation dialog asks
   "Genodigden verwittigen?" with "Niet verwittigen" (default, `none`) and "Verwittigen" (`all`).
+- **Gasten** (Wim, 2026-11-29: "Ik wil een afspraak met genodigden ook kunnen aanmaken"): the new
+  and the edit Afspraak form have a "Gasten toevoegen" row (people icon). Typing an address and
+  pressing Enter (Android: Done), a comma or a semicolon makes a chip; "Naam <adres>" works too;
+  a chip's × (Android: tapping the chip) removes it. Only plausible addresses (something@domain.tld)
+  become a chip, others stay in the field with "Geen geldig e-mailadres"; duplicates (case
+  ignored) and your own addresses (the primary calendar, the event's calendar, your own attendee
+  entry) are skipped. While typing, up to five suggestions come from the guests of
+  the loaded events, by name or address, a match at the start first: no contacts, no other API.
+  The list is editable on a new event, on one you organize, or on one without guests, never in the
+  slot calendar; an invitation you received keeps the read-only list and Ja/Nee/Misschien. Written
+  as `attendees`: entries that stay are sent back exactly as Google had them (responseStatus and
+  all), you and rooms are always kept, new guests are `{email, displayName?}`. On save, a new event
+  with guests or a changed guest list (added or removed, case ignored) asks "Gasten mailen?" with
+  "Verwittigen" (primary, `sendUpdates=all`: invitations to new guests, cancellations to removed
+  ones) and "Niet verwittigen" (`none`); cancel saves nothing. Other changes to an event with guests
+  keep the "Genodigden verwittigen?" question. A new event with guests is a meeting like any other
+  (meeting icon, never a slot, tasks can be linked to it).
 
 ## 5. Time tracking (same rules as Time Tracker for Notion, so its apps adopt Planner's timers)
 
@@ -269,7 +286,7 @@ project is not offered in the new-timer dialog.
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
   overlapping events side by side, an all-day row only when a shown day has an all-day item (or
   while a task is dragged), day headers on one line (weekday, date, logged time with a timer icon as "1 u 42"), past items
-  with faded fill and border (their text stays solid, for contrast), kind icon per event
+  with strongly faded fill and border (their text stays solid, for contrast), kind icon per event
   (afspraak / with guests / tijdslot), slot events in project colour with their task list.
 - **Taken** (tasks): grouped by deadline into periods relative to today, in time order: Te laat,
   Vandaag, Morgen, Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende
@@ -364,7 +381,8 @@ project is not offered in the new-timer dialog.
     toevoegen"; a slot shows its project there), "Opslaan" filled in the top bar, then rows led by
     an icon and separated by dividers: Hele dag, start date and time, end date and time, calendar
     (dot and name) or the slot's tasks, Bezet/Beschikbaar, Locatie toevoegen, Beschrijving
-    toevoegen; for an invitation Deelnemen, Ja/Nee/Misschien and the guests. A new slot says only
+    toevoegen, Gasten toevoegen (your own events); for an invitation Deelnemen, Ja/Nee/Misschien
+    and the guests. A new slot says only
     "Nog geen taken." (nothing can be dragged onto it yet).
   - Colours: Google Calendar's eleven event colours (Tomaat … Grafiet, in Google's order) plus
     "Andere kleur" (hue or hex), for projects and calendars. New projects take them in the order
