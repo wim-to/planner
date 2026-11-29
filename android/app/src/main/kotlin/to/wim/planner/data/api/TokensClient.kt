@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.AuthServer
 import to.wim.planner.data.auth.ServerResult
 import to.wim.planner.data.auth.ServerToken
@@ -19,7 +20,7 @@ import to.wim.planner.data.model.s
 import java.io.IOException
 
 /**
- * `https://planner.wim.to/tokens` (spec section 3, "Connections"): the Notion and ClickUp sign-ins
+ * `https://planner.wim.to/tokens` (spec section 3, "Connections"): the Notion, ClickUp and Toggl sign-ins
  * per Google account, with the Google access token as bearer. The server never hands out a
  * refresh token.
  */
@@ -64,8 +65,8 @@ class TokensClient(private val http: HttpTransport, private val base: String = A
             "access_token" to account.accessToken,
             "refresh_token" to account.refreshToken,
             "expires_in" to account.expiresAt?.let { maxOf(1L, (it - now + 500) / 1000) },
-            // The ClickUp label is the user's name, not a workspace.
-            "workspace_name" to if (service == Service.NOTION) account.label else null,
+            // The ClickUp label is the user's name, not a workspace; Toggl's is the e-mail (and its token is the API token).
+            "workspace_name" to if (service == Service.NOTION || service == Service.TOGGL) account.label else null,
         )
 
         fun parseToken(o: JsonObject?): ServerToken? {
@@ -76,7 +77,7 @@ class TokensClient(private val http: HttpTransport, private val base: String = A
 
         fun parseList(o: JsonObject): ServerTokens {
             val tokens = buildMap {
-                for (service in listOf(Service.NOTION, Service.CLICKUP)) parseToken(o.o(service.id))?.let { put(service, it) }
+                for (service in Accounts.LINKED) parseToken(o.o(service.id))?.let { put(service, it) }
             }
             val expired = (o["expired"] as? JsonArray).orEmpty()
                 .mapNotNull { Service.of((it as? JsonPrimitive)?.contentOrNull) }

@@ -1,0 +1,204 @@
+package to.wim.planner.data.model
+
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TogglSettingsTest {
+    private fun json(text: String) = PlannerJson.parseToJsonElement(text).jsonObject
+
+    private fun project(toggl: String) = SettingsCodec.decode(
+        json("""{"projects":[{"id":"p1","name":"A","color":"#039BE5","toggl":$toggl}]}"""),
+    ).projects.single()
+
+    @Test
+    fun `the three scopes are read`() {
+        val ws = project("""{"workspaceId":5,"workspaceName":"Werk","scope":"workspace","id":null,"name":null}""").toggl!!
+        assertEquals(TogglConfig(5, "Werk", "workspace", null, null, ws.raw), ws)
+        val client = project("""{"workspaceId":5,"workspaceName":"Werk","scope":"client","id":9,"name":"Klant"}""").toggl!!
+        assertEquals(9L, client.id)
+        assertEquals("Klant", client.name)
+        assertEquals(12L, project("""{"workspaceId":5,"workspaceName":"W","scope":"project","id":12,"name":"P"}""").toggl!!.id)
+    }
+
+    @Test
+    fun `an invalid setup is off`() {
+        assertNull(project("""{"workspaceId":0,"workspaceName":"W","scope":"workspace"}""").toggl)
+        assertNull(project("""{"workspaceId":5,"workspaceName":"W","scope":"team"}""").toggl)
+        assertNull(project("""{"workspaceId":5,"workspaceName":"W","scope":"client"}""").toggl)
+        assertNull(project("""{"workspaceName":"W","scope":"workspace"}""").toggl)
+        assertNull(project("""null""").toggl)
+        assertNull(project("""{"workspaceId":5,"scope":"project","id":0}""").toggl)
+    }
+
+    @Test
+    fun `a workspace scope ignores a stray id`() {
+        assertNull(project("""{"workspaceId":5,"workspaceName":"W","scope":"workspace","id":3}""").toggl!!.id)
+    }
+
+    @Test
+    fun `unknown keys survive a round trip and nothing is added to older documents`() {
+        val doc = json("""{"projects":[{"id":"p1","name":"A","color":"#039BE5","toggl":{"workspaceId":5,"workspaceName":"W","scope":"client","id":9,"name":"K","extra":1}},{"id":"p2","name":"B","color":"#039BE5"}]}""")
+        val out = SettingsCodec.encode(SettingsCodec.decode(doc))
+        val projects = out["projects"]!!.let { it as kotlinx.serialization.json.JsonArray }
+        val first = projects[0].jsonObject["toggl"]!!.jsonObject
+        assertEquals("1", first["extra"].toString())
+        assertEquals("9", first["id"].toString())
+        assertFalse("toggl" in projects[1].jsonObject)
+    }
+
+    @Test
+    fun `an invalid setup is written as null`() {
+        val doc = json("""{"projects":[{"id":"p1","name":"A","color":"#039BE5","toggl":{"workspaceId":0,"scope":"workspace"}}]}""")
+        val out = SettingsCodec.encode(SettingsCodec.decode(doc))
+        val p = (out["projects"] as kotlinx.serialization.json.JsonArray)[0].jsonObject
+        assertEquals("null", p["toggl"].toString())
+    }
+
+    @Test
+    fun `choosing Toggl clears the Notion time database and the other way round`() {
+        val time = TimeConfig("db", "Naam", "Datum", "Status", "Bezig", "Klaar")
+        val toggl = TogglConfig(5, "W", "workspace")
+        val withTime = Project("p", "P", "#039BE5", time = time)
+        val withToggl = withTime.withToggl(toggl)
+        assertNull(withToggl.time)
+        assertEquals(toggl, withToggl.toggl)
+        val back = withToggl.withTime(time)
+        assertNull(back.toggl)
+        assertEquals(time, back.time)
+        // Turning one off leaves the other alone.
+        assertEquals(toggl, withToggl.withTime(null).toggl)
+        assertEquals(time, withTime.withToggl(null).time)
+    }
+}
+
+class TogglTest {
+    private fun json(text: String) = PlannerJson.parseToJsonElement(text).jsonObject
+
+    private fun project(id: String, toggl: TogglConfig?) = Project(id, id, "#039BE5", toggl = toggl)
+
+    private fun entry(id: Long, ws: Long = 1, project: Long? = null, running: Boolean = false) =
+        TogglRawEntry(id, ws, project, "e$id", 1000L * id, if (running) null else 1000L * id + 500, running)
+
+    private val catalog = mapOf(
+        1L to listOf(TogglProject(10, "Site", clientId = 100), TogglProject(11, "App", clientId = 100), TogglProject(12, "Intern", clientId = null)),
+        2L to listOf(TogglProject(20, "Elders", clientId = 200)),
+    )
+
+    @Test
+    fun `entries are read from Toggl's answer`() {
+        val stopped = Toggl.parseEntry(
+            json("""{"id":7,"workspace_id":1,"project_id":10,"description":"Bouwen","start":"2026-11-29T10:00:00+01:00","stop":"2026-11-29T11:30:00+01:00","duration":5400}"""),
+        )!!
+        assertEquals(TogglRawEntry(7, 1, 10, "Bouwen", stopped.start, stopped.start + 5_400_000, false), stopped)
+        val running = Toggl.parseEntry(
+            json("""{"id":8,"workspace_id":1,"project_id":null,"description":null,"start":"2026-11-29T09:00:00Z","stop":null,"duration":-1795000000}"""),
+        )!!
+        assertTrue(running.running)
+        assertNull(running.end)
+        assertNull(running.projectId)
+        assertEquals("", running.description)
+        assertNull(Toggl.parseEntry(json("""{"workspace_id":1,"start":"2026-11-29T09:00:00Z"}""")))
+        assertNull(Toggl.parseEntry(json("""{"id":1,"workspace_id":1,"start":"nonsense"}""")))
+    }
+
+    @Test
+    fun `workspace scope takes every entry of that workspace only`() {
+        val p = project("a", TogglConfig(1, "W", TogglConfig.WORKSPACE))
+        val out = Toggl.entries(listOf(entry(1), entry(2, project = 10), entry(3, ws = 2, project = 20)), listOf(p), catalog)
+        assertEquals(listOf("toggl:1", "toggl:2"), out.map { it.id })
+        assertTrue(out.all { it.readOnly && it.projectId == "a" })
+    }
+
+    @Test
+    fun `client scope takes the entries on that client's projects`() {
+        val p = project("a", TogglConfig(1, "W", TogglConfig.CLIENT, 100, "Klant"))
+        val out = Toggl.entries(listOf(entry(1, project = 10), entry(2, project = 11), entry(3, project = 12), entry(4)), listOf(p), catalog)
+        assertEquals(listOf("toggl:1", "toggl:2"), out.map { it.id })
+        assertEquals("Site", out[0].togglProjectName)
+    }
+
+    @Test
+    fun `project scope takes the entries on that project`() {
+        val p = project("a", TogglConfig(1, "W", TogglConfig.PROJECT, 11, "App"))
+        val out = Toggl.entries(listOf(entry(1, project = 10), entry(2, project = 11), entry(3, ws = 2, project = 11)), listOf(p), catalog)
+        assertEquals(listOf("toggl:2"), out.map { it.id })
+        assertEquals("App", out.single().togglProjectName)
+    }
+
+    @Test
+    fun `an entry that matches several projects shows once, for the first`() {
+        val all = project("all", TogglConfig(1, "W", TogglConfig.WORKSPACE))
+        val one = project("one", TogglConfig(1, "W", TogglConfig.PROJECT, 10, "Site"))
+        val out = Toggl.entries(listOf(entry(1, project = 10), entry(2, project = 11)), listOf(one, all), catalog)
+        assertEquals(mapOf("toggl:1" to "one", "toggl:2" to "all"), out.associate { it.id to it.projectId })
+        val swapped = Toggl.entries(listOf(entry(1, project = 10)), listOf(all, one), catalog)
+        assertEquals("all", swapped.single().projectId)
+    }
+
+    @Test
+    fun `a running entry has no end and projects without Toggl are skipped`() {
+        val out = Toggl.entries(listOf(entry(1, running = true)), listOf(project("n", null), project("a", TogglConfig(1, "W", TogglConfig.WORKSPACE))), catalog)
+        val e = out.single()
+        assertTrue(e.running)
+        assertNull(e.end)
+        assertNull(e.togglProjectName)
+        assertEquals("e1", e.description)
+        assertTrue(Toggl.entries(listOf(entry(1)), listOf(project("n", null)), catalog).isEmpty())
+    }
+
+    @Test
+    fun `a client scope without the projects list matches nothing`() {
+        val p = project("a", TogglConfig(1, "W", TogglConfig.CLIENT, 100, "K"))
+        assertTrue(Toggl.entries(listOf(entry(1, project = 10)), listOf(p), emptyMap()).isEmpty())
+    }
+
+    @Test
+    fun `project lists are kept for six hours per workspace`() {
+        val now = 100 * Toggl.PROJECTS_MAX_AGE_MS
+        val cache = mapOf(
+            1L to TogglProjectsCache(now - Toggl.PROJECTS_MAX_AGE_MS + 1, emptyList()),
+            2L to TogglProjectsCache(now - Toggl.PROJECTS_MAX_AGE_MS, emptyList()),
+        )
+        assertEquals(listOf(2L, 3L), Toggl.staleWorkspaces(listOf(1, 2, 3), cache, now))
+        val projects = listOf(project("a", TogglConfig(1, "W", TogglConfig.WORKSPACE)), project("b", TogglConfig(1, "W", TogglConfig.WORKSPACE)), project("c", TogglConfig(2, "V", TogglConfig.WORKSPACE)))
+        assertEquals(listOf(1L, 2L), Toggl.workspaces(projects))
+        assertNotNull(Toggl.TIMER_URL)
+    }
+}
+
+class TogglThrottleTest {
+    private val min = 60_000L
+
+    @Test
+    fun `the first load and a new range load at once`() {
+        assertTrue(TogglThrottle.shouldLoad(0, 0, 0, 10, 20, 5 * min, manual = false))
+        // A range that was not loaded yet, once the minute is over.
+        assertTrue(TogglThrottle.shouldLoad(10 * min, 10, 20, 30, 40, 11 * min, manual = false))
+    }
+
+    @Test
+    fun `the same range waits five minutes`() {
+        assertFalse(TogglThrottle.shouldLoad(10 * min, 10, 20, 10, 20, 11 * min, manual = false))
+        assertFalse(TogglThrottle.shouldLoad(10 * min, 10, 20, 10, 20, 14 * min + 59_000, manual = false))
+        assertTrue(TogglThrottle.shouldLoad(10 * min, 10, 20, 10, 20, 15 * min, manual = false))
+    }
+
+    @Test
+    fun `a manual refresh loads at once`() {
+        assertTrue(TogglThrottle.shouldLoad(10 * min, 10, 20, 10, 20, 11 * min, manual = true))
+    }
+
+    @Test
+    fun `never twice within a minute whatever the reason`() {
+        assertFalse(TogglThrottle.shouldLoad(10 * min, 10, 20, 30, 40, 10 * min + 59_999, manual = false))
+        assertFalse(TogglThrottle.shouldLoad(10 * min, 10, 20, 10, 20, 10 * min + 30_000, manual = true))
+        assertFalse(TogglThrottle.mayLoad(10 * min, 10 * min + 59_999))
+        assertTrue(TogglThrottle.mayLoad(10 * min, 11 * min))
+        assertTrue(TogglThrottle.mayLoad(0, 1))
+    }
+}

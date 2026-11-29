@@ -12,6 +12,7 @@ import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCal
 import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
 import { MAX_EXTRA_PROPS, extraPropChoices } from '../lib/extraFields.js';
 import { dateProps } from '../lib/notion.js';
+import { TOGGL_SCOPES } from '../lib/toggl.js';
 import { ColorPicker, Field, IconButton, PanelActions, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
 
 const GOOGLE_REMINDERS = 'https://calendar.google.com/calendar/r/settings';
@@ -88,7 +89,7 @@ function Accounts() {
   return (
     <Section id="s-accounts" title={t('settings.accounts')}>
       <div className="list">
-        {['google', 'notion', 'clickup'].map((svc) => {
+        {['google', 'notion', 'clickup', ...(accounts.toggl?.connected ? ['toggl'] : [])].map((svc) => {
           const a = accounts[svc] || {};
           // Notion and ClickUp are kept per Google account (spec section 3), so Google comes first.
           const needsGoogle = svc !== 'google' && !accounts.google?.connected && !a.connected;
@@ -225,7 +226,7 @@ function Projects() {
                 <span className="sq" style={{ '--c': p.color }} aria-hidden="true" />
                 <span className="grow ellipsis">
                   {p.name}
-                  <span className="muted small"> {t(p.sources.length === 1 ? 'settings.sourceCount1' : 'settings.sourceCount', { n: p.sources.length })}{p.time ? `, ${t('settings.timeOn')}` : ''}</span>
+                  <span className="muted small"> {t(p.sources.length === 1 ? 'settings.sourceCount1' : 'settings.sourceCount', { n: p.sources.length })}{p.time ? `, ${t('settings.timeOn')}` : p.toggl ? `, ${t('service.toggl')}` : ''}</span>
                 </span>
                 <IconButton label={t('settings.moveUp', { name: p.name })} disabled={i === 0} onClick={() => move(i, -1)}>
                   <ArrowUp16Regular />
@@ -315,7 +316,7 @@ export function ProjectEditor({ project: p, onDeleted, compact = false }) {
         <>
           <h3 className="row">
             {t('settings.timeTracking')}
-            <PlaceIcon place="notion" />
+            {(p.time || p.toggl) && <PlaceIcon place={p.toggl ? 'toggl' : 'notion'} />}
           </h3>
           <TimeTracking project={p} onChanged={loadTime} />
           <div>
@@ -527,6 +528,7 @@ function TimeTracking({ project: p, onChanged }) {
   const notion = useStore((s) => s.accounts.notion.connected);
   const { notionSchema, toast } = useStore.getState();
   const [picker, setPicker] = useState(false);
+  const [togglSetup, setTogglSetup] = useState(false);
   const pick = async (db) => {
     setPicker(false);
     try {
@@ -536,7 +538,7 @@ function TimeTracking({ project: p, onChanged }) {
         toast(t('settings.notTimeDb', { name: db.title }), 'error');
         return;
       }
-      updateProject(p.id, (x) => ({ ...x, time: { db: db.id, dbTitle: db.title, ...cfg, roundingMinutes: 15, descriptionRequired: false } }));
+      updateProject(p.id, (x) => ({ ...x, toggl: null, time: { db: db.id, dbTitle: db.title, ...cfg, roundingMinutes: 15, descriptionRequired: false } }));
       onChanged();
     } catch (e) {
       toast(t('toast.saveFailed', { error: e.message || String(e) }), 'error');
@@ -546,11 +548,29 @@ function TimeTracking({ project: p, onChanged }) {
     updateProject(p.id, (x) => ({ ...x, time: { ...x.time, ...patch } }));
     onChanged();
   };
+  if (p.toggl || (togglSetup && !p.time)) {
+    return (
+      <TogglTime
+        project={p}
+        onChanged={onChanged}
+        onOff={() => {
+          setTogglSetup(false);
+          updateProject(p.id, (x) => ({ ...x, toggl: null }));
+          onChanged();
+        }}
+      />
+    );
+  }
   if (!p.time) {
     return (
-      <div>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <button type="button" className="btn small" disabled={!notion} onClick={() => setPicker(true)}>
+          <PlaceIcon place="notion" />
           {t('settings.chooseTimeDb')}
+        </button>
+        <button type="button" className="btn small" onClick={() => setTogglSetup(true)}>
+          <PlaceIcon place="toggl" />
+          {t('service.toggl')}
         </button>
         {picker && <NotionPicker title={t('settings.chooseTimeDb')} onClose={() => setPicker(false)} onPick={pick} />}
       </div>
@@ -585,6 +605,141 @@ function TimeTracking({ project: p, onChanged }) {
         <Check label={t('settings.descriptionRequired')} checked={c.descriptionRequired} onChange={(v) => set({ descriptionRequired: v })} />
       </div>
       {picker && <NotionPicker title={t('settings.chooseTimeDb')} onClose={() => setPicker(false)} onPick={pick} />}
+    </div>
+  );
+}
+
+/**
+ * Toggl Track as the project's time source (read only): the API token when Toggl isn't connected
+ * yet, then the scope: workspace, or one client or project in it (always the key's own entries).
+ */
+function TogglTime({ project: p, onChanged, onOff }) {
+  const t = useT();
+  const toggl = useStore((s) => s.accounts.toggl || { connected: false });
+  const google = useStore((s) => s.accounts.google.connected);
+  const signingIn = useStore((s) => s.signingIn);
+  const { connectToggl, togglWorkspaces, togglClients, togglWorkspaceProjects } = useStore.getState();
+  const [key, setKey] = useState('');
+  const [workspaces, setWorkspaces] = useState(null);
+  const [choices, setChoices] = useState(null);
+  const [error, setError] = useState(null);
+  const cfg = p.toggl;
+  const [draft, setDraft] = useState(() => ({ workspaceId: cfg?.workspaceId || null, scope: cfg?.scope || 'workspace' }));
+  const wid = draft.workspaceId;
+  const scope = draft.scope;
+  const connected = toggl.connected;
+  useEffect(() => {
+    if (!connected) return undefined;
+    let live = true;
+    togglWorkspaces().then(
+      (list) => {
+        if (!live) return;
+        setWorkspaces(list);
+        // One workspace: take it.
+        if (list.length === 1) setDraft((d) => (d.workspaceId ? d : { ...d, workspaceId: list[0].id }));
+      },
+      (e) => live && setError(e.message || String(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [connected, togglWorkspaces]);
+  useEffect(() => {
+    setChoices(null);
+    if (!connected || !wid || scope === 'workspace') return undefined;
+    let live = true;
+    const load = scope === 'client' ? togglClients(wid) : togglWorkspaceProjects(wid, { fresh: true }).then((list) => list.filter((x) => x.active !== false));
+    load.then(
+      (list) => live && setChoices([...list].sort((a, b) => String(a.name).localeCompare(String(b.name)))),
+      (e) => live && setError(e.message || String(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [connected, wid, scope, togglClients, togglWorkspaceProjects]);
+  const save = (next) => {
+    const ws = (workspaces || []).find((w) => w.id === next.workspaceId);
+    const item = next.scope === 'workspace' ? null : (choices || []).find((c) => c.id === next.id);
+    if (!next.workspaceId || (next.scope !== 'workspace' && !item)) return;
+    updateProject(p.id, (x) => ({
+      ...x,
+      time: null,
+      toggl: { workspaceId: next.workspaceId, workspaceName: ws ? ws.name : cfg?.workspaceName || '', scope: next.scope, id: item ? item.id : null, name: item ? item.name : null },
+    }));
+    onChanged();
+  };
+  const header = (
+    <div className="row">
+      <PlaceIcon place="toggl" />
+      <strong className="grow ellipsis">{t('service.toggl')}</strong>
+      <IconButton label={t('settings.timeOff')} onClick={onOff}>
+        <Delete16Regular />
+      </IconButton>
+    </div>
+  );
+  if (!connected) {
+    const submit = async (e) => {
+      e.preventDefault();
+      if (await connectToggl(key)) setKey('');
+    };
+    return (
+      <form className="card-s stack" style={{ padding: 10, gap: 8 }} onSubmit={submit}>
+        {header}
+        <Field label={t('toggl.key')} hint={google ? t('toggl.keyHint') : t('account.needsGoogle')}>
+          <input className="input" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} disabled={!google} />
+        </Field>
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <button type="submit" className="btn small primary" disabled={!google || !key.trim() || signingIn === 'toggl'}>
+            {signingIn === 'toggl' ? t('settings.signingIn') : t('account.connect')}
+          </button>
+        </div>
+      </form>
+    );
+  }
+  const known = workspaces || (cfg ? [{ id: cfg.workspaceId, name: cfg.workspaceName }] : []);
+  const wsOptions = [...(wid ? [] : [['', '…']]), ...known.map((w) => [String(w.id), w.name])];
+  const itemOptions = choices ? [['', '…'], ...choices.map((c) => [String(c.id), c.name])] : cfg && cfg.scope === scope && cfg.id ? [[String(cfg.id), cfg.name || String(cfg.id)]] : [['', t('common.loading')]];
+  const itemValue = cfg && cfg.workspaceId === wid && cfg.scope === scope && cfg.id ? String(cfg.id) : '';
+  return (
+    <div className="card-s stack" style={{ padding: 10, gap: 8 }}>
+      {header}
+      <p className="muted small" style={{ margin: 0 }}>
+        {t('toggl.readOnly')}
+      </p>
+      {error && (
+        <p className="small text-danger" role="alert" style={{ margin: 0 }}>
+          {error}
+        </p>
+      )}
+      <div className="grid2">
+        <Field label={t('toggl.workspace')}>
+          <Select
+            value={wid ? String(wid) : ''}
+            onChange={(v) => {
+              const next = { workspaceId: Number(v) || null, scope };
+              setDraft(next);
+              if (scope === 'workspace') save(next);
+            }}
+            options={wsOptions}
+          />
+        </Field>
+        <Field label={t('toggl.scope')}>
+          <Select
+            value={scope}
+            onChange={(v) => {
+              const next = { workspaceId: wid, scope: v };
+              setDraft(next);
+              if (v === 'workspace') save(next);
+            }}
+            options={TOGGL_SCOPES.map((x) => [x, t(`toggl.scope.${x}`)])}
+          />
+        </Field>
+      </div>
+      {scope !== 'workspace' && wid && (
+        <Field label={t(`toggl.scope.${scope}`)}>
+          <Select value={itemValue} onChange={(v) => save({ workspaceId: wid, scope, id: Number(v) })} options={itemOptions} disabled={!choices} />
+        </Field>
+      )}
     </div>
   );
 }

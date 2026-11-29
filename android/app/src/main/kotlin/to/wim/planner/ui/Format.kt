@@ -8,6 +8,7 @@ import to.wim.planner.data.model.DeadlineGroup
 import to.wim.planner.data.model.DisplayFormat
 import to.wim.planner.data.repo.LoadError
 import to.wim.planner.data.repo.Notice
+import to.wim.planner.data.repo.PlannerRepository
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -110,11 +111,13 @@ object Format {
         Service.GOOGLE -> res.getString(R.string.place_google)
         Service.NOTION -> res.getString(R.string.place_notion)
         Service.CLICKUP -> res.getString(R.string.place_clickup)
+        Service.TOGGL -> res.getString(R.string.place_toggl)
         null -> res.getString(R.string.app_name)
     }
 
     fun loadError(res: Resources, e: LoadError): String = when {
         e.offline -> res.getString(R.string.error_offline_source, e.label)
+        e.detail == PlannerRepository.RATE_LIMITED -> res.getString(R.string.error_toggl_rate_limited)
         e.detail == "signed_out" -> res.getString(R.string.error_signed_out_source, e.label, service(res, e.service))
         else -> res.getString(R.string.error_source, e.label)
     }

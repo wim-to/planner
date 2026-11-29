@@ -19,6 +19,7 @@ import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { endSeriesBefore, followingRecurrence, shiftSeriesTimes } from '../lib/recurring.js';
 import { buildSchedule, createNotifier, normalizeNotify } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
+import { createToggl, isTogglLimit, mapTogglEntries, shouldLoad, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
 import { translate } from '../i18n.js';
 
 const POLL_MS = 60000;
@@ -29,6 +30,10 @@ const undo = createUndo();
 let notifier = null;
 let timerPush = null;
 const notifyTargets = new Map();
+// Toggl Track (read only): the last load {key, at} and each workspace's projects {at, list}, against
+// Toggl's hourly limit (lib/toggl.js shouldLoad).
+let togglLast = null;
+const togglProjectsCache = new Map();
 
 const normalizePlanning = (x) => ({ ...(x && typeof x === 'object' ? x : {}), plans: { ...(x && x.plans) }, meetings: { ...(x && x.meetings) } });
 export const sourceId = (project, i) => `${project.id}#${i}`;
@@ -100,7 +105,7 @@ export const useStore = create((set, get) => {
     planning: emptyPlanning(),
     syncStatus: 'saved',
     device: { view: null, anchor: ymd(new Date()), tab: 'tasks', board: false, dockOpen: true },
-    accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false } },
+    accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false }, toggl: { connected: false } },
     signingIn: null,
     calendars: [],
     calError: null,
@@ -111,6 +116,9 @@ export const useStore = create((set, get) => {
     schemas: {},
     cu: { user: null, teams: [] },
     entries: [],
+    // Toggl Track's entries (read only), apart from the Notion entries so timers never touch them.
+    togglEntries: [],
+    togglErrors: {},
     // "Recent": the last 15 stopped entries over all time projects.
     recent: { list: [], loading: false, error: null },
     activeTimerId: null,
@@ -127,7 +135,7 @@ export const useStore = create((set, get) => {
 
     // ---------- start ----------
     async init(platform) {
-      api = { google: createGoogle(platform.request), notion: createNotion(platform.request), clickup: createClickUp(platform.request), calsync: createCalsyncClient(platform.request) };
+      api = { google: createGoogle(platform.request), notion: createNotion(platform.request), clickup: createClickUp(platform.request), toggl: createToggl(platform.request), calsync: createCalsyncClient(platform.request) };
       // Timer notifications on the phones: tied to the Google sign-in, which settings sync uses too.
       timerPush = createTimerPush({ send: (body) => platform.request('push', { method: 'POST', path: 'timer', body }), enabled: () => get().accounts.google.connected });
       const device = readDevice(platform.storage);
@@ -157,7 +165,7 @@ export const useStore = create((set, get) => {
       platform.onAuthChanged(async () => {
         const accounts = await platform.accounts();
         set({ accounts });
-        for (const svc of ['google', 'notion', 'clickup']) if (accounts[svc].expired) toast(t('toast.expired', { service: t(`service.${svc}`) }), 'error');
+        for (const svc of ['google', 'notion', 'clickup']) if (accounts[svc]?.expired) toast(t('toast.expired', { service: t(`service.${svc}`) }), 'error');
       });
       platform.onFocus(() => get().refreshAll({ quiet: true }));
       platform.onTrayAction((action) => {
@@ -198,7 +206,7 @@ export const useStore = create((set, get) => {
     async refreshNow() {
       if (!get().accounts.google.connected) return;
       await get().syncAccounts();
-      await get().poll();
+      await Promise.all([get().poll(), get().loadToggl({ force: true })]);
     },
 
     async refreshAll({ quiet = false } = {}) {
@@ -224,10 +232,28 @@ export const useStore = create((set, get) => {
         set({ signingIn: null });
       }
     },
+    /** Toggl Track: the API token typed in a project's time card. Returns true when connected. */
+    async connectToggl(key) {
+      set({ signingIn: 'toggl' });
+      try {
+        await get().platform.connectKey('toggl', key);
+        set({ accounts: await get().platform.accounts() });
+        return true;
+      } catch (e) {
+        toast(/KEY_REFUSED/.test(errText(e)) ? t('toggl.keyRefused') : signInFailedText('toggl', e), 'error');
+        return false;
+      } finally {
+        set({ signingIn: null });
+      }
+    },
     cancelSignIn: () => get().platform.cancelSignIn(),
     async signOut(service) {
       await get().platform.signOut(service);
       set({ accounts: await get().platform.accounts() });
+      if (service === 'toggl' || service === 'google') {
+        togglLast = null;
+        set({ togglEntries: [], togglErrors: {} });
+      }
       if (service !== 'google') set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).filter(([sid]) => !get().sourceOf(sid) || get().sourceOf(sid).type !== service)) }));
       saveCache();
     },
@@ -803,6 +829,11 @@ export const useStore = create((set, get) => {
     // ---------- time tracking ----------
     timeProjects: () => get().settings.projects.filter((p) => p.time && get().accounts.notion.connected),
     async loadTime() {
+      const toggl = get().loadToggl();
+      await get().loadNotionTime();
+      await toggl;
+    },
+    async loadNotionTime() {
       const projects = get().timeProjects();
       if (!projects.length) {
         set({ entries: [], timeErrors: {} });
@@ -839,6 +870,45 @@ export const useStore = create((set, get) => {
       if (stoppedElsewhere && projects.some((p) => p.id === stoppedElsewhere.projectId)) toast(t('timer.stoppedElsewhere'));
     },
     running: () => currentRunning(get().entries, get().activeTimerId),
+
+    // ---------- Toggl Track (read only, spec section 5) ----------
+    togglProjects: () => (get().accounts.toggl?.connected ? get().settings.projects.filter((p) => p.toggl) : []),
+    /** A Toggl workspace's projects, kept 6 hours (names, and which client each belongs to). */
+    async togglWorkspaceProjects(wid, { fresh = false } = {}) {
+      const cached = togglProjectsCache.get(wid);
+      if (cached && !fresh && Date.now() - cached.at < TOGGL_PROJECTS_MS) return cached.list;
+      const list = await api.toggl.projects(wid);
+      togglProjectsCache.set(wid, { at: Date.now(), list });
+      return list;
+    },
+    togglWorkspaces: () => api.toggl.workspaces(),
+    togglClients: (wid) => api.toggl.clients(wid),
+    /** Toggl's entries for the loaded range: one call for every Toggl project, throttled for Toggl's hourly limit. */
+    async loadToggl({ force = false } = {}) {
+      const projects = get().togglProjects();
+      if (!projects.length) {
+        if (get().togglEntries.length || Object.keys(get().togglErrors).length) set({ togglEntries: [], togglErrors: {} });
+        return;
+      }
+      const r = range();
+      const from = dayStart(addDays(r.start, -1));
+      const to = dayStart(addDays(r.end, 2));
+      const key = `${from.toISOString()}|${to.toISOString()}|${projects.map((p) => `${p.id}:${p.toggl.workspaceId}:${p.toggl.scope}:${p.toggl.id}`).join(',')}`;
+      if (!shouldLoad(togglLast, key, Date.now(), force)) return;
+      togglLast = { key, at: Date.now() };
+      try {
+        const raws = await api.toggl.timeEntries(from, to);
+        const byWs = {};
+        for (const wid of new Set(projects.map((p) => p.toggl.workspaceId))) {
+          byWs[wid] = await get().togglWorkspaceProjects(wid).catch(() => togglProjectsCache.get(wid)?.list || []);
+        }
+        set({ togglEntries: mapTogglEntries(raws, projects, byWs), togglErrors: {} });
+      } catch (e) {
+        // A refused call keeps what is shown.
+        const error = isTogglLimit(e) ? t('toggl.limit') : errText(e);
+        set({ togglErrors: Object.fromEntries(projects.map((p) => [p.id, error])) });
+      }
+    },
     /** "Hier verdergaan": with several running timers, this device shows and stops this one. */
     continueHere(entry) {
       get().platform.storage.set(ACTIVE_TIMER_KEY, entry.id);

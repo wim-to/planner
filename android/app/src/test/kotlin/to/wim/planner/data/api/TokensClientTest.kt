@@ -45,6 +45,32 @@ class TokensClientTest {
     }
 
     @Test
+    fun `Toggl is listed and uploaded with the API token and the e-mail`() = runBlocking {
+        val http = FakeHttp { _, _, _, _ ->
+            HttpResponse(200, """{"notion":null,"clickup":null,"toggl":{"access_token":"tk","expires_at":null,"workspace_name":"wim@x.nl","workspace_id":null},"expired":[]}""")
+        }
+        val r = TokensClient(http).list("g")
+        assertEquals(ServerResult.Ok(ServerTokens(mapOf(Service.TOGGL to ServerToken("tk", null, "wim@x.nl")), emptySet())), r)
+        val body = TokensClient.uploadBody(Service.TOGGL, StoredAccount("tk", null, null, "wim@x.nl"), 0)
+        assertEquals("\"tk\"", body["access_token"].toString())
+        assertEquals("\"wim@x.nl\"", body["workspace_name"].toString())
+        assertEquals("null", body["refresh_token"].toString())
+        assertEquals("null", body["expires_in"].toString())
+        val put = FakeHttp { method, url, _, _ ->
+            assertEquals("PUT", method)
+            assertEquals("https://planner.wim.to/tokens/toggl", url)
+            HttpResponse(200, """{"access_token":"tk","expires_at":null,"workspace_name":"wim@x.nl"}""")
+        }
+        assertEquals(ServerResult.Ok(ServerToken("tk", null, "wim@x.nl")), TokensClient(put).upload("g", Service.TOGGL, StoredAccount("tk", null, null, "wim@x.nl"), 0))
+        val del = FakeHttp { method, url, _, _ ->
+            assertEquals("DELETE", method)
+            assertEquals("https://planner.wim.to/tokens/toggl", url)
+            HttpResponse(200, "{}")
+        }
+        assertEquals(ServerResult.Ok(Unit), TokensClient(del).delete("g", Service.TOGGL))
+    }
+
+    @Test
     fun `status codes map to results`() = runBlocking {
         val codes = ArrayDeque(listOf(401, 410, 502))
         val http = FakeHttp { _, _, _, _ -> HttpResponse(codes.removeFirst(), "{}") }

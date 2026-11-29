@@ -1,7 +1,7 @@
 package to.wim.planner.data.auth
 
 /**
- * The Planner server keeps the Notion and ClickUp sign-ins per Google account (`/tokens`, spec
+ * The Planner server keeps the Notion, ClickUp and Toggl sign-ins per Google account (`/tokens`, spec
  * section 3, "Connections"), so they follow the Google account to every device. The call itself
  * lives in data/api (TokensClient); this is what [Accounts] needs from it. Every call takes the
  * Google access token as its key.

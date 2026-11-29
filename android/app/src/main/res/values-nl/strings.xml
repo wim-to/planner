@@ -229,7 +229,6 @@
     <string name="level_folder">Map</string>
     <string name="level_list">Lijst</string>
     <string name="time_tracking">Tijdregistratie</string>
-    <string name="time_tracking_set_up">Tijdregistratie instellen</string>
     <string name="time_tracking_remove">Tijdregistratie verwijderen</string>
     <string name="time_database">Database met tijdregistraties</string>
     <string name="time_date_prop">Datumveld</string>
@@ -424,4 +423,22 @@
     <string name="dynamic_color">Dynamische kleuren</string>
     <string name="dynamic_color_help">Kleuren van je achtergrond gebruiken (alleen op dit apparaat)</string>
     <string name="action_choose_pages">Pagina\'s kiezen</string>
+    <string name="place_toggl">Toggl Track</string>
+    <string name="error_toggl_rate_limited">Toggl: limiet van het aantal opvragingen bereikt, probeer het later opnieuw.</string>
+    <string name="time_tracking_notion">Notion-database</string>
+    <string name="toggl_key">API-sleutel</string>
+    <string name="toggl_key_help">In Toggl: Profiel › API Token</string>
+    <string name="toggl_key_refused">Toggl weigert deze sleutel</string>
+    <string name="toggl_connect_failed">Toggl is niet bereikbaar. Controleer de verbinding en probeer het opnieuw.</string>
+    <string name="toggl_workspace">Werkruimte</string>
+    <string name="toggl_scope">Bereik</string>
+    <string name="toggl_client">Klant</string>
+    <string name="toggl_project">Project</string>
+    <string name="toggl_read_only">Toggl-registraties zijn alleen-lezen in Planner.</string>
+    <string name="toggl_remove">Toggl uitzetten voor dit project</string>
+    <string name="toggl_no_description">(geen omschrijving)</string>
+    <string name="toggl_no_project">(geen project)</string>
+    <string name="toggl_edit">Bewerken in Toggl</string>
+    <string name="toggl_entry_running">Loopt</string>
+    <string name="toggl_entry_duration">Duur</string>
 </resources>

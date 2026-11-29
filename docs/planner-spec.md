@@ -76,7 +76,9 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
                     taskRelation: <relation prop>|null, opdracht: <relation prop>|null,
                     roundingMinutes: 0|5|10|15|30, descriptionRequired: bool,
                     extraProps: [ {propName: <property>, type: <Notion type>|null,
-                                   required: bool, defaultValue: <text>|null} ] } } ],
+                                   required: bool, defaultValue: <text>|null} ] },
+     toggl: null | { workspaceId: <number>, workspaceName: <text>,
+                     scope: "workspace"|"client"|"project", id: <number>|null, name: <text>|null } } ],
   groupByProject: false }
 ```
 `time.extraProps` (Wim, 2026-11-29, for parity with Time Tracker; the same shape as Time Tracker's
@@ -246,6 +248,45 @@ widgets at once instead of at its next refresh. Only actions on the sending devi
 signed in with Google (settings sync) there is no extra switch. The phone follows only while it runs
 no timer of its own (or shows that same timer, or the one the sender switched away from) and never
 writes to Notion for it. Messages: [api.md](api.md), Planner server.
+
+### Toggl Track (read only, Wim 2026-11-29)
+
+A project's time tracking is either a Notion time database (`time`, above) or **Toggl Track**
+(`toggl`), never both: choosing one clears the other. Toggl entries are only shown, never written:
+no timer, Stop, edit, delete, ▶ or extra fields for them in Planner, and they are not in Recent,
+Lopende timers, the running timer chip, reminders or the phone's timer notification. A Toggl
+project is not offered in the new-timer dialog.
+
+- **The key**: Toggl's personal API token (Toggl: Profile settings → API Token), entered in the
+  project's time card. One Toggl key per Google account, shared by every project, kept by the
+  Planner server like the Notion and ClickUp sign-ins (`PUT /tokens/toggl` with
+  `{access_token: <API token>, workspace_name: <Toggl e-mail>}`, `GET /tokens` → `toggl`,
+  `DELETE /tokens/toggl`; no renewal: a refused key (401/403) only fetches `GET /tokens` again).
+  Before it is sent to the server the app checks it with `GET me` (401/403 → "Toggl weigert deze
+  sleutel"). Settings › Accounts lists Toggl with its e-mail and Loskoppelen once connected.
+- **Scope** (always the key's own user): `workspace` (all of my entries in that workspace),
+  `client` (my entries on the projects of that Toggl client) or `project` (my entries on that Toggl
+  project). `id` is the client or project id (null for workspace); `name` and `workspaceName` are
+  labels for Settings.
+- **API** (`https://api.track.toggl.com/api/v9/`, only GET, header
+  `Authorization: Basic base64(<token>:api_token)`; the web goes through
+  `https://planner.wim.to/api/toggl/<path>`, which allows only GET): `me`, `me/workspaces`,
+  `workspaces/{wid}/clients`, `workspaces/{wid}/projects?per_page=200&page=<n>` (until a page has
+  fewer than 200; `client_id` per project), `me/time_entries?start_date=<ISO>&end_date=<ISO>`
+  (every workspace; `workspace_id`, `project_id`, `description`, `start`, `stop`, `duration`
+  negative while running).
+- **Loading**: one `me/time_entries` call for all Toggl projects, for the loaded calendar range
+  (one day before to one day after, as the Notion query), with the projects list per workspace
+  cached for 6 hours. Toggl allows only about 30 calls an hour on its free plan, so Toggl is loaded
+  at most once every 5 minutes for the same range (a range not loaded yet, and Vernieuwen, load at
+  once but never twice within 60 s). A refused call keeps the entries shown; 402/429 shows "Toggl:
+  limiet van het aantal opvragingen bereikt, probeer het later opnieuw." in the time errors.
+- **Shown**: an entry is the project's when it is in the workspace and matches the scope; an entry
+  that matches several Planner projects shows once, for the first. Entries show in the day columns'
+  time lane (project colour, striped while running), in the day totals and the day's list in Tijd.
+  Clicking one opens a read-only panel (the shared side panel; on Android a sheet): description,
+  project (the Toggl project name), date, start–end and duration, and **Bewerken in Toggl**, which
+  opens `https://track.toggl.com/timer` (Toggl has no link to a single entry).
 
 ## 6. Screens and behaviour (reference: planner-shadcn artifact; Android: mockups canvas)
 

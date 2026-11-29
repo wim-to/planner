@@ -1,0 +1,86 @@
+package to.wim.planner.data.api
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.PlannerJson
+import to.wim.planner.data.model.Toggl
+import to.wim.planner.data.model.TogglClientRef
+import to.wim.planner.data.model.TogglMe
+import to.wim.planner.data.model.TogglProject
+import to.wim.planner.data.model.TogglRawEntry
+import to.wim.planner.data.model.TogglWorkspace
+import to.wim.planner.data.model.l
+import to.wim.planner.data.model.s
+import java.io.IOException
+import java.net.URLEncoder
+import java.util.Base64
+
+/**
+ * Toggl Track API v9 (spec "Toggl Track"): GET only, with the user's own API token as
+ * `Authorization: Basic base64("<token>:api_token")`. A 402 or 429 is [ApiException.rateLimited].
+ * [caller] is built with [TogglClient.authHeader] and renews on 401 and 403 (it only fetches the
+ * server's token again, Toggl tokens don't renew).
+ */
+class TogglClient(
+    private val http: HttpTransport,
+    private val caller: ServiceCaller,
+    private val base: String = BASE,
+) {
+    /** Checks a key before it is kept: the e-mail of its owner, or [ApiException] (401/403 = refused). */
+    suspend fun verify(token: String): TogglMe {
+        val r = try {
+            http.send("GET", "${base}me", mapOf("Authorization" to authHeader(token).second, "Accept" to "application/json"), null)
+        } catch (e: IOException) {
+            throw ApiException(Service.TOGGL, 0, e.message ?: "network")
+        }
+        if (r.code !in 200..299) throw ApiException(Service.TOGGL, r.code, "HTTP ${r.code}", r.body)
+        return parseMe(PlannerJson.parseToJsonElement(r.body) as? JsonObject)
+            ?: throw ApiException(Service.TOGGL, r.code, "invalid answer", r.body)
+    }
+
+    suspend fun me(): TogglMe =
+        parseMe(caller.obj("GET", "${base}me")) ?: throw ApiException(Service.TOGGL, 200, "invalid answer")
+
+    suspend fun workspaces(): List<TogglWorkspace> = array("${base}me/workspaces").mapNotNull(Toggl::parseWorkspace)
+
+    suspend fun clients(workspace: Long): List<TogglClientRef> =
+        array("${base}workspaces/$workspace/clients").mapNotNull(Toggl::parseClient)
+
+    /** All projects of a workspace: pages of 200 until a page has fewer, at most 10 pages. */
+    suspend fun projects(workspace: Long): List<TogglProject> {
+        val out = mutableListOf<TogglProject>()
+        for (page in 1..Toggl.MAX_PAGES) {
+            val items = array("${base}workspaces/$workspace/projects?per_page=${Toggl.PAGE_SIZE}&page=$page")
+            items.mapNotNullTo(out, Toggl::parseProject)
+            if (items.size < Toggl.PAGE_SIZE) break
+        }
+        return out
+    }
+
+    /** My time entries of every workspace that start in [from, to) (epoch ms). */
+    suspend fun timeEntries(from: Long, to: Long): List<TogglRawEntry> {
+        val start = enc(java.time.Instant.ofEpochMilli(from).toString())
+        val end = enc(java.time.Instant.ofEpochMilli(to).toString())
+        return array("${base}me/time_entries?start_date=$start&end_date=$end").mapNotNull(Toggl::parseEntry)
+    }
+
+    private suspend fun array(url: String): List<JsonObject> {
+        val a = caller.call("GET", url) as? JsonArray ?: return emptyList()
+        return a.mapNotNull { it as? JsonObject }
+    }
+
+    companion object {
+        const val BASE = "https://api.track.toggl.com/api/v9/"
+
+        fun authHeader(token: String): Pair<String, String> =
+            "Authorization" to "Basic " + Base64.getEncoder().encodeToString("$token:api_token".toByteArray(Charsets.UTF_8))
+
+        fun parseMe(o: JsonObject?): TogglMe? {
+            val email = o.s("email") ?: return null
+            return TogglMe(email, o.l("default_workspace_id")?.takeIf { it > 0 })
+        }
+
+        private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
+    }
+}

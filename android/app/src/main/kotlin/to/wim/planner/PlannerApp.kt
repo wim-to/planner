@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import to.wim.planner.data.api.ClickUpClient
+import to.wim.planner.data.api.TogglClient
 import to.wim.planner.data.api.GoogleCalendarClient
 import to.wim.planner.data.api.NotionClient
 import to.wim.planner.data.api.OkHttpTransport
@@ -76,6 +77,7 @@ class PlannerApp : Application() {
         val googleCaller = ServiceCaller(http, accounts, Service.GOOGLE)
         val notionCaller = ServiceCaller(http, accounts, Service.NOTION, extraHeaders = mapOf("Notion-Version" to NotionClient.VERSION))
         val clickupCaller = ServiceCaller(http, accounts, Service.CLICKUP, authHeader = { "Authorization" to it })
+        val togglCaller = ServiceCaller(http, accounts, Service.TOGGL, authHeader = TogglClient::authHeader, refusedCodes = setOf(401, 403))
         val sync = SyncClient(googleCaller)
         fun api(doc: String) = object : DocApi {
             override suspend fun get(): SyncedDoc? = sync.get(doc)
@@ -89,6 +91,7 @@ class PlannerApp : Application() {
             google = GoogleCalendarClient(googleCaller),
             notion = NotionClient(notionCaller),
             clickup = ClickUpClient(clickupCaller),
+            toggl = TogglClient(http, togglCaller),
             settingsSync = DocSyncer(
                 api(SyncClient.SETTINGS),
                 DataStoreSyncState.settings(this),

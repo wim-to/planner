@@ -1,8 +1,8 @@
 // Cloudflare Worker entry point for Planner at https://planner.wim.to.
 //  - /auth/<google|notion|clickup>/...  sign-in (oauth.js)
-//  - /api/<notion|clickup>/...          pass-through for the web version (proxy.js)
+//  - /api/<notion|clickup|toggl>/...    pass-through for the web version (proxy.js; Toggl only GET)
 //  - /sync/<settings|planning>          settings and planning per Google account (sync.js, KV)
-//  - /tokens/...                        Notion and ClickUp sign-ins per Google account, encrypted
+//  - /tokens/...                        Notion, ClickUp and Toggl sign-ins per Google account, encrypted
 //                                       (tokens.js, KV), so they follow the Google account
 //  - /calsync/...                       calendar sync: copies events between calendars (calsync.js,
 //                                       also run every 15 minutes by the cron trigger)

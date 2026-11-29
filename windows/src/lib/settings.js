@@ -5,6 +5,7 @@
 import { normalizeExtraProps } from './extraFields.js';
 import { DATE_FORMATS, TIME_FORMATS } from './format.js';
 import { normalizeLang } from './language.js';
+import { normalizeToggl } from './toggl.js';
 
 export const VIEWS = ['day', '3day', 'week', 'month'];
 export const ROUNDING = [0, 5, 10, 15, 30];
@@ -81,7 +82,7 @@ function normalizeTime(t) {
 
 function normalizeProject(p, i) {
   if (!p || typeof p !== 'object' || typeof p.id !== 'string' || !p.id) return null;
-  return {
+  const out = {
     ...p,
     id: p.id,
     name: str(p.name).trim() || `Project ${i + 1}`,
@@ -90,6 +91,9 @@ function normalizeProject(p, i) {
     sources: (Array.isArray(p.sources) ? p.sources : []).map(normalizeSource).filter(Boolean),
     time: normalizeTime(p.time),
   };
+  // Either a Notion time database or Toggl Track (read only), never both: Notion wins.
+  out.toggl = out.time ? null : normalizeToggl(p.toggl);
+  return out;
 }
 
 /** Any stored, synced or imported value -> a valid settings document (v1). */
@@ -155,6 +159,7 @@ export function newProject(settings, name) {
     hidden: false,
     sources: [],
     time: null,
+    toggl: null,
   };
 }
 

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -103,7 +104,7 @@ fun hexColor(hex: String?, fallback: Color = Color(0xFF039BE5)): Color {
 }
 
 /** Where a setting's data lives (spec section 6): a small muted icon, its label is the place's name. */
-enum class Place { GOOGLE, NOTION, CLICKUP, PLANNER }
+enum class Place { GOOGLE, NOTION, CLICKUP, TOGGL, PLANNER }
 
 @Composable
 fun PlaceIcon(place: Place, modifier: Modifier = Modifier) {
@@ -112,6 +113,7 @@ fun PlaceIcon(place: Place, modifier: Modifier = Modifier) {
             Place.GOOGLE -> R.string.place_google
             Place.NOTION -> R.string.place_notion
             Place.CLICKUP -> R.string.place_clickup
+            Place.TOGGL -> R.string.place_toggl
             Place.PLANNER -> R.string.place_planner
         },
     )
@@ -122,6 +124,7 @@ fun PlaceIcon(place: Place, modifier: Modifier = Modifier) {
             Place.PLANNER -> Icon(Icons.Outlined.Cloud, null, Modifier.size(16.dp), tint = tint)
             Place.NOTION -> Icon(painterResource(R.drawable.ic_place_notion), null, Modifier.size(16.dp), tint = tint)
             Place.CLICKUP -> Icon(painterResource(R.drawable.ic_place_clickup), null, Modifier.size(16.dp), tint = tint)
+            Place.TOGGL -> Icon(Icons.Outlined.Timer, null, Modifier.size(16.dp), tint = tint)
         }
     }
 }

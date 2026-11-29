@@ -99,6 +99,20 @@ test('a ClickUp 401 is retried only when the server has a newer token, and is ot
   assert.deepEqual(used, ['c1', 'c2', 'c1'], 'no second call with the same token');
 });
 
+test('Toggl: only GET, Basic authorization, and a refused key is retried only with a newer one', async () => {
+  const used = [];
+  const fetchImpl = async (url, init) => {
+    used.push({ url, auth: init.headers.Authorization });
+    return { status: init.headers.Authorization === `Basic ${Buffer.from('k2:api_token').toString('base64')}` ? 200 : 403, text: async () => '[]' };
+  };
+  const api = createApi({ auth: fakeAuth({ toggl: 'k1', togglNew: 'k2' }), fetchImpl });
+  assert.equal((await api.request('toggl', { path: 'me/time_entries', query: { start_date: '2026-11-01T00:00:00Z' } })).status, 200);
+  assert.equal(used[0].url, 'https://api.track.toggl.com/api/v9/me/time_entries?start_date=2026-11-01T00%3A00%3A00Z');
+  assert.equal(used[0].auth, `Basic ${Buffer.from('k1:api_token').toString('base64')}`);
+  assert.equal(used.length, 2);
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) assert.throws(() => validate('toggl', { method, path: 'me' }), /Method not allowed/);
+});
+
 test('calendar sync: only its five calls; turning it on adds the refresh token here', async () => {
   const seen = [];
   const auth = { ...fakeAuth({ google: 'g1' }), refreshToken: () => 'r1' };

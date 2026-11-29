@@ -12,9 +12,14 @@ import { sessionFrom } from './pkce.js';
 
 const NOTION_VERSION = '2022-06-28';
 const RENEW_EARLY_MS = 5 * 60 * 1000;
-const REFRESHES = { google: true, notion: true, clickup: false };
+const REFRESHES = { google: true, notion: true, clickup: false, toggl: false };
 /** The sign-ins the server keeps per Google account. */
-export const LINKED = ['notion', 'clickup'];
+export const LINKED = ['notion', 'clickup', 'toggl'];
+/** Services connected with a key the user types (Toggl Track's API token). */
+export const KEYED = ['toggl'];
+
+/** Toggl's Basic authorization for an API token. */
+export const togglAuthorization = (key) => `Basic ${btoa(`${key}:api_token`)}`;
 
 /** The local session for a server answer ({access_token, expires_at, workspace_*}). */
 export function linkedSession(entry) {
@@ -42,6 +47,7 @@ export function webBase(service, origin) {
   if (service === 'google') return 'https://www.googleapis.com/calendar/v3/';
   if (service === 'notion') return `${origin}/api/notion/`;
   if (service === 'clickup') return `${origin}/api/clickup/`;
+  if (service === 'toggl') return `${origin}/api/toggl/`;
   if (service === 'sync') return `${origin}/sync/`;
   if (service === 'calsync') return `${origin}/calsync/`;
   if (service === 'push') return `${origin}/push/`;
@@ -89,7 +95,7 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     for (const service of Object.keys(REFRESHES)) {
       const s = get(service);
       out[service] = s
-        ? { connected: true, ...(service === 'notion' ? { workspaceName: s.workspaceName || '' } : {}) }
+        ? { connected: true, ...(service === 'notion' || service === 'toggl' ? { workspaceName: s.workspaceName || '' } : {}) }
         : { connected: false, expired: !!storage.get(`planner.expired.${service}`) };
     }
     return out;
@@ -193,6 +199,28 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     onChange({ service, reason: 'signedIn' });
   }
 
+  /** Connects Toggl with the API token the user typed: Toggl checks it, the server keeps it. */
+  async function connectKey(service, key) {
+    if (!KEYED.includes(service)) throw new Error('Unknown service');
+    const clean = typeof key === 'string' ? key.trim() : '';
+    if (!/^[A-Za-z0-9_-]{8,200}$/.test(clean)) throw new Error('KEY_REFUSED');
+    if (!get('google')) throw new Error('Sign-in failed (google_required)');
+    const response = await fetchImpl(buildWebUrl(service, origin, 'me'), { headers: { Accept: 'application/json', Authorization: togglAuthorization(clean) } });
+    if (response.status === 401 || response.status === 403) throw new Error('KEY_REFUSED');
+    if (response.status !== 200) throw new Error(`Toggl: HTTP ${response.status}`);
+    const me = await response.json().catch(() => ({}));
+    set(service, { accessToken: clean, refreshToken: null, expiresAt: null, workspaceName: String(me.email || me.fullname || '').slice(0, 300) });
+    storage.set(`planner.expired.${service}`, false);
+    storage.set(`planner.unlink.${service}`, false);
+    try {
+      await upload(service, get(service));
+    } catch {
+      // Offline for now: sync() uploads it later.
+    }
+    onChange({ service, reason: 'signedIn' });
+    return accounts()[service];
+  }
+
   async function signOut(service) {
     if (isLinked(service)) {
       // Disconnects every device. If the server can't be reached now, the next sync does it.
@@ -221,8 +249,8 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     const current = get(service);
     if (!current) return null;
     if (!current.server && !(await upload(service, current))) throw new Error(`Could not renew the ${service} sign-in`);
-    if (service === 'clickup') {
-      // ClickUp tokens don't expire; another device may have connected again with a new one.
+    if (service === 'clickup' || service === 'toggl') {
+      // ClickUp tokens and Toggl keys don't expire; another device may have connected again with a new one.
       await sync();
       const latest = get(service);
       return latest && latest.accessToken !== failedToken ? latest.accessToken : null;
@@ -290,7 +318,7 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     const method = String(req.method || 'GET').toUpperCase();
     const headers = { Accept: 'application/json' };
     if (req.body !== undefined) headers['Content-Type'] = 'application/json';
-    headers.Authorization = service === 'clickup' ? tok : `Bearer ${tok}`;
+    headers.Authorization = service === 'clickup' ? tok : service === 'toggl' ? togglAuthorization(tok) : `Bearer ${tok}`;
     if (service === 'notion') headers['Notion-Version'] = NOTION_VERSION;
     const response = await fetchImpl(buildWebUrl(service, origin, req.path, req.query), {
       method,
@@ -319,11 +347,12 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
       req = { ...req, body: { refresh_token: refreshToken } };
     }
     let result = await send(service, req, tok);
-    if (result.status === 401 && account === 'clickup') {
-      // Only retried when the server has a newer ClickUp token than the one that was refused.
+    const refused = result.status === 401 || (account === 'toggl' && result.status === 403);
+    if (refused && (account === 'clickup' || account === 'toggl')) {
+      // Only retried when the server has a newer ClickUp token (or Toggl key) than the one that was refused.
       const renewed = await refresh(account, tok).catch(() => null);
       if (renewed && renewed !== tok) result = await send(service, req, renewed);
-    } else if (result.status === 401) {
+    } else if (refused) {
       const renewed = await refresh(account, tok);
       if (!renewed) return { status: 401, data: { error: 'not_signed_in' } };
       result = await send(service, req, renewed);
@@ -331,5 +360,5 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     return result;
   }
 
-  return { accounts, redeem, signOut, refresh, token, request, sync };
+  return { accounts, connectKey, redeem, signOut, refresh, token, request, sync };
 }

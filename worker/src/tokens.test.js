@@ -95,7 +95,7 @@ test('a sign-in is stored encrypted per Google account and given to the other de
   const e = env();
   const s = services();
   const empty = await call(e, s, '/tokens');
-  assert.deepEqual(empty.body, { expired: [], notion: null, clickup: null });
+  assert.deepEqual(empty.body, { expired: [], notion: null, clickup: null, toggl: null });
 
   const put = await call(e, s, '/tokens/notion', { method: 'PUT', body: notionAnswer });
   assert.equal(put.status, 200);
@@ -115,8 +115,14 @@ test('a sign-in is stored encrypted per Google account and given to the other de
   assert.ok(!got.text.includes('refresh'), 'refresh tokens never leave the server');
   assert.ok(!put.text.includes('n-refresh'));
 
+  // Toggl: the API token the user typed, with the Toggl e-mail; never renewed.
+  await call(e, s, '/tokens/toggl', { method: 'PUT', body: { access_token: 'tg-key', workspace_name: 'wim@example.com' } });
+  const withToggl = await call(e, s, '/tokens');
+  assert.deepEqual(withToggl.body.toggl, { access_token: 'tg-key', expires_at: null, workspace_name: 'wim@example.com', workspace_id: null });
+  assert.ok(!e.SYNC.map.get(tokenKey('a1', 'toggl')).includes('tg-key'), 'never stored in plain text');
+
   // Another Google account sees nothing.
-  assert.deepEqual((await call(e, s, '/tokens', { token: 'good-b2' })).body, { expired: [], notion: null, clickup: null });
+  assert.deepEqual((await call(e, s, '/tokens', { token: 'good-b2' })).body, { expired: [], notion: null, clickup: null, toggl: null });
 });
 
 test('missing or foreign Google tokens, unknown services and bad bodies are refused', async () => {
