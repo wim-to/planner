@@ -76,7 +76,8 @@ export default {
   'kind.slot': 'Fascia oraria',
   'kind.meeting': 'Evento con invitati',
   'kind.event': 'Evento',
-  'kind.time': 'Tempo',
+  'kind.task': 'Attività',
+  'kind.timer': 'Timer',
 
   'notify.title': 'Avvisare gli invitati?',
   'notify.body': 'Questo evento ha degli invitati. Vuoi inviare loro un’email sulla modifica?',
@@ -158,8 +159,6 @@ export default {
 
   'quickAdd.needList': 'Scegli un elenco ClickUp in cui creare l’attività.',
   'quickAdd.done': 'Attività creata',
-  'quickAdd.button': 'Attività',
-  'quickAdd.title': 'Nuova attività',
   'quickAdd.where': 'In',
   'quickAdd.noTarget': 'Prima aggiungi un database Notion o un elenco ClickUp a un progetto in Impostazioni.',
   'quickAdd.add': 'Aggiungi',

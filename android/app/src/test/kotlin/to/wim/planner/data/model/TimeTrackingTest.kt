@@ -36,6 +36,16 @@ class TimeTrackingTest {
     }
 
     @Test
+    fun `an entry for a picked range holds title, the exact range and the done status, no task or opdracht`() {
+        val props = TimeTracking.entryProperties(cfg, "status", "Overleg", at("14:07"), at("15:02"), zone)
+        assertEquals("""{"title":[{"text":{"content":"Overleg"}}]}""", props["Naam"].toString())
+        assertEquals("""{"date":{"start":"2026-11-28T14:07:00+01:00","end":"2026-11-28T15:02:00+01:00"}}""", props["Datum"].toString())
+        assertEquals("""{"status":{"name":"Klaar"}}""", props["Status"].toString())
+        assertTrue("Taak" !in props)
+        assertTrue("Opdracht" !in props)
+    }
+
+    @Test
     fun `stop properties hold start and end and the done status`() {
         val props = TimeTracking.stopProperties(cfg, "status", at("09:00"), at("09:15"), null, "o".repeat(32), zone)
         assertEquals("""{"status":{"name":"Klaar"}}""", props["Status"].toString())

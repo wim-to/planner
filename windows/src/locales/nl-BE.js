@@ -76,7 +76,8 @@ export default {
   'kind.slot': 'Tijdslot',
   'kind.meeting': 'Afspraak met genodigden',
   'kind.event': 'Afspraak',
-  'kind.time': 'Tijd',
+  'kind.task': 'Taak',
+  'kind.timer': 'Timer',
 
   'notify.title': 'Genodigden verwittigen?',
   'notify.body': 'Deze afspraak heeft genodigden. Wil je hen een mail sturen over de wijziging?',
@@ -158,8 +159,6 @@ export default {
 
   'quickAdd.needList': 'Kies een ClickUp-lijst om een taak in te maken.',
   'quickAdd.done': 'Taak gemaakt',
-  'quickAdd.button': 'Taak',
-  'quickAdd.title': 'Nieuwe taak',
   'quickAdd.where': 'In',
   'quickAdd.noTarget': 'Voeg eerst een Notion-database of ClickUp-lijst toe aan een project in Instellingen.',
   'quickAdd.add': 'Toevoegen',

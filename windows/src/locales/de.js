@@ -76,7 +76,8 @@ export default {
   'kind.slot': 'Zeitfenster',
   'kind.meeting': 'Termin mit Gästen',
   'kind.event': 'Termin',
-  'kind.time': 'Zeit',
+  'kind.task': 'Aufgabe',
+  'kind.timer': 'Timer',
 
   'notify.title': 'Gäste benachrichtigen?',
   'notify.body': 'Dieser Termin hat Gäste. Möchtest du ihnen eine E-Mail über die Änderung senden?',
@@ -158,8 +159,6 @@ export default {
 
   'quickAdd.needList': 'Wähle eine ClickUp-Liste, in der die Aufgabe erstellt wird.',
   'quickAdd.done': 'Aufgabe erstellt',
-  'quickAdd.button': 'Aufgabe',
-  'quickAdd.title': 'Neue Aufgabe',
   'quickAdd.where': 'In',
   'quickAdd.noTarget': 'Füge zuerst in den Einstellungen einem Projekt eine Notion-Datenbank oder ClickUp-Liste hinzu.',
   'quickAdd.add': 'Hinzufügen',

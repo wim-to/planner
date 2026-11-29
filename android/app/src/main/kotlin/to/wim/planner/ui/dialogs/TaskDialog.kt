@@ -1,5 +1,6 @@
 package to.wim.planner.ui.dialogs
 
+import to.wim.planner.ui.components.InputSheet
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -289,23 +290,22 @@ private fun PeopleRow(label: String, ids: List<String>, users: List<Person>, onE
 @Composable
 private fun PeoplePicker(users: List<Person>, chosen: Set<String>, onDone: (Set<String>) -> Unit, onDismiss: () -> Unit) {
     var picked by remember { mutableStateOf(chosen) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.field_people)) },
-        text = {
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 400.dp)) {
-                items(users.size) { i ->
-                    val u = users[i]
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(u.id in picked, { picked = if (it) picked + u.id else picked - u.id })
-                        Text(u.name)
-                    }
+    InputSheet(
+        title = stringResource(R.string.field_people),
+        onDismiss = onDismiss,
+        confirmButton = { Button(onClick = { onDone(picked) }) { Text(stringResource(R.string.action_ok)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    ) {
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 400.dp)) {
+            items(users.size) { i ->
+                val u = users[i]
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(u.id in picked, role = Role.Checkbox) { picked = if (it) picked + u.id else picked - u.id }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(u.id in picked, null)
+                    Text(u.name, Modifier.padding(start = 12.dp))
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = { onDone(picked) }) { Text(stringResource(R.string.action_ok)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
+        }
+    }
 }
 
 /** Planning: day, start and end (or all day); "Inplannen" writes it, "Terug naar Taken" clears it. */

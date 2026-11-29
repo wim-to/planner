@@ -399,6 +399,15 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { startNow(projectId, description, task, start, extraValues) }
     }
 
+    /** "+" → Timer at a time picked in the calendar: records that range in Notion. */
+    fun createEntry(projectId: String, description: String, start: Long, end: Long, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val ok = repo.createEntry(projectId, description, start, end)
+            if (ok) device.set(KEY_LAST_PROJECT, projectId)
+            onDone(ok)
+        }
+    }
+
     /** ▶ on a stopped entry: a new timer with the same description, task, opdracht and extra fields. */
     fun restartEntry(entry: TimeEntry) {
         val d = TimeTracking.restartDetails(entry)

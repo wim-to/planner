@@ -1,5 +1,9 @@
 package to.wim.planner.ui.settings
 
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.Button
+import to.wim.planner.ui.components.InputSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -550,28 +554,28 @@ fun DatabasePicker(vm: PlannerViewModel, onPick: (DatabaseHit) -> Unit, onDismis
         kotlinx.coroutines.delay(300)
         runCatching { vm.repo.searchDatabases(query) }.onSuccess { hits = it; failed = false }.onFailure { failed = true }
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.pick_database)) },
-        text = {
-            Column {
-                OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.search)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                val list = hits
-                when {
-                    failed -> Text(stringResource(R.string.load_failed), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
-                    list == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    list.isEmpty() -> Text(stringResource(R.string.databases_none), Modifier.padding(top = 12.dp))
-                    else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(list.size) { i ->
-                            ListItem(headlineContent = { Text(list[i].title.ifBlank { list[i].id }) }, modifier = Modifier.selectable(false, onClick = { onPick(list[i]) }, role = Role.Button))
-                        }
-                    }
+    InputSheet(
+        title = stringResource(R.string.pick_database),
+        onDismiss = onDismiss,
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    ) {
+        OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.search)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        val list = hits
+        when {
+            failed -> Text(stringResource(R.string.load_failed), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
+            list == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            list.isEmpty() -> Text(stringResource(R.string.databases_none), Modifier.padding(top = 12.dp))
+            else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                items(list.size) { i ->
+                    ListItem(
+                        headlineContent = { Text(list[i].title.ifBlank { list[i].id }) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.selectable(false, onClick = { onPick(list[i]) }, role = Role.Button),
+                    )
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
+        }
+    }
 }
 
 /** Walk the ClickUp hierarchy and choose a workspace, space, folder or list. */
@@ -598,34 +602,32 @@ private fun ClickUpPicker(vm: PlannerViewModel, onPick: (CuNode) -> Unit, onDism
         }
     }
     LaunchedEffect(Unit) { load() }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(path.lastOrNull()?.name ?: stringResource(R.string.source_add_clickup)) },
-        text = {
-            Column {
-                val list = nodes
-                when {
-                    failed -> Text(stringResource(R.string.load_failed), color = MaterialTheme.colorScheme.error)
-                    list == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    list.isEmpty() -> Text(stringResource(R.string.clickup_empty))
-                    else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(list.size) { i ->
-                            val n = list[i]
-                            ListItem(
-                                headlineContent = { Text(n.name) },
-                                supportingContent = { Text(stringResource(levelLabel(n.level))) },
-                                modifier = Modifier.selectable(false, onClick = { if (n.level == "list") onPick(n) else { path.add(n); load() } }, role = Role.Button),
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { path.lastOrNull()?.let { here -> TextButton(onClick = { onPick(here) }) { Text(stringResource(R.string.pick_this, here.name)) } } },
+    InputSheet(
+        title = path.lastOrNull()?.name ?: stringResource(R.string.source_add_clickup),
+        onDismiss = onDismiss,
+        confirmButton = { path.lastOrNull()?.let { here -> Button(onClick = { onPick(here) }) { Text(stringResource(R.string.pick_this, here.name)) } } },
         dismissButton = {
             TextButton(onClick = { if (path.isEmpty()) onDismiss() else { path.removeAt(path.size - 1); load() } }) {
                 Text(stringResource(if (path.isEmpty()) R.string.action_cancel else R.string.action_back))
             }
         },
-    )
+    ) {
+        val list = nodes
+        when {
+            failed -> Text(stringResource(R.string.load_failed), color = MaterialTheme.colorScheme.error)
+            list == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            list.isEmpty() -> Text(stringResource(R.string.clickup_empty))
+            else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                items(list.size) { i ->
+                    val n = list[i]
+                    ListItem(
+                        headlineContent = { Text(n.name) },
+                        supportingContent = { Text(stringResource(levelLabel(n.level))) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.selectable(false, onClick = { if (n.level == "list") onPick(n) else { path.add(n); load() } }, role = Role.Button),
+                    )
+                }
+            }
+        }
+    }
 }

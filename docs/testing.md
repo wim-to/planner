@@ -31,7 +31,7 @@ CI runs the script tests, unit tests and lint, then builds the debug and release
 
 ## What is covered
 
-All tests are unit tests. Windows and website: 181 tests across 28 files:
+All tests are unit tests. Windows and website: 186 tests across 29 files:
 
 | File | Covers |
 |---|---|
@@ -49,6 +49,7 @@ All tests are unit tests. Windows and website: 181 tests across 28 files:
 | `src/lib/calsync.test.js` | Sync label (adopting an existing `Sync-NNNNN:`), settings with the Apps Script field names, token on/off with the frequency, run and clear calls |
 | `src/lib/timerPush.test.js` | Timer events for the phones: what a start, edit and stop send, in order, the stopped entry named in the next start, nothing without Google, a failed send doesn't block the next |
 | `src/lib/notify.test.js` | Which reminders fire when: own and calendar-default popups, all-day items, planned tasks and deadlines, long-running timers |
+| `src/lib/newKinds.test.js` | What "+" offers (Afspraak, Tijdslot, Taak, Timer only with time tracking), which kind it opens with, a timer now or for a chosen range, where a new task can go |
 | `src/lib/guests.test.js` | Guests: plausible addresses, chips from Enter/comma/"Name <address>", duplicates and your own address skipped, when the list is editable, suggestions from loaded events, attendees written with kept entries unchanged |
 | `src/lib/commands.test.js` | Search, shortcuts (never while typing), undo window, RSVP and join links, "this event / this and following / all" edits of recurring events (`recurring.js`) |
 | `src/lib/onboarding.test.js` | First-run steps, going back without Google, skip and finish |
@@ -62,7 +63,7 @@ All tests are unit tests. Windows and website: 181 tests across 28 files:
 | `electron/buildConfig.test.cjs` | The real app keeps its name, app ID and installer ID; the Dev build is a separate app |
 | `electron/bundlePath.test.cjs` | `app://bundle/` maps only to files inside `dist/` |
 
-Android: JVM tests in `android/app/src/test/` (173 tests):
+Android: JVM tests in `android/app/src/test/` (177 tests):
 
 | File | Covers |
 |---|---|
@@ -74,7 +75,8 @@ Android: JVM tests in `android/app/src/test/` (173 tests):
 | `AgendaTest` | Day agendas for the widgets, the next item, a day's load, search |
 | `DeviceCalendarsTest` | Phone calendars: stable ids, which ones are extra (not already from Google), events from the Calendar Provider (all-day dates, declined), no duplicates; the widgets' coming days next to the app's range |
 | `TaskPropsTest` | Reading, writing and diffing the Notion properties the task dialog edits (the undo) |
-| `TimeTrackingTest` | Rounding and the properties written on start, stop and edit (running or not, opdracht cleared), as Time Tracker for Notion; what blocks a stop (description, then opdracht, then a required extra field); the start date as the title of an empty description; the poll's 60 s guards and "stopped on another device"; "next day" for an end before the start; when the description auto-saves; discard vs delete; "Start" (yesterday when later than now) and "Einde" (next day when before the start); the time fields guessed from a database and the drop-down choices; the title in the chosen date format; Recent (filter, order, merge, at most 15), the running timers and "Hier verdergaan", what ▶ starts again |
+| `TimeTrackingTest` | Rounding and the properties written on start, stop and edit (running or not, opdracht cleared) and for an entry recorded for a picked time, as Time Tracker for Notion; what blocks a stop (description, then opdracht, then a required extra field); the start date as the title of an empty description; the poll's 60 s guards and "stopped on another device"; "next day" for an end before the start; when the description auto-saves; discard vs delete; "Start" (yesterday when later than now) and "Einde" (next day when before the start); the time fields guessed from a database and the drop-down choices; the title in the chosen date format; Recent (filter, order, merge, at most 15), the running timers and "Hier verdergaan", what ▶ starts again |
+| `NewKindsTest` | What + offers (the same kinds and order as Windows' `newKinds.js`), a timer now or for a picked time (one hour) |
 | `DisplayFormatTest` | Date formats, clock times in 24h and 12h and the hour labels, the same output as Windows' `format.js` |
 | `ExtraFieldsTest` | Extra fields as on Windows: the stored list, the Notion value per type written, cleared and read back, default values, required fields |
 | `GuestsTest` | Guests as on Windows: plausible addresses, adding and removing chips, your own address and duplicates skipped, when the list is editable, suggestions, the attendees written (kept entries unchanged) |

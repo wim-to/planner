@@ -1,5 +1,27 @@
 # Technical decisions
 
+## 2026-11-29: One "+" to make anything; pop-ups only for yes / no / OK (owner's request)
+
+The owner found the apps too complicated ("veel manieren om exact hetzelfde te doen"; "Popups
+enkel gebruiken voor ja/nee/ok dialogen, niet voor input, daarvoor gebruiken we de zijbalken").
+
+- **One "+"** (top bar on Windows and the web, the + button on Android) makes Afspraak, Tijdslot,
+  Taak and Timer. The other ways were removed: "+ Taak" in Taken and the board (Android: in the
+  Tasks sheet and its empty state), "Nieuwe timer" on the Tijd tab and the Tijd screen, and the
+  clock icon in the top bar. Timer starts now, or records the chosen range when "+" was opened
+  from a time in the calendar (Android now opens that choice on a tap on a free time instead of a
+  new event at once, as Windows does on a drag). The mini timer keeps "Nieuwe timer" (it has no
+  "+"); the tray, the N shortcut and the widgets open "+" with the right kind.
+- **Forms never in pop-ups.** Windows and the web: the new-item forms, the stop form, Tonen, Zoeken
+  (the Ctrl+K palette) and Settings' Notion and ClickUp pickers are side panels. Android: new timer,
+  new task, the stop questions, people, a slot's tasks, the database and ClickUp pickers and the
+  colour picker are bottom sheets; the recurring-event question answers with a button each.
+  Pop-ups remain for questions, the shortcut list and the system date and time pickers; Settings
+  is a side panel too: every panel on the desktop shares one design (`SidePanel`).
+
+No new dependencies (Material 3's `ModalBottomSheet` is in the existing library), hosts,
+permissions or data format changes.
+
 ## 2026-11-29: Time Tracker parity: earlier drops reversed, settings format extended (owner's approval)
 
 The owner asked for full parity with Time Tracker for Notion (presets excepted) and reversed the

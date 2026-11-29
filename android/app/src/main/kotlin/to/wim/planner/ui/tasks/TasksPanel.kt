@@ -82,7 +82,6 @@ fun TasksPanel(
     drag: DragController,
     onOpenTask: (Task) -> Unit,
     onPlay: (Task) -> Unit,
-    onQuickAdd: () -> Unit,
     onSetup: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -114,9 +113,8 @@ fun TasksPanel(
             header()
             when {
                 model.state.initial && model.state.loading -> LoadingRows()
-                groups.isEmpty() -> EmptyTasks(model, onQuickAdd, onSetup, onRetry)
+                groups.isEmpty() -> EmptyTasks(model, onSetup, onRetry)
                 else -> LazyColumn(Modifier.fillMaxSize()) {
-                    item { QuickAddButton(onQuickAdd) }
                     groups.forEach { g ->
                         val key = g.group.toString()
                         stickyHeader(key = "h:$key") {
@@ -156,32 +154,21 @@ fun TasksPanel(
     }
 }
 
-@Composable
-private fun QuickAddButton(onQuickAdd: () -> Unit) {
-    TextButton(onClick = onQuickAdd, modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp)) {
-        Icon(Icons.Outlined.Add, null)
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.quick_add_task))
-    }
-}
-
 /**
  * Nothing in Taken, with one action for why: no task source (set up projects), a source that
- * failed to load (retry) or truly nothing open (new task). "Nieuwe taak" stays reachable in each.
+ * failed to load (retry) or truly nothing open. A new task is made with "+".
  */
 @Composable
-private fun EmptyTasks(model: CalendarModel, onQuickAdd: () -> Unit, onSetup: () -> Unit, onRetry: () -> Unit) {
+private fun EmptyTasks(model: CalendarModel, onSetup: () -> Unit, onRetry: () -> Unit) {
     val res = LocalResources.current
     when (TaskGrouping.emptyCase(model.settings.projects, model.state.errors.keys)) {
         TaskGrouping.Empty.NO_SOURCE -> Column {
-            QuickAddButton(onQuickAdd)
             EmptyState(
                 Icons.Outlined.FolderOpen,
                 stringResource(if (model.settings.projects.isEmpty()) R.string.tasks_no_projects else R.string.tasks_no_source),
             ) { Button(onClick = onSetup, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.tasks_setup)) } }
         }
         TaskGrouping.Empty.ERROR -> Column {
-            QuickAddButton(onQuickAdd)
             val errors = model.state.errors.filterKeys { it.startsWith("src:") }.values
             EmptyState(
                 Icons.Outlined.ErrorOutline,
@@ -189,13 +176,7 @@ private fun EmptyTasks(model: CalendarModel, onQuickAdd: () -> Unit, onSetup: ()
                 body = errors.joinToString("\n") { Format.loadError(res, it) },
             ) { Button(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_retry)) } }
         }
-        TaskGrouping.Empty.EMPTY -> EmptyState(Icons.Outlined.TaskAlt, stringResource(R.string.tasks_empty)) {
-            Button(onClick = onQuickAdd, modifier = Modifier.heightIn(min = 48.dp)) {
-                Icon(Icons.Outlined.Add, null, Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.quick_add_task))
-            }
-        }
+        TaskGrouping.Empty.EMPTY -> EmptyState(Icons.Outlined.TaskAlt, stringResource(R.string.tasks_empty))
     }
 }
 

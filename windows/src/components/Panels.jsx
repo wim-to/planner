@@ -1,13 +1,18 @@
-// The side panel (a full-screen sheet on a phone): Afspraak, Tijdslot, Taak, Tijd, and the
-// "new" chooser. Every drag in the calendar has a keyboard way here too (the Planning fields).
+// The side panel (a full-screen sheet on a phone): Afspraak, Tijdslot, Taak, Tijd, "+" (the one
+// place to make something new), Tonen, Zoeken and the stop of a timer. Every form is here: pop-ups
+// are only for yes / no / OK. Every drag in the calendar has a keyboard way here too (the Planning fields).
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowDown16Regular, ArrowUp16Regular, Delete20Regular, Dismiss12Regular, Dismiss20Regular, Open16Regular, People16Regular, Play16Filled, Stop16Filled, Video16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { addMinutes, hm, parseAny, ymd } from '../lib/dates.js';
 import { DEFAULT_TASK_MINUTES, meetingTasks, parseSlot, taskTimes } from '../lib/planning.js';
 import { propText } from '../lib/notion.js';
-import { Field, IconButton, PlaceIcon, Segmented, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
-import { NewTimerDialog, StopDialog, useOpdrachtOptions } from './Time.jsx';
+import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+import { StopPanel, TimerForm, useOpdrachtOptions } from './Time.jsx';
+import { FilterPanel, TaskForm } from './Tasks.jsx';
+import { Settings } from './Settings.jsx';
+import { canTrackTime, initialKind, offeredKinds, timerMode } from '../lib/newKinds.js';
+import { search } from '../lib/commands.js';
 import { DESCRIPTION_AUTOSAVE_DELAY_MS, shouldAutoSaveDescription, stopAt, stopAtNextDay } from '../lib/timeTracking.js';
 import { EXTRA_AUTOSAVE_DELAY_MS, initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
@@ -18,22 +23,6 @@ const join = (date, time) => {
   const [h, mi] = (time || '00:00').split(':').map(Number);
   return new Date(y, m - 1, d, h, mi);
 };
-
-function Shell({ title, onClose, children, foot }) {
-  const t = useT();
-  return (
-    <aside className="panel" role="dialog" aria-label={title}>
-      <div className="panel-head">
-        <h2 className="ellipsis">{title}</h2>
-        <IconButton label={t('common.close')} onClick={onClose}>
-          <Dismiss20Regular />
-        </IconButton>
-      </div>
-      <div className="panel-body">{children}</div>
-      {foot && <div className="panel-foot">{foot}</div>}
-    </aside>
-  );
-}
 
 /** Date + start + end (+ whole day) editor; onChange({start, end, allDay}). */
 function TimeFields({ value, onChange, allowAllDay = true, open = false, fromLabel, toLabel }) {
@@ -190,7 +179,7 @@ function EventPanel({ calId, id, onClose }) {
   useEffect(() => {
     if (ev) setForm({ title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, calId: ev.calId, transparency: ev.transparency, description: ev.description, guests: guestsOf(ev.rawAttendees) });
   }, [ev]);
-  if (!ev || !form) return <Shell title={t('event.title')} onClose={onClose}><p className="muted">{t('event.gone')}</p></Shell>;
+  if (!ev || !form) return <SidePanel title={t('event.title')} onClose={onClose}><p className="muted">{t('event.gone')}</p></SidePanel>;
   const cal = calendars.find((c) => c.id === ev.calId);
   const isSlot = ev.calId === settings.slotCal && !ev.hasGuests && !ev.allDay;
   const canEdit = (cal ? cal.writable : true) && (ev.organizerSelf || !ev.hasGuests);
@@ -213,11 +202,19 @@ function EventPanel({ calId, id, onClose }) {
   };
   const kind = isSlot ? t('kind.slot') : ev.hasGuests ? t('kind.meeting') : t('kind.event');
   return (
-    <Shell
+    <SidePanel
       title={kind}
       onClose={onClose}
-      foot={
+    >
+      <PanelActions danger={
         <>
+          {canEdit && (
+            <IconButton label={t('common.delete')} className="icon-btn danger" onClick={() => deleteEvent(ev)}>
+              <Delete20Regular />
+            </IconButton>
+          )}
+        </>
+      }>
           {canEdit && (
             <button type="button" className="btn primary" onClick={save}>
               {t('common.save')}
@@ -228,15 +225,7 @@ function EventPanel({ calId, id, onClose }) {
               <Open16Regular /> {t('event.openGoogle')}
             </button>
           )}
-          <span className="grow" />
-          {canEdit && (
-            <IconButton label={t('common.delete')} className="icon-btn danger" onClick={() => deleteEvent(ev)}>
-              <Delete20Regular />
-            </IconButton>
-          )}
-        </>
-      }
-    >
+      </PanelActions>
       <Field label={t('event.name')}>
         <input className="input" value={form.title} disabled={!canEdit || isSlot} onChange={(e) => setForm({ ...form, title: e.target.value })} />
       </Field>
@@ -340,7 +329,7 @@ function EventPanel({ calId, id, onClose }) {
           <TaskPicker exclude={linked.map((x) => x.key)} onPick={(task) => linkMeeting(task, ev)} label={t('meeting.add')} />
         </section>
       )}
-    </Shell>
+    </SidePanel>
   );
 }
 
@@ -354,7 +343,6 @@ function TaskPanel({ taskKey, onClose }) {
   const [title, setTitle] = useState(task ? task.title : '');
   const [statuses, setStatuses] = useState([]);
   const [plan, setPlan] = useState(null);
-  const [timer, setTimer] = useState(false);
   useEffect(() => {
     if (!task) return;
     setTitle(task.title);
@@ -364,7 +352,7 @@ function TaskPanel({ taskKey, onClose }) {
   useEffect(() => {
     if (task && task.src === 'clickup' && task.listId) clickupStatuses(task.listId).then(setStatuses, () => setStatuses([]));
   }, [task, clickupStatuses]);
-  if (!task) return <Shell title={t('task.panel')} onClose={onClose}><p className="muted">{t('task.gone')}</p></Shell>;
+  if (!task) return <SidePanel title={t('task.panel')} onClose={onClose}><p className="muted">{t('task.gone')}</p></SidePanel>;
   const project = projectOfTask(task);
   const schema = task.src === 'notion' ? schemas[task.db] : null;
   const statusOptions = task.src === 'notion' ? ((schema && schema.props.find((p) => p.type === 'status')) || { options: [] }).options.map((o) => o.name) : statuses.map((s) => s.name);
@@ -378,22 +366,20 @@ function TaskPanel({ taskKey, onClose }) {
     else useStore.getState().planAt(task, plan.start, Math.max(15, Math.round((plan.end - plan.start) / 60000)));
   };
   return (
-    <Shell
+    <SidePanel
       title={t('task.panel')}
       onClose={onClose}
-      foot={
-        <>
+    >
+      <PanelActions>
           {project && project.time && (
-            <button type="button" className="btn" onClick={() => setTimer(true)}>
+            <button type="button" className="btn" onClick={() => useStore.getState().openPanel({ type: 'new', kind: 'timer', task })}>
               <Play16Filled /> {t('timer.start')}
             </button>
           )}
           <button type="button" className="btn subtle" onClick={() => platform.openExternal(task.url)}>
             <Open16Regular /> {t(task.src === 'notion' ? 'task.openNotion' : 'task.openClickUp')}
           </button>
-        </>
-      }
-    >
+      </PanelActions>
       <Field label={t('task.title')}>
         <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={() => title !== task.title && title.trim() && updateTask(task, { title })} />
       </Field>
@@ -463,8 +449,7 @@ function TaskPanel({ taskKey, onClose }) {
           <p style={{ margin: 0 }}>{t('time.loggedVsPlanned', { logged: dur(logged), planned: plannedMin ? dur(plannedMin) : t('time.notPlanned') })}</p>
         </section>
       )}
-      {timer && <NewTimerDialog task={task} onClose={() => setTimer(false)} />}
-    </Shell>
+    </SidePanel>
   );
 }
 
@@ -482,15 +467,12 @@ function TogglPanel({ id, onClose }) {
   if (!entry) return null;
   const end = entry.end || new Date(now);
   return (
-    <Shell
-      title={t('toggl.entry')}
-      onClose={onClose}
-      foot={
+    <SidePanel title={t('toggl.entry')} onClose={onClose}>
+      <PanelActions>
         <button type="button" className="btn primary" onClick={() => platform.openExternal(entry.url)}>
           <Open16Regular /> {t('toggl.edit')}
         </button>
-      }
-    >
+      </PanelActions>
       <div className="row" style={{ gap: 8 }}>
         <PlaceIcon place="toggl" />
         <h3 className="grow" style={{ fontSize: 16, margin: 0, overflowWrap: 'anywhere' }}>
@@ -512,7 +494,7 @@ function TogglPanel({ id, onClose }) {
       <p className="muted small" style={{ margin: 0 }}>
         {t('toggl.readOnly')}
       </p>
-    </Shell>
+    </SidePanel>
   );
 }
 
@@ -555,7 +537,7 @@ function TimePanel({ id, onClose }) {
       for (const p of timers.values()) clearTimeout(p.timer);
     };
   }, []);
-  if (!entry || !form) return <Shell title={t('time.entry')} onClose={onClose}><p className="muted">{t('time.gone')}</p></Shell>;
+  if (!entry || !form) return <SidePanel title={t('time.entry')} onClose={onClose}><p className="muted">{t('time.gone')}</p></SidePanel>;
   const running = entry.running;
 
   // A running timer saves itself while it is edited (as Time Tracker): the description 800 ms after
@@ -633,11 +615,19 @@ function TimePanel({ id, onClose }) {
   };
   const missing = info ? missingRequired(info.defs, form.extra) : [];
   return (
-    <Shell
+    <SidePanel
       title={running ? t('timer.running') : t('time.entry')}
       onClose={onClose}
-      foot={
+    >
+      <PanelActions danger={
         <>
+          {showArchiveAction && (
+            <IconButton label={running ? t('timer.discard') : t('common.delete')} className="icon-btn danger" onClick={() => deleteEntry(entry)}>
+              <Delete20Regular />
+            </IconButton>
+          )}
+        </>
+      }>
           {running && (
             <button type="button" className="btn primary" onClick={stop}>
               <Stop16Filled /> {t('timer.stop')}
@@ -656,15 +646,7 @@ function TimePanel({ id, onClose }) {
               <Open16Regular />
             </IconButton>
           )}
-          <span className="grow" />
-          {showArchiveAction && (
-            <IconButton label={running ? t('timer.discard') : t('common.delete')} className="icon-btn danger" onClick={() => deleteEntry(entry)}>
-              <Delete20Regular />
-            </IconButton>
-          )}
-        </>
-      }
-    >
+      </PanelActions>
       <Field label={t('time.description')}>
         <input
           className="input"
@@ -699,19 +681,39 @@ function TimePanel({ id, onClose }) {
         </Field>
       )}
       <ExtraFields info={info} values={form.extra} onChange={changeExtra} onCommit={(name) => running && pending.current.has(`x:${name}`) && saveNow(`x:${name}`)} invalid={running ? missing : []} />
-    </Shell>
+    </SidePanel>
   );
 }
 
-/** "+": Afspraak / Tijdslot / Tijd for a chosen (or the next) time. */
-function NewPanel({ start, end, onClose }) {
+const KIND_LABEL = { event: 'kind.event', slot: 'kind.slot', task: 'kind.task', timer: 'kind.timer' };
+
+/**
+ * "+": the one place to make something new. Afspraak, Tijdslot, Taak and (with time tracking)
+ * Timer. A timer starts now, unless a time range was dragged in the calendar: then it records it.
+ */
+function NewPanel({ start, end, kind: asked, task, onClose }) {
+  const t = useT();
+  const canTrack = useStore((s) => canTrackTime(s.settings.projects, s.accounts));
+  const kinds = offeredKinds({ canTrack });
+  const [kind, setKind] = useState(() => initialKind(asked, kinds));
+  return (
+    <SidePanel title={t('new.title')} onClose={onClose} autoFocus>
+      <Segmented label={t('new.kind')} value={kind} options={kinds.map((k) => [k, t(KIND_LABEL[k])])} onChange={setKind} />
+      {kind === 'task' && <TaskForm />}
+      {kind === 'timer' && timerMode(start) === 'now' && <TimerForm key={task ? task.key : 'none'} task={task || null} onDone={onClose} />}
+      {(kind === 'event' || kind === 'slot' || (kind === 'timer' && timerMode(start) === 'range')) && <TimeForm kind={kind} start={start} end={end} onClose={onClose} />}
+    </SidePanel>
+  );
+}
+
+/** Afspraak, Tijdslot, or a timer entry for the chosen range, at a chosen (or the next) time. */
+function TimeForm({ kind, start, end, onClose }) {
   const t = useT();
   const calendars = useStore((s) => s.calendars);
   const settings = useStore((s) => s.settings);
   const { createEvent, createSlot, createEntry, openPanel, askInvite, ownAddresses } = useStore.getState();
   const writable = calendars.filter((c) => c.writable);
   const timeProjects = settings.projects.filter((p) => p.time);
-  const [kind, setKind] = useState('event');
   const [title, setTitle] = useState('');
   const [calId, setCalId] = useState((writable.find((c) => c.primary) || writable[0] || {}).id || '');
   const [projectName, setProjectName] = useState((settings.projects[0] || {}).name || '');
@@ -733,64 +735,133 @@ function NewPanel({ start, end, onClose }) {
       made = await createEvent({ calId, title: title || t('event.untitled'), ...when, guests, sendUpdates });
     }
     if (kind === 'slot') made = await createSlot({ start: when.start, end: when.end, projectName });
-    if (kind === 'time') made = await createEntry({ projectId: timeProject, description: title, start: when.start, end: when.end });
-    if (made && made.id && kind !== 'time') openPanel({ type: 'event', calId: made.calId, id: made.id });
+    if (kind === 'timer') made = await createEntry({ projectId: timeProject, description: title, start: when.start, end: when.end });
+    if (made && made.id && kind !== 'timer') openPanel({ type: 'event', calId: made.calId, id: made.id });
     else if (made) onClose();
   };
   return (
-    <Shell title={t('new.title')} onClose={onClose}>
-      <form className="stack" onSubmit={submit}>
-        <Segmented label={t('new.kind')} value={kind} options={[['event', t('kind.event')], ['slot', t('kind.slot')], ...(timeProjects.length ? [['time', t('kind.time')]] : [])]} onChange={setKind} />
-        {kind !== 'slot' && (
-          <Field label={kind === 'time' ? t('time.description') : t('event.name')}>
-            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
-          </Field>
-        )}
-        {kind === 'event' && (
-          <Field label={t('event.calendar')}>
-            <select className="input" value={calId} onChange={(e) => setCalId(e.target.value)}>
-              {writable.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
-        {kind === 'slot' && (
-          <>
-            {!settings.slotCal && <p className="error-line">{t('slot.noCalendar')}</p>}
-            <Field label={t('task.project')}>
-              <select className="input" value={projectName} onChange={(e) => setProjectName(e.target.value)}>
-                {settings.projects.map((p) => (
-                  <option key={p.id} value={p.name}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </>
-        )}
-        {kind === 'time' && (
+    <PanelForm id="time-form" onSubmit={submit}>
+      {kind !== 'slot' && (
+        <Field label={kind === 'timer' ? t('time.description') : t('event.name')}>
+          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
+        </Field>
+      )}
+      {kind === 'event' && (
+        <Field label={t('event.calendar')}>
+          <select className="input" value={calId} onChange={(e) => setCalId(e.target.value)}>
+            {writable.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      {kind === 'slot' && (
+        <>
+          {!settings.slotCal && <p className="error-line">{t('slot.noCalendar')}</p>}
           <Field label={t('task.project')}>
-            <select className="input" value={timeProject} onChange={(e) => setTimeProject(e.target.value)}>
-              {timeProjects.map((p) => (
-                <option key={p.id} value={p.id}>
+            <select className="input" value={projectName} onChange={(e) => setProjectName(e.target.value)}>
+              {settings.projects.map((p) => (
+                <option key={p.id} value={p.name}>
                   {p.name}
                 </option>
               ))}
             </select>
           </Field>
-        )}
-        <TimeFields value={when} onChange={setWhen} allowAllDay={kind === 'event'} />
-        {kind === 'event' && <GuestEditor guests={guests} onChange={setGuests} own={ownAddresses(calId)} />}
-        <div className="row">
-          <button type="submit" className="btn primary" disabled={(kind === 'event' && !calId) || (kind === 'slot' && !settings.slotCal)}>
-            {t('new.create')}
+        </>
+      )}
+      {kind === 'timer' && (
+        <Field label={t('task.project')}>
+          <select className="input" value={timeProject} onChange={(e) => setTimeProject(e.target.value)}>
+            {timeProjects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <TimeFields value={when} onChange={setWhen} allowAllDay={kind === 'event'} />
+      {kind === 'event' && <GuestEditor guests={guests} onChange={setGuests} own={ownAddresses(calId)} />}
+      <PanelActions>
+        <button type="submit" form="time-form" className="btn primary" disabled={(kind === 'event' && !calId) || (kind === 'slot' && !settings.slotCal)}>
+          {t('new.create')}
+        </button>
+      </PanelActions>
+    </PanelForm>
+  );
+}
+
+/** Zoeken (/ or Ctrl+K): tasks and events by title, in the side panel. Arrow keys and Enter choose. */
+function SearchPanel({ onClose }) {
+  const t = useT();
+  const locale = useLocale();
+  const [q, setQ] = useState('');
+  const [sel, setSel] = useState(0);
+  const tasksMap = useStore((s) => s.tasks);
+  const events = useStore((s) => s.events);
+  const slotCal = useStore((s) => s.settings.slotCal);
+  const results = useMemo(() => {
+    const seen = new Set();
+    const tasks = Object.values(tasksMap)
+      .flatMap((v) => v.list)
+      .filter((x) => !seen.has(x.key) && seen.add(x.key));
+    return search(q, { tasks, events: events.filter((e) => e.status !== 'cancelled') }, 20);
+  }, [q, tasksMap, events]);
+  const open = (r) => {
+    const s = useStore.getState();
+    if (r.type === 'task') s.openPanel({ type: 'task', key: r.item.key });
+    else {
+      s.setAnchor(r.item.start);
+      s.openPanel({ type: 'event', calId: r.item.calId, id: r.item.id });
+    }
+  };
+  const onKey = (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setSel((i) => Math.min(i + 1, results.length - 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setSel((i) => Math.max(i - 1, 0));
+    } else if (e.key === 'Enter' && results[sel]) {
+      e.preventDefault();
+      open(results[sel]);
+    }
+  };
+  const when = (r) => {
+    if (!r.when) return '';
+    const d = r.when instanceof Date ? r.when : new Date(r.when.length === 10 ? `${r.when}T00:00:00` : r.when);
+    return r.type === 'event' && !r.item.allDay ? `${fmtDate(d, locale)} ${fmtTime(d)}` : fmtDate(d, locale);
+  };
+  return (
+    <SidePanel title={t('search.title')} onClose={onClose} autoFocus>
+      <input
+        className="input"
+        role="combobox"
+        aria-expanded={results.length > 0}
+        aria-controls="search-list"
+        aria-activedescendant={results[sel] ? `sr-${sel}` : undefined}
+        aria-label={t('search.title')}
+        placeholder={t('search.placeholder')}
+        value={q}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setSel(0);
+        }}
+        onKeyDown={onKey}
+      />
+      <div id="search-list" role="listbox" aria-label={t('search.results')} className="stack" style={{ gap: 2 }}>
+        {results.map((r, i) => (
+          <button key={`${r.type}:${r.key}`} id={`sr-${i}`} type="button" role="option" aria-selected={i === sel} className="result" tabIndex={-1} onClick={() => open(r)} onMouseEnter={() => setSel(i)}>
+            <span className="chip">{t(r.type === 'task' ? 'search.task' : r.item.calId === slotCal ? 'kind.slot' : 'search.event')}</span>
+            <span className="grow ellipsis">{r.title || t('event.untitled')}</span>
+            <span className="muted small">{when(r)}</span>
           </button>
-        </div>
-      </form>
-    </Shell>
+        ))}
+        {q.trim() && !results.length && <p className="empty">{t('search.none')}</p>}
+      </div>
+    </SidePanel>
   );
 }
 
@@ -803,9 +874,15 @@ export function Panel() {
   if (panel.type === 'task') return <TaskPanel key={panel.key} taskKey={panel.key} onClose={close} />;
   if (panel.type === 'time' && String(panel.id).startsWith('toggl:')) return <TogglPanel key={panel.id} id={panel.id} onClose={close} />;
   if (panel.type === 'time') return <TimePanel key={panel.id} id={panel.id} onClose={close} />;
-  if (panel.type === 'new') return <NewPanel start={panel.start} end={panel.end} onClose={close} />;
-  if (panel.type === 'newTimer') return <NewTimerDialog onClose={close} />;
-  if (panel.type === 'stop' && entry) return <StopDialog entry={entry} end={panel.end ? new Date(panel.end) : null} onClose={close} />;
+  if (panel.type === 'new' || panel.type === 'newTimer') {
+    // "newTimer" (tray, older callers) is "+" with Timer chosen.
+    const kind = panel.type === 'newTimer' ? 'timer' : panel.kind;
+    return <NewPanel key={`${kind}:${panel.start || ''}:${panel.task ? panel.task.key : ''}`} start={panel.start} end={panel.end} kind={kind} task={panel.task} onClose={close} />;
+  }
+  if (panel.type === 'filter') return <FilterPanel onClose={close} />;
+  if (panel.type === 'settings') return <Settings onClose={close} />;
+  if (panel.type === 'search') return <SearchPanel onClose={close} />;
+  if (panel.type === 'stop' && entry) return <StopPanel entry={entry} end={panel.end ? new Date(panel.end) : null} onClose={close} />;
   return null;
 }
 
