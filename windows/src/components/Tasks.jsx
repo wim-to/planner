@@ -1,12 +1,13 @@
 // Taken: deadline buckets in time order, planned tasks behind "N ingepland", the Tonen filter,
-// "+ Taak" and the full-screen board. The list is also the drop target to unplan a task.
-import { useMemo, useState } from 'react';
-import { Add16Regular, ArrowMaximize20Regular, ArrowMinimize20Regular, ErrorCircle16Regular, Play16Filled } from '@fluentui/react-icons';
+// the task form of "+" and the full-screen board. The list is also the drop target to unplan a task.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowMaximize20Regular, ArrowMinimize20Regular, ErrorCircle16Regular, Play16Filled } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { deadlineBuckets } from '../lib/planning.js';
+import { taskTargets } from '../lib/newKinds.js';
 import { parseAny, isDateOnly } from '../lib/dates.js';
 import { startDrag, useDropTarget } from '../dnd.js';
-import { Dialog, Field, IconButton, PlaceIcon, fmtDate, fmtTime, useLocale, useT } from './ui.jsx';
+import { Field, IconButton, PlaceIcon, SidePanel, fmtDate, fmtTime, useLocale, useT } from './ui.jsx';
 import { useColors, useVisibleData } from './Calendar.jsx';
 
 function useBuckets() {
@@ -136,20 +137,15 @@ export function TaskList({ board = false }) {
   );
 }
 
+/** Above the list: only "full screen". A new task is made with "+" in the top bar. */
 export function TasksToolbar() {
   const t = useT();
   const setDevice = useStore((s) => s.setDevice);
-  const [add, setAdd] = useState(false);
   return (
-    <div className="row" style={{ padding: '8px 12px 0' }}>
-      <button type="button" className="btn small" onClick={() => setAdd(true)}>
-        <Add16Regular /> {t('quickAdd.button')}
-      </button>
-      <span className="grow" />
+    <div className="row" style={{ padding: '8px 12px 0', justifyContent: 'flex-end' }}>
       <IconButton label={t('board.open')} onClick={() => setDevice({ board: true })}>
         <ArrowMaximize20Regular />
       </IconButton>
-      {add && <QuickAdd onClose={() => setAdd(false)} />}
     </div>
   );
 }
@@ -157,28 +153,23 @@ export function TasksToolbar() {
 export function Board() {
   const t = useT();
   const setDevice = useStore((s) => s.setDevice);
-  const [add, setAdd] = useState(false);
   return (
     <div className="board" role="region" aria-label={t('board.title')}>
       <div className="row" style={{ padding: '10px 12px', borderBottom: '1px solid var(--border)', background: 'var(--surface)' }}>
         <h2 style={{ fontSize: 16 }} className="grow">
           {t('board.title')}
         </h2>
-        <button type="button" className="btn small" onClick={() => setAdd(true)}>
-          <Add16Regular /> {t('quickAdd.button')}
-        </button>
         <IconButton label={t('board.close')} onClick={() => setDevice({ board: false })}>
           <ArrowMinimize20Regular />
         </IconButton>
       </div>
       <TaskList board />
-      {add && <QuickAdd onClose={() => setAdd(false)} />}
     </div>
   );
 }
 
-/** "Tonen": which calendars and projects are shown (synced settings). */
-export function FilterDialog({ onClose }) {
+/** "Tonen": which calendars and projects are shown (synced settings), in the side panel. */
+export function FilterPanel({ onClose }) {
   const t = useT();
   const calendars = useStore((s) => s.calendars);
   const settings = useStore((s) => s.settings);
@@ -187,8 +178,7 @@ export function FilterDialog({ onClose }) {
   const updateSettings = useStore((s) => s.updateSettings);
   const loadEvents = useStore((s) => s.loadEvents);
   return (
-    <Dialog title={t('filter.title')} onClose={onClose} labelledBy="filter-title">
-      <h2 id="filter-title">{t('filter.title')}</h2>
+    <SidePanel title={t('filter.title')} onClose={onClose}>
       <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 0 }}>
         <legend className="section-title">{t('filter.calendars')}</legend>
         {calendars.map((c) => (
@@ -218,68 +208,64 @@ export function FilterDialog({ onClose }) {
           ))}
         </fieldset>
       )}
-      <div className="acts">
-        <button type="button" className="btn primary" onClick={onClose}>
-          {t('common.done')}
-        </button>
-      </div>
-    </Dialog>
+    </SidePanel>
   );
 }
 
-/** "+ Taak": a new task in a Notion database or ClickUp list of a project. */
-export function QuickAdd({ onClose, initialTitle = '' }) {
+/**
+ * Taak in "+": title, the Notion database or ClickUp list, and a deadline. Enter adds the task,
+ * clears the fields and puts the cursor back in the title, for the next one (a toast confirms).
+ */
+export function TaskForm() {
   const t = useT();
   const projects = useStore((s) => s.settings.projects);
   const accounts = useStore((s) => s.accounts);
   const createTask = useStore((s) => s.createTask);
-  const options = projects.flatMap((p) => p.sources.map((src, i) => ({ p, src, i })).filter((o) => accounts[o.src.type]?.connected && (o.src.type === 'notion' || o.src.level === 'list')));
-  const [choice, setChoice] = useState(options.length ? `${options[0].p.id}#${options[0].i}` : '');
-  const [title, setTitle] = useState(initialTitle);
+  const options = taskTargets(projects, accounts);
+  const [choice, setChoice] = useState(options.length ? options[0].value : '');
+  const [title, setTitle] = useState('');
   const [deadline, setDeadline] = useState('');
   const [busy, setBusy] = useState(false);
+  const titleRef = useRef(null);
+  useEffect(() => {
+    titleRef.current?.focus();
+  }, []);
   const submit = async (e) => {
     e.preventDefault();
+    if (!title.trim() || busy) return;
     const [projectId, i] = choice.split('#');
     setBusy(true);
     const ok = await createTask({ projectId, sourceIndex: Number(i), title, deadline: deadline || null });
     setBusy(false);
-    if (ok) onClose();
+    if (ok) {
+      setTitle('');
+      setDeadline('');
+    }
+    titleRef.current?.focus();
   };
+  if (!options.length) return <p className="muted">{t('quickAdd.noTarget')}</p>;
   return (
-    <Dialog title={t('quickAdd.title')} onClose={onClose} labelledBy="qa-title">
-      <form className="stack" onSubmit={submit}>
-        <h2 id="qa-title">{t('quickAdd.title')}</h2>
-        {!options.length ? (
-          <p className="muted">{t('quickAdd.noTarget')}</p>
-        ) : (
-          <>
-            <Field label={t('quickAdd.where')}>
-              <select className="input" value={choice} onChange={(e) => setChoice(e.target.value)}>
-                {options.map((o) => (
-                  <option key={`${o.p.id}#${o.i}`} value={`${o.p.id}#${o.i}`}>
-                    {o.p.name}: {o.src.title || t(`service.${o.src.type}`)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label={t('task.title')}>
-              <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} required />
-            </Field>
-            <Field label={t('task.deadline')}>
-              <input className="input" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
-            </Field>
-          </>
-        )}
-        <div className="acts">
-          <button type="button" className="btn subtle" onClick={onClose}>
-            {t('common.cancel')}
-          </button>
-          <button type="submit" className="btn primary" disabled={!options.length || !title.trim() || busy}>
-            {t('quickAdd.add')}
-          </button>
-        </div>
-      </form>
-    </Dialog>
+    <form className="stack" onSubmit={submit}>
+      <Field label={t('task.title')}>
+        <input ref={titleRef} className="input" value={title} onChange={(e) => setTitle(e.target.value)} required />
+      </Field>
+      <Field label={t('quickAdd.where')}>
+        <select className="input" value={choice} onChange={(e) => setChoice(e.target.value)}>
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.project.name}: {o.src.title || t(`service.${o.src.type}`)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label={t('task.deadline')}>
+        <input className="input" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+      </Field>
+      <div className="row">
+        <button type="submit" className="btn primary" disabled={!title.trim() || busy}>
+          {t('quickAdd.add')}
+        </button>
+      </div>
+    </form>
   );
 }

@@ -12,7 +12,7 @@ import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCal
 import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
 import { MAX_EXTRA_PROPS, extraPropChoices } from '../lib/extraFields.js';
 import { dateProps } from '../lib/notion.js';
-import { ColorPicker, Dialog, Field, IconButton, PlaceIcon, Segmented, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
+import { ColorPicker, Field, IconButton, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
 
 const GOOGLE_REMINDERS = 'https://calendar.google.com/calendar/r/settings';
 
@@ -465,11 +465,10 @@ export function NotionPicker({ title, onClose, onPick }) {
     };
   }, [q, notionSearch]);
   return (
-    <Dialog title={title} onClose={onClose} labelledBy="np-title">
-      <h2 id="np-title">{title}</h2>
+    <SidePanel title={title} onClose={onClose} className="over" autoFocus>
       <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('settings.searchNotion')} aria-label={t('settings.searchNotion')} />
       {error && <p className="error-line">{error}</p>}
-      <div className="list" style={{ maxHeight: 320, overflow: 'auto' }}>
+      <div className="list">
         {(list || []).map((db) => (
           <button key={db.id} type="button" className="result" onClick={() => onPick(db)}>
             <PlaceIcon place="notion" />
@@ -480,12 +479,7 @@ export function NotionPicker({ title, onClose, onPick }) {
         {!list && !error && <p className="empty">{t('common.loading')}</p>}
       </div>
       <p className="muted small" style={{ margin: 0 }}>{t('settings.notionShare')}</p>
-      <div className="acts">
-        <button type="button" className="btn subtle" onClick={onClose}>
-          {t('common.cancel')}
-        </button>
-      </div>
-    </Dialog>
+    </SidePanel>
   );
 }
 
@@ -519,8 +513,7 @@ function ClickUpPicker({ onClose, onPick }) {
     };
   }, [last]);
   return (
-    <Dialog title={t('settings.addClickUp')} onClose={onClose} labelledBy="cu-title">
-      <h2 id="cu-title">{t('settings.addClickUp')}</h2>
+    <SidePanel title={t('settings.addClickUp')} onClose={onClose} className="over">
       <nav className="row wrap small" aria-label={t('clickup.path')}>
         <button type="button" className="btn subtle small" onClick={() => setPath([])}>
           {t('clickup.workspaces')}
@@ -540,7 +533,7 @@ function ClickUpPicker({ onClose, onPick }) {
         </button>
       )}
       {error && <p className="error-line">{error}</p>}
-      <div className="list" style={{ maxHeight: 320, overflow: 'auto' }}>
+      <div className="list">
         {(items || []).map((x) => (
           <button key={`${x.level}:${x.id}`} type="button" className="result" onClick={() => (x.level === 'list' ? onPick('list', x) : setPath([...path, x]))}>
             <span className="chip">{t(`clickup.${x.level}`)}</span>
@@ -551,12 +544,7 @@ function ClickUpPicker({ onClose, onPick }) {
         {items && !items.length && <p className="empty">{t('clickup.empty')}</p>}
         {!items && !error && <p className="empty">{t('common.loading')}</p>}
       </div>
-      <div className="acts">
-        <button type="button" className="btn subtle" onClick={onClose}>
-          {t('common.cancel')}
-        </button>
-      </div>
-    </Dialog>
+    </SidePanel>
   );
 }
 

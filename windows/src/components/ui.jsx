@@ -80,7 +80,52 @@ export function PlaceIcon({ place }) {
   );
 }
 
-/** A modal dialog: focus moves in, Escape closes, focus returns. */
+/**
+ * A side panel: every form lives here, never in a pop-up (pop-ups are only for yes / no / OK).
+ * A header with the title and Sluiten, the body and an optional footer; Escape closes it. With
+ * [autoFocus] the first field gets the focus, and the focus goes back when the panel closes.
+ */
+export function SidePanel({ title, onClose, children, foot, className = '', autoFocus = false }) {
+  const t = useT();
+  const ref = useRef(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  useEffect(() => {
+    const el = ref.current;
+    const prev = document.activeElement;
+    if (autoFocus) {
+      const first = el.querySelector('.panel-body input, .panel-body select, .panel-body textarea');
+      if (first) first.focus();
+    }
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !useStore.getState().confirm) {
+        e.stopPropagation();
+        closeRef.current();
+      }
+    };
+    el.addEventListener('keydown', onKey);
+    return () => {
+      el.removeEventListener('keydown', onKey);
+      if (autoFocus && prev && prev.focus && document.body.contains(prev)) prev.focus();
+    };
+  }, [autoFocus]);
+  return (
+    <aside className={`panel ${className}`} role="dialog" aria-label={title} ref={ref}>
+      <div className="panel-head">
+        <h2 className="ellipsis">{title}</h2>
+        <IconButton label={t('common.close')} onClick={onClose}>
+          <Dismiss20Regular />
+        </IconButton>
+      </div>
+      <div className="panel-body">{children}</div>
+      {foot && <div className="panel-foot">{foot}</div>}
+    </aside>
+  );
+}
+
+/** A modal pop-up, only for a question with yes / no / OK (Confirm) or plain information: focus moves in, Escape closes, focus returns. */
 export function Dialog({ title, onClose, children, className = '', labelledBy }) {
   const ref = useRef(null);
   const closeRef = useRef(onClose);

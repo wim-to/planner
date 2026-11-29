@@ -164,7 +164,7 @@ export const useStore = create((set, get) => {
         const running = get().running();
         // A stop that needs input (required fields) opens the stop dialog in the window.
         if (action === 'stop' && running) get().stopTimer(running);
-        if (action === 'start') set({ panel: { type: 'newTimer' } });
+        if (action === 'start') set({ panel: { type: 'new', kind: 'timer' } });
       });
       platform.onUpdateReady((version) => set({ updateReady: version }));
       platform.onMiniChanged((mini) => set({ mini: mini === true }));

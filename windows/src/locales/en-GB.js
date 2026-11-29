@@ -74,7 +74,8 @@ export default {
   'kind.slot': 'Time slot',
   'kind.meeting': 'Event with guests',
   'kind.event': 'Event',
-  'kind.time': 'Time',
+  'kind.task': 'Task',
+  'kind.timer': 'Timer',
 
   'notify.title': 'Notify guests?',
   'notify.body': 'This event has guests. Do you want to email them about the change?',
@@ -149,8 +150,6 @@ export default {
 
   'quickAdd.needList': 'Choose a ClickUp list to create a task in.',
   'quickAdd.done': 'Task created',
-  'quickAdd.button': 'Task',
-  'quickAdd.title': 'New task',
   'quickAdd.where': 'In',
   'quickAdd.noTarget': 'First add a Notion database or ClickUp list to a project in Settings.',
   'quickAdd.add': 'Add',
