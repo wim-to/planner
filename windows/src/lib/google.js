@@ -107,7 +107,8 @@ export function createGoogle(request) {
         throw e;
       }
     },
-    insert: async (calId, body) => fromGoogle(await g({ method: 'POST', path: `calendars/${enc(calId)}/events`, query: { sendUpdates: 'none' }, body }), calId),
+    /** Inserts an event; `sendUpdates` is 'all' only when the user chose to email the guests. */
+    insert: async (calId, body, sendUpdates = 'none') => fromGoogle(await g({ method: 'POST', path: `calendars/${enc(calId)}/events`, query: { sendUpdates }, body }), calId),
     patch: async (calId, id, body, sendUpdates = 'none') => fromGoogle(await g({ method: 'PATCH', path: `calendars/${enc(calId)}/events/${enc(id)}`, query: { sendUpdates }, body }), calId),
     remove: (calId, id, sendUpdates = 'none') => g({ method: 'DELETE', path: `calendars/${enc(calId)}/events/${enc(id)}`, query: { sendUpdates } }),
     /** Moves an event to another calendar (organizer only). */

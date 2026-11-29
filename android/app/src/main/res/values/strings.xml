@@ -96,6 +96,12 @@
     <string name="notify_guests_body">This event has guests. Should Google send them an email about the change?</string>
     <string name="notify_guests_yes">Notify</string>
     <string name="notify_guests_no">Don\'t notify</string>
+    <string name="guests_add">Add guests</string>
+    <string name="guest_remove">Remove %1$s</string>
+    <string name="guest_invalid">Not a valid email address: %1$s</string>
+    <string name="invite_guests_title">Email the guests?</string>
+    <string name="invite_guests_body_new">Should Google email an invitation to the guests?</string>
+    <string name="invite_guests_body_changed">You added or removed guests. Should Google email them (an invitation for new guests, a cancellation for removed ones)?</string>
     <string name="scope_title">Recurring event</string>
     <string name="scope_this">This event</string>
     <string name="scope_following">This and following events</string>
