@@ -189,6 +189,7 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
                 joinUrl = o.s("hangoutLink") ?: o.o("conferenceData").a("entryPoints").firstNotNullOfOrNull { ep ->
                     (ep as? JsonObject)?.takeIf { it.s("entryPointType") == "video" }?.s("uri")
                 },
+                uid = o.s("iCalUID"),
             )
         }
 

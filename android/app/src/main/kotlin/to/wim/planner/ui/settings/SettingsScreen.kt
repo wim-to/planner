@@ -1,5 +1,7 @@
 package to.wim.planner.ui.settings
 
+import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -36,6 +39,8 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
 import to.wim.planner.R
@@ -60,6 +66,7 @@ import to.wim.planner.data.auth.AccountStatus
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.CalendarPref
+import to.wim.planner.data.model.DeviceCalendars
 import to.wim.planner.data.model.NotifySettings
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Project
@@ -140,6 +147,7 @@ fun SettingsScreen(
             val colorLabel = stringResource(R.string.color) + ": " + c.name
             SwitchRow(
                 title = c.name,
+                subtitle = if (DeviceCalendars.isDevice(c.id)) stringResource(R.string.device_calendar_label) else null,
                 checked = pref.on,
                 onChange = { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } },
                 leading = {
@@ -149,6 +157,7 @@ fun SettingsScreen(
                 },
             )
         }
+        DeviceCalendarsSwitch(vm)
         SectionTitle(stringResource(R.string.slot_calendar), place = Place.GOOGLE)
         ChoiceField(
             label = stringResource(R.string.field_calendar),
@@ -258,6 +267,44 @@ fun SettingsScreen(
             colorFor = null
         }, onDismiss = { colorFor = null })
     }
+}
+
+/**
+ * "Calendars on this phone": reads the phone's own calendars (read only). Asks for the
+ * permission when turned on; when Android no longer asks, opens Planner's system settings.
+ */
+@Composable
+private fun DeviceCalendarsSwitch(vm: PlannerViewModel) {
+    val context = LocalContext.current
+    val on by vm.deviceCalendars.collectAsState()
+    LaunchedEffect(Unit) { vm.checkDeviceCalendars() }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            vm.setDeviceCalendars(true)
+        } else {
+            val activity = context as? Activity
+            if (activity != null && !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.READ_CALENDAR)) {
+                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
+            }
+        }
+    }
+    SwitchRow(
+        title = stringResource(R.string.device_calendars),
+        checked = on,
+        onChange = { v ->
+            when {
+                !v -> vm.setDeviceCalendars(false)
+                vm.deviceCalendarsAllowed() -> vm.setDeviceCalendars(true)
+                else -> ask.launch(Manifest.permission.READ_CALENDAR)
+            }
+        },
+        leading = {
+            // As wide as the colour buttons above, so the names line up.
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Smartphone, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+    )
 }
 
 fun newProject(settings: PlannerSettings) = Project(

@@ -56,8 +56,13 @@ data class CalEvent(
     val recurringEventId: String? = null,
     /** Video call link (hangoutLink or a conferenceData video entry point). */
     val joinUrl: String? = null,
+    /** The iCalendar UID (Google's iCalUID), which finds the same event in a calendar on the phone. */
+    val uid: String? = null,
 ) {
     val key: String get() = "$calendarId|$id"
+
+    /** From a calendar on the phone (read only), not from Google Calendar. */
+    val onDevice: Boolean get() = DeviceCalendars.isDevice(calendarId)
     val guests: List<Attendee> get() = attendees.filter { !it.self && !it.resource }
     val declined: Boolean get() = attendees.any { it.self && it.response == "declined" }
 

@@ -177,6 +177,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val from = Dates.startOfDay(days.first(), zone)
         val to = Dates.startOfDay(days.last().plusDays(1), zone)
         repo.refresh(from, to)
+        // The widgets' coming days, at most every few minutes (a no-op when the range above covers them).
+        repo.refreshAhead(AHEAD_MAX_AGE_MS)
     }
 
     fun pullToRefresh() {
@@ -231,6 +233,29 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun undo(action: suspend () -> Unit) {
         viewModelScope.launch { action() }
+    }
+
+    /** "Calendars on this phone": on only while the setting is on and reading them is allowed. */
+    private val _deviceCalendars = MutableStateFlow(false)
+    val deviceCalendars: StateFlow<Boolean> = _deviceCalendars.asStateFlow()
+
+    fun checkDeviceCalendars() {
+        viewModelScope.launch { _deviceCalendars.value = container.deviceCalendars.on() }
+    }
+
+    fun deviceCalendarsAllowed(): Boolean = container.deviceCalendars.allowed()
+
+    /** Turns the phone's calendars on or off and loads again (also the widgets' coming days). */
+    fun setDeviceCalendars(on: Boolean) {
+        viewModelScope.launch {
+            container.deviceCalendars.setOn(on)
+            _deviceCalendars.value = container.deviceCalendars.on()
+            refreshJob?.cancel()
+            refreshJob = viewModelScope.launch {
+                reloadNow()
+                repo.refreshAhead()
+            }
+        }
     }
 
     fun exactAlarmsAllowed(): Boolean = to.wim.planner.notify.Alarms.exactAllowed(getApplication())
@@ -509,5 +534,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_OPDRACHT = "opdracht_"
         private const val KEY_LAST_PROJECT = "last_time_project"
         private const val KEY_NOTIFY_ASKED = "notify_asked"
+        private const val AHEAD_MAX_AGE_MS = 10 * 60_000L
     }
 }
