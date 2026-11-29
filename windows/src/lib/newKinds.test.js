@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NEW_KINDS, canTrackTime, initialKind, offeredKinds, taskTargets, timerMode } from './newKinds.js';
+import { NEW_KINDS, canTrackTime, initialKind, offeredKinds, taskFieldDefs, taskTargets, timerMode } from './newKinds.js';
 
 test('"+" offers Afspraak, Tijdslot, Taak and, with time tracking, Timer', () => {
   assert.deepEqual(NEW_KINDS, ['event', 'slot', 'task', 'timer']);
@@ -45,4 +45,26 @@ test('a task goes in a connected Notion database or ClickUp list', () => {
     ['w#2'],
   );
   assert.deepEqual(taskTargets(projects, {}), []);
+});
+
+test('the new-task form shows the other simple properties: status first, then the database order', () => {
+  const schema = {
+    titleProp: 'Naam',
+    props: [
+      { name: 'Naam', type: 'title', options: [] },
+      { name: 'Prioriteit', type: 'select', options: [{ name: 'Hoog' }, { name: 'Laag' }] },
+      { name: 'Gepland', type: 'date', options: [] },
+      { name: 'Deadline', type: 'date', options: [] },
+      { name: 'Notitie', type: 'rich_text', options: [] },
+      { name: 'Status', type: 'status', options: [{ name: 'Te doen' }] },
+      { name: 'Project', type: 'relation', options: [] },
+      { name: 'Aangemaakt', type: 'created_time', options: [] },
+      { name: 'Klaar', type: 'checkbox', options: [] },
+    ],
+  };
+  const defs = taskFieldDefs(schema, { planning: 'Gepland', deadline: 'Deadline' });
+  assert.deepEqual(defs.map((d) => d.name), ['Status', 'Prioriteit', 'Notitie', 'Klaar']);
+  assert.deepEqual(defs[1].options, [{ id: 'Hoog', name: 'Hoog' }, { id: 'Laag', name: 'Laag' }]);
+  assert.equal(defs[0].required, false);
+  assert.deepEqual(taskFieldDefs(null), []);
 });

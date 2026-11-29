@@ -49,7 +49,7 @@ data class ViewState(
 
 /** A timer that waits for the user: switch from the running one, or a description or opdracht at Stop. */
 sealed interface TimerPrompt {
-    data class Switch(val running: TimeEntry, val projectId: String, val description: String, val task: Task?, val start: Long? = null, val extraValues: Map<String, String> = emptyMap(), val restart: TimeTracking.Restart? = null) : TimerPrompt
+    data class Switch(val running: TimeEntry, val projectId: String, val description: String, val task: Task?, val start: Long? = null, val extraValues: Map<String, String> = emptyMap(), val restart: TimeTracking.Restart? = null, val opdrachtId: String? = null) : TimerPrompt
 
     /** Stop needs an opdracht; [description] is one typed at Stop, still to be written; [end] a chosen "Stoppen om". */
     data class PickOpdracht(val entry: TimeEntry, val options: List<Pair<String, String>>, val then: (() -> Unit)?, val description: String? = null, val end: Long? = null) : TimerPrompt
@@ -372,9 +372,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.respond(e, response) }
     }
 
-    fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: LocalDate?, plan: Plan?, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.createTask(projectId, sourceKey, title, link, deadline, plan) != null) }
+    fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: LocalDate?, plan: Plan?, fields: List<ExtraDef> = emptyList(), values: Map<String, String> = emptyMap(), onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.createTask(projectId, sourceKey, title, link, deadline, plan, fields, values) != null) }
     }
+
+    /** The other properties of a Notion task database for the new-task form. */
+    suspend fun newTaskFields(projectId: String, sourceKey: String) = repo.newTaskFields(projectId, sourceKey)
 
     fun saveNotionTask(task: Task, props: JsonObject, updated: Task, revert: JsonObject?, onDone: (Boolean) -> Unit) {
         viewModelScope.launch { onDone(repo.updateNotionTask(task, props, updated, revert)) }
@@ -389,14 +392,17 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun running(): TimeEntry? = state.value.data.running
 
     /** Starts a timer, now or at [start] ("Begonnen om"); asks "Timer wisselen?" when another one runs. */
-    fun startTimer(projectId: String, description: String, task: Task?, start: Long? = null, extraValues: Map<String, String> = emptyMap()) {
+    fun startTimer(projectId: String, description: String, task: Task?, start: Long? = null, extraValues: Map<String, String> = emptyMap(), opdrachtId: String? = null) {
         val run = running()
         if (run != null) {
-            _prompt.value = TimerPrompt.Switch(run, projectId, description, task, start, extraValues)
+            _prompt.value = TimerPrompt.Switch(run, projectId, description, task, start, extraValues, opdrachtId = opdrachtId)
             return
         }
-        viewModelScope.launch { startNow(projectId, description, task, start, extraValues) }
+        viewModelScope.launch { startNow(projectId, description, task, start, extraValues, opdrachtId) }
     }
+
+    /** The opdracht choices of a project for the new-timer form (empty without an opdracht relation). */
+    suspend fun opdrachtChoices(projectId: String): List<Pair<String, String>> = repo.opdrachtOptions(projectId, null)
 
     /** "+" → Timer at a time picked in the calendar: records that range in Notion. */
     fun createEntry(projectId: String, description: String, start: Long, end: Long, onDone: (Boolean) -> Unit = {}) {
@@ -435,14 +441,14 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.loadRecent() }
     }
 
-    private suspend fun startNow(projectId: String, description: String, task: Task?, start: Long? = null, extraValues: Map<String, String> = emptyMap()) {
+    private suspend fun startNow(projectId: String, description: String, task: Task?, start: Long? = null, extraValues: Map<String, String> = emptyMap(), opdrachtId: String? = null) {
         val cfg = settings.value.project(projectId)?.time
         if (cfg?.descriptionRequired == true && description.isBlank()) {
             _notices.emit(Notice.DescriptionRequired)
             return
         }
         val remembered = task?.let { device.get(KEY_OPDRACHT + it.id) }
-        val opdracht = if (cfg?.opdracht != null && task != null) {
+        val opdracht = opdrachtId ?: if (cfg?.opdracht != null && task != null) {
             TimeTracking.pickOpdracht(repo.opdrachtOptions(projectId, task).map { it.first }, remembered)
         } else null
         // A timer started from a task (no form) still gets the fields' default values.
@@ -464,7 +470,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun confirmSwitch() {
         val p = _prompt.value as? TimerPrompt.Switch ?: return
         _prompt.value = null
-        stopTimer(p.running) { viewModelScope.launch { if (p.restart != null) restartNow(p.restart) else startNow(p.projectId, p.description, p.task, p.start, p.extraValues) } }
+        stopTimer(p.running) { viewModelScope.launch { if (p.restart != null) restartNow(p.restart) else startNow(p.projectId, p.description, p.task, p.start, p.extraValues, p.opdrachtId) } }
     }
 
     fun dismissPrompt() {

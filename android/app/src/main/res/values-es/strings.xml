@@ -431,4 +431,7 @@
     <string name="dynamic_color">Color dinámico</string>
     <string name="dynamic_color_help">Usar los colores del fondo de pantalla (solo este dispositivo)</string>
     <string name="action_choose_pages">Elegir páginas</string>
+    <string name="opdracht_later">Elegir al detener</string>
+    <string name="slot_no_tasks_saved">Aún no hay tareas. Añade una abajo o arrastra una tarea a esta franja en el calendario.</string>
+    <string name="drag_to_reorder">Arrastra para reordenar</string>
 </resources>

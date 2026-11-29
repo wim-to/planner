@@ -34,3 +34,18 @@ export function taskTargets(projects, accounts) {
       .filter((o) => accounts[o.src.type]?.connected && (o.src.type === 'notion' || o.src.level === 'list')),
   );
 }
+
+/** Property types the new-task form offers besides title and deadline: simple ones Notion can write without a lookup. */
+export const TASK_FIELD_TYPES = ['status', 'select', 'multi_select', 'checkbox', 'number', 'rich_text', 'url', 'email', 'phone_number', 'date'];
+
+/**
+ * The other properties of a Notion task database on the new-task form, in the shape of the extra
+ * fields (lib/extraFields.js): the status first, then the database's own order; not the title, the
+ * planning or the deadline (those have their own fields). Same rule as Android (data/model/NewKinds.kt).
+ */
+export function taskFieldDefs(schema, { planning = null, deadline = null } = {}) {
+  const skip = new Set([schema && schema.titleProp, planning, deadline].filter(Boolean));
+  const props = ((schema && schema.props) || []).filter((p) => TASK_FIELD_TYPES.includes(p.type) && p.type !== 'title' && !skip.has(p.name));
+  const ordered = [...props.filter((p) => p.type === 'status'), ...props.filter((p) => p.type !== 'status')];
+  return ordered.map((p) => ({ name: p.name, type: p.type, required: false, defaultValue: null, options: ['select', 'multi_select', 'status'].includes(p.type) ? (p.options || []).map((o) => ({ id: o.name, name: o.name })) : [] }));
+}

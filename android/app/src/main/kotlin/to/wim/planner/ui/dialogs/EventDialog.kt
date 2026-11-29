@@ -27,8 +27,6 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.HowToReg
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Schedule
@@ -38,6 +36,19 @@ import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import to.wim.planner.data.model.ListReorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -283,7 +294,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         }
         FormDivider()
         if (isSlot) {
-            SlotTasks(slotTasks, onOpenTask, onAdd = { picking = true })
+            SlotTasks(slotTasks, saved = existing != null, model = model, onOpenTask = onOpenTask, onAdd = { picking = true })
         } else {
             if (writable.isNotEmpty() && (existing == null || canEdit)) {
                 val c = model.data.calendars.firstOrNull { it.id == cal }
@@ -423,29 +434,83 @@ internal fun <T> MenuRow(
     }
 }
 
-/** A time slot's tasks in their order, with "Taak toevoegen". */
+/**
+ * A time slot's tasks in their order: list rows with the drag handle (drag to reorder; move up and
+ * down are accessibility actions), the project's colour, the title and Remove; then "Taak
+ * toevoegen". Empty, a new slot only says so; a saved one also says a task can be dragged onto it.
+ */
 @Composable
-private fun SlotTasks(slotTasks: MutableList<Task>, onOpenTask: (Task) -> Unit, onAdd: () -> Unit) {
-    FormRow(Icons.AutoMirrored.Outlined.ListAlt) {
-        Text(stringResource(R.string.slot_tasks), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.semantics { heading() })
-    }
+private fun SlotTasks(slotTasks: MutableList<Task>, saved: Boolean, model: CalendarModel, onOpenTask: (Task) -> Unit, onAdd: () -> Unit) {
+    SectionTitle(stringResource(R.string.slot_tasks), Modifier.padding(start = FormIndent - 16.dp))
     if (slotTasks.isEmpty()) {
         Text(
-            stringResource(R.string.slot_no_tasks_new),
+            stringResource(if (saved) R.string.slot_no_tasks_saved else R.string.slot_no_tasks_new),
             Modifier.padding(start = FormIndent, end = 16.dp, bottom = 8.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+    var dragging by remember { mutableIntStateOf(-1) }
+    var offset by remember { mutableFloatStateOf(0f) }
+    val rowPx = with(LocalDensity.current) { 64.dp.toPx() }
+    val up = stringResource(R.string.move_up)
+    val down = stringResource(R.string.move_down)
     slotTasks.forEachIndexed { i, t ->
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(false, onClick = { onOpenTask(t) }, role = Role.Button).padding(start = FormIndent, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("${i + 1}. ${t.title}", Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            IconButton(onClick = { slotTasks.add(i - 1, slotTasks.removeAt(i)) }, enabled = i > 0) { Icon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.move_up)) }
-            IconButton(onClick = { slotTasks.add(i + 1, slotTasks.removeAt(i)) }, enabled = i < slotTasks.size - 1) { Icon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.move_down)) }
-            IconButton(onClick = { slotTasks.removeAt(i) }) { Icon(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.remove_from_slot)) }
+        key(t.id) {
+            val lifted = dragging == i
+            val project = model.settings.project(t.projectId)
+            Row(
+                Modifier
+                    .zIndex(if (lifted) 1f else 0f)
+                    .graphicsLayer { translationY = if (lifted) offset else 0f }
+                    .fillMaxWidth()
+                    .heightIn(min = 64.dp)
+                    .background(if (lifted) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent, MaterialTheme.shapes.medium)
+                    .clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpenTask(t) }
+                    .semantics {
+                        customActions = listOfNotNull(
+                            CustomAccessibilityAction(up) { slotTasks.add(i - 1, slotTasks.removeAt(i)); true }.takeIf { i > 0 },
+                            CustomAccessibilityAction(down) { slotTasks.add(i + 1, slotTasks.removeAt(i)); true }.takeIf { i < slotTasks.size - 1 },
+                        )
+                    }
+                    .padding(start = 4.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // The handle: a 48dp target whose icon sits in the form's 24dp icon column.
+                Box(
+                    Modifier.size(48.dp).pointerInput(t.id) {
+                        detectDragGestures(
+                            onDragStart = { dragging = slotTasks.indexOf(t); offset = 0f },
+                            onDragEnd = { dragging = -1; offset = 0f },
+                            onDragCancel = { dragging = -1; offset = 0f },
+                        ) { change, amount ->
+                            change.consume()
+                            val from = dragging
+                            if (from < 0) return@detectDragGestures
+                            offset += amount.y
+                            val to = ListReorder.target(from, offset, rowPx, slotTasks.size)
+                            if (to != from) {
+                                slotTasks.add(to, slotTasks.removeAt(from))
+                                offset -= (to - from) * rowPx
+                                dragging = to
+                            }
+                        }
+                    },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.DragIndicator, stringResource(R.string.drag_to_reorder), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Spacer(Modifier.width(4.dp))
+                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                    Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (project != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ColorDot(hexColor(project.color), size = 8)
+                            Spacer(Modifier.width(6.dp))
+                            Text(project.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                IconButton(onClick = { slotTasks.removeAt(i) }) { Icon(Icons.Rounded.Close, stringResource(R.string.remove_from_slot)) }
+            }
         }
     }
     TextButton(onClick = onAdd, modifier = Modifier.padding(start = FormIndent - 12.dp).heightIn(min = 48.dp)) {

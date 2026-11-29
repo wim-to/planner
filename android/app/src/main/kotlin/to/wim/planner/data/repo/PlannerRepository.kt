@@ -57,6 +57,7 @@ import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.SyncMerge
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.ExtraDef
+import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.ExtraFields
 import to.wim.planner.data.model.TimeConfig
 import to.wim.planner.data.model.TimeEntry
@@ -802,7 +803,7 @@ class PlannerRepository(
      * A new task in a project's Notion database or ClickUp list (quick add, share target).
      * [link] goes in the page body (Notion) or the description (ClickUp).
      */
-    suspend fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: java.time.LocalDate?, plan: Plan?): Task? {
+    suspend fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: java.time.LocalDate?, plan: Plan?, fields: List<ExtraDef> = emptyList(), fieldValues: Map<String, String> = emptyMap()): Task? {
         val p = _settings.value.project(projectId) ?: return null
         val src = p.sources.firstOrNull { it.key == sourceKey } ?: return null
         val z = zone()
@@ -813,7 +814,7 @@ class PlannerRepository(
                     val sc = notion.schema(src.db)
                     val planProp = sc.planning(src.planning)
                     val dlProp = sc.deadline(src.deadline, planProp)?.takeIf { it.isNotEmpty() }
-                    val props = LinkedHashMap<String, JsonElement>()
+                    val props = LinkedHashMap<String, JsonElement>(ExtraFields.properties(fields, fieldValues, z))
                     props[sc.titleProp] = NotionClient.titleValue(title)
                     if (deadline != null && dlProp != null) props[dlProp] = NotionClient.dateValue(deadline.toString(), null)
                     if (plan != null && planProp != null) props[planProp] = NotionClient.dateValue(values.ps, values.pe)
@@ -842,6 +843,14 @@ class PlannerRepository(
             report(e, if (src is NotionSource) Service.NOTION else Service.CLICKUP)
             null
         }
+    }
+
+    /** The other properties a new task in a Notion database can get on the new-task form (NewKinds.taskFieldDefs); none for ClickUp. */
+    suspend fun newTaskFields(projectId: String, sourceKey: String): List<ExtraDef> {
+        val src = _settings.value.project(projectId)?.sources?.firstOrNull { it.key == sourceKey } as? NotionSource ?: return emptyList()
+        val sc = _state.value.data.schemas[NotionClient.dashless(src.db)] ?: runCatching { notion.schema(src.db) }.getOrNull() ?: return emptyList()
+        val planProp = sc.planning(src.planning)
+        return NewKinds.taskFieldDefs(timeProps(sc), setOf(sc.titleProp, planProp, sc.deadline(src.deadline, planProp)))
     }
 
     // ---------------------------------------------------------------- task properties

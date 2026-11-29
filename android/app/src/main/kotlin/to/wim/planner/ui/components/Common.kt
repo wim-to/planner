@@ -281,6 +281,21 @@ fun InputSheet(
     }
 }
 
+/**
+ * A row of an [InputSheet] led by an icon in a 24dp column, as the event editor's [FormRow]: the
+ * field (outlined, with its own label) fills the rest. [icon] null keeps the column empty.
+ */
+@Composable
+fun SheetRow(icon: ImageVector?, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(16.dp))
+        content()
+    }
+}
+
 /** A dialog's own window: status and navigation bar icons follow the app's theme, not the system's. */
 @Composable
 fun DialogBarsFollowTheme() {

@@ -17,6 +17,7 @@ export function useVisibleData() {
   const settings = useStore((s) => s.settings);
   const calOn = useStore((s) => s.calOn);
   const planning = useStore((s) => s.planning);
+  const loadedRange = useStore((s) => (s.accounts.google.connected ? s.loadedRange : undefined));
   return useMemo(() => {
     const hiddenProjects = new Set(settings.projects.filter((p) => p.hidden).map((p) => p.id));
     const tasks = Object.values(tasksMap)
@@ -24,9 +25,9 @@ export function useVisibleData() {
       .filter((t) => !hiddenProjects.has(t.projectId));
     const seen = new Set();
     const unique = tasks.filter((t) => !seen.has(t.key) && seen.add(t.key));
-    return { events: events.filter((e) => calOn(e.calId) && e.status !== 'cancelled'), tasks: unique, meetings: planning.meetings, slotCal: settings.slotCal };
+    return { events: events.filter((e) => calOn(e.calId) && e.status !== 'cancelled'), tasks: unique, meetings: planning.meetings, slotCal: settings.slotCal, loadedRange };
     // calOn reads settings.cal
-  }, [events, tasksMap, settings, calOn, planning]);
+  }, [events, tasksMap, settings, calOn, planning, loadedRange]);
 }
 
 export function useColors() {

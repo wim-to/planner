@@ -424,4 +424,7 @@
     <string name="dynamic_color">Dynamische Farben</string>
     <string name="dynamic_color_help">Farben deines Hintergrundbilds verwenden (nur dieses Gerät)</string>
     <string name="action_choose_pages">Seiten wählen</string>
+    <string name="opdracht_later">Beim Stoppen wählen</string>
+    <string name="slot_no_tasks_saved">Noch keine Aufgaben. Füge unten eine hinzu oder ziehe eine Aufgabe im Kalender auf dieses Zeitfenster.</string>
+    <string name="drag_to_reorder">Ziehen zum Neuordnen</string>
 </resources>

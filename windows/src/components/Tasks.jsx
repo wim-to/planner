@@ -1,14 +1,18 @@
 // Taken: deadline buckets in time order, planned tasks behind "N ingepland", the Tonen filter,
 // the task form of "+" and the full-screen board. The list is also the drop target to unplan a task.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowMaximize20Regular, ArrowMinimize20Regular, ErrorCircle16Regular, Play16Filled } from '@fluentui/react-icons';
+import { ArrowMaximize20Regular, ArrowMinimize20Regular, ErrorCircle16Regular, Play16Filled, ReOrderDotsVertical16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { deadlineBuckets } from '../lib/planning.js';
-import { taskTargets } from '../lib/newKinds.js';
+import { taskFieldDefs, taskTargets } from '../lib/newKinds.js';
+import { extraProperties, initialExtraValues } from '../lib/extraFields.js';
+import { sourceFields } from '../lib/settings.js';
+import { dateProps } from '../lib/notion.js';
 import { parseAny, isDateOnly } from '../lib/dates.js';
 import { startDrag, useDropTarget } from '../dnd.js';
 import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, fmtDate, fmtTime, useLocale, useT } from './ui.jsx';
 import { useColors, useVisibleData } from './Calendar.jsx';
+import { ExtraFields } from './ExtraFields.jsx';
 
 function useBuckets() {
   const data = useVisibleData();
@@ -30,13 +34,18 @@ export function TaskCard({ task }) {
   const deadline = task.deadline ? parseAny(task.deadline) : null;
   const late = deadline && deadline < new Date(new Date().toDateString());
   const open = () => openPanel({ type: 'task', key: task.key });
+  const drag = (e) => startDrag(e, { type: 'task', task }, { label: task.title, onClick: open, source: e.currentTarget.parentElement });
   return (
     <div className="card" style={{ '--c': colors.taskColor(task) }}>
       <span className="bar" aria-hidden="true" />
+      {/* The handle shows the card can be dragged (onto the calendar, a slot or a meeting); the whole card drags. */}
+      <span className="grip" aria-hidden="true" onPointerDown={drag}>
+        <ReOrderDotsVertical16Regular />
+      </span>
       <button
         type="button"
         className="body"
-        onPointerDown={(e) => startDrag(e, { type: 'task', task }, { label: task.title, onClick: open, source: e.currentTarget.parentElement })}
+        onPointerDown={drag}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}
         aria-label={`${task.title}${deadline ? `, ${t('task.deadline')} ${fmtDate(deadline, locale)}` : ''}${task.ps ? `, ${t('task.planned')}` : ''}`}
       >
@@ -213,7 +222,8 @@ export function FilterPanel({ onClose }) {
 }
 
 /**
- * Taak in "+": title, the Notion database or ClickUp list, and a deadline. Enter adds the task,
+ * Taak in "+": title, the Notion database or ClickUp list, a deadline and, for a Notion database,
+ * its other simple properties (status first; lib/newKinds.js taskFieldDefs). Enter adds the task,
  * clears the fields and puts the cursor back in the title, for the next one (a toast confirms).
  */
 export function TaskForm() {
@@ -226,20 +236,46 @@ export function TaskForm() {
   const [title, setTitle] = useState('');
   const [deadline, setDeadline] = useState('');
   const [busy, setBusy] = useState(false);
+  const [fields, setFields] = useState({ defs: [], missing: 0 });
+  const [values, setValues] = useState({});
   const titleRef = useRef(null);
   useEffect(() => {
     titleRef.current?.focus();
   }, []);
+  const target = options.find((o) => o.value === choice);
+  const db = target && target.src.type === 'notion' ? target.src.db : null;
+  useEffect(() => {
+    let live = true;
+    setFields(db ? null : { defs: [], missing: 0 });
+    if (!db) return undefined;
+    const { schemaFor, settings } = useStore.getState();
+    const [projectId, i] = choice.split('#');
+    const src = (settings.projects.find((p) => p.id === projectId) || { sources: [] }).sources[Number(i)];
+    schemaFor(db).then(
+      (schema) => {
+        if (!live) return;
+        const defs = taskFieldDefs(schema, sourceFields(src || {}, dateProps(schema)));
+        setFields({ defs, missing: 0 });
+        setValues(initialExtraValues(defs));
+      },
+      () => live && setFields({ defs: [], missing: 0 }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [db, choice]);
   const submit = async (e) => {
     e.preventDefault();
     if (!title.trim() || busy) return;
     const [projectId, i] = choice.split('#');
     setBusy(true);
-    const ok = await createTask({ projectId, sourceIndex: Number(i), title, deadline: deadline || null });
+    const properties = fields ? extraProperties(fields.defs, values) : {};
+    const ok = await createTask({ projectId, sourceIndex: Number(i), title, deadline: deadline || null, properties });
     setBusy(false);
     if (ok) {
       setTitle('');
       setDeadline('');
+      if (fields) setValues(initialExtraValues(fields.defs));
     }
     titleRef.current?.focus();
   };
@@ -261,8 +297,9 @@ export function TaskForm() {
       <Field label={t('task.deadline')}>
         <input className="input" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
       </Field>
+      {db && <ExtraFields info={fields} values={values} onChange={(name, v) => setValues((x) => ({ ...x, [name]: v }))} />}
       <PanelActions>
-        <button type="submit" form="task-form" className="btn primary" disabled={!title.trim() || busy}>
+        <button type="submit" form="task-form" className="btn primary" disabled={!title.trim() || busy || !fields}>
           {t('quickAdd.add')}
         </button>
       </PanelActions>

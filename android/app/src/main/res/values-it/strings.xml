@@ -431,4 +431,7 @@
     <string name="dynamic_color">Colori dinamici</string>
     <string name="dynamic_color_help">Usa i colori dello sfondo (solo questo dispositivo)</string>
     <string name="action_choose_pages">Scegli pagine</string>
+    <string name="opdracht_later">Scegli quando fermi</string>
+    <string name="slot_no_tasks_saved">Ancora nessuna attività. Aggiungine una qui sotto o trascina un’attività su questa fascia nel calendario.</string>
+    <string name="drag_to_reorder">Trascina per riordinare</string>
 </resources>

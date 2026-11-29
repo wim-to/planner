@@ -1,6 +1,21 @@
 package to.wim.planner.ui.dialogs
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Numbers
+import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.graphics.vector.ImageVector
+import to.wim.planner.data.model.ExtraDef
+import to.wim.planner.ui.components.SheetRow
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -375,6 +390,9 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
     var since by rememberSaveable { mutableStateOf<Int?>(null) }
     var info by remember { mutableStateOf<PlannerRepository.ExtraInfo?>(null) }
     var extras by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    // The opdracht choices (null while loading); "" leaves the choice for Stop, as on the web.
+    var opdrachten by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var opdracht by rememberSaveable { mutableStateOf("") }
     // The project of the last timer started on this device, until another one is chosen.
     LaunchedEffect(Unit) {
         val last = vm.lastTimeProject()
@@ -387,6 +405,13 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
         info = i
         extras = ExtraFields.initialValues(i.defs)
     }
+    val withOpdracht = model.settings.project(project)?.time?.opdracht != null
+    LaunchedEffect(project, withOpdracht) {
+        opdrachten = null
+        opdracht = ""
+        val p = project ?: return@LaunchedEffect
+        opdrachten = if (withOpdracht) vm.opdrachtChoices(p) else emptyList()
+    }
     val required = model.settings.project(project)?.time?.descriptionRequired == true
     InputSheet(
         title = stringResource(R.string.new_timer),
@@ -395,7 +420,8 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
             Button(
                 onClick = {
                     val start = since?.let { TimeTracking.startAt(it, System.currentTimeMillis(), model.zone) }
-                    project?.let { vm.startTimer(it, description.trim(), null, start, extras) }
+                    val chosen = opdracht.ifEmpty { opdrachten?.singleOrNull()?.first.orEmpty() }.ifEmpty { null }
+                    project?.let { vm.startTimer(it, description.trim(), null, start, extras, chosen) }
                     onDismiss()
                 },
                 enabled = project != null && info != null && (!required || description.isNotBlank()),
@@ -427,6 +453,19 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             OptionalTime(stringResource(R.string.timer_started_at), stringResource(R.string.timer_started_at_hint), since, Dates.minuteOfDay(model.now, model.zone)) { since = it }
+        }
+        if (withOpdracht) {
+            val list = opdrachten
+            val later = stringResource(if (list == null) R.string.loading else R.string.opdracht_later)
+            ChoiceField(
+                label = stringResource(R.string.opdracht),
+                value = list?.firstOrNull { it.first == opdracht }?.second ?: later,
+                options = listOf("") + list.orEmpty().map { it.first },
+                optionLabel = { id -> if (id.isEmpty()) later else list?.firstOrNull { it.first == id }?.second.orEmpty() },
+                onChoose = { opdracht = it },
+                enabled = list != null,
+                contentPadding = PaddingValues(vertical = 4.dp),
+            )
         }
         info?.let { i ->
             ExtraFieldInputs(i.defs, extras, { name, v -> extras = extras + (name to v) }, missing = i.missing, optionsFailed = i.optionsFailed, contentPadding = PaddingValues(vertical = 4.dp))
@@ -569,9 +608,11 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
 data class QuickAdd(val title: String = "", val link: String? = null)
 
 /**
- * "+" → Taak: where (a Notion database or ClickUp list), title, link, optional deadline and
- * planning. Toevoegen (or Done on the keyboard) adds it and empties the fields for the next one,
- * as on Windows; a task from a shared link closes the sheet when it is added.
+ * "+" → Taak, in the web app's order: title, where (a Notion database or ClickUp list), deadline
+ * and, for a Notion database, its other simple properties (status first, NewKinds.taskFieldDefs);
+ * then the link and the planning. Each row is led by an icon, as in the event editor. Toevoegen
+ * (or Done on the keyboard) adds it and empties the fields for the next one, as on Windows; a task
+ * from a shared link closes the sheet when it is added.
  */
 @Composable
 fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit) {
@@ -588,13 +629,27 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
     var startMin by remember { mutableIntStateOf(9 * 60) }
     var saving by remember { mutableStateOf(false) }
     var added by remember { mutableIntStateOf(0) }
-    val canAdd = target != null && title.isNotBlank() && !saving
+    // The database's other properties; null while they load.
+    var fields by remember { mutableStateOf<List<ExtraDef>?>(emptyList()) }
+    var values by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(target?.first?.id, target?.second?.key) {
+        val (p, src) = target ?: return@LaunchedEffect
+        if (src !is NotionSource) {
+            fields = emptyList()
+            return@LaunchedEffect
+        }
+        fields = null
+        val defs = vm.newTaskFields(p.id, src.key)
+        fields = defs
+        values = ExtraFields.initialValues(defs)
+    }
+    val canAdd = target != null && title.isNotBlank() && !saving && fields != null
     val add = add@{
         val (p, src) = target ?: return@add
         if (!canAdd) return@add
         saving = true
         val pl = if (plan) Plan(Dates.at(day, startMin, zone), Dates.at(day, startMin, zone) + Dates.HOUR, false) else null
-        vm.createTask(p.id, src.key, title.trim(), link.trim().ifEmpty { null }, deadline, pl) { ok ->
+        vm.createTask(p.id, src.key, title.trim(), link.trim().ifEmpty { null }, deadline, pl, fields.orEmpty(), values) { ok ->
             saving = false
             if (!ok) return@createTask
             if (start.link != null) {
@@ -605,6 +660,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
                 link = ""
                 deadline = null
                 plan = false
+                values = ExtraFields.initialValues(fields.orEmpty())
             }
         }
     }
@@ -617,41 +673,74 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
             Text(stringResource(R.string.quick_add_no_source), color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@InputSheet
         }
-        ChoiceField(
-            label = stringResource(R.string.field_where),
-            value = target?.let { "${it.first.name}: ${it.second.title}" }.orEmpty(),
-            options = targets,
-            optionLabel = { "${it.first.name}: ${it.second.title}" },
-            onChoose = { target = it },
-            leading = { ColorDot(hexColor(it.first.color)) },
-            contentPadding = PaddingValues(vertical = 4.dp),
-        )
-        OutlinedTextField(
-            title,
-            { title = it },
-            label = { Text(stringResource(R.string.field_title)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { add() }),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(link, { link = it }, label = { Text(stringResource(R.string.field_link)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        SheetRow(Icons.Outlined.TaskAlt) {
+            OutlinedTextField(
+                title,
+                { title = it },
+                label = { Text(stringResource(R.string.field_title)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { add() }),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        SheetRow(Icons.Outlined.FolderOpen) {
+            ChoiceField(
+                label = stringResource(R.string.field_where),
+                value = target?.let { "${it.first.name}: ${it.second.title}" }.orEmpty(),
+                options = targets,
+                optionLabel = { "${it.first.name}: ${it.second.title}" },
+                onChoose = { target = it },
+                leading = { ColorDot(hexColor(it.first.color)) },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(0.dp),
+            )
+        }
+        SheetRow(Icons.Outlined.Flag) {
             Text(stringResource(R.string.field_deadline), Modifier.weight(1f))
             DatePickerButton(stringResource(R.string.field_deadline), deadline, deadline?.let(Format::dayMedium) ?: stringResource(R.string.none), { deadline = it })
             if (deadline != null) IconButton(onClick = { deadline = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
         }
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(plan, role = Role.Switch) { plan = it }, verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.quick_add_plan), Modifier.weight(1f))
-            Switch(plan, onCheckedChange = null)
+        val defs = fields
+        if (defs == null) {
+            SheetRow(null) { CircularProgressIndicator(Modifier.size(24.dp)) }
+        } else {
+            defs.forEach { d ->
+                SheetRow(fieldIcon(d.type)) {
+                    ExtraFieldInputs(listOf(d), values, { name, v -> values = values + (name to v) }, Modifier.weight(1f), contentPadding = PaddingValues(0.dp))
+                }
+            }
+        }
+        SheetRow(Icons.Outlined.Link) {
+            OutlinedTextField(link, { link = it }, label = { Text(stringResource(R.string.field_link)) }, singleLine = true, modifier = Modifier.weight(1f))
+        }
+        SheetRow(Icons.Outlined.Schedule) {
+            Row(Modifier.weight(1f).heightIn(min = 48.dp).toggleable(plan, role = Role.Switch) { plan = it }, verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.quick_add_plan), Modifier.weight(1f))
+                Switch(plan, onCheckedChange = null)
+            }
         }
         if (plan) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                DatePickerButton(stringResource(R.string.field_date), day, Format.dayMedium(day), { day = it })
-                TimePickerButton(stringResource(R.string.field_start), startMin, { startMin = it })
+            SheetRow(null) {
+                FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DatePickerButton(stringResource(R.string.field_date), day, Format.dayMedium(day), { day = it })
+                    TimePickerButton(stringResource(R.string.field_start), startMin, { startMin = it })
+                }
             }
         }
         // The snackbar is behind the sheet: say here that the last one was added.
         if (added > 0) Text(stringResource(R.string.notice_task_created), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
+}
+
+/** The icon of a property row on the new-task form, by its Notion type. */
+private fun fieldIcon(type: String): ImageVector = when (type) {
+    "status", "select", "multi_select" -> Icons.AutoMirrored.Outlined.Label
+    "checkbox" -> Icons.Outlined.CheckBox
+    "number" -> Icons.Outlined.Numbers
+    "url" -> Icons.Outlined.Link
+    "email" -> Icons.Outlined.Email
+    "phone_number" -> Icons.Outlined.Phone
+    "date" -> Icons.Outlined.Event
+    else -> Icons.AutoMirrored.Outlined.Notes
 }
