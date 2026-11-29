@@ -101,11 +101,13 @@ Glance widgets, refreshed by `Background.update`:
 |---|---|---|
 | Vandaag | Today's events and planned tasks, with a "now" marker | An item opens it; + makes a new event |
 | Volgende | The next item with a countdown, and the running timer | Opens the item |
-| Taken | Open tasks by deadline group, filtered by project (tap the header to change) | ▶ starts a timer (or opens the app when one runs); a task opens it |
+| Taken | Open tasks by deadline group, filtered by project (tap the filter chip to change) | ▶ starts a timer (or opens the app when one runs); a task opens it |
 | Timer | The running timer (ticks by itself), or Start | Stop stops it like the notification; Start opens the new-timer form |
 | Week | The coming 7 days with how busy each is | A day opens it in the day view |
 | Planning | Everything in the next 14 days, per day (only days with something on them) | An item opens it; a day heading opens that day; + makes a new event |
 | Agenda en taken | Today's agenda, then the open tasks that are late or due today | An item or task opens it; ▶ starts a timer |
+
+A tap on a widget's title opens the app.
 
 Every widget shows the coming days whatever the app has open (see "The coming days" above).
 

@@ -109,5 +109,5 @@ The Android app works like the website and Windows, with these differences:
   be a few minutes late).
 - **Widgets:** touch and hold the home screen, choose Widgets and look for Planner: Vandaag,
   Volgende, Taken, Timer, Week, Planning (everything in the next two weeks, scrollable) and Agenda
-  en taken (today's agenda with the tasks due today). In the Taken widget, tap the header to show
-  another project.
+  en taken (today's agenda with the tasks due today). Tap a widget's title to open the app. In the Taken
+  widget, tap the filter chip to show another project.

@@ -102,6 +102,12 @@ object Widgets {
         }
     }
 
+    /** A header tap: just opens the app, as it was left. */
+    fun openApp(ctx: Context) = actionStartActivity(
+        Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
+    )
+
     fun open(ctx: Context, target: String) = actionStartActivity(
         Intent(ctx, MainActivity::class.java).putExtra(Notifications.EXTRA_OPEN, target).setAction("open:$target")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -128,8 +134,10 @@ private fun Frame(onClick: androidx.glance.action.Action? = null, content: @Comp
 
 @Composable
 private fun Header(title: String, plus: androidx.glance.action.Action?, plusLabel: String) {
+    val ctx = LocalContext.current
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+        // A tap on the title opens the app (Wim, 2026-11-29); 40 dp high like the + so it is easy to hit.
+        Text(title, GlanceModifier.defaultWeight().height(40.dp).clickable(Widgets.openApp(ctx)).padding(top = 10.dp), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1)
         if (plus != null) {
             Image(
                 ImageProvider(R.drawable.ic_w_add),
@@ -323,11 +331,11 @@ internal fun TasksContent(st: PlannerState, settings: PlannerSettings, now: Long
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
             val title = ctx.getString(R.string.tasks)
-            Row(GlanceModifier.fillMaxWidth().clickable(actionRunCallback<CycleProjectAction>()), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, GlanceModifier.defaultWeight().height(40.dp).clickable(Widgets.openApp(ctx)).padding(top = 10.dp), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                 // The filter as a chip: it shows the current choice, a tap moves to the next project.
                 Row(
-                    GlanceModifier.cornerRadius(8.dp).background(GlanceTheme.colors.secondaryContainer).padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                    GlanceModifier.cornerRadius(8.dp).background(GlanceTheme.colors.secondaryContainer).clickable(actionRunCallback<CycleProjectAction>()).padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -363,7 +371,7 @@ internal fun TasksContent(st: PlannerState, settings: PlannerSettings, now: Long
 
 private val TASK = ActionParameters.Key<String>("task")
 
-/** Header tap: All projects, then each project in turn. */
+/** Filter chip tap: All projects, then each project in turn. */
 class CycleProjectAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val app = started(context)
@@ -409,7 +417,7 @@ internal fun TimerContent(st: PlannerState, settings: PlannerSettings) {
     Frame {
         Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             if (run == null) {
-                Column(GlanceModifier.defaultWeight()) {
+                Column(GlanceModifier.defaultWeight().clickable(Widgets.openApp(ctx))) {
                     Text(ctx.getString(R.string.time), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium))
                     Muted(ctx.getString(R.string.widget_no_timer))
                 }
@@ -464,7 +472,7 @@ internal fun WeekContent(st: PlannerState, settings: PlannerSettings, now: Long)
     val barMax = (LocalSize.current.height - 70.dp).coerceAtLeast(16.dp)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Text(ctx.getString(R.string.widget_week_title), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium))
+            Text(ctx.getString(R.string.widget_week_title), GlanceModifier.fillMaxWidth().clickable(Widgets.openApp(ctx)), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium))
             Spacer(GlanceModifier.height(4.dp))
             Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
                 days.forEachIndexed { i, d ->
