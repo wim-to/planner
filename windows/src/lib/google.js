@@ -15,6 +15,9 @@ export class ApiError extends Error {
   }
 }
 
+/** True when the request never reached the service (no connection, DNS, blocked): the platform door answers status 0. */
+export const isNetworkError = (e) => !!e && e.status === 0;
+
 export async function call(request, service, req) {
   const res = await request(service, req);
   if (res.status >= 200 && res.status < 300) return res.data;

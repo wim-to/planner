@@ -2,7 +2,7 @@
 // a local cache so the app opens offline, and writes go straight to the service of record
 // (Notion, Google Calendar, ClickUp) or to the synced Planner documents.
 import { create } from 'zustand';
-import { createGoogle, toGoogleTimes } from '../lib/google.js';
+import { createGoogle, isNetworkError, toGoogleTimes } from '../lib/google.js';
 import { createNotion, dateValue } from '../lib/notion.js';
 import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
@@ -37,7 +37,7 @@ const togglProjectsCache = new Map();
 
 const normalizePlanning = (x) => ({ ...(x && typeof x === 'object' ? x : {}), plans: { ...(x && x.plans) }, meetings: { ...(x && x.meetings) } });
 export const sourceId = (project, i) => `${project.id}#${i}`;
-const errText = (e) => (e && e.message) || String(e);
+const rawErrText = (e) => (e && e.message) || String(e);
 const DEVICE_KEY = 'planner.device';
 /** The project of the last timer started on this device (device-only, never synced). */
 export const LAST_TIME_PROJECT_KEY = 'planner.lastTimeProject';
@@ -58,6 +58,8 @@ function readDevice(storage) {
 
 export const useStore = create((set, get) => {
   const t = (key, vars) => translate(get().settings.lang, key, vars);
+  // A request that never reached the service gets one translated line instead of the browser's own text ("Failed to fetch").
+  const errText = (e) => (isNetworkError(e) ? t('error.offline') : rawErrText(e));
   const signInFailedText = (service, error) => {
     const reason = signInReason(error);
     const vars = { service: t(`service.${service}`), reason };

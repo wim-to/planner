@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkMeetingLink, dayBlocks, deadlineBuckets, dropIntoList, eventsLoadedOn, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, moveItem, parseSlot, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
+import { checkMeetingLink, dayBlocks, deadlineBuckets, dropIntoList, eventsLoadedOn, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, moveItem, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -191,4 +191,11 @@ test('placeInMeeting reorders inside a meeting and inserts a task from elsewhere
   assert.equal(keys(moved.meetings), 'n:a,n:x,n:b,n:c');
   assert.equal(moved.plan.ps.slice(0, 16), '2026-12-01T09:00');
   assert.equal(keys(placeInMeeting(links, byKey['n:x'], ev, null, byKey).meetings), 'n:a,n:b,n:c,n:x');
+});
+
+test('stepItem moves one place up or down', () => {
+  assert.deepEqual(stepItem(['a', 'b', 'c'], 1, -1), ['b', 'a', 'c']);
+  assert.deepEqual(stepItem(['a', 'b', 'c'], 1, 1), ['a', 'c', 'b']);
+  assert.deepEqual(stepItem(['a', 'b', 'c'], 0, 1), ['b', 'a', 'c']);
+  assert.deepEqual(stepItem(['a', 'b', 'c'], 2, -1), ['a', 'c', 'b']);
 });
