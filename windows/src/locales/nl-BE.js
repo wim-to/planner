@@ -107,6 +107,13 @@ export default {
   'event.going': 'Ga je?',
   'event.guests1': '1 genodigde',
   'event.guests': '{n} genodigden',
+  'guests.add': 'Gasten toevoegen',
+  'guests.label': 'Gasten',
+  'guests.remove': '{name} verwijderen',
+  'guests.invalid': 'Geen geldig e-mailadres: {text}',
+  'invite.title': 'Gasten mailen?',
+  'invite.bodyNew': 'Moet Google de gasten een uitnodiging mailen?',
+  'invite.bodyChanged': 'Je hebt gasten toegevoegd of verwijderd. Moet Google hen mailen (een uitnodiging voor nieuwe gasten, een annulering voor wie weg is)?',
   'event.description': 'Beschrijving',
   'event.openGoogle': 'Openen in Google Agenda',
 

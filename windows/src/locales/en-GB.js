@@ -107,6 +107,13 @@ export default {
   'event.going': 'Going?',
   'event.guests1': '1 guest',
   'event.guests': '{n} guests',
+  'guests.add': 'Add guests',
+  'guests.label': 'Guests',
+  'guests.remove': 'Remove {name}',
+  'guests.invalid': 'Not a valid email address: {text}',
+  'invite.title': 'Email the guests?',
+  'invite.bodyNew': 'Should Google email an invitation to the guests?',
+  'invite.bodyChanged': 'You added or removed guests. Should Google email them (an invitation for new guests, a cancellation for removed ones)?',
   'event.description': 'Description',
   'event.openGoogle': 'Open in Google Calendar',
 

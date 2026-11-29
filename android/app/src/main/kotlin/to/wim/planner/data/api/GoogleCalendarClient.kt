@@ -8,6 +8,8 @@ import to.wim.planner.data.model.Attendee
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.Guest
+import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.a
 import to.wim.planner.data.model.b
 import to.wim.planner.data.model.i
@@ -27,6 +29,8 @@ data class EventDraft(
     val description: String? = null,
     val location: String? = null,
     val free: Boolean = false,
+    /** The guests to write; null leaves the event's guests as they are. */
+    val guests: List<Guest>? = null,
 )
 
 /** Google Calendar v3 (spec section 2). */
@@ -67,8 +71,9 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
         if (e.notFound) null else throw e
     }
 
-    suspend fun insert(calendarId: String, draft: EventDraft, zone: ZoneId): CalEvent? =
-        parseEvent(calendarId, caller.obj("POST", "$base/calendars/${enc(calendarId)}/events?sendUpdates=none", body(draft, zone)), zone)
+    /** Inserts an event; [sendUpdates] is "all" only when the user chose to email the guests. */
+    suspend fun insert(calendarId: String, draft: EventDraft, zone: ZoneId, sendUpdates: String = "none"): CalEvent? =
+        parseEvent(calendarId, caller.obj("POST", "$base/calendars/${enc(calendarId)}/events?sendUpdates=${enc(sendUpdates)}", body(draft, zone)), zone)
 
     /** Patches the given fields. [sendUpdates] is "none" unless the user chose to notify guests. */
     suspend fun patch(calendarId: String, eventId: String, fields: JsonObject, zone: ZoneId, sendUpdates: String = "none"): CalEvent? =
@@ -83,8 +88,8 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
         caller.obj("GET", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}")
 
     /** Inserts a raw event body (the second half of a split series). */
-    suspend fun insertRaw(calendarId: String, body: JsonObject, zone: ZoneId): CalEvent? =
-        parseEvent(calendarId, caller.obj("POST", "$base/calendars/${enc(calendarId)}/events?sendUpdates=none", body), zone)
+    suspend fun insertRaw(calendarId: String, body: JsonObject, zone: ZoneId, sendUpdates: String = "none"): CalEvent? =
+        parseEvent(calendarId, caller.obj("POST", "$base/calendars/${enc(calendarId)}/events?sendUpdates=${enc(sendUpdates)}", body), zone)
 
     /** Answers an invitation: only your own responseStatus changes; Google tells the organizer (sendUpdates=all). */
     suspend fun respond(calendarId: String, eventId: String, response: String, zone: ZoneId): CalEvent? {
@@ -126,6 +131,7 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             d.description?.let { m["description"] = JsonPrimitive(it) }
             d.location?.let { m["location"] = JsonPrimitive(it) }
             m["transparency"] = JsonPrimitive(if (d.free) "transparent" else "opaque")
+            d.guests?.takeIf { it.isNotEmpty() }?.let { m["attendees"] = Guests.merge(emptyList(), it) }
             return JsonObject(m)
         }
 
