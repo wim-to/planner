@@ -1,7 +1,7 @@
 // The shell: top bar, calendar, the Taken / Tijd sidebar (wide) or dock (narrow), panels,
 // keyboard shortcuts, settings and the first-run setup. Forms open in the side panel (Panels.jsx).
 import { useEffect, useRef, useState } from 'react';
-import { Add20Regular, ArrowClockwise20Regular, CalendarToday20Regular, ChevronDown16Regular, ChevronLeft20Regular, ChevronRight20Regular, ChevronUp16Regular, Filter20Filled, Filter20Regular, PictureInPicture20Regular, Search20Regular, Settings20Regular } from '@fluentui/react-icons';
+import { Add20Regular, ArrowClockwise20Regular, CalendarToday20Regular, CloudArrowUp20Regular, CloudOff20Regular, ChevronDown16Regular, ChevronLeft20Regular, ChevronRight20Regular, ChevronUp16Regular, Filter20Filled, Filter20Regular, PictureInPicture20Regular, Search20Regular, Settings20Regular } from '@fluentui/react-icons';
 import { useStore } from './store/useStore.js';
 import { parseYMD, periodTitle, shiftAnchor, viewRange } from './lib/dates.js';
 import { SHORTCUTS, shortcutFor } from './lib/commands.js';
@@ -14,6 +14,8 @@ import { MiniTimer, TimePane, TimerChip } from './components/Time.jsx';
 import { Panel } from './components/Panels.jsx';
 import { Onboarding } from './components/Onboarding.jsx';
 import { defaultView } from './lib/settings.js';
+import { formatDate, formatTime } from './lib/format.js';
+import { ymd } from './lib/dates.js';
 
 function useTheme() {
   const theme = useStore((s) => s.settings.theme);
@@ -208,11 +210,7 @@ function TopBar() {
           <Add20Regular />
         </IconButton>
       )}
-      {google && (
-        <IconButton label={t('common.refresh')} onClick={refresh} disabled={refreshing}>
-          <ArrowClockwise20Regular />
-        </IconButton>
-      )}
+      {google && <RefreshButton refresh={refresh} refreshing={refreshing} />}
       {platform && platform.kind === 'windows' && (
         <IconButton label={t('mini.open')} onClick={() => platform.setMini(true)}>
           <PictureInPicture20Regular />
@@ -222,6 +220,38 @@ function TopBar() {
         <Settings20Regular />
       </IconButton>
     </header>
+  );
+}
+
+/**
+ * Refresh; offline, or while changes wait to be sent, the same button shows that (cloud icon, the
+ * number of waiting changes) and tries again. One button for one action.
+ */
+function RefreshButton({ refresh, refreshing }) {
+  const t = useT();
+  const online = useStore((s) => s.online);
+  const pending = useStore((s) => s.pending);
+  const lastOnline = useStore((s) => s.lastOnline);
+  const fmt = { date: useStore((s) => s.settings.dateFormat), time: useStore((s) => s.settings.timeFormat) };
+  if (online && !pending) {
+    return (
+      <IconButton label={t('common.refresh')} onClick={refresh} disabled={refreshing}>
+        <ArrowClockwise20Regular />
+      </IconButton>
+    );
+  }
+  let label;
+  if (!online) {
+    const at = lastOnline ? new Date(lastOnline) : null;
+    const when = at && (ymd(at) === ymd(new Date()) ? t('offline.at', { time: formatTime(at, fmt.time) }) : t('offline.atDay', { date: formatDate(at, fmt.date), time: formatTime(at, fmt.time) }));
+    label = [when ? t('offline.title', { when }) : t('offline.titleNever'), pending === 1 ? t('offline.waiting1') : pending ? t('offline.waiting', { n: pending }) : '', t('offline.retry')].filter(Boolean).join(' ');
+  } else label = pending === 1 ? t('offline.sending1') : t('offline.sending', { n: pending });
+  return (
+    <button type="button" className={`btn net-chip${online ? '' : ' off'}`} onClick={refresh} disabled={refreshing} aria-label={label} title={label}>
+      {online ? <CloudArrowUp20Regular /> : <CloudOff20Regular />}
+      {!online && <span className="hide-phone">{t('offline.label')}</span>}
+      {pending > 0 && <span className="net-count">{pending}</span>}
+    </button>
   );
 }
 

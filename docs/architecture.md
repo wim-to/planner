@@ -113,6 +113,22 @@ the timer actions go through the Planner server to the phone as a push message:
 Only Windows and the website send; the phone sends no pushes (the PC sees a phone's timer at its
 60-second refresh). See [decisions.md](decisions.md) (2026-11-29).
 
+### Offline
+
+Spec section 6, "Offline". Every request of the UI goes through one `send` in `useStore.init`:
+its answers set `online` and `lastOnline` (no answer = offline, any answer = online; back online
+sends the queue and refreshes). The API clients get `outbox.request` (`src/lib/outbox.js`) as
+their request door: reads and non-item writes pass straight through; an item write that gets no
+answer, or that comes while its service has writes waiting, is queued and answered with a made-up
+answer (`optimisticAnswer`: the request's fields on top of the item as the app has it,
+`toGoogleRaw` for events, a temporary `local-…` id for new pages and tasks). `flushOutbox` runs
+before every refresh and poll; `remapId` swaps a temporary id for the real one everywhere.
+Loads pass their results through `overlay` with `outbox.targets(service)`, so a waiting change is
+never undone by a refresh. The offline copy (`planner.cache`, dates packed as `{$d}`) is saved a
+second after any cached slice changes. Option lists (opdrachten, people, related pages) keep their
+last successful answer in `planner.options` for use without a connection. Android does the same
+in `data/model/Outbox.kt`, hooked into `ServiceCaller`, with the queue in its own file.
+
 ### Settings and planning sync
 
 `src/lib/syncDoc.js` keeps a local copy, saves 1 s after a change with the version it was based on, pulls on start, on focus and every minute, and on a 409 merges the local unsaved keys onto the newer copy.
@@ -131,6 +147,7 @@ Settings (key `calsync`, the owner's Apps Script field names) are edited in Sett
 |---|---|---|
 | Sign-ins | `%APPDATA%\Planner`, encrypted with `safeStorage` | `localStorage` (`planner.auth.<service>`) |
 | Local copy of data, device settings (view, open tab, first-run done, the timer chosen with "Hier verdergaan") | `%APPDATA%\Planner` (the window's local storage) | `localStorage` |
+| Writes waiting to be sent (outbox, `planner.outbox`), last option lists (`planner.options`), last answer time (`planner.lastOnline`) | same | same |
 | Synced settings and planning | Server (Workers KV, per Google account) | same |
 | Calendar sync token | Server, encrypted, only while a frequency is on | same |
 | Notion and ClickUp sign-ins | Server, encrypted, per Google account (`/tokens`); on the PC only the access token | same; in the browser only the access token |

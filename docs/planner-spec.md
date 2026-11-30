@@ -595,6 +595,35 @@ project is not offered in the new-timer dialog.
   shows one translated "no connection" line instead of the browser's own text, and Taken does not
   claim "no open tasks" while a source failed to load. Everything works offline-read from the
   last cache where cheap; never lose a user edit silently.
+- **Offline** (Wim, 2026-11-30: "zorg dat Electron en Android offline kunnen werken in de mate van
+  het mogelijke"). Same rules on Windows, the website and Android:
+  - **Reading:** each device keeps a copy of what it last loaded (calendars, events, tasks, the
+    Notion schemas, time entries, Recent, Toggl entries, the ClickUp user, the option lists of
+    opdrachten, people and related pages) and opens from it; a load that fails keeps what is shown.
+  - **Writing:** a write to an item (create, change or delete of an event, a Google task, a Notion
+    page or a ClickUp task) that gets no answer waits in a queue on the device (the "outbox",
+    `windows/src/lib/outbox.js`, `android/…/data/model/Outbox.kt`) and the app goes on as if it
+    was saved: a new item gets a temporary id (`local-…`; a new Google event gets its real id from
+    the app, so it is never made twice). While a service has waiting writes, new writes to it join
+    the queue, so the order is kept. A change of a waiting item is merged into the waiting write;
+    deleting an item made offline drops it. The synced settings and planning documents already
+    work offline (section 3). Things that need a read first (changing "this and following" or all
+    events of a series, a calendar shared by address, sign-ins) still say "no connection".
+  - **Sending:** on the next answer from a service, on window focus or app resume, every 60 s and
+    with Vernieuwen, the queue is sent first, then everything is loaded again. Before a waiting
+    change or delete the item is read: changed elsewhere **after** the change was made here, the
+    other change wins and the user is told (“… is intussen elders gewijzigd. Je offline wijziging
+    is niet bewaard.”); changed before, the change from here is written (only the fields it
+    changes, so other fields stay). A gone item drops the change (and is told); a refused write is
+    dropped and told with the service's reason; no answer, 401, 429 or a server error keeps it.
+    A new item's real id replaces the temporary one in the waiting writes and in the app (tasks,
+    timers, the timer chosen with "Hier verdergaan", plans and meeting links in the planning
+    document). A timer started offline reaches the phones once it has its real id. A load never
+    undoes a waiting change: items with a waiting write keep their local version.
+  - **Showing it:** offline, or while changes wait, the refresh button becomes a cloud icon
+    (Windows/web: "Offline" and the number of waiting changes; Android: the icon with a badge);
+    its label says when the data was last updated and how many changes wait, and pressing it tries
+    again. After sending: "Offline wijziging bewaard" / "N offline wijzigingen bewaard".
 
 ## 7. Identity
 
