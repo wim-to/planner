@@ -235,8 +235,10 @@ class PlannerRepository(
             _planning.value = PlanningDoc.decode(planningSync.sync())
             _state.update { it.copy(syncError = null) }
             recompute()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            _state.update { it.copy(syncError = errorOf(e, Service.GOOGLE, "sync")) }
+            _state.update { it.copy(syncError = errorOf(e, Service.GOOGLE, SYNC_LABEL)) }
         }
     }
 
@@ -250,7 +252,7 @@ class PlannerRepository(
             settingsSync.update(SettingsCodec.encode(next))
             delay(DEBOUNCE_MS)
             runCatching { settingsSync.sync() }.onSuccess { _settings.value = SettingsCodec.decode(it) }
-                .onFailure { e -> _state.update { it.copy(syncError = errorOf(e, Service.GOOGLE, "sync")) } }
+                .onFailure { e -> if (e !is kotlinx.coroutines.CancellationException) _state.update { it.copy(syncError = errorOf(e, Service.GOOGLE, SYNC_LABEL)) } }
         }
     }
 
@@ -273,7 +275,7 @@ class PlannerRepository(
             planningSync.update(PlanningDoc.encode(next))
             delay(DEBOUNCE_MS)
             runCatching { planningSync.sync() }.onSuccess { _planning.value = PlanningDoc.decode(it) }
-                .onFailure { e -> _state.update { it.copy(syncError = errorOf(e, Service.GOOGLE, "sync")) } }
+                .onFailure { e -> if (e !is kotlinx.coroutines.CancellationException) _state.update { it.copy(syncError = errorOf(e, Service.GOOGLE, SYNC_LABEL)) } }
         }
     }
 
@@ -1494,6 +1496,12 @@ class PlannerRepository(
 
         /** [LoadError.detail] of a Toggl call that was refused for too many calls. */
         const val RATE_LIMITED = "rate_limited"
+
+        /** [LoadError.label] of the settings and planning documents' sync with the Planner server. */
+        const val SYNC_LABEL = "sync"
+
+        /** A short reason for a failed sync in the error bar: the first line of the message, at most 120 characters. */
+        fun syncReason(detail: String?): String = detail?.lineSequence()?.firstOrNull()?.trim()?.take(120)?.takeIf { it.isNotEmpty() } ?: "?"
 
         /** [LoadError.detail] of a Google call refused for a missing scope: sign in to Google again. */
         const val GOOGLE_SCOPE = "google_scope"
