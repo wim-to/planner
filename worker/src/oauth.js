@@ -23,13 +23,17 @@
 /** How long a sign-in may take from opening the browser to the app redeeming the code. */
 export const STATE_TTL_MS = 15 * 60 * 1000;
 
-/** Google scopes: who you are, your calendar list (read only) and the events in your calendars. */
+/**
+ * Google scopes: who you are, your calendar list (read, and add a calendar someone shared with
+ * you), the events in your calendars and your Google Tasks.
+ */
 export const GOOGLE_SCOPES = [
   'openid',
   'email',
   'profile',
-  'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+  'https://www.googleapis.com/auth/calendar.calendarlist',
   'https://www.googleapis.com/auth/calendar.events',
+  'https://www.googleapis.com/auth/tasks',
 ];
 
 /** Where each app wants the code delivered. `windows` uses a local port chosen by the app. */

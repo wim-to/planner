@@ -33,7 +33,7 @@ secrets: see [installation.md](installation.md).
 
 In the [Google Cloud console](https://console.cloud.google.com), create a project **Planner**.
 
-1. **APIs & Services → Library:** enable **Google Calendar API**.
+1. **APIs & Services → Library:** enable **Google Calendar API** and **Google Tasks API**.
 2. **Google Auth Platform → Branding** (the consent screen): app name Planner, support e-mail,
    home page `https://planner.wim.to`, privacy policy `https://planner.wim.to/privacy`, authorised
    domain `wim.to`. **No logo:** uploading one makes Google require verification first.
@@ -43,8 +43,10 @@ In the [Google Cloud console](https://console.cloud.google.com), create a projec
    for your own use. Verification (domain in Search Console, a demo video, a review of the scopes)
    is only needed before other people use it.
 4. **Data access → Add scopes:** `openid`, `email`, `profile`,
-   `https://www.googleapis.com/auth/calendar.calendarlist.readonly` and
-   `https://www.googleapis.com/auth/calendar.events` (the list in `worker/src/oauth.js`).
+   `https://www.googleapis.com/auth/calendar.calendarlist`,
+   `https://www.googleapis.com/auth/calendar.events` and `https://www.googleapis.com/auth/tasks`
+   (the list in `worker/src/oauth.js`). After a scope is added, every device signs in to Google
+   again once to grant it.
 5. **Clients → Create client → Web application**, name "Planner". Authorised redirect URI:
    `https://planner.wim.to/auth/google/callback` (exactly this). Copy the client ID and secret.
 
