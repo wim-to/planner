@@ -103,7 +103,7 @@ function SourceErrors() {
       const account = sourceAccount(src);
       if (!accounts[account]?.connected) {
         if (!off.includes(account)) off.push(account);
-      } else if (v && v.error) errors.push({ text: t('tasks.sourceError', { source: src.title || t(`service.${src.type}`), error: v.error }), detail: v.error, reauth: !!v.reauth });
+      } else if (v && v.error) errors.push({ text: v.reauth ? v.error : t('tasks.sourceError', { source: src.title || t(`service.${src.type}`), error: v.error }), detail: v.error, reauth: !!v.reauth });
     });
   }
   if (!errors.length && !off.length) return null;
