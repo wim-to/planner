@@ -119,6 +119,8 @@ object Format {
     }
 
     fun loadError(res: Resources, e: LoadError): String = when {
+        e.label == PlannerRepository.SYNC_LABEL ->
+            if (e.offline) res.getString(R.string.error_sync_offline) else res.getString(R.string.error_sync, PlannerRepository.syncReason(e.detail))
         e.offline -> res.getString(R.string.error_offline_source, e.label)
         e.detail == PlannerRepository.RATE_LIMITED -> res.getString(R.string.error_toggl_rate_limited)
         e.detail == PlannerRepository.GOOGLE_SCOPE -> res.getString(R.string.error_google_scope)

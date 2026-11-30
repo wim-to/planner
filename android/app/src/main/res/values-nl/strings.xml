@@ -467,4 +467,6 @@
     <string name="toggl_edit">Bewerken in Toggl</string>
     <string name="toggl_entry_running">Loopt</string>
     <string name="toggl_entry_duration">Duur</string>
+    <string name="error_sync">Je instellingen konden niet gesynchroniseerd worden met de Planner-server (%1$s). Planner probeert het zo opnieuw.</string>
+    <string name="error_sync_offline">Offline: je instellingen worden gesynchroniseerd zodra er verbinding is.</string>
 </resources>

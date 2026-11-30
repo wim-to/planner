@@ -474,4 +474,6 @@
     <string name="toggl_edit">Modifier dans Toggl</string>
     <string name="toggl_entry_running">En cours</string>
     <string name="toggl_entry_duration">Durée</string>
+    <string name="error_sync">Vos réglages n\'ont pas pu être synchronisés avec le serveur Planner (%1$s). Planner réessaie sous peu.</string>
+    <string name="error_sync_offline">Hors ligne : vos réglages seront synchronisés dès que la connexion revient.</string>
 </resources>
