@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import to.wim.planner.data.api.ClickUpClient
 import to.wim.planner.data.api.TogglClient
 import to.wim.planner.data.api.GoogleCalendarClient
+import to.wim.planner.data.api.GoogleTasksClient
 import to.wim.planner.data.api.NotionClient
 import to.wim.planner.data.api.OkHttpTransport
 import to.wim.planner.data.api.PushClient
@@ -91,6 +92,7 @@ class PlannerApp : Application() {
             google = GoogleCalendarClient(googleCaller),
             notion = NotionClient(notionCaller),
             clickup = ClickUpClient(clickupCaller),
+            gtasks = GoogleTasksClient(googleCaller),
             toggl = TogglClient(http, togglCaller),
             settingsSync = DocSyncer(
                 api(SyncClient.SETTINGS),

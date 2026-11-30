@@ -70,15 +70,15 @@ data class CalEvent(
     val selfAttendee: Attendee? get() = attendees.firstOrNull { it.self && !it.organizer }
 }
 
-enum class SourceKind { NOTION, CLICKUP }
+enum class SourceKind { NOTION, CLICKUP, GTASKS }
 
 @Serializable
 data class Person(val id: String, val name: String, val email: String? = null)
 
-/** A Notion page or ClickUp task as Planner shows it. */
+/** A Notion page, ClickUp task or Google Tasks task as Planner shows it. */
 @Serializable
 data class Task(
-    /** Notion: page id as 32 lowercase hex; ClickUp: "cu:" + task id. Matches what a slot description holds. */
+    /** Notion: page id as 32 lowercase hex; ClickUp: "cu:" + task id; Google Tasks: "gtasks:" + task id. Matches what a slot description holds. */
     val id: String,
     val kind: SourceKind,
     val url: String,
@@ -102,11 +102,21 @@ data class Task(
     val people: List<Person> = emptyList(),
     /** ClickUp list id (statuses and members are per list). */
     val listId: String? = null,
+    /** Google Tasks: the task's notes. */
+    val notes: String? = null,
 ) {
-    val rawId: String get() = if (kind == SourceKind.CLICKUP) id.removePrefix("cu:") else id
+    val rawId: String get() = when (kind) {
+        SourceKind.CLICKUP -> id.removePrefix("cu:")
+        SourceKind.GTASKS -> id.removePrefix("gtasks:")
+        SourceKind.NOTION -> id
+    }
 
     /** Key of this task in the synced `planning` document's `meetings`. */
-    val meetingKey: String get() = (if (kind == SourceKind.CLICKUP) "clickup:" else "notion:") + rawId
+    val meetingKey: String get() = when (kind) {
+        SourceKind.CLICKUP -> "clickup:$rawId"
+        SourceKind.GTASKS -> "gtasks:$rawId"
+        SourceKind.NOTION -> "notion:$rawId"
+    }
 
     val done: Boolean get() = statusGroup == "complete" || statusGroup == "done" || statusGroup == "closed"
 }

@@ -71,7 +71,10 @@ import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.model.o
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
+import to.wim.planner.data.model.GoogleTasks
 import to.wim.planner.ui.components.ChoiceField
+import to.wim.planner.ui.components.ConfirmDialog
+import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.DatePickerButton
 import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.SectionTitle
@@ -96,6 +99,11 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     var cuPeople by remember { mutableStateOf(task.people.map { it.id }.toSet()) }
     var saving by remember { mutableStateOf(false) }
     var pickPeople by remember { mutableStateOf<String?>(null) }
+    // Google Tasks: title, notes and deadline are edited here and saved with Opslaan.
+    var gtTitle by remember(task.id) { mutableStateOf(task.title) }
+    var gtNotes by remember(task.id) { mutableStateOf(task.notes.orEmpty()) }
+    var gtDue by remember(task.id) { mutableStateOf(Dates.parseDay(task.deadline)) }
+    var confirmDelete by remember { mutableStateOf(false) }
 
     LaunchedEffect(task.id) {
         if (task.kind == SourceKind.NOTION) {
@@ -112,7 +120,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 }
                 if (sc.props.any { it.type == "people" }) users = vm.repo.notionUsers()
             }
-        } else {
+        } else if (task.kind == SourceKind.CLICKUP) {
             statuses = vm.repo.clickUpStatuses(task)
             users = vm.repo.clickUpMembers(task)
         }
@@ -123,7 +131,27 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
 
     fun save() {
         saving = true
-        if (task.kind == SourceKind.NOTION) {
+        if (task.kind == SourceKind.GTASKS) {
+            val fwd = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
+            val back = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
+            val title = gtTitle.trim().ifEmpty { task.title }
+            if (title != task.title) {
+                fwd["title"] = JsonPrimitive(title)
+                back["title"] = JsonPrimitive(task.title)
+            }
+            if (gtNotes != task.notes.orEmpty()) {
+                fwd["notes"] = JsonPrimitive(gtNotes)
+                back["notes"] = JsonPrimitive(task.notes.orEmpty())
+            }
+            val oldDue = Dates.parseDay(task.deadline)
+            if (gtDue != oldDue) {
+                fwd["due"] = GoogleTasks.dueFor(gtDue)
+                back["due"] = GoogleTasks.dueFor(oldDue)
+            }
+            if (fwd.isEmpty()) return onDismiss()
+            val updated = task.copy(title = title, notes = gtNotes, deadline = gtDue?.toString(), deadlineFull = gtDue?.toString())
+            vm.saveGoogleTask(task, JsonObject(fwd), updated, JsonObject(back)) { ok -> saving = false; if (ok) onDismiss() }
+        } else if (task.kind == SourceKind.NOTION) {
             val (fwd, back) = TaskProps.diff(types, before.toMap(), values.toMap())
             if (fwd.isEmpty()) return onDismiss()
             val st = schema?.statusProp?.let { values[it] as? String } ?: task.status
@@ -176,7 +204,13 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         filledConfirm = true,
         onDismiss = onDismiss,
         onConfirm = ::save,
-        actions = { IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, task.url.toUri())) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(if (task.kind == SourceKind.NOTION) R.string.open_in_notion else R.string.open_in_clickup)) } },
+        actions = { IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, task.url.toUri())) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(
+            when (task.kind) {
+                SourceKind.NOTION -> R.string.open_in_notion
+                SourceKind.CLICKUP -> R.string.open_in_clickup
+                SourceKind.GTASKS -> R.string.open_in_gtasks
+            },
+        )) } },
     ) {
         // The title gets room to wrap here instead of being cut off in the top bar.
         val project = model.settings.project(task.projectId)
@@ -247,6 +281,36 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     }
                 }
             }
+            task.kind == SourceKind.GTASKS -> {
+                SectionTitle(stringResource(R.string.task_properties), place = Place.GTASKS)
+                OutlinedTextField(
+                    gtTitle,
+                    { gtTitle = it },
+                    label = { Text(stringResource(R.string.field_title)) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                OutlinedTextField(
+                    gtNotes,
+                    { gtNotes = it },
+                    label = { Text(stringResource(R.string.field_notes)) },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.field_deadline), Modifier.weight(1f))
+                    DatePickerButton(stringResource(R.string.field_deadline), gtDue, gtDue?.let(Format::dayMedium) ?: stringResource(R.string.none), { gtDue = it })
+                    if (gtDue != null) IconButton(onClick = { gtDue = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
+                }
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Completing closes the task screen: the task leaves the lists and "Ongedaan maken" brings it back.
+                    Button(onClick = { saving = true; vm.completeGoogleTask(task) { ok -> saving = false; if (ok) onDismiss() } }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.action_complete))
+                    }
+                    OutlinedButton(onClick = { confirmDelete = true }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.action_delete))
+                    }
+                }
+            }
             else -> {
                 SectionTitle(stringResource(R.string.task_properties))
                 ChoiceField(
@@ -266,6 +330,17 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         }
         PlanningSection(task, model, vm)
         TimeSection(task, model, onOpenEntry, onStartTimer)
+    }
+
+    if (confirmDelete) {
+        ConfirmDialog(
+            stringResource(R.string.task_delete_title),
+            task.title,
+            stringResource(R.string.action_delete),
+            onConfirm = { confirmDelete = false; saving = true; vm.deleteGoogleTask(task) { ok -> saving = false; if (ok) onDismiss() } },
+            onDismiss = { confirmDelete = false },
+            destructive = true,
+        )
     }
 
     pickPeople?.let { prop ->
@@ -317,7 +392,7 @@ private fun PlanningSection(task: Task, model: CalendarModel, vm: PlannerViewMod
     var allDay by remember(task.ps) { mutableStateOf(plan?.allDay ?: false) }
     var startMin by remember(task.ps) { mutableIntStateOf(plan?.takeIf { !it.allDay }?.let { Dates.minuteOfDay(it.start, zone) } ?: 9 * 60) }
     var endMin by remember(task.ps) { mutableIntStateOf(plan?.takeIf { !it.allDay }?.let { Dates.minuteOfDay(it.end, zone).let { m -> if (m == 0) 24 * 60 else m } } ?: 10 * 60) }
-    SectionTitle(stringResource(R.string.planning))
+    SectionTitle(stringResource(R.string.planning), place = if (task.kind == SourceKind.GTASKS) Place.PLANNER else null)
     if (task.planProp == null) {
         Text(stringResource(R.string.notice_no_planning), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
