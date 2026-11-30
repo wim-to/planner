@@ -28,8 +28,8 @@ use the app; Notion and ClickUp are optional and each can be connected/disconnec
 
 ## 2. APIs
 
-- Google Calendar v3 (`https://www.googleapis.com/calendar/v3`, bearer token): `users/me/calendarList`,
-  `calendars/{id}/events` (singleEvents=true, orderBy=startTime, timeMin/timeMax, eventTypes
+- Google Calendar v3 (`https://www.googleapis.com/calendar/v3`, bearer token): `users/me/calendarList`
+  (list; insert `{id}` to add a calendar someone shared), `calendars/{id}/events` (singleEvents=true, orderBy=startTime, timeMin/timeMax, eventTypes
   default/outOfOffice/focusTime/fromGmail), insert/patch/delete events. Allows CORS, so the web
   calls it directly.
 - Notion (`https://api.notion.com/v1`, `Notion-Version: 2022-06-28`): `search` (filter object
@@ -400,10 +400,25 @@ project is not offered in the new-timer dialog.
   bovenop" (Settings › Windows, device-only, on by default) keeps it above other windows. The mini
   size and position are remembered on this PC. On Windows 11 (build 22621+) the window uses Mica.
 - **Settings**: accounts (Google, Notion, ClickUp: connect / disconnect / status), calendars
-  (on, colour, slot calendar), projects (name, colour, order, task sources, time tracking),
+  (on, colour, slot calendar; see "Shared calendars" below), projects (name, colour, order, task sources, time tracking),
   display (theme, hours, week start, language, date and time format, "Toon Openen in Notion",
   "Toon verwijderen"; Android 12+ also "Dynamische kleuren", device-only, off by default), Notion
   "Pagina's kiezen" while connected (Notion's page picker again), export/import.
+- **Shared calendars** (Wim, 2026-11-30; Windows, web and Android alike). Every calendar in your
+  Google calendar list shows, also the ones others shared with you or you subscribed to. Its
+  `accessRole` decides what Planner does with it: `owner` and `writer` are editable (events,
+  dragging, slots, slot calendar and calendar sync destination); `reader` is read only;
+  `freeBusyReader` is read only and its events, which come without details, are titled "Bezet".
+  An event on a writable calendar that the calendar itself organizes (a colleague's calendar you
+  may edit) counts as your own. In Settings › Agenda's, when there are calendars of others, the
+  list is split into "Mijn agenda's" (owner) and "Gedeeld en andere"; a read-only calendar shows a
+  lock (Windows/web) or "Alleen lezen" / "Alleen vrij/bezet" under its name (Android), a phone
+  calendar keeps "Op deze telefoon". Under the list, **Gedeelde agenda toevoegen** takes an
+  e-mail address, a calendar ID or a Google Calendar link (`cid=` or `src=`) and adds that calendar
+  to your Google calendar list (`calendarList.insert`), so it also appears in Google Calendar; a
+  calendar that doesn't exist or isn't shared with you gives "Geen agenda gevonden…", a sign-in
+  without the `calendar.calendarlist` scope gives "Meld je opnieuw aan bij Google…". Logic:
+  `windows/src/lib/calendars.js`, `android/.../data/model/SharedCalendars.kt`.
 - **Agendasynchronisatie** (calendar sync; Wim, 2026-11-28: advanced, desktop and web only, NOT on
   Android or the phone layout ≤599 px; it must really copy events). A port of Wim's Apps Script
   "Calendar Sync", same settings key `calsync` in the synced settings document, same field names:

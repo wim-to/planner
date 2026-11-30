@@ -203,6 +203,16 @@
     <string name="account_expired">Anmeldung abgelaufen</string>
     <string name="account_needs_google">Melde dich zuerst mit Google an</string>
     <string name="calendars_none">Keine Kalender gefunden.</string>
+    <string name="calendars_mine">Meine Kalender</string>
+    <string name="calendars_other">Geteilt und weitere</string>
+    <string name="calendar_read_only">Nur lesen</string>
+    <string name="calendar_busy_only">Nur frei/beschäftigt</string>
+    <string name="calendar_add">Geteilten Kalender hinzufügen</string>
+    <string name="calendar_add_hint">E-Mail-Adresse oder Kalender-ID</string>
+    <string name="calendar_add_action">Hinzufügen</string>
+    <string name="notice_calendar_added">%1$s hinzugefügt</string>
+    <string name="notice_calendar_not_found">Kein Kalender mit dieser Adresse, oder er ist nicht mit dir geteilt</string>
+    <string name="notice_calendar_sign_in_again">Melde dich erneut bei Google an, um Kalender hinzuzufügen</string>
     <string name="device_calendars">Kalender auf diesem Telefon</string>
     <string name="device_calendar_label">Auf diesem Telefon</string>
     <string name="slot_calendar">Kalender für Zeitfenster</string>

@@ -2,7 +2,8 @@
 // notifications, calendar sync (desktop and web), Windows start-up and the JSON backup.
 // Everything except accounts and "Start bij aanmelden" is in the synced settings document.
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown16Regular, ArrowSwap16Regular, ArrowUp16Regular, ChevronRight16Regular, Delete16Regular, Open16Regular } from '@fluentui/react-icons';
+import { ArrowDown16Regular, ArrowSwap16Regular, ArrowUp16Regular, CalendarClock16Regular, ChevronRight16Regular, Delete16Regular, LockClosed16Regular, Open16Regular } from '@fluentui/react-icons';
+import { busyOnly, calendarAddress, groupCalendars } from '../lib/calendars.js';
 import { useStore } from '../store/useStore.js';
 import { ROUNDING, VIEWS, exportSettings, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
@@ -146,18 +147,70 @@ export function CalendarList() {
   };
   if (calError) return <p className="error-line">{t('settings.calError', { error: calError })}</p>;
   if (!calendars.length) return <p className="muted">{t('common.loading')}</p>;
-  return (
+  const { mine, other } = groupCalendars(calendars);
+  const rows = (list) => (
     <div className="list">
-      {calendars.map((c) => (
+      {list.map((c) => (
         <div key={c.id} className="list-row">
           <label className="check grow">
             <input type="checkbox" checked={calOn(c.id)} onChange={(e) => setCal(c.id, { on: e.target.checked })} />
             <span className="ellipsis">{c.name}</span>
           </label>
+          <CalendarRole cal={c} />
           <ColorPicker value={calColor(c.id)} label={t('settings.calColor', { name: c.name })} onChange={(color) => setCal(c.id, { color })} />
         </div>
       ))}
     </div>
+  );
+  if (!other.length) return rows(mine);
+  return (
+    <>
+      <h3 className="section-title">{t('settings.calsMine')}</h3>
+      {rows(mine)}
+      <h3 className="section-title">{t('settings.calsOther')}</h3>
+      {rows(other)}
+    </>
+  );
+}
+
+/** A small icon for a calendar you can't change: read only, or only free/busy. */
+export function CalendarRole({ cal }) {
+  const t = useT();
+  if (cal.writable !== false) return null;
+  const label = t(busyOnly(cal) ? 'settings.calBusyOnly' : 'settings.calReadOnly');
+  const Icon = busyOnly(cal) ? CalendarClock16Regular : LockClosed16Regular;
+  return (
+    <span className="muted cal-role" title={label} role="img" aria-label={label}>
+      <Icon />
+    </span>
+  );
+}
+
+/** A calendar someone shared with you: their e-mail address, the calendar ID or its Google Calendar link. */
+function AddSharedCalendar() {
+  const t = useT();
+  const addCalendar = useStore((s) => s.addCalendar);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const address = calendarAddress(text);
+  return (
+    <Field label={t('settings.calAdd')} place={<PlaceIcon place="google" />}>
+      <form
+        className="row"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!address || busy) return;
+          setBusy(true);
+          if (await addCalendar(address)) setText('');
+          setBusy(false);
+        }}
+      >
+        <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder={t('settings.calAddPlaceholder')} aria-label={t('settings.calAdd')} inputMode="email" autoComplete="off" spellCheck={false} />
+        <button type="submit" className="btn" disabled={!address || busy}>
+          {t('settings.calAddButton')}
+        </button>
+      </form>
+    </Field>
   );
 }
 
@@ -189,6 +242,7 @@ function Calendars() {
   return (
     <Section id="s-cals" title={t('settings.calendars')}>
       <CalendarList />
+      <AddSharedCalendar />
       <SlotCalendarField />
       <p className="muted small" style={{ margin: 0 }}>{t('settings.slotCalHelp')}</p>
       <div>

@@ -54,6 +54,7 @@ import to.wim.planner.data.model.RemoteTimer
 import to.wim.planner.data.model.RemoteTimerEvent
 import to.wim.planner.data.model.SeriesScope
 import to.wim.planner.data.model.SettingsCodec
+import to.wim.planner.data.model.SharedCalendars
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.SyncMerge
@@ -175,6 +176,8 @@ class PlannerRepository(
     private val device: DeviceCalendarSource? = null,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
     private val clock: () -> Long = System::currentTimeMillis,
+    /** The translated "Bezet" for events of a calendar that shares only free/busy. */
+    private val busyTitle: () -> String = { "" },
 ) {
     private val _settings = MutableStateFlow(PlannerSettings())
     val settings: StateFlow<PlannerSettings> = _settings.asStateFlow()
@@ -395,7 +398,24 @@ class PlannerRepository(
         val phoneEvents = if (device == null) emptyList() else on.mapNotNull { id -> phone.firstOrNull { it.id == id } }.map { c ->
             async { runCatching { device.events(c, c.id, from, to, z) }.getOrDefault(emptyList()) }
         }.awaitAll().flatten()
-        googleEvents + DeviceCalendars.withoutDuplicates(phoneEvents, googleEvents)
+        SharedCalendars.withBusyTitles(googleEvents, calendars, busyTitle()) + DeviceCalendars.withoutDuplicates(phoneEvents, googleEvents)
+    }
+
+    /** Adds a calendar someone shared with you to your Google list (and so to Planner); true when it worked. */
+    suspend fun addCalendar(address: String): Boolean = try {
+        val cal = google.addCalendar(address)
+        _notices.emit(Notice.CalendarAdded(cal?.name ?: address))
+        true
+    } catch (e: ApiException) {
+        when (e.code) {
+            400, 404 -> _notices.emit(Notice.CalendarNotFound)
+            403 -> _notices.emit(Notice.CalendarSignInAgain)
+            else -> report(e, Service.GOOGLE)
+        }
+        false
+    } catch (e: Exception) {
+        report(e, Service.GOOGLE)
+        false
     }
 
     private data class TogglLoad(

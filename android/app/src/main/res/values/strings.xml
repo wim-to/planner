@@ -203,6 +203,16 @@
     <string name="account_expired">Sign-in expired</string>
     <string name="account_needs_google">Sign in with Google first</string>
     <string name="calendars_none">No calendars found.</string>
+    <string name="calendars_mine">My calendars</string>
+    <string name="calendars_other">Shared and other</string>
+    <string name="calendar_read_only">Read only</string>
+    <string name="calendar_busy_only">Free/busy only</string>
+    <string name="calendar_add">Add a shared calendar</string>
+    <string name="calendar_add_hint">E-mail address or calendar ID</string>
+    <string name="calendar_add_action">Add</string>
+    <string name="notice_calendar_added">%1$s added</string>
+    <string name="notice_calendar_not_found">No calendar with that address, or it isn\'t shared with you</string>
+    <string name="notice_calendar_sign_in_again">Sign in to Google again to add calendars</string>
     <string name="device_calendars">Calendars on this phone</string>
     <string name="device_calendar_label">On this phone</string>
     <string name="slot_calendar">Calendar for time slots</string>

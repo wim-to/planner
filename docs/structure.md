@@ -72,6 +72,7 @@ planner/
 │       │   ├── newKinds.js           What "+" offers (Afspraak, Tijdslot, Taak, Timer), timer now or for a chosen range, where a task can go
 │       │   ├── recurring.js          "This event / this and following / all" edits
 │       │   ├── guests.js             Guest chips, suggestions and the attendees written to Google
+│       │   ├── calendars.js          Calendars of others: grouping, busy-only events, the address to add one by
 │       │   ├── onboarding.js         First-run steps
 │       │   ├── dates.js, pkce.js, webSession.js
 │       └── locales/                  nl-BE (default), en-GB, fr, de, es, it

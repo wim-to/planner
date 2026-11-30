@@ -37,6 +37,13 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import to.wim.planner.data.model.SharedCalendars
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.runtime.LaunchedEffect
 import to.wim.planner.data.model.AppLanguage
 import to.wim.planner.data.model.DisplayFormat
@@ -149,12 +156,20 @@ fun SettingsScreen(
 
         SectionTitle(stringResource(R.string.settings_calendars))
         if (calendars.isEmpty()) Text(stringResource(R.string.calendars_none), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        calendars.forEach { c ->
+        val (mine, other) = SharedCalendars.group(calendars)
+        @Composable
+        fun calendarRow(c: CalendarInfo) {
             val pref = settings.cal[c.id] ?: CalendarPref()
             val colorLabel = stringResource(R.string.color) + ": " + c.name
+            val role = when {
+                DeviceCalendars.isDevice(c.id) -> stringResource(R.string.device_calendar_label)
+                SharedCalendars.busyOnly(c) -> stringResource(R.string.calendar_busy_only)
+                !c.writable -> stringResource(R.string.calendar_read_only)
+                else -> null
+            }
             SwitchRow(
                 title = c.name,
-                subtitle = if (DeviceCalendars.isDevice(c.id)) stringResource(R.string.device_calendar_label) else null,
+                subtitle = role,
                 checked = pref.on,
                 onChange = { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } },
                 leading = {
@@ -164,6 +179,15 @@ fun SettingsScreen(
                 },
             )
         }
+        if (other.isEmpty()) {
+            mine.forEach { calendarRow(it) }
+        } else {
+            GroupLabel(stringResource(R.string.calendars_mine))
+            mine.forEach { calendarRow(it) }
+            GroupLabel(stringResource(R.string.calendars_other))
+            other.forEach { calendarRow(it) }
+        }
+        if (calendars.isNotEmpty()) AddSharedCalendar(vm)
         DeviceCalendarsSwitch(vm)
         SectionTitle(stringResource(R.string.slot_calendar), place = Place.GOOGLE)
         ChoiceField(
@@ -412,3 +436,48 @@ private fun leadLabel(m: Int): String = when (m) {
 
 @Composable
 private fun longLabel(h: Int): String = if (h == 0) stringResource(R.string.off) else pluralStringResource(R.plurals.after_hours, h, h)
+
+/** A small label above a group of rows inside a section. */
+@Composable
+private fun GroupLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+    )
+}
+
+/** A calendar someone shared with you: their e-mail address, the calendar ID or its Google Calendar link. */
+@Composable
+private fun AddSharedCalendar(vm: PlannerViewModel) {
+    var text by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val address = SharedCalendars.address(text)
+    val add = {
+        if (address != null && !busy) {
+            busy = true
+            vm.addCalendar(address) { ok ->
+                busy = false
+                if (ok) text = ""
+            }
+        }
+    }
+    val addLabel = stringResource(R.string.calendar_add_action)
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it },
+        label = { Text(stringResource(R.string.calendar_add)) },
+        placeholder = { Text(stringResource(R.string.calendar_add_hint)) },
+        singleLine = true,
+        enabled = !busy,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done, autoCorrectEnabled = false),
+        keyboardActions = KeyboardActions(onDone = { add() }),
+        trailingIcon = {
+            IconButton(onClick = { add() }, enabled = address != null && !busy) {
+                Icon(Icons.Outlined.Add, contentDescription = addLabel)
+            }
+        },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}

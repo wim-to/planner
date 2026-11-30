@@ -203,6 +203,16 @@
     <string name="account_expired">Sesión caducada</string>
     <string name="account_needs_google">Primero inicia sesión con Google</string>
     <string name="calendars_none">No se han encontrado calendarios.</string>
+    <string name="calendars_mine">Mis calendarios</string>
+    <string name="calendars_other">Compartidos y otros</string>
+    <string name="calendar_read_only">Solo lectura</string>
+    <string name="calendar_busy_only">Solo libre/ocupado</string>
+    <string name="calendar_add">Añadir un calendario compartido</string>
+    <string name="calendar_add_hint">Correo o ID del calendario</string>
+    <string name="calendar_add_action">Añadir</string>
+    <string name="notice_calendar_added">%1$s añadido</string>
+    <string name="notice_calendar_not_found">No hay ningún calendario con esa dirección, o no está compartido contigo</string>
+    <string name="notice_calendar_sign_in_again">Vuelve a iniciar sesión en Google para añadir calendarios</string>
     <string name="device_calendars">Calendarios de este teléfono</string>
     <string name="device_calendar_label">En este teléfono</string>
     <string name="slot_calendar">Calendario para franjas horarias</string>

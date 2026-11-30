@@ -16,6 +16,7 @@ import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsy
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
+import { withBusyTitles } from '../lib/calendars.js';
 import { endSeriesBefore, followingRecurrence, shiftSeriesTimes } from '../lib/recurring.js';
 import { buildSchedule, createNotifier, normalizeNotify } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
@@ -334,6 +335,20 @@ export const useStore = create((set, get) => {
         set({ calError: errText(e) });
       }
     },
+    /** Adds a calendar someone shared with you to your Google list (and so to Planner); true when it worked. */
+    async addCalendar(address) {
+      try {
+        const cal = await api.google.addCalendar(address);
+        await get().loadCalendars();
+        get().loadEvents({ quiet: true });
+        toast(t('settings.calAdded', { name: cal.name }));
+        return true;
+      } catch (e) {
+        const key = e.status === 404 || e.status === 400 ? 'settings.calAddNotFound' : e.status === 403 ? 'settings.calAddSignIn' : null;
+        toast(key ? t(key) : t('settings.calAddFailed', { error: errText(e) }), 'error');
+        return false;
+      }
+    },
     calOn(id) {
       const c = get().settings.cal[id];
       return c ? c.on !== false : true;
@@ -363,7 +378,7 @@ export const useStore = create((set, get) => {
           events.push(...get().events.filter((ev) => ev.calId === res.id));
         } else events.push(...res.list);
       }
-      set({ events, eventErrors, loadingEvents: false, loadedRange: { from, to } });
+      set({ events: withBusyTitles(events, calendars, t('event.busy')), eventErrors, loadingEvents: false, loadedRange: { from, to } });
     },
 
     eventWrite: async (fn) => {
