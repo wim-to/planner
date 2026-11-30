@@ -58,7 +58,8 @@ planner/
 │       ├── store/useStore.js         All state and actions (Zustand): load, plan, save, undo, timers, sync
 │       ├── components/               Calendar, Tasks, Time (with Lopende timers, Recent, the Windows mini timer), Panels (event, slot, task, time, "+", Tonen, Zoeken, stop, Settings), Settings, ui (SidePanel: the one panel shell), Onboarding, ui
 │       ├── lib/                      Plain modules, each with a *.test.js where it has logic
-│       │   ├── google.js, notion.js, clickup.js   The three API clients (through the platform's request door)
+│       │   ├── google.js, notion.js, clickup.js   The Calendar, Notion and ClickUp clients (through the platform's request door)
+│       │   ├── gtasks.js             Google Tasks client and task mapping (with the Google sign-in)
 │       │   ├── toggl.js              Toggl Track, read only: GET client, scope matching, load throttle
 │       │   ├── planning.js           Time-slot descriptions, meeting links, deadline buckets, day layout
 │       │   ├── timeTracking.js       Timer rules shared with Time Tracker for Notion (also Recent, running timers, start again)
@@ -100,7 +101,7 @@ planner/
             │   ├── PlannerApp.kt     Creates accounts, repository and stores; starts notifications and the refresh
             │   ├── MainActivity.kt   Compose host; sign-in links, notification and widget targets, shared text
             │   ├── data/
-            │   │   ├── api/          GoogleCalendarClient, NotionClient, ClickUpClient, SyncClient, PushClient, Http (retries)
+            │   │   ├── api/          GoogleCalendarClient, GoogleTasksClient, GoogleScope, NotionClient, ClickUpClient, SyncClient, PushClient, Http (retries)
             │   │   ├── auth/         Accounts and Auth: PKCE sign-in through the server, token renewal
             │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Guests, Agenda, TaskProps, SyncMerge
             │   │   └── repo/         PlannerRepository, DocSyncer (synced documents), PushRegistrar (push token), AndroidStores (DataStore, tokens, offline copy), Notices

@@ -1,0 +1,79 @@
+// Google Tasks: the client against a recorded fake `request`, the task mapping and the scope check.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createGoogleTasks, dueFromGoogle, dueToGoogle, taskFromGoogleTasks } from './gtasks.js';
+import { ApiError, isScopeError } from './google.js';
+
+process.env.TZ = 'Europe/Brussels';
+
+function fake(answers) {
+  const calls = [];
+  const request = async (service, req) => {
+    calls.push({ service, ...req });
+    return answers.shift();
+  };
+  return { request, calls };
+}
+
+test('lists and open tasks are paged through the gtasks door', async () => {
+  const { request, calls } = fake([
+    { status: 200, data: { items: [{ id: 'L1', title: 'Werk' }], nextPageToken: 'n' } },
+    { status: 200, data: { items: [{ id: 'L2', title: 'Thuis' }] } },
+    { status: 200, data: { items: [{ id: 't1', title: 'A' }] } },
+  ]);
+  const g = createGoogleTasks(request);
+  assert.deepEqual(await g.lists(), [{ id: 'L1', name: 'Werk' }, { id: 'L2', name: 'Thuis' }]);
+  assert.equal(calls[0].service, 'gtasks');
+  assert.equal(calls[0].path, 'users/@me/lists');
+  assert.equal(calls[1].query.pageToken, 'n');
+  assert.equal((await g.tasks('L 1')).length, 1);
+  assert.equal(calls[2].path, 'lists/L%201/tasks');
+  assert.equal(calls[2].query.showCompleted, false);
+  assert.equal(calls[2].query.showHidden, false);
+  assert.equal(calls[2].query.maxResults, 100);
+});
+
+test('writes: create, patch and delete on the task path', async () => {
+  const { request, calls } = fake([{ status: 200, data: { id: 'n1' } }, { status: 200, data: {} }, { status: 204, data: null }]);
+  const g = createGoogleTasks(request);
+  assert.deepEqual(await g.create('L', { title: 'x', due: '2026-12-01T00:00:00.000Z' }), { id: 'n1' });
+  await g.patch('L', 't1', { status: 'completed' });
+  await g.remove('L', 't1');
+  assert.deepEqual(calls.map((c) => [c.method, c.path]), [['POST', 'lists/L/tasks'], ['PATCH', 'lists/L/tasks/t1'], ['DELETE', 'lists/L/tasks/t1']]);
+  assert.deepEqual(calls[1].body, { status: 'completed' });
+});
+
+test('due: a date only, read from the first 10 characters, written at midnight UTC', () => {
+  assert.equal(dueFromGoogle('2026-12-03T00:00:00.000Z'), '2026-12-03');
+  assert.equal(dueFromGoogle(undefined), null);
+  assert.equal(dueFromGoogle('nonsense'), null);
+  assert.equal(dueToGoogle('2026-12-03'), '2026-12-03T00:00:00.000Z');
+  assert.equal(dueToGoogle('2026-12-03T23:30:00.000Z'), '2026-12-04T00:00:00.000Z', 'a moment becomes its local date (Brussels)');
+  assert.equal(dueToGoogle(null), null);
+});
+
+test('task mapping: key, url fallback, notes, plan from the planning document, done', () => {
+  const plans = { t1: { ps: '2026-12-01T09:00:00+01:00', pe: '2026-12-01T10:00:00+01:00' } };
+  const a = taskFromGoogleTasks({ id: 't1', title: 'Bellen', notes: 'nr 3', due: '2026-12-05T00:00:00.000Z', status: 'needsAction', webViewLink: 'https://tasks.google.com/task/t1?sa=6' }, { projectId: 'p', listId: 'L', listName: 'Werk', plans });
+  assert.equal(a.key, 'gtasks:t1');
+  assert.equal(a.src, 'gtasks');
+  assert.equal(a.url, 'https://tasks.google.com/task/t1?sa=6');
+  assert.equal(a.notes, 'nr 3');
+  assert.equal(a.deadline, '2026-12-05');
+  assert.equal(a.listId, 'L');
+  assert.equal(a.ps, plans.t1.ps);
+  assert.equal(a.done, false);
+  const b = taskFromGoogleTasks({ id: 't2', status: 'completed' }, { projectId: 'p', listId: 'L', plans: {} });
+  assert.equal(b.url, 'https://tasks.google.com/task/t2');
+  assert.equal(b.title, '');
+  assert.equal(b.ps, null);
+  assert.equal(b.done, true);
+});
+
+test('a sign-in without the Tasks scope is recognised', () => {
+  const scope = new ApiError('gtasks', 403, { error: { code: 403, message: 'Request had insufficient authentication scopes.', details: [{ reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' }] } });
+  assert.equal(isScopeError(scope), true);
+  assert.equal(isScopeError(new ApiError('gtasks', 403, { error: { message: 'The caller does not have permission' } })), false);
+  assert.equal(isScopeError(new ApiError('gtasks', 401, { error: { message: 'insufficient authentication scopes' } })), false);
+  assert.equal(isScopeError(null), false);
+});

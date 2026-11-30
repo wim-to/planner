@@ -19,9 +19,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import to.wim.planner.data.api.ApiException
 import to.wim.planner.data.api.ClickUpClient
+import to.wim.planner.data.api.GoogleScope
+import to.wim.planner.data.api.GoogleTasksClient
 import to.wim.planner.data.api.CuUser
 import to.wim.planner.data.api.EventDraft
 import to.wim.planner.data.api.GoogleCalendarClient
@@ -35,6 +38,9 @@ import to.wim.planner.data.model.Agenda
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.ClickUpSource
+import to.wim.planner.data.model.GTaskList
+import to.wim.planner.data.model.GoogleTasks
+import to.wim.planner.data.model.GoogleTasksSource
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.DeviceCalendar
 import to.wim.planner.data.model.DeviceCalendars
@@ -168,6 +174,7 @@ class PlannerRepository(
     private val google: GoogleCalendarClient,
     private val notion: NotionClient,
     private val clickup: ClickUpClient,
+    private val gtasks: GoogleTasksClient,
     private val toggl: TogglClient,
     private val settingsSync: DocSyncer,
     private val planningSync: DocSyncer,
@@ -505,9 +512,20 @@ class PlannerRepository(
                                     ClickUpClient.parseTask(o, src, p.id, plans[o.s("id")], cuZone)
                                 }
                             }
+                            is GoogleTasksSource -> {
+                                if (!accounts.isConnected(Service.GOOGLE)) throw NotSignedInException(Service.GOOGLE)
+                                gtasks.tasks(src.id).mapNotNull { o ->
+                                    GoogleTasks.parseTask(o, src.id, src, p.id, plans[o.s("id")])
+                                }
+                            }
                         }
                     } catch (e: Exception) {
-                        errors["src:${p.id}:${src.key}"] = errorOf(e, if (src is NotionSource) Service.NOTION else Service.CLICKUP, "${p.name}: ${src.title}")
+                        val service = when (src) {
+                            is NotionSource -> Service.NOTION
+                            is ClickUpSource -> Service.CLICKUP
+                            is GoogleTasksSource -> Service.GOOGLE
+                        }
+                        errors["src:${p.id}:${src.key}"] = errorOf(e, service, "${p.name}: ${src.title}")
                         old.tasks.filter { it.sourceKey == src.key && it.projectId == p.id }
                     }
                 }
@@ -654,6 +672,13 @@ class PlannerRepository(
 
     // ---------------------------------------------------------------- planning tasks
 
+    private fun removeTask(t: Task) {
+        _state.update { st ->
+            val d = st.data.copy(tasks = st.data.tasks.filter { it.id != t.id })
+            st.copy(data = d, membership = membershipOf(d))
+        }
+    }
+
     private fun replaceTask(t: Task) {
         _state.update { st ->
             val d = st.data.copy(tasks = st.data.tasks.map { if (it.id == t.id) t else it })
@@ -686,7 +711,7 @@ class PlannerRepository(
         try {
             when (task.kind) {
                 SourceKind.NOTION -> notion.updatePage(task.id, JsonObject(mapOf(task.planProp to NotionClient.dateValue(values.ps, values.pe))))
-                SourceKind.CLICKUP -> updatePlanning { doc ->
+                SourceKind.CLICKUP, SourceKind.GTASKS -> updatePlanning { doc ->
                     val id = task.rawId
                     doc.copy(plans = if (values.ps == null) doc.plans - id else doc.plans + (id to values))
                 }
@@ -959,6 +984,11 @@ class PlannerRepository(
                     if (plan != null) updatePlanning { it.copy(plans = it.plans + (created.s("id").orEmpty() to values)) }
                     ClickUpClient.parseTask(created, src, p.id, values.takeIf { plan != null }, clickUpZone())
                 }
+                is GoogleTasksSource -> {
+                    val created = gtasks.create(src.id, title, link, GoogleTasks.dueFor(deadline))
+                    if (plan != null) updatePlanning { it.copy(plans = it.plans + (created.s("id").orEmpty() to values)) }
+                    GoogleTasks.parseTask(created, src.id, src, p.id, values.takeIf { plan != null })
+                }
             }
             if (task != null) {
                 _state.update { st ->
@@ -969,7 +999,11 @@ class PlannerRepository(
             _notices.emit(Notice.TaskCreated(task))
             task
         } catch (e: Exception) {
-            report(e, if (src is NotionSource) Service.NOTION else Service.CLICKUP)
+            report(e, when (src) {
+                is NotionSource -> Service.NOTION
+                is ClickUpSource -> Service.CLICKUP
+                is GoogleTasksSource -> Service.GOOGLE
+            })
             null
         }
     }
@@ -1024,6 +1058,90 @@ class PlannerRepository(
             writes--
         }
     }
+
+    /**
+     * Saves a Google Tasks task's title, notes and deadline ([fields] as Google wants them) and
+     * shows [updated] at once; [revert] undoes it from the snackbar.
+     */
+    suspend fun updateGoogleTask(task: Task, fields: JsonObject, updated: Task, revert: JsonObject? = null): Boolean {
+        val list = task.listId ?: return false
+        writes++
+        replaceTask(updated)
+        return try {
+            gtasks.patch(list, task.rawId, fields)
+            _notices.emit(Notice.TaskSaved(revert?.let { r -> { updateGoogleTask(updated, r, task) } }))
+            true
+        } catch (e: Exception) {
+            replaceTask(task)
+            report(e, Service.GOOGLE)
+            false
+        } finally {
+            writes--
+        }
+    }
+
+    /** Marks a Google Tasks task completed: it leaves the lists; "Ongedaan maken" sets it back to needsAction and reloads. */
+    suspend fun completeGoogleTask(task: Task): Boolean {
+        val list = task.listId ?: return false
+        writes++
+        removeTask(task)
+        return try {
+            gtasks.patch(list, task.rawId, JsonObject(mapOf("status" to JsonPrimitive("completed"))))
+            _notices.emit(Notice.TaskCompleted { reopenGoogleTask(task) })
+            true
+        } catch (e: Exception) {
+            replaceTask(task)
+            report(e, Service.GOOGLE)
+            false
+        } finally {
+            writes--
+        }
+    }
+
+    private suspend fun reopenGoogleTask(task: Task) {
+        val list = task.listId ?: return
+        try {
+            // Google keeps the completion date; clear it with the status.
+            gtasks.patch(list, task.rawId, JsonObject(mapOf("status" to JsonPrimitive("needsAction"), "completed" to JsonNull)))
+        } catch (e: Exception) {
+            report(e, Service.GOOGLE)
+            return
+        }
+        // Back in the lists at once, then reloaded for the range on screen.
+        _state.update { st ->
+            if (st.data.tasks.any { it.id == task.id }) st else {
+                val d = st.data.copy(tasks = st.data.tasks + task)
+                st.copy(data = d, membership = membershipOf(d))
+            }
+        }
+        val d = _state.value.data
+        refresh(d.rangeFrom, d.rangeTo, manual = true)
+    }
+
+    /** Deletes a Google Tasks task (and its planning). */
+    suspend fun deleteGoogleTask(task: Task): Boolean {
+        val list = task.listId ?: return false
+        writes++
+        removeTask(task)
+        return try {
+            gtasks.delete(list, task.rawId)
+            if (_planning.value.plans.containsKey(task.rawId)) {
+                updatePlanning { doc -> doc.copy(plans = doc.plans - task.rawId) }
+            }
+            if (_planning.value.meetings.containsKey(task.meetingKey)) dropLink(task.meetingKey)
+            _notices.emit(Notice.TaskDeleted)
+            true
+        } catch (e: Exception) {
+            replaceTask(task)
+            report(e, Service.GOOGLE)
+            false
+        } finally {
+            writes--
+        }
+    }
+
+    /** The lists of the signed-in Google account (the list picker in Settings). */
+    suspend fun googleTaskLists(): List<GTaskList> = gtasks.lists()
 
     suspend fun clickUpStatuses(task: Task) = task.listId?.let { runCatching { clickup.statuses(it) }.getOrNull() }.orEmpty()
 
@@ -1366,7 +1484,7 @@ class PlannerRepository(
     }
 
     private fun errorOf(e: Throwable, service: Service?, label: String): LoadError = when (e) {
-        is ApiException -> LoadError(e.service ?: service, label, e.offline, if (e.rateLimited) RATE_LIMITED else e.message)
+        is ApiException -> if (GoogleScope.isScopeError(e.code, e.body)) LoadError(Service.GOOGLE, label, false, GOOGLE_SCOPE) else LoadError(e.service ?: service, label, e.offline, if (e.rateLimited) RATE_LIMITED else e.message)
         is NotSignedInException -> LoadError(e.service, label, false, "signed_out")
         else -> LoadError(service, label, e is java.io.IOException, e.message)
     }
@@ -1376,6 +1494,9 @@ class PlannerRepository(
 
         /** [LoadError.detail] of a Toggl call that was refused for too many calls. */
         const val RATE_LIMITED = "rate_limited"
+
+        /** [LoadError.detail] of a Google call refused for a missing scope: sign in to Google again. */
+        const val GOOGLE_SCOPE = "google_scope"
 
         /** Days ahead the widgets and the reminders look: the Planning widget shows two weeks. */
         const val AHEAD_DAYS = 15L

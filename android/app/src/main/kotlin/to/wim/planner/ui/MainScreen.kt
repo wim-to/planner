@@ -132,6 +132,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import to.wim.planner.R
 import to.wim.planner.data.auth.Service
+import to.wim.planner.data.repo.PlannerRepository
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.CalendarPref
 import to.wim.planner.data.model.Dates
@@ -278,6 +279,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is Notice.EventMoved -> n.undo
                 is Notice.EventDeleted -> n.undo
                 is Notice.TaskSaved -> n.undo
+                is Notice.TaskCompleted -> n.undo
                 else -> null
             }
             snackbar.currentSnackbarData?.dismiss()
@@ -438,7 +440,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             modifier = Modifier.heightIn(max = monthMax).verticalScroll(rememberScrollState()),
                         )
                     }
-                    Errors(model)
+                    Errors(model, onSignIn)
                     PullToRefreshBox(isRefreshing = state.loading && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
                         PeriodSwipe(enabled = !drag.dragging, onStep = vm::step, columns = if (view.view == CalView.THREE_DAYS) 3 else 0, onShift = vm::shiftDays, modifier = Modifier.fillMaxSize()) {
                             if (view.view == CalView.MONTH) {
@@ -754,7 +756,7 @@ private fun TimerBar(model: CalendarModel, vm: PlannerViewModel, onOpen: (TimeEn
 
 /** One line per source that failed to load; the rest keeps working. */
 @Composable
-private fun Errors(model: CalendarModel) {
+private fun Errors(model: CalendarModel, onSignIn: (Service) -> Unit) {
     val res = LocalResources.current
     val list = model.state.errors.values.toList() + listOfNotNull(model.state.syncError)
     if (list.isEmpty()) return
@@ -769,6 +771,9 @@ private fun Errors(model: CalendarModel) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 list.take(3).forEach { Text(Format.loadError(res, it), style = MaterialTheme.typography.bodySmall) }
                 if (list.size > 3) Text(pluralStringResource(R.plurals.errors_more, list.size - 3, list.size - 3), style = MaterialTheme.typography.bodySmall)
+                if (list.any { it.detail == PlannerRepository.GOOGLE_SCOPE }) {
+                    TextButton(onClick = { onSignIn(Service.GOOGLE) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_sign_in_again)) }
+                }
             }
         }
     }

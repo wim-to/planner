@@ -611,7 +611,7 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
 data class QuickAdd(val title: String = "", val link: String? = null)
 
 /**
- * "+" → Taak, in the web app's order: title, where (a Notion database or ClickUp list), deadline
+ * "+" → Taak, in the web app's order: title, where (a Notion database, ClickUp list or Google Tasks list), deadline
  * and, for a Notion database, its other simple properties (status first, NewKinds.taskFieldDefs);
  * then the link and the planning. Each row is led by an icon, as in the event editor. Toevoegen
  * (or Done on the keyboard) adds it and empties the fields for the next one, as on Windows; a task
@@ -620,9 +620,7 @@ data class QuickAdd(val title: String = "", val link: String? = null)
 @Composable
 fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit) {
     val zone = model.zone
-    val targets = model.settings.projects.flatMap { p ->
-        p.sources.filter { it is NotionSource || (it is ClickUpSource && it.level == "list") }.map { p to it }
-    }
+    val targets = NewKinds.taskTargets(model.settings.projects)
     var target by remember { mutableStateOf(targets.firstOrNull()) }
     var title by rememberSaveable { mutableStateOf(start.title) }
     var link by rememberSaveable { mutableStateOf(start.link.orEmpty()) }

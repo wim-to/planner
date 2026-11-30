@@ -23,6 +23,8 @@ test('slot description: project from the title, team ids, dashed ids and HTML fr
   assert.equal(parsed.project, 'Klant X');
   assert.deepEqual(parsed.keys, ['clickup:86xyz', notionTask.key]);
   assert.equal(keyFromUrl('https://example.com/1a2b3c4d5e6f708192a3b4c5d6e7f809'), null);
+  assert.equal(keyFromUrl('https://tasks.google.com/task/aB3_x-9Z?sa=6'), 'gtasks:aB3_x-9Z');
+  assert.equal(keyFromUrl('https://tasks.google.com/task/q1'), taskKey('gtasks', 'q1'));
 });
 
 const meeting = (start, end, extra = {}) => ({ id: 'ev1', calId: 'work', title: 'Overleg', start, end, allDay: false, hasGuests: true, status: 'confirmed', ...extra });

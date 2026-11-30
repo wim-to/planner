@@ -1,5 +1,18 @@
 # Technical decisions
 
+## 2026-11-30: Google Tasks as a third task source
+
+Wim asked for full read and edit support for Google Tasks. It is a project source like a Notion
+database or a ClickUp list (`{type: "gtasks", id, title}` in the synced settings), and it behaves
+like ClickUp: Google Tasks has no planned time, only a date-only `due`, so the planning lives in
+Planner's `planning` document (`plans[<task id>]`) and `due` is the deadline. It uses the existing
+Google sign-in with one extra scope (`https://www.googleapis.com/auth/tasks`) and the same host as
+Calendar (`www.googleapis.com/tasks/v1`), so there is no new account, server secret or network
+host; the Windows door has a separate `gtasks` service so the Calendar paths stay fixed. A sign-in
+from before the scope gets Google's `ACCESS_TOKEN_SCOPE_INSUFFICIENT` 403, which the apps turn into
+"sign in to Google again". Apps older than this drop `gtasks` sources when they rewrite the
+settings, so Windows, the website and Android are released together.
+
 ## 2026-11-29: Planning document: optional order number for meeting links
 
 Tasks inside a meeting can be reordered by dragging (Windows, the website, Android; Windows and

@@ -424,6 +424,18 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { onDone(repo.updateClickUpTask(task, fields, updated, revert)) }
     }
 
+    fun saveGoogleTask(task: Task, fields: JsonObject, updated: Task, revert: JsonObject?, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.updateGoogleTask(task, fields, updated, revert)) }
+    }
+
+    fun completeGoogleTask(task: Task, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.completeGoogleTask(task)) }
+    }
+
+    fun deleteGoogleTask(task: Task, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.deleteGoogleTask(task)) }
+    }
+
     // ------------------------------------------------------------ time tracking
 
     fun running(): TimeEntry? = state.value.data.running

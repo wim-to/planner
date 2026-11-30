@@ -6,7 +6,7 @@ import { useStore } from '../store/useStore.js';
 import { deadlineBuckets } from '../lib/planning.js';
 import { taskFieldDefs, taskTargets } from '../lib/newKinds.js';
 import { extraProperties, initialExtraValues } from '../lib/extraFields.js';
-import { sourceFields } from '../lib/settings.js';
+import { sourceAccount, sourceFields } from '../lib/settings.js';
 import { dateProps } from '../lib/notion.js';
 import { parseAny, isDateOnly } from '../lib/dates.js';
 import { startDrag, useDropTarget } from '../dnd.js';
@@ -100,9 +100,10 @@ function SourceErrors() {
   for (const p of settings.projects) {
     p.sources.forEach((src, i) => {
       const v = tasks[`${p.id}#${i}`];
-      if (!accounts[src.type]?.connected) {
-        if (!off.includes(src.type)) off.push(src.type);
-      } else if (v && v.error) errors.push({ text: t('tasks.sourceError', { source: src.title || t(`service.${src.type}`), error: v.error }), detail: v.error });
+      const account = sourceAccount(src);
+      if (!accounts[account]?.connected) {
+        if (!off.includes(account)) off.push(account);
+      } else if (v && v.error) errors.push({ text: v.reauth ? v.error : t('tasks.sourceError', { source: src.title || t(`service.${src.type}`), error: v.error }), detail: v.error, reauth: !!v.reauth });
     });
   }
   if (!errors.length && !off.length) return null;
@@ -120,7 +121,12 @@ function SourceErrors() {
       {errors.map((e) => (
         <div key={e.text} className="error-line" title={e.detail}>
           <ErrorCircle16Regular aria-hidden="true" style={{ flex: 'none', marginTop: 2 }} />
-          <span>{e.text}</span>
+          <span className="grow">{e.text}</span>
+          {e.reauth && (
+            <button type="button" className="btn small" onClick={() => useStore.getState().signIn('google')}>
+              {t('gtasks.signInAgain')}
+            </button>
+          )}
         </div>
       ))}
     </div>

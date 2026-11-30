@@ -20,7 +20,7 @@ test('invalid values fall back; unknown keys (like calsync) stay', () => {
 test('projects: bad sources dropped, duplicates dropped, time config cleaned', () => {
   const s = normalizeSettings({
     projects: [
-      { id: 'a', name: ' Werk ', color: 'red', sources: [{ type: 'notion', db: 'd1' }, { type: 'clickup', level: 'list', id: 5 }, { type: 'jira' }], time: { db: 't', roundingMinutes: 7 } },
+      { id: 'a', name: ' Werk ', color: 'red', sources: [{ type: 'notion', db: 'd1' }, { type: 'clickup', level: 'list', id: 5 }, { type: 'jira' }, { type: 'gtasks', id: 'L1', title: 'Werk' }, { type: 'gtasks' }], time: { db: 't', roundingMinutes: 7 } },
       { id: 'a', name: 'dup' },
       { name: 'no id' },
     ],
@@ -31,7 +31,8 @@ test('projects: bad sources dropped, duplicates dropped, time config cleaned', (
   assert.equal(p.color, '#039BE5');
   assert.deepEqual(p.sources[0], { type: 'notion', db: 'd1', title: '', planning: null, deadline: null });
   assert.deepEqual(p.sources[1], { type: 'clickup', level: 'list', id: '5', title: '', mine: true });
-  assert.equal(p.sources.length, 2);
+  assert.deepEqual(p.sources[2], { type: 'gtasks', id: 'L1', title: 'Werk' });
+  assert.equal(p.sources.length, 3, 'a Google Tasks source without a list id is dropped');
   assert.equal(p.time.roundingMinutes, 15);
   assert.equal(p.time.descriptionRequired, false);
 });

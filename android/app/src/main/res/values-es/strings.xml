@@ -262,6 +262,17 @@
     <string name="place_google">Google Calendar</string>
     <string name="place_notion">Notion</string>
     <string name="place_clickup">ClickUp</string>
+    <string name="place_gtasks">Google Tasks</string>
+    <string name="source_add_gtasks">Añadir Google Tasks</string>
+    <string name="gtasks_pick_list">Elige una lista</string>
+    <string name="gtasks_no_lists">Sin listas</string>
+    <string name="field_notes">Notas</string>
+    <string name="action_complete">Completar</string>
+    <string name="notice_task_completed">Tarea completada</string>
+    <string name="task_delete_title">¿Eliminar tarea?</string>
+    <string name="notice_task_deleted">Tarea eliminada</string>
+    <string name="open_in_gtasks">Abrir en Google Tasks</string>
+    <string name="error_google_scope">Vuelve a iniciar sesión en Google para usar Google Tasks</string>
     <string name="place_planner">Planner</string>
 
     <!-- Notifications -->

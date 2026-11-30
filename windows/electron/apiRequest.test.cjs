@@ -67,6 +67,11 @@ test('adds the token per service (ClickUp without Bearer, Notion with its versio
   await api.request('push', { method: 'POST', path: 'timer', body: { event: 'stopped', entryId: 'e1' } });
   assert.equal(seen[3].url, 'https://planner.wim.to/push/timer');
   assert.equal(seen[3].init.headers.Authorization, 'Bearer g1', 'push uses the Google sign-in');
+  await api.request('gtasks', { method: 'PATCH', path: 'lists/L/tasks/t1', body: { status: 'completed' } });
+  assert.equal(seen[4].url, 'https://www.googleapis.com/tasks/v1/lists/L/tasks/t1');
+  assert.equal(seen[4].init.headers.Authorization, 'Bearer g1', 'Google Tasks uses the Google sign-in');
+  await api.request('gtasks', { path: 'users/@me/lists' });
+  assert.equal(seen[5].url, 'https://www.googleapis.com/tasks/v1/users/@me/lists');
 });
 
 test('renews once on 401 and retries; without a sign-in it answers 401 without calling out', async () => {

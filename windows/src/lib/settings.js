@@ -59,6 +59,9 @@ function normalizeSource(s) {
   if (s.type === 'clickup' && ['workspace', 'space', 'folder', 'list'].includes(s.level) && s.id != null) {
     return { ...s, type: 'clickup', level: s.level, id: String(s.id), title: str(s.title), mine: s.mine !== false };
   }
+  if (s.type === 'gtasks' && typeof s.id === 'string' && s.id) {
+    return { ...s, type: 'gtasks', id: s.id, title: str(s.title) };
+  }
   return null;
 }
 
@@ -141,6 +144,12 @@ export function guessDateProps(dateProps) {
 }
 
 /** The planning and deadline properties a Notion source uses: the chosen ones, else the guess. */
+/** The account a source's tasks come from: Google Tasks uses the Google sign-in. */
+export const sourceAccount = (src) => (src && src.type === 'gtasks' ? 'google' : src && src.type);
+
+/** Sources whose planning Planner keeps in its synced `plans` document (not in the service). */
+export const plansInPlanner = (src) => src === 'clickup' || src === 'gtasks';
+
 export function sourceFields(source, dateProps) {
   const guess = guessDateProps(dateProps);
   const planning = source.planning && dateProps.includes(source.planning) ? source.planning : guess.planning;

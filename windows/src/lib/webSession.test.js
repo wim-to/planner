@@ -36,6 +36,7 @@ test('sessionFrom keeps the refresh token and the Notion workspace', () => {
 test('web addresses: Google direct, Notion and ClickUp through the same origin', () => {
   assert.equal(buildWebUrl('google', ORIGIN, 'users/me/calendarList', { maxResults: 5 }), 'https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=5');
   assert.equal(buildWebUrl('notion', ORIGIN, 'databases/x/query'), `${ORIGIN}/api/notion/databases/x/query`);
+  assert.equal(buildWebUrl('gtasks', ORIGIN, 'lists/L/tasks', { showCompleted: false }), 'https://www.googleapis.com/tasks/v1/lists/L/tasks?showCompleted=false');
   assert.equal(buildWebUrl('clickup', ORIGIN, 'team/1/task', { 'space_ids[]': ['a', 'b'] }), `${ORIGIN}/api/clickup/team/1/task?space_ids%5B%5D=a&space_ids%5B%5D=b`);
   assert.equal(buildWebUrl('sync', ORIGIN, 'settings'), `${ORIGIN}/sync/settings`);
   assert.equal(buildWebUrl('push', ORIGIN, 'timer'), `${ORIGIN}/push/timer`);

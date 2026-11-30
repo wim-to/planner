@@ -12,7 +12,23 @@ export class ApiError extends Error {
     super((data && (data.error?.message || data.message || data.err || data.error)) || `HTTP ${status}`);
     this.service = service;
     this.status = status;
+    this.data = data;
   }
+}
+
+/**
+ * True when Google refused because the sign-in lacks a scope (a sign-in from before that scope
+ * was added): the user must sign in to Google again. Android: GoogleScope.isScopeError.
+ */
+export function isScopeError(e) {
+  if (!e || e.status !== 403) return false;
+  let text = e.message || '';
+  try {
+    text += ` ${JSON.stringify(e.data ?? '')}`;
+  } catch {
+    // keep the message only
+  }
+  return /ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficient authentication scopes/i.test(text);
 }
 
 /** True when the request never reached the service (no connection, DNS, blocked): the platform door answers status 0. */

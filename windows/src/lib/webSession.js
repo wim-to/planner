@@ -45,6 +45,7 @@ export function uploadBody(session, now = Date.now()) {
 
 export function webBase(service, origin) {
   if (service === 'google') return 'https://www.googleapis.com/calendar/v3/';
+  if (service === 'gtasks') return 'https://www.googleapis.com/tasks/v1/';
   if (service === 'notion') return `${origin}/api/notion/`;
   if (service === 'clickup') return `${origin}/api/clickup/`;
   if (service === 'toggl') return `${origin}/api/toggl/`;
@@ -336,7 +337,7 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
   }
 
   async function request(service, req) {
-    const account = service === 'sync' || service === 'calsync' || service === 'push' ? 'google' : service;
+    const account = ['gtasks', 'sync', 'calsync', 'push'].includes(service) ? 'google' : service;
     const tok = await token(account);
     if (!tok) return { status: 401, data: { error: 'not_signed_in' } };
     // Turning on the server's calendar sync hands it the Google refresh token (same contract as

@@ -1,5 +1,7 @@
 // The "+" panel: the one place to make something new (Afspraak, Tijdslot, Taak, Timer).
 
+import { sourceAccount } from './settings.js';
+
 /** Every kind, in the order the "+" panel shows them. */
 export const NEW_KINDS = ['event', 'slot', 'task', 'timer'];
 
@@ -24,14 +26,15 @@ export function canTrackTime(projects, accounts) {
 }
 
 /**
- * Where a new task can go: each Notion database and ClickUp list of a project whose service is
- * connected (a ClickUp workspace, space or folder can't hold a task). Value "<projectId>#<index>".
+ * Where a new task can go: each Notion database, ClickUp list and Google Tasks list of a project
+ * whose service is connected (a ClickUp workspace, space or folder can't hold a task).
+ * Value "<projectId>#<index>".
  */
 export function taskTargets(projects, accounts) {
   return projects.flatMap((p) =>
     p.sources
       .map((src, i) => ({ project: p, src, index: i, value: `${p.id}#${i}` }))
-      .filter((o) => accounts[o.src.type]?.connected && (o.src.type === 'notion' || o.src.level === 'list')),
+      .filter((o) => accounts[sourceAccount(o.src)]?.connected && (o.src.type !== 'clickup' || o.src.level === 'list')),
   );
 }
 

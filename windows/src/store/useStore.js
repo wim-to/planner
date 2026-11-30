@@ -2,11 +2,12 @@
 // a local cache so the app opens offline, and writes go straight to the service of record
 // (Notion, Google Calendar, ClickUp) or to the synced Planner documents.
 import { create } from 'zustand';
-import { createGoogle, isNetworkError, toGoogleTimes } from '../lib/google.js';
+import { createGoogle, isNetworkError, isScopeError, toGoogleTimes } from '../lib/google.js';
+import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
 import { createNotion, dateValue } from '../lib/notion.js';
 import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
-import { defaultSettings, defaultView, newProject, normalizeSettings, sourceFields } from '../lib/settings.js';
+import { defaultSettings, defaultView, newProject, normalizeSettings, plansInPlanner, sourceAccount, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, loadWindow, offsetISO, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
 import { checkMeetingLink, dropIntoList, linkToMeeting, orderMeeting, parseSlot, placeInMeeting, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
@@ -150,7 +151,7 @@ export const useStore = create((set, get) => {
 
     // ---------- start ----------
     async init(platform) {
-      api = { google: createGoogle(platform.request), notion: createNotion(platform.request), clickup: createClickUp(platform.request), toggl: createToggl(platform.request), calsync: createCalsyncClient(platform.request) };
+      api = { google: createGoogle(platform.request), gtasks: createGoogleTasks(platform.request), notion: createNotion(platform.request), clickup: createClickUp(platform.request), toggl: createToggl(platform.request), calsync: createCalsyncClient(platform.request) };
       // Timer notifications on the phones: tied to the Google sign-in, which settings sync uses too.
       timerPush = createTimerPush({ send: (body) => platform.request('push', { method: 'POST', path: 'timer', body }), enabled: () => get().accounts.google.connected });
       const device = readDevice(platform.storage);
@@ -571,7 +572,7 @@ export const useStore = create((set, get) => {
       for (const p of settings.projects) {
         p.sources.forEach((src, i) => {
           const sid = sourceId(p, i);
-          if (!accounts[src.type]?.connected) return;
+          if (!accounts[sourceAccount(src)]?.connected) return;
           jobs.push(
             (async () => {
               set((s) => ({ tasks: { ...s.tasks, [sid]: { list: s.tasks[sid]?.list || [], error: null, loading: true } } }));
@@ -580,6 +581,10 @@ export const useStore = create((set, get) => {
                 if (src.type === 'notion') {
                   const schema = await get().schemaFor(src.db, true);
                   list = await api.notion.tasks(src, schema, p.id);
+                } else if (src.type === 'gtasks') {
+                  const raw = await api.gtasks.tasks(src.id);
+                  const plans = get().planning.plans;
+                  list = raw.map((x) => taskFromGoogleTasks(x, { projectId: p.id, listId: src.id, listName: src.title, plans })).filter((x) => !x.done);
                 } else {
                   const { user, teams } = await get().ensureClickUp();
                   const raw = await api.clickup.tasks(src, { userId: user.id, teams });
@@ -588,7 +593,9 @@ export const useStore = create((set, get) => {
                 }
                 set((s) => ({ tasks: { ...s.tasks, [sid]: { list, error: null, loading: false } } }));
               } catch (e) {
-                set((s) => ({ tasks: { ...s.tasks, [sid]: { list: s.tasks[sid]?.list || [], error: errText(e), loading: false } } }));
+                // A Google sign-in from before the Tasks scope: sign in to Google again (spec section 4).
+                const reauth = src.type === 'gtasks' && isScopeError(e);
+                set((s) => ({ tasks: { ...s.tasks, [sid]: { list: s.tasks[sid]?.list || [], error: reauth ? t('gtasks.reauth') : errText(e), reauth, loading: false } } }));
               }
             })(),
           );
@@ -601,10 +608,10 @@ export const useStore = create((set, get) => {
     },
     allTasks,
     findTask,
-    /** ClickUp plans come from the synced document: keep the task list in step with it. */
+    /** ClickUp and Google Tasks plans come from the synced document: keep the task list in step with it. */
     applyPlans() {
       const plans = get().planning.plans;
-      set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { ...v, list: v.list.map((x) => (x.src === 'clickup' ? { ...x, ps: plans[x.id]?.ps || null, pe: plans[x.id]?.pe || null } : x)) }])) }));
+      set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { ...v, list: v.list.map((x) => (plansInPlanner(x.src) ? { ...x, ps: plans[x.id]?.ps || null, pe: plans[x.id]?.pe || null } : x)) }])) }));
     },
 
     /** Writes a task's planning where it lives: Notion's planning property or Planner's plan. */
@@ -697,6 +704,13 @@ export const useStore = create((set, get) => {
           }
           if (changes.deadline !== undefined && task.deadlineProp) props[task.deadlineProp] = dateValue(changes.deadline || null, null);
           await api.notion.update(task.id, props);
+        } else if (task.src === 'gtasks') {
+          const body = {};
+          if (changes.title !== undefined) body.title = changes.title;
+          if (changes.notes !== undefined) body.notes = changes.notes;
+          if (changes.deadline !== undefined) body.due = dueToGoogle(changes.deadline || null);
+          await api.gtasks.patch(task.listId, task.id, body);
+          if (changes.deadline !== undefined) changes = { ...changes, deadline: body.due ? body.due.slice(0, 10) : null };
         } else {
           const body = {};
           if (changes.title !== undefined) body.name = changes.title;
@@ -714,7 +728,45 @@ export const useStore = create((set, get) => {
         return false;
       }
     },
-    /** "+ Taak": a new task in a project's Notion database or ClickUp list. */
+    /** Google Tasks: marks a task completed (it leaves the lists); undo opens it again. */
+    async completeTask(task, { noUndo = false } = {}) {
+      try {
+        await api.gtasks.patch(task.listId, task.id, { status: 'completed' });
+        set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { ...v, list: v.list.filter((x) => x.key !== task.key) }])) }));
+        if (!noUndo)
+          get().pushUndo(t('gtasks.completed'), async () => {
+            await api.gtasks.patch(task.listId, task.id, { status: 'needsAction', completed: null });
+            await get().loadTasks();
+          });
+        saveCache();
+        return true;
+      } catch (e) {
+        toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+        return false;
+      }
+    },
+    /** Google Tasks: deletes a task (after the panel's confirmation), and its plan and meeting link. */
+    async deleteTask(task) {
+      try {
+        const hosts = get().hostsOf(task);
+        await get().leaveHosts(task, hosts);
+        await api.gtasks.remove(task.listId, task.id);
+        set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { ...v, list: v.list.filter((x) => x.key !== task.key) }])) }));
+        if (get().planning.plans[task.id]) {
+          const planning = structuredClone(get().planning);
+          delete planning.plans[task.id];
+          set({ planning });
+          docs.planning.change(planning);
+        }
+        saveCache();
+        toast(t('gtasks.deleted'));
+        return true;
+      } catch (e) {
+        toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+        return false;
+      }
+    },
+    /** "+ Taak": a new task in a project's Notion database, ClickUp list or Google Tasks list. */
     async createTask({ projectId, sourceIndex, title, deadline = null, ps = null, pe = null, properties = {} }) {
       const project = get().settings.projects.find((p) => p.id === projectId);
       const src = project && project.sources[sourceIndex];
@@ -727,6 +779,14 @@ export const useStore = create((set, get) => {
           if (deadline && fields.deadline) props[fields.deadline] = dateValue(deadline, null);
           if (ps && fields.planning) props[fields.planning] = dateValue(ps, pe);
           await api.notion.create(src.db, props);
+        } else if (src.type === 'gtasks') {
+          const created = await api.gtasks.create(src.id, { title: title.trim(), ...(deadline ? { due: dueToGoogle(deadline) } : {}) });
+          if (ps && created && created.id) {
+            const planning = structuredClone(get().planning);
+            planning.plans[created.id] = { ps, pe: pe || null };
+            set({ planning });
+            docs.planning.change(planning);
+          }
         } else {
           if (src.level !== 'list') throw new Error(t('quickAdd.needList'));
           const { user } = await get().ensureClickUp();
@@ -751,6 +811,7 @@ export const useStore = create((set, get) => {
     notionSchema: (db) => get().schemaFor(db, true),
     notionOptions: (db) => api.notion.activeOptions(db),
     clickupApi: () => api.clickup,
+    gtasksLists: () => api.gtasks.lists(),
     googleSearch: (calId, q) => api.google.search(calId, q),
 
     // ---------- slots ----------

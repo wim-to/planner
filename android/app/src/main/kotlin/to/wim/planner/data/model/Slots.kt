@@ -7,7 +7,7 @@ object Slots {
     const val HEADER = "Tijdslot van de Planner"
 
     private val TASK_URL = Regex(
-        """notion\.(?:so|site|com)/[^\s)<>"]*?([0-9a-fA-F]{32})|app\.clickup\.com/t/(?:\d+/)?([0-9a-zA-Z]+)""",
+        """notion\.(?:so|site|com)/[^\s)<>"]*?([0-9a-fA-F]{32})|app\.clickup\.com/t/(?:\d+/)?([0-9a-zA-Z]+)|tasks\.google\.com/task/([0-9a-zA-Z_-]+)""",
     )
 
     /** Google may store the description as HTML; read it as plain text. */
@@ -29,7 +29,7 @@ object Slots {
 
     /**
      * Project by its `Project:` line, else the event title as project name; task ids from Notion
-     * URLs (32 hex) and `app.clickup.com/t/<id>` URLs (as "cu:<id>"), in order, without repeats.
+     * URLs (32 hex), `app.clickup.com/t/<id>` URLs (as "cu:<id>") and `tasks.google.com/task/<id>` URLs (as "gtasks:<id>"), in order, without repeats.
      */
     fun parse(description: String, title: String, settings: PlannerSettings): SlotInfo {
         val text = plainText(description)
@@ -37,7 +37,11 @@ object Slots {
         val project = settings.projectByName(projectLine) ?: settings.projectByName(title)
         val ids = TASK_URL.findAll(text).map { m ->
             val notion = m.groupValues[1]
-            if (notion.isNotEmpty()) notion.lowercase() else "cu:" + m.groupValues[2]
+            when {
+                notion.isNotEmpty() -> notion.lowercase()
+                m.groupValues[2].isNotEmpty() -> "cu:" + m.groupValues[2]
+                else -> GoogleTasks.key(m.groupValues[3])
+            }
         }.distinct().toList()
         return SlotInfo(project?.id, ids)
     }

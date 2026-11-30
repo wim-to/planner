@@ -57,7 +57,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import to.wim.planner.R
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import to.wim.planner.data.api.CuNode
+import to.wim.planner.data.api.GoogleScope
+import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.GTaskList
+import to.wim.planner.data.model.GoogleTasksSource
 import to.wim.planner.data.api.DatabaseHit
 import to.wim.planner.data.api.NotionSchema
 import to.wim.planner.data.model.ClickUpSource
@@ -112,6 +119,7 @@ fun ProjectEditor(
     var pickColor by remember { mutableStateOf(false) }
     var addNotion by remember { mutableStateOf(false) }
     var addClickUp by remember { mutableStateOf(false) }
+    var addGoogleTasks by remember { mutableStateOf(false) }
     var pickTimeDb by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var notTimeDb by remember { mutableStateOf<String?>(null) }
@@ -138,11 +146,13 @@ fun ProjectEditor(
             when (src) {
                 is NotionSource -> NotionSourceRow(src, vm, onChange = { sources[i] = it }, onRemove = { sources.removeAt(i) })
                 is ClickUpSource -> ClickUpSourceRow(src, onChange = { sources[i] = it }, onRemove = { sources.removeAt(i) })
+                is GoogleTasksSource -> GoogleTasksSourceRow(src, onRemove = { sources.removeAt(i) })
             }
         }
         FlowRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             AddButton(stringResource(R.string.source_add_notion), enabled = notionConnected) { addNotion = true }
             AddButton(stringResource(R.string.source_add_clickup), enabled = clickUpConnected) { addClickUp = true }
+            AddButton(stringResource(R.string.source_add_gtasks), enabled = googleConnected) { addGoogleTasks = true }
         }
         if (!notionConnected || !clickUpConnected) {
             Text(stringResource(R.string.sources_connect_first), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -181,6 +191,9 @@ fun ProjectEditor(
         }, onDismiss = { pickTimeDb = false })
     }
     if (addClickUp) ClickUpPicker(vm, onPick = { node -> sources.add(ClickUpSource(node.level, node.id, node.name, mine = false, team = node.team)); addClickUp = false }, onDismiss = { addClickUp = false })
+    if (addGoogleTasks) {
+        GoogleTasksPicker(vm, onPick = { l -> if (sources.none { it is GoogleTasksSource && it.id == l.id }) sources.add(GoogleTasksSource(l.id, l.title)); addGoogleTasks = false }, onDismiss = { addGoogleTasks = false })
+    }
     if (confirmDelete) {
         ConfirmDialog(stringResource(R.string.project_delete_title), project.name, stringResource(R.string.action_delete), onConfirm = { confirmDelete = false; onDelete() }, onDismiss = { confirmDelete = false })
     }
@@ -427,6 +440,25 @@ private fun ClickUpSourceRow(src: ClickUpSource, onChange: (ClickUpSource) -> Un
     }
 }
 
+@Composable
+private fun GoogleTasksSourceRow(src: GoogleTasksSource, onRemove: () -> Unit) {
+    SourceCard(
+        Place.GTASKS,
+        src.title,
+        null,
+        actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.source_remove)) } },
+    ) {
+        // The planning of Google Tasks tasks is kept by Planner; the deadline is the task's due date.
+        Row(Modifier.padding(horizontal = 16.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.planning), style = MaterialTheme.typography.bodyMedium)
+            PlaceIcon(Place.PLANNER)
+            Spacer(Modifier.width(16.dp))
+            Text(stringResource(R.string.field_deadline), style = MaterialTheme.typography.bodyMedium)
+            PlaceIcon(Place.GTASKS)
+        }
+    }
+}
+
 private fun levelLabel(level: String) = when (level) {
     "workspace" -> R.string.level_workspace
     "space" -> R.string.level_space
@@ -637,6 +669,47 @@ private fun ClickUpPicker(vm: PlannerViewModel, onPick: (CuNode) -> Unit, onDism
                         supportingContent = { Text(stringResource(levelLabel(n.level))) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         modifier = Modifier.selectable(false, onClick = { if (n.level == "list") onPick(n) else { path.add(n); load() } }, role = Role.Button),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Choose one of the Google account's task lists (`users/@me/lists`). */
+@Composable
+private fun GoogleTasksPicker(vm: PlannerViewModel, onPick: (GTaskList) -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var lists by remember { mutableStateOf<List<GTaskList>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var scopeMissing by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        runCatching { vm.repo.googleTaskLists() }
+            .onSuccess { lists = it }
+            .onFailure { scopeMissing = GoogleScope.isScopeError(it); failed = true }
+    }
+    InputSheet(
+        title = stringResource(R.string.gtasks_pick_list),
+        onDismiss = onDismiss,
+        confirmButton = {
+            if (scopeMissing) {
+                Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, vm.signInUrl(Service.GOOGLE).toUri())) }) { Text(stringResource(R.string.action_sign_in_again)) }
+            }
+        },
+    ) {
+        val list = lists
+        when {
+            scopeMissing -> Text(stringResource(R.string.error_google_scope), color = MaterialTheme.colorScheme.error)
+            failed -> Text(stringResource(R.string.load_failed), color = MaterialTheme.colorScheme.error)
+            list == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            list.isEmpty() -> Text(stringResource(R.string.gtasks_no_lists))
+            else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                items(list.size) { i ->
+                    val l = list[i]
+                    ListItem(
+                        headlineContent = { Text(l.title) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.selectable(false, onClick = { onPick(l) }, role = Role.Button),
                     )
                 }
             }

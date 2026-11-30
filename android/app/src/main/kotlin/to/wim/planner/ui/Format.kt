@@ -121,6 +121,7 @@ object Format {
     fun loadError(res: Resources, e: LoadError): String = when {
         e.offline -> res.getString(R.string.error_offline_source, e.label)
         e.detail == PlannerRepository.RATE_LIMITED -> res.getString(R.string.error_toggl_rate_limited)
+        e.detail == PlannerRepository.GOOGLE_SCOPE -> res.getString(R.string.error_google_scope)
         e.detail == "signed_out" -> res.getString(R.string.error_signed_out_source, e.label, service(res, e.service))
         else -> res.getString(R.string.error_source, e.label)
     }
@@ -135,6 +136,8 @@ object Format {
         is Notice.EventDeleted -> res.getString(R.string.notice_event_deleted)
         is Notice.TaskSaved -> res.getString(R.string.notice_task_saved)
         is Notice.TaskCreated -> res.getString(R.string.notice_task_created)
+        is Notice.TaskCompleted -> res.getString(R.string.notice_task_completed)
+        Notice.TaskDeleted -> res.getString(R.string.notice_task_deleted)
         Notice.Responded -> res.getString(R.string.notice_responded)
         Notice.TimerStopped -> res.getString(R.string.notice_timer_stopped)
         Notice.TimerSaved -> res.getString(R.string.notice_timer_saved)

@@ -23,6 +23,11 @@ sealed interface Notice {
 
     data class TaskCreated(val task: Task?) : Notice
 
+    /** A Google Tasks task was completed; [undo] sets it back to open. */
+    data class TaskCompleted(val undo: (suspend () -> Unit)? = null) : Notice
+
+    data object TaskDeleted : Notice
+
     data object Responded : Notice
 
     data object TimerStopped : Notice

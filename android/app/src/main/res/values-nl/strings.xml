@@ -262,6 +262,17 @@
     <string name="place_google">Google Agenda</string>
     <string name="place_notion">Notion</string>
     <string name="place_clickup">ClickUp</string>
+    <string name="place_gtasks">Google Tasks</string>
+    <string name="source_add_gtasks">Google Tasks toevoegen</string>
+    <string name="gtasks_pick_list">Kies een lijst</string>
+    <string name="gtasks_no_lists">Geen lijsten</string>
+    <string name="field_notes">Notities</string>
+    <string name="action_complete">Voltooid</string>
+    <string name="notice_task_completed">Taak voltooid</string>
+    <string name="task_delete_title">Taak verwijderen?</string>
+    <string name="notice_task_deleted">Taak verwijderd</string>
+    <string name="open_in_gtasks">Openen in Google Tasks</string>
+    <string name="error_google_scope">Meld je opnieuw aan bij Google om Google Tasks te gebruiken</string>
     <string name="place_planner">Planner</string>
 
     <!-- Notifications -->

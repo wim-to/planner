@@ -7,6 +7,14 @@ object NewKinds {
     /** The kinds "+" offers, in this order: Timer only when time tracking is set up. */
     fun offered(canTime: Boolean): List<NewKind> = NewKind.entries.filter { it != NewKind.TIMER || canTime }
 
+    /**
+     * Where "+" → Taak can put a task: every Notion database, ClickUp list and Google Tasks list of
+     * every project, in the order of the projects and their sources.
+     */
+    fun taskTargets(projects: List<Project>): List<Pair<Project, TaskSource>> = projects.flatMap { p ->
+        p.sources.filter { it is NotionSource || it is GoogleTasksSource || (it is ClickUpSource && it.level == "list") }.map { p to it }
+    }
+
     /** A timer starts now, unless a time was picked in the calendar: then it records that range. */
     fun timerStartsNow(pickedStart: Long?): Boolean = pickedStart == null
 
