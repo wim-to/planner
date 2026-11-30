@@ -2,13 +2,15 @@
 // body", this module checks the request, builds the URL on a fixed host per service, adds the
 // sign-in token (which the renderer never sees) and retries once with a renewed token on 401.
 //
-// Hosts (and nothing else): Google Calendar, the Notion API, the ClickUp API, the Toggl Track API
+// Hosts (and nothing else): Google Calendar and Google Tasks (both www.googleapis.com, with the
+// Google sign-in), the Notion API, the ClickUp API, the Toggl Track API
 // (only GET) and the Planner
 // server's /sync/ documents, /calsync/ (calendar sync on the server) and /push/timer (timer
 // notifications on the phones). Electron-free, unit tested in apiRequest.test.cjs.
 
 const BASES = {
   google: 'https://www.googleapis.com/calendar/v3/',
+  gtasks: 'https://www.googleapis.com/tasks/v1/',
   notion: 'https://api.notion.com/v1/',
   clickup: 'https://api.clickup.com/api/v2/',
   toggl: 'https://api.track.toggl.com/api/v9/',
@@ -19,6 +21,7 @@ const BASES = {
 const NOTION_VERSION = '2022-06-28';
 const METHODS = {
   google: ['GET', 'POST', 'PATCH', 'DELETE'],
+  gtasks: ['GET', 'POST', 'PATCH', 'DELETE'],
   notion: ['GET', 'POST', 'PATCH'],
   clickup: ['GET', 'PUT', 'POST'],
   // Toggl Track is shown read only.
@@ -30,6 +33,8 @@ const METHODS = {
 const SYNC_DOCS = ['settings', 'planning'];
 // The Planner server's own calls, signed with the Google sign-in.
 const SERVER_SERVICES = ['sync', 'calsync', 'push'];
+// Services that use the Google sign-in.
+const GOOGLE_ACCOUNT = ['gtasks', ...SERVER_SERVICES];
 // The calendar sync calls: [method, path].
 const CALSYNC = ['PUT token', 'DELETE token', 'GET status', 'POST run', 'POST clear'];
 const MAX_BODY = 512 * 1024;
@@ -104,7 +109,7 @@ function createApi({ auth, fetchImpl = (...args) => fetch(...args) }) {
 
   async function request(service, req) {
     const clean = validate(service, req);
-    const account = SERVER_SERVICES.includes(service) ? 'google' : service;
+    const account = GOOGLE_ACCOUNT.includes(service) ? 'google' : service;
     // Turning on the server's calendar sync hands it the Google refresh token, which only this
     // process holds: the renderer asks without a body and the token is added here.
     if (service === 'calsync' && clean.method === 'PUT') {

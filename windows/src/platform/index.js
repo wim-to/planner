@@ -5,7 +5,7 @@
 //                             Planner server (/tokens), then answers like accounts()
 //   signIn(service)           Windows: resolves when signed in; web: leaves the page for the sign-in
 //   cancelSignIn(), signOut(service)
-//   request(service, req)     {status, data}; service google | notion | clickup | sync | calsync | push
+//   request(service, req)     {status, data}; service google | gtasks | notion | clickup | toggl | sync | calsync | push
 //   openExternal(url), setTheme(theme), setLocale(lang)
 //   onAuthChanged(cb), onFocus(cb)       return an unsubscribe function
 //   completeSignIn()          web: redeems a sign-in answer in the address; Windows: null

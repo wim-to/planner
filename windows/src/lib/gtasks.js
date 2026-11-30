@@ -1,0 +1,69 @@
+// Google Tasks v1 client (spec section 4, "Google Tasks task"). Uses the Google sign-in through the
+// platform door's `gtasks` service (https://www.googleapis.com/tasks/v1/). Like ClickUp, the
+// planning lives in Planner's synced `planning` document; title, notes, due date and completion
+// are written to Google Tasks.
+
+import { call } from './google.js';
+import { taskKey } from './planning.js';
+import { isDateOnly, parseAny, ymd } from './dates.js';
+
+const enc = encodeURIComponent;
+const MAX_PAGES = 20;
+
+/** Google keeps `due` as a date only: the YYYY-MM-DD part, or null. */
+export function dueFromGoogle(due) {
+  return typeof due === 'string' && /^\d{4}-\d{2}-\d{2}/.test(due) ? due.slice(0, 10) : null;
+}
+
+/** A deadline (YYYY-MM-DD or a moment) as Google's `due`; a moment becomes its local date. */
+export function dueToGoogle(value) {
+  if (!value) return null;
+  const day = isDateOnly(value) ? value : ymd(parseAny(value));
+  return `${day}T00:00:00.000Z`;
+}
+
+export const taskUrl = (t) => t.webViewLink || `https://tasks.google.com/task/${t.id}`;
+
+export function taskFromGoogleTasks(t, { projectId, listId, listName = '', plans }) {
+  const plan = (plans || {})[t.id] || {};
+  return {
+    key: taskKey('gtasks', t.id),
+    src: 'gtasks',
+    id: t.id,
+    title: t.title || '',
+    notes: t.notes || '',
+    url: taskUrl(t),
+    projectId,
+    listId,
+    listName,
+    ps: plan.ps || null,
+    pe: plan.pe || null,
+    deadline: dueFromGoogle(t.due),
+    status: null,
+    done: t.status === 'completed' || !!t.deleted,
+    parent: t.parent || null,
+  };
+}
+
+export function createGoogleTasks(request) {
+  const c = (req) => call(request, 'gtasks', req);
+  async function paged(path, query) {
+    const out = [];
+    let pageToken;
+    for (let page = 0; page < MAX_PAGES; page += 1) {
+      const data = await c({ path, query: { ...query, maxResults: 100, pageToken } });
+      out.push(...(data.items || []));
+      pageToken = data.nextPageToken;
+      if (!pageToken) break;
+    }
+    return out;
+  }
+  return {
+    lists: async () => (await paged('users/@me/lists', {})).map((l) => ({ id: l.id, name: l.title || '' })),
+    /** Open tasks of a list (completed and hidden ones are left out). */
+    tasks: (listId) => paged(`lists/${enc(listId)}/tasks`, { showCompleted: false, showHidden: false }),
+    create: (listId, body) => c({ method: 'POST', path: `lists/${enc(listId)}/tasks`, body }),
+    patch: (listId, id, body) => c({ method: 'PATCH', path: `lists/${enc(listId)}/tasks/${enc(id)}`, body }),
+    remove: (listId, id) => c({ method: 'DELETE', path: `lists/${enc(listId)}/tasks/${enc(id)}` }),
+  };
+}

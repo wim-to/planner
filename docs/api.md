@@ -12,7 +12,7 @@ Defined in `windows/electron/preload.cjs`; handlers in `windows/electron/main.cj
 | `syncAccounts()` | `auth:sync`: takes the Notion and ClickUp sign-ins of this Google account from the Planner server (`/tokens`), then answers like `accounts()` | invoke |
 | `signIn(service)`, `cancelSignIn()`, `signOut(service)` | `auth:*`; service is `google`, `notion` or `clickup` (`signOut` also `toggl`) | invoke |
 | `connectKey('toggl', key)` | `auth:connectKey`: checks the Toggl API token with Toggl's `GET me`, hands it to the Planner server (`PUT /tokens/toggl`) and keeps it like the other sign-ins; `KEY_REFUSED` when Toggl refuses it | invoke |
-| `request(service, {method, path, query, body})` | `api:request`: `electron/apiRequest.cjs` builds the URL on the fixed host of `google`, `notion`, `clickup`, `toggl` (only `GET`, Basic authorization), `sync`, `calsync` or `push` (only `POST timer`), adds the token and renews it once on 401 | invoke |
+| `request(service, {method, path, query, body})` | `api:request`: `electron/apiRequest.cjs` builds the URL on the fixed host of `google`, `gtasks` (Google Tasks, with the Google sign-in), `notion`, `clickup`, `toggl` (only `GET`, Basic authorization), `sync`, `calsync` or `push` (only `POST timer`), adds the token and renews it once on 401 | invoke |
 | `openExternal(url)` | `shell:openExternal` (only `http(s)://` URLs) | invoke |
 | `getAutostart()`, `setAutostart(bool)` | `app:getAutostart` / `app:setAutostart` (start with Windows, `--hidden`) | invoke / send |
 | `setTheme(theme)`, `setLocale(locale)` | `app:setTheme`, `app:setLocale` (window frame, tray texts) | send |

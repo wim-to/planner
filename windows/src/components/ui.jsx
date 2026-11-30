@@ -70,6 +70,12 @@ const glyphs = {
       <path d="M2.5 11.5c3.5 3.2 7.5 3.2 11 0M3.5 7.5 8 3.5l4.5 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   ),
+  gtasks: (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" />
+      <path d="M5.3 8.2 7.2 10l3.5-3.8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
   toggl: (
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
       <path d="M5 4.2a5 5 0 1 0 6 0M8 2v6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />

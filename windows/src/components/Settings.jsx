@@ -13,6 +13,7 @@ import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTrack
 import { MAX_EXTRA_PROPS, extraPropChoices } from '../lib/extraFields.js';
 import { dateProps } from '../lib/notion.js';
 import { TOGGL_SCOPES } from '../lib/toggl.js';
+import { isScopeError } from '../lib/google.js';
 import { ColorPicker, Field, IconButton, PanelActions, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
 
 const GOOGLE_REMINDERS = 'https://calendar.google.com/calendar/r/settings';
@@ -308,8 +309,12 @@ export function ProjectEditor({ project: p, onDeleted, compact = false }) {
         <button type="button" className="btn small" disabled={!accounts.clickup.connected} onClick={() => setPicker('clickup')}>
           {t('settings.addClickUp')}
         </button>
+        <button type="button" className="btn small" disabled={!accounts.google.connected} onClick={() => setPicker('gtasks')}>
+          {t('settings.addGoogleTasks')}
+        </button>
       </div>
       {picker === 'notion' && <NotionPicker title={t('settings.addNotion')} onClose={() => setPicker(null)} onPick={(db) => addSource({ type: 'notion', db: db.id, title: db.title, planning: null, deadline: null })} />}
+      {picker === 'gtasks' && <GoogleTasksPicker onClose={() => setPicker(null)} onPick={(list) => addSource({ type: 'gtasks', id: list.id, title: list.name })} />}
       {picker === 'clickup' && <ClickUpPicker onClose={() => setPicker(null)} onPick={(level, item) => addSource({ type: 'clickup', level, id: item.id, title: item.name, mine: true })} />}
 
       {!compact && (
@@ -342,7 +347,7 @@ function SourceRow({ project, index, src }) {
           <Delete16Regular />
         </IconButton>
       </div>
-      {src.type === 'notion' ? <NotionFields project={project} index={index} src={src} /> : <ClickUpFields project={project} index={index} src={src} />}
+      {src.type === 'notion' ? <NotionFields project={project} index={index} src={src} /> : src.type === 'gtasks' ? <GoogleTasksFields /> : <ClickUpFields project={project} index={index} src={src} />}
     </div>
   );
 }
@@ -448,6 +453,65 @@ export function NotionPicker({ title, onClose, onPick }) {
         {!list && !error && <p className="empty">{t('common.loading')}</p>}
       </div>
       <p className="muted small" style={{ margin: 0 }}>{t('settings.notionShare')}</p>
+    </SidePanel>
+  );
+}
+
+/** Where a Google Tasks source keeps its data: planning in Planner, deadline in Google Tasks. */
+function GoogleTasksFields() {
+  const t = useT();
+  return (
+    <div className="row wrap small muted">
+      <span className="row">
+        {t('task.planning')} <PlaceIcon place="planner" />
+      </span>
+      <span className="row">
+        {t('task.deadline')} <PlaceIcon place="gtasks" />
+      </span>
+    </div>
+  );
+}
+
+/** The user's Google Tasks lists; a sign-in from before the Tasks scope asks to sign in again. */
+function GoogleTasksPicker({ onClose, onPick }) {
+  const t = useT();
+  const [items, setItems] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    let live = true;
+    useStore
+      .getState()
+      .gtasksLists()
+      .then(
+        (lists) => live && setItems(lists),
+        (e) => live && setError(isScopeError(e) ? 'reauth' : e.message || String(e)),
+      );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return (
+    <SidePanel title={t('settings.addGoogleTasks')} onClose={onClose} className="over">
+      {error === 'reauth' ? (
+        <div className="stack" style={{ gap: 8 }}>
+          <p className="error-line">{t('gtasks.reauth')}</p>
+          <button type="button" className="btn primary" style={{ alignSelf: 'flex-start' }} onClick={() => useStore.getState().signIn('google')}>
+            {t('gtasks.signInAgain')}
+          </button>
+        </div>
+      ) : (
+        error && <p className="error-line">{error}</p>
+      )}
+      <div className="list">
+        {(items || []).map((x) => (
+          <button key={x.id} type="button" className="result" onClick={() => onPick(x)}>
+            <PlaceIcon place="gtasks" />
+            <span className="grow ellipsis">{x.name}</span>
+          </button>
+        ))}
+        {items && !items.length && <p className="empty">{t('gtasks.empty')}</p>}
+        {!items && !error && <p className="empty">{t('common.loading')}</p>}
+      </div>
     </SidePanel>
   );
 }

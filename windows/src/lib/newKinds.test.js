@@ -44,6 +44,9 @@ test('a task goes in a connected Notion database or ClickUp list', () => {
     taskTargets(projects, { notion: { connected: false }, clickup: { connected: true } }).map((o) => o.value),
     ['w#2'],
   );
+  const withTasks = [{ id: 'g', sources: [{ type: 'gtasks', id: 'L1' }, { type: 'clickup', level: 'list', id: 'l' }] }];
+  assert.deepEqual(taskTargets(withTasks, { google: { connected: true }, clickup: { connected: false } }).map((o) => o.value), ['g#0'], 'a Google Tasks list follows the Google sign-in');
+  assert.deepEqual(taskTargets(withTasks, { google: { connected: false } }).map((o) => o.value), []);
   assert.deepEqual(taskTargets(projects, {}), []);
 });
 

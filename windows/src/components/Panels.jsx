@@ -2,7 +2,7 @@
 // place to make something new), Tonen, Zoeken and the stop of a timer. Every form is here: pop-ups
 // are only for yes / no / OK. Every drag in the calendar has a keyboard way here too (the Planning fields).
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowDown16Regular, ArrowUp16Regular, Delete20Regular, Dismiss12Regular, Dismiss20Regular, Open16Regular, People16Regular, Play16Filled, Stop16Filled, Video16Regular } from '@fluentui/react-icons';
+import { ArrowDown16Regular, ArrowUp16Regular, Checkmark16Regular, Delete20Regular, Dismiss12Regular, Dismiss20Regular, Open16Regular, People16Regular, Play16Filled, Stop16Filled, Video16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { addMinutes, hm, parseAny, ymd } from '../lib/dates.js';
 import { DEFAULT_TASK_MINUTES, meetingTasks, parseSlot, stepItem, taskTimes } from '../lib/planning.js';
@@ -341,11 +341,13 @@ function TaskPanel({ taskKey, onClose }) {
   const entries = useStore((s) => s.entries);
   const { updateTask, setPlanning, unplan, clickupStatuses, platform, projectOfTask } = useStore.getState();
   const [title, setTitle] = useState(task ? task.title : '');
+  const [notes, setNotes] = useState(task ? task.notes || '' : '');
   const [statuses, setStatuses] = useState([]);
   const [plan, setPlan] = useState(null);
   useEffect(() => {
     if (!task) return;
     setTitle(task.title);
+    setNotes(task.notes || '');
     const tt = taskTimes(task);
     setPlan(tt ? { start: tt.start, end: tt.allDay ? tt.start : tt.end, allDay: tt.allDay } : null);
   }, [task]);
@@ -365,19 +367,38 @@ function TaskPanel({ taskKey, onClose }) {
     if (plan.allDay) setPlanning(task, ymd(plan.start), null);
     else useStore.getState().planAt(task, plan.start, Math.max(15, Math.round((plan.end - plan.start) / 60000)));
   };
+  const gtasks = task.src === 'gtasks';
+  const remove = async () => {
+    const ok = await useStore.getState().ask({ title: t('gtasks.deleteTitle'), options: [{ value: true, label: t('common.delete'), danger: true, primary: true }], cancel: true });
+    if (ok && (await useStore.getState().deleteTask(task))) onClose();
+  };
+  const openLabel = task.src === 'notion' ? 'task.openNotion' : gtasks ? 'task.openGoogleTasks' : 'task.openClickUp';
   return (
     <SidePanel
       title={t('task.panel')}
       onClose={onClose}
     >
-      <PanelActions>
+      <PanelActions
+        danger={
+          gtasks && (
+            <IconButton label={t('common.delete')} className="icon-btn danger" onClick={remove}>
+              <Delete20Regular />
+            </IconButton>
+          )
+        }
+      >
+          {gtasks && (
+            <button type="button" className="btn" onClick={() => useStore.getState().completeTask(task).then((ok) => ok && onClose())}>
+              <Checkmark16Regular /> {t('gtasks.complete')}
+            </button>
+          )}
           {project && project.time && (
             <button type="button" className="btn" onClick={() => useStore.getState().openPanel({ type: 'new', kind: 'timer', task })}>
               <Play16Filled /> {t('timer.start')}
             </button>
           )}
           <button type="button" className="btn subtle" onClick={() => platform.openExternal(task.url)}>
-            <Open16Regular /> {t(task.src === 'notion' ? 'task.openNotion' : 'task.openClickUp')}
+            <Open16Regular /> {t(openLabel)}
           </button>
       </PanelActions>
       <Field label={t('task.title')}>
@@ -399,12 +420,17 @@ function TaskPanel({ taskKey, onClose }) {
             </select>
           </Field>
         )}
-        {(task.src === 'clickup' || task.deadlineProp) && (
+        {(task.src !== 'notion' || task.deadlineProp) && (
           <Field label={t('task.deadline')}>
             <input className="input" type="date" value={task.deadline ? ymd(parseAny(task.deadline)) : ''} onChange={(e) => updateTask(task, { deadline: e.target.value || null })} />
           </Field>
         )}
       </div>
+      {gtasks && (
+        <Field label={t('gtasks.notes')}>
+          <textarea className="input" rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== (task.notes || '') && updateTask(task, { notes })} />
+        </Field>
+      )}
       {task.assignees && task.assignees.length > 0 && <p className="small" style={{ margin: 0 }}>{t('task.people')}: {task.assignees.join(', ')}</p>}
       {simpleProps.map(([name, p]) => (
         <div key={name} className="small">

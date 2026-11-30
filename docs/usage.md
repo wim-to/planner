@@ -27,9 +27,10 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 ## 3. Tasks and time slots
 
 - The **Taken** tab on the right (on a phone, the panel at the bottom) lists the open tasks of your projects, grouped by deadline: **Te laat**, **Vandaag**, **Morgen**, **Rest van deze week**, **Volgende week**, **Over twee weken**, **Rest van deze maand**, **Volgende maand**, **Later** and **Zonder deadline**.
-- **Drag a task into the calendar** to plan it (in **Maand** and **Planning**: onto a day, for the whole day). While you drag, the time slots and meetings it can go into are outlined. For Notion the planning date is written to the task; for ClickUp it is kept in Planner (ClickUp only gets the deadline and status).
+- **Drag a task into the calendar** to plan it (in **Maand** and **Planning**: onto a day, for the whole day). While you drag, the time slots and meetings it can go into are outlined. For Notion the planning date is written to the task; for ClickUp and Google Tasks it is kept in Planner (ClickUp only gets the deadline and status, Google Tasks the deadline).
 - **Drag a task onto a time slot** to add it to that slot, or onto a meeting to link it. A time slot lists its tasks in order; reorder or remove them in its panel.
-- Click a task to open it: status, deadline, planning, and a link to open it in Notion or ClickUp.
+- Click a task to open it: status, deadline, planning, and a link to open it in Notion, ClickUp or Google Tasks. A Google Tasks task also has **Notities**, **Voltooid** (undo opens it again) and delete (it asks first).
+- **Google Tasks**: in **Instellingen**, a project's **Google Tasks-lijst toevoegen** adds one of your Google Tasks lists as a task source; it uses your Google sign-in. A sign-in from before Google Tasks support shows **Opnieuw aanmelden**: sign in to Google once more.
 
 ## 4. Tracking time
 

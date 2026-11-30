@@ -1,6 +1,6 @@
 // The planning model (spec section 4): time-slot descriptions, meeting links, deadline buckets,
 // the day layout and drag snapping. Pure functions on plain objects:
-//   task  = {key, src: 'notion'|'clickup', id, title, url, projectId, deadline, ps, pe, done}
+//   task  = {key, src: 'notion'|'clickup'|'gtasks', id, title, url, projectId, deadline, ps, pe, done}
 //   event = {id, calId, title, start: Date, end: Date, allDay, hasGuests, description, status, selfDeclined}
 
 import { addDays, dayStart, offsetISO, parseAny, isDateOnly, ymd, minutesOfDay, sameDay } from './dates.js';
@@ -13,12 +13,15 @@ export const taskKey = (src, id) => `${src}:${src === 'notion' ? notionKeyId(id)
 
 const NOTION_RE = /([0-9a-f]{32})(?![0-9a-f])/i;
 const CLICKUP_RE = /app\.clickup\.com\/t\/(?:\d+\/)?([A-Za-z0-9_-]+)/i;
+const GTASKS_RE = /tasks\.google\.com\/task\/([A-Za-z0-9_-]+)/i;
 
 /** A task key from one description line, or null. */
 export function keyFromUrl(line) {
   const s = String(line || '');
   const cu = CLICKUP_RE.exec(s);
   if (cu) return taskKey('clickup', cu[1]);
+  const gt = GTASKS_RE.exec(s);
+  if (gt) return taskKey('gtasks', gt[1]);
   if (/notion\.(so|site)\//i.test(s)) {
     const n = NOTION_RE.exec(s.replace(/-/g, ''));
     if (n) return taskKey('notion', n[1]);

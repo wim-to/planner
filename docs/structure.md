@@ -58,7 +58,8 @@ planner/
 │       ├── store/useStore.js         All state and actions (Zustand): load, plan, save, undo, timers, sync
 │       ├── components/               Calendar, Tasks, Time (with Lopende timers, Recent, the Windows mini timer), Panels (event, slot, task, time, "+", Tonen, Zoeken, stop, Settings), Settings, ui (SidePanel: the one panel shell), Onboarding, ui
 │       ├── lib/                      Plain modules, each with a *.test.js where it has logic
-│       │   ├── google.js, notion.js, clickup.js   The three API clients (through the platform's request door)
+│       │   ├── google.js, notion.js, clickup.js   The Calendar, Notion and ClickUp clients (through the platform's request door)
+│       │   ├── gtasks.js             Google Tasks client and task mapping (with the Google sign-in)
 │       │   ├── toggl.js              Toggl Track, read only: GET client, scope matching, load throttle
 │       │   ├── planning.js           Time-slot descriptions, meeting links, deadline buckets, day layout
 │       │   ├── timeTracking.js       Timer rules shared with Time Tracker for Notion (also Recent, running timers, start again)
