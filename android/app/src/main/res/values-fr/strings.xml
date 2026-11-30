@@ -203,6 +203,16 @@
     <string name="account_expired">Connexion expirée</string>
     <string name="account_needs_google">Connectez-vous d’abord avec Google</string>
     <string name="calendars_none">Aucun agenda trouvé.</string>
+    <string name="calendars_mine">Mes agendas</string>
+    <string name="calendars_other">Partagés et autres</string>
+    <string name="calendar_read_only">Lecture seule</string>
+    <string name="calendar_busy_only">Disponibilité seulement</string>
+    <string name="calendar_add">Ajouter un agenda partagé</string>
+    <string name="calendar_add_hint">Adresse e-mail ou ID d\'agenda</string>
+    <string name="calendar_add_action">Ajouter</string>
+    <string name="notice_calendar_added">%1$s ajouté</string>
+    <string name="notice_calendar_not_found">Aucun agenda à cette adresse, ou il n\'est pas partagé avec vous</string>
+    <string name="notice_calendar_sign_in_again">Reconnectez-vous à Google pour ajouter des agendas</string>
     <string name="device_calendars">Agendas de ce téléphone</string>
     <string name="device_calendar_label">Sur ce téléphone</string>
     <string name="slot_calendar">Agenda pour les créneaux</string>

@@ -109,6 +109,7 @@ class PlannerApp : Application() {
             cache = CacheFile(this),
             scope = appScope,
             device = deviceCalendars,
+            busyTitle = { getString(R.string.availability_busy) },
         )
         pushRegistrar = PushRegistrar(
             wanted = { accounts.isConnected(Service.GOOGLE) },

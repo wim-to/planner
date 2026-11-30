@@ -203,6 +203,16 @@
     <string name="account_expired">Aanmelding verlopen</string>
     <string name="account_needs_google">Meld je eerst aan met Google</string>
     <string name="calendars_none">Geen agenda\'s gevonden.</string>
+    <string name="calendars_mine">Mijn agenda\'s</string>
+    <string name="calendars_other">Gedeeld en andere</string>
+    <string name="calendar_read_only">Alleen lezen</string>
+    <string name="calendar_busy_only">Alleen vrij/bezet</string>
+    <string name="calendar_add">Gedeelde agenda toevoegen</string>
+    <string name="calendar_add_hint">E-mailadres of agenda-ID</string>
+    <string name="calendar_add_action">Toevoegen</string>
+    <string name="notice_calendar_added">%1$s toegevoegd</string>
+    <string name="notice_calendar_not_found">Geen agenda gevonden met dat adres, of die is niet met jou gedeeld</string>
+    <string name="notice_calendar_sign_in_again">Meld je opnieuw aan bij Google om agenda\'s toe te voegen</string>
     <string name="device_calendars">Agenda\'s op dit toestel</string>
     <string name="device_calendar_label">Op dit toestel</string>
     <string name="slot_calendar">Agenda voor tijdsloten</string>

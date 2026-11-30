@@ -750,3 +750,16 @@ to edit in Toggl.
   know it and fall back to their default (Week), so the document format itself is unchanged. The
   fold-out month replaces the date picker dialog on Android and adds the same on Windows and the
   website (the title there did nothing). Its open state is per window and not saved.
+
+## 2026-11-30: Shared calendars are added to the Google calendar list
+
+- **Why:** Wim asked for calendars that others shared with him. Google's calendar list already
+  holds the shared calendars he accepted, with his role on each, so Planner shows all of them and
+  follows the role (owner/writer editable, reader and free/busy read only).
+- **How:** a calendar that is shared but not yet in the list is added with `calendarList.insert`,
+  so it also shows in Google Calendar on every device, rather than keeping a list of extra
+  calendars in the synced settings (that would change their format and leave Google Calendar
+  without it). This needs the scope `calendar.calendarlist` instead of
+  `calendar.calendarlist.readonly`; it is changed together with the Google Tasks scope, so Wim adds
+  the scopes in Google Cloud and signs in again once.
+

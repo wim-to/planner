@@ -203,6 +203,16 @@
     <string name="account_expired">Accesso scaduto</string>
     <string name="account_needs_google">Prima accedi con Google</string>
     <string name="calendars_none">Nessun calendario trovato.</string>
+    <string name="calendars_mine">I miei calendari</string>
+    <string name="calendars_other">Condivisi e altri</string>
+    <string name="calendar_read_only">Sola lettura</string>
+    <string name="calendar_busy_only">Solo libero/occupato</string>
+    <string name="calendar_add">Aggiungi un calendario condiviso</string>
+    <string name="calendar_add_hint">Indirizzo e-mail o ID calendario</string>
+    <string name="calendar_add_action">Aggiungi</string>
+    <string name="notice_calendar_added">%1$s aggiunto</string>
+    <string name="notice_calendar_not_found">Nessun calendario con questo indirizzo, o non è condiviso con te</string>
+    <string name="notice_calendar_sign_in_again">Accedi di nuovo a Google per aggiungere calendari</string>
     <string name="device_calendars">Calendari su questo telefono</string>
     <string name="device_calendar_label">Su questo telefono</string>
     <string name="slot_calendar">Calendario per le fasce orarie</string>

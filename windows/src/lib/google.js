@@ -53,7 +53,22 @@ export function fromGoogle(item, calId) {
     reminders: item.reminders || { useDefault: true },
     selfResponse: (attendees.find((a) => a.self) || {}).responseStatus || null,
     joinLink: joinLink(item),
-    organizerSelf: item.organizer ? !!item.organizer.self : true,
+    // An event organized by the calendar itself (a shared calendar you may write to) counts as yours, as on Android.
+    organizerSelf: item.organizer ? !!item.organizer.self || item.organizer.email === calId : true,
+  };
+}
+
+/** A `calendarList` entry. `accessRole` decides what Planner may do with it (see lib/calendars.js). */
+export function calendarFromGoogle(c) {
+  const accessRole = c.accessRole || 'reader';
+  return {
+    id: c.id,
+    name: c.summaryOverride || c.summary || c.id,
+    color: c.backgroundColor || '#2D7FF9',
+    primary: !!c.primary,
+    defaultReminders: c.defaultReminders || [],
+    accessRole,
+    writable: accessRole === 'owner' || accessRole === 'writer',
   };
 }
 
@@ -76,15 +91,10 @@ export function createGoogle(request) {
         out.push(...(data.items || []));
         pageToken = data.nextPageToken;
       } while (pageToken);
-      return out.map((c) => ({
-        id: c.id,
-        name: c.summaryOverride || c.summary || c.id,
-        color: c.backgroundColor || '#2D7FF9',
-        primary: !!c.primary,
-        defaultReminders: c.defaultReminders || [],
-        writable: c.accessRole === 'owner' || c.accessRole === 'writer',
-      }));
+      return out.map(calendarFromGoogle);
     },
+    /** Adds a calendar someone shared (its address) to your Google calendar list. */
+    addCalendar: async (id) => calendarFromGoogle(await g({ method: 'POST', path: 'users/me/calendarList', body: { id } })),
     async events(calId, timeMin, timeMax) {
       const out = [];
       let pageToken;

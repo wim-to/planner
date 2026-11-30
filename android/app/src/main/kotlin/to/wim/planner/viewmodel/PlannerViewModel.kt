@@ -328,6 +328,15 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Adds a calendar someone shared with you; [done] gets whether it worked. */
+    fun addCalendar(address: String, done: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = repo.addCalendar(address)
+            if (ok) reload()
+            done(ok)
+        }
+    }
+
     fun markOnboarded() {
         _view.value = _view.value.copy(onboarded = true)
         viewModelScope.launch { device.set(KEY_ONBOARDED, "1") }
