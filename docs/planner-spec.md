@@ -1,6 +1,6 @@
 # Planner: product and data specification (all platforms)
 
-Planner plans Notion and ClickUp tasks into Google Calendar and tracks time in Notion. Three
+Planner plans Notion, ClickUp and Google Tasks tasks into Google Calendar and tracks time in Notion. Three
 clients share this contract: **web + Windows** (one React UI, `windows/`, built for Electron and
 for the browser) and **Android** (Kotlin, Jetpack Compose, Material 3, `android/`). The
 feature reference is the Planner artifact sources in `/mnt/project-files/planner-shadcn/src/`
@@ -37,6 +37,8 @@ use the app; Notion and ClickUp are optional and each can be connected/disconnec
   paging), `pages` create, `pages/{id}` patch (properties, `archived: true`), `users`.
   Web must go through `https://planner.wim.to/api/notion/<path>` (same origin); Windows calls
   from the Electron main process; Android calls directly.
+- Google Tasks v1 (`https://www.googleapis.com/tasks/v1`, bearer Google token): see section 4.
+  Allows CORS, so the web calls it directly.
 - ClickUp (`https://api.clickup.com/api/v2`, header `Authorization: <token>`): `team`, `team/{id}/space`,
   `space/{id}/folder`, `folder/{id}/list`, `space/{id}/list` (folderless), `list/{id}` (statuses),
   `team/{id}/task` (filtered: space_ids[], list_ids[], assignees[], include_closed=false,
@@ -140,6 +142,31 @@ The apps (web, Windows, Android, the same behaviour):
   (merged per task id). Full document: `{ updatedAt, plans: {…}, meetings: {…} }`. Deadline = ClickUp `due_date` (editable).
   Done/closed statuses hidden. ClickUp shows date-only values at 00:00/04:00 in the account's
   time zone (`GET user` → timezone); write due dates in that zone.
+- **Google Tasks task** (Wim, 2026-11-30: "full read and edit support for Google tasks"): a
+  project source `{ type: "gtasks", id: <task list id>, title: <list name> }` (one Google Tasks
+  list per source; Google Tasks has no assignees, so there is no "mine" filter). It uses the
+  Google sign-in (scope `https://www.googleapis.com/auth/tasks`, section 1): no extra account.
+  API `https://www.googleapis.com/tasks/v1` (the same host as Calendar, Bearer Google token):
+  `users/@me/lists` (maxResults 100, pageToken) for the list picker; `lists/{list}/tasks`
+  (showCompleted=false, showHidden=false, maxResults 100, pageToken, at most 20 pages) to load;
+  `POST lists/{list}/tasks` `{title, notes?, due?}` to create; `PATCH lists/{list}/tasks/{task}`
+  for title, notes, due and `status: "completed"`; `DELETE lists/{list}/tasks/{task}`.
+  Task key `gtasks:<task id>`, URL the task's `webViewLink`, else `https://tasks.google.com/task/<id>`.
+  Planning: like ClickUp, only in Planner's `planning` document (`plans[<task id>]`, never written
+  to Google Tasks); meeting links under `gtasks:<task id>`. Deadline = `due`, which Google keeps as
+  a date only: read the first 10 characters (`YYYY-MM-DD`), write `<YYYY-MM-DD>T00:00:00.000Z`
+  (a deadline with a time is written as its local date). Subtasks are shown as ordinary tasks.
+  Done = `status: "completed"`: hidden like Notion's complete group. The task panel shows title,
+  **Notities** (the task's notes, multi-line, saved on leaving the field), deadline (date only),
+  **Voltooid** (marks it completed; undo sets `needsAction` again), **Verwijderen** (asks
+  "Taak verwijderen?" first) and "Openen in Google Tasks". "+" → Taak can create in a Google
+  Tasks list (title, deadline; planning goes to the `plans` document as for ClickUp).
+  A Google sign-in from before this scope gets `403` with reason `ACCESS_TOKEN_SCOPE_INSUFFICIENT`
+  (or message "insufficient authentication scopes"): the source shows "Meld je opnieuw aan bij
+  Google om Google Tasks te gebruiken" with **Opnieuw aanmelden** (the normal Google sign-in),
+  in the task list's source error and in the Settings list picker.
+  Apps from before 2026-11-30 drop a `gtasks` source they don't know when they rewrite the
+  settings, so every device updates together (one release).
 - **Time slot**: an event in `slotCal`. Its description is the only place the task order lives:
   ```
   Tijdslot van de Planner
@@ -150,10 +177,10 @@ The apps (web, Windows, Android, the same behaviour):
   <task url>
   ```
   Parse: project by `Project:` line (else event title = project name); task ids from Notion URLs
-  (32 hex) and `app.clickup.com/t/<id>` URLs, in order. A task "in" a slot gets its planning set
+  (32 hex), `app.clickup.com/t/<id>` and `tasks.google.com/task/<id>` URLs, in order. A task "in" a slot gets its planning set
   to the slot's time as well, so it also looks planned in Notion/ClickUp.
 - **Meeting membership** (Wim, 2026-11-28): explicit, stored only in the synced `planning`
-  document, key `meetings`: `{ "<notion|clickup>:<taskId>": { cal: <calendarId>, ev: <eventId>, o?: <number> } }`
+  document, key `meetings`: `{ "<notion|clickup|gtasks>:<taskId>": { cal: <calendarId>, ev: <eventId>, o?: <number> } }`
   (merged per key). The meeting itself is never written: private tasks must never end up in a
   shared event or trigger invitations. A task planned at the same time as a meeting WITHOUT a link
   is a loose task and is drawn as its own block beside the meeting. Adding a task to a meeting =
