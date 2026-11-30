@@ -100,7 +100,7 @@ planner/
             │   ├── PlannerApp.kt     Creates accounts, repository and stores; starts notifications and the refresh
             │   ├── MainActivity.kt   Compose host; sign-in links, notification and widget targets, shared text
             │   ├── data/
-            │   │   ├── api/          GoogleCalendarClient, NotionClient, ClickUpClient, SyncClient, PushClient, Http (retries)
+            │   │   ├── api/          GoogleCalendarClient, GoogleTasksClient, GoogleScope, NotionClient, ClickUpClient, SyncClient, PushClient, Http (retries)
             │   │   ├── auth/         Accounts and Auth: PKCE sign-in through the server, token renewal
             │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Guests, Agenda, TaskProps, SyncMerge
             │   │   └── repo/         PlannerRepository, DocSyncer (synced documents), PushRegistrar (push token), AndroidStores (DataStore, tokens, offline copy), Notices

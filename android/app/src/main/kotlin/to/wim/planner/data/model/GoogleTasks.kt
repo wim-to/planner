@@ -1,0 +1,59 @@
+package to.wim.planner.data.model
+
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** A list from `users/@me/lists`. */
+data class GTaskList(val id: String, val title: String)
+
+/** Google Tasks mapping (spec section 4, "Google Tasks task"): plain functions, tested on the JVM. */
+object GoogleTasks {
+    const val PREFIX = "gtasks:"
+
+    fun key(id: String) = PREFIX + id
+
+    fun fallbackUrl(id: String) = "https://tasks.google.com/task/$id"
+
+    /** The day of a Google `due` value (`2026-12-01T00:00:00.000Z`): its first 10 characters. */
+    fun dueDay(due: String?): String? = due?.take(10)?.takeIf { it.length == 10 }
+
+    /** `<YYYY-MM-DD>T00:00:00.000Z` for a day, as Google wants it. */
+    fun dueValue(day: LocalDate): String = "${day}T00:00:00.000Z"
+
+    /** Google's `due` for a deadline of the app: a date-time deadline counts as its local day; null clears. */
+    fun dueFor(deadline: String?, zone: ZoneId): JsonElement {
+        if (deadline.isNullOrBlank()) return JsonNull
+        val day = if (Dates.isDateOnly(deadline)) Dates.parseDay(deadline) else Dates.parse(deadline, zone)?.let { Dates.dayOf(it, zone) }
+        return dueFor(day)
+    }
+
+    fun dueFor(day: LocalDate?): JsonElement = day?.let { JsonPrimitive(dueValue(it)) } ?: JsonNull
+
+    /** Null for a completed task (the app only lists open ones). */
+    fun parseTask(o: JsonObject, listId: String, source: GoogleTasksSource, projectId: String, plan: PlanValues?): Task? {
+        val id = o.s("id") ?: return null
+        if (o.s("status") == "completed") return null
+        val deadline = dueDay(o.s("due"))
+        return Task(
+            id = key(id),
+            kind = SourceKind.GTASKS,
+            url = o.s("webViewLink")?.takeIf { it.isNotBlank() } ?: fallbackUrl(id),
+            projectId = projectId,
+            sourceKey = source.key,
+            title = o.s("title").orEmpty(),
+            statusGroup = "to_do",
+            planProp = "planner",
+            deadlineProp = "due",
+            ps = plan?.ps,
+            pe = plan?.pe,
+            deadline = deadline,
+            deadlineFull = deadline,
+            listId = listId,
+            notes = o.s("notes").orEmpty(),
+        )
+    }
+}

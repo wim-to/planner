@@ -120,6 +120,15 @@ data class ClickUpSource(
     override val key: String get() = "clickup:$level:$id"
 }
 
+/** A Google Tasks list: `{type:"gtasks", id, title}`. */
+data class GoogleTasksSource(
+    val id: String,
+    override val title: String,
+    override val raw: JsonObject = JsonObject(emptyMap()),
+) : TaskSource {
+    override val key: String get() = "gtasks:$id"
+}
+
 data class TimeConfig(
     val db: String,
     val title: String,
@@ -260,6 +269,7 @@ object SettingsCodec {
                 val level = o.s("level")?.takeIf { it in listOf("workspace", "space", "folder", "list") } ?: return null
                 o.s("id")?.let { ClickUpSource(level, it, o.s("title").orEmpty(), o.b("mine") ?: false, o.s("team"), o) }
             }
+            "gtasks" -> o.s("id")?.let { GoogleTasksSource(it, o.s("title").orEmpty(), o) }
             else -> null
         }
     }
@@ -343,6 +353,10 @@ object SettingsCodec {
                 "type" to JsonPrimitive("clickup"), "level" to JsonPrimitive(src.level), "id" to JsonPrimitive(src.id),
                 "title" to JsonPrimitive(src.title), "mine" to JsonPrimitive(src.mine), "team" to src.team?.let(::JsonPrimitive),
             ),
+        )
+        is GoogleTasksSource -> overlay(
+            src.raw,
+            mapOf("type" to JsonPrimitive("gtasks"), "id" to JsonPrimitive(src.id), "title" to JsonPrimitive(src.title)),
         )
     }
 

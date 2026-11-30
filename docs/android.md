@@ -13,7 +13,7 @@ Google account, and the two synced documents.
 | `PlannerApp` | root | Creates the accounts, the repository and the stores; starts the notification channels, the background watcher and the periodic refresh |
 | `MainActivity` | root | Compose host. Handles sign-in links (`planner://auth`, `planner-debug://auth` for Dev), the `open` extra from notifications and widgets, and text shared from another app |
 | `Accounts`, `Auth` | `data/auth` | PKCE sign-in through the server for Google, Notion and ClickUp, token renewal, "sign in again"; Notion and ClickUp taken from and handed to the server (`TokenServer`, `data/api/TokensClient`) |
-| `GoogleCalendarClient`, `NotionClient`, `ClickUpClient` | `data/api` | The three APIs: paging, retries, parsing (reminders, recurrence, video links, RSVP), task creation |
+| `GoogleCalendarClient`, `GoogleTasksClient`, `NotionClient`, `ClickUpClient` | `data/api` | The four APIs: paging, retries, parsing (reminders, recurrence, video links, RSVP), task creation |
 | `SyncClient`, `DocSyncer` | `data/api`, `data/repo` | The synced `settings` and `planning` documents: offline copy, debounced save, merge on a 409 |
 | `PlannerRepository` | `data/repo` | Loads the visible days from every source, keeps the last good data per source, writes plans, slots, events and time entries, emits notices with undo |
 | Plain logic | `data/model` | Settings codec, slots, membership (slot and meeting tasks), planning, time tracking, reminders, recurrence, agenda and search, Notion property edits. No Android types; unit tested on the JVM |
