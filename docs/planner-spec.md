@@ -71,18 +71,22 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null} },
   slotCal: <calendarId>|null,            // the "Planner" calendar for time slots
   projects: [ { id, name, color: "#hex", hidden: bool,
-     sources: [ {type: "notion", db: <databaseId>, title, planning: <date prop>|null, deadline: <date prop>|null},
-                {type: "clickup", level: "workspace"|"space"|"folder"|"list", id, title, mine: bool} ],
+     sources: [ {type: "notion", db: <databaseId>, title, planning: <date prop>|null, deadline: <date prop>|null, acct?},
+                {type: "clickup", level: "workspace"|"space"|"folder"|"list", id, title, mine: bool, acct?},
+                {type: "gtasks", id: <listId>, title, acct?} ],
      time: null | { db: <time-entries databaseId>, title: <title prop>, date: <date prop>,
                     status: <status/select prop>, running: <option>, done: <option>,
                     taskRelation: <relation prop>|null, opdracht: <relation prop>|null,
                     roundingMinutes: 0|5|10|15|30, descriptionRequired: bool,
                     extraProps: [ {propName: <property>, type: <Notion type>|null,
-                                   required: bool, defaultValue: <text>|null} ] },
+                                   required: bool, defaultValue: <text>|null} ], acct? },
      toggl: null | { workspaceId: <number>, workspaceName: <text>,
-                     scope: "workspace"|"client"|"project", id: <number>|null, name: <text>|null } } ],
+                     scope: "workspace"|"client"|"project", id: <number>|null, name: <text>|null, acct? } } ],
   groupByProject: false }
 ```
+`acct` (Wim, 2026-11-30, several accounts per connection, see "Connections" below): the account a
+source, time database or Toggl setting is read with; missing means account `"0"` (for `gtasks`:
+the main Google account). Older apps keep the key (they copy unknown keys) but use account 0.
 `time.extraProps` (Wim, 2026-11-29, for parity with Time Tracker; the same shape as Time Tracker's
 "extra properties"): at most 5, each property once, not one of the fields above. `type` is the type
 when it was chosen; the live type from the database schema wins. `defaultValue` is text (Android's
@@ -99,225 +103,127 @@ Planning and deadline props are guessed from names when not set (plan|gepland|in
 werkdatum|do date; deadline|due|vervaldatum|einddatum|uiterlijk), editable in Settings.
 
 **Connections follow the Google account** (Wim, 2026-11-28: "alle koppelingen moeten behouden
-blijven"). Google is the identity and is signed in on each device; the Notion and ClickUp sign-ins
-are kept by the server per Google account (`worker/src/tokens.js`, KV key `tk:<googleSub>:<service>`,
-sealed with AES-GCM, key from `STATE_SECRET` with the label `planner-tokens:`). All calls take
-`Authorization: Bearer <Google access token>` like `/sync`; `<service>` is `notion` or `clickup`.
-- `PUT /tokens/<service>` with the token answer the app got from `/auth/<service>/token`
-  (`access_token, refresh_token, expires_in`, and `workspace_id, workspace_name, bot_id` for Notion)
-  → `200 {access_token, expires_at, workspace_name, workspace_id}`.
-- `GET /tokens` → `{notion: {access_token, expires_at, workspace_name, workspace_id} | null,
-  clickup: {...} | null, expired: [<service>…]}`. Refresh tokens never leave the server. A Notion
-  token that expires within 5 minutes is renewed by the server first (Notion rotates refresh tokens,
-  so only the server renews); a refused renewal deletes the entry and lists the service in `expired`.
-  At most one tokeninfo call and one renewal per request.
-- `POST /tokens/<service>/refresh` `{access_token: <the token that got a 401>}` → `200` with a fresh
-  token (or the one another device already renewed), `410` when it can't be renewed (deleted;
-  ClickUp tokens can't be renewed), `502` when Notion has trouble (the entry stays).
-- `DELETE /tokens/<service>` → `200`: disconnected on every device.
+blijven"). The **main Google account** (hoofdaccount) is the identity: it is signed in on each
+device, its access token authorizes `/sync`, `/tokens`, `/calsync` and `/push`, the settings and
+planning documents belong to it and the Planner calendar (`slotCal`) is one of its calendars. Every
+other connection is kept by the server per main account (`worker/src/tokens.js`, sealed with
+AES-GCM, key from `STATE_SECRET` with the label `planner-tokens:`). All calls take
+`Authorization: Bearer <main Google access token>` like `/sync`.
+
+**Several accounts per connection** (Wim, 2026-11-30). `<service>` is `google` (extra Google
+accounts: only a source of calendars and Google Tasks lists, never the main account), `notion`,
+`clickup` or `toggl`. Each service holds up to 10 accounts. An account id (`acct`) is `"0"` for the
+first one (KV key `tk:<sub>:<service>`, where the single sign-in always lived, so older apps keep
+working with it) or `a` + 10 lowercase letters/digits given by the server (KV key
+`tk:<sub>:<service>:<acct>`, listed in `tki:<sub>:<service>`).
+- `POST /tokens/<service>` adds an account: the token answer the app got from
+  `/auth/<service>/token` (`access_token, refresh_token, expires_in`, and `workspace_id,
+  workspace_name, bot_id` for Notion), plus `account_key` (who it is: ClickUp's `user.id`, Toggl's
+  `me.id`; Notion uses `workspace_id`) and `workspace_name` (the label: ClickUp `user.email`, Toggl
+  `me.email`) → `200 {acct, access_token, expires_at, workspace_name, workspace_id}`. An account
+  with the same `account_key` is replaced (same `acct`) instead of added twice; the first account
+  (or the first after account 0 was removed) becomes `"0"`; an 11th → `409 too_many_accounts`.
+  For `google` the server asks Google's tokeninfo whose token it is (it must be a Planner token and
+  carry a refresh token): its Google id is the `account_key` and its e-mail the `workspace_name`;
+  the main account itself → `409 main_account`.
+- `PUT /tokens/<service>[/<acct>]` replaces account `acct` (default `0`); apps from before accounts
+  use `PUT /tokens/<service>` for account 0.
+- `GET /tokens` → `{accounts: {google: [...], notion: [...], clickup: [...], toggl: [...]},
+  expiredAccounts: [{service, acct}…]}`, each account `{acct, access_token, expires_at,
+  workspace_name, workspace_id}`, account 0 first, plus, for older apps, `notion`, `clickup`,
+  `toggl` (account 0 without `acct`, or null) and `expired` (services whose account 0 expired).
+  Refresh tokens never leave the server. Notion and Google tokens that expire within 5 minutes are
+  renewed by the server first (at most 8 renewals per call); a refused renewal deletes the account
+  and lists it in `expiredAccounts`.
+- `POST /tokens/<service>[/<acct>]/refresh` `{access_token: <the token that got a 401>}` → `200`
+  with a fresh token (or the one another device already renewed), `410` when it can't be renewed
+  (deleted; ClickUp and Toggl tokens can't be renewed), `502` when the service has trouble.
+- `DELETE /tokens/<service>[/<acct>]` → `200`: that account is disconnected on every device.
+
+Which account a thing uses: sources, time databases and Toggl settings carry an optional `acct`
+(section 3 above); without one they use account `"0"` (or, when that is gone, nothing: the source
+shows its load error). Google calendars need no setting: each account's `calendarList` is loaded
+and a calendar uses the first account that lists it (the main account first, then the extra
+accounts in their order); `cal`, `slotCal` and the meeting links keep plain calendar ids. Google
+Tasks sources carry the `acct` of the extra account (`"main"` or no `acct` = the main account).
 
 The apps (web, Windows, Android, the same behaviour):
-- Notion and ClickUp can only be connected after Google (Settings shows "Meld je eerst aan met
-  Google" and a disabled Verbinden). After a sign-in the app PUTs the token answer.
-- On start, after the Google sign-in, on window focus / app resume (Android also every 60 s, with
-  the documents) the app calls `GET /tokens` and uses the server's tokens; an account is connected
-  when the server has it. The device keeps only the access token (no Notion refresh token).
-- A Notion token close to expiry is fetched again with `GET /tokens`; a Notion 401 calls
-  `POST /tokens/notion/refresh` (410 → "Aanmelding verlopen"). A ClickUp 401 only fetches
-  `GET /tokens` again and retries if another device connected with a newer token.
-- Migration: a device with a Notion or ClickUp sign-in from before this (with its own refresh token)
-  that finds none on the server uploads it once (PUT, refresh token included) and then drops the
-  refresh token. A sign-in that came from the server and is gone there was disconnected elsewhere:
-  it is removed, never uploaded back.
-- **Loskoppelen** of Notion or ClickUp → `DELETE` on the server and locally (when the server can't
-  be reached, the DELETE is sent on the next sync). Signing out of Google removes only this
-  device's copies; they come back with the next Google sign-in.
+- Other accounts can only be connected after the main Google sign-in (Settings shows "Meld je eerst
+  aan met Google" and a disabled Verbinden). After a sign-in the app POSTs the token answer.
+- On start, after the main sign-in, on window focus / app resume (Android also every 60 s, with
+  the documents) the app calls `GET /tokens` and uses the server's tokens. The device keeps only
+  the access tokens (no refresh tokens of other accounts).
+- A token close to expiry is fetched again with `GET /tokens`; a Notion or extra-Google 401 calls
+  `POST /tokens/<service>/<acct>/refresh` (410 → that account shows "Aanmelding verlopen"). A
+  ClickUp or Toggl 401 only fetches `GET /tokens` again and retries if another device connected
+  with a newer token.
+- Migration: a device with a Notion or ClickUp sign-in from before the server kept them (with its
+  own refresh token) that finds none on the server uploads it once (PUT, refresh token included)
+  and then drops the refresh token. An account that came from the server and is gone there was
+  disconnected elsewhere: it is removed, never uploaded back.
+- **Settings › Accounts** lists the main Google account first with the label **Hoofdaccount** and
+  only **Afmelden** (signing out of the main account removes only this device's copies of every
+  account; they come back with the next sign-in). Under it, per service (Google, Notion, ClickUp,
+  Toggl Track), every connected account with its label and **Loskoppelen** (a yes/no confirmation;
+  `DELETE` on the server and locally, sent on the next sync when the server can't be reached), and
+  one **+ Account toevoegen** per service (Google and Notion and ClickUp open the sign-in page,
+  Toggl asks for the API key in the side panel / bottom sheet). Adding an account that is already
+  connected replaces it. A Google sign-in for an extra account with the main account's e-mail shows
+  "Dit is al je hoofdaccount".
+- **Pickers** (Notion databases, ClickUp workspaces/spaces/folders/lists, Google Tasks lists, Toggl
+  workspaces/clients/projects) list every connected account of that service, grouped under the
+  account label when there is more than one; the chosen item stores its `acct`. The calendar list
+  in Settings and the calendar side list group calendars per Google account (the main account
+  first), each group headed by the account's e-mail when there is more than one account.
+- Events in a calendar of an extra account are read and written with that account's token;
+  creating a time slot or meeting in such a calendar works the same where the account may write.
 
-## 4. Where planning lives (the source of truth is always the external service)
-
-- **Notion task**: date range on the source's planning property (start/end with time, or a
-  date for all-day). Deadline = deadline property. Done = status group "complete" (hidden).
-- **ClickUp task** (Wim, 2026-11-28): the planning is kept by Planner only, never written to
-  ClickUp. It lives in the second synced document `planning` (section 3), key `plans`: `{ <taskId>: { ps: <ISO start or YYYY-MM-DD>, pe: <ISO end>|null } }`
-  (merged per task id). Full document: `{ updatedAt, plans: {…}, meetings: {…} }`. Deadline = ClickUp `due_date` (editable).
-  Done/closed statuses hidden. ClickUp shows date-only values at 00:00/04:00 in the account's
-  time zone (`GET user` → timezone); write due dates in that zone.
-- **Google Tasks task** (Wim, 2026-11-30: "full read and edit support for Google tasks"): a
-  project source `{ type: "gtasks", id: <task list id>, title: <list name> }` (one Google Tasks
-  list per source; Google Tasks has no assignees, so there is no "mine" filter). It uses the
-  Google sign-in (scope `https://www.googleapis.com/auth/tasks`, section 1): no extra account.
-  API `https://www.googleapis.com/tasks/v1` (the same host as Calendar, Bearer Google token):
-  `users/@me/lists` (maxResults 100, pageToken) for the list picker; `lists/{list}/tasks`
-  (showCompleted=false, showHidden=false, maxResults 100, pageToken, at most 20 pages) to load;
-  `POST lists/{list}/tasks` `{title, notes?, due?}` to create; `PATCH lists/{list}/tasks/{task}`
-  for title, notes, due and `status: "completed"`; `DELETE lists/{list}/tasks/{task}`.
-  Task key `gtasks:<task id>`, URL the task's `webViewLink`, else `https://tasks.google.com/task/<id>`.
-  Planning: like ClickUp, only in Planner's `planning` document (`plans[<task id>]`, never written
-  to Google Tasks); meeting links under `gtasks:<task id>`. Deadline = `due`, which Google keeps as
-  a date only: read the first 10 characters (`YYYY-MM-DD`), write `<YYYY-MM-DD>T00:00:00.000Z`
-  (a deadline with a time is written as its local date). Subtasks are shown as ordinary tasks.
-  Done = `status: "completed"`: hidden like Notion's complete group. The task panel shows title,
-  **Notities** (the task's notes, multi-line, saved on leaving the field), deadline (date only),
-  **Voltooid** (marks it completed; undo sets `needsAction` again), **Verwijderen** (asks
-  "Taak verwijderen?" first) and "Openen in Google Tasks". "+" → Taak can create in a Google
-  Tasks list (title, deadline; planning goes to the `plans` document as for ClickUp).
-  A Google sign-in from before this scope gets `403` with reason `ACCESS_TOKEN_SCOPE_INSUFFICIENT`
-  (or message "insufficient authentication scopes"): the source shows "Meld je opnieuw aan bij
-  Google om Google Tasks te gebruiken" with **Opnieuw aanmelden** (the normal Google sign-in),
-  in the task list's source error and in the Settings list picker.
-  Apps from before 2026-11-30 drop a `gtasks` source they don't know when they rewrite the
-  settings, so every device updates together (one release).
-- **Time slot**: an event in `slotCal`. Its description is the only place the task order lives:
-  ```
-  Tijdslot van de Planner
-  Project: <project name>
-
-  Taken:
-  1. <task title>
-  <task url>
-  ```
-  Parse: project by `Project:` line (else event title = project name); task ids from Notion URLs
-  (32 hex), `app.clickup.com/t/<id>` and `tasks.google.com/task/<id>` URLs, in order. A task "in" a slot gets its planning set
-  to the slot's time as well, so it also looks planned in Notion/ClickUp.
-- **Meeting membership** (Wim, 2026-11-28): explicit, stored only in the synced `planning`
-  document, key `meetings`: `{ "<notion|clickup|gtasks>:<taskId>": { cal: <calendarId>, ev: <eventId>, o?: <number> } }`
-  (merged per key). The meeting itself is never written: private tasks must never end up in a
-  shared event or trigger invitations. A task planned at the same time as a meeting WITHOUT a link
-  is a loose task and is drawn as its own block beside the meeting. Adding a task to a meeting =
-  write the link + set the task's planning to the meeting's time. If the meeting moves, the
-  Planner moves the linked tasks' planning along on the next load; if the meeting is gone
-  (deleted / declined), the link is dropped and the task stays a loose task at its planning.
-  Removing a task from a meeting = drop the link (planning stays). Order inside a meeting =
-  the links' order number `o` (Wim, 2026-11-29: optional, 0, 1, 2, …), then planning start, then
-  title (links without `o`: written before 2026-11-29, by an older app, or added from the event
-  panel's task picker, come after the numbered ones in that old order). Dropping a task at the
-  insertion line of a meeting (or reordering inside it) writes `o` for every task of that
-  meeting; a link written again without the drop (e.g. by an older app) loses its `o`.
-- **Never touch other events implicitly**: only events in `slotCal` without attendees get a
-  Planner description. Any event write uses `sendUpdates=none`, except when the user saves a
-  change to an event with guests in the Afspraak panel: then a confirmation dialog asks
-  "Genodigden verwittigen?" with "Niet verwittigen" (default, `none`) and "Verwittigen" (`all`).
-- **Gasten** (Wim, 2026-11-29: "Ik wil een afspraak met genodigden ook kunnen aanmaken"): the new
-  and the edit Afspraak form have a "Gasten toevoegen" row (people icon). Typing an address and
-  pressing Enter (Android: Done), a comma or a semicolon makes a chip; "Naam <adres>" works too;
-  a chip's × (Android: tapping the chip) removes it. Only plausible addresses (something@domain.tld)
-  become a chip, others stay in the field with "Geen geldig e-mailadres"; duplicates (case
-  ignored) and your own addresses (the primary calendar, the event's calendar, your own attendee
-  entry) are skipped. While typing, up to five suggestions come from the guests of
-  the loaded events, by name or address, a match at the start first: no contacts, no other API.
-  The list is editable on a new event, on one you organize, or on one without guests, never in the
-  slot calendar; an invitation you received keeps the read-only list and Ja/Nee/Misschien. Written
-  as `attendees`: entries that stay are sent back exactly as Google had them (responseStatus and
-  all), you and rooms are always kept, new guests are `{email, displayName?}`. On save, a new event
-  with guests or a changed guest list (added or removed, case ignored) asks "Gasten mailen?" with
-  "Verwittigen" (primary, `sendUpdates=all`: invitations to new guests, cancellations to removed
-  ones) and "Niet verwittigen" (`none`); cancel saves nothing. Other changes to an event with guests
-  keep the "Genodigden verwittigen?" question. A new event with guests is a meeting like any other
-  (meeting icon, never a slot, tasks can be linked to it).
-
-## 5. Time tracking (same rules as Time Tracker for Notion, so its apps adopt Planner's timers)
-
-A timer is a page in the project's time-entries database: title = description, date `{start}`
-and status = running option while running; on stop date `{start, end}` (start and end each
-rounded to the nearest `roundingMinutes`, half up, the end at least one step after the start; with
-rounding off, whole minutes) and status = done option. An empty description is written as the start
-date in the chosen `dateFormat` (default DD/MM/YYYY), and such a title (also D/M/YYYY or YYYY-MM-DD) reads back as an empty description.
-Task link: relation to the Notion task when `taskRelation` is set. `opdracht` relation, when set,
-is required at Stop (auto-filled when the task/opdracht has exactly one active option; else
-picker, remembering the last one per task). Starting a timer while one runs asks
-"Timer wisselen?". A new timer can take "Start" (HH:MM, the latest such moment not after
-now, so a later time is yesterday; empty = now) and a running one "Einde" (the first such
-moment after the start, so an earlier time is the next day; empty = now; rounded like a normal
-stop, kept through the stop questions). In the entry panel an end before the start asks "Bedoel je
-de volgende dag?" (Volgende dag / Aanpassen). Poll every 60 s; a running page made by any app
-is adopted (the newest when there are several). When more than one runs (started elsewhere),
-"Lopende timers" lists them all with Stop, Openen in Notion, Verwijderen and **Hier verdergaan**,
-which makes that one this device's timer (bar, tray/notification, Stop; device-only, as long as it
-runs).
-
-**Recent** (as Time Tracker): the last 15 stopped entries over all time projects (status = done,
-newest first, one Notion query per project, loaded with every refresh). A row shows a short date
-(weekday, day and month, the year only when it isn't this year) so it fits narrow phones. Each opens its panel and
-has ▶ (start again with the same description, task, opdracht and extra fields; "Timer wisselen?"
-when one runs), Openen in Notion and Verwijderen. Its second line is the project (left out when
-grouped by project: the block's heading names it), then a short date (the weekday and day and month
-in the order of `dateFormat`, e.g. `di 24/11`; the year only for another year; Lopende timers use
-the same for a timer from another day) and the times. When it can't load, a line with **Opnieuw
-proberen** shows and the old list stays. ▶ is also in the panel of a stopped entry. For 60 s after this device started or stopped a
-timer, the poll keeps it as it is (Notion's search lags); a timer that disappears otherwise shows
-"Timer is op een ander apparaat gestopt." A page Notion no longer finds (404) on stop, save or
-delete opens "Pagina niet gevonden in Notion" and drops the entry; any other failed stop shows a
-message with **Opnieuw proberen**. The new-timer form preselects the last project used on this device
-(device-only).
-
-**Auto-save of a running timer:** the description saves 800 ms after the last keystroke (Enter or
-leaving the field saves at once), the start and the extra fields 600 ms after a change. The 60 s
-poll fills in only fields that are not being edited.
-
-**Extra fields** (`time.extraProps`): edited in Settings in the project's time card (property,
-"Verplicht", remove, "Veld toevoegen"). Shown with the property's own name on the new-timer form,
-the entry panel and the stop form, one input per type: text, number, select/status (options from
-the schema), multi-select (toggle chips), date (date and time), checkbox, url, email, phone, files
-(an external URL), people (the workspace's Notion users) and relation (the pages of the related
-database). Values are written at start (empty ones left out, so Notion's own defaults stay; a start
-from a task uses the default values), auto-saved while running, cleared in Notion when emptied, and
-read back from each page. A required empty field blocks Stop: the stop form asks for it, and the
-tray/notification Stop opens the app for it. Fields that were renamed or deleted in Notion are
-skipped with the warning "Sommige velden van dit project kunnen niet getoond worden: …"; options that can't be
-loaded show a warning too.
-The top bar shows the running timer (chip with stop) only while one runs; a new timer is made with "+".
-A running entry can be edited like a stopped one (description, opdracht, date, start); Stop saves
-the edits first. Logged entries
-show as a thin lane on the right of each day column (striped while running), day totals under
-the dates, and a "Tijd" section in the task panel (logged vs planned).
-
-Timer notifications on the phone (as Time Tracker, through Firebase Cloud Messaging, Wim
-2026-11-29): starting, editing, stopping or discarding a running timer on Windows or the website
-sends that action through the Planner server (`POST /push/timer`) to every phone signed in with the
-same Google account, which shows, updates or removes its timer notification and refreshes the
-widgets at once instead of at its next refresh. Only actions on the sending device are sent. While
-signed in with Google (settings sync) there is no extra switch. The phone follows only while it runs
-no timer of its own (or shows that same timer, or the one the sender switched away from) and never
-writes to Notion for it. Messages: [api.md](api.md), Planner server.
-
-### Toggl Track (read only, Wim 2026-11-29)
+### Toggl Track (Wim 2026-11-29; editing 2026-11-30)
 
 A project's time tracking is either a Notion time database (`time`, above) or **Toggl Track**
-(`toggl`), never both: choosing one clears the other. Toggl entries are only shown, never written:
-no timer, Stop, edit, delete, ▶ or extra fields for them in Planner, and they are not in Recent,
-Lopende timers, the running timer chip, reminders or the phone's timer notification. A Toggl
-project is not offered in the new-timer dialog.
+(`toggl`), never both: choosing one clears the other. Toggl entries can be read and **edited**
+(Wim, 2026-11-30: "we kunnen evengoed edit implementeren"), but Planner starts no Toggl timers:
+there is no timer, Stop, ▶ or extra fields for them, and they are not in Recent, Lopende timers,
+the running timer chip, reminders or the phone's timer notification. A Toggl project is not
+offered in the new-timer dialog.
 
-- **The key**: Toggl's personal API token (Toggl: Profile settings → API Token), entered in the
-  project's time card. One Toggl key per Google account, shared by every project, kept by the
-  Planner server like the Notion and ClickUp sign-ins (`PUT /tokens/toggl` with
-  `{access_token: <API token>, workspace_name: <Toggl e-mail>}`, `GET /tokens` → `toggl`,
-  `DELETE /tokens/toggl`; no renewal: a refused key (401/403) only fetches `GET /tokens` again).
-  Before it is sent to the server the app checks it with `GET me` (401/403 → "Toggl weigert deze
-  sleutel"). Settings › Accounts lists Toggl with its e-mail and Loskoppelen once connected.
+- **The key**: Toggl's personal API token (Toggl: Profile settings → API Token). Several Toggl
+  accounts can be connected (Settings › Accounts › Toggl Track › + Account toevoegen, or in the
+  project's time card when none is connected), each kept by the Planner server
+  (`POST /tokens/toggl` with `{access_token: <API token>, account_key: <me.id>, workspace_name:
+  <me.email>}`; no renewal: a refused key (401/403) only fetches `GET /tokens` again). Before it is
+  sent to the server the app checks it with `GET me` (401/403 → "Toggl weigert deze sleutel").
+  `project.toggl.acct` names the account (missing = `"0"`).
 - **Scope** (always the key's own user): `workspace` (all of my entries in that workspace),
   `client` (my entries on the projects of that Toggl client) or `project` (my entries on that Toggl
   project). `id` is the client or project id (null for workspace); `name` and `workspaceName` are
   labels for Settings.
-- **API** (`https://api.track.toggl.com/api/v9/`, only GET, header
+- **API** (`https://api.track.toggl.com/api/v9/`, header
   `Authorization: Basic base64(<token>:api_token)`; the web goes through
-  `https://planner.wim.to/api/toggl/<path>`, which allows only GET): `me`, `me/workspaces`,
+  `https://planner.wim.to/api/toggl/<path>`): `me`, `me/workspaces`,
   `workspaces/{wid}/clients`, `workspaces/{wid}/projects?per_page=200&page=<n>` (until a page has
   fewer than 200; `client_id` per project), `me/time_entries?start_date=<ISO>&end_date=<ISO>`
   (every workspace; `workspace_id`, `project_id`, `description`, `start`, `stop`, `duration`
-  negative while running).
-- **Loading**: one `me/time_entries` call for all Toggl projects, for the loaded calendar range
-  (one day before to one day after, as the Notion query), with the projects list per workspace
-  cached for 6 hours. Toggl allows only about 30 calls an hour on its free plan, so Toggl is loaded
-  at most once every 5 minutes for the same range (a range not loaded yet, and Vernieuwen, load at
-  once but never twice within 60 s). A refused call keeps the entries shown; 402/429 shows "Toggl:
-  limiet van het aantal opvragingen bereikt, probeer het later opnieuw." in the time errors.
+  negative while running); edits: `PUT workspaces/{wid}/time_entries/{id}` with
+  `{description, project_id, start, stop, duration}` (ISO times in UTC; `duration` in seconds =
+  stop − start; a running entry keeps `stop: null` and only its description, project and start
+  change) and `DELETE workspaces/{wid}/time_entries/{id}`.
+- **Loading**: one `me/time_entries` call per connected Toggl account used by a project, for the
+  loaded calendar range (one day before to one day after, as the Notion query), with the projects
+  list per workspace cached for 6 hours. Toggl allows only about 30 calls an hour on its free plan,
+  so Toggl is loaded at most once every 5 minutes for the same range (a range not loaded yet, and
+  Vernieuwen, load at once but never twice within 60 s). An edit does not load again: the answer
+  of the PUT replaces the entry in the shown list (a DELETE removes it). A refused call keeps the
+  entries shown; 402/429 shows "Toggl: limiet van het aantal opvragingen bereikt, probeer het later
+  opnieuw." in the time errors.
 - **Shown**: an entry is the project's when it is in the workspace and matches the scope; an entry
   that matches several Planner projects shows once, for the first. Entries show in the day columns'
   time lane (project colour, striped while running), in the day totals and the day's list in Tijd.
-  Clicking one opens a read-only panel (the shared side panel; on Android full screen, as a time entry): description,
-  project (the Toggl project name), date, start–end and duration, and **Bewerken in Toggl**, which
-  opens `https://track.toggl.com/timer` (Toggl has no link to a single entry).
+  Clicking one opens the time entry side panel (on Android full screen, as a Notion time entry):
+  **Omschrijving**, **Toggl-project** (the projects of that workspace, or none), date, start and end
+  (end not shown while running) and the duration, with **Opslaan** and **Verwijderen** (yes/no
+  confirmation) and **Openen in Toggl** (`https://track.toggl.com/timer`; Toggl has no link to a
+  single entry). Dragging a Toggl entry in the calendar is not offered.
 
 ## 6. Screens and behaviour (reference: planner-shadcn artifact; Android: mockups canvas)
 

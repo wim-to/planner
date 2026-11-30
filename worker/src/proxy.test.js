@@ -48,17 +48,23 @@ test('ClickUp calls go to api.clickup.com/api/v2 with the query string and the s
   assert.equal(upstream.calls[0].init.body, undefined);
 });
 
-test('Toggl calls go to api.track.toggl.com/api/v9, and only GET', async () => {
+test('Toggl calls go to api.track.toggl.com/api/v9, reads and edits', async () => {
   const upstream = recorder(200, []);
   const response = await handleRequest(request('/api/toggl/me/time_entries?start_date=2026-11-01', { headers: { Authorization: 'Basic abc' } }), {}, upstream.fetchImpl);
   assert.equal(response.status, 200);
   assert.equal(upstream.calls[0].url, 'https://api.track.toggl.com/api/v9/me/time_entries?start_date=2026-11-01');
   assert.equal(upstream.calls[0].init.headers.get('authorization'), 'Basic abc');
-  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
-    const refused = await handleRequest(request('/api/toggl/workspaces/1/time_entries/2', { method }), {}, upstream.fetchImpl);
-    assert.equal(refused.status, 405);
-  }
-  assert.equal(upstream.calls.length, 1);
+  const edit = await handleRequest(
+    request('/api/toggl/workspaces/1/time_entries/2', { method: 'PUT', headers: { Authorization: 'Basic abc', 'Content-Type': 'application/json' }, body: '{"description":"x"}' }),
+    {},
+    upstream.fetchImpl,
+  );
+  assert.equal(edit.status, 200);
+  assert.equal(upstream.calls[1].init.method, 'PUT');
+  assert.equal(upstream.calls[1].init.body, '{"description":"x"}');
+  const del = await handleRequest(request('/api/toggl/workspaces/1/time_entries/2', { method: 'DELETE', headers: { Authorization: 'Basic abc' } }), {}, upstream.fetchImpl);
+  assert.equal(del.status, 200);
+  assert.equal(upstream.calls[2].init.method, 'DELETE');
 });
 
 test('other websites, missing tokens and odd methods are refused without calling out', async () => {

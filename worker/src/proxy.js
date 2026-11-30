@@ -2,7 +2,7 @@
 //
 // A web page may not call api.notion.com itself (Notion's API doesn't allow calls from other
 // websites), so the web version calls /api/notion/... on its own address and this worker forwards
-// the request with the user's own token. ClickUp and Toggl (read only) go the same way so all behave alike. The
+// the request with the user's own token. ClickUp and Toggl go the same way so all behave alike. The
 // Windows and Android apps call the APIs directly and don't use this. Nothing is stored or logged.
 
 export const UPSTREAMS = {
@@ -16,8 +16,6 @@ export const NOTION_VERSION = '2022-06-28';
 
 const FORWARDED_HEADERS = ['authorization', 'content-type', 'notion-version'];
 const METHODS = ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'];
-// Toggl Track is shown read only (spec section 5): nothing but GET is passed on.
-const READ_ONLY = ['toggl'];
 
 /** Only Planner's own web page may use the pass-through, not other websites. */
 export function isSameOrigin(request, origin) {
@@ -48,7 +46,6 @@ export async function handleProxy(request, fetchImpl = fetch) {
   if (!target) return json(404, { error: 'not_found' });
   if (!isSameOrigin(request, url.origin)) return json(403, { error: 'forbidden' });
   if (!METHODS.includes(request.method)) return json(405, { error: 'method_not_allowed' });
-  if (READ_ONLY.includes(target.service) && request.method !== 'GET') return json(405, { error: 'method_not_allowed' });
   if (!request.headers.get('Authorization')) return json(401, { error: 'unauthorized' });
 
   const headers = new Headers();
