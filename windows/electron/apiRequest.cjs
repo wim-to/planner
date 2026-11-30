@@ -2,11 +2,13 @@
 // body", this module checks the request, builds the URL on a fixed host per service, adds the
 // sign-in token (which the renderer never sees) and retries once with a renewed token on 401.
 //
-// Hosts (and nothing else): Google Calendar and Google Tasks (both www.googleapis.com, with the
-// Google sign-in), the Notion API, the ClickUp API, the Toggl Track API
-// (only GET) and the Planner
-// server's /sync/ documents, /calsync/ (calendar sync on the server) and /push/timer (timer
-// notifications on the phones). Electron-free, unit tested in apiRequest.test.cjs.
+// Hosts (and nothing else): Google Calendar and Google Tasks (both www.googleapis.com, with a
+// Google sign-in), the Notion API, the ClickUp API, the Toggl Track API (read, edit and delete
+// time entries) and the Planner server's /sync/ documents, /calsync/ (calendar sync on the server)
+// and /push/timer (timer notifications on the phones), these three always with the main Google
+// account. `req.acct` picks the account (spec section 3, "Several accounts per connection"):
+// missing or "main" is the main Google account for google/gtasks, missing is account "0" for
+// Notion, ClickUp and Toggl. Electron-free, unit tested in apiRequest.test.cjs.
 
 const BASES = {
   google: 'https://www.googleapis.com/calendar/v3/',
@@ -24,8 +26,8 @@ const METHODS = {
   gtasks: ['GET', 'POST', 'PATCH', 'DELETE'],
   notion: ['GET', 'POST', 'PATCH'],
   clickup: ['GET', 'PUT', 'POST'],
-  // Toggl Track is shown read only.
-  toggl: ['GET'],
+  // Toggl Track: reading, and editing or deleting a time entry (Planner starts no Toggl timers).
+  toggl: ['GET', 'PUT', 'DELETE'],
   sync: ['GET', 'PUT'],
   calsync: ['GET', 'PUT', 'POST', 'DELETE'],
   push: ['POST'],
@@ -38,6 +40,8 @@ const GOOGLE_ACCOUNT = ['gtasks', ...SERVER_SERVICES];
 // The calendar sync calls: [method, path].
 const CALSYNC = ['PUT token', 'DELETE token', 'GET status', 'POST run', 'POST clear'];
 const MAX_BODY = 512 * 1024;
+/** An account id: "0" or one the Planner server gave out ("a" + 10 lowercase letters and digits). */
+const ACCT_RE = /^(0|a[a-z0-9]{10})$/;
 // Percent-encoded path characters; no "?", "#", backslash or spaces.
 const PATH_RE = /^[A-Za-z0-9\-._~%@:+!$&'()*,;=/]+$/;
 
@@ -59,6 +63,18 @@ function validate(service, req) {
   // Windows only sends timer events; registering phones is the Android app's.
   if (service === 'push' && path !== 'timer') throw new Error('Invalid path');
   if (service === 'calsync' && path === 'token' && req.body !== undefined) throw new Error('Body not allowed');
+  // Toggl: only time entries are edited (PUT/DELETE workspaces/<wid>/time_entries/<id>).
+  if (service === 'toggl' && method !== 'GET' && !/^workspaces\/\d+\/time_entries\/\d+$/.test(path)) throw new Error('Invalid path');
+  let acct;
+  if (req.acct !== undefined && req.acct !== null) {
+    const googleAccount = service === 'google' || service === 'gtasks';
+    if (SERVER_SERVICES.includes(service)) {
+      if (req.acct !== 'main') throw new Error('Invalid account');
+    } else if (typeof req.acct !== 'string' || !(ACCT_RE.test(req.acct) || (googleAccount && req.acct === 'main'))) {
+      throw new Error('Invalid account');
+    }
+    acct = SERVER_SERVICES.includes(service) ? undefined : req.acct;
+  }
   const query = {};
   if (req.query != null) {
     if (typeof req.query !== 'object' || Array.isArray(req.query)) throw new Error('Invalid query');
@@ -76,7 +92,7 @@ function validate(service, req) {
     body = JSON.stringify(req.body);
     if (body.length > MAX_BODY) throw new Error('Body too large');
   }
-  return { method, path, query, body };
+  return { method, path, query, body, acct };
 }
 
 function buildUrl(service, path, query) {
@@ -117,16 +133,17 @@ function createApi({ auth, fetchImpl = (...args) => fetch(...args) }) {
       if (!refreshToken) return { status: 401, data: { error: 'not_signed_in' } };
       clean.body = JSON.stringify({ refresh_token: refreshToken });
     }
-    const token = await auth.token(account);
+    const acct = clean.acct;
+    const token = await auth.token(account, acct);
     if (!token) return { status: 401, data: { error: 'not_signed_in' } };
     let result = await send(service, clean, token);
     const refused = result.status === 401 || (account === 'toggl' && result.status === 403);
     if (refused && (account === 'clickup' || account === 'toggl')) {
       // Only retried when the server has a newer ClickUp token (or Toggl key) than the one that was refused.
-      const renewed = await auth.refresh(account, token).catch(() => null);
+      const renewed = await auth.refresh(account, token, acct).catch(() => null);
       if (renewed && renewed !== token) result = await send(service, clean, renewed);
     } else if (refused) {
-      const renewed = await auth.refresh(account, token);
+      const renewed = await auth.refresh(account, token, acct);
       if (!renewed) return { status: 401, data: { error: 'not_signed_in' } };
       result = await send(service, clean, renewed);
     }
@@ -136,4 +153,4 @@ function createApi({ auth, fetchImpl = (...args) => fetch(...args) }) {
   return { request };
 }
 
-module.exports = { BASES, NOTION_VERSION, buildUrl, createApi, validate };
+module.exports = { ACCT_RE, BASES, NOTION_VERSION, buildUrl, createApi, validate };

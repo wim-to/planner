@@ -49,7 +49,24 @@ export function sessionFrom(service, data, previous = {}, now = Date.now()) {
     session.workspaceName = data.workspace_name || previous.workspaceName || '';
     session.workspaceId = data.workspace_id || previous.workspaceId || null;
   }
+  if (service === 'google') {
+    const email = emailFromIdToken(data.id_token) || previous.email || '';
+    if (email) session.email = email;
+  }
   return session;
+}
+
+/** The e-mail address in a Google id_token (a JWT; only read, the server checked it), or ''. */
+export function emailFromIdToken(idToken) {
+  if (typeof idToken !== 'string') return '';
+  try {
+    const part = (idToken.split('.')[1] || '').replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(part + '='.repeat((4 - (part.length % 4)) % 4)), (c) => c.charCodeAt(0));
+    const payload = JSON.parse(new TextDecoder().decode(bytes));
+    return typeof payload.email === 'string' ? payload.email.slice(0, 300) : '';
+  } catch {
+    return '';
+  }
 }
 
 /**

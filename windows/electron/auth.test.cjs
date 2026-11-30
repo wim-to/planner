@@ -1,16 +1,23 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
-const { createAuth, createPkce, listenForCallback, sessionFrom } = require('./auth.cjs');
+const { createAuth, createPkce, emailFromIdToken, listenForCallback, mergeExpired, sessionFrom } = require('./auth.cjs');
 
 function memTokens() {
   const m = {};
+  const lists = {};
   return {
     get: (s) => m[s] || null,
     set: (s, v) => {
       if (v) m[s] = v;
       else delete m[s];
     },
+    getList: (s) => (lists[s] ? structuredClone(lists[s]) : null),
+    setList: (s, v) => {
+      if (v) lists[s] = structuredClone(v);
+      else delete lists[s];
+    },
+    lists,
   };
 }
 function memFlags() {
@@ -18,6 +25,7 @@ function memFlags() {
   return { get: (k) => m[k], set: (k, v) => (m[k] = v) };
 }
 const reply = (status, body) => ({ status, json: async () => body });
+const idToken = (claims) => `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.y`;
 
 test('PKCE: the challenge is the base64url sha256 of the verifier', () => {
   const { verifier, challenge } = createPkce();
@@ -25,10 +33,30 @@ test('PKCE: the challenge is the base64url sha256 of the verifier', () => {
   assert.equal(challenge, crypto.createHash('sha256').update(verifier).digest('base64url'));
 });
 
-test('sessionFrom keeps the refresh token and computes the expiry', () => {
+test('sessionFrom keeps the refresh token, computes the expiry and reads the Google e-mail', () => {
   const s = sessionFrom('google', { access_token: 'a', expires_in: 3600 }, { refreshToken: 'r' }, 1000);
   assert.deepEqual(s, { accessToken: 'a', refreshToken: 'r', expiresAt: 3601000 });
   assert.equal(sessionFrom('notion', { access_token: 'a', workspace_name: 'W' }).workspaceName, 'W');
+  assert.equal(sessionFrom('google', { access_token: 'a', id_token: idToken({ email: 'wim@example.com' }) }).email, 'wim@example.com');
+  assert.equal(sessionFrom('google', { access_token: 'b' }, { email: 'wim@example.com' }).email, 'wim@example.com', 'kept on renewal');
+  assert.equal(emailFromIdToken('garbage'), '');
+});
+
+test('expired accounts stay listed until connected again under the same name', () => {
+  const fresh = [{ acct: '0', name: 'Werk' }];
+  const local = [
+    { acct: 'aaaaaaaaaaa', name: 'Thuis', accessToken: 't' },
+    { acct: 'abbbbbbbbbb', name: 'Oud', expired: true },
+    { acct: 'acccccccccc', name: 'Werk', expired: true },
+  ];
+  assert.deepEqual(
+    mergeExpired(fresh, local, ['aaaaaaaaaaa']).map((a) => [a.acct, !!a.expired]),
+    [
+      ['0', false],
+      ['aaaaaaaaaaa', true],
+      ['abbbbbbbbbb', true],
+    ],
+  );
 });
 
 test('sign-in: opens the start page, catches the callback and redeems the code', async () => {
@@ -41,7 +69,7 @@ test('sign-in: opens the start page, catches the callback and redeems the code',
     onChange: (c) => changes.push(c.reason),
     fetchImpl: async (url, init) => {
       posted.push({ url: String(url), body: JSON.parse(init.body) });
-      return reply(200, { access_token: 'tok', refresh_token: 'ref', expires_in: 3600 });
+      return reply(200, { access_token: 'tok', refresh_token: 'ref', expires_in: 3600, id_token: idToken({ email: 'wim@example.com' }) });
     },
     openBrowser: async (url) => {
       const u = new URL(url);
@@ -61,6 +89,7 @@ test('sign-in: opens the start page, catches the callback and redeems the code',
   assert.match(posted[0].body.verifier, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(tokens.get('google').refreshToken, 'ref');
   assert.deepEqual(changes, ['signedIn']);
+  assert.deepEqual(auth.accounts().list.google, [{ acct: 'main', name: 'wim@example.com', main: true }]);
 });
 
 test('renews Google five minutes before expiry; a refused refresh asks to sign in again', async () => {
@@ -77,27 +106,49 @@ test('renews Google five minutes before expiry; a refused refresh asks to sign i
   assert.deepEqual(auth.accounts().google, { connected: false, expired: true });
 });
 
-/** A fake Planner server for /tokens; records every call as "METHOD /path". */
+/**
+ * A fake Planner server for /tokens with several accounts per service (worker/src/tokens.js);
+ * records every call as "METHOD /path".
+ */
 function tokenServer(entries = {}) {
   const calls = [];
-  const server = { entries, expired: [], refreshAnswer: reply(410, { error: 'expired' }), calls };
+  let next = 0;
+  const server = { entries, expiredAccounts: [], refreshAnswer: reply(410, { error: 'expired' }), calls, posted: [], mainSub: 'main-sub' };
+  const list = (svc) => (server.entries[svc] = server.entries[svc] || []);
   server.fetchImpl = async (url, init = {}) => {
     const u = new URL(String(url));
     const method = init.method || 'GET';
     calls.push(`${method} ${u.pathname}`);
     assert.equal(u.origin, 'https://planner.wim.to');
-    assert.equal(init.headers.Authorization, 'Bearer g', 'the Google token is the key');
+    assert.equal(init.headers.Authorization, 'Bearer g', 'the main Google token is the key');
     const body = init.body ? JSON.parse(init.body) : undefined;
-    if (u.pathname === '/tokens') return reply(200, { notion: server.entries.notion || null, clickup: server.entries.clickup || null, toggl: server.entries.toggl || null, expired: server.expired });
-    const m = /^\/tokens\/(notion|clickup|toggl)(\/refresh)?$/.exec(u.pathname);
-    if (m && m[2]) return server.refreshAnswer;
-    if (m && method === 'PUT') {
-      server.uploaded = body;
-      server.entries[m[1]] = { access_token: body.access_token, expires_at: null, workspace_name: body.workspace_name };
-      return reply(200, server.entries[m[1]]);
+    if (u.pathname === '/tokens') {
+      const accounts = Object.fromEntries(['google', 'notion', 'clickup', 'toggl'].map((s) => [s, list(s).map(({ account_key, ...e }) => e)]));
+      return reply(200, { accounts, expiredAccounts: server.expiredAccounts });
     }
-    if (m && method === 'DELETE') {
-      delete server.entries[m[1]];
+    const m = /^\/tokens\/(google|notion|clickup|toggl)(?:\/([a-z0-9]{1,11}))?(\/refresh)?$/.exec(u.pathname);
+    if (!m) return reply(404, {});
+    const [, svc, acct = '0', refresh] = m;
+    if (refresh) return server.refreshAnswer;
+    if (method === 'POST') {
+      server.posted.push({ svc, body });
+      if (svc === 'google' && body.sub === server.mainSub) return reply(409, { error: 'main_account' });
+      const key = body.account_key || body.workspace_id || body.access_token;
+      const same = list(svc).find((e) => e.account_key === key);
+      const id = same ? same.acct : list(svc).some((e) => e.acct === '0') ? `a${String(next++).padStart(10, '0')}` : '0';
+      const entry = { acct: id, access_token: body.access_token, expires_at: null, workspace_name: body.workspace_name || null, workspace_id: body.workspace_id || null, account_key: key };
+      server.entries[svc] = [...list(svc).filter((e) => e.acct !== id), entry];
+      const { account_key, ...pub } = entry;
+      return reply(200, pub);
+    }
+    if (method === 'PUT') {
+      server.uploaded = body;
+      const entry = { acct, access_token: body.access_token, expires_at: null, workspace_name: body.workspace_name };
+      server.entries[svc] = [...list(svc).filter((e) => e.acct !== acct), entry];
+      return reply(200, entry);
+    }
+    if (method === 'DELETE') {
+      server.entries[svc] = list(svc).filter((e) => e.acct !== acct);
       return reply(200, { ok: true });
     }
     return reply(404, {});
@@ -107,55 +158,133 @@ function tokenServer(entries = {}) {
 
 function withGoogle() {
   const tokens = memTokens();
-  tokens.set('google', { accessToken: 'g', refreshToken: 'gr', expiresAt: null });
+  tokens.set('google', { accessToken: 'g', refreshToken: 'gr', expiresAt: null, email: 'wim@example.com' });
   return tokens;
 }
 
-test('Notion and ClickUp need Google first', async () => {
-  const auth = createAuth({ tokens: memTokens(), flags: memFlags(), openBrowser: () => assert.fail('no browser'), fetchImpl: async () => assert.fail() });
-  await assert.rejects(auth.signIn('notion'), /google_required/);
-});
-
-test('a Notion sign-in is handed to the server; this PC keeps only the access token', async () => {
-  const tokens = withGoogle();
-  const server = tokenServer();
-  const auth = createAuth({
+/** An auth whose sign-in page answers at once with the given token answer for `service`. */
+function signInAuth({ tokens, server, answers, flags = memFlags(), onChange, extra = async () => null }) {
+  return createAuth({
     tokens,
-    flags: memFlags(),
+    flags,
+    onChange,
     fetchImpl: async (url, init) => {
-      if (String(url).endsWith('/auth/notion/token')) return reply(200, { access_token: 'n1', refresh_token: 'nr', expires_in: 3600, workspace_name: 'Werk' });
-      return server.fetchImpl(url, init);
+      const m = /\/auth\/(\w+)\/token$/.exec(String(url));
+      if (m) return reply(200, answers.shift());
+      const other = await extra(String(url), init);
+      return other || server.fetchImpl(url, init);
     },
     openBrowser: async (url) => {
-      const port = new URL(url).searchParams.get('port');
-      setTimeout(() => fetch(`http://127.0.0.1:${port}/callback?service=notion&code=C&state=S`), 10);
+      const u = new URL(url);
+      const port = u.searchParams.get('port');
+      const service = u.pathname.split('/')[2];
+      setTimeout(() => fetch(`http://127.0.0.1:${port}/callback?service=${service}&code=C&state=S`), 10);
     },
   });
+}
+
+test('other accounts need the main Google account first', async () => {
+  const auth = createAuth({ tokens: memTokens(), flags: memFlags(), openBrowser: () => assert.fail('no browser'), fetchImpl: async () => assert.fail() });
+  await assert.rejects(auth.signIn('notion'), /google_required/);
+  await assert.rejects(auth.signIn('google', { add: true }), /google_required/);
+});
+
+test('several Notion accounts: each sign-in is added on the server; this PC keeps only access tokens', async () => {
+  const tokens = withGoogle();
+  const server = tokenServer();
+  const auth = signInAuth({
+    tokens,
+    server,
+    answers: [
+      { access_token: 'n1', refresh_token: 'nr1', expires_in: 3600, workspace_name: 'Werk', workspace_id: 'w1' },
+      { access_token: 'n2', refresh_token: 'nr2', expires_in: 3600, workspace_name: 'Thuis', workspace_id: 'w2' },
+      { access_token: 'n3', refresh_token: 'nr3', expires_in: 3600, workspace_name: 'Werk', workspace_id: 'w1' },
+    ],
+  });
+  assert.deepEqual(await auth.signIn('notion'), { acct: '0', name: 'Werk' });
+  assert.equal(server.posted[0].body.refresh_token, 'nr1', 'the server gets the refresh token');
+  const second = await auth.signIn('notion', { add: true });
+  assert.match(second.acct, /^a[a-z0-9]{10}$/);
+  assert.ok(!JSON.stringify(tokens.lists).includes('nr'), 'no refresh token on this PC');
+  assert.equal(await auth.token('notion'), 'n1', 'no account = account 0');
+  assert.equal(await auth.token('notion', second.acct), 'n2');
+  // The same workspace again replaces it instead of adding a third.
   await auth.signIn('notion');
-  assert.equal(server.uploaded.refresh_token, 'nr');
-  assert.equal(tokens.get('notion').refreshToken, undefined);
-  assert.equal(tokens.get('notion').server, true);
+  assert.equal(await auth.token('notion', '0'), 'n3');
+  assert.deepEqual(auth.accounts().list.notion, [
+    { acct: '0', name: 'Werk' },
+    { acct: second.acct, name: 'Thuis' },
+  ]);
   assert.deepEqual(auth.accounts().notion, { connected: true, workspaceName: 'Werk' });
 });
 
-test('another PC takes the sign-ins from the server; an older local one is uploaded once', async () => {
+test('ClickUp: who the account is comes from ClickUp’s /user', async () => {
   const tokens = withGoogle();
-  tokens.set('clickup', { accessToken: 'c-old', refreshToken: null, expiresAt: null });
-  const server = tokenServer({ notion: { access_token: 'n1', expires_at: null, workspace_name: 'Werk' } });
-  const changes = [];
-  const auth = createAuth({ tokens, flags: memFlags(), openBrowser: () => {}, fetchImpl: server.fetchImpl, onChange: (c) => changes.push(`${c.service} ${c.reason}`) });
-  await auth.sync();
-  assert.equal(await auth.token('notion'), 'n1');
-  assert.equal(server.uploaded.access_token, 'c-old');
-  assert.equal(tokens.get('clickup').server, true);
-  await auth.sync();
-  assert.equal(server.calls.filter((c) => c.startsWith('PUT')).length, 1);
-  assert.deepEqual(changes, ['notion signedIn']);
+  const server = tokenServer();
+  const asked = [];
+  const auth = signInAuth({
+    tokens,
+    server,
+    answers: [{ access_token: 'c1' }],
+    extra: async (url, init) => {
+      if (!url.startsWith('https://api.clickup.com/')) return null;
+      asked.push([url, init.headers.Authorization]);
+      return reply(200, { user: { id: 42, email: 'wim@werk.be' } });
+    },
+  });
+  assert.deepEqual(await auth.signIn('clickup', { add: true }), { acct: '0', name: 'wim@werk.be' });
+  assert.deepEqual(asked, [['https://api.clickup.com/api/v2/user', 'c1']]);
+  assert.equal(server.posted[0].body.account_key, '42');
+  assert.equal(server.posted[0].body.workspace_name, 'wim@werk.be');
 });
 
-test('disconnecting deletes on the server, also when that has to wait for the next sync', async () => {
+test('an extra Google account is kept by the server; the main account itself is refused', async () => {
   const tokens = withGoogle();
-  const server = tokenServer({ notion: { access_token: 'n1', expires_at: null } });
+  const server = tokenServer();
+  const auth = signInAuth({
+    tokens,
+    server,
+    answers: [
+      { access_token: 'x1', refresh_token: 'xr', expires_in: 3600, sub: 'other' },
+      { access_token: 'x2', refresh_token: 'xr2', expires_in: 3600, sub: 'main-sub' },
+    ],
+  });
+  const added = await auth.signIn('google', { add: true });
+  assert.equal(added.acct, '0');
+  assert.equal(tokens.get('google').accessToken, 'g', 'the main account is untouched');
+  assert.equal(await auth.token('google'), 'g');
+  assert.equal(await auth.token('google', 'main'), 'g');
+  assert.equal(await auth.token('google', '0'), 'x1');
+  await assert.rejects(auth.signIn('google', { add: true }), /MAIN_ACCOUNT/);
+  assert.deepEqual(
+    auth.accounts().list.google.map((a) => a.acct),
+    ['main', '0'],
+  );
+});
+
+test('another PC takes the accounts from the server; an older local sign-in is uploaded once', async () => {
+  const tokens = withGoogle();
+  tokens.set('clickup', { accessToken: 'c-old', refreshToken: null, expiresAt: null });
+  tokens.set('notion', { accessToken: 'n-stale', expiresAt: null, server: true });
+  const server = tokenServer({ notion: [{ acct: '0', access_token: 'n1', expires_at: null, workspace_name: 'Werk' }, { acct: 'abcdefghijk', access_token: 'n2', expires_at: null, workspace_name: 'Thuis' }] });
+  const changes = [];
+  const auth = createAuth({ tokens, flags: memFlags(), openBrowser: () => {}, fetchImpl: server.fetchImpl, onChange: (c) => changes.push(`${c.service}:${c.acct} ${c.reason}`) });
+  assert.equal(await auth.token('clickup'), 'c-old', 'the old sign-in works until it is migrated');
+  await auth.sync();
+  assert.equal(await auth.token('notion'), 'n1');
+  assert.equal(await auth.token('notion', 'abcdefghijk'), 'n2');
+  assert.equal(server.uploaded.access_token, 'c-old');
+  assert.equal(tokens.get('clickup'), null, 'the old copy is gone');
+  assert.equal(tokens.get('notion'), null);
+  assert.equal(await auth.token('clickup'), 'c-old');
+  await auth.sync();
+  assert.equal(server.calls.filter((c) => c.startsWith('PUT')).length, 1);
+  assert.ok(changes.includes('notion:abcdefghijk signedIn'));
+});
+
+test('disconnecting one account deletes it on the server, also when that has to wait for the next sync', async () => {
+  const tokens = withGoogle();
+  const server = tokenServer({ notion: [{ acct: '0', access_token: 'n1', expires_at: null }, { acct: 'abcdefghijk', access_token: 'n2', expires_at: null }] });
   let offline = false;
   const fetchImpl = async (url, init) => {
     if (offline) throw new Error('offline');
@@ -164,58 +293,68 @@ test('disconnecting deletes on the server, also when that has to wait for the ne
   const auth = createAuth({ tokens, flags: memFlags(), openBrowser: () => {}, fetchImpl });
   await auth.sync();
   offline = true;
-  await auth.signOut('notion');
-  assert.equal(auth.accounts().notion.connected, false);
+  await auth.signOut('notion', 'abcdefghijk');
+  assert.deepEqual(
+    auth.accounts().list.notion.map((a) => a.acct),
+    ['0'],
+  );
   offline = false;
   await auth.sync();
-  assert.ok(server.calls.includes('DELETE /tokens/notion'));
-  assert.equal(auth.accounts().notion.connected, false);
+  assert.ok(server.calls.includes('DELETE /tokens/notion/abcdefghijk'));
+  assert.equal(server.entries.notion.length, 1);
+  assert.equal(auth.accounts().notion.connected, true, 'the other account stays');
   // A disconnect on another device: this PC drops it on the next sync and never uploads it back.
-  server.entries.clickup = { access_token: 'c1', expires_at: null };
+  server.entries.clickup = [{ acct: '0', access_token: 'c1', expires_at: null }];
   await auth.sync();
-  delete server.entries.clickup;
+  server.entries.clickup = [];
   await auth.sync();
   assert.equal(auth.accounts().clickup.connected, false);
   assert.ok(!server.calls.some((c) => c.startsWith('PUT')));
 });
 
-test('a Notion 401 asks the server to renew; 410 or an expired report means sign in again', async () => {
+test('a Notion 401 asks the server to renew that account; 410 marks only that one expired', async () => {
   const tokens = withGoogle();
-  const server = tokenServer({ notion: { access_token: 'n1', expires_at: null } });
-  server.refreshAnswer = reply(200, { access_token: 'n2', expires_at: null });
+  const server = tokenServer({ notion: [{ acct: '0', access_token: 'n1', expires_at: null, workspace_name: 'Werk' }, { acct: 'abcdefghijk', access_token: 'm1', expires_at: null, workspace_name: 'Thuis' }] });
+  server.refreshAnswer = reply(200, { acct: 'abcdefghijk', access_token: 'm2', expires_at: null, workspace_name: 'Thuis' });
   const auth = createAuth({ tokens, flags: memFlags(), openBrowser: () => {}, fetchImpl: server.fetchImpl });
   await auth.sync();
-  assert.equal(await auth.refresh('notion', 'n1'), 'n2');
-  assert.ok(server.calls.includes('POST /tokens/notion/refresh'));
+  assert.equal(await auth.refresh('notion', 'm1', 'abcdefghijk'), 'm2');
+  assert.ok(server.calls.includes('POST /tokens/notion/abcdefghijk/refresh'));
   server.refreshAnswer = reply(410, { error: 'expired' });
-  assert.equal(await auth.refresh('notion', 'n2'), null);
-  assert.deepEqual(auth.accounts().notion, { connected: false, expired: true });
-  tokens.set('notion', { accessToken: 'n3', expiresAt: null, server: true });
-  delete server.entries.notion;
-  server.expired = ['notion'];
+  assert.equal(await auth.refresh('notion', 'm2', 'abcdefghijk'), null);
+  assert.deepEqual(auth.accounts().list.notion, [
+    { acct: '0', name: 'Werk' },
+    { acct: 'abcdefghijk', name: 'Thuis', expired: true },
+  ]);
+  assert.equal(await auth.token('notion', 'abcdefghijk'), null);
+  // The server reports an account it could not renew: it shows "Aanmelding verlopen" too.
+  server.entries.notion = [];
+  server.expiredAccounts = [{ service: 'notion', acct: '0' }];
   await auth.sync();
-  assert.equal(auth.accounts().notion.expired, true);
+  assert.deepEqual(auth.accounts().notion, { connected: false, expired: true });
 });
 
 test('ClickUp is not renewed: a 401 only picks up a newer token from the server', async () => {
   const tokens = withGoogle();
-  const server = tokenServer({ clickup: { access_token: 'c1', expires_at: null } });
+  const server = tokenServer({ clickup: [{ acct: '0', access_token: 'c1', expires_at: null }] });
   const auth = createAuth({ tokens, flags: memFlags(), openBrowser: () => {}, fetchImpl: server.fetchImpl });
   await auth.sync();
   assert.equal(await auth.refresh('clickup', 'c1'), null);
   assert.equal(auth.accounts().clickup.connected, true, 'not marked expired');
-  server.entries.clickup = { access_token: 'c2', expires_at: null };
+  server.entries.clickup = [{ acct: '0', access_token: 'c2', expires_at: null }];
   assert.equal(await auth.refresh('clickup', 'c1'), 'c2');
-  assert.ok(!server.calls.includes('POST /tokens/clickup/refresh'));
+  assert.ok(!server.calls.some((c) => c.endsWith('/refresh')));
 });
 
-test('signing out of Google drops the server-kept sign-ins on this PC only', async () => {
+test('signing out of the main Google account drops every account on this PC only', async () => {
   const tokens = withGoogle();
-  const server = tokenServer({ notion: { access_token: 'n1', expires_at: null } });
+  const server = tokenServer({ notion: [{ acct: '0', access_token: 'n1', expires_at: null }], google: [{ acct: '0', access_token: 'x1', expires_at: null }] });
   const auth = createAuth({ tokens, flags: memFlags(), openBrowser: () => {}, fetchImpl: server.fetchImpl });
   await auth.sync();
   await auth.signOut('google');
   assert.equal(auth.accounts().notion.connected, false);
+  assert.deepEqual(auth.accounts().list.google, []);
+  assert.equal(await auth.token('google', '0'), null);
   assert.ok(!server.calls.some((c) => c.startsWith('DELETE')));
 });
 
@@ -238,7 +377,7 @@ test('Toggl: the typed key is checked with Toggl, kept by the server and never r
     fetchImpl: async (url, init = {}) => {
       if (String(url).startsWith('https://api.track.toggl.com/')) {
         toggl.push(init.headers.Authorization);
-        return init.headers.Authorization === `Basic ${Buffer.from('goodkey123:api_token').toString('base64')}` ? reply(200, { email: 'wim@example.com' }) : reply(403, {});
+        return init.headers.Authorization === `Basic ${Buffer.from('goodkey123:api_token').toString('base64')}` ? reply(200, { id: 7, email: 'wim@example.com' }) : reply(403, {});
       }
       return server.fetchImpl(url, init);
     },
@@ -248,16 +387,14 @@ test('Toggl: the typed key is checked with Toggl, kept by the server and never r
   assert.equal(toggl.length, 1, 'a malformed key is refused without calling Toggl');
   await assert.rejects(auth.signIn('toggl'), /connectKey/);
   const account = await auth.connectKey('toggl', ' goodkey123 ');
-  assert.deepEqual(account, { connected: true, workspaceName: 'wim@example.com' });
-  assert.deepEqual(server.uploaded.access_token, 'goodkey123');
-  assert.equal(server.uploaded.workspace_name, 'wim@example.com');
-  assert.equal(tokens.get('toggl').server, true);
+  assert.deepEqual(account, { acct: '0', name: 'wim@example.com' });
+  assert.deepEqual(server.posted[0].body, { access_token: 'goodkey123', account_key: '7', workspace_name: 'wim@example.com' });
   // A refused key only looks for a newer one on the server.
   assert.equal(await auth.refresh('toggl', 'goodkey123'), null);
-  assert.ok(!server.calls.includes('POST /tokens/toggl/refresh'));
+  assert.ok(!server.calls.some((c) => c.endsWith('/refresh')));
   assert.equal(auth.accounts().toggl.connected, true);
-  await auth.signOut('toggl');
-  assert.ok(server.calls.includes('DELETE /tokens/toggl'));
+  await auth.signOut('toggl', '0');
+  assert.ok(server.calls.includes('DELETE /tokens/toggl/0'));
   assert.equal(auth.accounts().toggl.connected, false);
 });
 

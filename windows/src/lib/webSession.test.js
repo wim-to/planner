@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createPkce, readCallback, sessionFrom, startUrl } from './pkce.js';
+import { createPkce, emailFromIdToken, readCallback, sessionFrom, startUrl } from './pkce.js';
 import { buildWebUrl, createWebSessions } from './webSession.js';
 
 const ORIGIN = 'https://planner.wim.to';
@@ -44,60 +44,62 @@ test('web addresses: Google direct, Notion and ClickUp through the same origin',
   assert.throws(() => buildWebUrl('google', ORIGIN, '//evil.example/x'));
 });
 
-test('redeem stores the session, hands it to the server; requests carry the right header', async () => {
-  const storage = memStorage();
-  storage.set('planner.auth.google', { accessToken: 'g', refreshToken: 'gr', expiresAt: null });
-  const calls = [];
-  const fetchImpl = async (url, init) => {
-    calls.push({ url, init });
-    if (url.endsWith('/auth/clickup/token')) return reply(200, { access_token: 'cu' });
-    if (url === `${ORIGIN}/tokens/clickup`) return reply(200, { access_token: 'cu', expires_at: null });
-    return reply(200, { ok: true });
-  };
-  const s = createWebSessions({ storage, fetchImpl, origin: ORIGIN });
-  await s.redeem('clickup', { code: 'C', state: 'S' }, 'V');
-  assert.deepEqual(JSON.parse(calls[0].init.body), { code: 'C', state: 'S', verifier: 'V' });
-  assert.equal(calls[1].init.method, 'PUT');
-  assert.equal(calls[1].init.headers.Authorization, 'Bearer g');
-  assert.equal(JSON.parse(calls[1].init.body).access_token, 'cu');
-  assert.equal(s.accounts().clickup.connected, true);
-  assert.equal(storage.get('planner.auth.clickup').server, true);
-  const res = await s.request('clickup', { path: 'user' });
-  assert.equal(res.status, 200);
-  assert.equal(calls[2].init.headers.Authorization, 'cu');
-  assert.equal(calls[2].url, `${ORIGIN}/api/clickup/user`);
+
+test('sessionFrom reads the main Google e-mail from the id_token', () => {
+  const payload = btoa(JSON.stringify({ email: 'wim@example.com' })).replace(/=+$/, '');
+  assert.equal(sessionFrom('google', { access_token: 'a', id_token: `h.${payload}.s` }).email, 'wim@example.com');
+  assert.equal(emailFromIdToken('nonsense'), '');
 });
 
-test('Notion and ClickUp cannot connect without Google', async () => {
-  const s = createWebSessions({ storage: memStorage(), fetchImpl: async () => assert.fail('no network'), origin: ORIGIN });
-  await assert.rejects(s.redeem('notion', { code: 'C', state: 'S' }, 'V'), /google_required/);
-});
-
-/** A fake Planner server for /tokens plus the Notion pass-through; records every call. */
+/**
+ * A fake Planner server for /tokens with several accounts per service (worker/src/tokens.js), the
+ * Notion, ClickUp and Toggl pass-through; records every call as "METHOD /path".
+ */
 function tokenServer(entries = {}) {
   const calls = [];
-  const server = { entries, expired: [], refreshAnswer: null, notionStatus: 200 };
+  let next = 0;
+  const server = { entries, expiredAccounts: [], refreshAnswer: null, good: null, posted: [] };
+  const list = (svc) => (server.entries[svc] = server.entries[svc] || []);
   server.fetchImpl = async (url, init = {}) => {
     const method = init.method || 'GET';
     calls.push(`${method} ${url.replace(ORIGIN, '')}`);
     const body = init.body ? JSON.parse(init.body) : undefined;
     if (url === `${ORIGIN}/tokens`) {
-      const out = { notion: server.entries.notion || null, clickup: server.entries.clickup || null, toggl: server.entries.toggl || null, expired: server.expired };
-      return reply(200, out);
+      const accounts = Object.fromEntries(['google', 'notion', 'clickup', 'toggl'].map((s) => [s, list(s).map(({ account_key, ...e }) => e)]));
+      return reply(200, { accounts, expiredAccounts: server.expiredAccounts });
     }
-    const m = /\/tokens\/(notion|clickup|toggl)(\/refresh)?$/.exec(url);
-    if (m && m[2]) return server.refreshAnswer || reply(410, { error: 'expired' });
-    if (m && method === 'PUT') {
-      server.uploaded = body;
-      server.entries[m[1]] = { access_token: body.access_token, expires_at: null, workspace_name: body.workspace_name };
-      return reply(200, server.entries[m[1]]);
+    const m = /\/tokens\/(google|notion|clickup|toggl)(?:\/([a-z0-9]{1,11}))?(\/refresh)?$/.exec(url);
+    if (m) {
+      const [, svc, acct = '0', refresh] = m;
+      if (refresh) return server.refreshAnswer || reply(410, { error: 'expired' });
+      if (method === 'POST') {
+        server.posted.push({ svc, body });
+        if (svc === 'google' && body.sub === 'main-sub') return reply(409, { error: 'main_account' });
+        const key = body.account_key || body.workspace_id || body.access_token;
+        const same = list(svc).find((e) => e.account_key === key);
+        const id = same ? same.acct : list(svc).some((e) => e.acct === '0') ? `a${String(next++).padStart(10, '0')}` : '0';
+        const entry = { acct: id, access_token: body.access_token, expires_at: null, workspace_name: body.workspace_name || null, account_key: key };
+        server.entries[svc] = [...list(svc).filter((e) => e.acct !== id), entry];
+        const { account_key, ...pub } = entry;
+        return reply(200, pub);
+      }
+      if (method === 'PUT') {
+        server.uploaded = body;
+        const entry = { acct, access_token: body.access_token, expires_at: null, workspace_name: body.workspace_name };
+        server.entries[svc] = [...list(svc).filter((e) => e.acct !== acct), entry];
+        return reply(200, entry);
+      }
+      if (method === 'DELETE') {
+        server.entries[svc] = list(svc).filter((e) => e.acct !== acct);
+        return reply(200, { ok: true });
+      }
     }
-    if (m && method === 'DELETE') {
-      delete server.entries[m[1]];
-      return reply(200, { ok: true });
-    }
-    if (url.startsWith(`${ORIGIN}/api/toggl/`)) return reply(init.headers.Authorization === `Basic ${btoa('goodkey123:api_token')}` ? 200 : 403, { email: 'wim@example.com' });
+    if (url.startsWith(`${ORIGIN}/api/toggl/`)) return reply(init.headers.Authorization === `Basic ${btoa('goodkey123:api_token')}` ? 200 : 403, { id: 7, email: 'wim@example.com' });
+    if (url === `${ORIGIN}/api/clickup/user`) return reply(200, { user: { id: 42, email: 'wim@werk.be' } });
     if (url.startsWith(`${ORIGIN}/api/notion/`)) return reply(init.headers.Authorization === `Bearer ${server.good}` ? 200 : 401, {});
+    if (url.endsWith('/auth/notion/token')) return reply(200, server.notionAnswer.shift());
+    if (url.endsWith('/auth/clickup/token')) return reply(200, { access_token: 'cu' });
+    if (url.endsWith('/auth/google/token')) return reply(200, server.googleAnswer.shift());
     return reply(404, {});
   };
   return { server, calls };
@@ -105,13 +107,70 @@ function tokenServer(entries = {}) {
 
 const withGoogle = () => {
   const storage = memStorage();
-  storage.set('planner.auth.google', { accessToken: 'g', refreshToken: 'gr', expiresAt: null });
+  storage.set('planner.auth.google', { accessToken: 'g', refreshToken: 'gr', expiresAt: null, email: 'wim@example.com' });
   return storage;
 };
 
-test('a new browser takes the Notion and ClickUp sign-ins from the server', async () => {
+test('a ClickUp sign-in is added on the server with who it is; requests carry the right header', async () => {
   const storage = withGoogle();
-  const { server } = tokenServer({ notion: { access_token: 'n1', expires_at: 9e15, workspace_name: 'Werk' }, clickup: { access_token: 'cu', expires_at: null } });
+  const { server, calls } = tokenServer();
+  const s = createWebSessions({ storage, fetchImpl: server.fetchImpl, origin: ORIGIN });
+  assert.deepEqual(await s.redeem('clickup', { code: 'C', state: 'S' }, 'V'), { acct: '0', name: 'wim@werk.be' });
+  assert.ok(calls.includes('GET /api/clickup/user'));
+  assert.deepEqual(server.posted[0], { svc: 'clickup', body: { access_token: 'cu', account_key: '42', workspace_name: 'wim@werk.be' } });
+  assert.equal(s.accounts().clickup.connected, true);
+  const seen = [];
+  const t = createWebSessions({ storage, fetchImpl: async (url, init) => (seen.push([url, init.headers.Authorization]), reply(200, {})), origin: ORIGIN });
+  assert.equal((await t.request('clickup', { path: 'team' })).status, 200);
+  assert.deepEqual(seen[0], [`${ORIGIN}/api/clickup/team`, 'cu']);
+});
+
+test('other accounts cannot connect without the main Google account', async () => {
+  const s = createWebSessions({ storage: memStorage(), fetchImpl: async () => assert.fail('no network'), origin: ORIGIN });
+  await assert.rejects(s.redeem('notion', { code: 'C', state: 'S' }, 'V'), /google_required/);
+  await assert.rejects(s.redeem('google', { code: 'C', state: 'S' }, 'V', { add: true }), /google_required/);
+});
+
+test('several Notion accounts and an extra Google account; each request uses its own account', async () => {
+  const storage = withGoogle();
+  const { server } = tokenServer();
+  server.notionAnswer = [
+    { access_token: 'n1', refresh_token: 'r1', workspace_name: 'Werk', workspace_id: 'w1' },
+    { access_token: 'n2', refresh_token: 'r2', workspace_name: 'Thuis', workspace_id: 'w2' },
+  ];
+  server.googleAnswer = [{ access_token: 'x1', refresh_token: 'xr', expires_in: 3600 }, { access_token: 'x2', refresh_token: 'xr2', sub: 'main-sub' }];
+  const s = createWebSessions({ storage, fetchImpl: server.fetchImpl, origin: ORIGIN });
+  await s.redeem('notion', { code: 'C', state: 'S' }, 'V');
+  const second = await s.redeem('notion', { code: 'C', state: 'S' }, 'V');
+  const extra = await s.redeem('google', { code: 'C', state: 'S' }, 'V', { add: true });
+  await assert.rejects(s.redeem('google', { code: 'C', state: 'S' }, 'V', { add: true }), /MAIN_ACCOUNT/);
+  assert.equal(storage.get('planner.auth.google').accessToken, 'g', 'the main account is untouched');
+  assert.ok(!JSON.stringify(storage.get('planner.accounts.notion')).includes('r1'), 'no refresh token here');
+  assert.deepEqual(s.accounts().list.notion, [
+    { acct: '0', name: 'Werk' },
+    { acct: second.acct, name: 'Thuis' },
+  ]);
+  assert.deepEqual(
+    s.accounts().list.google.map((a) => [a.acct, !!a.main]),
+    [
+      ['main', true],
+      [extra.acct, false],
+    ],
+  );
+  const seen = [];
+  const t = createWebSessions({ storage, fetchImpl: async (url, init) => (seen.push(init.headers.Authorization), reply(200, {})), origin: ORIGIN });
+  await t.request('notion', { path: 'users', acct: second.acct });
+  await t.request('notion', { path: 'users' });
+  await t.request('google', { path: 'users/me/calendarList', acct: extra.acct });
+  await t.request('gtasks', { path: 'users/@me/lists', acct: 'main' });
+  assert.deepEqual(seen, ['Bearer n2', 'Bearer n1', 'Bearer x1', 'Bearer g']);
+  await assert.rejects(t.request('notion', { path: 'users', acct: 'main' }), /Invalid account/);
+  await assert.rejects(t.request('sync', { path: 'settings', acct: '0' }), /Invalid account/);
+});
+
+test('a new browser takes every account from the server', async () => {
+  const storage = withGoogle();
+  const { server } = tokenServer({ notion: [{ acct: '0', access_token: 'n1', expires_at: 9e15, workspace_name: 'Werk' }], clickup: [{ acct: '0', access_token: 'cu', expires_at: null }] });
   const changes = [];
   const s = createWebSessions({ storage, fetchImpl: server.fetchImpl, origin: ORIGIN, onChange: (c) => changes.push(`${c.service} ${c.reason}`) });
   assert.equal(s.accounts().notion.connected, false);
@@ -119,7 +178,6 @@ test('a new browser takes the Notion and ClickUp sign-ins from the server', asyn
   assert.deepEqual(s.accounts().notion, { connected: true, workspaceName: 'Werk' });
   assert.equal(s.accounts().clickup.connected, true);
   assert.equal(await s.token('notion'), 'n1');
-  assert.equal(storage.get('planner.auth.notion').refreshToken, undefined, 'no refresh token on the device');
   assert.deepEqual(changes, ['notion signedIn', 'clickup signedIn']);
 });
 
@@ -128,88 +186,90 @@ test('an older sign-in on this device is uploaded once, with its refresh token, 
   storage.set('planner.auth.notion', { accessToken: 'old', refreshToken: 'nr', expiresAt: 2_000_000, workspaceName: 'Werk', workspaceId: 'w1' });
   const { server, calls } = tokenServer();
   const s = createWebSessions({ storage, fetchImpl: server.fetchImpl, origin: ORIGIN, now: () => 1_000_000 });
+  assert.equal(s.accounts().notion.connected, true, 'usable before the upload');
   await s.sync();
   assert.deepEqual(server.uploaded, { access_token: 'old', refresh_token: 'nr', expires_in: 1000, workspace_id: 'w1', workspace_name: 'Werk' });
-  assert.equal(storage.get('planner.auth.notion').refreshToken, undefined);
-  assert.equal(storage.get('planner.auth.notion').server, true);
+  assert.ok(calls.includes('PUT /tokens/notion'));
+  assert.equal(storage.get('planner.auth.notion'), null);
+  assert.deepEqual(s.accounts().list.notion, [{ acct: '0', name: 'Werk' }]);
   await s.sync();
   assert.equal(calls.filter((c) => c.startsWith('PUT')).length, 1, 'uploaded once');
 });
 
-test('disconnecting deletes on the server; other devices then drop it', async () => {
-  const entries = { notion: { access_token: 'n1', expires_at: null } };
-  const { server, calls } = tokenServer(entries);
+test('disconnecting one account deletes it on the server; other devices then drop it', async () => {
+  const { server, calls } = tokenServer({ notion: [{ acct: '0', access_token: 'n1', expires_at: null }, { acct: 'a0000000009', access_token: 'n2', expires_at: null }] });
   const a = createWebSessions({ storage: withGoogle(), fetchImpl: server.fetchImpl, origin: ORIGIN });
-  const bStorage = withGoogle();
-  const b = createWebSessions({ storage: bStorage, fetchImpl: server.fetchImpl, origin: ORIGIN });
+  const b = createWebSessions({ storage: withGoogle(), fetchImpl: server.fetchImpl, origin: ORIGIN });
   await a.sync();
   await b.sync();
-  await a.signOut('notion');
-  assert.ok(calls.includes('DELETE /tokens/notion'));
-  assert.equal(a.accounts().notion.connected, false);
+  await a.signOut('notion', '0');
+  assert.ok(calls.includes('DELETE /tokens/notion/0'));
+  assert.deepEqual(
+    a.accounts().list.notion.map((x) => x.acct),
+    ['a0000000009'],
+  );
   await b.sync();
-  assert.deepEqual(b.accounts().notion, { connected: false, expired: false });
+  assert.deepEqual(
+    b.accounts().list.notion.map((x) => x.acct),
+    ['a0000000009'],
+  );
   assert.equal(calls.filter((c) => c.startsWith('PUT')).length, 0, 'never uploaded back');
 });
 
 test('a disconnect while the server is unreachable is sent on the next sync', async () => {
-  const { server, calls } = tokenServer({ clickup: { access_token: 'cu', expires_at: null } });
+  const { server, calls } = tokenServer({ clickup: [{ acct: '0', access_token: 'cu', expires_at: null }] });
   let offline = false;
   const fetchImpl = async (url, init) => {
     if (offline) throw new Error('offline');
     return server.fetchImpl(url, init);
   };
-  const storage = withGoogle();
-  const s = createWebSessions({ storage, fetchImpl, origin: ORIGIN });
+  const s = createWebSessions({ storage: withGoogle(), fetchImpl, origin: ORIGIN });
   await s.sync();
   offline = true;
-  await s.signOut('clickup');
+  await s.signOut('clickup', '0');
   assert.equal(s.accounts().clickup.connected, false);
   offline = false;
   await s.sync();
-  assert.ok(calls.includes('DELETE /tokens/clickup'));
+  assert.ok(calls.includes('DELETE /tokens/clickup/0'));
   assert.equal(s.accounts().clickup.connected, false, 'not brought back');
 });
 
-test('a Notion 401 asks the server to renew; 410 means sign in again', async () => {
-  const storage = withGoogle();
-  const { server, calls } = tokenServer({ notion: { access_token: 'n1', expires_at: null } });
+test('a Notion 401 asks the server to renew that account; 410 marks it expired', async () => {
+  const { server, calls } = tokenServer({ notion: [{ acct: '0', access_token: 'n1', expires_at: null, workspace_name: 'Werk' }] });
   server.good = 'n2';
-  server.refreshAnswer = reply(200, { access_token: 'n2', expires_at: null });
-  const s = createWebSessions({ storage, fetchImpl: server.fetchImpl, origin: ORIGIN });
+  server.refreshAnswer = reply(200, { acct: '0', access_token: 'n2', expires_at: null, workspace_name: 'Werk' });
+  const s = createWebSessions({ storage: withGoogle(), fetchImpl: server.fetchImpl, origin: ORIGIN });
   await s.sync();
-  const res = await s.request('notion', { path: 'users' });
-  assert.equal(res.status, 200);
-  assert.ok(calls.includes('POST /tokens/notion/refresh'));
+  assert.equal((await s.request('notion', { path: 'users' })).status, 200);
+  assert.ok(calls.includes('POST /tokens/notion/0/refresh'));
   server.good = 'none';
   server.refreshAnswer = reply(410, { error: 'expired' });
   assert.equal((await s.request('notion', { path: 'users' })).status, 401);
   assert.deepEqual(s.accounts().notion, { connected: false, expired: true });
+  assert.deepEqual(s.accounts().list.notion, [{ acct: '0', name: 'Werk', expired: true }]);
 });
 
 test('a Notion token close to expiry is fetched again from the server, which renews it', async () => {
-  const storage = withGoogle();
-  const { server } = tokenServer({ notion: { access_token: 'n1', expires_at: 1_100_000 } });
-  const s = createWebSessions({ storage, fetchImpl: server.fetchImpl, origin: ORIGIN, now: () => 1_000_000 });
+  const { server } = tokenServer({ notion: [{ acct: '0', access_token: 'n1', expires_at: 1_100_000 }] });
+  const s = createWebSessions({ storage: withGoogle(), fetchImpl: server.fetchImpl, origin: ORIGIN, now: () => 1_000_000 });
   await s.sync();
-  server.entries.notion = { access_token: 'n2', expires_at: 9_000_000 };
+  server.entries.notion = [{ acct: '0', access_token: 'n2', expires_at: 9_000_000 }];
   assert.equal(await s.token('notion'), 'n2');
 });
 
-test('the server reporting an expired Notion sign-in marks it here too', async () => {
+test('the server reporting an expired account marks it here too', async () => {
   const storage = withGoogle();
-  storage.set('planner.auth.notion', { accessToken: 'n1', expiresAt: null, server: true });
+  storage.set('planner.auth.notion', { accessToken: 'n1', expiresAt: null, server: true, workspaceName: 'Werk' });
   const { server } = tokenServer();
-  server.expired = ['notion'];
+  server.expiredAccounts = [{ service: 'notion', acct: '0' }];
   const s = createWebSessions({ storage, fetchImpl: server.fetchImpl, origin: ORIGIN });
   await s.sync();
   assert.deepEqual(s.accounts().notion, { connected: false, expired: true });
 });
 
-test('signing out of Google drops the server-kept sign-ins here, not on the server', async () => {
-  const storage = withGoogle();
-  const { server, calls } = tokenServer({ notion: { access_token: 'n1', expires_at: null } });
-  const s = createWebSessions({ storage, fetchImpl: server.fetchImpl, origin: ORIGIN });
+test('signing out of the main Google account drops every account here, not on the server', async () => {
+  const { server, calls } = tokenServer({ notion: [{ acct: '0', access_token: 'n1', expires_at: null }] });
+  const s = createWebSessions({ storage: withGoogle(), fetchImpl: server.fetchImpl, origin: ORIGIN });
   await s.sync();
   await s.signOut('google');
   assert.equal(s.accounts().notion.connected, false);
@@ -247,16 +307,16 @@ test('calendar sync on the web: the session adds the refresh token to PUT /calsy
   assert.equal(seen[0][1].headers.Authorization, 'Bearer g');
 });
 
+
 test('Toggl: the typed key is checked through the pass-through, kept by the server, sent as Basic', async () => {
   const storage = withGoogle();
   const { server, calls } = tokenServer();
   const s = createWebSessions({ storage, fetchImpl: server.fetchImpl, origin: ORIGIN });
   await assert.rejects(s.connectKey('toggl', 'badkey1234'), /KEY_REFUSED/);
   await assert.rejects(s.connectKey('toggl', 'x'), /KEY_REFUSED/);
-  assert.deepEqual(await s.connectKey('toggl', 'goodkey123'), { connected: true, workspaceName: 'wim@example.com' });
-  assert.equal(server.uploaded.access_token, 'goodkey123');
-  assert.equal(storage.get('planner.auth.toggl').server, true);
+  assert.deepEqual(await s.connectKey('toggl', 'goodkey123'), { acct: '0', name: 'wim@example.com' });
+  assert.deepEqual(server.posted[0].body, { access_token: 'goodkey123', account_key: '7', workspace_name: 'wim@example.com' });
   assert.equal((await s.request('toggl', { path: 'me/workspaces' })).status, 200);
   assert.ok(calls.includes('GET /api/toggl/me/workspaces'));
-  assert.ok(!calls.some((c) => c.includes('/tokens/toggl/refresh')));
+  assert.ok(!calls.some((c) => c.endsWith('/refresh')));
 });

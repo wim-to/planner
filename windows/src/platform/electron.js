@@ -6,10 +6,10 @@ export function createElectronPlatform(api, storage) {
     storage,
     accounts: () => api.accounts(),
     syncAccounts: () => api.syncAccounts(),
-    signIn: (service) => api.signIn(service),
+    signIn: (service, options) => api.signIn(service, options),
     connectKey: (service, key) => api.connectKey(service, key),
     cancelSignIn: () => api.cancelSignIn(),
-    signOut: (service) => api.signOut(service),
+    signOut: (service, acct) => api.signOut(service, acct),
     async request(service, req) {
       try {
         return await api.request(service, req);

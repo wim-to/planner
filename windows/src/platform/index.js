@@ -1,11 +1,23 @@
 // The platform adapter: the only place the UI touches the system. Same interface on both:
 //   kind                      'windows' | 'web'
-//   accounts()                {google, notion, clickup: {connected, expired?, workspaceName?}}
-//   syncAccounts()            takes the Notion and ClickUp sign-ins of this Google account from the
-//                             Planner server (/tokens), then answers like accounts()
-//   signIn(service)           Windows: resolves when signed in; web: leaves the page for the sign-in
-//   cancelSignIn(), signOut(service)
-//   request(service, req)     {status, data}; service google | gtasks | notion | clickup | toggl | sync | calsync | push
+//   accounts()                {google, notion, clickup, toggl: {connected, expired?, workspaceName?},
+//                             list: {google, notion, clickup, toggl: [{acct, name, main?, expired?}]}}
+//                             (google's list starts with the main account, acct "main"; spec
+//                             section 3, "Several accounts per connection")
+//   syncAccounts()            takes every account of this main Google account from the Planner
+//                             server (/tokens), then answers like accounts()
+//   signIn(service, {add}?)   google without add: the main account; with add: an extra Google
+//                             account; notion, clickup: adds an account (one already connected is
+//                             replaced). Windows: resolves when signed in ({acct, name} for an added
+//                             account); web: leaves the page for the sign-in. Errors MAIN_ACCOUNT
+//                             ("Dit is al je hoofdaccount"), TOO_MANY_ACCOUNTS, …google_required…
+//   connectKey('toggl', key)  adds a Toggl account with its API token; KEY_REFUSED when Toggl refuses it
+//   cancelSignIn()
+//   signOut(service, acct?)   signOut('google'): out of the main account (this device only);
+//                             otherwise disconnects that account (missing = "0") on every device
+//   request(service, req)     {status, data}; service google | gtasks | notion | clickup | toggl | sync | calsync | push;
+//                             req.acct: the account (missing: the main Google account for google and
+//                             gtasks, account "0" for notion, clickup and toggl; "main" = main Google)
 //   openExternal(url), setTheme(theme), setLocale(lang)
 //   onAuthChanged(cb), onFocus(cb)       return an unsubscribe function
 //   completeSignIn()          web: redeems a sign-in answer in the address; Windows: null

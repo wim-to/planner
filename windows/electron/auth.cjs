@@ -1,21 +1,24 @@
-// Sign-in with Google, Notion and ClickUp on Windows, and keeping the sign-ins fresh.
+// Sign-in with Google, Notion, ClickUp and Toggl Track on Windows, and keeping the sign-ins fresh.
 //
 // The app never holds a client secret: the sign-in server (worker/ in this repository, at
 // https://planner.wim.to) swaps the one-time code for tokens. Flow, see docs/sign-in-setup.md:
 //  1. Make a random verifier and listen on a free port on 127.0.0.1 (this PC only).
 //  2. Open <server>/auth/<service>/start?platform=windows&port=…&challenge=sha256(verifier).
 //  3. The browser comes back to http://127.0.0.1:<port>/callback?service=…&code=…&state=….
-//  4. Post {code, state, verifier} to <server>/auth/<service>/token and keep the tokens (tokens.cjs).
-//  5. Google tokens are renewed ~5 minutes before they expire and on a 401 (POST {refresh_token}
-//     to /auth/google/refresh). If the server refuses the refresh token, the account is marked
-//     "sign in again".
-//  6. Notion and ClickUp follow the Google account (spec section 3, "Connections"): after a
-//     sign-in the token answer is handed to the server (PUT /tokens/<service>), and on start, on
-//     focus and after a 401 the app takes them from there (GET /tokens, POST
-//     /tokens/<service>/refresh). This PC keeps only the access token; the server renews Notion
-//     (it rotates refresh tokens). A sign-in from before that is uploaded once. ClickUp tokens
-//     don't expire. Toggl Track (read only) is connected with the API token the user types
-//     (connectKey): checked with Toggl's /me, then kept by the server the same way.
+//  4. Post {code, state, verifier} to <server>/auth/<service>/token.
+//  5. The main Google account (the identity, spec section 3) is kept on this PC (tokens.cjs) and
+//     renewed ~5 minutes before it expires and on a 401 (POST {refresh_token} to
+//     /auth/google/refresh). If the server refuses the refresh token, it is marked "sign in again".
+//  6. Every other account follows the main Google account (spec section 3, "Connections" and
+//     "Several accounts per connection"): extra Google accounts, Notion, ClickUp and Toggl Track,
+//     several per service. After a sign-in the token answer is handed to the server (POST
+//     /tokens/<service>); on start, on focus and when a token is close to expiry the app takes them
+//     from there (GET /tokens). A Notion or extra-Google 401 asks the server to renew
+//     (POST /tokens/<service>/<acct>/refresh); ClickUp and Toggl tokens don't expire, so a refused
+//     one only looks for a newer one with GET /tokens. This PC keeps only their access tokens.
+//     A Notion or ClickUp sign-in from before the server kept them is uploaded once (PUT) as
+//     account 0. Toggl Track is connected with the API token the user types (connectKey): checked
+//     with Toggl's /me, then kept by the server the same way.
 //
 // Electron-free (browser, storage and fetch are passed in), so it is unit tested in auth.test.cjs.
 
@@ -26,12 +29,21 @@ const AUTH_SERVER_URL = 'https://planner.wim.to';
 const SIGN_IN_TIMEOUT_MS = 10 * 60 * 1000;
 const RENEW_EARLY_MS = 5 * 60 * 1000;
 const SIGN_IN_CANCELLED = 'SIGN_IN_CANCELLED';
-const REFRESHES = { google: true, notion: true, clickup: false, toggl: false };
-/** The sign-ins the Planner server keeps per Google account. */
-const LINKED = ['notion', 'clickup', 'toggl'];
+const SERVICES = ['google', 'notion', 'clickup', 'toggl'];
+/** The services whose accounts the Planner server keeps per main Google account (`google`: the extra ones). */
+const LINKED = ['google', 'notion', 'clickup', 'toggl'];
+/** The services with a sign-in from before the server kept several accounts (migrated once). */
+const LEGACY = ['notion', 'clickup', 'toggl'];
+/** Server accounts whose tokens expire; the server renews them. */
+const SERVER_RENEWS = ['google', 'notion'];
 /** Services connected with a key the user types instead of a sign-in page (Toggl's API token). */
 const KEYED = ['toggl'];
 const TOGGL_ME = 'https://api.track.toggl.com/api/v9/me';
+const CLICKUP_USER = 'https://api.clickup.com/api/v2/user';
+/** An account id the server gives out: "0" or "a" + 10 lowercase letters and digits. */
+const isAcct = (value) => value === '0' || (typeof value === 'string' && /^a[a-z0-9]{10}$/.test(value));
+/** The main Google account's id in the account lists and requests. */
+const MAIN = 'main';
 
 /** Toggl's Basic authorization for an API token. */
 const togglAuthorization = (key) => `Basic ${Buffer.from(`${key}:api_token`).toString('base64')}`;
@@ -124,6 +136,17 @@ async function postJson(fetchImpl, url, body) {
   return { status: response.status, data };
 }
 
+/** The e-mail address in a Google id_token (a JWT; only read, the server checked it), or ''. */
+function emailFromIdToken(idToken) {
+  if (typeof idToken !== 'string') return '';
+  try {
+    const payload = JSON.parse(Buffer.from(idToken.split('.')[1] || '', 'base64url').toString('utf8'));
+    return typeof payload.email === 'string' ? payload.email.slice(0, 300) : '';
+  } catch {
+    return '';
+  }
+}
+
 /** The stored session for a token answer from the sign-in server. */
 function sessionFrom(service, data, previous = {}, now = Date.now()) {
   const session = {
@@ -135,21 +158,25 @@ function sessionFrom(service, data, previous = {}, now = Date.now()) {
     session.workspaceName = data.workspace_name || previous.workspaceName || '';
     session.workspaceId = data.workspace_id || previous.workspaceId || null;
   }
+  if (service === 'google') {
+    const email = emailFromIdToken(data.id_token) || previous.email || '';
+    if (email) session.email = email;
+  }
   return session;
 }
 
-/** The local session for a server answer ({access_token, expires_at, workspace_*}). */
-function linkedSession(entry) {
+/** A local account entry for a server answer ({acct, access_token, expires_at, workspace_*}). */
+function accountFrom(entry, acct = entry.acct) {
   return {
+    acct,
     accessToken: entry.access_token,
     expiresAt: typeof entry.expires_at === 'number' ? entry.expires_at : null,
-    workspaceName: entry.workspace_name || '',
+    name: typeof entry.workspace_name === 'string' ? entry.workspace_name : '',
     workspaceId: entry.workspace_id || null,
-    server: true,
   };
 }
 
-/** What PUT /tokens/<service> gets for a local session (the shape of a token answer). */
+/** What PUT /tokens/<service> gets for a sign-in from before the server kept them (a token answer). */
 function uploadBody(session, now = Date.now()) {
   return {
     access_token: session.accessToken,
@@ -160,10 +187,41 @@ function uploadBody(session, now = Date.now()) {
   };
 }
 
+/** The account lists of a GET /tokens answer; an answer from a server before accounts gives account 0. */
+function remoteAccounts(data, service) {
+  const raw = data && data.accounts && Array.isArray(data.accounts[service]) ? data.accounts[service] : data && data[service] && service !== 'google' ? [{ ...data[service], acct: '0' }] : [];
+  return raw.filter((e) => e && isAcct(e.acct) && typeof e.access_token === 'string' && e.access_token).map((e) => accountFrom(e));
+}
+
 /**
- * The sign-ins for all three services.
+ * A list after a sign-in or sync: `fresh` accounts, plus the local ones that expired (kept with
+ * "Aanmelding verlopen" until disconnected or connected again under the same name).
+ */
+function mergeExpired(fresh, local, expiredAccts = []) {
+  const names = new Set(fresh.map((a) => a.name).filter(Boolean));
+  const out = [...fresh];
+  for (const item of local) {
+    if (out.some((a) => a.acct === item.acct)) continue;
+    if (!item.expired && !expiredAccts.includes(item.acct)) continue;
+    if (item.name && names.has(item.name)) continue;
+    out.push({ acct: item.acct, accessToken: null, expiresAt: null, name: item.name || '', workspaceId: item.workspaceId || null, expired: true });
+  }
+  return out;
+}
+
+/** Error codes of the server that the UI translates (shown, e.g., as "Dit is al je hoofdaccount"). */
+function addError(status, data) {
+  const code = (data && data.error) || `HTTP ${status}`;
+  if (code === 'main_account') return new Error('MAIN_ACCOUNT');
+  if (code === 'too_many_accounts') return new Error('TOO_MANY_ACCOUNTS');
+  return new Error(`Sign-in failed (${code})`);
+}
+
+/**
+ * The sign-ins for every service.
  *  - tokens: tokens.cjs store; flags: {get(key), set(key, value)} for the "sign in again" marks
- *  - openBrowser(url), onChange({service, reason})
+ *    and the disconnects that still have to reach the server
+ *  - openBrowser(url), onChange({service, acct?, reason})
  */
 function createAuth({
   tokens,
@@ -178,20 +236,66 @@ function createAuth({
 }) {
   let pending = null;
   const refreshing = {};
-  const isLinked = (service) => LINKED.includes(service);
+  const isMain = (service, acct) => service === 'google' && (acct == null || acct === MAIN);
+
+  // ---------- the local copies ----------
+
+  /** A sign-in from before the server kept several accounts, shown as account 0 until migrated. */
+  function legacyItem(service) {
+    if (!LEGACY.includes(service)) return null;
+    const s = tokens.get(service);
+    if (!s) return null;
+    return { acct: '0', accessToken: s.accessToken, expiresAt: s.expiresAt ?? null, name: s.workspaceName || '', workspaceId: s.workspaceId || null, legacy: true };
+  }
+
+  /** The accounts of a service on this PC, account 0 first. */
+  function listOf(service) {
+    const stored = tokens.getList(service);
+    const list = stored ? [...stored] : [];
+    const legacy = legacyItem(service);
+    if (legacy && !list.some((a) => a.acct === '0')) list.unshift(legacy);
+    return list;
+  }
+
+  const findAccount = (service, acct) => listOf(service).find((a) => a.acct === acct && !a.expired && a.accessToken) || null;
+
+  function saveList(service, list) {
+    tokens.setList(service, list.filter((a) => !a.legacy).map(({ legacy, ...rest }) => rest));
+  }
+
+  function upsert(service, item) {
+    const list = listOf(service).filter((a) => !a.legacy || a.acct !== item.acct);
+    const at = list.findIndex((a) => a.acct === item.acct);
+    const next = at === -1 ? [...list, item] : list.map((a, i) => (i === at ? item : a));
+    saveList(service, mergeExpired(next.filter((a) => !a.expired), next.filter((a) => a.expired)));
+    if (item.acct === '0' && LEGACY.includes(service)) tokens.set(service, null);
+  }
+
+  function pendingUnlinks(service) {
+    const value = flags.get(`unlink.${service}`);
+    if (value === true) return ['0'];
+    return Array.isArray(value) ? value.filter(isAcct) : [];
+  }
 
   function accounts() {
-    const out = {};
-    for (const service of Object.keys(REFRESHES)) {
-      const session = tokens.get(service);
-      out[service] = session
-        ? { connected: true, ...(service === 'notion' || service === 'toggl' ? { workspaceName: session.workspaceName || '' } : {}) }
-        : { connected: false, expired: !!flags.get(`expired.${service}`) };
+    const main = tokens.get('google');
+    const out = {
+      google: main ? { connected: true } : { connected: false, expired: !!flags.get('expired.google') },
+      list: {},
+    };
+    for (const service of LINKED) {
+      const list = main ? listOf(service) : [];
+      const items = list.map((a) => ({ acct: a.acct, name: a.name || '', ...(a.expired ? { expired: true } : {}) }));
+      // The main Google account comes first in Google's list.
+      out.list[service] = service === 'google' && main ? [{ acct: MAIN, name: main.email || '', main: true }, ...items] : items;
+      if (service === 'google') continue;
+      const live = list.filter((a) => !a.expired);
+      out[service] = live.length ? { connected: true, workspaceName: live[0].name || '' } : { connected: false, expired: list.some((a) => a.expired) };
     }
     return out;
   }
 
-  // ---------- the server's copy of the Notion and ClickUp sign-ins (/tokens) ----------
+  // ---------- the Planner server (/tokens) ----------
 
   async function tokensCall(method, sub, body, tok) {
     const headers = { Accept: 'application/json', Authorization: `Bearer ${tok}` };
@@ -210,7 +314,7 @@ function createAuth({
     return { status: response.status, data };
   }
 
-  /** A /tokens call with the Google token, renewed and retried once on 401. */
+  /** A /tokens call with the main Google token, renewed and retried once on 401. */
   async function serverCall(method, sub, body) {
     const tok = await token('google');
     if (!tok) return { status: 401, data: { error: 'not_signed_in' } };
@@ -220,56 +324,46 @@ function createAuth({
     return renewed ? tokensCall(method, sub, body, renewed) : result;
   }
 
-  function adopt(service, entry) {
-    const before = tokens.get(service);
-    const next = linkedSession(entry);
-    tokens.set(service, next);
-    flags.set(`expired.${service}`, false);
-    if (!before) onChange({ service, reason: 'signedIn' });
-    return next.accessToken;
-  }
-
-  async function upload(service, session) {
-    const { status, data } = await serverCall('PUT', service, uploadBody(session, now()));
-    if (status === 200 && data && data.access_token) {
-      adopt(service, data);
-      return true;
-    }
-    return false;
-  }
-
   async function doSync() {
     if (!tokens.get('google')) return false;
     for (const service of LINKED) {
-      if (!flags.get(`unlink.${service}`)) continue;
-      const { status } = await serverCall('DELETE', service);
-      if (status !== 200) return false;
-      flags.set(`unlink.${service}`, false);
+      const accts = pendingUnlinks(service);
+      for (const acct of accts) {
+        const { status } = await serverCall('DELETE', `${service}/${acct}`);
+        if (status !== 200) return false;
+        flags.set(`unlink.${service}`, pendingUnlinks(service).filter((x) => x !== acct));
+      }
     }
     const { status, data } = await serverCall('GET', '');
     if (status !== 200 || !data || typeof data !== 'object') return false;
+    const expired = Array.isArray(data.expiredAccounts) ? data.expiredAccounts : [];
     for (const service of LINKED) {
-      const entry = data[service];
-      const local = tokens.get(service);
-      if (entry && typeof entry.access_token === 'string' && entry.access_token) {
-        const same = local && local.server && local.accessToken === entry.access_token && local.expiresAt === (entry.expires_at ?? null);
-        if (!same) adopt(service, entry);
-      } else if (Array.isArray(data.expired) && data.expired.includes(service)) {
-        if (local) expire(service);
-      } else if (local && !local.server) {
-        // Signed in on this PC before the server kept sign-ins: hand it over once.
-        await upload(service, local);
-      } else if (local) {
-        // Disconnected on another device.
-        tokens.set(service, null);
-        onChange({ service, reason: 'signedOut' });
+      let remote = remoteAccounts(data, service);
+      const legacy = tokens.get(service) && LEGACY.includes(service) ? tokens.get(service) : null;
+      if (legacy && !legacy.server && !remote.some((a) => a.acct === '0')) {
+        // Signed in on this PC before the server kept sign-ins: hand it over once (with its refresh token).
+        const up = await serverCall('PUT', service, uploadBody(legacy, now()));
+        if (up.status === 200 && up.data && up.data.access_token) remote = [accountFrom(up.data, '0'), ...remote];
+        else continue;
+      }
+      if (legacy) tokens.set(service, null);
+      const local = listOf(service).filter((a) => !a.legacy);
+      const gone = expired.filter((x) => x && x.service === service).map((x) => x.acct);
+      if (legacy && legacy.server && !remote.some((a) => a.acct === '0') && Array.isArray(data.expired) && data.expired.includes(service)) gone.push('0');
+      const legacyAsLocal = legacy && legacy.server ? [{ acct: '0', name: legacy.workspaceName || '' }] : [];
+      const next = mergeExpired(remote, [...local, ...legacyAsLocal], gone);
+      const before = JSON.stringify(tokens.getList(service) || []);
+      saveList(service, next);
+      if (JSON.stringify(next) !== before) {
+        for (const a of next) if (!local.some((l) => l.acct === a.acct && !l.expired) && !a.expired) onChange({ service, acct: a.acct, reason: 'signedIn' });
+        for (const l of local) if (!l.expired && !next.some((a) => a.acct === l.acct && !a.expired)) onChange({ service, acct: l.acct, reason: gone.includes(l.acct) ? 'expired' : 'signedOut' });
       }
     }
     return true;
   }
 
   let syncing = null;
-  /** Takes the Notion and ClickUp sign-ins from the server (start, focus, after a sign-in). */
+  /** Takes every account of this Google account from the server (start, focus, after a sign-in). */
   function sync() {
     if (!syncing) {
       syncing = doSync().finally(() => {
@@ -279,11 +373,41 @@ function createAuth({
     return syncing;
   }
 
-  async function signIn(service) {
-    if (!Object.hasOwn(REFRESHES, service)) throw new Error('Unknown service');
+  /** Hands a new account to the server and keeps its access token. Returns {acct, name}. */
+  async function addAccount(service, body) {
+    const { status, data } = await serverCall('POST', service, body);
+    if (status !== 200 || !data || !data.access_token || !isAcct(data.acct)) throw addError(status, data);
+    const item = accountFrom(data);
+    upsert(service, item);
+    onChange({ service, acct: item.acct, reason: 'signedIn' });
+    return { acct: item.acct, name: item.name };
+  }
+
+  /** ClickUp's user for a new ClickUp token: who it is (account_key) and its label (workspace_name). */
+  async function clickUpWho(accessToken) {
+    let response;
+    try {
+      response = await fetchImpl(CLICKUP_USER, { headers: { Accept: 'application/json', Authorization: accessToken } });
+    } catch (err) {
+      throw new Error(`Network error reaching ClickUp: ${err.message}`, { cause: err });
+    }
+    const data = await response.json().catch(() => ({}));
+    const user = (data && data.user) || {};
+    if (response.status !== 200 || user.id == null) throw new Error(`Sign-in failed (clickup_user)`);
+    return { account_key: String(user.id), workspace_name: String(user.email || user.username || '').slice(0, 300) };
+  }
+
+  /**
+   * Signs in. `google` without `add` is the main account; with `{add: true}` an extra Google
+   * account. Notion and ClickUp always add an account (an account that is already connected is
+   * replaced). Resolves with the main account's state, or {acct, name} of the added account.
+   */
+  async function signIn(service, { add = false } = {}) {
+    if (!SERVICES.includes(service)) throw new Error('Unknown service');
     if (KEYED.includes(service)) throw new Error('Use connectKey');
-    // Notion and ClickUp are kept per Google account, so Google comes first.
-    if (isLinked(service) && !tokens.get('google')) throw new Error('Sign-in failed (google_required)');
+    const main = isMain(service) && !add;
+    // Every other account is kept per main Google account, so that one comes first.
+    if (!main && !tokens.get('google')) throw new Error('Sign-in failed (google_required)');
     pending?.cancel();
     const { verifier, challenge } = createPkce();
     const listener = listenForCallback({ locale, timeoutMs });
@@ -304,19 +428,15 @@ function createAuth({
         verifier,
       });
       if (status !== 200 || !data.access_token) throw new Error(`Sign-in failed (${data.error || `HTTP ${status}`})`);
-      tokens.set(service, sessionFrom(service, data, {}, now()));
-      flags.set(`expired.${service}`, false);
-      if (isLinked(service)) {
-        flags.set(`unlink.${service}`, false);
-        // Until the server has it, the session keeps its refresh token; sync() uploads it later.
-        try {
-          await upload(service, tokens.get(service));
-        } catch {
-          // Offline for now.
-        }
+      if (main) {
+        tokens.set('google', sessionFrom('google', data, {}, now()));
+        flags.set('expired.google', false);
+        onChange({ service, acct: MAIN, reason: 'signedIn' });
+        return accounts().google;
       }
-      onChange({ service, reason: 'signedIn' });
-      return accounts()[service];
+      const body = { ...data };
+      if (service === 'clickup') Object.assign(body, await clickUpWho(data.access_token));
+      return await addAccount(service, body);
     } finally {
       listener.cancel();
       if (pending === listener) pending = null;
@@ -324,8 +444,8 @@ function createAuth({
   }
 
   /**
-   * Connects a service with a key (Toggl's API token): Toggl checks it, the server keeps it.
-   * Throws `Error('KEY_REFUSED')` when Toggl refuses it.
+   * Adds a Toggl account with the API token the user typed: Toggl checks it, the server keeps it.
+   * Throws `Error('KEY_REFUSED')` when Toggl refuses it. Resolves with {acct, name}.
    */
   async function connectKey(service, key) {
     if (!KEYED.includes(service)) throw new Error('Unknown service');
@@ -341,128 +461,164 @@ function createAuth({
     if (response.status === 401 || response.status === 403) throw new Error('KEY_REFUSED');
     if (response.status !== 200) throw new Error(`Toggl: HTTP ${response.status}`);
     const me = await response.json().catch(() => ({}));
-    const session = { accessToken: clean, refreshToken: null, expiresAt: null, workspaceName: String(me.email || me.fullname || '').slice(0, 300) };
-    tokens.set(service, session);
-    flags.set(`expired.${service}`, false);
-    flags.set(`unlink.${service}`, false);
-    try {
-      await upload(service, session);
-    } catch {
-      // Offline for now: sync() uploads it later.
-    }
-    onChange({ service, reason: 'signedIn' });
-    return accounts()[service];
+    const body = {
+      access_token: clean,
+      account_key: me.id != null ? String(me.id) : null,
+      workspace_name: String(me.email || me.fullname || '').slice(0, 300),
+    };
+    return addAccount(service, body);
   }
 
   function cancelSignIn() {
     pending?.cancel();
   }
 
-  async function signOut(service) {
-    if (isLinked(service)) {
-      // Disconnects every device. If the server can't be reached now, the next sync does it.
-      const done = await serverCall('DELETE', service).then(
-        (result) => result.status === 200,
-        () => false,
-      );
-      flags.set(`unlink.${service}`, !done);
-    } else {
-      // The server's Notion and ClickUp sign-ins belong to this Google account: they leave with it
-      // here and come back with the next Google sign-in.
-      for (const linked of LINKED) if (tokens.get(linked)?.server) tokens.set(linked, null);
+  /**
+   * Signs out of the main Google account (`signOut('google')`): only this PC's copies of every
+   * account go, they come back with the next sign-in. Any other account (`signOut(service, acct)`)
+   * is disconnected on every device; if the server can't be reached now, the next sync does it.
+   */
+  async function signOut(service, acct) {
+    if (!SERVICES.includes(service)) throw new Error('Unknown service');
+    if (isMain(service, acct)) {
+      for (const linked of LINKED) tokens.setList(linked, null);
+      for (const legacy of LEGACY) if (tokens.get(legacy)?.server) tokens.set(legacy, null);
+      tokens.set('google', null);
+      flags.set('expired.google', false);
+      onChange({ service, acct: MAIN, reason: 'signedOut' });
+      return;
     }
-    tokens.set(service, null);
-    flags.set(`expired.${service}`, false);
-    onChange({ service, reason: 'signedOut' });
+    const id = acct ?? '0';
+    if (!isAcct(id)) throw new Error('Invalid account');
+    const done = await serverCall('DELETE', `${service}/${id}`).then(
+      (result) => result.status === 200,
+      () => false,
+    );
+    if (!done) flags.set(`unlink.${service}`, [...new Set([...pendingUnlinks(service), id])]);
+    if (id === '0' && LEGACY.includes(service)) tokens.set(service, null);
+    saveList(
+      service,
+      listOf(service).filter((a) => a.acct !== id),
+    );
+    onChange({ service, acct: id, reason: 'signedOut' });
   }
 
-  function expire(service) {
-    tokens.set(service, null);
-    flags.set(`expired.${service}`, true);
-    onChange({ service, reason: 'expired' });
+  function expire(service, acct) {
+    if (isMain(service, acct)) {
+      tokens.set('google', null);
+      flags.set('expired.google', true);
+    } else {
+      if (acct === '0' && LEGACY.includes(service)) tokens.set(service, null);
+      saveList(
+        service,
+        listOf(service).map((a) => (a.acct === acct ? { ...a, accessToken: null, expiresAt: null, expired: true } : a)),
+      );
+    }
+    onChange({ service, acct: isMain(service, acct) ? MAIN : acct, reason: 'expired' });
   }
 
-  async function doRefreshLinked(service, failedToken) {
-    const current = tokens.get(service);
+  async function doRefreshLinked(service, failedToken, acct) {
+    let current = findAccount(service, acct);
     if (!current) return null;
-    if (!current.server && !(await upload(service, current))) throw new Error(`Could not renew the ${service} sign-in`);
-    if (service === 'clickup' || service === 'toggl') {
+    if (current.legacy) {
+      // A sign-in from before the server kept them: the sync uploads it first.
+      await sync();
+      current = findAccount(service, acct);
+      if (!current || current.legacy) throw new Error(`Could not renew the ${service} sign-in`);
+      if (current.accessToken !== failedToken) return current.accessToken;
+    }
+    if (!SERVER_RENEWS.includes(service)) {
       // ClickUp tokens and Toggl keys don't expire; another device may have connected again with a new one.
       await sync();
-      const latest = tokens.get(service);
+      const latest = findAccount(service, acct);
       return latest && latest.accessToken !== failedToken ? latest.accessToken : null;
     }
-    const { status, data } = await serverCall('POST', `${service}/refresh`, failedToken ? { access_token: failedToken } : {});
-    if (status === 200 && data && data.access_token) return adopt(service, data);
+    const { status, data } = await serverCall('POST', `${service}/${acct}/refresh`, failedToken ? { access_token: failedToken } : {});
+    if (status === 200 && data && data.access_token) {
+      const item = { ...current, ...accountFrom(data, acct) };
+      upsert(service, item);
+      return item.accessToken;
+    }
     if (status === 410) {
-      expire(service);
+      expire(service, acct);
       return null;
     }
     throw new Error(`Could not renew the ${service} sign-in (${(data && data.error) || `HTTP ${status}`})`);
   }
 
-  async function doRefresh(service, failedToken) {
-    if (isLinked(service)) return doRefreshLinked(service, failedToken);
-    const current = tokens.get(service);
+  async function doRefreshMain() {
+    const current = tokens.get('google');
     if (!current) return null;
-    if (!REFRESHES[service] || !current.refreshToken) {
-      expire(service);
+    if (!current.refreshToken) {
+      expire('google');
       return null;
     }
-    const { status, data } = await postJson(fetchImpl, new URL(`/auth/${service}/refresh`, authUrl), {
+    const { status, data } = await postJson(fetchImpl, new URL('/auth/google/refresh', authUrl), {
       refresh_token: current.refreshToken,
     });
     if (status === 200 && data.access_token) {
-      tokens.set(service, sessionFrom(service, data, current, now()));
+      tokens.set('google', sessionFrom('google', data, current, now()));
       return data.access_token;
     }
     if (status === 400) {
-      expire(service);
+      expire('google');
       return null;
     }
-    throw new Error(`Could not renew the ${service} sign-in (${data.error || `HTTP ${status}`})`);
+    throw new Error(`Could not renew the google sign-in (${data.error || `HTTP ${status}`})`);
   }
 
-  /** A fresh access token after `failedToken` was refused (or null: sign in again). Shared per service. */
-  function refresh(service, failedToken) {
-    const current = tokens.get(service);
+  /**
+   * A fresh access token after `failedToken` was refused (or null: sign in again). `acct` is the
+   * account (missing: the main Google account, or account 0). Shared per account.
+   */
+  function refresh(service, failedToken, acct) {
+    const main = isMain(service, acct);
+    const id = main ? MAIN : (acct ?? '0');
+    const current = main ? tokens.get('google') : findAccount(service, id);
     if (current && failedToken && current.accessToken !== failedToken) return Promise.resolve(current.accessToken);
-    if (!refreshing[service]) {
-      refreshing[service] = doRefresh(service, failedToken).finally(() => {
-        delete refreshing[service];
+    const key = `${service}:${id}`;
+    if (!refreshing[key]) {
+      refreshing[key] = (main ? doRefreshMain() : doRefreshLinked(service, failedToken, id)).finally(() => {
+        delete refreshing[key];
       });
     }
-    return refreshing[service];
+    return refreshing[key];
   }
 
-  /** The access token to use now, renewed first when it expires within 5 minutes. */
-  async function token(service) {
-    const current = tokens.get(service);
+  /** The access token to use now for an account, renewed first when it expires within 5 minutes. */
+  async function token(service, acct) {
+    if (isMain(service, acct)) {
+      const current = tokens.get('google');
+      if (!current) return null;
+      if (current.expiresAt && current.expiresAt - now() < RENEW_EARLY_MS) {
+        try {
+          return (await refresh('google', current.accessToken)) || null;
+        } catch {
+          return current.accessToken;
+        }
+      }
+      return current.accessToken;
+    }
+    const id = acct ?? '0';
+    if (!isAcct(id)) return null;
+    const current = findAccount(service, id);
     if (!current) return null;
-    const soon = current.expiresAt && current.expiresAt - now() < RENEW_EARLY_MS;
-    if (soon && isLinked(service)) {
-      // The server renews Notion when it hands it out.
+    if (current.expiresAt && current.expiresAt - now() < RENEW_EARLY_MS && !current.legacy) {
+      // The server renews Notion and the extra Google accounts when it hands them out.
       try {
         await sync();
       } catch {
         return current.accessToken;
       }
-      return tokens.get(service)?.accessToken || null;
-    }
-    if (soon && REFRESHES[service]) {
-      try {
-        return (await refresh(service, current.accessToken)) || null;
-      } catch {
-        return current.accessToken;
-      }
+      return findAccount(service, id)?.accessToken || null;
     }
     return current.accessToken;
   }
 
-  /** The stored refresh token (for the server's calendar sync only; never sent to the window). */
-  const refreshToken = (service) => (tokens.get(service) || {}).refreshToken || null;
+  /** The main Google refresh token (for the server's calendar sync only; never sent to the window). */
+  const refreshToken = (service) => (service === 'google' ? (tokens.get('google') || {}).refreshToken || null : null);
 
   return { accounts, signIn, connectKey, cancelSignIn, signOut, token, refresh, refreshToken, sync };
 }
 
-module.exports = { AUTH_SERVER_URL, KEYED, LINKED, togglAuthorization, SIGN_IN_CANCELLED, createAuth, createPkce, linkedSession, listenForCallback, sessionFrom, uploadBody };
+module.exports = { AUTH_SERVER_URL, KEYED, LINKED, MAIN, SIGN_IN_CANCELLED, accountFrom, createAuth, createPkce, emailFromIdToken, isAcct, listenForCallback, mergeExpired, sessionFrom, togglAuthorization, uploadBody };

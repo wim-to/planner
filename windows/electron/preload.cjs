@@ -12,10 +12,10 @@ const subscribe = (channel) => (callback) => {
 contextBridge.exposeInMainWorld('plannerAPI', {
   accounts: () => ipcRenderer.invoke('auth:accounts'),
   syncAccounts: () => ipcRenderer.invoke('auth:sync'),
-  signIn: (service) => ipcRenderer.invoke('auth:signIn', service),
+  signIn: (service, options) => ipcRenderer.invoke('auth:signIn', service, options),
   connectKey: (service, key) => ipcRenderer.invoke('auth:connectKey', service, key),
   cancelSignIn: () => ipcRenderer.invoke('auth:cancelSignIn'),
-  signOut: (service) => ipcRenderer.invoke('auth:signOut', service),
+  signOut: (service, acct) => ipcRenderer.invoke('auth:signOut', service, acct),
   request: (service, req) => ipcRenderer.invoke('api:request', service, req),
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
   setTheme: (theme) => ipcRenderer.send('app:setTheme', theme),

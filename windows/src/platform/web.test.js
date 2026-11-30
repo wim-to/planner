@@ -57,3 +57,37 @@ test('a verifier older than 15 minutes, or without a time, is refused', async ()
   untimed.session.setItem('planner.pkce', JSON.stringify({ service: 'notion', verifier: 'V' }));
   assert.deepEqual(await untimed.p.completeSignIn(), { service: 'notion', error: 'verifier_missing' });
 });
+
+test('adding an extra Google account needs the main one and is remembered through the sign-in page', async () => {
+  const none = setup('');
+  await assert.rejects(none.p.signIn('google', { add: true }), /google_required/);
+  const { p, session, local, assigned } = setup('');
+  local.setItem('planner.auth.google', JSON.stringify({ accessToken: 'g', refreshToken: 'r', expiresAt: null }));
+  p.signIn('google', { add: true });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.match(assigned[0], /\/auth\/google\/start\?/);
+  assert.equal(JSON.parse(session.getItem('planner.pkce')).add, true);
+  const main = setup('');
+  main.p.signIn('google');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(JSON.parse(main.session.getItem('planner.pkce')).add, undefined);
+});
+
+test('the answer for an extra Google account is handed to the server, the main sign-in stays', async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push(`${init.method || 'GET'} ${url}`);
+    if (url.endsWith('/auth/google/token')) return { status: 200, json: async () => ({ access_token: 'x1', refresh_token: 'xr', expires_in: 3600 }) };
+    return { status: 200, json: async () => ({ acct: 'a0123456789', access_token: 'x1', expires_at: null, workspace_name: 'ander@example.com' }) };
+  };
+  const { p, session, local } = setup('?service=google&code=C&state=S', fetchImpl);
+  local.setItem('planner.auth.google', JSON.stringify({ accessToken: 'g', refreshToken: 'r', expiresAt: null }));
+  session.setItem('planner.pkce', JSON.stringify({ service: 'google', verifier: 'V', at: 1_000_000, add: true }));
+  assert.deepEqual(await p.completeSignIn(), { service: 'google' });
+  assert.ok(calls.includes('POST https://planner.wim.to/tokens/google'));
+  assert.equal(JSON.parse(local.getItem('planner.auth.google')).accessToken, 'g');
+  assert.deepEqual(
+    (await p.accounts()).list.google.map((a) => a.acct),
+    ['main', 'a0123456789'],
+  );
+});
