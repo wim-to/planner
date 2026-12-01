@@ -35,14 +35,16 @@ test('refuses anything outside the allowed shape', () => {
   assert.equal(validate('sync', { method: 'put', path: 'settings', body: { data: {} } }).method, 'PUT');
 });
 
+/** Tokens by service, or by "service:acct" for another account than the default. */
 function fakeAuth(tokens) {
+  const key = (s, acct) => (acct && acct !== 'main' ? `${s}:${acct}` : s);
   return {
     calls: [],
-    token: async (s) => tokens[s] || null,
-    async refresh(s) {
-      this.calls.push(s);
-      tokens[s] = tokens[`${s}New`] || null;
-      return tokens[s];
+    token: async (s, acct) => tokens[key(s, acct)] || null,
+    async refresh(s, _failed, acct) {
+      this.calls.push(key(s, acct));
+      tokens[key(s, acct)] = tokens[`${key(s, acct)}New`] || null;
+      return tokens[key(s, acct)];
     },
   };
 }
@@ -115,7 +117,37 @@ test('Toggl: only GET, Basic authorization, and a refused key is retried only wi
   assert.equal(used[0].url, 'https://api.track.toggl.com/api/v9/me/time_entries?start_date=2026-11-01T00%3A00%3A00Z');
   assert.equal(used[0].auth, `Basic ${Buffer.from('k1:api_token').toString('base64')}`);
   assert.equal(used.length, 2);
-  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) assert.throws(() => validate('toggl', { method, path: 'me' }), /Method not allowed/);
+  for (const method of ['POST', 'PATCH']) assert.throws(() => validate('toggl', { method, path: 'me' }), /Method not allowed/);
+});
+
+test('Toggl: only a time entry can be changed or deleted', () => {
+  assert.equal(validate('toggl', { method: 'PUT', path: 'workspaces/5/time_entries/9', body: { description: 'x' } }).method, 'PUT');
+  assert.equal(validate('toggl', { method: 'DELETE', path: 'workspaces/5/time_entries/9' }).method, 'DELETE');
+  assert.throws(() => validate('toggl', { method: 'PUT', path: 'me', body: {} }), /Invalid path/);
+  assert.throws(() => validate('toggl', { method: 'DELETE', path: 'workspaces/5/projects/9' }), /Invalid path/);
+});
+
+test('the account: checked, and its own token is used and renewed', async () => {
+  assert.equal(validate('notion', { path: 'users', acct: 'a0123456789' }).acct, 'a0123456789');
+  assert.equal(validate('gtasks', { path: 'users/@me/lists', acct: 'main' }).acct, 'main');
+  assert.equal(validate('sync', { path: 'settings', acct: 'main' }).acct, undefined);
+  for (const acct of ['1', 'A0123456789', 'a01234', 'main', 5, '../x']) assert.throws(() => validate('notion', { path: 'users', acct }), /Invalid account/);
+  assert.throws(() => validate('sync', { path: 'settings', acct: '0' }), /Invalid account/, 'the server calls always use the main account');
+  const seen = [];
+  const auth = fakeAuth({ google: 'g1', 'google:0': 'x1', 'google:0New': 'x2', 'notion:a0123456789': 'n9' });
+  const api = createApi({
+    auth,
+    fetchImpl: async (url, init) => {
+      seen.push(init.headers.Authorization);
+      return { status: init.headers.Authorization === 'Bearer x1' ? 401 : 200, text: async () => '{}' };
+    },
+  });
+  await api.request('google', { path: 'users/me/calendarList' });
+  await api.request('google', { path: 'users/me/calendarList', acct: '0' });
+  await api.request('gtasks', { path: 'users/@me/lists', acct: 'main' });
+  await api.request('notion', { path: 'users', acct: 'a0123456789' });
+  assert.deepEqual(seen, ['Bearer g1', 'Bearer x1', 'Bearer x2', 'Bearer g1', 'Bearer n9']);
+  assert.deepEqual(auth.calls, ['google:0'], 'only the refused account is renewed');
 });
 
 test('calendar sync: only its five calls; turning it on adds the refresh token here', async () => {

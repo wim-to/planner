@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { seal, tokenKey, unseal } from './tokens.js';
+import { indexKey, MAX_ACCOUNTS, seal, tokenKey, unseal } from './tokens.js';
 import { seal as calsyncSeal } from './calsync.js';
 
 const ORIGIN = 'https://planner.example.dev';
@@ -31,21 +31,26 @@ const env = () => ({
   GOOGLE_CLIENT_ID: 'gid',
   NOTION_CLIENT_ID: 'nid',
   NOTION_CLIENT_SECRET: 'nsecret',
+  GOOGLE_CLIENT_SECRET: 'gsecret',
 });
 
 /**
  * Google's tokeninfo ("good-<sub>" is a Planner token) and Notion's token endpoint, which answers
  * from `notion` (a list of [status, body]) and records what it was sent.
  */
-function services(notion = []) {
+function services(notion = [], google = []) {
   const calls = [];
   const fetchImpl = async (url, init = {}) => {
     const u = String(url);
     calls.push({ url: u, body: init.body });
     if (u.startsWith('https://oauth2.googleapis.com/tokeninfo')) {
       const token = new URL(u).searchParams.get('access_token');
-      if (token.startsWith('good-')) return new Response(JSON.stringify({ azp: 'gid', aud: 'gid', sub: token.slice(5) }));
+      if (token.startsWith('good-')) return new Response(JSON.stringify({ azp: 'gid', aud: 'gid', sub: token.slice(5), email: `${token.slice(5)}@example.com` }));
       return new Response('{"error":"invalid_token"}', { status: 400 });
+    }
+    if (u === 'https://oauth2.googleapis.com/token') {
+      const [status, body] = google.shift();
+      return new Response(JSON.stringify(body), { status });
     }
     if (u === 'https://api.notion.com/v1/oauth/token') {
       const [status, body] = notion.shift();
@@ -95,7 +100,7 @@ test('a sign-in is stored encrypted per Google account and given to the other de
   const e = env();
   const s = services();
   const empty = await call(e, s, '/tokens');
-  assert.deepEqual(empty.body, { expired: [], notion: null, clickup: null, toggl: null });
+  assert.deepEqual(empty.body, { expired: [], notion: null, clickup: null, toggl: null, accounts: { google: [], notion: [], clickup: [], toggl: [] }, expiredAccounts: [] });
 
   const put = await call(e, s, '/tokens/notion', { method: 'PUT', body: notionAnswer });
   assert.equal(put.status, 200);
@@ -122,7 +127,7 @@ test('a sign-in is stored encrypted per Google account and given to the other de
   assert.ok(!e.SYNC.map.get(tokenKey('a1', 'toggl')).includes('tg-key'), 'never stored in plain text');
 
   // Another Google account sees nothing.
-  assert.deepEqual((await call(e, s, '/tokens', { token: 'good-b2' })).body, { expired: [], notion: null, clickup: null, toggl: null });
+  assert.deepEqual((await call(e, s, '/tokens', { token: 'good-b2' })).body, { expired: [], notion: null, clickup: null, toggl: null, accounts: { google: [], notion: [], clickup: [], toggl: [] }, expiredAccounts: [] });
 });
 
 test('missing or foreign Google tokens, unknown services and bad bodies are refused', async () => {
@@ -132,8 +137,12 @@ test('missing or foreign Google tokens, unknown services and bad bodies are refu
     ['/tokens', { token: null }, 401],
     ['/tokens', { token: 'bad' }, 401],
     ['/tokens/notion', { method: 'PUT', token: 'bad', body: notionAnswer }, 401],
-    ['/tokens/google', { method: 'PUT', body: notionAnswer }, 404],
-    ['/tokens/google/refresh', { method: 'POST' }, 404],
+    ['/tokens/unknown', { method: 'PUT', body: notionAnswer }, 404],
+    ['/tokens/google', { method: 'PUT', body: notionAnswer }, 400],
+    ['/tokens/google/refresh', { method: 'POST' }, 410],
+    ['/tokens/notion/a0000000000/refresh', { method: 'POST' }, 410],
+    ['/tokens/notion/a00000000000', { method: 'PUT', body: notionAnswer }, 404],
+    ['/tokens/notion/0', { method: 'POST', body: notionAnswer }, 405],
     ['/tokens/notion/other', { method: 'POST' }, 404],
     ['/tokens', { method: 'PUT', body: {} }, 405],
     ['/tokens/notion', { method: 'GET' }, 405],
@@ -234,4 +243,100 @@ test('a GET makes at most one tokeninfo call and one renewal', async () => {
   await call(e, s, '/tokens', { token: 'good-limit' });
   // tokeninfo is cached from the PUTs, so only the renewal goes out.
   assert.equal(s.calls.length - before, 1);
+});
+
+test('several accounts per service: the first is account 0, others get an id, the same one is replaced', async () => {
+  const e = env();
+  const s = services();
+  const first = await call(e, s, '/tokens/notion', { method: 'POST', body: notionAnswer });
+  assert.equal(first.body.acct, '0');
+  const second = await call(e, s, '/tokens/notion', { method: 'POST', body: { ...notionAnswer, access_token: 'n-b', workspace_id: 'ws2', workspace_name: 'Thuis', bot_id: 'bot2' } });
+  assert.match(second.body.acct, /^a[a-z0-9]{10}$/);
+  const raw = e.SYNC.map.get(tokenKey('a1', 'notion', second.body.acct));
+  assert.ok(raw && !raw.includes('n-b'), 'never stored in plain text');
+  // Connecting the same workspace again replaces it instead of adding a third.
+  const again = await call(e, s, '/tokens/notion', { method: 'POST', body: { ...notionAnswer, access_token: 'n-b2', workspace_id: 'ws2', workspace_name: 'Thuis', refresh_token: undefined } });
+  assert.equal(again.body.acct, second.body.acct);
+  const keptRefresh = JSON.parse(await unseal(e.SYNC.map.get(tokenKey('a1', 'notion', second.body.acct)), SECRET));
+  assert.equal(keptRefresh.refresh_token, 'n-refresh', 'a reconnect without a refresh token keeps the old one');
+  // ClickUp and Toggl use the account_key the app sends.
+  const cu1 = await call(e, s, '/tokens/clickup', { method: 'POST', body: { access_token: 'cu1', account_key: 'u1', workspace_name: 'wim' } });
+  const cu2 = await call(e, s, '/tokens/clickup', { method: 'POST', body: { access_token: 'cu2', account_key: 'u2', workspace_name: 'werk' } });
+  assert.equal(cu1.body.acct, '0');
+  assert.notEqual(cu2.body.acct, '0');
+
+  const got = await call(e, s, '/tokens');
+  assert.deepEqual(got.body.accounts.notion.map((a) => [a.acct, a.access_token, a.workspace_name]), [
+    ['0', 'n-access', 'Werk'],
+    [second.body.acct, 'n-b2', 'Thuis'],
+  ]);
+  assert.equal(got.body.accounts.clickup.length, 2);
+  // Apps from before accounts still see account 0 at the top level.
+  assert.equal(got.body.notion.access_token, 'n-access');
+  assert.equal(got.body.notion.acct, undefined);
+  assert.ok(!got.text.includes('refresh'));
+
+  // Removing one account leaves the others.
+  assert.equal((await call(e, s, `/tokens/notion/${second.body.acct}`, { method: 'DELETE' })).status, 200);
+  const after = await call(e, s, '/tokens');
+  assert.deepEqual(after.body.accounts.notion.map((a) => a.acct), ['0']);
+  assert.equal(e.SYNC.map.has(indexKey('a1', 'notion')), false);
+  // With account 0 gone the next new one takes its place, so older apps see it.
+  await call(e, s, '/tokens/notion', { method: 'DELETE' });
+  const next = await call(e, s, '/tokens/notion', { method: 'POST', body: { ...notionAnswer, workspace_id: 'ws3' } });
+  assert.equal(next.body.acct, '0');
+});
+
+test('PUT with an account replaces that account; a missing one cannot be created that way', async () => {
+  const e = env();
+  const s = services();
+  await call(e, s, '/tokens/toggl', { method: 'POST', body: { access_token: 'tg1', account_key: '1', workspace_name: 'a@x' } });
+  const b = await call(e, s, '/tokens/toggl', { method: 'POST', body: { access_token: 'tg2', account_key: '2', workspace_name: 'b@x' } });
+  const put = await call(e, s, `/tokens/toggl/${b.body.acct}`, { method: 'PUT', body: { access_token: 'tg2b', account_key: '2', workspace_name: 'b@x' } });
+  assert.equal(put.body.acct, b.body.acct);
+  const got = await call(e, s, '/tokens');
+  assert.deepEqual(got.body.accounts.toggl.map((a) => a.access_token), ['tg1', 'tg2b']);
+});
+
+test('at most MAX_ACCOUNTS accounts per service', async () => {
+  const e = env();
+  const s = services();
+  for (let i = 0; i < MAX_ACCOUNTS; i += 1) {
+    assert.equal((await call(e, s, '/tokens/clickup', { method: 'POST', body: { access_token: `cu${i}`, account_key: `u${i}` } })).status, 200);
+  }
+  assert.equal((await call(e, s, '/tokens/clickup', { method: 'POST', body: { access_token: 'cux', account_key: 'ux' } })).status, 409);
+});
+
+test('extra Google accounts: checked with Google, never the main account, renewed by the server', async () => {
+  const e = env();
+  const s = services([], [[200, { access_token: 'good-x2-new', expires_in: 3600 }], [400, { error: 'invalid_grant' }]]);
+  // Without a refresh token the server could not keep it working.
+  assert.equal((await call(e, s, '/tokens/google', { method: 'POST', body: { access_token: 'good-x2', expires_in: 3600 } })).status, 400);
+  // The main account itself is refused.
+  assert.equal((await call(e, s, '/tokens/google', { method: 'POST', body: { access_token: 'good-a1', refresh_token: 'r', expires_in: 3600 } })).status, 409);
+  const added = await call(e, s, '/tokens/google', { method: 'POST', body: { access_token: 'good-x2', refresh_token: 'g-refresh', expires_in: 120 } });
+  assert.equal(added.status, 200);
+  assert.equal(added.body.workspace_name, 'x2@example.com');
+  assert.ok(!added.text.includes('g-refresh'));
+  // The same Google account again replaces it.
+  const same = await call(e, s, '/tokens/google', { method: 'POST', body: { access_token: 'good-x2', refresh_token: 'g-refresh', expires_in: 120 } });
+  assert.equal(same.body.acct, added.body.acct);
+
+  // Expires within 5 minutes: renewed on the next list, keeping the refresh token.
+  const got = await call(e, s, '/tokens');
+  assert.equal(got.body.accounts.google.length, 1);
+  assert.equal(got.body.accounts.google[0].access_token, 'good-x2-new');
+  assert.equal(got.body.accounts.google[0].workspace_name, 'x2@example.com');
+  assert.equal(got.body.google, undefined, 'not shown to apps from before accounts');
+  const stored = JSON.parse(await unseal(e.SYNC.map.get(tokenKey('a1', 'google', added.body.acct)), SECRET));
+  assert.equal(stored.refresh_token, 'g-refresh');
+  const sent = new URLSearchParams(s.calls.find((c) => c.url === 'https://oauth2.googleapis.com/token').body);
+  assert.equal(sent.get('grant_type'), 'refresh_token');
+  assert.equal(sent.get('refresh_token'), 'g-refresh');
+
+  // Google refuses the refresh token: the account is gone and reported.
+  const refused = await call(e, s, `/tokens/google/${added.body.acct}/refresh`, { method: 'POST', body: { access_token: 'good-x2-new' } });
+  assert.equal(refused.status, 410);
+  const after = await call(e, s, '/tokens');
+  assert.deepEqual(after.body.accounts.google, []);
 });

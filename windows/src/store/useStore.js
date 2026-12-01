@@ -3,13 +3,13 @@
 // (Notion, Google Calendar, Google Tasks, ClickUp) or to the synced Planner documents. A write that
 // gets no answer waits in the outbox (lib/outbox.js) and is sent once the connection is back.
 import { create } from 'zustand';
-import { createGoogle, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes } from '../lib/google.js';
+import { createGoogle, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
 import { createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
 import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
 import { createNotion, dateValue, statusInfo, taskFromPage } from '../lib/notion.js';
 import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
-import { defaultSettings, defaultView, newProject, normalizeSettings, plansInPlanner, sourceAccount, sourceFields } from '../lib/settings.js';
+import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, plansInPlanner, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, loadWindow, offsetISO, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
 import { checkMeetingLink, dropIntoList, linkToMeeting, orderMeeting, parseSlot, placeInMeeting, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
@@ -19,11 +19,11 @@ import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsy
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
-import { withBusyTitles } from '../lib/calendars.js';
+import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
 import { endSeriesBefore, followingRecurrence, shiftSeriesTimes } from '../lib/recurring.js';
 import { buildSchedule, createNotifier, normalizeNotify } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
-import { createToggl, isTogglLimit, mapTogglEntries, shouldLoad, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
+import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, togglEntryBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
 import { translate } from '../i18n.js';
 
 const POLL_MS = 60000;
@@ -36,14 +36,31 @@ let timerPush = null;
 const notifyTargets = new Map();
 // The slices of the state kept in the offline copy (saved a second after they change).
 const CACHED = ['calendars', 'tasks', 'cu', 'events', 'entries', 'recent', 'togglEntries', 'schemas', 'timeStatusType'];
-// Toggl Track (read only): the last load {key, at} and each workspace's projects {at, list}, against
-// Toggl's hourly limit (lib/toggl.js shouldLoad).
-let togglLast = null;
+// Toggl Track: per Toggl account the last load {key, at}, and each workspace's projects {at, list}
+// (by "<acct>:<wid>"), against Toggl's hourly limit (lib/toggl.js shouldLoad).
+const togglLast = new Map();
 const togglProjectsCache = new Map();
+// The Notion, ClickUp, Google Tasks and Toggl clients per account (spec section 3, "Several
+// accounts per connection"): every request of a client carries its account.
+const clientCache = new Map();
+const FACTORIES = { notion: createNotion, clickup: createClickUp, gtasks: createGoogleTasks, toggl: createToggl };
+const client = (kind, acct) => {
+  const key = `${kind}:${acct}`;
+  if (!clientCache.has(key)) clientCache.set(key, FACTORIES[kind](withAccount(api.request, acct)));
+  return clientCache.get(key);
+};
+/** Notion, ClickUp and Toggl: account "0" when none is named. Google Tasks: the main Google account. */
+const N = (acct) => client('notion', acct || '0');
+const CU = (acct) => client('clickup', acct || '0');
+const GT = (acct) => client('gtasks', acct || 'main');
+const TG = (acct) => client('toggl', acct || '0');
+/** The ClickUp user and workspaces of an older cache (one account) as the per-account shape. */
+const cuCache = (cu) => (cu && typeof cu === 'object' && !('user' in cu) ? cu : cu && cu.user ? { 0: cu } : {});
 
 const normalizePlanning = (x) => ({ ...(x && typeof x === 'object' ? x : {}), plans: { ...(x && x.plans) }, meetings: { ...(x && x.meetings) } });
 export const sourceId = (project, i) => `${project.id}#${i}`;
 const rawErrText = (e) => (e && e.message) || String(e);
+const SERVICE_NAMES = ['google', 'notion', 'clickup', 'toggl'];
 const DEVICE_KEY = 'planner.device';
 /** The project of the last timer started on this device (device-only, never synced). */
 export const LAST_TIME_PROJECT_KEY = 'planner.lastTimeProject';
@@ -79,6 +96,13 @@ export const useStore = create((set, get) => {
     const reason = signInReason(error);
     const vars = { service: t(`service.${service}`), reason };
     return reason ? t('toast.signInFailedReason', vars) : t('toast.signInFailed', vars);
+  };
+  // An extra Google account that is the main account, or an 11th account, gets its own line.
+  const signInErrorText = (service, error) => {
+    const text = rawErrText(error);
+    if (/MAIN_ACCOUNT/.test(text)) return t('account.mainAlready');
+    if (/TOO_MANY_ACCOUNTS/.test(text)) return t('account.tooMany');
+    return signInFailedText(service, error);
   };
   // A toast with an `action` ({label, run}, for example Retry) stays until it is used or closed.
   const toast = (text, kind = 'info', action = null) => {
@@ -135,6 +159,20 @@ export const useStore = create((set, get) => {
   };
   const saveCacheSoon = () => {
     if (!cacheTimer) cacheTimer = setTimeout(saveCache, 1000);
+  };
+  /** The Notion account of a database in the settings (a task source or time database), else "0". */
+  const dbAcct = (dbId) => {
+    for (const p of get().settings.projects) {
+      if (p.time && p.time.db === dbId) return acctOf(p.time);
+      const src = p.sources.find((x) => x.type === 'notion' && x.db === dbId);
+      if (src) return acctOf(src);
+    }
+    return '0';
+  };
+  /** The Notion client of a project's time database. */
+  const timeN = (projectOrId) => {
+    const p = typeof projectOrId === 'string' ? get().settings.projects.find((x) => x.id === projectOrId) : projectOrId;
+    return N(acctOf(p && p.time));
   };
   const patchTask = (key, changes) =>
     set((s) => {
@@ -193,7 +231,7 @@ export const useStore = create((set, get) => {
     planning: emptyPlanning(),
     syncStatus: 'saved',
     device: { view: null, anchor: ymd(new Date()), tab: 'tasks', board: false, dockOpen: true },
-    accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false }, toggl: { connected: false } },
+    accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false }, toggl: { connected: false }, list: { google: [], notion: [], clickup: [], toggl: [] } },
     signingIn: null,
     calendars: [],
     calError: null,
@@ -204,9 +242,10 @@ export const useStore = create((set, get) => {
     loadedRange: null,
     tasks: {},
     schemas: {},
-    cu: { user: null, teams: [] },
+    // ClickUp's user and workspaces per ClickUp account: {<acct>: {user, teams}}.
+    cu: {},
     entries: [],
-    // Toggl Track's entries (read only), apart from the Notion entries so timers never touch them.
+    // Toggl Track's entries, apart from the Notion entries so timers never touch them.
     togglEntries: [],
     togglErrors: {},
     // "Recent": the last 15 stopped entries over all time projects.
@@ -293,6 +332,7 @@ export const useStore = create((set, get) => {
 
     // ---------- start ----------
     async init(platform) {
+      clientCache.clear();
       const device = readDevice(platform.storage);
       const cache = unpackDates(platform.storage.get(CACHE_KEY) || {});
       set({
@@ -301,7 +341,7 @@ export const useStore = create((set, get) => {
         activeTimerId: platform.storage.get(ACTIVE_TIMER_KEY) || null,
         calendars: cache.calendars || [],
         tasks: Object.fromEntries(Object.entries(cache.tasks || {}).map(([k, v]) => [k, { list: v.list || [], error: null, loading: false }])),
-        cu: cache.cu || { user: null, teams: [] },
+        cu: cuCache(cache.cu),
         events: cache.events || [],
         loadedRange: cache.loadedRange || null,
         entries: cache.entries || [],
@@ -312,7 +352,7 @@ export const useStore = create((set, get) => {
         lastOnline: platform.storage.get(LAST_ONLINE_KEY) || null,
       });
       // Every request goes through here: answers tell whether this device is online, and writes
-      // that get no answer wait in the outbox.
+      // that get no answer wait in the outbox (the request keeps its account, req.acct).
       const send = async (service, req) => {
         const res = await platform.request(service, req);
         if (NET_SERVICES.has(service)) get().netResult(res.status !== 0);
@@ -328,7 +368,12 @@ export const useStore = create((set, get) => {
       });
       set({ pending: outbox.count() });
       const request = outbox.request;
-      api = { google: createGoogle(request), gtasks: createGoogleTasks(request), notion: createNotion(request), clickup: createClickUp(request), toggl: createToggl(request), calsync: createCalsyncClient(request) };
+      api = {
+        request,
+        // Every event call goes with the account of its calendar (the main account when unknown).
+        google: createGoogle(request, { acctOf: (calId) => { const a = calendarAcct(get().calendars, calId); return a === 'main' ? undefined : a; } }),
+        calsync: createCalsyncClient(request),
+      };
       // Timer notifications on the phones: tied to the Google sign-in, which settings sync uses too.
       timerPush = createTimerPush({ send: (body) => platform.request('push', { method: 'POST', path: 'timer', body }), enabled: () => get().accounts.google.connected });
       const docOpts = (name, kind, initial, normalize, key) => ({
@@ -350,12 +395,12 @@ export const useStore = create((set, get) => {
       platform.setTheme(get().settings.theme);
 
       const signIn = await platform.completeSignIn();
-      if (signIn && signIn.error) toast(signInFailedText(signIn.service, signIn.error), 'error');
+      if (signIn && signIn.error) toast(signInErrorText(signIn.service, signIn.error), 'error');
       set({ accounts: await platform.accounts() });
-      platform.onAuthChanged(async () => {
+      platform.onAuthChanged(async (change) => {
         const accounts = await platform.accounts();
         set({ accounts });
-        for (const svc of ['google', 'notion', 'clickup']) if (accounts[svc]?.expired) toast(t('toast.expired', { service: t(`service.${svc}`) }), 'error');
+        if (change && change.reason === 'expired' && SERVICE_NAMES.includes(change.service)) toast(t('toast.expired', { service: t(`service.${change.service}`) }), 'error');
       });
       platform.onFocus(() => get().refreshAll({ quiet: true }));
       if (typeof window !== 'undefined') {
@@ -379,9 +424,14 @@ export const useStore = create((set, get) => {
       setInterval(() => set({ now: Date.now() }), 15000);
     },
 
-    /** Notion and ClickUp follow the Google account: take them from the Planner server. */
+    /** Every other account follows the main Google account: take them from the Planner server. */
     async syncAccounts() {
-      set({ accounts: await get().platform.syncAccounts() });
+      const googleIds = (a) => (a.list?.google || []).filter((x) => !x.expired).map((x) => x.acct).join(',');
+      const before = googleIds(get().accounts);
+      const accounts = await get().platform.syncAccounts();
+      set({ accounts });
+      // An extra Google account connected or disconnected on another device: its calendars come or go.
+      if (get().ready && accounts.google.connected && googleIds(accounts) !== before && get().calendars.length) await get().loadCalendars();
     },
 
     async afterGoogle() {
@@ -414,43 +464,66 @@ export const useStore = create((set, get) => {
     },
 
     // ---------- accounts ----------
-    async signIn(service) {
+    /**
+     * Signs in: `signIn('google')` is the main account; `signIn(service, {add: true})` adds an
+     * account (an extra Google account, or another Notion or ClickUp account).
+     */
+    async signIn(service, { add = false } = {}) {
       const { platform } = get();
+      const main = service === 'google' && !add;
       set({ signingIn: service });
       try {
-        await platform.signIn(service);
+        await platform.signIn(service, main ? undefined : { add: true });
         set({ accounts: await platform.accounts() });
-        if (service === 'google') await get().afterGoogle();
-        else await get().loadTasks();
+        if (main) await get().afterGoogle();
+        else if (service === 'google') {
+          await get().loadCalendars();
+          await Promise.all([get().loadEvents({ quiet: true }), get().loadTasks()]);
+        } else await Promise.all([get().loadTasks(), get().loadTime()]);
       } catch (e) {
-        if (!/CANCELLED/.test(errText(e))) toast(signInFailedText(service, e), 'error');
+        if (!/CANCELLED/.test(errText(e))) toast(signInErrorText(service, e), 'error');
       } finally {
         set({ signingIn: null });
       }
     },
-    /** Toggl Track: the API token typed in a project's time card. Returns true when connected. */
+    /** Toggl Track: adds a Toggl account with the API token the user typed. Returns true when connected. */
     async connectToggl(key) {
       set({ signingIn: 'toggl' });
       try {
         await get().platform.connectKey('toggl', key);
         set({ accounts: await get().platform.accounts() });
+        get().loadToggl({ force: true });
         return true;
       } catch (e) {
-        toast(/KEY_REFUSED/.test(errText(e)) ? t('toggl.keyRefused') : signInFailedText('toggl', e), 'error');
+        toast(/KEY_REFUSED/.test(errText(e)) ? t('toggl.keyRefused') : signInErrorText('toggl', e), 'error');
         return false;
       } finally {
         set({ signingIn: null });
       }
     },
     cancelSignIn: () => get().platform.cancelSignIn(),
-    async signOut(service) {
-      await get().platform.signOut(service);
-      set({ accounts: await get().platform.accounts() });
-      if (service === 'toggl' || service === 'google') {
-        togglLast = null;
-        set({ togglEntries: [], togglErrors: {} });
+    /**
+     * `signOut('google')`: out of the main account (this device). `signOut(service, acct)`:
+     * disconnects that account on every device; what was loaded with it is cleared here.
+     */
+    async signOut(service, acct) {
+      const main = service === 'google' && (acct == null || acct === 'main');
+      await get().platform.signOut(service, main ? undefined : acct);
+      const accounts = await get().platform.accounts();
+      set({ accounts });
+      if (main || service === 'toggl') {
+        togglLast.clear();
+        set((s) => ({ togglEntries: main ? [] : s.togglEntries.filter((e) => e.acct !== acct), togglErrors: {} }));
       }
-      if (service !== 'google') set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).filter(([sid]) => !get().sourceOf(sid) || get().sourceOf(sid).type !== service)) }));
+      if (!main) {
+        // Tasks of the sources that used the account that is gone now.
+        set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).filter(([sid]) => { const src = get().sourceOf(sid); return !src || sourceAccount(src) !== service || sourceConnected(accounts, src); })) }));
+        if (service === 'google') {
+          await get().loadCalendars();
+          await get().loadEvents({ quiet: true });
+        }
+        if (service === 'notion') await get().loadTime();
+      }
       saveCache();
     },
     sourceOf(sid) {
@@ -508,14 +581,21 @@ export const useStore = create((set, get) => {
     },
 
     // ---------- calendars and events ----------
+    /**
+     * Every Google account's calendar list (the main account first): a calendar is read and written
+     * with the first account that lists it. An extra account that fails keeps its calendars.
+     */
     async loadCalendars() {
-      try {
-        const calendars = await api.google.calendars();
-        set({ calendars, calError: null });
-        saveCache();
-      } catch (e) {
-        set({ calError: errText(e) });
+      const extra = (get().accounts.list?.google || []).filter((a) => !a.main && !a.expired);
+      const before = get().calendars;
+      const [mainResult, ...extraResults] = await Promise.all([undefined, ...extra.map((a) => a.acct)].map((acct) => api.google.calendars(acct).then((calendars) => ({ calendars }), (error) => ({ error }))));
+      if (mainResult.error) {
+        set({ calError: errText(mainResult.error) });
+        return;
       }
+      const lists = [{ acct: 'main', calendars: mainResult.calendars }, ...extra.map((a, i) => ({ acct: a.acct, calendars: extraResults[i].error ? before.filter((c) => c.acct === a.acct) : extraResults[i].calendars }))];
+      set({ calendars: mergeAccountCalendars(lists), calError: null });
+      saveCache();
     },
     /** Adds a calendar someone shared with you to your Google list (and so to Planner); true when it worked. */
     async addCalendar(address) {
@@ -594,9 +674,11 @@ export const useStore = create((set, get) => {
       return get().ask({ title: t('invite.title'), body: t(isNew ? 'invite.bodyNew' : 'invite.bodyChanged'), options: [{ value: 'all', label: t('notify.yes'), primary: true }, { value: 'none', label: t('notify.no') }], cancel: true });
     },
 
-    /** Your own addresses (never added as a guest): the primary calendar and the given one. */
+    /** Your own addresses (never added as a guest): the primary calendar of that Google account and the given one. */
     ownAddresses(calId) {
-      const primary = get().calendars.find((c) => c.primary);
+      const { calendars } = get();
+      const acct = calendarAcct(calendars, calId);
+      const primary = calendars.find((c) => c.primary && (c.acct || 'main') === acct);
       return [primary && primary.id, calId].filter((x) => x && x.includes('@'));
     },
 
@@ -733,17 +815,19 @@ export const useStore = create((set, get) => {
     },
 
     // ---------- tasks ----------
-    async ensureClickUp() {
-      const cu = get().cu;
-      if (cu.user && cu.teams.length) return cu;
-      const [user, teams] = await Promise.all([api.clickup.user(), api.clickup.teams()]);
-      set({ cu: { user, teams } });
+    /** ClickUp's user and workspaces of a ClickUp account (kept). */
+    async ensureClickUp(acct = '0') {
+      const cu = get().cu[acct];
+      if (cu && cu.user && cu.teams.length) return cu;
+      const [user, teams] = await Promise.all([CU(acct).user(), CU(acct).teams()]);
+      set((s) => ({ cu: { ...s.cu, [acct]: { user, teams } } }));
       return { user, teams };
     },
-    async schemaFor(dbId, force = false) {
+    /** A Notion database's schema, read with the Notion account of that database (default: from the settings). */
+    async schemaFor(dbId, force = false, acct = dbAcct(dbId)) {
       const cached = get().schemas[dbId];
       if (cached && !force) return cached;
-      const schema = await api.notion.schema(dbId);
+      const schema = await N(acct).schema(dbId);
       set((s) => ({ schemas: { ...s.schemas, [dbId]: schema } }));
       return schema;
     },
@@ -754,24 +838,32 @@ export const useStore = create((set, get) => {
         p.sources.forEach((src, i) => {
           const sid = sourceId(p, i);
           if (!accounts[sourceAccount(src)]?.connected) return;
+          // The service is connected, but not the account this source was chosen with (disconnected or expired).
+          if (!sourceConnected(accounts, src)) {
+            set((s) => ({ tasks: { ...s.tasks, [sid]: { list: [], error: t('account.gone'), loading: false } } }));
+            return;
+          }
+          const acct = src.type === 'gtasks' ? googleAcctOf(src) : acctOf(src);
           jobs.push(
             (async () => {
               set((s) => ({ tasks: { ...s.tasks, [sid]: { list: s.tasks[sid]?.list || [], error: null, loading: true } } }));
               try {
                 let list;
                 if (src.type === 'notion') {
-                  const schema = await get().schemaFor(src.db, true);
-                  list = await api.notion.tasks(src, schema, p.id);
+                  const schema = await get().schemaFor(src.db, true, acct);
+                  list = await N(acct).tasks(src, schema, p.id);
                 } else if (src.type === 'gtasks') {
-                  const raw = await api.gtasks.tasks(src.id);
+                  const raw = await GT(acct).tasks(src.id);
                   const plans = get().planning.plans;
                   list = raw.map((x) => taskFromGoogleTasks(x, { projectId: p.id, listId: src.id, listName: src.title, plans })).filter((x) => !x.done);
                 } else {
-                  const { user, teams } = await get().ensureClickUp();
-                  const raw = await api.clickup.tasks(src, { userId: user.id, teams });
+                  const { user, teams } = await get().ensureClickUp(acct);
+                  const raw = await CU(acct).tasks(src, { userId: user.id, teams });
                   const plans = get().planning.plans;
                   list = raw.map((x) => taskFromClickUp(x, { projectId: p.id, plans, tz: user.timezone })).filter((x) => !x.done);
                 }
+                // Every write to a task goes with the account it was read with.
+                list = list.map((x) => ({ ...x, acct }));
                 set((s) => ({ tasks: { ...s.tasks, [sid]: { list: withQueued(src.type, list, s.tasks[sid]?.list || []), error: null, loading: false } } }));
               } catch (e) {
                 // A Google sign-in from before the Tasks scope: sign in to Google again (spec section 4).
@@ -802,7 +894,7 @@ export const useStore = create((set, get) => {
       try {
         if (task.src === 'notion') {
           if (!task.planningProp) throw new Error(t('task.noPlanningProp'));
-          await api.notion.update(task.id, { [task.planningProp]: dateValue(ps, pe) });
+          await N(task.acct).update(task.id, { [task.planningProp]: dateValue(ps, pe) });
         } else {
           const planning = structuredClone(get().planning);
           if (ps) planning.plans[task.id] = { ps, pe: pe || null };
@@ -875,29 +967,29 @@ export const useStore = create((set, get) => {
         if (task.src === 'notion') {
           const props = {};
           if (changes.title !== undefined) {
-            const schema = await get().schemaFor(task.db);
+            const schema = await get().schemaFor(task.db, false, task.acct || dbAcct(task.db));
             props[schema.titleProp] = { title: [{ type: 'text', text: { content: changes.title } }] };
           }
           if (changes.status !== undefined) {
-            const schema = await get().schemaFor(task.db);
+            const schema = await get().schemaFor(task.db, false, task.acct || dbAcct(task.db));
             const st = schema.props.find((p) => p.type === 'status');
             if (st) props[st.name] = { status: { name: changes.status } };
           }
           if (changes.deadline !== undefined && task.deadlineProp) props[task.deadlineProp] = dateValue(changes.deadline || null, null);
-          await api.notion.update(task.id, props);
+          await N(task.acct).update(task.id, props);
         } else if (task.src === 'gtasks') {
           const body = {};
           if (changes.title !== undefined) body.title = changes.title;
           if (changes.notes !== undefined) body.notes = changes.notes;
           if (changes.deadline !== undefined) body.due = dueToGoogle(changes.deadline || null);
-          await api.gtasks.patch(task.listId, task.id, body);
+          await GT(task.acct).patch(task.listId, task.id, body);
           if (changes.deadline !== undefined) changes = { ...changes, deadline: body.due ? body.due.slice(0, 10) : null };
         } else {
           const body = {};
           if (changes.title !== undefined) body.name = changes.title;
           if (changes.status !== undefined) body.status = changes.status;
-          if (changes.deadline !== undefined) Object.assign(body, dueToClickUp(changes.deadline || null, get().cu.user?.timezone));
-          await api.clickup.update(task.id, body);
+          if (changes.deadline !== undefined) Object.assign(body, dueToClickUp(changes.deadline || null, get().cu[task.acct || '0']?.user?.timezone));
+          await CU(task.acct).update(task.id, body);
         }
         const patch = { ...changes };
         if (changes.status !== undefined) patch.status = { ...(task.status || {}), name: changes.status };
@@ -912,11 +1004,11 @@ export const useStore = create((set, get) => {
     /** Google Tasks: marks a task completed (it leaves the lists); undo opens it again. */
     async completeTask(task, { noUndo = false } = {}) {
       try {
-        await api.gtasks.patch(task.listId, task.id, { status: 'completed' });
+        await GT(task.acct).patch(task.listId, task.id, { status: 'completed' });
         set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { ...v, list: v.list.filter((x) => x.key !== task.key) }])) }));
         if (!noUndo)
           get().pushUndo(t('gtasks.completed'), async () => {
-            await api.gtasks.patch(task.listId, task.id, { status: 'needsAction', completed: null });
+            await GT(task.acct).patch(task.listId, task.id, { status: 'needsAction', completed: null });
             await get().loadTasks();
           });
         saveCache();
@@ -931,7 +1023,7 @@ export const useStore = create((set, get) => {
       try {
         const hosts = get().hostsOf(task);
         await get().leaveHosts(task, hosts);
-        await api.gtasks.remove(task.listId, task.id);
+        await GT(task.acct).remove(task.listId, task.id);
         set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { ...v, list: v.list.filter((x) => x.key !== task.key) }])) }));
         if (get().planning.plans[task.id]) {
           const planning = structuredClone(get().planning);
@@ -957,15 +1049,15 @@ export const useStore = create((set, get) => {
       let offlineTask = null;
       try {
         if (src.type === 'notion') {
-          const schema = await get().schemaFor(src.db);
+          const schema = await get().schemaFor(src.db, false, acctOf(src));
           const fields = sourceFields(src, schema.props.filter((p) => p.type === 'date').map((p) => p.name));
           const props = { ...properties, [schema.titleProp]: { title: [{ type: 'text', text: { content: title.trim() } }] } };
           if (deadline && fields.deadline) props[fields.deadline] = dateValue(deadline, null);
           if (ps && fields.planning) props[fields.planning] = dateValue(ps, pe);
-          const page = await api.notion.create(src.db, props);
-          if (page && isTempId(page.id)) offlineTask = taskFromPage(page, { schema, fields, projectId, status: statusInfo(schema) });
+          const page = await N(acctOf(src)).create(src.db, props);
+          if (page && isTempId(page.id)) offlineTask = { ...taskFromPage(page, { schema, fields, projectId, status: statusInfo(schema) }), acct: acctOf(src) };
         } else if (src.type === 'gtasks') {
-          const created = await api.gtasks.create(src.id, { title: title.trim(), ...(deadline ? { due: dueToGoogle(deadline) } : {}) });
+          const created = await GT(googleAcctOf(src)).create(src.id, { title: title.trim(), ...(deadline ? { due: dueToGoogle(deadline) } : {}) });
           if (ps && created && created.id) {
             const planning = structuredClone(get().planning);
             planning.plans[created.id] = { ps, pe: pe || null };
@@ -975,8 +1067,8 @@ export const useStore = create((set, get) => {
           if (created && isTempId(created.id)) offlineTask = taskFromGoogleTasks(created, { projectId, listId: src.id, listName: src.title, plans: get().planning.plans });
         } else {
           if (src.level !== 'list') throw new Error(t('quickAdd.needList'));
-          const { user } = await get().ensureClickUp();
-          const created = await api.clickup.create(src.id, { name: title.trim(), ...(deadline ? dueToClickUp(deadline, user.timezone) : {}), ...(src.mine && user.id ? { assignees: [user.id] } : {}) });
+          const { user } = await get().ensureClickUp(acctOf(src));
+          const created = await CU(acctOf(src)).create(src.id, { name: title.trim(), ...(deadline ? dueToClickUp(deadline, user.timezone) : {}), ...(src.mine && user.id ? { assignees: [user.id] } : {}) });
           if (ps && created && created.id) {
             const planning = structuredClone(get().planning);
             planning.plans[created.id] = { ps, pe: pe || null };
@@ -994,12 +1086,13 @@ export const useStore = create((set, get) => {
         return null;
       }
     },
-    clickupStatuses: (listId) => api.clickup.statuses(listId),
-    notionSearch: (q) => api.notion.searchDatabases(q),
-    notionSchema: (db) => get().schemaFor(db, true),
-    notionOptions: (db) => lastKnown(`active:${db}`, () => api.notion.activeOptions(db)),
-    clickupApi: () => api.clickup,
-    gtasksLists: () => api.gtasks.lists(),
+    // For the pickers and panels: each takes the account (missing: account "0", Google Tasks the main account).
+    clickupStatuses: (listId, acct) => CU(acct).statuses(listId),
+    notionSearch: (q, acct) => N(acct).searchDatabases(q),
+    notionSchema: (db, acct) => get().schemaFor(db, true, acct || dbAcct(db)),
+    notionOptions: (db, acct) => lastKnown(`active:${acct || dbAcct(db)}:${db}`, () => N(acct).activeOptions(db)),
+    clickupApi: (acct) => CU(acct),
+    gtasksLists: (acct) => GT(acct).lists(),
     googleSearch: (calId, q) => api.google.search(calId, q),
 
     // ---------- slots ----------
@@ -1108,7 +1201,7 @@ export const useStore = create((set, get) => {
     },
 
     // ---------- time tracking ----------
-    timeProjects: () => get().settings.projects.filter((p) => p.time && get().accounts.notion.connected),
+    timeProjects: () => get().settings.projects.filter((p) => p.time && accountConnected(get().accounts, 'notion', acctOf(p.time))),
     async loadTime() {
       const toggl = get().loadToggl();
       await get().loadNotionTime();
@@ -1137,7 +1230,7 @@ export const useStore = create((set, get) => {
                 { property: cfg.status, [statusType]: { equals: cfg.running } },
               ],
             };
-            const pages = await api.notion.queryAll(cfg.db, { filter }, 5);
+            const pages = await timeN(p).queryAll(cfg.db, { filter }, 5);
             loaded.push(...pages.filter((pg) => !pg.archived).map((pg) => entryFromPage(pg, cfg, p.id)).filter((e) => e.start));
           } catch (e) {
             timeErrors[p.id] = errText(e);
@@ -1152,19 +1245,24 @@ export const useStore = create((set, get) => {
     },
     running: () => currentRunning(get().entries, get().activeTimerId),
 
-    // ---------- Toggl Track (read only, spec section 5) ----------
-    togglProjects: () => (get().accounts.toggl?.connected ? get().settings.projects.filter((p) => p.toggl) : []),
+    // ---------- Toggl Track (spec section 3, "Toggl Track") ----------
+    /** The projects with Toggl whose Toggl account is connected. */
+    togglProjects: () => get().settings.projects.filter((p) => p.toggl && accountConnected(get().accounts, 'toggl', acctOf(p.toggl))),
     /** A Toggl workspace's projects, kept 6 hours (names, and which client each belongs to). */
-    async togglWorkspaceProjects(wid, { fresh = false } = {}) {
-      const cached = togglProjectsCache.get(wid);
+    async togglWorkspaceProjects(wid, { fresh = false, acct = '0' } = {}) {
+      const key = `${acct}:${wid}`;
+      const cached = togglProjectsCache.get(key);
       if (cached && !fresh && Date.now() - cached.at < TOGGL_PROJECTS_MS) return cached.list;
-      const list = await api.toggl.projects(wid);
-      togglProjectsCache.set(wid, { at: Date.now(), list });
+      const list = await TG(acct).projects(wid);
+      togglProjectsCache.set(key, { at: Date.now(), list });
       return list;
     },
-    togglWorkspaces: () => api.toggl.workspaces(),
-    togglClients: (wid) => api.toggl.clients(wid),
-    /** Toggl's entries for the loaded range: one call for every Toggl project, throttled for Toggl's hourly limit. */
+    togglWorkspaces: (acct) => TG(acct).workspaces(),
+    togglClients: (wid, acct) => TG(acct).clients(wid),
+    /**
+     * Toggl's entries for the loaded range: one call per Toggl account that a project uses,
+     * each throttled for Toggl's hourly limit. An account that isn't loaded now keeps its entries.
+     */
     async loadToggl({ force = false } = {}) {
       const projects = get().togglProjects();
       if (!projects.length) {
@@ -1174,21 +1272,75 @@ export const useStore = create((set, get) => {
       const r = range();
       const from = dayStart(addDays(r.start, -1));
       const to = dayStart(addDays(r.end, 2));
-      const key = `${from.toISOString()}|${to.toISOString()}|${projects.map((p) => `${p.id}:${p.toggl.workspaceId}:${p.toggl.scope}:${p.toggl.id}`).join(',')}`;
-      if (!shouldLoad(togglLast, key, Date.now(), force)) return;
-      togglLast = { key, at: Date.now() };
-      try {
-        const raws = await api.toggl.timeEntries(from, to);
-        const byWs = {};
-        for (const wid of new Set(projects.map((p) => p.toggl.workspaceId))) {
-          byWs[wid] = await get().togglWorkspaceProjects(wid).catch(() => togglProjectsCache.get(wid)?.list || []);
+      const byAcct = new Map();
+      for (const p of projects) byAcct.set(acctOf(p.toggl), [...(byAcct.get(acctOf(p.toggl)) || []), p]);
+      const results = await Promise.all(
+        [...byAcct].map(async ([acct, list]) => {
+          const key = `${from.toISOString()}|${to.toISOString()}|${list.map((p) => `${p.id}:${p.toggl.workspaceId}:${p.toggl.scope}:${p.toggl.id}`).join(',')}`;
+          if (!shouldLoad(togglLast.get(acct), key, Date.now(), force)) return { acct, list, skipped: true };
+          togglLast.set(acct, { key, at: Date.now() });
+          try {
+            const raws = await TG(acct).timeEntries(from, to);
+            const byWs = {};
+            for (const wid of new Set(list.map((p) => p.toggl.workspaceId))) {
+              byWs[wid] = await get().togglWorkspaceProjects(wid, { acct }).catch(() => togglProjectsCache.get(`${acct}:${wid}`)?.list || []);
+            }
+            return { acct, list, entries: mapTogglEntries(raws, list, byWs, acct) };
+          } catch (e) {
+            return { acct, list, error: isTogglLimit(e) ? t('toggl.limit') : errText(e) };
+          }
+        }),
+      );
+      const ids = new Set(projects.map((p) => p.id));
+      set((s) => {
+        const errors = { ...s.togglErrors };
+        let entries = s.togglEntries.filter((e) => ids.has(e.projectId));
+        for (const res of results) {
+          if (res.skipped) continue;
+          for (const p of res.list) delete errors[p.id];
+          // A refused call keeps what is shown.
+          if (res.error) for (const p of res.list) errors[p.id] = res.error;
+          else entries = [...entries.filter((e) => (e.acct || '0') !== res.acct), ...res.entries];
         }
-        set({ togglEntries: mapTogglEntries(raws, projects, byWs), togglErrors: {} });
+        for (const id of Object.keys(errors)) if (!ids.has(id)) delete errors[id];
+        return { togglEntries: entries, togglErrors: errors };
+      });
+    },
+    /**
+     * Saves an edited Toggl entry (description, Toggl project, start and, when stopped, end). The
+     * answer replaces the entry in the list; Toggl is not loaded again (its hourly limit).
+     */
+    async saveTogglEntry(entry, { description, togglProjectId, start, end }) {
+      try {
+        const body = togglEntryBody({ description, projectId: togglProjectId, start, end, running: entry.running });
+        const raw = await TG(entry.acct).updateEntry(entry.workspaceId, entry.togglId, body);
+        const list = get().togglProjects().filter((p) => acctOf(p.toggl) === (entry.acct || '0'));
+        const byWs = { [entry.workspaceId]: await get().togglWorkspaceProjects(entry.workspaceId, { acct: entry.acct || '0' }).catch(() => []) };
+        const [updated] = mapTogglEntries([raw], list, byWs, entry.acct || '0');
+        set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, updated || null) }));
+        // Moved to a Toggl project outside this Planner project's scope: it leaves the list.
+        if (!updated) set({ panel: null });
+        return true;
       } catch (e) {
-        // A refused call keeps what is shown.
-        const error = isTogglLimit(e) ? t('toggl.limit') : errText(e);
-        set({ togglErrors: Object.fromEntries(projects.map((p) => [p.id, error])) });
+        toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
+        return false;
       }
+    },
+    /** Deletes a Toggl entry after a yes/no question. */
+    async deleteTogglEntry(entry) {
+      const ok = await get().ask({ title: t('toggl.deleteTitle'), body: t('toggl.deleteBody', { title: entry.description || t('timer.noDescription') }), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
+      if (!ok) return false;
+      try {
+        await TG(entry.acct).deleteEntry(entry.workspaceId, entry.togglId);
+      } catch (e) {
+        // Already gone in Toggl: it leaves the list all the same.
+        if (e.status !== 404) {
+          toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
+          return false;
+        }
+      }
+      set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, null), panel: null }));
+      return true;
     },
     /** "Hier verdergaan": with several running timers, this device shows and stops this one. */
     continueHere(entry) {
@@ -1209,7 +1361,7 @@ export const useStore = create((set, get) => {
           try {
             const schema = await get().schemaFor(p.time.db);
             const statusType = (schema.props.find((x) => x.name === p.time.status) || {}).type || 'status';
-            const pages = await api.notion.query(p.time.db, recentQuery(p.time, statusType));
+            const pages = await timeN(p).query(p.time.db, recentQuery(p.time, statusType));
             return pages.filter((pg) => !pg.archived).map((pg) => entryFromPage(pg, p.time, p.id));
           } catch (e) {
             error = errText(e);
@@ -1239,8 +1391,9 @@ export const useStore = create((set, get) => {
       const full = await Promise.all(
         defs.map(async (d) => {
           try {
-            if (d.type === 'people') return { ...d, options: await cachedOption('users', () => lastKnown('users', () => api.notion.users())) };
-            if (d.type === 'relation' && d.relationDb) return { ...d, options: await cachedOption(`rel:${d.relationDb}`, () => lastKnown(`rel:${d.relationDb}`, () => api.notion.relationPages(d.relationDb))) };
+            const acct = acctOf(project.time);
+            if (d.type === 'people') return { ...d, options: await cachedOption(`users:${acct}`, () => lastKnown(`users:${acct}`, () => N(acct).users())) };
+            if (d.type === 'relation' && d.relationDb) return { ...d, options: await cachedOption(`rel:${acct}:${d.relationDb}`, () => lastKnown(`rel:${acct}:${d.relationDb}`, () => N(acct).relationPages(d.relationDb))) };
           } catch {
             optionsFailed = true;
           }
@@ -1279,7 +1432,7 @@ export const useStore = create((set, get) => {
         let extra = {};
         if (extraValues) extra = extraProperties((await get().extraTypes(project)).defs, extraValues);
         else if ((project.time.extraProps || []).length) extra = await get().extraTypes(project).then((x) => extraProperties(x.defs, initialExtraValues(x.defs)), () => ({}));
-        const page = await api.notion.create(cfg.db, startProperties(cfg, statusType, { description: description ?? (task ? task.title : ''), start: start || new Date(), taskPageId, opdrachtId, extra, dateFormat: get().settings.dateFormat }));
+        const page = await timeN(project).create(cfg.db, startProperties(cfg, statusType, { description: description ?? (task ? task.title : ''), start: start || new Date(), taskPageId, opdrachtId, extra, dateFormat: get().settings.dateFormat }));
         const entry = { ...entryFromPage(page, cfg, project.id), taskKey: task ? task.key : null };
         recentlyStarted.set(entry.id, Date.now());
         get().platform.storage.set(LAST_TIME_PROJECT_KEY, project.id);
@@ -1309,7 +1462,7 @@ export const useStore = create((set, get) => {
           const schema = await get().schemaFor(cfg.db);
           const rel = schema.props.find((x) => x.name === cfg.opdracht);
           if (rel && rel.relationDb) {
-            const options = await get().notionOptions(rel.relationDb);
+            const options = await get().notionOptions(rel.relationDb, acctOf(project.time));
             const remembered = (get().platform.storage.get('planner.opdracht') || {})[entry.taskIds[0] || 'none'];
             opdracht = pickOpdracht(options, remembered);
           }
@@ -1329,7 +1482,7 @@ export const useStore = create((set, get) => {
       const stopEnd = end || new Date();
       try {
         const extra = extraValues ? extraProperties(defs, extraValues, { clear: true }) : {};
-        await api.notion.update(entry.id, stopProperties(cfg, get().timeStatusType[project.id] || 'status', { start: entry.start, end: stopEnd, description: desc, opdrachtId: opdracht, extra, dateFormat: get().settings.dateFormat }));
+        await timeN(project).update(entry.id, stopProperties(cfg, get().timeStatusType[project.id] || 'status', { start: entry.start, end: stopEnd, description: desc, opdrachtId: opdracht, extra, dateFormat: get().settings.dateFormat }));
         if (opdracht) {
           const mem = get().platform.storage.get('planner.opdracht') || {};
           mem[entry.taskIds[0] || 'none'] = opdracht;
@@ -1358,7 +1511,7 @@ export const useStore = create((set, get) => {
       if (!project || !project.time) return false;
       try {
         const extra = extraValues ? extraProperties((await get().extraTypes(project)).defs, extraValues, { clear: true }) : {};
-        await api.notion.update(entry.id, editProperties(project.time, { description, start, end: entry.running ? null : end, opdrachtId, extra, dateFormat: get().settings.dateFormat }));
+        await timeN(project).update(entry.id, editProperties(project.time, { description, start, end: entry.running ? null : end, opdrachtId, extra, dateFormat: get().settings.dateFormat }));
         const edit = (e) => (e.id === entry.id ? { ...e, description, start, ...(entry.running ? {} : { end }), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) } : e);
         set((s) => ({ entries: s.entries.map(edit), recent: { ...s.recent, list: s.recent.list.map(edit) } }));
         if (entry.running) timerPush?.changed({ ...entry, description: description || '', start: start || entry.start, opdrachtIds: opdrachtId === undefined ? entry.opdrachtIds : opdrachtId ? [opdrachtId] : [] });
@@ -1379,7 +1532,7 @@ export const useStore = create((set, get) => {
       if (!project || !project.time) return false;
       try {
         const extra = extraValues ? extraProperties((await get().extraTypes(project)).defs, extraValues, { clear: true }) : {};
-        await api.notion.update(entry.id, editProperties(project.time, { description, start, extra, titleStart: start || entry.start, dateFormat: get().settings.dateFormat }));
+        await timeN(project).update(entry.id, editProperties(project.time, { description, start, extra, titleStart: start || entry.start, dateFormat: get().settings.dateFormat }));
         set((s) => ({
           entries: s.entries.map((e) =>
             e.id === entry.id ? { ...e, ...(description !== undefined ? { description: description.trim() } : {}), ...(start ? { start } : {}), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) } : e,
@@ -1400,7 +1553,7 @@ export const useStore = create((set, get) => {
       try {
         const dateFormat = get().settings.dateFormat;
         const props = { ...startProperties(cfg, statusType, { description, start, opdrachtId, dateFormat }), ...stopProperties({ ...cfg, roundingMinutes: 0 }, statusType, { start, end, opdrachtId, dateFormat }) };
-        const page = await api.notion.create(cfg.db, props);
+        const page = await timeN(project).create(cfg.db, props);
         // Made offline: shown as made here until it is sent.
         if (page && isTempId(page.id)) set((s) => ({ entries: [...s.entries, entryFromPage(page, cfg, project.id)] }));
         else await Promise.all([get().loadTime(), get().loadRecent()]);
@@ -1416,7 +1569,7 @@ export const useStore = create((set, get) => {
       const ok = await get().ask({ title: t(keys.title), body: t(keys.body), options: [{ value: true, label: t(keys.action), danger: true }], cancel: true });
       if (!ok) return false;
       try {
-        await api.notion.archive(entry.id);
+        await timeN(entry.projectId).archive(entry.id);
         recentlyStarted.delete(entry.id);
         if (entry.running) timerPush?.stopped(entry.id);
         set((s) => ({ entries: s.entries.filter((e) => e.id !== entry.id), recent: { ...s.recent, list: s.recent.list.filter((e) => e.id !== entry.id) }, panel: null }));

@@ -477,13 +477,25 @@
     <string name="toggl_scope">Umfang</string>
     <string name="toggl_client">Kunde</string>
     <string name="toggl_project">Projekt</string>
-    <string name="toggl_read_only">Toggl-Einträge sind in Planner schreibgeschützt.</string>
+    <string name="toggl_read_only">Planner zeigt und bearbeitet Toggl-Einträge; Timer startest du in Toggl.</string>
     <string name="toggl_remove">Toggl für dieses Projekt ausschalten</string>
     <string name="toggl_no_description">(keine Beschreibung)</string>
     <string name="toggl_no_project">(kein Projekt)</string>
-    <string name="toggl_edit">In Toggl bearbeiten</string>
+    <string name="toggl_edit">In Toggl öffnen</string>
     <string name="toggl_entry_running">Läuft</string>
     <string name="toggl_entry_duration">Dauer</string>
+    <string name="account_main">Hauptkonto</string>
+    <string name="action_sign_out">Abmelden</string>
+    <string name="account_add">Konto hinzufügen</string>
+    <string name="account_disconnect_title">%1$s trennen?</string>
+    <string name="account_disconnect_text">Dieses Konto wird auf allen deinen Geräten getrennt. Projekte, die es nutzen, laden es nicht mehr.</string>
+    <string name="error_main_account">Das ist bereits dein Hauptkonto</string>
+    <string name="error_too_many_accounts">Höchstens 10 Konten pro Dienst</string>
+    <string name="toggl_add_title">Toggl-Track-Konto hinzufügen</string>
+    <string name="toggl_not_kept">Der Planner-Server konnte diesen Schlüssel nicht speichern. Versuche es später erneut.</string>
+    <string name="toggl_entry_project">Toggl-Projekt</string>
+    <string name="toggl_delete_title">Diesen Toggl-Eintrag löschen?</string>
+    <string name="toggl_delete_text">Er wird auch in Toggl Track gelöscht.</string>
     <string name="error_sync">Deine Einstellungen konnten nicht mit dem Planner-Server synchronisiert werden (%1$s). Planner versucht es gleich erneut.</string>
     <string name="error_sync_offline">Offline: Deine Einstellungen werden synchronisiert, sobald eine Verbindung besteht.</string>
 </resources>

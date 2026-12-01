@@ -152,8 +152,9 @@ export function authorizeUrl(service, env, { redirectUri, state }) {
   if (service === 'google') {
     url.searchParams.set('scope', GOOGLE_SCOPES.join(' '));
     // offline + consent: Google only hands out a refresh token when both are asked for.
+    // select_account: an extra Google account is another account than the one already signed in.
     url.searchParams.set('access_type', 'offline');
-    url.searchParams.set('prompt', 'consent');
+    url.searchParams.set('prompt', 'select_account consent');
     url.searchParams.set('include_granted_scopes', 'true');
   }
   return url.toString();

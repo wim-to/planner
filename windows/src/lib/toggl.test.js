@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createToggl, isTogglLimit, mapTogglEntries, normalizeToggl, shouldLoad, TOGGL_EDIT_URL } from './toggl.js';
+import { createToggl, isTogglLimit, mapTogglEntries, normalizeToggl, replaceTogglEntry, shouldLoad, togglEditProblem, togglEntryBody, TOGGL_EDIT_URL } from './toggl.js';
 
 test('normalizeToggl keeps valid scopes and unknown keys, drops the rest', () => {
   assert.deepEqual(normalizeToggl({ workspaceId: 5, workspaceName: 'W', scope: 'workspace', id: 9, extra: 1 }), { workspaceId: 5, workspaceName: 'W', scope: 'workspace', id: null, name: null, extra: 1 });
@@ -11,7 +11,7 @@ test('normalizeToggl keeps valid scopes and unknown keys, drops the rest', () =>
   assert.deepEqual(normalizeToggl({ workspaceId: 5, scope: 'project', id: 7, name: 'Site' }), { workspaceId: 5, workspaceName: '', scope: 'project', id: 7, name: 'Site' });
 });
 
-test('entries go to the first matching project per scope, read only, running when the duration is negative', () => {
+test('entries go to the first matching project per scope, with their account, running when the duration is negative', () => {
   const projects = [
     { id: 'p1', toggl: { workspaceId: 1, scope: 'project', id: 11 } },
     { id: 'p2', toggl: { workspaceId: 1, scope: 'client', id: 100 } },
@@ -30,7 +30,11 @@ test('entries go to the first matching project per scope, read only, running whe
   const out = mapTogglEntries(raws, projects, byWs);
   assert.deepEqual(out.map((e) => [e.id, e.projectId]), [['toggl:1', 'p1'], ['toggl:2', 'p2'], ['toggl:5', 'p3']]);
   assert.equal(out[0].togglProject, 'Site');
-  assert.equal(out[0].readOnly, true);
+  assert.equal(out[0].source, 'toggl');
+  assert.equal(out[0].acct, '0');
+  assert.equal(out[0].workspaceId, 1);
+  assert.equal(out[0].togglProjectId, 11);
+  assert.equal(mapTogglEntries(raws, projects, byWs, 'a0123456789')[0].acct, 'a0123456789');
   assert.equal(out[0].url, TOGGL_EDIT_URL);
   assert.equal(out[0].end.toISOString(), '2026-11-29T09:00:00.000Z');
   assert.equal(out[2].running, true);
@@ -50,7 +54,7 @@ test('shouldLoad: at most every 5 minutes for the same range, at once for a new 
   assert.equal(shouldLoad(last, 'a', at + 10_000, true), false);
 });
 
-test('the client only sends GET calls and pages through projects', async () => {
+test('the client reads with GET and pages through projects', async () => {
   const calls = [];
   const request = async (service, req) => {
     calls.push([service, req.method, req.path, req.query]);
@@ -65,4 +69,34 @@ test('the client only sends GET calls and pages through projects', async () => {
   await assert.rejects(api.timeEntries(new Date('2026-11-01T00:00:00Z'), new Date('2026-11-08T00:00:00Z')), (e) => isTogglLimit(e));
   assert.ok(calls.every(([service, method]) => service === 'toggl' && method === 'GET'));
   assert.deepEqual(calls.at(-1)[3], { start_date: '2026-11-01T00:00:00.000Z', end_date: '2026-11-08T00:00:00.000Z' });
+});
+
+test('an edit: UTC times, the duration is stop minus start, a running entry keeps no stop', () => {
+  const start = new Date('2026-11-30T08:15:00+01:00');
+  const end = new Date('2026-11-30T09:45:30+01:00');
+  assert.deepEqual(togglEntryBody({ description: ' Site ', projectId: 11, start, end }), { description: 'Site', project_id: 11, start: '2026-11-30T07:15:00Z', stop: '2026-11-30T08:45:30Z', duration: 5430 });
+  assert.deepEqual(togglEntryBody({ description: '', projectId: null, start, end: null, running: true }), { description: '', project_id: null, start: '2026-11-30T07:15:00Z', stop: null, duration: -1 });
+  assert.equal(togglEntryBody({ description: 'x', projectId: '', start, end }).project_id, null, 'no project');
+  assert.equal(togglEditProblem({ start, end, running: false }), null);
+  assert.equal(togglEditProblem({ start: end, end: start, running: false }), 'end');
+  assert.equal(togglEditProblem({ start, end: null, running: true }), null);
+  assert.equal(togglEditProblem({ start: new Date('x'), end, running: false }), 'start');
+});
+
+test('the client changes and deletes one entry in its workspace', async () => {
+  const calls = [];
+  const request = async (service, req) => (calls.push([service, req.method, req.path, req.body]), { status: 200, data: { id: 9 } });
+  const api = createToggl(request);
+  assert.deepEqual(await api.updateEntry(5, 9, { description: 'x' }), { id: 9 });
+  await api.deleteEntry(5, 9);
+  assert.deepEqual(calls, [
+    ['toggl', 'PUT', 'workspaces/5/time_entries/9', { description: 'x' }],
+    ['toggl', 'DELETE', 'workspaces/5/time_entries/9', undefined],
+  ]);
+});
+
+test('after an edit the shown entry is replaced from the answer, or removed', () => {
+  const list = [{ id: 'toggl:1', description: 'a' }, { id: 'toggl:2', description: 'b' }];
+  assert.deepEqual(replaceTogglEntry(list, 'toggl:1', { id: 'toggl:1', description: 'A' }), [{ id: 'toggl:1', description: 'A' }, { id: 'toggl:2', description: 'b' }]);
+  assert.deepEqual(replaceTogglEntry(list, 'toggl:2', null), [{ id: 'toggl:1', description: 'a' }]);
 });

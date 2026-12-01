@@ -8,6 +8,43 @@ export function groupCalendars(calendars) {
   return { mine, other };
 }
 
+/**
+ * Every Google account's calendar list in one (spec section 3, "Several accounts per connection"):
+ * `lists` is [{acct, calendars}] with the main account ("main") first, then the extra accounts in
+ * their order. A calendar that several accounts list is used with the first one. Each calendar
+ * gets its `acct`.
+ */
+export function mergeAccountCalendars(lists) {
+  const seen = new Set();
+  const out = [];
+  for (const { acct, calendars } of lists) {
+    for (const c of calendars || []) {
+      if (seen.has(c.id)) continue;
+      seen.add(c.id);
+      out.push({ ...c, acct });
+    }
+  }
+  return out;
+}
+
+/** The Google account a calendar is read and written with: its `acct`, or the main account. */
+export function calendarAcct(calendars, calId) {
+  const cal = calendars.find((c) => c.id === calId);
+  return (cal && cal.acct) || 'main';
+}
+
+/**
+ * Calendars per Google account, in the order of `accounts` (the platform's Google account list,
+ * main first): [{acct, name, main, calendars}], only accounts with calendars. A calendar without
+ * an account, or of an account that is no longer listed, goes with the main account.
+ */
+export function calendarsByAccount(calendars, accounts = []) {
+  const order = accounts.length ? accounts : [{ acct: 'main', name: '', main: true }];
+  const known = new Set(order.map((a) => a.acct));
+  const owner = (c) => (c.acct && known.has(c.acct) ? c.acct : 'main');
+  return order.map((a) => ({ acct: a.acct, name: a.name || '', main: !!a.main, calendars: calendars.filter((c) => owner(c) === a.acct) })).filter((g) => g.calendars.length);
+}
+
 /** Only free/busy is shared: events come without title or details. */
 export const busyOnly = (cal) => !!cal && cal.accessRole === 'freeBusyReader';
 

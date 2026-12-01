@@ -1,5 +1,23 @@
 # Technical decisions
 
+## 2026-11-30: Several accounts per connection; Toggl entries can be edited
+
+Wim approved connecting more than one account per service: extra Google accounts (for their
+calendars and Google Tasks) and several Notion workspaces, ClickUp accounts and Toggl accounts.
+The main Google account stays the identity and is kept on each device as before; every other
+account is kept by the Planner server, encrypted, under the main account, the same way Notion,
+ClickUp and Toggl already were, and the server renews extra Google and Notion sign-ins itself. No
+new host, dependency or secret is needed (extra Google accounts use the existing Google client).
+Every source, time database and Toggl setting stores the `acct` it was picked with in the synced
+settings (an optional field; missing = the first account, so older settings keep working).
+Calendar sync on the server keeps using the main account only, and an event can't be moved
+between calendars of different accounts (Google can't move events between accounts).
+
+At Wim's request Toggl entries are no longer read only: the time entry panel changes the
+description, Toggl project and times and deletes an entry (`PUT` and `DELETE
+workspaces/{wid}/time_entries/{id}` on `api.track.toggl.com`, the same host; the website's
+pass-through accepts only these two writes). Planner still starts no Toggl timers.
+
 ## 2026-11-30: Google Tasks as a third task source
 
 Wim asked for full read and edit support for Google Tasks. It is a project source like a Notion

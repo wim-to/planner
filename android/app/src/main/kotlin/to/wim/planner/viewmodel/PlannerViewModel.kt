@@ -18,7 +18,9 @@ import kotlinx.serialization.json.JsonObject
 import to.wim.planner.PlannerApp
 import to.wim.planner.data.api.EventDraft
 import to.wim.planner.data.auth.AccountEvent
+import to.wim.planner.data.auth.AccountInfo
 import to.wim.planner.data.auth.AccountState
+import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.AuthServer
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.CalEvent
@@ -31,6 +33,8 @@ import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.ExtraDef
 import to.wim.planner.data.model.ExtraFields
 import to.wim.planner.data.model.TimeEntry
+import to.wim.planner.data.model.TogglEdit
+import to.wim.planner.data.model.TogglProject
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.repo.Notice
 import to.wim.planner.data.repo.PlannerState
@@ -83,6 +87,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     val planning: StateFlow<PlanningDoc> = repo.planning
     val state: StateFlow<PlannerState> = repo.state
     val accountStates: StateFlow<Map<Service, AccountState>> = accounts.states
+
+    /** Every account per service (Settings › Accounts, the pickers); Google's main account first. */
+    val accountLists: StateFlow<Map<Service, List<AccountInfo>>> = accounts.lists
 
     /** No answer from Google, Notion, ClickUp or the Planner server (the offline indicator). */
     val offline: StateFlow<Boolean> = repo.offline
@@ -318,19 +325,27 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------ accounts and onboarding
 
-    fun signInUrl(service: Service): String = accounts.beginSignIn(service, AuthServer.platform(getApplication<Application>().packageName))
+    /** The sign-in page for [service]; [extra] adds an extra Google account instead of the main one. */
+    fun signInUrl(service: Service, extra: Boolean = false): String =
+        accounts.beginSignIn(service, AuthServer.platform(getApplication<Application>().packageName), extra = extra)
 
     fun completeSignIn(service: String?, code: String?, state: String?, error: String?) {
         container.appScope.launch { accounts.completeSignIn(service, code, state, error) }
     }
 
-    fun disconnect(service: Service) {
+    /**
+     * Disconnects one account ([acct], null = the default one). Signing out of the main Google
+     * account ([Accounts.MAIN]) signs this phone out of everything; another account is
+     * disconnected on every device.
+     */
+    fun disconnect(service: Service, acct: String? = null) {
+        val main = service == Service.GOOGLE && (acct == null || acct == Accounts.MAIN)
         viewModelScope.launch {
             // This phone leaves the Google account's list for timer notifications while the
             // Google sign-in still works.
-            if (service == Service.GOOGLE) runCatching { container.pushRegistrar.remove() }
-            accounts.disconnect(service)
-            if (service == Service.GOOGLE) repo.clear() else reload()
+            if (main) runCatching { container.pushRegistrar.remove() }
+            accounts.disconnect(service, acct ?: Accounts.defaultAcct(service))
+            if (main) repo.clear() else reload()
         }
     }
 
@@ -622,6 +637,21 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteEntry(entry: TimeEntry, onDone: (Boolean) -> Unit) {
         viewModelScope.launch { onDone(repo.deleteEntry(entry)) }
+    }
+
+    /** Opslaan on a Toggl entry: written to Toggl, the answer replaces the shown entry. */
+    fun saveTogglEntry(entry: TimeEntry, edit: TogglEdit, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.saveTogglEntry(entry, edit)) }
+    }
+
+    fun deleteTogglEntry(entry: TimeEntry, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.deleteTogglEntry(entry)) }
+    }
+
+    /** The Toggl projects of a Toggl entry's workspace (its project picker), or null when Toggl can't be reached. */
+    suspend fun togglEntryProjects(entry: TimeEntry): List<TogglProject>? {
+        val workspace = entry.togglWorkspaceId ?: return null
+        return runCatching { repo.togglProjects(workspace, entry.togglAcct) }.getOrNull()?.sortedBy { it.name.lowercase() }
     }
 
     fun emit(n: Notice) {

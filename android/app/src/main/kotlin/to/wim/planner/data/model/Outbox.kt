@@ -46,6 +46,8 @@ data class OutboxRequest(
     val path: String,
     val query: Map<String, String> = emptyMap(),
     val body: JsonElement? = null,
+    /** The account it is sent with (null: the default one, see data/api/Http.kt ServiceCaller). */
+    val acct: String? = null,
 )
 
 /** What a request does to which item: [target] is the item's id, [check] the path that reads it before a change is sent again. */
@@ -283,7 +285,7 @@ class Outbox(
     private suspend fun replayOne(op: OutboxOp, report: Report, blocked: MutableSet<String>) {
         val d = op.d
         if (d.check != null && !isTempId(d.target)) {
-            val res = trySend(op.service, OutboxRequest("GET", d.check))
+            val res = trySend(op.service, OutboxRequest("GET", d.check, acct = op.req.acct))
             if (isTransient(res.status)) {
                 blocked += op.service
                 return

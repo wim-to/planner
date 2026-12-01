@@ -35,6 +35,21 @@ test('falls back to plain storage without encryption, and removes on null', () =
   assert.equal(tokens.get('clickup'), null);
 });
 
+test('the server accounts of a service are kept encrypted as one list', () => {
+  const store = fakeStore();
+  const tokens = createTokenStore(store, fakeSafe());
+  assert.equal(tokens.getList('notion'), null, 'never stored');
+  tokens.setList('notion', [{ acct: '0', accessToken: 'n', name: 'Werk' }, { bad: true }]);
+  assert.deepEqual(tokens.getList('notion'), [{ acct: '0', accessToken: 'n', name: 'Werk' }]);
+  const raw = Buffer.from(store.data.get('accounts.notion'), 'base64').toString();
+  assert.ok(!raw.includes('accessToken'), 'not stored as plain text');
+  tokens.setList('notion', null);
+  assert.equal(tokens.getList('notion'), null);
+  const plain = createTokenStore(store, fakeSafe(false));
+  plain.setList('google', []);
+  assert.deepEqual(plain.getList('google'), []);
+});
+
 test('an unreadable sign-in counts as signed out, unknown services are ignored', () => {
   const store = fakeStore();
   store.set('auth.notion', Buffer.from('garbage').toString('base64'));

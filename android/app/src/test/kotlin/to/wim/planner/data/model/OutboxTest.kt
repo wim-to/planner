@@ -276,6 +276,25 @@ class OutboxTest {
     }
 
     @Test
+    fun `flush - a queued write and its check go with the account it was made with`() = runBlocking {
+        var online = false
+        val f = FakeSend { _, r, _ ->
+            when {
+                !online -> offline
+                r.method == "GET" -> ok("""{"id":"e","updated":"${iso(500)}"}""")
+                else -> ok("""{"updated":"${iso(9000)}"}""")
+            }
+        }
+        val ob = Outbox(MemStorage(), f.send, now = { 1000 })
+        ob.request("google", req("PATCH", "calendars/c/events/e", """{"summary":"Mine"}""").copy(acct = "a0123456789"))
+        online = true
+        assertEquals(1, ob.flush().sent)
+        val replayed = f.calls.drop(1)
+        assertTrue(replayed.isNotEmpty())
+        assertTrue(replayed.all { it.req.acct == "a0123456789" })
+    }
+
+    @Test
     fun `flush - our own earlier write is not a change made elsewhere`() = runBlocking {
         var online = false
         var t = 1000L

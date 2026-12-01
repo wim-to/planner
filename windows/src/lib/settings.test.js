@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultSettings, defaultView, exportSettings, guessDateProps, importSettings, newProject, normalizeSettings, sourceFields } from './settings.js';
+import { accountConnected, acctOf, defaultSettings, defaultView, exportSettings, googleAcctOf, guessDateProps, importSettings, newProject, normalizeSettings, sourceConnected, sourceFields } from './settings.js';
 
 test('garbage becomes the default document', () => {
   assert.deepEqual(normalizeSettings(null), defaultSettings());
@@ -95,4 +95,52 @@ test('a project keeps Toggl Track (read only) unless it has a Notion time databa
   assert.ok(s.projects[1].time);
   assert.equal(s.projects[2].toggl, null);
   assert.equal(newProject(defaultSettings(), 'X').toggl, null);
+});
+
+test('the account of a source, time database and Toggl setting is kept; an invalid one is dropped', () => {
+  const s = normalizeSettings({
+    projects: [
+      {
+        id: 'a',
+        sources: [
+          { type: 'notion', db: 'd1', acct: 'a0123456789' },
+          { type: 'clickup', level: 'list', id: '5', acct: '0' },
+          { type: 'gtasks', id: 'L1', acct: 'main' },
+          { type: 'notion', db: 'd2', acct: 'main' },
+          { type: 'gtasks', id: 'L2', acct: 'evil/../x' },
+        ],
+        time: { db: 't', acct: 'abcdefghijk' },
+      },
+      { id: 'b', toggl: { workspaceId: 3, scope: 'workspace', acct: 'a9999999999' } },
+      { id: 'c', toggl: { workspaceId: 3, scope: 'workspace', acct: 7 } },
+    ],
+  });
+  const [a, b, c] = s.projects;
+  assert.deepEqual(
+    a.sources.map((x) => x.acct),
+    ['a0123456789', '0', 'main', undefined, undefined],
+  );
+  assert.ok(!('acct' in a.sources[3]), 'main is only for Google Tasks');
+  assert.equal(a.time.acct, 'abcdefghijk');
+  assert.equal(b.toggl.acct, 'a9999999999');
+  assert.ok(!('acct' in c.toggl));
+  assert.equal(acctOf(a.sources[3]), '0', 'missing = account 0');
+  assert.equal(googleAcctOf(a.sources[4]), 'main', 'missing = the main Google account');
+});
+
+test('whether the account a thing uses is connected', () => {
+  const accounts = {
+    google: { connected: true },
+    notion: { connected: true },
+    list: { google: [{ acct: 'main', main: true }, { acct: '0' }], notion: [{ acct: '0' }, { acct: 'a0123456789', expired: true }], clickup: [] },
+  };
+  assert.equal(accountConnected(accounts, 'notion', '0'), true);
+  assert.equal(accountConnected(accounts, 'notion', 'a0123456789'), false, 'expired');
+  assert.equal(accountConnected(accounts, 'notion', 'a1111111111'), false, 'gone');
+  assert.equal(sourceConnected(accounts, { type: 'gtasks', id: 'L' }), true);
+  assert.equal(sourceConnected(accounts, { type: 'gtasks', id: 'L', acct: '0' }), true);
+  assert.equal(sourceConnected(accounts, { type: 'gtasks', id: 'L', acct: 'a2222222222' }), false);
+  assert.equal(sourceConnected(accounts, { type: 'clickup', id: '1', level: 'list' }), false);
+  assert.equal(sourceConnected({ ...accounts, google: { connected: false } }, { type: 'gtasks', id: 'L' }), false);
+  assert.equal(accountConnected({ notion: { connected: true } }, 'notion', '0'), true, 'an answer without lists');
 });

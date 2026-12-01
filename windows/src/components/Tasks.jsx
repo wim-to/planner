@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowMaximize20Regular, ArrowMinimize20Regular, ErrorCircle16Regular, Play16Filled, ReOrderDotsVertical16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { deadlineBuckets } from '../lib/planning.js';
+import { calendarsByAccount } from '../lib/calendars.js';
 import { taskFieldDefs, taskTargets } from '../lib/newKinds.js';
 import { extraProperties, initialExtraValues } from '../lib/extraFields.js';
 import { sourceAccount, sourceFields } from '../lib/settings.js';
@@ -193,25 +194,30 @@ export function FilterPanel({ onClose }) {
   const calColor = useStore((s) => s.calColor);
   const updateSettings = useStore((s) => s.updateSettings);
   const loadEvents = useStore((s) => s.loadEvents);
+  const googleAccounts = useStore((s) => s.accounts.list?.google);
+  const groups = calendarsByAccount(calendars, googleAccounts || []);
   return (
     <SidePanel title={t('filter.title')} onClose={onClose}>
-      <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 0 }}>
-        <legend className="section-title">{t('filter.calendars')}</legend>
-        {calendars.map((c) => (
-          <label key={c.id} className="check">
-            <input
-              type="checkbox"
-              checked={calOn(c.id)}
-              onChange={(e) => {
-                updateSettings((s) => ({ ...s, cal: { ...s.cal, [c.id]: { ...(s.cal[c.id] || {}), on: e.target.checked } } }));
-                loadEvents({ quiet: true });
-              }}
-            />
-            <span className="sq" style={{ '--c': calColor(c.id) }} aria-hidden="true" />
-            {c.name}
-          </label>
-        ))}
-      </fieldset>
+      {groups.map((g, i) => (
+        <fieldset key={g.acct} className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 0 }}>
+          {/* More than one Google account: the calendars per account, headed by its e-mail. */}
+          <legend className="section-title">{groups.length > 1 ? g.name || t('service.google') : i === 0 ? t('filter.calendars') : ''}</legend>
+          {g.calendars.map((c) => (
+            <label key={c.id} className="check">
+              <input
+                type="checkbox"
+                checked={calOn(c.id)}
+                onChange={(e) => {
+                  updateSettings((s) => ({ ...s, cal: { ...s.cal, [c.id]: { ...(s.cal[c.id] || {}), on: e.target.checked } } }));
+                  loadEvents({ quiet: true });
+                }}
+              />
+              <span className="sq" style={{ '--c': calColor(c.id) }} aria-hidden="true" />
+              {c.name}
+            </label>
+          ))}
+        </fieldset>
+      ))}
       {settings.projects.length > 0 && (
         <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 0 }}>
           <legend className="section-title">{t('filter.projects')}</legend>

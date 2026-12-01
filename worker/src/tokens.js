@@ -1,32 +1,53 @@
-// Notion and ClickUp sign-ins per Google account, so they follow the Google account to every
-// browser and device (Wim, 2026-11-28: "alle koppelingen moeten behouden blijven"). Google stays
-// the identity and is signed in on each device; Notion and ClickUp are connected once.
+// Sign-ins that follow the main Google account to every browser and device (Wim, 2026-11-28:
+// "alle koppelingen moeten behouden blijven"; 2026-11-30: several accounts per service). The main
+// Google account is the identity and is signed in on each device; everything else is connected once
+// and kept here.
 //
-//   PUT    /tokens/<service>          the token answer the app got from /auth/<service>/token
-//                                    (access_token, refresh_token, expires_in, workspace_*) -> 200;
-//                                    for Toggl {access_token: <API token>, workspace_name: <e-mail>}
-//   GET    /tokens                    {notion, clickup, toggl, expired}: per service {access_token,
-//                                    expires_at, workspace_name, workspace_id} or null
-//   POST   /tokens/<service>/refresh  {access_token?: the token that got a 401} -> 200 the fresh
-//                                    token | 410 when it can't be renewed (the entry is deleted)
-//   DELETE /tokens/<service>          disconnect on every device
+// Each service can hold several accounts. Account `0` is the first one and lives where the single
+// sign-in always lived, so apps from before accounts keep working with it; the others get an id
+// from this server (`a` + 10 random characters) and are listed in an index.
 //
-// <service> is `notion`, `clickup` or `toggl` (Toggl Track's API token, entered by the user, with
-// the Toggl e-mail as workspace_name; it never expires and is never renewed). Auth is the caller's Google access token, checked like
-// /sync (sync.js). Stored in KV (binding SYNC) under `tk:<googleSub>:<service>`, sealed with
-// AES-GCM (key derived from STATE_SECRET with its own label), never in plain text. Refresh tokens
-// never leave the server: Notion rotates them on every renewal, so only the server renews. A call
-// makes at most one tokeninfo request and one renewal (Workers Free plan subrequest limit).
+//   GET    /tokens                       {notion, clickup, toggl, expired} (account 0, as before) and
+//                                       accounts: {<service>: [{acct, access_token, expires_at,
+//                                       workspace_name, workspace_id}]}, expiredAccounts: [{service, acct}]
+//   POST   /tokens/<service>             add an account (the token answer the app got from
+//                                       /auth/<service>/token, plus account_key and workspace_name)
+//                                       -> 200 its public entry with `acct`. An account with the same
+//                                       account_key is replaced instead of added twice.
+//   PUT    /tokens/<service>[/<acct>]    replace account <acct> (default 0) -> 200
+//   POST   /tokens/<service>[/<acct>]/refresh  {access_token?: the token that got a 401} -> 200 the
+//                                       fresh token | 410 when it can't be renewed (it is removed)
+//   DELETE /tokens/<service>[/<acct>]    disconnect on every device (default account 0)
+//
+// <service> is `google` (extra Google accounts: calendars and Google Tasks only, never the main one),
+// `notion`, `clickup` or `toggl` (Toggl Track's API token, entered by the user, with the Toggl
+// e-mail as workspace_name; it never expires). Auth is the caller's main Google access token, checked
+// like /sync (sync.js). Stored in KV (binding SYNC) under `tk:<googleSub>:<service>` (account 0) and
+// `tk:<googleSub>:<service>:<acct>`, sealed with AES-GCM (key derived from STATE_SECRET with its own
+// label), never in plain text; the index `tki:<googleSub>:<service>` lists the other ids. Refresh
+// tokens never leave the server: Notion rotates them on every renewal, so only the server renews
+// (Notion and the extra Google accounts). A list call renews at most MAX_RENEWALS entries
+// (Workers Free plan subrequest limit).
 
 import { exchangeToken } from './oauth.js';
 import { googleUser } from './sync.js';
 
-export const TOKEN_SERVICES = ['notion', 'clickup', 'toggl'];
+export const TOKEN_SERVICES = ['google', 'notion', 'clickup', 'toggl'];
+/** The services an app from before accounts knows, answered at the top level of GET /tokens. */
+const LEGACY_SERVICES = ['notion', 'clickup', 'toggl'];
+/** The services whose access tokens expire and that the server renews. */
+const RENEWS = ['google', 'notion'];
 export const RENEW_EARLY_MS = 5 * 60 * 1000;
+export const MAX_ACCOUNTS = 10;
+export const MAX_RENEWALS = 8;
 const MAX_TOKEN = 4096;
 const MAX_TEXT = 300;
+const TOKENINFO = 'https://oauth2.googleapis.com/tokeninfo?access_token=';
 
-export const tokenKey = (sub, service) => `tk:${sub}:${service}`;
+export const tokenKey = (sub, service, acct = '0') => (acct === '0' ? `tk:${sub}:${service}` : `tk:${sub}:${service}:${acct}`);
+export const indexKey = (sub, service) => `tki:${sub}:${service}`;
+const isAcct = (value) => value === '0' || /^a[a-z0-9]{10}$/.test(value);
+const newAcct = () => `a${Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('')}`;
 
 const json = (status, body) =>
   new Response(JSON.stringify(body), {
@@ -77,28 +98,32 @@ export function entryFrom(service, body, now, previous = null) {
     expires_at: expiresIn ? now + expiresIn * 1000 : null,
     updated_at: now,
   };
-  if (service === 'toggl') entry.workspace_name = text(body.workspace_name) || null;
+  entry.workspace_name = text(body.workspace_name) || (previous && previous.workspace_name) || null;
+  entry.account_key = text(body.account_key) || (previous && previous.account_key) || null;
   if (service === 'notion') {
     entry.workspace_id = text(body.workspace_id) || (previous && previous.workspace_id) || null;
-    entry.workspace_name = text(body.workspace_name) || (previous && previous.workspace_name) || null;
     entry.bot_id = text(body.bot_id) || (previous && previous.bot_id) || null;
+    if (!entry.account_key) entry.account_key = entry.workspace_id;
   }
+  if (service === 'google' && previous && previous.sub) entry.sub = previous.sub;
   return entry;
 }
 
 /** What an app may see of an entry: never the refresh token. */
-export function publicEntry(entry) {
+export function publicEntry(entry, acct) {
   if (!entry) return null;
-  return {
+  const out = {
     access_token: entry.access_token,
     expires_at: entry.expires_at ?? null,
     workspace_name: entry.workspace_name ?? null,
     workspace_id: entry.workspace_id ?? null,
   };
+  if (acct !== undefined) out.acct = acct;
+  return out;
 }
 
-async function load(env, sub, service) {
-  const sealed = await env.SYNC.get(tokenKey(sub, service));
+async function load(env, sub, service, acct = '0') {
+  const sealed = await env.SYNC.get(tokenKey(sub, service, acct));
   if (!sealed) return null;
   const plain = await unseal(sealed, env.STATE_SECRET);
   if (!plain) return null;
@@ -110,8 +135,38 @@ async function load(env, sub, service) {
   }
 }
 
-async function store(env, sub, service, entry) {
-  await env.SYNC.put(tokenKey(sub, service), await seal(JSON.stringify(entry), env.STATE_SECRET));
+async function store(env, sub, service, acct, entry) {
+  await env.SYNC.put(tokenKey(sub, service, acct), await seal(JSON.stringify(entry), env.STATE_SECRET));
+}
+
+async function loadIndex(env, sub, service) {
+  const ids = await env.SYNC.get(indexKey(sub, service), 'json').catch(() => null);
+  return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string' && isAcct(id) && id !== '0') : [];
+}
+
+async function saveIndex(env, sub, service, ids) {
+  if (ids.length) await env.SYNC.put(indexKey(sub, service), JSON.stringify(ids));
+  else await env.SYNC.delete(indexKey(sub, service));
+}
+
+/** Every account of a service, account 0 first: [{acct, entry}]. */
+async function loadAll(env, sub, service) {
+  const out = [];
+  const first = await load(env, sub, service, '0');
+  if (first) out.push({ acct: '0', entry: first });
+  for (const acct of await loadIndex(env, sub, service)) {
+    const entry = await load(env, sub, service, acct);
+    if (entry) out.push({ acct, entry });
+  }
+  return out;
+}
+
+async function remove(env, sub, service, acct) {
+  await env.SYNC.delete(tokenKey(sub, service, acct));
+  if (acct !== '0') {
+    const ids = await loadIndex(env, sub, service);
+    if (ids.includes(acct)) await saveIndex(env, sub, service, ids.filter((id) => id !== acct));
+  }
 }
 
 const expiresSoon = (entry, now) => entry.expires_at != null && entry.expires_at - now < RENEW_EARLY_MS;
@@ -121,94 +176,149 @@ const expiresSoon = (entry, now) => entry.expires_at != null && entry.expires_at
  * another device, the one that device stored), {gone: true} when the service refused (the entry is
  * deleted) or {error} when the service had trouble.
  */
-async function renew(env, sub, service, entry, fetchImpl, now) {
-  if (service !== 'notion' || !entry.refresh_token) {
-    await env.SYNC.delete(tokenKey(sub, service));
+async function renew(env, sub, service, acct, entry, fetchImpl, now) {
+  if (!RENEWS.includes(service) || !entry.refresh_token) {
+    await remove(env, sub, service, acct);
     return { gone: true };
   }
   const result = await exchangeToken(service, env, { grant_type: 'refresh_token', refresh_token: entry.refresh_token }, fetchImpl);
   if (result.status === 200) {
     const next = entryFrom(service, result.body, now, entry);
     if (!next) return { error: 'service_error' };
-    await store(env, sub, service, next);
+    await store(env, sub, service, acct, next);
     return { entry: next };
   }
   if (result.status === 400) {
     // Another device may have renewed (and so rotated the refresh token) just before us.
-    const latest = await load(env, sub, service);
+    const latest = await load(env, sub, service, acct);
     if (latest && latest.refresh_token !== entry.refresh_token) return { entry: latest };
-    await env.SYNC.delete(tokenKey(sub, service));
+    await remove(env, sub, service, acct);
     return { gone: true };
   }
   return { error: result.body.error || 'service_error' };
+}
+
+/** Who an extra Google account is: {sub, email}, or null when it isn't a Planner token. */
+async function googleIdentity(token, env, fetchImpl) {
+  const response = await fetchImpl(TOKENINFO + encodeURIComponent(token));
+  if (!response.ok) return null;
+  const info = await response.json().catch(() => ({}));
+  const clientId = env.GOOGLE_CLIENT_ID;
+  if (!clientId || (info.azp !== clientId && info.aud !== clientId) || !info.sub) return null;
+  return { sub: String(info.sub), email: text(info.email) || null };
+}
+
+async function readBody(request) {
+  const raw = await request.text();
+  if (raw.length > 4 * MAX_TOKEN) return { error: json(413, { error: 'too_large' }) };
+  try {
+    return { body: raw ? JSON.parse(raw) : {} };
+  } catch {
+    return { error: json(400, { error: 'invalid_request' }) };
+  }
 }
 
 // ---------- HTTP ----------
 
 export async function handleTokens(request, env, fetchImpl = fetch, now = Date.now()) {
   const path = new URL(request.url).pathname;
-  const match = /^\/tokens(?:\/([a-z]+)(\/refresh)?)?$/.exec(path);
+  const match = /^\/tokens(?:\/([a-z]+)(?:\/([a-z0-9]{1,11}))?(\/refresh)?)?$/.exec(path);
   if (!match) return json(404, { error: 'not_found' });
-  const [, service, refresh] = match;
+  let [, service, acct, refresh] = match;
+  // /tokens/<service>/refresh (account 0), as apps from before accounts call it.
+  if (acct === 'refresh' && !refresh) {
+    acct = undefined;
+    refresh = '/refresh';
+  }
   if (service && !TOKEN_SERVICES.includes(service)) return json(404, { error: 'not_found' });
+  if (acct !== undefined && !isAcct(acct)) return json(404, { error: 'not_found' });
   const route = !service ? 'list' : refresh ? 'refresh' : 'one';
-  const allowed = { list: ['GET'], one: ['PUT', 'DELETE'], refresh: ['POST'] }[route];
+  const allowed = { list: ['GET'], one: acct === undefined ? ['POST', 'PUT', 'DELETE'] : ['PUT', 'DELETE'], refresh: ['POST'] }[route];
   if (!allowed.includes(request.method)) return json(405, { error: 'method_not_allowed' });
   if (!env.SYNC || !env.STATE_SECRET) return json(503, { error: 'not_configured' });
   const sub = await googleUser(request, env, fetchImpl, now);
   if (!sub) return json(401, { error: 'unauthorized' });
+  const id = acct ?? '0';
 
   if (route === 'list') {
-    const out = { expired: [] };
-    let renewed = false;
+    const out = { expired: [], accounts: {}, expiredAccounts: [] };
+    let renewals = 0;
     for (const name of TOKEN_SERVICES) {
-      let entry = await load(env, sub, name);
-      // Only one renewal per call (subrequest limit); only Notion expires.
-      if (entry && name === 'notion' && expiresSoon(entry, now) && !renewed) {
-        renewed = true;
-        const result = await renew(env, sub, name, entry, fetchImpl, now);
-        if (result.gone) {
-          entry = null;
-          out.expired.push(name);
-        } else if (result.entry) {
-          entry = result.entry;
+      const list = [];
+      for (const item of await loadAll(env, sub, name)) {
+        let entry = item.entry;
+        if (RENEWS.includes(name) && expiresSoon(entry, now) && renewals < MAX_RENEWALS) {
+          renewals += 1;
+          const result = await renew(env, sub, name, item.acct, entry, fetchImpl, now);
+          if (result.gone) {
+            entry = null;
+            out.expiredAccounts.push({ service: name, acct: item.acct });
+            if (item.acct === '0' && LEGACY_SERVICES.includes(name)) out.expired.push(name);
+          } else if (result.entry) {
+            entry = result.entry;
+          }
+          // On a service error the current token is returned; it may still work for a while.
         }
-        // On a service error the current token is returned; it may still work for a while.
+        if (entry) list.push(publicEntry(entry, item.acct));
       }
-      out[name] = publicEntry(entry);
+      out.accounts[name] = list;
+      if (LEGACY_SERVICES.includes(name)) {
+        const first = list.find((e) => e.acct === '0');
+        out[name] = first ? publicEntry({ ...first }) : null;
+      }
     }
     return json(200, out);
   }
 
   if (route === 'one' && request.method === 'DELETE') {
-    await env.SYNC.delete(tokenKey(sub, service));
+    await remove(env, sub, service, id);
     return json(200, { ok: true });
   }
 
   if (route === 'one') {
-    const raw = await request.text();
-    if (raw.length > 4 * MAX_TOKEN) return json(413, { error: 'too_large' });
-    let body;
-    try {
-      body = JSON.parse(raw);
-    } catch {
-      return json(400, { error: 'invalid_request' });
-    }
-    const entry = entryFrom(service, body, now);
+    const read = await readBody(request);
+    if (read.error) return read.error;
+    const body = read.body;
+    let entry = entryFrom(service, body, now);
     if (!entry) return json(400, { error: 'invalid_request' });
-    await store(env, sub, service, entry);
-    return json(200, publicEntry(entry));
+    if (service === 'google') {
+      // Only extra accounts are kept here, and only Planner's own Google sign-ins.
+      if (!entry.refresh_token) return json(400, { error: 'invalid_request' });
+      const who = await googleIdentity(entry.access_token, env, fetchImpl);
+      if (!who) return json(400, { error: 'invalid_request' });
+      if (who.sub === sub) return json(409, { error: 'main_account' });
+      entry = { ...entry, sub: who.sub, account_key: who.sub, workspace_name: who.email || entry.workspace_name };
+    }
+    let target = id;
+    if (request.method === 'POST') {
+      const all = await loadAll(env, sub, service);
+      const same = entry.account_key ? all.find((item) => item.entry.account_key === entry.account_key) : null;
+      if (same) {
+        target = same.acct;
+        // Keeps what the new answer leaves out, such as Notion's refresh token.
+        entry = { ...entryFrom(service, body, now, same.entry), ...(service === 'google' ? { sub: entry.sub, account_key: entry.account_key, workspace_name: entry.workspace_name } : {}) };
+      } else if (!all.some((item) => item.acct === '0')) {
+        target = '0';
+      } else {
+        if (all.length >= MAX_ACCOUNTS) return json(409, { error: 'too_many_accounts' });
+        target = newAcct();
+        const ids = await loadIndex(env, sub, service);
+        await saveIndex(env, sub, service, [...ids, target]);
+      }
+    }
+    await store(env, sub, service, target, entry);
+    return json(200, publicEntry(entry, target));
   }
 
-  // POST /tokens/<service>/refresh
+  // POST /tokens/<service>[/<acct>]/refresh
   const body = await request.json().catch(() => ({}));
   const failed = body && typeof body.access_token === 'string' ? body.access_token : null;
-  const entry = await load(env, sub, service);
+  const entry = await load(env, sub, service, id);
   if (!entry) return json(410, { error: 'not_connected' });
   // Another device already renewed it: hand out that token instead of renewing again.
-  if (failed && entry.access_token !== failed && !expiresSoon(entry, now)) return json(200, publicEntry(entry));
-  const result = await renew(env, sub, service, entry, fetchImpl, now);
+  if (failed && entry.access_token !== failed && !expiresSoon(entry, now)) return json(200, publicEntry(entry, id));
+  const result = await renew(env, sub, service, id, entry, fetchImpl, now);
   if (result.gone) return json(410, { error: 'expired' });
-  if (result.entry) return json(200, publicEntry(result.entry));
+  if (result.entry) return json(200, publicEntry(result.entry, id));
   return json(502, { error: result.error });
 }

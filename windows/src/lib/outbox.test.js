@@ -197,6 +197,22 @@ test('flush: a change made elsewhere before ours is overwritten by ours', async 
   assert.equal(r.conflicts.length, 0);
 });
 
+test('flush: a queued write and its check go with the account it was made with', async () => {
+  let online = false;
+  const f = fakeSend((s, req) => {
+    if (!online) return offline();
+    if (!req.method) return { status: 200, data: { id: 'e', updated: new Date(500).toISOString() } };
+    return { status: 200, data: { updated: new Date(9000).toISOString() } };
+  });
+  const ob = createOutbox({ storage: memStorage(), send: f.send, now: () => 1000 });
+  await ob.request('google', { method: 'PATCH', path: 'calendars/c/events/e', body: { summary: 'Mine' }, acct: 'a0123456789' });
+  online = true;
+  assert.equal((await ob.flush()).sent, 1);
+  const replayed = f.calls.slice(1);
+  assert.ok(replayed.length >= 2);
+  assert.ok(replayed.every((c) => c.acct === 'a0123456789'));
+});
+
 test('flush: our own earlier write is not a change made elsewhere', async () => {
   let online = false;
   let t = 1000;

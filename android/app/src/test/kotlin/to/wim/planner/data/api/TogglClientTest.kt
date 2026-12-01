@@ -79,7 +79,7 @@ class TogglClientTest {
             if (h["Authorization"] == TogglClient.authHeader("good").second) HttpResponse(200, """{"id":1,"email":"wim@x.nl","default_workspace_id":4}""") else HttpResponse(403, "Incorrect username and/or password")
         }
         val c = client(http)
-        assertEquals(TogglMe("wim@x.nl", 4), c.verify("good"))
+        assertEquals(TogglMe("wim@x.nl", 4, 1), c.verify("good"))
         try {
             c.verify("bad")
             fail("should be refused")
@@ -106,7 +106,7 @@ class TogglClientTest {
     @Test
     fun `a refused key only fetches the server's tokens again and retries with a newer one`() = runBlocking {
         val server = FakeTokenServer()
-        server.entries[Service.TOGGL] = ServerToken("key2", null, "wim@x.nl")
+        server.put(Service.TOGGL, ServerToken("key2", null, "wim@x.nl"))
         val http = FakeHttp { _, _, h, _ ->
             if (h["Authorization"] == TogglClient.authHeader("key2").second) HttpResponse(200, "[]") else HttpResponse(403, "")
         }
@@ -120,7 +120,7 @@ class TogglClientTest {
     @Test
     fun `a refused key with nothing newer on the server fails and keeps the sign-in`() = runBlocking {
         val server = FakeTokenServer()
-        server.entries[Service.TOGGL] = ServerToken("key1", null, "wim@x.nl")
+        server.put(Service.TOGGL, ServerToken("key1", null, "wim@x.nl"))
         val http = FakeHttp { _, _, _, _ -> HttpResponse(403, "") }
         try {
             client(http, server).workspaces()

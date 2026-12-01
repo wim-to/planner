@@ -1,5 +1,8 @@
 package to.wim.planner.data.auth
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -7,13 +10,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MemoryTokenStore : TokenStore {
-    val accounts = HashMap<Service, StoredAccount>()
+    /** Per service, per account id, in the order they were added. */
+    val accounts = HashMap<Service, LinkedHashMap<String, StoredAccount>>()
     val verifiers = HashMap<Service, String>()
+    val unlinks = HashMap<Service, Set<String>>()
 
-    override fun load(service: Service) = accounts[service]
+    override fun load(service: Service, acct: String) = accounts[service]?.get(acct)
 
-    override fun save(service: Service, account: StoredAccount?) {
-        if (account == null) accounts.remove(service) else accounts[service] = account
+    override fun save(service: Service, acct: String, account: StoredAccount?) {
+        val map = accounts.getOrPut(service) { LinkedHashMap() }
+        if (account == null) map.remove(acct) else map[acct] = account
+    }
+
+    /** The default account; a member, so it is found inside `apply { }` as well. */
+    fun save(service: Service, account: StoredAccount?) = save(service, Accounts.defaultAcct(service), account)
+
+    override fun accts(service: Service): List<String> {
+        val keys = accounts[service]?.keys.orEmpty().toList()
+        val default = Accounts.defaultAcct(service)
+        return keys.filter { it == default } + keys.filter { it != default }
     }
 
     override fun loadVerifier(service: Service) = verifiers[service]
@@ -22,42 +37,67 @@ class MemoryTokenStore : TokenStore {
         if (verifier == null) verifiers.remove(service) else verifiers[service] = verifier
     }
 
-    val unlinks = HashSet<Service>()
+    override fun loadUnlinks(service: Service) = unlinks[service].orEmpty()
 
-    override fun loadUnlink(service: Service) = service in unlinks
-
-    override fun saveUnlink(service: Service, pending: Boolean) {
-        if (pending) unlinks += service else unlinks -= service
+    override fun saveUnlinks(service: Service, accts: Set<String>) {
+        unlinks[service] = accts
     }
 }
 
-/** The Planner server's /tokens, in memory. [offline] makes every call fail. */
+/**
+ * The Planner server's /tokens, in memory. [offline] makes every call fail. Like the worker, an
+ * added account with the account key of an existing one replaces it, and a new one gets an id.
+ */
 class FakeTokenServer : TokenServer {
-    val entries = HashMap<Service, ServerToken>()
-    var expired = emptySet<Service>()
+    val entries = LinkedHashMap<Pair<Service, String>, ServerToken>()
+    private val keys = HashMap<Pair<Service, String>, String>()
+    var expired = emptySet<Pair<Service, String>>()
     var refreshResult: ServerResult<ServerToken> = ServerResult.Gone
+    var addConflict: String? = null
     var offline = false
     val calls = mutableListOf<String>()
     val uploads = mutableListOf<StoredAccount>()
+    val added = mutableListOf<NewAccount>()
+    private var next = 0
+
+    fun put(service: Service, token: ServerToken) {
+        entries[service to token.acct] = token
+    }
 
     private fun <T> answer(call: String, google: String, result: () -> ServerResult<T>): ServerResult<T> {
         calls += "$call $google"
         return if (offline) ServerResult.Failed("offline") else result()
     }
 
-    override suspend fun list(google: String) = answer("list", google) { ServerResult.Ok(ServerTokens(entries.toMap(), expired)) }
+    override suspend fun list(google: String) = answer("list", google) {
+        val map = Service.entries.associateWith { s -> entries.filterKeys { it.first == s }.values.toList() }
+        ServerResult.Ok(ServerTokens(map, expired))
+    }
 
-    override suspend fun upload(google: String, service: Service, account: StoredAccount, now: Long) = answer("upload ${service.id}", google) {
-        uploads += account
-        val t = ServerToken(account.accessToken, account.expiresAt, account.label)
-        entries[service] = t
+    override suspend fun add(google: String, service: Service, account: NewAccount, now: Long) = answer("add ${service.id}", google) {
+        addConflict?.let { return@answer ServerResult.Conflict(it) }
+        added += account
+        val existing = account.accountKey?.let { k -> keys.entries.firstOrNull { it.key.first == service && it.value == k }?.key?.second }
+        val acct = existing ?: if (entries.keys.none { it.first == service }) Accounts.FIRST else "a" + "%010d".format(++next)
+        account.accountKey?.let { keys[service to acct] = it }
+        val t = ServerToken(account.tokens.accessToken, account.tokens.expiresAt, account.label, acct)
+        entries[service to acct] = t
         ServerResult.Ok(t)
     }
 
-    override suspend fun refresh(google: String, service: Service, failedToken: String?) = answer("refresh ${service.id}", google) { refreshResult }
+    override suspend fun upload(google: String, service: Service, acct: String, account: StoredAccount, now: Long) =
+        answer("upload ${service.id}/$acct", google) {
+            uploads += account
+            val t = ServerToken(account.accessToken, account.expiresAt, account.label, acct)
+            entries[service to acct] = t
+            ServerResult.Ok(t)
+        }
 
-    override suspend fun delete(google: String, service: Service) = answer("delete ${service.id}", google) {
-        entries.remove(service)
+    override suspend fun refresh(google: String, service: Service, acct: String, failedToken: String?) =
+        answer("refresh ${service.id}/$acct", google) { refreshResult }
+
+    override suspend fun delete(google: String, service: Service, acct: String) = answer("delete ${service.id}/$acct", google) {
+        entries.remove(service to acct)
         ServerResult.Ok(Unit)
     }
 }
@@ -67,34 +107,83 @@ class ServerAccountsTest {
     private val store = MemoryTokenStore().apply { save(Service.GOOGLE, StoredAccount("g", "gr", null)) }
     private val api = FakeAuthApi()
     private val server = FakeTokenServer()
-    private val accounts = Accounts(store, api, server) { now }
+    private val identity = AccountIdentity { service, token -> if (service == Service.CLICKUP) Identity("u-$token", "wim@x.nl") else null }
+    private val accounts = Accounts(store, api, server, identity) { now }
 
     @Test
-    fun `a new phone takes the Notion and ClickUp sign-ins from the server`() = runBlocking {
-        server.entries[Service.NOTION] = ServerToken("n1", null, "Werk")
-        server.entries[Service.CLICKUP] = ServerToken("cu", null)
+    fun `a new phone takes every account from the server`() = runBlocking {
+        server.put(Service.NOTION, ServerToken("n1", null, "Werk"))
+        server.put(Service.NOTION, ServerToken("n2", null, "Thuis", "a0000000001"))
+        server.put(Service.CLICKUP, ServerToken("cu", null))
+        server.put(Service.GOOGLE, ServerToken("g2", now + 3_600_000, "extra@x.nl", "a0000000002"))
         assertTrue(accounts.syncServer())
         assertEquals(AccountState(AccountStatus.CONNECTED, "Werk"), accounts.state(Service.NOTION))
+        assertEquals(listOf("0", "a0000000001"), accounts.accounts(Service.NOTION).map { it.acct })
         assertEquals("n1", accounts.token(Service.NOTION))
+        assertEquals("n2", accounts.token(Service.NOTION, "a0000000001"))
         assertEquals("cu", accounts.token(Service.CLICKUP))
+        // The main Google account stays first and is still the one without a server id.
+        assertEquals(listOf(Accounts.MAIN, "a0000000002"), accounts.accounts(Service.GOOGLE).map { it.acct })
+        assertEquals("g", accounts.token(Service.GOOGLE))
+        assertEquals("g2", accounts.token(Service.GOOGLE, "a0000000002"))
         assertNull("no refresh token on the phone", store.load(Service.NOTION)!!.refreshToken)
         assertEquals("list g", server.calls.single())
     }
 
     @Test
-    fun `a sign-in is handed to the server and needs Google first`() = runBlocking {
+    fun `a sign-in is added on the server and needs Google first`() = runBlocking {
         accounts.beginSignIn(Service.NOTION, "android")
         accounts.completeSignIn("notion", "c1", "s1", null)
-        assertEquals("r1", server.uploads.single().refreshToken)
+        assertEquals("r1", server.added.single().tokens.refreshToken)
+        assertEquals("Werk", server.added.single().label)
         assertEquals(true, store.load(Service.NOTION)!!.server)
         assertNull(store.load(Service.NOTION)!!.refreshToken)
+
+        // A second Notion workspace is a second account.
+        accounts.beginSignIn(Service.NOTION, "android")
+        accounts.completeSignIn("notion", "c2", "s2", null)
+        assertEquals(2, accounts.accounts(Service.NOTION).size)
 
         store.save(Service.GOOGLE, null)
         val noGoogle = Accounts(store, api, server) { now }
         noGoogle.beginSignIn(Service.CLICKUP, "android")
-        noGoogle.completeSignIn("clickup", "c2", "s2", null)
+        noGoogle.completeSignIn("clickup", "c3", "s3", null)
         assertTrue(api.calls.none { it.startsWith("exchange clickup") })
         assertEquals(AccountStatus.DISCONNECTED, noGoogle.state(Service.CLICKUP).status)
+    }
+
+    @Test
+    fun `ClickUp is added with its user id and e-mail and the same Toggl user replaces its account`() = runBlocking {
+        api.exchangeResult = AuthResult.Success(Tokens("cu1", null, null))
+        accounts.beginSignIn(Service.CLICKUP, "android")
+        accounts.completeSignIn("clickup", "c", "s", null)
+        assertEquals("u-cu1", server.added.single().accountKey)
+        assertEquals(AccountState(AccountStatus.CONNECTED, "wim@x.nl"), accounts.state(Service.CLICKUP))
+        assertEquals(AddResult.Added("0"), accounts.addKey(Service.TOGGL, "tk", "42", "wim@x.nl"))
+        assertEquals(AddResult.Added("0"), accounts.addKey(Service.TOGGL, "tk2", "42", "wim@x.nl"))
+        assertEquals(1, accounts.accounts(Service.TOGGL).size)
+        assertEquals("tk2", accounts.token(Service.TOGGL))
+    }
+
+    @Test
+    fun `an extra Google account is added on the server and the main one is refused`() = runBlocking {
+        api.exchangeResult = AuthResult.Success(Tokens("g2", "gr2", now + 3_600_000, "extra@x.nl"))
+        val events = mutableListOf<AccountEvent>()
+        val job = CoroutineScope(Dispatchers.Unconfined).launch { accounts.events.collect { events += it } }
+        accounts.beginSignIn(Service.GOOGLE, "android", extra = true)
+        accounts.completeSignIn("google", "c", "s", null)
+        assertEquals("gr2", server.added.single().tokens.refreshToken)
+        val extra = accounts.accounts(Service.GOOGLE).single { it.acct != Accounts.MAIN }
+        assertEquals("extra@x.nl", extra.label)
+        assertNull(store.load(Service.GOOGLE, extra.acct)!!.refreshToken)
+        assertEquals("g", accounts.token(Service.GOOGLE))
+
+        server.addConflict = Accounts.MAIN_ACCOUNT
+        accounts.beginSignIn(Service.GOOGLE, "android", extra = true)
+        accounts.completeSignIn("google", "c", "s", null)
+        assertEquals(AccountEvent.SignInFailed(Service.GOOGLE, Accounts.MAIN_ACCOUNT), events.last())
+        assertEquals(2, accounts.accounts(Service.GOOGLE).size)
+        job.cancel()
     }
 
     @Test
@@ -102,27 +191,29 @@ class ServerAccountsTest {
         store.save(Service.NOTION, StoredAccount("old", "nr", now + 60_000, "Werk"))
         accounts.syncServer()
         accounts.syncServer()
-        assertEquals(1, server.calls.count { it.startsWith("upload") })
+        assertEquals(listOf("upload notion/0 g"), server.calls.filter { it.startsWith("upload") })
         assertEquals("nr", server.uploads.single().refreshToken)
         assertNull(store.load(Service.NOTION)!!.refreshToken)
     }
 
     @Test
-    fun `disconnecting deletes on the server, later if it is unreachable, and other phones drop it`() = runBlocking {
-        server.entries[Service.CLICKUP] = ServerToken("cu", null)
+    fun `disconnecting deletes one account on the server, later if it is unreachable, and other phones drop it`() = runBlocking {
+        server.put(Service.CLICKUP, ServerToken("cu", null))
+        server.put(Service.CLICKUP, ServerToken("cu2", null, null, "a0000000001"))
         accounts.syncServer()
         server.offline = true
-        accounts.disconnect(Service.CLICKUP)
-        assertEquals(AccountStatus.DISCONNECTED, accounts.state(Service.CLICKUP).status)
+        accounts.disconnect(Service.CLICKUP, "a0000000001")
+        assertEquals(listOf("0"), accounts.accounts(Service.CLICKUP).map { it.acct })
         server.offline = false
         accounts.syncServer()
-        assertTrue(server.calls.contains("delete clickup g"))
-        assertEquals(AccountStatus.DISCONNECTED, accounts.state(Service.CLICKUP).status)
+        assertTrue(server.calls.contains("delete clickup/a0000000001 g"))
+        assertEquals(listOf("0"), accounts.accounts(Service.CLICKUP).map { it.acct })
+        assertEquals(AccountStatus.CONNECTED, accounts.state(Service.CLICKUP).status)
 
         // Disconnected elsewhere: dropped here and never uploaded back.
-        server.entries[Service.NOTION] = ServerToken("n1", null)
+        server.put(Service.NOTION, ServerToken("n1", null))
         accounts.syncServer()
-        server.entries.remove(Service.NOTION)
+        server.entries.remove(Service.NOTION to "0")
         accounts.syncServer()
         assertEquals(AccountStatus.DISCONNECTED, accounts.state(Service.NOTION).status)
         assertTrue(server.calls.none { it.startsWith("upload") })
@@ -130,7 +221,7 @@ class ServerAccountsTest {
 
     @Test
     fun `a Notion 401 is renewed by the server and gone means sign in again`() = runBlocking {
-        server.entries[Service.NOTION] = ServerToken("n1", null)
+        server.put(Service.NOTION, ServerToken("n1", null))
         accounts.syncServer()
         server.refreshResult = ServerResult.Ok(ServerToken("n2", null))
         assertEquals("n2", accounts.refresh(Service.NOTION, "n1"))
@@ -138,50 +229,68 @@ class ServerAccountsTest {
         assertNull(accounts.refresh(Service.NOTION, "n2"))
         assertEquals(AccountStatus.EXPIRED, accounts.state(Service.NOTION).status)
         assertTrue(api.calls.none { it.startsWith("refresh notion") })
+        assertTrue(server.calls.contains("refresh notion/0 g"))
+    }
+
+    @Test
+    fun `an extra Google account is renewed by the server, the main one here`() = runBlocking {
+        server.put(Service.GOOGLE, ServerToken("g2", now + 3_600_000, "extra@x.nl", "a0000000001"))
+        accounts.syncServer()
+        server.refreshResult = ServerResult.Ok(ServerToken("g3", now + 3_600_000, null, "a0000000001"))
+        assertEquals("g3", accounts.refresh(Service.GOOGLE, "g2", "a0000000001"))
+        assertTrue(api.calls.none { it.startsWith("refresh google") })
+        assertEquals("renewed", accounts.refresh(Service.GOOGLE, "g"))
+        assertTrue(api.calls.contains("refresh google gr"))
     }
 
     @Test
     fun `a Notion token close to expiry is fetched again from the server`() = runBlocking {
-        server.entries[Service.NOTION] = ServerToken("n1", now + 60_000)
+        server.put(Service.NOTION, ServerToken("n1", now + 60_000))
         accounts.syncServer()
-        server.entries[Service.NOTION] = ServerToken("n2", now + 3_600_000)
+        server.put(Service.NOTION, ServerToken("n2", now + 3_600_000))
         assertEquals("n2", accounts.token(Service.NOTION))
     }
 
     @Test
-    fun `the server reporting an expired sign-in marks it expired here`() = runBlocking {
-        store.save(Service.NOTION, StoredAccount("n1", null, null, server = true))
-        server.expired = setOf(Service.NOTION)
+    fun `the server reporting an expired account marks only that one expired here`() = runBlocking {
+        store.save(Service.NOTION, Accounts.FIRST, StoredAccount("n1", null, null, server = true))
+        store.save(Service.NOTION, "a0000000001", StoredAccount("n2", null, null, server = true))
+        server.put(Service.NOTION, ServerToken("n1", null))
+        server.expired = setOf(Service.NOTION to "a0000000001")
         accounts.syncServer()
-        assertEquals(AccountStatus.EXPIRED, Accounts(store, api, server) { now }.state(Service.NOTION).status)
+        val list = Accounts(store, api, server) { now }.accounts(Service.NOTION)
+        assertEquals(listOf(AccountStatus.CONNECTED, AccountStatus.EXPIRED), list.map { it.status })
     }
 
     @Test
     fun `ClickUp is never renewed and a 401 only picks up a newer token`() = runBlocking {
-        server.entries[Service.CLICKUP] = ServerToken("cu1", null)
+        server.put(Service.CLICKUP, ServerToken("cu1", null))
         accounts.syncServer()
         assertNull(accounts.refresh(Service.CLICKUP, "cu1"))
         assertEquals(AccountStatus.CONNECTED, accounts.state(Service.CLICKUP).status)
-        server.entries[Service.CLICKUP] = ServerToken("cu2", null)
+        server.put(Service.CLICKUP, ServerToken("cu2", null))
         assertEquals("cu2", accounts.refresh(Service.CLICKUP, "cu1"))
         assertTrue(server.calls.none { it.startsWith("refresh") })
     }
 
     @Test
-    fun `signing out of Google drops the server's sign-ins here only`() = runBlocking {
-        server.entries[Service.NOTION] = ServerToken("n1", null)
+    fun `signing out of the main Google account drops the server's accounts here only`() = runBlocking {
+        server.put(Service.NOTION, ServerToken("n1", null))
+        server.put(Service.GOOGLE, ServerToken("g2", null, null, "a0000000001"))
         accounts.syncServer()
         accounts.disconnect(Service.GOOGLE)
         assertEquals(AccountStatus.DISCONNECTED, accounts.state(Service.NOTION).status)
+        assertTrue(accounts.accounts(Service.GOOGLE).isEmpty())
         assertTrue(server.calls.none { it.startsWith("delete") })
-        assertTrue(server.entries.containsKey(Service.NOTION))
+        assertTrue(server.entries.containsKey(Service.NOTION to "0"))
     }
 
     @Test
-    fun `an API key is kept by the server and used on another phone`() = runBlocking {
-        accounts.connectKey(Service.TOGGL, "tk", "wim@x.nl")
-        assertEquals("tk", server.uploads.single().accessToken)
-        assertEquals("wim@x.nl", server.uploads.single().label)
+    fun `a Toggl key is kept by the server and used on another phone`() = runBlocking {
+        assertEquals(AddResult.Added("0"), accounts.addKey(Service.TOGGL, "tk", "42", "wim@x.nl"))
+        assertEquals("tk", server.added.single().tokens.accessToken)
+        assertEquals("42", server.added.single().accountKey)
+        assertEquals("wim@x.nl", server.added.single().label)
         assertEquals(true, store.load(Service.TOGGL)!!.server)
         assertEquals(AccountState(AccountStatus.CONNECTED, "wim@x.nl"), accounts.state(Service.TOGGL))
 
@@ -191,29 +300,30 @@ class ServerAccountsTest {
     }
 
     @Test
-    fun `an API key stays on the phone when the server is unreachable and is uploaded later`() = runBlocking {
+    fun `adding needs the server and the main Google sign-in`() = runBlocking {
         server.offline = true
-        accounts.connectKey(Service.TOGGL, "tk", "wim@x.nl")
-        assertEquals(AccountStatus.CONNECTED, accounts.state(Service.TOGGL).status)
-        assertEquals(false, store.load(Service.TOGGL)!!.server)
+        assertTrue(accounts.addKey(Service.TOGGL, "tk", "42", "wim@x.nl") is AddResult.Failed)
+        assertTrue(accounts.accounts(Service.TOGGL).isEmpty())
         server.offline = false
-        accounts.syncServer()
-        assertEquals("tk", server.uploads.last().accessToken)
-        assertEquals(true, store.load(Service.TOGGL)!!.server)
+        server.addConflict = Accounts.TOO_MANY_ACCOUNTS
+        assertEquals(AddResult.Refused(Accounts.TOO_MANY_ACCOUNTS), accounts.addKey(Service.TOGGL, "tk", "42", null))
+        store.save(Service.GOOGLE, null)
+        val noGoogle = Accounts(store, api, server) { now }
+        assertEquals(AddResult.Refused(Accounts.GOOGLE_REQUIRED), noGoogle.addKey(Service.TOGGL, "tk", "42", null))
     }
 
     @Test
     fun `Toggl is disconnected on the server and never renewed`() = runBlocking {
-        accounts.connectKey(Service.TOGGL, "tk", "wim@x.nl")
+        accounts.addKey(Service.TOGGL, "tk", "42", "wim@x.nl")
         // Nothing newer on the server: the key stays, no renewal call.
         assertNull(accounts.refresh(Service.TOGGL, "tk"))
         assertEquals(AccountStatus.CONNECTED, accounts.state(Service.TOGGL).status)
         assertTrue(server.calls.none { it.startsWith("refresh") })
         // Connected again with a new key on another phone.
-        server.entries[Service.TOGGL] = ServerToken("tk2", null, "wim@x.nl")
+        server.put(Service.TOGGL, ServerToken("tk2", null, "wim@x.nl"))
         assertEquals("tk2", accounts.refresh(Service.TOGGL, "tk"))
         accounts.disconnect(Service.TOGGL)
-        assertTrue(server.calls.contains("delete toggl g"))
+        assertTrue(server.calls.contains("delete toggl/0 g"))
         assertEquals(AccountStatus.DISCONNECTED, accounts.state(Service.TOGGL).status)
     }
 }

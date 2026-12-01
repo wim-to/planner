@@ -233,7 +233,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
   async function replayOne(op, report, blocked) {
     const { d } = op;
     if (d.check && !isTempId(d.target)) {
-      const res = await send(op.service, { path: d.check });
+      const res = await send(op.service, { path: d.check, ...(op.req.acct ? { acct: op.req.acct } : {}) });
       if (isTransient(res.status)) {
         blocked.add(op.service);
         return;

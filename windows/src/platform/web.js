@@ -3,7 +3,7 @@
 // works when the service sends the browser back in another tab (Notion can do that through its app).
 // The DOM objects are passed in so this file stays testable.
 import { createPkce, readCallback, startUrl } from '../lib/pkce.js';
-import { createWebSessions, LINKED } from '../lib/webSession.js';
+import { createWebSessions } from '../lib/webSession.js';
 
 const VERIFIER = 'planner.pkce';
 const VERIFIER_TTL = 15 * 60 * 1000;
@@ -25,7 +25,7 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
     kind: 'web',
     storage,
     accounts: async () => sessions.accounts(),
-    /** Takes the Notion and ClickUp sign-ins this Google account has on the server. */
+    /** Takes every account this Google account has on the server (extra Google, Notion, ClickUp, Toggl). */
     async syncAccounts() {
       try {
         await sessions.sync();
@@ -34,17 +34,19 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
       }
       return sessions.accounts();
     },
-    async signIn(service) {
-      // Notion and ClickUp are kept per Google account, so Google comes first.
-      if (LINKED.includes(service) && !sessions.accounts().google.connected) throw new Error('Sign-in failed (google_required)');
+    /** signIn(service, {add}): `google` without `add` is the main account; every other sign-in adds an account. */
+    async signIn(service, { add = false } = {}) {
+      // Every other account is kept per main Google account, so that one comes first.
+      const main = service === 'google' && !add;
+      if (!main && !sessions.accounts().google.connected) throw new Error('Sign-in failed (google_required)');
       const { verifier, challenge } = await createPkce(cryptoImpl);
-      pending.setItem(VERIFIER, JSON.stringify({ service, verifier, at: now() }));
+      pending.setItem(VERIFIER, JSON.stringify({ service, verifier, at: now(), ...(main ? {} : { add: true }) }));
       location.assign(startUrl(origin, service, challenge));
       return new Promise(() => {});
     },
     connectKey: async (service, key) => sessions.connectKey(service, key),
     cancelSignIn: async () => {},
-    signOut: async (service) => sessions.signOut(service),
+    signOut: async (service, acct) => sessions.signOut(service, acct),
     async request(service, req) {
       try {
         return await sessions.request(service, req);
@@ -102,7 +104,7 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
       const fresh = saved && typeof saved.at === 'number' && now() - saved.at >= 0 && now() - saved.at < VERIFIER_TTL;
       if (!fresh || saved.service !== answer.service) return { service: answer.service, error: 'verifier_missing' };
       try {
-        await sessions.redeem(answer.service, answer, saved.verifier);
+        await sessions.redeem(answer.service, answer, saved.verifier, { add: saved.add === true });
         return { service: answer.service };
       } catch (e) {
         return { service: answer.service, error: String(e.message || e) };

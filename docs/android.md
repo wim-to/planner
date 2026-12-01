@@ -12,7 +12,7 @@ Google account, and the two synced documents.
 |---|---|---|
 | `PlannerApp` | root | Creates the accounts, the repository and the stores; starts the notification channels, the background watcher and the periodic refresh |
 | `MainActivity` | root | Compose host. Handles sign-in links (`planner://auth`, `planner-debug://auth` for Dev), the `open` extra from notifications and widgets, and text shared from another app |
-| `Accounts`, `Auth` | `data/auth` | PKCE sign-in through the server for Google, Notion and ClickUp, token renewal, "sign in again"; Notion and ClickUp taken from and handed to the server (`TokenServer`, `data/api/TokensClient`) |
+| `Accounts`, `Auth` | `data/auth` | PKCE sign-in through the server for Google, Notion and ClickUp, token renewal, "sign in again"; several accounts per service: the main Google account (`main`) on the phone, every other account (extra Google accounts, Notion, ClickUp, Toggl; id `0` or `a` + 10 characters) added on and taken from the server (`TokenServer`, `data/api/TokensClient`). API clients pick the account with `account(acct)`; `AccountGroups` (`data/model`) tells which Google account a calendar belongs to |
 | `GoogleCalendarClient`, `GoogleTasksClient`, `NotionClient`, `ClickUpClient` | `data/api` | The four APIs: paging, retries, parsing (reminders, recurrence, video links, RSVP), task creation |
 | `SyncClient`, `DocSyncer` | `data/api`, `data/repo` | The synced `settings` and `planning` documents: offline copy, debounced save, merge on a 409 |
 | `PlannerRepository` | `data/repo` | Loads the visible days from every source, keeps the last good data per source, writes plans, slots, events and time entries, emits notices with undo |
@@ -121,7 +121,7 @@ Every widget shows the coming days whatever the app has open (see "The coming da
 |---|---|---|
 | Synced settings and their sync state | DataStore `planner_settings` | Yes (Android backup) |
 | Device-only state: view, date, the planning document, remembered choices, the push token the server has, Dynamische kleuren | DataStore `planner_device` | No |
-| Sign-ins (Google; for Notion and ClickUp only the access token, the server keeps the rest) | EncryptedSharedPreferences `planner_tokens` | No |
+| Sign-ins (the main Google account; for the other accounts only the access token, the server keeps the rest). Keys `<service>_*` for the main Google account and account `0`, `<service>:<acct>_*` for the others, the list in `<service>_accts`, disconnects still to send in `<service>_unlink` | EncryptedSharedPreferences `planner_tokens` | No |
 | Last loaded data (offline copy, with Recent and the timer chosen with "Hier verdergaan") | One JSON file in the no-backup folder | No |
 | Changes made offline that wait to be sent (outbox) | `planner_outbox.json` in the no-backup folder | No |
 | "Calendars on this phone" switch | DataStore `planner_device` | No |

@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.auth.StoredAccount
 import to.wim.planner.data.auth.TokenStore
@@ -165,32 +166,56 @@ class EncryptedTokenStore(context: Context) : TokenStore {
         else if (value == null) memory.remove(key) else memory[key] = value
     }
 
-    override fun load(service: Service): StoredAccount? {
-        val access = read("${service.id}_access") ?: return null
+    /** The default account keeps the key it always had (`google_…`, `notion_…`); the others add their id. */
+    private fun prefix(service: Service, acct: String) =
+        if (acct == Accounts.defaultAcct(service)) service.id else "${service.id}:$acct"
+
+    override fun load(service: Service, acct: String): StoredAccount? {
+        val p = prefix(service, acct)
+        val access = read("${p}_access") ?: return null
         return StoredAccount(
             accessToken = access,
-            refreshToken = read("${service.id}_refresh"),
-            expiresAt = read("${service.id}_expires")?.toLongOrNull(),
-            label = read("${service.id}_label"),
-            expired = read("${service.id}_expired") == "1",
-            server = read("${service.id}_server") == "1",
+            refreshToken = read("${p}_refresh"),
+            expiresAt = read("${p}_expires")?.toLongOrNull(),
+            label = read("${p}_label"),
+            expired = read("${p}_expired") == "1",
+            server = read("${p}_server") == "1",
         )
     }
 
-    override fun save(service: Service, account: StoredAccount?) {
-        write("${service.id}_access", account?.accessToken)
-        write("${service.id}_refresh", account?.refreshToken)
-        write("${service.id}_expires", account?.expiresAt?.toString())
-        write("${service.id}_label", account?.label)
-        write("${service.id}_expired", if (account?.expired == true) "1" else null)
-        write("${service.id}_server", if (account?.server == true) "1" else null)
+    override fun save(service: Service, acct: String, account: StoredAccount?) {
+        val p = prefix(service, acct)
+        write("${p}_access", account?.accessToken)
+        write("${p}_refresh", account?.refreshToken)
+        write("${p}_expires", account?.expiresAt?.toString())
+        write("${p}_label", account?.label)
+        write("${p}_expired", if (account?.expired == true) "1" else null)
+        write("${p}_server", if (account?.server == true) "1" else null)
+        if (acct != Accounts.defaultAcct(service)) {
+            val others = listed(service)
+            val next = if (account == null) others - acct else if (acct in others) others else others + acct
+            if (next != others) write("${service.id}_accts", next.joinToString(",").ifEmpty { null })
+        }
+    }
+
+    private fun listed(service: Service): List<String> =
+        read("${service.id}_accts")?.split(',')?.filter { Accounts.isAcct(it) }.orEmpty()
+
+    override fun accts(service: Service): List<String> {
+        val first = Accounts.defaultAcct(service)
+        return listOfNotNull(first.takeIf { read("${service.id}_access") != null }) + listed(service).filter { it != first }
     }
 
     override fun loadVerifier(service: Service): String? = read("${service.id}_verifier")
 
     override fun saveVerifier(service: Service, verifier: String?) = write("${service.id}_verifier", verifier)
 
-    override fun loadUnlink(service: Service): Boolean = read("${service.id}_unlink") == "1"
+    override fun loadUnlinks(service: Service): Set<String> {
+        // Before several accounts: "1" meant account 0.
+        val raw = read("${service.id}_unlink") ?: return emptySet()
+        return if (raw == "1") setOf(Accounts.FIRST) else raw.split(',').filter { Accounts.isAcct(it) }.toSet()
+    }
 
-    override fun saveUnlink(service: Service, pending: Boolean) = write("${service.id}_unlink", if (pending) "1" else null)
+    override fun saveUnlinks(service: Service, accts: Set<String>) =
+        write("${service.id}_unlink", accts.joinToString(",").ifEmpty { null })
 }

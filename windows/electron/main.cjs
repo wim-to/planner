@@ -8,7 +8,7 @@ const { pathToFileURL } = require('url');
 const Store = require('electron-store');
 const { createTokenStore } = require('./tokens.cjs');
 const { createAuth } = require('./auth.cjs');
-const { createApi } = require('./apiRequest.cjs');
+const { ACCT_RE, createApi } = require('./apiRequest.cjs');
 const { MIN, miniBounds, restoreBounds } = require('./windowState.cjs');
 const { LANGUAGES, cleanNotification, cleanTimerState, menuItems, tooltip } = require('./tray.cjs');
 const { DEFAULT_COLOR, encodePNG, tint } = require('./trayIcon.cjs');
@@ -221,9 +221,21 @@ const checkService = (service) => {
   if (!SERVICES.includes(service)) throw new Error('Unknown service');
   return service;
 };
+// An account of a service: missing (the main Google account, or account 0), "main" or a server id.
+const checkAcct = (acct) => {
+  if (acct === undefined || acct === null || acct === 'main') return acct ?? undefined;
+  if (typeof acct !== 'string' || !ACCT_RE.test(acct)) throw new Error('Invalid account');
+  return acct;
+};
+// Sign-in options: only {add: true|false} (add an account instead of the main Google sign-in).
+const checkSignInOptions = (options) => {
+  if (options === undefined || options === null) return {};
+  if (typeof options !== 'object' || Array.isArray(options) || Object.keys(options).some((k) => k !== 'add') || (options.add !== undefined && typeof options.add !== 'boolean')) throw new Error('Invalid options');
+  return { add: options.add === true };
+};
 
 handle('auth:accounts', () => auth.accounts());
-// Takes the Notion and ClickUp sign-ins from the Planner server; no input, answers like auth:accounts.
+// Takes every account of the main Google account from the Planner server; no input, answers like auth:accounts.
 handle('auth:sync', async () => {
   try {
     await auth.sync();
@@ -232,9 +244,9 @@ handle('auth:sync', async () => {
   }
   return auth.accounts();
 });
-handle('auth:signIn', async (_event, service) => {
+handle('auth:signIn', async (_event, service, options) => {
   try {
-    return await auth.signIn(checkService(service));
+    return await auth.signIn(checkService(service), checkSignInOptions(options));
   } finally {
     // The browser had the focus; bring the app back.
     showWindow();
@@ -246,8 +258,8 @@ handle('auth:connectKey', (_event, service, key) => {
   return auth.connectKey(service, key);
 });
 handle('auth:cancelSignIn', () => auth.cancelSignIn());
-handle('auth:signOut', (_event, service) => auth.signOut(checkService(service)));
-// apiRequest.cjs validates service, method, path, query and body.
+handle('auth:signOut', (_event, service, acct) => auth.signOut(checkService(service), checkAcct(acct)));
+// apiRequest.cjs validates service, method, path, query, body and account.
 handle('api:request', (_event, service, req) => api.request(service, req));
 
 // Only web links (Notion, ClickUp, Google Calendar pages), never file:// or other protocols.

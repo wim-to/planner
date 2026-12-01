@@ -2,6 +2,7 @@ package to.wim.planner.ui
 
 import android.content.res.Resources
 import to.wim.planner.R
+import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.DeadlineGroup
@@ -162,7 +163,13 @@ object Format {
         is Notice.OfflineGone -> res.getString(R.string.notice_offline_gone, n.label)
         is Notice.OfflineRefused -> res.getString(R.string.notice_offline_refused, n.label, n.error)
         is Notice.WriteFailed -> if (n.offline) res.getString(R.string.notice_write_offline) else res.getString(R.string.notice_write_failed, service(res, n.service))
-        is Notice.SignInFailed -> res.getString(R.string.notice_sign_in_failed, service(res, n.service))
+        is Notice.SignInFailed -> when (n.detail) {
+            // An extra Google account that is the main one, or an 11th account of a service.
+            Accounts.MAIN_ACCOUNT -> res.getString(R.string.error_main_account)
+            Accounts.TOO_MANY_ACCOUNTS -> res.getString(R.string.error_too_many_accounts)
+            Accounts.GOOGLE_REQUIRED -> res.getString(R.string.account_needs_google)
+            else -> res.getString(R.string.notice_sign_in_failed, service(res, n.service))
+        }
         is Notice.SignedIn -> res.getString(R.string.notice_signed_in, service(res, n.service))
         is Notice.SignInExpired -> res.getString(R.string.notice_sign_in_expired, service(res, n.service))
     }

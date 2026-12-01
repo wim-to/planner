@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import to.wim.planner.data.api.ClickUpClient
+import to.wim.planner.data.api.ClickUpIdentity
 import to.wim.planner.data.api.TogglClient
 import to.wim.planner.data.api.GoogleCalendarClient
 import to.wim.planner.data.api.GoogleTasksClient
@@ -76,8 +77,9 @@ class PlannerApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val http = OkHttpTransport()
-        accounts = Accounts(EncryptedTokenStore(this), AuthClient(http), TokensClient(http))
-        // Writes made offline wait here and are sent again before every refresh (data/model/Outbox.kt).
+        accounts = Accounts(EncryptedTokenStore(this), AuthClient(http), TokensClient(http), ClickUpIdentity(http))
+        // Writes made offline wait here and are sent again before every refresh (data/model/Outbox.kt),
+        // each with the account it was made with.
         lateinit var callers: Map<String, ServiceCaller>
         val bases = mapOf(
             "google" to GoogleCalendarClient.BASE,
@@ -87,7 +89,7 @@ class PlannerApp : Application() {
         )
         val outbox = Outbox(
             storage = OutboxFile(this),
-            send = { service, req -> callers.getValue(service).raw(req.method, Outbox.urlOf(bases.getValue(service), req), req.body) },
+            send = { service, req -> callers.getValue(service).forAccount(req.acct).raw(req.method, Outbox.urlOf(bases.getValue(service), req), req.body) },
             bases = bases,
         )
         val googleCaller = ServiceCaller(http, accounts, Service.GOOGLE, outbox = outbox)

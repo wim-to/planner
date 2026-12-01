@@ -77,7 +77,6 @@ import to.wim.planner.data.model.TogglClientRef
 import to.wim.planner.data.model.TogglConfig
 import to.wim.planner.data.model.TogglProject
 import to.wim.planner.data.model.TogglWorkspace
-import to.wim.planner.data.repo.TogglConnect
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.runtime.mutableIntStateOf
@@ -93,6 +92,13 @@ import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.SettingRow
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.viewmodel.PlannerViewModel
+import to.wim.planner.data.auth.AccountInfo
+import to.wim.planner.data.auth.AccountStatus
+import to.wim.planner.data.auth.Accounts
+import to.wim.planner.data.model.AccountGroups
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import to.wim.planner.ui.components.SwitchRow
 
 /** A project: name, colour, task sources and time tracking. */
@@ -124,6 +130,13 @@ fun ProjectEditor(
     var confirmDelete by remember { mutableStateOf(false) }
     var notTimeDb by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val lists by vm.accountLists.collectAsState()
+    // The account a source is read with, shown when its service has several.
+    fun accountLabel(service: Service, acct: String?): String? {
+        val list = lists[service].orEmpty()
+        if (list.size <= 1) return null
+        return list.firstOrNull { it.acct == (acct ?: Accounts.defaultAcct(service)) }?.label
+    }
 
     FullScreenDialog(
         title = stringResource(if (isNew) R.string.project_new else R.string.project_edit),
@@ -144,9 +157,9 @@ fun ProjectEditor(
         if (sources.isEmpty()) Text(stringResource(R.string.sources_none), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         sources.forEachIndexed { i, src ->
             when (src) {
-                is NotionSource -> NotionSourceRow(src, vm, onChange = { sources[i] = it }, onRemove = { sources.removeAt(i) })
-                is ClickUpSource -> ClickUpSourceRow(src, onChange = { sources[i] = it }, onRemove = { sources.removeAt(i) })
-                is GoogleTasksSource -> GoogleTasksSourceRow(src, onRemove = { sources.removeAt(i) })
+                is NotionSource -> NotionSourceRow(src, vm, accountLabel(Service.NOTION, src.acct), onChange = { sources[i] = it }, onRemove = { sources.removeAt(i) })
+                is ClickUpSource -> ClickUpSourceRow(src, accountLabel(Service.CLICKUP, src.acct), onChange = { sources[i] = it }, onRemove = { sources.removeAt(i) })
+                is GoogleTasksSource -> GoogleTasksSourceRow(src, accountLabel(Service.GOOGLE, src.acct), onRemove = { sources.removeAt(i) })
             }
         }
         FlowRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -164,7 +177,7 @@ fun ProjectEditor(
         SectionTitle(stringResource(R.string.time_tracking), place = if (t != null) Place.NOTION else if (g != null) Place.TOGGL else null)
         when {
             t != null -> TimeConfigEditor(t, vm, notionConnected, onChange = { tracking = tracking.withTime(it) }, onPickDb = { pickTimeDb = true }, onRemove = { tracking = tracking.withTime(null) })
-            g != null -> TogglConfigEditor(g, vm, onChange = { tracking = tracking.withToggl(it) }, onRemove = { tracking = tracking.withToggl(null); choosingToggl = false })
+            g != null -> TogglConfigEditor(g, vm, lists[Service.TOGGL].orEmpty(), onChange = { tracking = tracking.withToggl(it) }, onRemove = { tracking = tracking.withToggl(null); choosingToggl = false })
             choosingToggl -> TogglSetUp(vm, googleConnected, togglConnected, onReady = { tracking = tracking.withToggl(it) }, onCancel = { choosingToggl = false })
             else -> FlowRow(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 AddButton(stringResource(R.string.time_tracking_notion), enabled = notionConnected) { pickTimeDb = true }
@@ -175,24 +188,28 @@ fun ProjectEditor(
     }
 
     if (pickColor) ColorPicker(color, onPick = { c -> c?.let { color = it }; pickColor = false }, onDismiss = { pickColor = false }, allowDefault = false)
-    if (addNotion) DatabasePicker(vm, onPick = { db -> sources.add(NotionSource(db.id, db.title)); addNotion = false }, onDismiss = { addNotion = false })
+    if (addNotion) DatabasePicker(vm, onPick = { db, acct -> sources.add(NotionSource(db.id, db.title, acct = stored(acct))); addNotion = false }, onDismiss = { addNotion = false })
     if (pickTimeDb) {
-        DatabasePicker(vm, onPick = { db ->
+        DatabasePicker(vm, onPick = { db, acct ->
             pickTimeDb = false
             // The fields are guessed from the database; each one can be changed below.
             scope.launch {
-                val sc = runCatching { vm.repo.schema(db.id) }.getOrNull()
+                val sc = runCatching { vm.repo.schema(db.id, acct) }.getOrNull()
                 val guess = sc?.let { TimeFields.detect(db.id, db.title, it.titleProp, it.timeProps()) }
                 notTimeDb = if (sc != null && guess == null) db.title.ifBlank { db.id } else null
-                if (guess != null) tracking = tracking.withTime(guess)
-                if (sc == null) tracking = tracking.withTime(TimeConfig(db = db.id, title = "", date = "", status = "", running = "", done = "", dbTitle = db.title))
+                if (guess != null) tracking = tracking.withTime(guess.copy(acct = stored(acct)))
+                if (sc == null) tracking = tracking.withTime(TimeConfig(db = db.id, title = "", date = "", status = "", running = "", done = "", dbTitle = db.title, acct = stored(acct)))
                 choosingToggl = false
             }
         }, onDismiss = { pickTimeDb = false })
     }
-    if (addClickUp) ClickUpPicker(vm, onPick = { node -> sources.add(ClickUpSource(node.level, node.id, node.name, mine = false, team = node.team)); addClickUp = false }, onDismiss = { addClickUp = false })
+    if (addClickUp) ClickUpPicker(vm, onPick = { node, acct -> sources.add(ClickUpSource(node.level, node.id, node.name, mine = false, team = node.team, acct = stored(acct))); addClickUp = false }, onDismiss = { addClickUp = false })
     if (addGoogleTasks) {
-        GoogleTasksPicker(vm, onPick = { l -> if (sources.none { it is GoogleTasksSource && it.id == l.id }) sources.add(GoogleTasksSource(l.id, l.title)); addGoogleTasks = false }, onDismiss = { addGoogleTasks = false })
+        GoogleTasksPicker(vm, onPick = { l, acct ->
+            val a = acct.takeIf { it != Accounts.MAIN }
+            if (sources.none { it is GoogleTasksSource && it.id == l.id }) sources.add(GoogleTasksSource(l.id, l.title, acct = a))
+            addGoogleTasks = false
+        }, onDismiss = { addGoogleTasks = false })
     }
     if (confirmDelete) {
         ConfirmDialog(stringResource(R.string.project_delete_title), project.name, stringResource(R.string.action_delete), onConfirm = { confirmDelete = false; onDelete() }, onDismiss = { confirmDelete = false })
@@ -215,8 +232,9 @@ private fun TogglSetUp(vm: PlannerViewModel, googleConnected: Boolean, togglConn
     LaunchedEffect(togglConnected, attempt) {
         if (!togglConnected) return@LaunchedEffect
         loadFailed = false
-        runCatching { vm.repo.togglWorkspaces() }
-            .onSuccess { list -> list.firstOrNull()?.let { ready(TogglConfig(it.id, it.name, TogglConfig.WORKSPACE)) } ?: run { loadFailed = true } }
+        val acct = vm.accountLists.value[Service.TOGGL].orEmpty().firstOrNull { it.status == AccountStatus.CONNECTED }?.acct
+        runCatching { vm.repo.togglWorkspaces(acct) }
+            .onSuccess { list -> list.firstOrNull()?.let { ready(TogglConfig(it.id, it.name, TogglConfig.WORKSPACE, acct = stored(acct))) } ?: run { loadFailed = true } }
             .onFailure { loadFailed = true }
     }
     SourceCard(
@@ -243,12 +261,8 @@ private fun TogglSetUp(vm: PlannerViewModel, googleConnected: Boolean, togglConn
                     onClick = {
                         busy = true
                         scope.launch {
-                            error = when (vm.repo.connectToggl(key)) {
-                                TogglConnect.Connected -> { key = ""; null }
-                                TogglConnect.Refused -> R.string.toggl_key_refused
-                                TogglConnect.RateLimited -> R.string.error_toggl_rate_limited
-                                is TogglConnect.Failed -> R.string.toggl_connect_failed
-                            }
+                            error = togglError(vm.repo.connectToggl(key))
+                            if (error == null) key = ""
                             busy = false
                         }
                     },
@@ -267,48 +281,57 @@ private fun TogglSetUp(vm: PlannerViewModel, googleConnected: Boolean, togglConn
 }
 
 /**
- * A project's Toggl setup: workspace, scope (the whole workspace, one client or one project) and
- * the client or project; Toggl entries are only shown in Planner, never written.
+ * A project's Toggl setup: workspace (of every connected Toggl account, grouped per account when
+ * there are several), scope (the whole workspace, one client or one project) and the client or
+ * project.
  */
 @Composable
-private fun TogglConfigEditor(g: TogglConfig, vm: PlannerViewModel, onChange: (TogglConfig) -> Unit, onRemove: () -> Unit) {
-    var workspaces by remember { mutableStateOf<List<TogglWorkspace>?>(null) }
+private fun TogglConfigEditor(g: TogglConfig, vm: PlannerViewModel, accounts: List<AccountInfo>, onChange: (TogglConfig) -> Unit, onRemove: () -> Unit) {
+    // The workspaces with the account they come from.
+    var workspaces by remember { mutableStateOf<List<Pair<String, TogglWorkspace>>?>(null) }
+    val connected = accounts.filter { it.status == AccountStatus.CONNECTED }
+    val acct = g.acct ?: Accounts.FIRST
     // A scope chosen but not completed with a client or project yet: the setup stays as it was until it is.
     var scope by remember(g.scope) { mutableStateOf(g.scope) }
-    var clients by remember(g.workspaceId) { mutableStateOf<List<TogglClientRef>?>(null) }
-    var projects by remember(g.workspaceId) { mutableStateOf<List<TogglProject>?>(null) }
+    var clients by remember(g.workspaceId, g.acct) { mutableStateOf<List<TogglClientRef>?>(null) }
+    var projects by remember(g.workspaceId, g.acct) { mutableStateOf<List<TogglProject>?>(null) }
     // The workspaces and the scope's list fail on their own; Opnieuw proberen loads what is missing.
     var attempt by remember { mutableIntStateOf(0) }
     var spacesFailed by remember { mutableStateOf(false) }
-    var listFailed by remember(g.workspaceId) { mutableStateOf(false) }
+    var listFailed by remember(g.workspaceId, g.acct) { mutableStateOf(false) }
     val failed = spacesFailed || listFailed
     LaunchedEffect(attempt) {
         if (workspaces != null) return@LaunchedEffect
         spacesFailed = false
-        runCatching { vm.repo.togglWorkspaces() }.onSuccess { workspaces = it }.onFailure { spacesFailed = true }
+        runCatching { connected.flatMap { a -> vm.repo.togglWorkspaces(a.acct).map { a.acct to it } } }
+            .onSuccess { workspaces = it }.onFailure { spacesFailed = true }
     }
-    LaunchedEffect(g.workspaceId, scope, attempt) {
+    LaunchedEffect(g.workspaceId, g.acct, scope, attempt) {
         listFailed = false
         when (scope) {
-            TogglConfig.CLIENT -> if (clients == null) runCatching { vm.repo.togglClients(g.workspaceId) }.onSuccess { clients = it }.onFailure { listFailed = true }
-            TogglConfig.PROJECT -> if (projects == null) runCatching { vm.repo.togglProjects(g.workspaceId) }.onSuccess { projects = it }.onFailure { listFailed = true }
+            TogglConfig.CLIENT -> if (clients == null) runCatching { vm.repo.togglClients(g.workspaceId, g.acct) }.onSuccess { clients = it }.onFailure { listFailed = true }
+            TogglConfig.PROJECT -> if (projects == null) runCatching { vm.repo.togglProjects(g.workspaceId, g.acct) }.onSuccess { projects = it }.onFailure { listFailed = true }
         }
     }
     SourceCard(
         Place.TOGGL,
         stringResource(R.string.place_toggl),
-        g.workspaceName.ifBlank { null },
+        listOfNotNull(g.workspaceName.ifBlank { null }, accounts.takeIf { it.size > 1 }?.firstOrNull { it.acct == acct }?.label).joinToString(" · ").ifEmpty { null },
         actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.toggl_remove)) } },
     ) {
-        val spaces = workspaces.orEmpty().ifEmpty { listOf(TogglWorkspace(g.workspaceId, g.workspaceName)) }
+        val spaces = workspaces.orEmpty().ifEmpty { listOf(acct to TogglWorkspace(g.workspaceId, g.workspaceName)) }
+        val several = connected.size > 1
         ChoiceField(
             label = stringResource(R.string.toggl_workspace),
             value = g.workspaceName.ifBlank { g.workspaceId.toString() },
             options = spaces,
-            optionLabel = { it.name.ifBlank { it.id.toString() } },
-            onChoose = { w -> if (w.id != g.workspaceId) onChange(TogglConfig(w.id, w.name, TogglConfig.WORKSPACE, raw = g.raw)) },
+            optionLabel = { it.second.name.ifBlank { it.second.id.toString() } },
+            onChoose = { (a, w) ->
+                if (w.id != g.workspaceId || a != acct) onChange(TogglConfig(w.id, w.name, TogglConfig.WORKSPACE, raw = g.raw, acct = stored(a)))
+            },
             enabled = workspaces != null,
             contentPadding = CardField,
+            groupOf = if (several) ({ (a, _) -> accounts.firstOrNull { it.acct == a }?.label ?: a }) else null,
         )
         ChoiceField(
             label = stringResource(R.string.toggl_scope),
@@ -388,13 +411,13 @@ private fun AddButton(label: String, enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, onChange: (NotionSource) -> Unit, onRemove: () -> Unit) {
+private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, account: String?, onChange: (NotionSource) -> Unit, onRemove: () -> Unit) {
     var schema by remember(src.db) { mutableStateOf<NotionSchema?>(null) }
-    LaunchedEffect(src.db) { schema = runCatching { vm.repo.schema(src.db) }.getOrNull() }
+    LaunchedEffect(src.db) { schema = runCatching { vm.repo.schema(src.db, src.acct) }.getOrNull() }
     SourceCard(
         Place.NOTION,
         src.title.ifBlank { src.db },
-        null,
+        account,
         actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.source_remove)) } },
     ) {
         val sc = schema
@@ -421,11 +444,11 @@ private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, onChange: (
 }
 
 @Composable
-private fun ClickUpSourceRow(src: ClickUpSource, onChange: (ClickUpSource) -> Unit, onRemove: () -> Unit) {
+private fun ClickUpSourceRow(src: ClickUpSource, account: String?, onChange: (ClickUpSource) -> Unit, onRemove: () -> Unit) {
     SourceCard(
         Place.CLICKUP,
         src.title,
-        stringResource(levelLabel(src.level)),
+        listOfNotNull(stringResource(levelLabel(src.level)), account).joinToString(" · "),
         actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.source_remove)) } },
     ) {
         SwitchRow(title = stringResource(R.string.source_mine), checked = src.mine, onChange = { onChange(src.copy(mine = it)) })
@@ -441,11 +464,11 @@ private fun ClickUpSourceRow(src: ClickUpSource, onChange: (ClickUpSource) -> Un
 }
 
 @Composable
-private fun GoogleTasksSourceRow(src: GoogleTasksSource, onRemove: () -> Unit) {
+private fun GoogleTasksSourceRow(src: GoogleTasksSource, account: String?, onRemove: () -> Unit) {
     SourceCard(
         Place.GTASKS,
         src.title,
-        null,
+        account,
         actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.source_remove)) } },
     ) {
         // The planning of Google Tasks tasks is kept by Planner; the deadline is the task's due date.
@@ -480,7 +503,7 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
     val current by rememberUpdatedState(t)
     val change by rememberUpdatedState(onChange)
     LaunchedEffect(t.db) {
-        val sc = runCatching { vm.repo.schema(t.db) }.getOrNull()
+        val sc = runCatching { vm.repo.schema(t.db, t.acct) }.getOrNull()
         failed = sc == null
         schema = sc
         if (sc != null) {
@@ -588,15 +611,41 @@ private fun ExtraPropsEditor(t: TimeConfig, props: List<TimeFields.Prop>, onChan
     if (list.isEmpty() && free.isEmpty()) Text(stringResource(R.string.extra_none_available), Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** Search the Notion databases Planner was given access to. */
+/** How a picked item stores its account: account "0" needs no `acct` (spec section 3). */
+private fun stored(acct: String?): String? = acct?.takeIf { it != Accounts.FIRST }
+
+/** The connected accounts of [service], for a picker. */
 @Composable
-fun DatabasePicker(vm: PlannerViewModel, onPick: (DatabaseHit) -> Unit, onDismiss: () -> Unit) {
+private fun pickerAccounts(vm: PlannerViewModel, service: Service): List<AccountInfo> {
+    val lists by vm.accountLists.collectAsState()
+    return lists[service].orEmpty().filter { it.status == AccountStatus.CONNECTED }
+}
+
+/** A heading above one account's items in a picker list, when there are several accounts. */
+@Composable
+private fun AccountHeading(label: String) {
+    Text(
+        label,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() },
+    )
+}
+
+/**
+ * Search the Notion databases Planner was given access to, in every connected Notion account
+ * (grouped per account when there are several). [onPick] gets the database and its account.
+ */
+@Composable
+fun DatabasePicker(vm: PlannerViewModel, onPick: (DatabaseHit, String) -> Unit, onDismiss: () -> Unit) {
+    val accounts = pickerAccounts(vm, Service.NOTION)
     var query by remember { mutableStateOf("") }
-    var hits by remember { mutableStateOf<List<DatabaseHit>?>(null) }
+    var hits by remember { mutableStateOf<List<Pair<AccountInfo, List<DatabaseHit>>>?>(null) }
     var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(query) {
+    LaunchedEffect(query, accounts) {
         kotlinx.coroutines.delay(300)
-        runCatching { vm.repo.searchDatabases(query) }.onSuccess { hits = it; failed = false }.onFailure { failed = true }
+        runCatching { accounts.map { a -> a to vm.repo.searchDatabases(query, a.acct) } }
+            .onSuccess { hits = it; failed = false }.onFailure { failed = true }
     }
     InputSheet(
         title = stringResource(R.string.pick_database),
@@ -604,42 +653,53 @@ fun DatabasePicker(vm: PlannerViewModel, onPick: (DatabaseHit) -> Unit, onDismis
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     ) {
         OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.search)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        val list = hits
+        val groups = hits
         when {
             failed -> Text(stringResource(R.string.load_failed), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
-            list == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            list.isEmpty() -> Text(stringResource(R.string.databases_none), Modifier.padding(top = 12.dp))
+            groups == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            groups.all { it.second.isEmpty() } -> Text(stringResource(R.string.databases_none), Modifier.padding(top = 12.dp))
             else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                items(list.size) { i ->
-                    ListItem(
-                        headlineContent = { Text(list[i].title.ifBlank { list[i].id }) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.selectable(false, onClick = { onPick(list[i]) }, role = Role.Button),
-                    )
+                groups.filter { it.second.isNotEmpty() }.forEach { (a, list) ->
+                    if (groups.size > 1) item { AccountHeading(a.label ?: a.acct) }
+                    items(list.size) { i ->
+                        ListItem(
+                            headlineContent = { Text(list[i].title.ifBlank { list[i].id }) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.selectable(false, onClick = { onPick(list[i], a.acct) }, role = Role.Button),
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** Walk the ClickUp hierarchy and choose a workspace, space, folder or list. */
+/**
+ * Walk the ClickUp hierarchy and choose a workspace, space, folder or list. The workspaces of every
+ * connected ClickUp account come first (grouped per account when there are several); below a
+ * workspace everything is read with its account. [onPick] gets the node and its account.
+ */
 @Composable
-private fun ClickUpPicker(vm: PlannerViewModel, onPick: (CuNode) -> Unit, onDismiss: () -> Unit) {
+private fun ClickUpPicker(vm: PlannerViewModel, onPick: (CuNode, String) -> Unit, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val accounts = pickerAccounts(vm, Service.CLICKUP)
     val path = remember { mutableStateListOf<CuNode>() }
-    var nodes by remember { mutableStateOf<List<CuNode>?>(null) }
+    // The account of the workspace being walked.
+    var acct by remember { mutableStateOf(Accounts.FIRST) }
+    var nodes by remember { mutableStateOf<List<Pair<String, CuNode>>?>(null) }
     var failed by remember { mutableStateOf(false) }
     fun load() {
         nodes = null
         failed = false
         scope.launch {
             val here = path.lastOrNull()
+            val a = acct
             runCatching {
                 when (here?.level) {
-                    null -> vm.repo.clickUpTeams()
-                    "workspace" -> vm.repo.clickUpSpaces(here.id)
-                    "space" -> vm.repo.clickUpFolders(here.team, here.id) + vm.repo.clickUpSpaceLists(here.team, here.id)
-                    "folder" -> vm.repo.clickUpFolderLists(here.team, here.id)
+                    null -> accounts.flatMap { x -> vm.repo.clickUpTeams(x.acct).map { x.acct to it } }
+                    "workspace" -> vm.repo.clickUpSpaces(here.id, a).map { a to it }
+                    "space" -> (vm.repo.clickUpFolders(here.team, here.id, a) + vm.repo.clickUpSpaceLists(here.team, here.id, a)).map { a to it }
+                    "folder" -> vm.repo.clickUpFolderLists(here.team, here.id, a).map { a to it }
                     else -> emptyList()
                 }
             }.onSuccess { nodes = it }.onFailure { failed = true }
@@ -649,7 +709,7 @@ private fun ClickUpPicker(vm: PlannerViewModel, onPick: (CuNode) -> Unit, onDism
     InputSheet(
         title = path.lastOrNull()?.name ?: stringResource(R.string.source_add_clickup),
         onDismiss = onDismiss,
-        confirmButton = { path.lastOrNull()?.let { here -> Button(onClick = { onPick(here) }) { Text(stringResource(R.string.pick_this, here.name)) } } },
+        confirmButton = { path.lastOrNull()?.let { here -> Button(onClick = { onPick(here, acct) }) { Text(stringResource(R.string.pick_this, here.name)) } } },
         dismissButton = {
             TextButton(onClick = { if (path.isEmpty()) onDismiss() else { path.removeAt(path.size - 1); load() } }) {
                 Text(stringResource(if (path.isEmpty()) R.string.action_cancel else R.string.action_back))
@@ -662,29 +722,40 @@ private fun ClickUpPicker(vm: PlannerViewModel, onPick: (CuNode) -> Unit, onDism
             list == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             list.isEmpty() -> Text(stringResource(R.string.clickup_empty))
             else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                items(list.size) { i ->
-                    val n = list[i]
-                    ListItem(
-                        headlineContent = { Text(n.name) },
-                        supportingContent = { Text(stringResource(levelLabel(n.level))) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.selectable(false, onClick = { if (n.level == "list") onPick(n) else { path.add(n); load() } }, role = Role.Button),
-                    )
+                val grouped = AccountGroups.group(list, accounts.map { it.acct }) { it.first }
+                grouped.forEach { (a, group) ->
+                    if (path.isEmpty() && accounts.size > 1) item { AccountHeading(accounts.firstOrNull { it.acct == a }?.label ?: a) }
+                    items(group.size) { i ->
+                        val (nodeAcct, n) = group[i]
+                        ListItem(
+                            headlineContent = { Text(n.name) },
+                            supportingContent = { Text(stringResource(levelLabel(n.level))) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.selectable(false, onClick = {
+                                acct = nodeAcct
+                                if (n.level == "list") onPick(n, nodeAcct) else { path.add(n); load() }
+                            }, role = Role.Button),
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** Choose one of the Google account's task lists (`users/@me/lists`). */
+/**
+ * Choose a task list (`users/@me/lists`) of the main Google account or an extra one (grouped per
+ * account when there are several). [onPick] gets the list and its account.
+ */
 @Composable
-private fun GoogleTasksPicker(vm: PlannerViewModel, onPick: (GTaskList) -> Unit, onDismiss: () -> Unit) {
+private fun GoogleTasksPicker(vm: PlannerViewModel, onPick: (GTaskList, String) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    var lists by remember { mutableStateOf<List<GTaskList>?>(null) }
+    val accounts = pickerAccounts(vm, Service.GOOGLE)
+    var lists by remember { mutableStateOf<List<Pair<AccountInfo, List<GTaskList>>>?>(null) }
     var failed by remember { mutableStateOf(false) }
     var scopeMissing by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        runCatching { vm.repo.googleTaskLists() }
+    LaunchedEffect(accounts) {
+        runCatching { accounts.map { a -> a to vm.repo.googleTaskLists(a.acct) } }
             .onSuccess { lists = it }
             .onFailure { scopeMissing = GoogleScope.isScopeError(it); failed = true }
     }
@@ -697,20 +768,23 @@ private fun GoogleTasksPicker(vm: PlannerViewModel, onPick: (GTaskList) -> Unit,
             }
         },
     ) {
-        val list = lists
+        val groups = lists
         when {
             scopeMissing -> Text(stringResource(R.string.error_google_scope), color = MaterialTheme.colorScheme.error)
             failed -> Text(stringResource(R.string.load_failed), color = MaterialTheme.colorScheme.error)
-            list == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            list.isEmpty() -> Text(stringResource(R.string.gtasks_no_lists))
+            groups == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            groups.all { it.second.isEmpty() } -> Text(stringResource(R.string.gtasks_no_lists))
             else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                items(list.size) { i ->
-                    val l = list[i]
-                    ListItem(
-                        headlineContent = { Text(l.title) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.selectable(false, onClick = { onPick(l) }, role = Role.Button),
-                    )
+                groups.filter { it.second.isNotEmpty() }.forEach { (a, list) ->
+                    if (groups.size > 1) item { AccountHeading(a.label ?: a.acct) }
+                    items(list.size) { i ->
+                        val l = list[i]
+                        ListItem(
+                            headlineContent = { Text(l.title) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.selectable(false, onClick = { onPick(l, a.acct) }, role = Role.Button),
+                        )
+                    }
                 }
             }
         }

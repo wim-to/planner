@@ -3,9 +3,9 @@
 // Everything except accounts and "Start bij aanmelden" is in the synced settings document.
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown16Regular, ArrowSwap16Regular, ArrowUp16Regular, CalendarClock16Regular, ChevronRight16Regular, Delete16Regular, LockClosed16Regular, Open16Regular } from '@fluentui/react-icons';
-import { busyOnly, calendarAddress, groupCalendars } from '../lib/calendars.js';
+import { busyOnly, calendarAddress, calendarsByAccount, groupCalendars } from '../lib/calendars.js';
 import { useStore } from '../store/useStore.js';
-import { ROUNDING, VIEWS, exportSettings, importSettings, sourceFields } from '../lib/settings.js';
+import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
 import { LANGUAGE_CHOICES, LANGUAGE_NAMES } from '../lib/language.js';
 import { LEADS, LONG_RUNNING, normalizeNotify } from '../lib/notify.js';
@@ -63,74 +63,173 @@ function Check({ label, checked, onChange, disabled }) {
   );
 }
 
+/** A select; an entry `{ group, options }` is an option group (the accounts of a service). */
 function Select({ value, onChange, options, label, ...rest }) {
+  const option = ([v, l]) => (
+    <option key={String(v)} value={v}>
+      {l}
+    </option>
+  );
   return (
     <select className="input" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} {...rest}>
-      {options.map(([v, l]) => (
-        <option key={String(v)} value={v}>
-          {l}
-        </option>
-      ))}
+      {options.map((o) =>
+        Array.isArray(o) ? (
+          option(o)
+        ) : (
+          <optgroup key={o.group} label={o.group}>
+            {o.options.map(option)}
+          </optgroup>
+        ),
+      )}
     </select>
   );
 }
 
 // ---------------- accounts ----------------
+const ACCOUNT_SERVICES = ['google', 'notion', 'clickup', 'toggl'];
+
+/** The connected accounts of a service that can be used now (not expired), from accounts().list. */
+export const liveAccounts = (accounts, service) => ((accounts.list && accounts.list[service]) || []).filter((a) => !a.expired);
+
+/** An account's label: its e-mail or workspace name, else the service's name. */
+const accountLabel = (t, service, a) => (a && a.name) || t(`service.${service}`);
+
+/**
+ * Instellingen › Accounts (spec section 3): the main Google account first ("Hoofdaccount", only
+ * Afmelden), then per service every connected account with Loskoppelen (after a yes/no question)
+ * and one "+ Account toevoegen". Toggl's API token is typed in the side panel.
+ */
 function Accounts() {
   const t = useT();
   const accounts = useStore((s) => s.accounts);
   const signingIn = useStore((s) => s.signingIn);
   const platform = useStore((s) => s.platform);
+  // The main account's address when the sign-in didn't give one: its primary calendar.
+  const primary = useStore((s) => (s.calendars.find((c) => c.primary && (c.acct || 'main') === 'main') || {}).id);
   const { signIn, signOut, cancelSignIn, ask } = useStore.getState();
-  const disconnect = async (svc) => {
-    const service = t(`service.${svc}`);
-    const body = svc === 'google' ? t('account.disconnectBody') : t('account.disconnectBodyLinked', { service });
-    const ok = await ask({ title: t('account.disconnectTitle', { service }), body, options: [{ value: true, label: t('account.disconnect'), danger: true }], cancel: true });
-    if (ok) signOut(svc);
+  const [togglKey, setTogglKey] = useState(false);
+  const google = !!accounts.google?.connected;
+  const signOutMain = async () => {
+    const ok = await ask({ title: t('account.signOutTitle'), body: t('account.disconnectBody'), options: [{ value: true, label: t('account.signOut'), danger: true }], cancel: true });
+    if (ok) signOut('google');
   };
+  const disconnect = async (svc, a) => {
+    const service = t(`service.${svc}`);
+    const ok = await ask({ title: t('account.disconnectTitle', { service: accountLabel(t, svc, a) }), body: t('account.disconnectBodyLinked', { service }), options: [{ value: true, label: t('account.disconnect'), danger: true }], cancel: true });
+    if (ok) signOut(svc, a.acct);
+  };
+  const add = (svc) => (svc === 'toggl' ? setTogglKey(true) : signIn(svc, { add: true }));
   return (
     <Section id="s-accounts" title={t('settings.accounts')}>
-      <div className="list">
-        {['google', 'notion', 'clickup', ...(accounts.toggl?.connected ? ['toggl'] : [])].map((svc) => {
-          const a = accounts[svc] || {};
-          // Notion and ClickUp are kept per Google account (spec section 3), so Google comes first.
-          const needsGoogle = svc !== 'google' && !accounts.google?.connected && !a.connected;
-          const status = signingIn === svc ? t('settings.signingIn') : needsGoogle ? t('account.needsGoogle') : a.expired ? t('account.expired') : a.connected ? a.workspaceName || t('account.connected') : t('account.notConnected');
-          return (
-            <div key={svc} className="list-row">
+      {ACCOUNT_SERVICES.map((svc) => {
+        const list = ((accounts.list && accounts.list[svc]) || []).filter((a) => !a.main);
+        const main = svc === 'google' ? (accounts.list?.google || []).find((a) => a.main) : null;
+        return (
+          <div key={svc} className="stack" style={{ gap: 6 }}>
+            <h3 className="section-title row" style={{ gap: 6 }}>
               <PlaceIcon place={svc} />
-              <span className="grow">
-                <strong>{t(`service.${svc}`)}</strong>
-                <br />
-                <span className={`small ${a.expired ? 'text-danger' : 'muted'}`}>{status}</span>
-              </span>
-              {signingIn === svc && platform.kind === 'windows' ? (
-                <button type="button" className="btn small" onClick={cancelSignIn}>
-                  {t('common.cancel')}
-                </button>
-              ) : a.connected && !a.expired ? (
-                <span className="row" style={{ gap: 4 }}>
-                  {/* As Time Tracker: Notion's consent page again, to share more (or fewer) pages with Planner. */}
-                  {svc === 'notion' && (
-                    <button type="button" className="btn small" disabled={!!signingIn} onClick={() => signIn('notion')}>
-                      {t('settings.choosePages')}
+              {t(`service.${svc}`)}
+            </h3>
+            <div className="list">
+              {svc === 'google' && (
+                <div className="list-row">
+                  <span className="grow ellipsis">
+                    <strong>{google ? (main && main.name) || primary || t('account.connected') : t(accounts.google?.expired ? 'account.expired' : 'account.notConnected')}</strong>
+                    <br />
+                    <span className={`small ${!google && accounts.google?.expired ? 'text-danger' : 'muted'}`}>{google ? t('account.main') : signingIn === 'google' ? t('settings.signingIn') : t('account.mainHint')}</span>
+                  </span>
+                  {google ? (
+                    <button type="button" className="btn small" onClick={signOutMain}>
+                      {t('account.signOut')}
                     </button>
+                  ) : (
+                    signingIn !== 'google' && (
+                      <button type="button" className="btn small primary" disabled={!!signingIn} onClick={() => signIn('google')}>
+                        {accounts.google?.expired ? t('account.reconnect') : t('account.connect')}
+                      </button>
+                    )
                   )}
-                  <button type="button" className="btn small" onClick={() => disconnect(svc)}>
+                </div>
+              )}
+              {list.map((a) => (
+                <div key={a.acct} className="list-row">
+                  <span className="grow ellipsis">
+                    <strong>{accountLabel(t, svc, a)}</strong>
+                    {a.expired && (
+                      <>
+                        <br />
+                        <span className="small text-danger">{t('account.expired')}</span>
+                      </>
+                    )}
+                  </span>
+                  <button type="button" className="btn small" onClick={() => disconnect(svc, a)}>
                     {t('account.disconnect')}
                   </button>
-                </span>
-              ) : (
-                <button type="button" className="btn small primary" disabled={!!signingIn || needsGoogle} onClick={() => signIn(svc)}>
-                  {a.expired ? t('account.reconnect') : t('account.connect')}
-                </button>
-              )}
+                </div>
+              ))}
             </div>
-          );
-        })}
-      </div>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              {signingIn === svc && platform.kind === 'windows' ? (
+                <>
+                  <span className="muted small">{t('settings.signingIn')}</span>
+                  <button type="button" className="btn small" onClick={cancelSignIn}>
+                    {t('common.cancel')}
+                  </button>
+                </>
+              ) : (
+                (svc !== 'google' || google) && (
+                  <button type="button" className="btn small" disabled={!google || !!signingIn} onClick={() => add(svc)}>
+                    {t('account.add')}
+                  </button>
+                )
+              )}
+              {svc !== 'google' && !google && <span className="muted small">{t('account.needsGoogle')}</span>}
+              {svc === 'notion' && google && list.length > 0 && <span className="muted small">{t('account.notionPagesHint')}</span>}
+            </div>
+          </div>
+        );
+      })}
+      {togglKey && <TogglKeyPanel onClose={() => setTogglKey(false)} />}
     </Section>
   );
+}
+
+/** Toggl Track's API token, typed in the side panel (never a popup). */
+function TogglKeyPanel({ onClose }) {
+  const t = useT();
+  const signingIn = useStore((s) => s.signingIn);
+  const connectToggl = useStore((s) => s.connectToggl);
+  const [key, setKey] = useState('');
+  const submit = async (e) => {
+    e.preventDefault();
+    if (await connectToggl(key)) onClose();
+  };
+  return (
+    <SidePanel title={t('toggl.addAccount')} onClose={onClose} className="over" autoFocus>
+      <form className="stack" style={{ gap: 10 }} onSubmit={submit}>
+        <Field label={t('toggl.key')} hint={t('toggl.keyHint')}>
+          <input className="input" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} />
+        </Field>
+        <PanelActions>
+          <button type="submit" className="btn primary" disabled={!key.trim() || signingIn === 'toggl'}>
+            {signingIn === 'toggl' ? t('settings.signingIn') : t('account.connect')}
+          </button>
+        </PanelActions>
+      </form>
+    </SidePanel>
+  );
+}
+
+/** Items of several accounts: under each account's label when there is more than one account. */
+function ByAccount({ service, groups, render }) {
+  const t = useT();
+  if (groups.length < 2) return groups.map((g) => <div key={g.acct}>{render(g.items, g.acct)}</div>);
+  return groups.map((g) => (
+    <div key={g.acct} className="stack" style={{ gap: 4 }}>
+      <h3 className="section-title">{accountLabel(t, service, g)}</h3>
+      {g.error ? <p className="error-line">{g.error}</p> : render(g.items, g.acct)}
+    </div>
+  ));
 }
 
 // ---------------- calendars ----------------
@@ -138,6 +237,25 @@ export function CalendarList() {
   const t = useT();
   const calendars = useStore((s) => s.calendars);
   const calError = useStore((s) => s.calError);
+  const googleAccounts = useStore((s) => s.accounts.list?.google || []);
+  if (calError) return <p className="error-line">{t('settings.calError', { error: calError })}</p>;
+  if (!calendars.length) return <p className="muted">{t('common.loading')}</p>;
+  // Per Google account (the main account first), each headed by its e-mail when there is more than one.
+  const groups = calendarsByAccount(calendars, googleAccounts);
+  if (groups.length > 1) {
+    return groups.map((g) => (
+      <div key={g.acct} className="stack" style={{ gap: 6 }}>
+        <h3 className="section-title">{g.name || t('service.google')}</h3>
+        <CalendarRows calendars={g.calendars} />
+      </div>
+    ));
+  }
+  return <CalendarRows calendars={calendars} />;
+}
+
+/** One account's calendars: its own first, then the ones shared with it. */
+function CalendarRows({ calendars }) {
+  const t = useT();
   const calOn = useStore((s) => s.calOn);
   const calColor = useStore((s) => s.calColor);
   useStore((s) => s.settings.cal);
@@ -146,8 +264,6 @@ export function CalendarList() {
     updateSettings((s) => ({ ...s, cal: { ...s.cal, [id]: { ...(s.cal[id] || {}), ...patch } } }));
     loadEvents({ quiet: true });
   };
-  if (calError) return <p className="error-line">{t('settings.calError', { error: calError })}</p>;
-  if (!calendars.length) return <p className="muted">{t('common.loading')}</p>;
   const { mine, other } = groupCalendars(calendars);
   const rows = (list) => (
     <div className="list">
@@ -220,7 +336,8 @@ export function SlotCalendarField() {
   const calendars = useStore((s) => s.calendars);
   const slotCal = useStore((s) => s.settings.slotCal);
   const updateSettings = useStore((s) => s.updateSettings);
-  const writable = calendars.filter((c) => c.writable);
+  // The Planner calendar is one of the main account's calendars (spec section 3).
+  const writable = calendars.filter((c) => c.writable && (c.acct || 'main') === 'main');
   return (
     <Field label={t('settings.slotCal')} place={<PlaceIcon place="google" />}>
       <Select
@@ -367,9 +484,9 @@ export function ProjectEditor({ project: p, onDeleted, compact = false }) {
           {t('settings.addGoogleTasks')}
         </button>
       </div>
-      {picker === 'notion' && <NotionPicker title={t('settings.addNotion')} onClose={() => setPicker(null)} onPick={(db) => addSource({ type: 'notion', db: db.id, title: db.title, planning: null, deadline: null })} />}
-      {picker === 'gtasks' && <GoogleTasksPicker onClose={() => setPicker(null)} onPick={(list) => addSource({ type: 'gtasks', id: list.id, title: list.name })} />}
-      {picker === 'clickup' && <ClickUpPicker onClose={() => setPicker(null)} onPick={(level, item) => addSource({ type: 'clickup', level, id: item.id, title: item.name, mine: true })} />}
+      {picker === 'notion' && <NotionPicker title={t('settings.addNotion')} onClose={() => setPicker(null)} onPick={(db) => addSource({ type: 'notion', db: db.id, title: db.title, planning: null, deadline: null, acct: db.acct })} />}
+      {picker === 'gtasks' && <GoogleTasksPicker onClose={() => setPicker(null)} onPick={(list) => addSource({ type: 'gtasks', id: list.id, title: list.name, ...(list.acct && list.acct !== 'main' ? { acct: list.acct } : {}) })} />}
+      {picker === 'clickup' && <ClickUpPicker onClose={() => setPicker(null)} onPick={(level, item) => addSource({ type: 'clickup', level, id: item.id, title: item.name, mine: true, acct: item.acct })} />}
 
       {!compact && (
         <>
@@ -387,6 +504,14 @@ export function ProjectEditor({ project: p, onDeleted, compact = false }) {
 
 function SourceRow({ project, index, src }) {
   const t = useT();
+  // The account it is read with, when the service has more than one.
+  const account = useStore((s) => {
+    const service = src.type === 'gtasks' ? 'google' : src.type;
+    const list = (s.accounts.list && s.accounts.list[service]) || [];
+    if (list.length < 2) return null;
+    const acct = src.type === 'gtasks' ? googleAcctOf(src) : acctOf(src);
+    return (list.find((a) => a.acct === acct) || { name: '?' }).name || '?';
+  });
   const removeSource = () => {
     updateProject(project.id, (x) => ({ ...x, sources: x.sources.filter((_, i) => i !== index) }));
     useStore.getState().loadTasks();
@@ -396,6 +521,7 @@ function SourceRow({ project, index, src }) {
       <div className="row">
         <PlaceIcon place={src.type} />
         <strong className="grow ellipsis">{src.title || t(`service.${src.type}`)}</strong>
+        {account && <span className="muted small ellipsis">{account}</span>}
         {src.type === 'clickup' && <span className="muted small">{t(`clickup.${src.level}`)}</span>}
         <IconButton label={t('settings.removeSource', { name: src.title })} onClick={removeSource}>
           <Delete16Regular />
@@ -467,45 +593,48 @@ function ClickUpFields({ project, index, src }) {
   );
 }
 
+/** Notion databases of every connected Notion account; the chosen one carries its `acct`. */
 export function NotionPicker({ title, onClose, onPick }) {
   const t = useT();
   const notionSearch = useStore((s) => s.notionSearch);
+  const accounts = useStore((s) => s.accounts);
+  const accts = liveAccounts(accounts, 'notion');
+  const key = accts.map((a) => a.acct).join(',');
   const [q, setQ] = useState('');
-  const [list, setList] = useState(null);
-  const [error, setError] = useState(null);
+  const [groups, setGroups] = useState(null);
   useEffect(() => {
     let live = true;
+    const list = key ? key.split(',') : [];
     const id = setTimeout(() => {
-      notionSearch(q).then(
-        (r) => {
-          if (!live) return;
-          setList(r);
-          setError(null);
-        },
-        (e) => {
-          if (live) setError(e.message || String(e));
-        },
-      );
+      Promise.all(list.map((acct) => notionSearch(q, acct).then((items) => ({ acct, items: items.map((db) => ({ ...db, acct })) }), (e) => ({ acct, items: [], error: e.message || String(e) })))).then((r) => live && setGroups(r));
     }, 250);
     return () => {
       live = false;
       clearTimeout(id);
     };
-  }, [q, notionSearch]);
+  }, [q, key, notionSearch]);
+  const named = (groups || []).map((g) => ({ ...g, name: (accts.find((a) => a.acct === g.acct) || {}).name }));
+  const empty = groups && groups.every((g) => !g.items.length && !g.error);
   return (
     <SidePanel title={title} onClose={onClose} className="over" autoFocus>
       <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('settings.searchNotion')} aria-label={t('settings.searchNotion')} />
-      {error && <p className="error-line">{error}</p>}
-      <div className="list">
-        {(list || []).map((db) => (
-          <button key={db.id} type="button" className="result" onClick={() => onPick(db)}>
-            <PlaceIcon place="notion" />
-            <span className="grow ellipsis">{db.title}</span>
-          </button>
-        ))}
-        {list && !list.length && <p className="empty">{t('settings.notionNone')}</p>}
-        {!list && !error && <p className="empty">{t('common.loading')}</p>}
-      </div>
+      {named.length === 1 && named[0].error && <p className="error-line">{named[0].error}</p>}
+      <ByAccount
+        service="notion"
+        groups={named}
+        render={(items) => (
+          <div className="list">
+            {items.map((db) => (
+              <button key={db.id} type="button" className="result" onClick={() => onPick(db)}>
+                <PlaceIcon place="notion" />
+                <span className="grow ellipsis">{db.title}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      />
+      {empty && <p className="empty">{t('settings.notionNone')}</p>}
+      {!groups && <p className="empty">{t('common.loading')}</p>}
       <p className="muted small" style={{ margin: 0 }}>{t('settings.notionShare')}</p>
     </SidePanel>
   );
@@ -526,70 +655,96 @@ function GoogleTasksFields() {
   );
 }
 
-/** The user's Google Tasks lists; a sign-in from before the Tasks scope asks to sign in again. */
+/**
+ * The Google Tasks lists of every Google account (the main one first); a main sign-in from before
+ * the Tasks scope asks to sign in again. The chosen list carries its `acct`.
+ */
 function GoogleTasksPicker({ onClose, onPick }) {
   const t = useT();
-  const [items, setItems] = useState(null);
-  const [error, setError] = useState(null);
+  const accounts = useStore((s) => s.accounts);
+  const accts = liveAccounts(accounts, 'google');
+  const key = accts.map((a) => a.acct).join(',');
+  const [groups, setGroups] = useState(null);
   useEffect(() => {
     let live = true;
-    useStore
-      .getState()
-      .gtasksLists()
-      .then(
-        (lists) => live && setItems(lists),
-        (e) => live && setError(isScopeError(e) ? 'reauth' : e.message || String(e)),
-      );
+    const list = key ? key.split(',') : [];
+    Promise.all(list.map((acct) => useStore.getState().gtasksLists(acct).then((items) => ({ acct, items: items.map((x) => ({ ...x, acct })) }), (e) => ({ acct, items: [], error: isScopeError(e) && acct === 'main' ? 'reauth' : e.message || String(e) })))).then((r) => live && setGroups(r));
     return () => {
       live = false;
     };
-  }, []);
+  }, [key]);
+  const named = (groups || []).map((g) => ({ ...g, name: (accts.find((a) => a.acct === g.acct) || {}).name, error: g.error === 'reauth' ? null : g.error }));
+  const reauth = (groups || []).some((g) => g.error === 'reauth');
+  const single = named.length === 1 ? named[0] : null;
   return (
     <SidePanel title={t('settings.addGoogleTasks')} onClose={onClose} className="over">
-      {error === 'reauth' ? (
+      {reauth && (
         <div className="stack" style={{ gap: 8 }}>
           <p className="error-line">{t('gtasks.reauth')}</p>
           <button type="button" className="btn primary" style={{ alignSelf: 'flex-start' }} onClick={() => useStore.getState().signIn('google')}>
             {t('gtasks.signInAgain')}
           </button>
         </div>
-      ) : (
-        error && <p className="error-line">{error}</p>
       )}
-      <div className="list">
-        {(items || []).map((x) => (
-          <button key={x.id} type="button" className="result" onClick={() => onPick(x)}>
-            <PlaceIcon place="gtasks" />
-            <span className="grow ellipsis">{x.name}</span>
-          </button>
-        ))}
-        {items && !items.length && <p className="empty">{t('gtasks.empty')}</p>}
-        {!items && !error && <p className="empty">{t('common.loading')}</p>}
-      </div>
+      {single && single.error && <p className="error-line">{single.error}</p>}
+      <ByAccount
+        service="google"
+        groups={named}
+        render={(items) => (
+          <div className="list">
+            {items.map((x) => (
+              <button key={x.id} type="button" className="result" onClick={() => onPick(x)}>
+                <PlaceIcon place="gtasks" />
+                <span className="grow ellipsis">{x.name}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      />
+      {groups && !reauth && groups.every((g) => !g.items.length && !g.error) && <p className="empty">{t('gtasks.empty')}</p>}
+      {!groups && <p className="empty">{t('common.loading')}</p>}
     </SidePanel>
   );
 }
 
-/** Workspace → space → folder → list; any level can be chosen. */
+/**
+ * Workspace → space → folder → list; any level can be chosen. The workspaces of every ClickUp
+ * account (grouped per account when there is more than one); everything below carries its `acct`.
+ */
 function ClickUpPicker({ onClose, onPick }) {
   const t = useT();
+  const accounts = useStore((s) => s.accounts);
+  const accts = liveAccounts(accounts, 'clickup');
+  const key = accts.map((a) => a.acct).join(',');
   const [path, setPath] = useState([]);
   const [items, setItems] = useState(null);
+  const [roots, setRoots] = useState(null);
   const [error, setError] = useState(null);
   const last = path[path.length - 1];
   useEffect(() => {
     let live = true;
-    const api = useStore.getState().clickupApi();
     setItems(null);
+    setError(null);
     (async () => {
+      if (!last) {
+        const list = key ? key.split(',') : [];
+        const r = await Promise.all(list.map((acct) => useStore.getState().clickupApi(acct).teams().then((teams) => ({ acct, items: teams.map((x) => ({ ...x, level: 'workspace', acct })) }), (e) => ({ acct, items: [], error: e.message || String(e) }))));
+        if (live) {
+          setRoots(r);
+          setItems(r.flatMap((g) => g.items));
+          if (r.length === 1 && r[0].error) setError(r[0].error);
+        }
+        return;
+      }
+      const api = useStore.getState().clickupApi(last.acct);
+      const tag = (list, level) => list.map((x) => ({ ...x, level, acct: last.acct }));
       try {
         let list;
-        if (!last) list = (await api.teams()).map((x) => ({ ...x, level: 'workspace' }));
-        else if (last.level === 'workspace') list = (await api.spaces(last.id)).map((x) => ({ ...x, level: 'space' }));
+        if (last.level === 'workspace') list = tag(await api.spaces(last.id), 'space');
         else if (last.level === 'space') {
           const [folders, lists] = await Promise.all([api.folders(last.id), api.folderlessLists(last.id)]);
-          list = [...folders.map((x) => ({ ...x, level: 'folder' })), ...lists.map((x) => ({ ...x, level: 'list' }))];
-        } else list = (await api.lists(last.id)).map((x) => ({ ...x, level: 'list' }));
+          list = [...tag(folders, 'folder'), ...tag(lists, 'list')];
+        } else list = tag(await api.lists(last.id), 'list');
         if (live) setItems(list);
       } catch (e) {
         if (live) setError(e.message || String(e));
@@ -598,7 +753,14 @@ function ClickUpPicker({ onClose, onPick }) {
     return () => {
       live = false;
     };
-  }, [last]);
+  }, [last, key]);
+  const row = (x) => (
+    <button key={`${x.acct}:${x.level}:${x.id}`} type="button" className="result" onClick={() => (x.level === 'list' ? onPick('list', x) : setPath([...path, x]))}>
+      <span className="chip">{t(`clickup.${x.level}`)}</span>
+      <span className="grow ellipsis">{x.name}</span>
+      {x.level !== 'list' && <ChevronRight16Regular aria-hidden="true" />}
+    </button>
+  );
   return (
     <SidePanel title={t('settings.addClickUp')} onClose={onClose} className="over">
       <nav className="row wrap small" aria-label={t('clickup.path')}>
@@ -622,17 +784,13 @@ function ClickUpPicker({ onClose, onPick }) {
         </PanelActions>
       )}
       {error && <p className="error-line">{error}</p>}
-      <div className="list">
-        {(items || []).map((x) => (
-          <button key={`${x.level}:${x.id}`} type="button" className="result" onClick={() => (x.level === 'list' ? onPick('list', x) : setPath([...path, x]))}>
-            <span className="chip">{t(`clickup.${x.level}`)}</span>
-            <span className="grow ellipsis">{x.name}</span>
-            {x.level !== 'list' && <ChevronRight16Regular aria-hidden="true" />}
-          </button>
-        ))}
-        {items && !items.length && <p className="empty">{t('clickup.empty')}</p>}
-        {!items && !error && <p className="empty">{t('common.loading')}</p>}
-      </div>
+      {!last && roots && roots.length > 1 ? (
+        <ByAccount service="clickup" groups={roots.map((g) => ({ ...g, name: (accts.find((a) => a.acct === g.acct) || {}).name }))} render={(list) => <div className="list">{list.map(row)}</div>} />
+      ) : (
+        <div className="list">{(items || []).map(row)}</div>
+      )}
+      {items && !items.length && !error && <p className="empty">{t('clickup.empty')}</p>}
+      {!items && !error && <p className="empty">{t('common.loading')}</p>}
     </SidePanel>
   );
 }
@@ -659,18 +817,19 @@ function TimeTracking({ project: p, onChanged }) {
   const t = useT();
   const notion = useStore((s) => s.accounts.notion.connected);
   const { notionSchema, toast } = useStore.getState();
+  // The time database is read with the Notion account it was chosen with.
   const [picker, setPicker] = useState(false);
   const [togglSetup, setTogglSetup] = useState(false);
   const pick = async (db) => {
     setPicker(false);
     try {
-      const schema = await notionSchema(db.id);
+      const schema = await notionSchema(db.id, db.acct);
       const cfg = detectTimeConfig(schema);
       if (!cfg) {
         toast(t('settings.notTimeDb', { name: db.title }), 'error');
         return;
       }
-      updateProject(p.id, (x) => ({ ...x, toggl: null, time: { db: db.id, dbTitle: db.title, ...cfg, roundingMinutes: 15, descriptionRequired: false } }));
+      updateProject(p.id, (x) => ({ ...x, toggl: null, time: { db: db.id, dbTitle: db.title, ...cfg, roundingMinutes: 15, descriptionRequired: false, ...(db.acct ? { acct: db.acct } : {}) } }));
       onChanged();
     } catch (e) {
       toast(t('toast.saveFailed', { error: e.message || String(e) }), 'error');
@@ -741,12 +900,13 @@ function TimeTracking({ project: p, onChanged }) {
 }
 
 /**
- * Toggl Track as the project's time source (read only): the API token when Toggl isn't connected
- * yet, then the scope: workspace, or one client or project in it (always the key's own entries).
+ * Toggl Track as the project's time source: the API token when no Toggl account is connected yet,
+ * then the workspace (of one of the Toggl accounts) and the scope: workspace, or one client or
+ * project in it (always the account's own entries). The entries can be changed in Planner.
  */
 function TogglTime({ project: p, onChanged, onOff }) {
   const t = useT();
-  const toggl = useStore((s) => s.accounts.toggl || { connected: false });
+  const accounts = useStore((s) => s.accounts);
   const google = useStore((s) => s.accounts.google.connected);
   const signingIn = useStore((s) => s.signingIn);
   const { connectToggl, togglWorkspaces, togglClients, togglWorkspaceProjects } = useStore.getState();
@@ -755,47 +915,59 @@ function TogglTime({ project: p, onChanged, onOff }) {
   const [choices, setChoices] = useState(null);
   const [error, setError] = useState(null);
   const cfg = p.toggl;
-  const [draft, setDraft] = useState(() => ({ workspaceId: cfg?.workspaceId || null, scope: cfg?.scope || 'workspace' }));
+  const live = liveAccounts(accounts, 'toggl');
+  const acctKey = live.map((a) => a.acct).join(',');
+  const [draft, setDraft] = useState(() => ({ acct: cfg?.acct || '0', workspaceId: cfg?.workspaceId || null, scope: cfg?.scope || 'workspace' }));
   const wid = draft.workspaceId;
+  const acct = draft.acct;
   const scope = draft.scope;
-  const connected = toggl.connected;
+  const connected = live.length > 0;
   useEffect(() => {
-    if (!connected) return undefined;
-    let live = true;
-    togglWorkspaces().then(
-      (list) => {
-        if (!live) return;
-        setWorkspaces(list);
-        // One workspace: take it.
-        if (list.length === 1) setDraft((d) => (d.workspaceId ? d : { ...d, workspaceId: list[0].id }));
-      },
-      (e) => live && setError(e.message || String(e)),
-    );
+    if (!acctKey) return undefined;
+    let on = true;
+    // The workspaces of every Toggl account, each marked with its account.
+    Promise.all(
+      acctKey.split(',').map((a) =>
+        togglWorkspaces(a).then(
+          (list) => list.map((w) => ({ ...w, acct: a })),
+          (e) => {
+            if (on) setError(e.message || String(e));
+            return [];
+          },
+        ),
+      ),
+    ).then((lists) => {
+      if (!on) return;
+      const list = lists.flat();
+      setWorkspaces(list);
+      // One workspace: take it.
+      if (list.length === 1) setDraft((d) => (d.workspaceId ? d : { ...d, acct: list[0].acct, workspaceId: list[0].id }));
+    });
     return () => {
-      live = false;
+      on = false;
     };
-  }, [connected, togglWorkspaces]);
+  }, [acctKey, togglWorkspaces]);
   useEffect(() => {
     setChoices(null);
     if (!connected || !wid || scope === 'workspace') return undefined;
-    let live = true;
-    const load = scope === 'client' ? togglClients(wid) : togglWorkspaceProjects(wid, { fresh: true }).then((list) => list.filter((x) => x.active !== false));
+    let on = true;
+    const load = scope === 'client' ? togglClients(wid, acct) : togglWorkspaceProjects(wid, { fresh: true, acct }).then((list) => list.filter((x) => x.active !== false));
     load.then(
-      (list) => live && setChoices([...list].sort((a, b) => String(a.name).localeCompare(String(b.name)))),
-      (e) => live && setError(e.message || String(e)),
+      (list) => on && setChoices([...list].sort((a, b) => String(a.name).localeCompare(String(b.name)))),
+      (e) => on && setError(e.message || String(e)),
     );
     return () => {
-      live = false;
+      on = false;
     };
-  }, [connected, wid, scope, togglClients, togglWorkspaceProjects]);
+  }, [connected, wid, acct, scope, togglClients, togglWorkspaceProjects]);
   const save = (next) => {
-    const ws = (workspaces || []).find((w) => w.id === next.workspaceId);
+    const ws = (workspaces || []).find((w) => w.id === next.workspaceId && w.acct === next.acct);
     const item = next.scope === 'workspace' ? null : (choices || []).find((c) => c.id === next.id);
     if (!next.workspaceId || (next.scope !== 'workspace' && !item)) return;
     updateProject(p.id, (x) => ({
       ...x,
       time: null,
-      toggl: { workspaceId: next.workspaceId, workspaceName: ws ? ws.name : cfg?.workspaceName || '', scope: next.scope, id: item ? item.id : null, name: item ? item.name : null },
+      toggl: { workspaceId: next.workspaceId, workspaceName: ws ? ws.name : cfg?.workspaceName || '', scope: next.scope, id: item ? item.id : null, name: item ? item.name : null, acct: next.acct },
     }));
     onChanged();
   };
@@ -825,15 +997,22 @@ function TogglTime({ project: p, onChanged, onOff }) {
       </form>
     );
   }
-  const known = workspaces || (cfg ? [{ id: cfg.workspaceId, name: cfg.workspaceName }] : []);
-  const wsOptions = [...(wid ? [] : [['', '…']]), ...known.map((w) => [String(w.id), w.name])];
+  const known = workspaces || (cfg ? [{ id: cfg.workspaceId, name: cfg.workspaceName, acct: cfg.acct || '0' }] : []);
+  const wsValue = (w) => `${w.acct}|${w.id}`;
+  const wsOption = (w) => [wsValue(w), w.name];
+  // More than one Toggl account: the workspaces grouped per account.
+  const wsList =
+    live.length > 1
+      ? live.map((a) => ({ group: accountLabel(t, 'toggl', a), options: known.filter((w) => w.acct === a.acct).map(wsOption) })).filter((g) => g.options.length)
+      : known.map(wsOption);
+  const wsOptions = [...(wid ? [] : [['', '…']]), ...wsList];
   const itemOptions = choices ? [['', '…'], ...choices.map((c) => [String(c.id), c.name])] : cfg && cfg.scope === scope && cfg.id ? [[String(cfg.id), cfg.name || String(cfg.id)]] : [['', t('common.loading')]];
-  const itemValue = cfg && cfg.workspaceId === wid && cfg.scope === scope && cfg.id ? String(cfg.id) : '';
+  const itemValue = cfg && cfg.workspaceId === wid && (cfg.acct || '0') === acct && cfg.scope === scope && cfg.id ? String(cfg.id) : '';
   return (
     <>
       {header}
       <p className="muted small" style={{ margin: 0 }}>
-        {t('toggl.readOnly')}
+        {t('toggl.editable')}
       </p>
       {error && (
         <p className="small text-danger" role="alert" style={{ margin: 0 }}>
@@ -843,9 +1022,10 @@ function TogglTime({ project: p, onChanged, onOff }) {
       <div className="grid2">
         <Field label={t('toggl.workspace')}>
           <Select
-            value={wid ? String(wid) : ''}
+            value={wid ? wsValue({ acct, id: wid }) : ''}
             onChange={(v) => {
-              const next = { workspaceId: Number(v) || null, scope };
+              const [a, w] = v.split('|');
+              const next = { acct: a || '0', workspaceId: Number(w) || null, scope };
               setDraft(next);
               if (scope === 'workspace') save(next);
             }}
@@ -856,7 +1036,7 @@ function TogglTime({ project: p, onChanged, onOff }) {
           <Select
             value={scope}
             onChange={(v) => {
-              const next = { workspaceId: wid, scope: v };
+              const next = { acct, workspaceId: wid, scope: v };
               setDraft(next);
               if (v === 'workspace') save(next);
             }}
@@ -866,7 +1046,7 @@ function TogglTime({ project: p, onChanged, onOff }) {
       </div>
       {scope !== 'workspace' && wid && (
         <Field label={t(`toggl.scope.${scope}`)}>
-          <Select value={itemValue} onChange={(v) => save({ workspaceId: wid, scope, id: Number(v) })} options={itemOptions} disabled={!choices} />
+          <Select value={itemValue} onChange={(v) => save({ acct, workspaceId: wid, scope, id: Number(v) })} options={itemOptions} disabled={!choices} />
         </Field>
       )}
     </>
@@ -1074,7 +1254,8 @@ function CalendarSync() {
   const t = useT();
   const locale = useLocale();
   const raw = useStore((s) => s.settings.calsync);
-  const calendars = useStore((s) => s.calendars);
+  // The Planner server copies with the main Google account only.
+  const calendars = useStore((s) => s.calendars).filter((c) => (c.acct || 'main') === 'main');
   const google = useStore((s) => s.accounts.google.connected);
   const { setCalsync, calsyncApi, runCalsync, ask, toast, googleSearch } = useStore.getState();
   const c = normalizeCalsync(raw);

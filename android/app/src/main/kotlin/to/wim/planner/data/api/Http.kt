@@ -70,10 +70,11 @@ class ApiException(val service: Service?, val code: Int, message: String, val bo
 }
 
 /**
- * Calls one service with its bearer token: renews the token and retries once after a 401
+ * Calls one service with the bearer token of one of its accounts ([acct], null = the default one:
+ * the main Google account, or account "0"): renews the token and retries once after a 401
  * (spec section 1). Answers are parsed as JSON. With an [outbox], a write to an item that gets no
- * answer is queued and answered at once (data/model/Outbox.kt), and every call tells the outbox
- * whether the service answered (offline or online).
+ * answer is queued with its account and answered at once (data/model/Outbox.kt), and every call
+ * tells the outbox whether the service answered (offline or online).
  */
 class ServiceCaller(
     private val http: HttpTransport,
@@ -83,13 +84,18 @@ class ServiceCaller(
     private val extraHeaders: Map<String, String> = emptyMap(),
     /** The answers that count as "the token was refused" and renew it (Toggl answers 403 as well). */
     private val refusedCodes: Set<Int> = setOf(401),
+    private val acct: String? = null,
     private val outbox: Outbox? = null,
 ) {
+    /** The same calls with another account of the service. */
+    fun forAccount(acct: String?): ServiceCaller =
+        if (acct == this.acct) this else ServiceCaller(http, accounts, service, authHeader, extraHeaders, refusedCodes, acct, outbox)
+
     suspend fun call(method: String, url: String, body: JsonElement? = null): JsonElement? {
         val ob = outbox
         val routed = ob?.route(method, url, body)
         if (ob != null && routed != null) {
-            val res = ob.request(routed.first, routed.second)
+            val res = ob.request(routed.first, routed.second.copy(acct = acct))
             if (res.status == 0) throw ApiException(service, 0, res.text.ifBlank { "network" })
             if (res.status !in 200..299) throw ApiException(service, res.status, errorText(HttpResponse(res.status, res.text)), res.text)
             return res.data
@@ -112,10 +118,10 @@ class ServiceCaller(
     /** The call with the token, renewed once when refused; code 0 when there was no answer. */
     private suspend fun exchange(method: String, url: String, body: JsonElement?): HttpResponse {
         val r = try {
-            val token = accounts.token(service)
+            val token = accounts.token(service, acct)
             val first = send(method, url, body, token)
             if (first.code in refusedCodes) {
-                accounts.refresh(service, token)?.let { send(method, url, body, it) } ?: first
+                accounts.refresh(service, token, acct)?.let { send(method, url, body, it) } ?: first
             } else {
                 first
             }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { busyOnly, calendarAddress, groupCalendars, withBusyTitles } from './calendars.js';
+import { busyOnly, calendarAcct, calendarAddress, calendarsByAccount, groupCalendars, mergeAccountCalendars, withBusyTitles } from './calendars.js';
 
 const cals = [
   { id: 'ik@x.be', accessRole: 'owner' },
@@ -46,4 +46,34 @@ test('the address is found in an e-mail address, a calendar ID or a Google Calen
   assert.equal(calendarAddress('https://example.com/'), null);
   assert.equal(calendarAddress('geen adres'), null);
   assert.equal(calendarAddress(''), null);
+});
+
+test('several Google accounts: a calendar goes with the first account that lists it, main first', () => {
+  const merged = mergeAccountCalendars([
+    { acct: 'main', calendars: [{ id: 'ik@x.be' }, { id: 'team@x.be' }] },
+    { acct: 'a0123456789', calendars: [{ id: 'team@x.be' }, { id: 'werk@y.be' }] },
+  ]);
+  assert.deepEqual(
+    merged.map((c) => [c.id, c.acct]),
+    [
+      ['ik@x.be', 'main'],
+      ['team@x.be', 'main'],
+      ['werk@y.be', 'a0123456789'],
+    ],
+  );
+  assert.equal(calendarAcct(merged, 'werk@y.be'), 'a0123456789');
+  assert.equal(calendarAcct(merged, 'unknown@x.be'), 'main');
+  const groups = calendarsByAccount([...merged, { id: 'oud@z.be', acct: 'a9999999999' }], [
+    { acct: 'main', name: 'ik@x.be', main: true },
+    { acct: 'a0123456789', name: 'werk@y.be' },
+    { acct: 'a1111111111', name: 'leeg@y.be' },
+  ]);
+  assert.deepEqual(
+    groups.map((g) => [g.acct, g.calendars.map((c) => c.id)]),
+    [
+      ['main', ['ik@x.be', 'team@x.be', 'oud@z.be']],
+      ['a0123456789', ['werk@y.be']],
+    ],
+  );
+  assert.equal(calendarsByAccount([{ id: 'a' }]).length, 1, 'without accounts: one group');
 });
