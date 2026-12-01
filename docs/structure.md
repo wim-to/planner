@@ -66,6 +66,7 @@ planner/
 │       │   ├── format.js             Date and time formats of Settings (as Time Tracker)
 │       │   ├── language.js           The language setting: System and the six languages, which one is used, the date locale
 │       │   ├── settings.js, syncDoc.js  The synced settings/planning documents, offline copy and merge
+│       │   ├── outbox.js             Offline writes: the queue at the request door, made-up answers, sending again, conflicts
 │       │   ├── calsync.js            Calendar sync settings and server calls
 │       │   ├── timerPush.js          Tells the phones about timer actions (POST /push/timer)
 │       │   ├── notify.js             Which reminders to show when

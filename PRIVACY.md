@@ -35,7 +35,8 @@ A small Cloudflare Worker run for this app (`worker/`).
   - Windows: encrypted with Windows' own data protection (Electron `safeStorage`), in `%APPDATA%\Planner` (the Dev test build in `%APPDATA%\Planner Dev`).
   - Web: in the browser's local storage for planner.wim.to.
   - **Loskoppelen** (disconnect) in Settings deletes a sign-in; for extra Google accounts, Notion, ClickUp and Toggl also on the server and every other device. You can also revoke access at any time: Google in your Google Account, Notion under Settings > Connections, ClickUp under Settings > Apps, Toggl by resetting your API token in Toggl's profile settings.
-- **Your settings and a copy of what was last loaded**, so the app opens quickly: in the same place. This includes the project you last started a timer for, your recent time entries and which running timer you chose to continue here, which stay on this device.
+- **Your settings and a copy of what was last loaded**, so the app opens quickly and works offline: in the same place. This includes the project you last started a timer for, your recent time entries and which running timer you chose to continue here, which stay on this device.
+- **Changes made without a connection**, until they are sent to Google, Notion or ClickUp (then they are removed): in the same place, on this device only.
 - **Reminders** (Meldingen) are worked out and shown on your own device. They send nothing.
 
 The Windows uninstaller keeps your settings folder, so a reinstall picks up where you left off; delete the folder above to remove them.
@@ -49,8 +50,8 @@ pass-through.
 
 - **Stored on the phone:** your sign-ins, encrypted with the Android Keystore
   (`EncryptedSharedPreferences`); your settings; a copy of what was last loaded, so the app opens
-  offline; the view and date you last used; the project you last started a timer for; which reminders are scheduled; and, while signed in
-  with Google, the push address the server has for the phone. Your sign-ins, the copy, the push
+  offline; changes made without a connection, until they are sent; the view and date you last used; the project you last started a timer for; which reminders are scheduled; and, while signed in
+  with Google, the push address the server has for the phone. Your sign-ins, the copy, the waiting changes, the push
   address and the reminders are never included in Android's backup or phone-to-phone transfer. Your
   settings can be, if you turned Android's backup on. Uninstalling the app deletes everything.
 - **Reminders and widgets** are worked out on the phone from that copy. Every 30 minutes, when there

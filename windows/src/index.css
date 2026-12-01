@@ -117,6 +117,9 @@ textarea.input { min-height: 72px; resize: vertical; }
 .period { font-family: var(--font-display); font-size: 18px; font-weight: 600; margin: 0 4px; white-space: nowrap; }
 .timer-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px 0 10px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--border); font-variant-numeric: tabular-nums; font-weight: 600; max-width: 280px; }
 .timer-chip .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--now); flex: none; }
+.net-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 16px; font-weight: 600; }
+.net-chip.off { color: var(--text-2); }
+.net-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent-strong); color: var(--on-accent); font-size: 12px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
 /* minmax(0, …): the calendar and the dock never grow wider than the window (a long row would scroll the whole page). */
 .main { display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: 0; }
 .cal-wrap { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }

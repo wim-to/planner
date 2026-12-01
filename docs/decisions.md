@@ -794,3 +794,26 @@ to edit in Toggl.
   `calendar.calendarlist.readonly`; it is changed together with the Google Tasks scope, so Wim adds
   the scopes in Google Cloud and signs in again once.
 
+## 2026-11-30: Offline writes through a queue at the request door
+
+- **Why:** Wim asked that the Windows app and the Android app work offline as far as possible. The
+  apps already opened from a copy of the last load (Android fully, Windows without events and time
+  entries); a write without a connection failed and was undone.
+- **How:** one queue (outbox) per device at the request door, not per screen action: every write
+  to an item (create, change, delete of events, Google tasks, Notion pages, ClickUp tasks) that
+  gets no answer is kept with its request and replayed later in order. This covers every flow
+  (planning, slots, timers, task edits) with one tested module per platform
+  (`windows/src/lib/outbox.js`, `android/…/data/model/Outbox.kt`) instead of offline code in each
+  action. New items get a temporary id that is replaced once they exist; a new Google event gets
+  its id from the app, so a resend can never make it twice.
+- **Conflicts:** last change wins per item, by time: before a waiting change is sent the item is
+  read; when it was changed elsewhere after the change here, the change here is dropped and the
+  user is told. Only the changed fields are sent, so unrelated fields changed elsewhere stay.
+  Field-by-field merging would need the old value of every field on every platform; a change to
+  the same item on two devices while one is offline is rare, and the message says what happened.
+- **Not offline:** edits of "this and following" or all events of a series and adding a calendar
+  by address need a read from Google first; they still say "no connection".
+- **Device data:** the queue holds the same kind of data as the offline copy and stays on the
+  device (Android: its own no-backup file, never in Android's backup). No new permission: online
+  or offline is read from the answers, not from Android's network state.
+

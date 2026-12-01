@@ -1,10 +1,12 @@
 // The app state and every action (zustand). Data comes from the external services; the store keeps
-// a local cache so the app opens offline, and writes go straight to the service of record
-// (Notion, Google Calendar, ClickUp) or to the synced Planner documents.
+// a local cache so the app opens and works offline, and writes go to the service of record
+// (Notion, Google Calendar, Google Tasks, ClickUp) or to the synced Planner documents. A write that
+// gets no answer waits in the outbox (lib/outbox.js) and is sent once the connection is back.
 import { create } from 'zustand';
-import { createGoogle, isNetworkError, isScopeError, toGoogleTimes, withAccount } from '../lib/google.js';
+import { createGoogle, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
+import { createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
 import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
-import { createNotion, dateValue } from '../lib/notion.js';
+import { createNotion, dateValue, statusInfo, taskFromPage } from '../lib/notion.js';
 import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, plansInPlanner, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
@@ -32,6 +34,8 @@ const undo = createUndo();
 let notifier = null;
 let timerPush = null;
 const notifyTargets = new Map();
+// The slices of the state kept in the offline copy (saved a second after they change).
+const CACHED = ['calendars', 'tasks', 'cu', 'events', 'entries', 'recent', 'togglEntries', 'schemas', 'timeStatusType'];
 // Toggl Track: per Toggl account the last load {key, at}, and each workspace's projects {at, list}
 // (by "<acct>:<wid>"), against Toggl's hourly limit (lib/toggl.js shouldLoad).
 const togglLast = new Map();
@@ -69,6 +73,15 @@ const recentlyStopped = new Map();
 const OPTIONS_TTL_MS = 5 * 60000;
 const optionCache = new Map();
 const CACHE_KEY = 'planner.cache';
+/** When this device last got an answer from a service (device-only): "Laatst bijgewerkt". */
+const LAST_ONLINE_KEY = 'planner.lastOnline';
+const OPTIONS_KEY = 'planner.options';
+// The services whose answers tell whether this device is online.
+const NET_SERVICES = new Set(['google', 'gtasks', 'notion', 'clickup', 'sync']);
+let outbox = null;
+let cacheTimer = null;
+let reconnecting = false;
+let flushRun = null;
 
 function readDevice(storage) {
   const d = storage.get(DEVICE_KEY) || {};
@@ -105,13 +118,47 @@ export const useStore = create((set, get) => {
     promise.catch(() => optionCache.delete(key));
     return promise;
   };
+  // Option lists (opdrachten, people, related pages): the last list that loaded is kept on this
+  // device and used when there is no connection, so a timer can be stopped offline.
+  const lastKnown = async (key, load) => {
+    const storage = get().platform?.storage;
+    try {
+      const list = await load();
+      storage?.set(OPTIONS_KEY, { ...(storage.get(OPTIONS_KEY) || {}), [key]: list });
+      return list;
+    } catch (e) {
+      const kept = isNetworkError(e) && (storage?.get(OPTIONS_KEY) || {})[key];
+      if (kept) return kept;
+      throw e;
+    }
+  };
   const saveDevice = () => {
     const s = get();
     s.platform?.storage.set(DEVICE_KEY, { view: s.device.view, anchor: s.device.anchor, tab: s.device.tab, dockOpen: s.device.dockOpen });
   };
+  // The offline copy: everything needed to open and work without a connection.
   const saveCache = () => {
+    clearTimeout(cacheTimer);
+    cacheTimer = null;
     const s = get();
-    s.platform?.storage.set(CACHE_KEY, { calendars: s.calendars, tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { list: v.list }])), cu: s.cu });
+    s.platform?.storage.set(
+      CACHE_KEY,
+      packDates({
+        calendars: s.calendars,
+        tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { list: v.list }])),
+        cu: s.cu,
+        events: s.events,
+        loadedRange: s.loadedRange,
+        entries: s.entries,
+        recent: s.recent.list,
+        togglEntries: s.togglEntries,
+        schemas: s.schemas,
+        timeStatusType: s.timeStatusType,
+      }),
+    );
+  };
+  const saveCacheSoon = () => {
+    if (!cacheTimer) cacheTimer = setTimeout(saveCache, 1000);
   };
   /** The Notion account of a database in the settings (a task source or time database), else "0". */
   const dbAcct = (dbId) => {
@@ -139,6 +186,35 @@ export const useStore = create((set, get) => {
     const s = get();
     return viewRange(s.device.view || defaultView(s.settings.view, window.innerWidth), parseYMD(s.device.anchor), s.settings.weekStart);
   };
+  // For the outbox: the item as this device has it (raw, for the answer to a queued change) and its name.
+  const currentRaw = (service, id) => {
+    if (!id) return null;
+    if (service === 'google') {
+      const ev = get().events.find((x) => x.id === id);
+      return ev ? toGoogleRaw(ev) : null;
+    }
+    if (service === 'notion') {
+      const task = allTasks().find((x) => x.src === 'notion' && x.id === id);
+      return task ? { id, url: task.url, properties: task.properties } : null;
+    }
+    return null;
+  };
+  const labelOf = (service, req, id) => {
+    const body = req.body || {};
+    if (service === 'google') return (id && get().events.find((x) => x.id === id)?.title) || body.summary || '';
+    const task = id && allTasks().find((x) => x.id === id);
+    if (task) return task.title;
+    const entry = id && [...get().entries, ...get().recent.list].find((x) => x.id === id);
+    if (entry) return entry.description || formatTime(entry.start, get().settings.timeFormat);
+    if (service === 'notion') {
+      const title = Object.values(body.properties || {}).find((v) => v && Array.isArray(v.title));
+      return title ? title.title.map((r) => r.text?.content || '').join('') : '';
+    }
+    return body.name || body.title || '';
+  };
+  // Loaded items keep the local version while a write for them waits in the outbox.
+  const withQueued = (service, loaded, local) => (outbox ? overlay(loaded, local, outbox.targets(service)) : loaded);
+
   // Everything loads for the whole month(s) around what is shown (see loadWindow).
   const range = () => loadWindow(shownRange(), get().settings.weekStart);
   // A view or date change loads only when the shown days are not loaded yet.
@@ -186,29 +262,127 @@ export const useStore = create((set, get) => {
     toasts: [],
     updateReady: null,
     now: Date.now(),
+    // Offline (spec section 6): whether the last request got an answer, when one last did, and how
+    // many writes wait in the outbox.
+    online: true,
+    lastOnline: null,
+    pending: 0,
     toast,
+
+    /** Every answer (or none) of a service: online state; back online sends the waiting writes and refreshes. */
+    netResult(ok) {
+      if (!ok) {
+        if (get().online) set({ online: false });
+        return;
+      }
+      const at = Date.now();
+      if (!get().lastOnline || at - get().lastOnline > 30000) get().platform?.storage.set(LAST_ONLINE_KEY, at);
+      const wasOffline = !get().online;
+      set({ online: true, lastOnline: at });
+      if (wasOffline && !reconnecting && get().ready) {
+        reconnecting = true;
+        Promise.resolve()
+          .then(() => get().refreshAll({ quiet: true }))
+          .finally(() => (reconnecting = false));
+      }
+    },
+    /** Sends the writes made offline; says what was saved, and what was not and why. */
+    flushOutbox() {
+      if (!outbox || !outbox.count()) return Promise.resolve(null);
+      // One run at a time, and its messages once (a refresh and a reconnect may both ask).
+      if (!flushRun) flushRun = get().reportFlush().finally(() => (flushRun = null));
+      return flushRun;
+    },
+    async reportFlush() {
+      const r = await outbox.flush();
+      const name = (x) => x.label || t('event.untitled');
+      if (r.sent) toast(r.sent === 1 ? t('offline.synced1') : t('offline.synced', { n: r.sent }));
+      for (const c of r.conflicts) toast(t('offline.conflict', { title: name(c) }), 'error');
+      for (const g of r.gone) toast(t('offline.gone', { title: name(g) }), 'error');
+      for (const f of r.failed) toast(t('offline.refused', { title: name(f), error: f.error }), 'error');
+      return r;
+    },
+    /** An item made offline got its real id: use it everywhere this device keeps the temporary one. */
+    remapId(temp, real) {
+      const s = get();
+      const wasActive = s.activeTimerId === temp;
+      set({
+        events: replaceId(s.events, temp, real),
+        tasks: replaceId(s.tasks, temp, real),
+        entries: replaceId(s.entries, temp, real),
+        recent: replaceId(s.recent, temp, real),
+        panel: replaceId(s.panel, temp, real),
+        activeTimerId: wasActive ? real : s.activeTimerId,
+      });
+      if (wasActive) s.platform.storage.set(ACTIVE_TIMER_KEY, real);
+      if (recentlyStarted.has(temp)) {
+        recentlyStarted.set(real, recentlyStarted.get(temp));
+        recentlyStarted.delete(temp);
+      }
+      const planning = replaceId(s.planning, temp, real);
+      if (JSON.stringify(planning) !== JSON.stringify(s.planning)) {
+        set({ planning });
+        docs.planning.change(planning);
+      }
+      // A timer started offline: now the phones can be told about it.
+      const entry = get().entries.find((e) => e.id === real && e.running);
+      if (entry) timerPush?.started(entry);
+      saveCache();
+    },
 
     // ---------- start ----------
     async init(platform) {
       clientCache.clear();
+      const device = readDevice(platform.storage);
+      const cache = unpackDates(platform.storage.get(CACHE_KEY) || {});
+      set({
+        platform,
+        device,
+        activeTimerId: platform.storage.get(ACTIVE_TIMER_KEY) || null,
+        calendars: cache.calendars || [],
+        tasks: Object.fromEntries(Object.entries(cache.tasks || {}).map(([k, v]) => [k, { list: v.list || [], error: null, loading: false }])),
+        cu: cuCache(cache.cu),
+        events: cache.events || [],
+        loadedRange: cache.loadedRange || null,
+        entries: cache.entries || [],
+        recent: { list: cache.recent || [], loading: false, error: null },
+        togglEntries: cache.togglEntries || [],
+        schemas: cache.schemas || {},
+        timeStatusType: cache.timeStatusType || {},
+        lastOnline: platform.storage.get(LAST_ONLINE_KEY) || null,
+      });
+      // Every request goes through here: answers tell whether this device is online, and writes
+      // that get no answer wait in the outbox (the request keeps its account, req.acct).
+      const send = async (service, req) => {
+        const res = await platform.request(service, req);
+        if (NET_SERVICES.has(service)) get().netResult(res.status !== 0);
+        return res;
+      };
+      outbox = createOutbox({
+        storage: platform.storage,
+        send,
+        current: (service, d) => currentRaw(service, d.target),
+        label: (service, req, d) => labelOf(service, req, d.target),
+        onChange: (pending) => set({ pending }),
+        onRemap: (temp, real) => get().remapId(temp, real),
+      });
+      set({ pending: outbox.count() });
+      const request = outbox.request;
       api = {
-        request: platform.request,
+        request,
         // Every event call goes with the account of its calendar (the main account when unknown).
-        google: createGoogle(platform.request, { acctOf: (calId) => { const a = calendarAcct(get().calendars, calId); return a === 'main' ? undefined : a; } }),
-        calsync: createCalsyncClient(platform.request),
+        google: createGoogle(request, { acctOf: (calId) => { const a = calendarAcct(get().calendars, calId); return a === 'main' ? undefined : a; } }),
+        calsync: createCalsyncClient(request),
       };
       // Timer notifications on the phones: tied to the Google sign-in, which settings sync uses too.
       timerPush = createTimerPush({ send: (body) => platform.request('push', { method: 'POST', path: 'timer', body }), enabled: () => get().accounts.google.connected });
-      const device = readDevice(platform.storage);
-      const cache = platform.storage.get(CACHE_KEY) || {};
-      set({ platform, device, activeTimerId: platform.storage.get(ACTIVE_TIMER_KEY) || null, calendars: cache.calendars || [], tasks: Object.fromEntries(Object.entries(cache.tasks || {}).map(([k, v]) => [k, { list: v.list || [], error: null, loading: false }])), cu: cuCache(cache.cu) });
       const docOpts = (name, kind, initial, normalize, key) => ({
         name,
         kind,
         initial,
         normalize,
         storage: platform.storage,
-        request: (method, body) => platform.request('sync', { method, path: name, ...(body ? { body } : {}) }),
+        request: (method, body) => send('sync', { method, path: name, ...(body ? { body } : {}) }),
         onData: (data) => {
           set({ [key]: data });
           if (key === 'settings') platform.setTheme(data.theme);
@@ -229,6 +403,10 @@ export const useStore = create((set, get) => {
         if (change && change.reason === 'expired' && SERVICE_NAMES.includes(change.service)) toast(t('toast.expired', { service: t(`service.${change.service}`) }), 'error');
       });
       platform.onFocus(() => get().refreshAll({ quiet: true }));
+      if (typeof window !== 'undefined') {
+        window.addEventListener('online', () => get().refreshAll({ quiet: true }));
+        window.addEventListener('offline', () => set({ online: false }));
+      }
       platform.onTrayAction((action) => {
         const running = get().running();
         // A stop that needs input (required fields) opens the stop dialog in the window.
@@ -264,6 +442,7 @@ export const useStore = create((set, get) => {
 
     async poll() {
       if (!get().accounts.google.connected) return;
+      await get().flushOutbox();
       await Promise.all([docs.settings.pull(), docs.planning.pull()]);
       await Promise.all([get().loadTime(), get().loadRecent(), get().loadEvents({ quiet: true })]);
       get().scheduleNotifications();
@@ -277,6 +456,7 @@ export const useStore = create((set, get) => {
 
     async refreshAll({ quiet = false } = {}) {
       if (!get().accounts.google.connected) return;
+      await get().flushOutbox();
       if (quiet) await Promise.all([docs.settings.pull(), docs.planning.pull(), get().syncAccounts()]);
       await Promise.all([get().loadEvents({ quiet }), get().loadTasks(), get().loadTime(), get().loadRecent()]);
       await get().reconcileMeetings();
@@ -389,6 +569,7 @@ export const useStore = create((set, get) => {
       saveDevice();
     },
     range,
+    saveCacheSoon,
     toggleMonth: () => set((s) => ({ monthOpen: !s.monthOpen })),
     openPanel: (panel) => set({ panel }),
     closePanel: () => set({ panel: null }),
@@ -459,7 +640,7 @@ export const useStore = create((set, get) => {
           events.push(...get().events.filter((ev) => ev.calId === res.id));
         } else events.push(...res.list);
       }
-      set({ events: withBusyTitles(events, calendars, t('event.busy')), eventErrors, loadingEvents: false, loadedRange: { from, to } });
+      set({ events: withQueued('google', withBusyTitles(events, calendars, t('event.busy')), get().events), eventErrors, loadingEvents: false, loadedRange: { from, to } });
     },
 
     eventWrite: async (fn) => {
@@ -683,7 +864,7 @@ export const useStore = create((set, get) => {
                 }
                 // Every write to a task goes with the account it was read with.
                 list = list.map((x) => ({ ...x, acct }));
-                set((s) => ({ tasks: { ...s.tasks, [sid]: { list, error: null, loading: false } } }));
+                set((s) => ({ tasks: { ...s.tasks, [sid]: { list: withQueued(src.type, list, s.tasks[sid]?.list || []), error: null, loading: false } } }));
               } catch (e) {
                 // A Google sign-in from before the Tasks scope: sign in to Google again (spec section 4).
                 const reauth = src.type === 'gtasks' && isScopeError(e);
@@ -863,6 +1044,9 @@ export const useStore = create((set, get) => {
       const project = get().settings.projects.find((p) => p.id === projectId);
       const src = project && project.sources[sourceIndex];
       if (!src || !title.trim()) return null;
+      const sid = sourceId(project, sourceIndex);
+      // A task made offline has no list to reload yet: it goes into the list as made here.
+      let offlineTask = null;
       try {
         if (src.type === 'notion') {
           const schema = await get().schemaFor(src.db, false, acctOf(src));
@@ -870,7 +1054,8 @@ export const useStore = create((set, get) => {
           const props = { ...properties, [schema.titleProp]: { title: [{ type: 'text', text: { content: title.trim() } }] } };
           if (deadline && fields.deadline) props[fields.deadline] = dateValue(deadline, null);
           if (ps && fields.planning) props[fields.planning] = dateValue(ps, pe);
-          await N(acctOf(src)).create(src.db, props);
+          const page = await N(acctOf(src)).create(src.db, props);
+          if (page && isTempId(page.id)) offlineTask = { ...taskFromPage(page, { schema, fields, projectId, status: statusInfo(schema) }), acct: acctOf(src) };
         } else if (src.type === 'gtasks') {
           const created = await GT(googleAcctOf(src)).create(src.id, { title: title.trim(), ...(deadline ? { due: dueToGoogle(deadline) } : {}) });
           if (ps && created && created.id) {
@@ -879,6 +1064,7 @@ export const useStore = create((set, get) => {
             set({ planning });
             docs.planning.change(planning);
           }
+          if (created && isTempId(created.id)) offlineTask = taskFromGoogleTasks(created, { projectId, listId: src.id, listName: src.title, plans: get().planning.plans });
         } else {
           if (src.level !== 'list') throw new Error(t('quickAdd.needList'));
           const { user } = await get().ensureClickUp(acctOf(src));
@@ -889,8 +1075,10 @@ export const useStore = create((set, get) => {
             set({ planning });
             docs.planning.change(planning);
           }
+          if (created && isTempId(created.id)) offlineTask = taskFromClickUp({ ...created, list: { id: src.id, name: src.title } }, { projectId, plans: get().planning.plans, tz: user.timezone });
         }
-        await get().loadTasks();
+        if (offlineTask) set((s) => ({ tasks: { ...s.tasks, [sid]: { ...(s.tasks[sid] || { error: null, loading: false }), list: [...(s.tasks[sid]?.list || []), offlineTask] } } }));
+        else await get().loadTasks();
         toast(t('quickAdd.done'));
         return true;
       } catch (e) {
@@ -902,7 +1090,7 @@ export const useStore = create((set, get) => {
     clickupStatuses: (listId, acct) => CU(acct).statuses(listId),
     notionSearch: (q, acct) => N(acct).searchDatabases(q),
     notionSchema: (db, acct) => get().schemaFor(db, true, acct || dbAcct(db)),
-    notionOptions: (db, acct) => N(acct).activeOptions(db),
+    notionOptions: (db, acct) => lastKnown(`active:${acct || dbAcct(db)}:${db}`, () => N(acct).activeOptions(db)),
     clickupApi: (acct) => CU(acct),
     gtasksLists: (acct) => GT(acct).lists(),
     googleSearch: (calId, q) => api.google.search(calId, q),
@@ -1051,7 +1239,7 @@ export const useStore = create((set, get) => {
       );
       // A failed query never clears entries (or the running timer); Notion's lag after a start or
       // stop on this device is covered for a minute.
-      const { entries, stoppedElsewhere } = reconcileEntries({ loaded, previous: get().entries, failed: Object.keys(timeErrors), recentlyStarted, recentlyStopped, now: Date.now(), preferredId: get().activeTimerId });
+      const { entries, stoppedElsewhere } = reconcileEntries({ loaded: withQueued('notion', loaded, get().entries), previous: get().entries, failed: Object.keys(timeErrors), recentlyStarted, recentlyStopped, now: Date.now(), preferredId: get().activeTimerId });
       set({ entries, timeErrors });
       if (stoppedElsewhere && projects.some((p) => p.id === stoppedElsewhere.projectId)) toast(t('timer.stoppedElsewhere'));
     },
@@ -1181,7 +1369,7 @@ export const useStore = create((set, get) => {
           }
         }),
       );
-      set({ recent: { list: mergeRecent(lists), loading: false, error } });
+      set({ recent: { list: mergeRecent([withQueued('notion', lists.flat(), [...get().recent.list, ...get().entries])]), loading: false, error } });
     },
     /** ▶ on an entry: a new timer with the same project, description, task, opdracht and extra values. */
     restartEntry(entry) {
@@ -1204,8 +1392,8 @@ export const useStore = create((set, get) => {
         defs.map(async (d) => {
           try {
             const acct = acctOf(project.time);
-            if (d.type === 'people') return { ...d, options: await cachedOption(`users:${acct}`, () => N(acct).users()) };
-            if (d.type === 'relation' && d.relationDb) return { ...d, options: await cachedOption(`rel:${acct}:${d.relationDb}`, () => N(acct).relationPages(d.relationDb)) };
+            if (d.type === 'people') return { ...d, options: await cachedOption(`users:${acct}`, () => lastKnown(`users:${acct}`, () => N(acct).users())) };
+            if (d.type === 'relation' && d.relationDb) return { ...d, options: await cachedOption(`rel:${acct}:${d.relationDb}`, () => lastKnown(`rel:${acct}:${d.relationDb}`, () => N(acct).relationPages(d.relationDb))) };
           } catch {
             optionsFailed = true;
           }
@@ -1251,7 +1439,8 @@ export const useStore = create((set, get) => {
         // The new timer is this device's timer, also when other timers still run.
         get().platform.storage.set(ACTIVE_TIMER_KEY, entry.id);
         set((s) => ({ entries: [...s.entries.filter((e) => e.id !== entry.id), entry], activeTimerId: entry.id }));
-        timerPush?.started(entry);
+        // A timer started offline is told to the phones once it has its real id (remapId).
+        if (!isTempId(entry.id)) timerPush?.started(entry);
         return true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -1273,7 +1462,7 @@ export const useStore = create((set, get) => {
           const schema = await get().schemaFor(cfg.db);
           const rel = schema.props.find((x) => x.name === cfg.opdracht);
           if (rel && rel.relationDb) {
-            const options = await timeN(project).activeOptions(rel.relationDb);
+            const options = await get().notionOptions(rel.relationDb, acctOf(project.time));
             const remembered = (get().platform.storage.get('planner.opdracht') || {})[entry.taskIds[0] || 'none'];
             opdracht = pickOpdracht(options, remembered);
           }
@@ -1364,8 +1553,10 @@ export const useStore = create((set, get) => {
       try {
         const dateFormat = get().settings.dateFormat;
         const props = { ...startProperties(cfg, statusType, { description, start, opdrachtId, dateFormat }), ...stopProperties({ ...cfg, roundingMinutes: 0 }, statusType, { start, end, opdrachtId, dateFormat }) };
-        await timeN(project).create(cfg.db, props);
-        await Promise.all([get().loadTime(), get().loadRecent()]);
+        const page = await timeN(project).create(cfg.db, props);
+        // Made offline: shown as made here until it is sent.
+        if (page && isTempId(page.id)) set((s) => ({ entries: [...s.entries, entryFromPage(page, cfg, project.id)] }));
+        else await Promise.all([get().loadTime(), get().loadRecent()]);
         return true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -1438,4 +1629,9 @@ useStore.subscribe((s, prev) => {
 // Re-apply ClickUp plans whenever the planning document changes (another device saved).
 useStore.subscribe((s, prev) => {
   if (s.planning !== prev.planning && s.planning.plans !== prev.planning.plans) s.applyPlans();
+});
+
+// Keep the offline copy up to date with every change, so the app opens offline as it was left.
+useStore.subscribe((s, prev) => {
+  if (s.ready && CACHED.some((k) => s[k] !== prev[k])) s.saveCacheSoon();
 });

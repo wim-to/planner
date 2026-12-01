@@ -80,6 +80,31 @@ export function fromGoogle(item, calId) {
   };
 }
 
+/**
+ * An event as Google would send it, from Planner's form of it (fromGoogle). Used for the answer
+ * to a change made offline (lib/outbox.js), so the app keeps every field it showed.
+ */
+export function toGoogleRaw(ev) {
+  return {
+    id: ev.id,
+    summary: ev.title,
+    description: ev.description,
+    location: ev.location,
+    ...toGoogleTimes(ev.start, ev.end, ev.allDay),
+    attendees: ev.rawAttendees,
+    status: ev.status,
+    transparency: ev.transparency,
+    colorId: ev.colorId || undefined,
+    htmlLink: ev.htmlLink,
+    eventType: ev.eventType,
+    recurringEventId: ev.recurringEventId || undefined,
+    recurrence: ev.recurrence || undefined,
+    reminders: ev.reminders,
+    hangoutLink: ev.joinLink || undefined,
+    organizer: ev.organizerSelf ? { self: true } : { self: false },
+  };
+}
+
 /** A `calendarList` entry. `accessRole` decides what Planner may do with it (see lib/calendars.js). */
 export function calendarFromGoogle(c) {
   const accessRole = c.accessRole || 'reader';
