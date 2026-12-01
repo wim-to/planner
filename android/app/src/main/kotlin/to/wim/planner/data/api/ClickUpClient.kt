@@ -4,7 +4,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import to.wim.planner.data.auth.AccountIdentity
+import to.wim.planner.data.auth.Identity
+import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.ClickUpSource
+import to.wim.planner.data.model.PlannerJson
 import to.wim.planner.data.model.PlanValues
 import to.wim.planner.data.model.Person
 import to.wim.planner.data.model.SourceKind
@@ -26,13 +30,16 @@ data class CuNode(val id: String, val name: String, val level: String, val team:
 data class CuStatus(val name: String, val type: String, val color: String? = null)
 
 @Serializable
-data class CuUser(val id: String, val name: String, val timezone: String? = null)
+data class CuUser(val id: String, val name: String, val timezone: String? = null, val email: String? = null)
 
 /** ClickUp API v2 (spec section 2). Header `Authorization: <token>` (no "Bearer"). */
 class ClickUpClient(private val caller: ServiceCaller, private val base: String = BASE) {
+    /** The same client for another account of the service (null = the default account). */
+    fun account(acct: String?): ClickUpClient = ClickUpClient(caller.forAccount(acct), base)
+
     suspend fun user(): CuUser {
         val u = caller.obj("GET", "$base/user").o("user")
-        return CuUser(u.s("id") ?: u.l("id")?.toString().orEmpty(), u.s("username").orEmpty(), u.s("timezone"))
+        return parseUser(u)
     }
 
     suspend fun teams(): List<CuNode> = caller.obj("GET", "$base/team").a("teams").mapNotNull { node(it, "workspace", null) }
@@ -86,6 +93,9 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
         const val BASE = "https://api.clickup.com/api/v2"
 
         private fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
+
+        fun parseUser(u: JsonObject?): CuUser =
+            CuUser(u.s("id") ?: u.l("id")?.toString().orEmpty(), u.s("username").orEmpty(), u.s("timezone"), u.s("email"))
 
         fun query(source: ClickUpSource, me: String?): String {
             val parts = mutableListOf("include_closed=false", "subtasks=true")
@@ -151,5 +161,25 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
                 listId = o.o("list").s("id"),
             )
         }
+    }
+}
+
+/**
+ * Who a new ClickUp sign-in is (`GET user` with the fresh token): its user id is the server's
+ * account key and its e-mail the label (spec "Several accounts per connection"). The other
+ * services need no lookup.
+ */
+class ClickUpIdentity(private val http: HttpTransport, private val base: String = ClickUpClient.BASE) : AccountIdentity {
+    override suspend fun identify(service: Service, token: String): Identity? {
+        if (service != Service.CLICKUP) return null
+        val r = try {
+            http.send("GET", "$base/user", mapOf("Authorization" to token, "Accept" to "application/json"), null)
+        } catch (e: java.io.IOException) {
+            throw ApiException(Service.CLICKUP, 0, e.message ?: "network")
+        }
+        if (r.code !in 200..299) throw ApiException(Service.CLICKUP, r.code, "HTTP ${r.code}", r.body)
+        val user = ClickUpClient.parseUser((runCatching { PlannerJson.parseToJsonElement(r.body) }.getOrNull() as? JsonObject).o("user"))
+        if (user.id.isBlank()) throw ApiException(Service.CLICKUP, r.code, "invalid answer", r.body)
+        return Identity(user.id, user.email ?: user.name.ifBlank { null })
     }
 }

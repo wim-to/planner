@@ -6,98 +6,146 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 
 /** A sign-in as stored on this device (encrypted, never backed up). */
 data class StoredAccount(
     val accessToken: String,
     val refreshToken: String?,
     val expiresAt: Long?,
-    /** Google e-mail, Notion workspace or ClickUp user name, for Settings. */
+    /** Google e-mail, Notion workspace, ClickUp or Toggl e-mail, for Settings. */
     val label: String? = null,
     /** True after the service refused the renewal: show "Opnieuw aanmelden". */
     val expired: Boolean = false,
-    /** Notion and ClickUp: this copy came from the Planner server, which owns the sign-in. */
+    /** This copy came from the Planner server, which owns the sign-in. */
     val server: Boolean = false,
 )
 
-/** Where sign-ins are kept. The Android implementation uses EncryptedSharedPreferences. */
+/**
+ * Where sign-ins are kept, per service and account id ([Accounts.MAIN] for the main Google account,
+ * "0" or a server id for the others). The Android implementation uses EncryptedSharedPreferences.
+ */
 interface TokenStore {
-    fun load(service: Service): StoredAccount?
+    fun load(service: Service, acct: String = Accounts.defaultAcct(service)): StoredAccount?
 
-    fun save(service: Service, account: StoredAccount?)
+    fun save(service: Service, acct: String, account: StoredAccount?)
+
+    /** The accounts kept for [service], the default one first, then in the order they were added. */
+    fun accts(service: Service): List<String>
 
     /** The verifier of a sign-in waiting for the browser, kept in case Android ends the app meanwhile. */
     fun loadVerifier(service: Service): String?
 
     fun saveVerifier(service: Service, verifier: String?)
 
-    /** A disconnect the server hasn't heard of yet (it was unreachable): sent on the next sync. */
-    fun loadUnlink(service: Service): Boolean
+    /** Disconnects the server hasn't heard of yet (it was unreachable): sent on the next sync. */
+    fun loadUnlinks(service: Service): Set<String>
 
-    fun saveUnlink(service: Service, pending: Boolean)
+    fun saveUnlinks(service: Service, accts: Set<String>)
 }
+
+/** Saves the default account of [service] (the main Google account, or account "0"). */
+fun TokenStore.save(service: Service, account: StoredAccount?) = save(service, Accounts.defaultAcct(service), account)
 
 enum class AccountStatus { DISCONNECTED, CONNECTED, EXPIRED }
 
-/** What the screens may know about an account: not its token. */
+/** What the screens may know about a service: not its token. Several accounts: the first connected one. */
 data class AccountState(val status: AccountStatus = AccountStatus.DISCONNECTED, val label: String? = null)
 
+/** One account of a service, for Settings and the pickers. */
+data class AccountInfo(val acct: String, val status: AccountStatus, val label: String?)
+
 sealed interface AccountEvent {
-    data class SignedIn(val service: Service) : AccountEvent
+    data class SignedIn(val service: Service, val acct: String = Accounts.defaultAcct(service)) : AccountEvent
 
     data class SignInFailed(val service: Service, val message: String) : AccountEvent
 
-    data class Expired(val service: Service) : AccountEvent
+    data class Expired(val service: Service, val acct: String = Accounts.defaultAcct(service)) : AccountEvent
+}
+
+/** What adding an account came to. */
+sealed interface AddResult {
+    data class Added(val acct: String) : AddResult
+
+    /** The server refused: [error] is [Accounts.MAIN_ACCOUNT], `too_many_accounts` or the sign-in's own error. */
+    data class Refused(val error: String) : AddResult
+
+    /** No answer from the server or the service: try again later. */
+    data class Failed(val message: String) : AddResult
 }
 
 /** Thrown when a call needs an account that isn't connected (or has to sign in again). */
 class NotSignedInException(val service: Service) : Exception("Not signed in to ${service.id}")
 
 /**
- * Sign-in and keeping tokens fresh for Google, Notion and ClickUp (spec sections 1 and 3). Plain
- * Kotlin: the browser is opened by the screen and storage and the servers are passed in, so it is
- * tested on the JVM. Google is renewed 5 minutes before it expires and after any 401.
+ * Sign-in and keeping tokens fresh (spec sections 1 and 3, "Connections"). Plain Kotlin: the
+ * browser is opened by the screen and storage and the servers are passed in, so it is tested on
+ * the JVM.
  *
- * Notion and ClickUp follow the Google account: after a sign-in the token answer goes to the
- * Planner [server]; on start, on resume and after a 401 this device takes them from there. Only
- * the access token stays on the phone; the server renews Notion. A sign-in from before that is
- * uploaded once. Without a [server] (tests) Notion and ClickUp behave as plain local sign-ins.
+ * The main Google account ([MAIN]) is signed in on this device and renewed here, 5 minutes before
+ * it expires and after any 401. Every other account (extra Google accounts and every Notion,
+ * ClickUp and Toggl account, each with an id from the server) follows the main account: a new one
+ * is added on the Planner [server]; on start, on resume and after a 401 this device takes them from
+ * there. Only their access tokens stay on the phone; the server renews Google and Notion. A Notion,
+ * ClickUp or Toggl sign-in from before that is uploaded once. Without a [server] (tests) Notion,
+ * ClickUp and Toggl are plain local sign-ins of account "0".
  */
 class Accounts(
     private val store: TokenStore,
     private val api: AuthApi,
     private val server: TokenServer? = null,
+    private val identity: AccountIdentity? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    private val _states = MutableStateFlow(Service.entries.associateWith { stateOf(store.load(it)) })
+    private val _lists = MutableStateFlow(Service.entries.associateWith(::infosOf))
+    /** Every account per service; for Google the main account ([MAIN]) first. */
+    val lists: StateFlow<Map<Service, List<AccountInfo>>> = _lists.asStateFlow()
+
+    private val _states = MutableStateFlow(_lists.value.mapValues { (s, list) -> summary(s, list) })
+    /** Per service: Google's main account, for the others the first connected account. */
     val states: StateFlow<Map<Service, AccountState>> = _states.asStateFlow()
 
     private val _events = MutableSharedFlow<AccountEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<AccountEvent> = _events.asSharedFlow()
 
-    /** One renewal at a time per service; Notion's renewal may need Google's, so not one lock for all. */
-    private val locks = Service.entries.associateWith { Mutex() }
+    /** One renewal at a time per account; Notion's renewal may need Google's, so not one lock for all. */
+    private val locks = ConcurrentHashMap<String, Mutex>()
     private val syncLock = Mutex()
 
     fun state(service: Service): AccountState = _states.value[service] ?: AccountState()
 
+    /** Google: the main account is signed in; the others: at least one account is connected. */
     fun isConnected(service: Service): Boolean = state(service).status == AccountStatus.CONNECTED
 
-    /** Starts a sign-in: remembers a new verifier and returns the page to open in the browser. */
-    fun beginSignIn(service: Service, platform: String, base: String = AuthServer.URL): String {
+    fun isConnected(service: Service, acct: String?): Boolean =
+        accounts(service).any { it.acct == (acct ?: defaultAcct(service)) && it.status == AccountStatus.CONNECTED }
+
+    fun accounts(service: Service): List<AccountInfo> = _lists.value[service].orEmpty()
+
+    /** The connected accounts of [service] (for Google the main one first). */
+    fun connected(service: Service): List<String> = accounts(service).filter { it.status == AccountStatus.CONNECTED }.map { it.acct }
+
+    /**
+     * Starts a sign-in: remembers a new verifier and returns the page to open in the browser.
+     * [extra] signs in an extra Google account instead of the main one.
+     */
+    fun beginSignIn(service: Service, platform: String, base: String = AuthServer.URL, extra: Boolean = false): String {
         val pkce = Pkce.create()
-        store.saveVerifier(service, pkce.verifier)
+        // base64url never holds '+', so it marks a sign-in for an extra Google account.
+        store.saveVerifier(service, if (extra && service == Service.GOOGLE) EXTRA_MARK + pkce.verifier else pkce.verifier)
         return AuthServer.startUrl(service, platform, pkce.challenge, base)
     }
 
     /** Finishes a sign-in with what the browser sent to the app link. */
     suspend fun completeSignIn(serviceId: String?, code: String?, state: String?, error: String?) {
         val service = Service.of(serviceId) ?: return
-        val verifier = store.loadVerifier(service)
+        val pending = store.loadVerifier(service)
         store.saveVerifier(service, null)
+        val extra = pending?.startsWith(EXTRA_MARK) == true
+        val verifier = pending?.removePrefix(EXTRA_MARK)
+        val viaServer = server != null && (service.linked || extra)
         when {
             error == "access_denied" -> return
             verifier == null -> return // Not started here, or already handled.
@@ -105,21 +153,21 @@ class Accounts(
                 _events.emit(AccountEvent.SignInFailed(service, error ?: "invalid_callback"))
                 return
             }
-            // Notion and ClickUp are kept per Google account, so Google comes first.
-            server != null && service.linked && !isConnected(Service.GOOGLE) -> {
-                _events.emit(AccountEvent.SignInFailed(service, "google_required"))
+            // The other accounts are kept per main Google account, so it comes first.
+            viaServer && !isConnected(Service.GOOGLE) -> {
+                _events.emit(AccountEvent.SignInFailed(service, GOOGLE_REQUIRED))
                 return
             }
         }
         when (val r = api.exchange(service, code!!, state!!, verifier!!)) {
-            is AuthResult.Success -> {
-                val acc = save(service, r.tokens, previous = null)
-                val srv = server
-                if (srv != null && service.linked) {
-                    store.saveUnlink(service, false)
-                    // Until the server has it, the sign-in keeps its refresh token; a sync uploads it later.
-                    runCatching { upload(srv, service, acc) }
+            is AuthResult.Success -> if (viaServer) {
+                when (val added = add(service, r.tokens)) {
+                    is AddResult.Added -> Unit
+                    is AddResult.Refused -> _events.emit(AccountEvent.SignInFailed(service, added.error))
+                    is AddResult.Failed -> _events.emit(AccountEvent.SignInFailed(service, added.message))
                 }
+            } else {
+                save(service, defaultAcct(service), r.tokens, previous = null)
                 _events.emit(AccountEvent.SignedIn(service))
             }
             is AuthResult.Refused -> _events.emit(AccountEvent.SignInFailed(service, r.error))
@@ -128,172 +176,208 @@ class Accounts(
     }
 
     /**
-     * Connects Toggl Track with the user's API token ([token], already checked with `GET me`;
-     * [label] is the Toggl e-mail): the server keeps it per Google account like the other sign-ins.
-     * When the server can't be reached the token stays on this phone and a sync hands it over later.
+     * Connects a Toggl Track account with the user's API token ([token], already checked with
+     * `GET me`; [accountKey] is `me.id`, [label] the Toggl e-mail): the server keeps it per main
+     * Google account like the other sign-ins. A key of an account that is already connected replaces it.
      */
-    suspend fun connectKey(service: Service, token: String, label: String?) {
+    suspend fun addKey(service: Service, token: String, accountKey: String?, label: String?): AddResult {
         check(service.linked && !service.refreshes) { "${service.id} has no API key" }
-        val acc = StoredAccount(accessToken = token, refreshToken = null, expiresAt = null, label = label)
-        store.saveUnlink(service, false)
-        val previous = store.load(service)
-        val srv = server
-        val handedOver = srv != null && runCatching { upload(srv, service, acc) }.getOrDefault(false)
-        if (handedOver) {
-            setLabel(service, label)
-        } else {
-            store.save(service, acc)
-            publish(service, acc)
+        val tokens = Tokens(token, null, null, label)
+        if (server == null) {
+            save(service, FIRST, tokens, previous = null)
+            _events.emit(AccountEvent.SignedIn(service))
+            return AddResult.Added(FIRST)
         }
-        // Adopting the server's copy already announced a first sign-in.
-        val announced = handedOver && (previous == null || previous.expired)
-        if (!announced) _events.emit(AccountEvent.SignedIn(service))
+        if (!isConnected(Service.GOOGLE)) return AddResult.Refused(GOOGLE_REQUIRED)
+        return add(service, tokens, Identity(accountKey ?: "", label).takeIf { accountKey != null })
+    }
+
+    /** POST /tokens/<service> with a fresh token answer; the server's copy becomes this phone's. */
+    private suspend fun add(service: Service, tokens: Tokens, known: Identity? = null): AddResult {
+        val srv = server ?: return AddResult.Failed("no server")
+        val who = known ?: try {
+            identity?.identify(service, tokens.accessToken)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            return AddResult.Failed(e.message ?: "network")
+        }
+        val account = NewAccount(tokens, who?.key, who?.label ?: tokens.workspaceName)
+        return when (val r = withGoogle { srv.add(it, service, account, clock()) }) {
+            is ServerResult.Ok -> {
+                val acct = r.value.acct
+                // A disconnect of this id still waiting for the server would remove it again.
+                store.loadUnlinks(service).takeIf { acct in it }?.let { store.saveUnlinks(service, it - acct) }
+                adopt(service, acct, r.value, announce = false)
+                _events.emit(AccountEvent.SignedIn(service, acct))
+                AddResult.Added(acct)
+            }
+            is ServerResult.Conflict -> AddResult.Refused(r.error)
+            ServerResult.Unauthorized -> AddResult.Refused(GOOGLE_REQUIRED)
+            ServerResult.Gone -> AddResult.Failed("gone")
+            is ServerResult.Failed -> AddResult.Failed(r.message)
+        }
     }
 
     /**
-     * Disconnects [service]. Notion, ClickUp and Toggl are deleted on the server, so every device loses
-     * them; if the server can't be reached, that happens on the next sync. Signing out of Google
-     * drops the server's Notion and ClickUp copies here only: they come back with the next Google sign-in.
+     * Disconnects one account. Server accounts are deleted on the server, so every device loses
+     * them; if the server can't be reached, that happens on the next sync. Signing out of the main
+     * Google account drops the server's accounts here only: they come back with the next sign-in.
      */
-    suspend fun disconnect(service: Service) {
+    suspend fun disconnect(service: Service, acct: String = defaultAcct(service)) {
         val srv = server
-        if (srv != null && service.linked) {
-            val done = runCatching { withGoogle { srv.delete(it, service) } }.getOrNull() is ServerResult.Ok
-            store.saveUnlink(service, !done)
-        } else if (service == Service.GOOGLE) {
-            for (s in LINKED) if (store.load(s)?.server == true) remove(s)
+        if (service == Service.GOOGLE && acct == MAIN) {
+            for (s in Service.entries) {
+                for (a in store.accts(s)) if (a != MAIN && store.load(s, a)?.server == true) remove(s, a)
+            }
+        } else if (srv != null && onServer(service, acct)) {
+            val done = runCatching { withGoogle { srv.delete(it, service, acct) } }.getOrNull() is ServerResult.Ok
+            val pending = store.loadUnlinks(service)
+            store.saveUnlinks(service, if (done) pending - acct else pending + acct)
         }
-        remove(service)
+        remove(service, acct)
     }
 
-    fun setLabel(service: Service, label: String?) {
-        val current = store.load(service) ?: return
+    fun setLabel(service: Service, label: String?, acct: String = defaultAcct(service)) {
+        val current = store.load(service, acct) ?: return
         if (current.label == label) return
-        val updated = current.copy(label = label)
-        store.save(service, updated)
-        publish(service, updated)
+        store.save(service, acct, current.copy(label = label))
+        publish(service)
     }
 
-    /** A token to use now: Google is renewed first when it expires within 5 minutes, Notion fetched again. */
-    suspend fun token(service: Service): String {
-        val acc = store.load(service)
+    /**
+     * A token to use now for account [acct] (null = the default one): the main Google account is
+     * renewed first when it expires within 5 minutes, a server account fetched again.
+     */
+    suspend fun token(service: Service, acct: String? = null): String {
+        val id = acct ?: defaultAcct(service)
+        val acc = store.load(service, id)
         if (acc == null || acc.expired) throw NotSignedInException(service)
         val exp = acc.expiresAt
         val soon = exp != null && exp - clock() < RENEW_BEFORE_MS
-        if (soon && server != null && service.linked) {
-            // The server renews Notion when it hands it out.
+        if (soon && server != null && onServer(service, id)) {
+            // The server renews Google and Notion when it hands them out.
             runCatching { syncServer() }
-            val now = store.load(service)
+            val now = store.load(service, id)
             if (now == null || now.expired) throw NotSignedInException(service)
             return now.accessToken
         }
         if (service.refreshes && soon) {
-            return refresh(service, acc.accessToken) ?: throw NotSignedInException(service)
+            return refresh(service, acc.accessToken, id) ?: throw NotSignedInException(service)
         }
         return acc.accessToken
     }
 
     /**
      * A new token after the service refused [failedToken] (401), or null when the user has to sign
-     * in again (or, for ClickUp, when the server has no newer token). Calls at the same time share one renewal.
+     * in again (or, for ClickUp and Toggl, when the server has no newer token). Calls at the same
+     * time share one renewal.
      */
-    suspend fun refresh(service: Service, failedToken: String): String? = locks.getValue(service).withLock {
-        val current = store.load(service) ?: return@withLock null
-        if (current.expired) return@withLock null
-        val fresh = current.expiresAt?.let { it - clock() >= RENEW_BEFORE_MS } ?: true
-        if (current.accessToken != failedToken && fresh) return@withLock current.accessToken
-        val srv = server
-        if (srv != null && service.linked) return@withLock refreshLinked(srv, service, current, failedToken)
-        val rt = current.refreshToken
-        if (!service.refreshes || rt.isNullOrBlank()) {
-            expire(service, current)
-            return@withLock null
-        }
-        when (val r = api.refresh(service, rt)) {
-            is AuthResult.Success -> {
-                save(service, r.tokens, previous = current)
-                r.tokens.accessToken
+    suspend fun refresh(service: Service, failedToken: String, acct: String? = null): String? {
+        val id = acct ?: defaultAcct(service)
+        return locks.getOrPut("${service.id}:$id") { Mutex() }.withLock {
+            val current = store.load(service, id) ?: return@withLock null
+            if (current.expired) return@withLock null
+            val fresh = current.expiresAt?.let { it - clock() >= RENEW_BEFORE_MS } ?: true
+            if (current.accessToken != failedToken && fresh) return@withLock current.accessToken
+            val srv = server
+            if (srv != null && onServer(service, id)) return@withLock refreshOnServer(srv, service, id, current, failedToken)
+            val rt = current.refreshToken
+            if (!service.refreshes || rt.isNullOrBlank()) {
+                expire(service, id, current)
+                return@withLock null
             }
-            is AuthResult.Refused -> {
-                expire(service, current)
-                null
+            when (val r = api.refresh(service, rt)) {
+                is AuthResult.Success -> {
+                    save(service, id, r.tokens, previous = current)
+                    r.tokens.accessToken
+                }
+                is AuthResult.Refused -> {
+                    expire(service, id, current)
+                    null
+                }
+                is AuthResult.Failed -> throw java.io.IOException("Could not renew the ${service.id} sign-in (${r.message})")
             }
-            is AuthResult.Failed -> throw java.io.IOException("Could not renew the ${service.id} sign-in (${r.message})")
         }
     }
 
-    /** Takes the Notion and ClickUp sign-ins of this Google account from the server. Returns false when it couldn't. */
+    /** Takes the accounts of the main Google account from the server. Returns false when it couldn't. */
     suspend fun syncServer(): Boolean {
         val srv = server ?: return false
         return syncLock.withLock { doSync(srv) }
     }
 
     private suspend fun doSync(srv: TokenServer): Boolean {
-        val google = store.load(Service.GOOGLE)
+        val google = store.load(Service.GOOGLE, MAIN)
         if (google == null || google.expired) return false
-        for (s in LINKED) {
-            if (!store.loadUnlink(s)) continue
-            if (withGoogle { srv.delete(it, s) } !is ServerResult.Ok) return false
-            store.saveUnlink(s, false)
+        for (s in Service.entries) {
+            for (acct in store.loadUnlinks(s)) {
+                if (withGoogle { srv.delete(it, s, acct) } !is ServerResult.Ok) return false
+                store.saveUnlinks(s, store.loadUnlinks(s) - acct)
+            }
         }
         val answer = (withGoogle { srv.list(it) } as? ServerResult.Ok)?.value ?: return false
-        for (s in LINKED) {
-            val entry = answer.tokens[s]
-            val local = store.load(s)
-            when {
-                entry != null -> {
-                    val same = local != null && local.server && !local.expired &&
-                        local.accessToken == entry.accessToken && local.expiresAt == entry.expiresAt
-                    if (!same) adopt(s, entry)
+        for (s in Service.entries) {
+            val entries = answer.accounts[s].orEmpty()
+            for (entry in entries) {
+                val local = store.load(s, entry.acct)
+                val same = local != null && local.server && !local.expired &&
+                    local.accessToken == entry.accessToken && local.expiresAt == entry.expiresAt &&
+                    (entry.workspaceName == null || local.label == entry.workspaceName)
+                if (!same) adopt(s, entry.acct, entry)
+            }
+            for (acct in store.accts(s)) {
+                if (acct == MAIN || entries.any { it.acct == acct }) continue
+                val local = store.load(s, acct) ?: continue
+                when {
+                    (s to acct) in answer.expired -> if (!local.expired) expire(s, acct, local)
+                    // Signed in on this phone before the server kept sign-ins: hand it over once.
+                    s.linked && !local.server && !local.expired -> upload(srv, s, acct, local)
+                    // Disconnected on another device.
+                    local.server && !local.expired -> remove(s, acct)
                 }
-                s in answer.expired -> if (local != null && !local.expired) expire(s, local)
-                // Signed in on this phone before the server kept sign-ins: hand it over once.
-                local != null && !local.server && !local.expired -> upload(srv, s, local)
-                // Disconnected on another device.
-                local != null && local.server && !local.expired -> remove(s)
             }
         }
         return true
     }
 
-    private suspend fun refreshLinked(srv: TokenServer, service: Service, current: StoredAccount, failedToken: String): String? {
-        if (!current.server && !upload(srv, service, current)) {
+    private suspend fun refreshOnServer(srv: TokenServer, service: Service, acct: String, current: StoredAccount, failedToken: String): String? {
+        if (!current.server && !upload(srv, service, acct, current)) {
             throw java.io.IOException("Could not hand the ${service.id} sign-in to the server")
         }
         if (!service.refreshes) {
             // ClickUp and Toggl tokens don't expire; another device may have connected again with a new one.
             syncServer()
-            val latest = store.load(service)
+            val latest = store.load(service, acct)
             return latest?.takeIf { !it.expired && it.accessToken != failedToken }?.accessToken
         }
-        return when (val r = withGoogle { srv.refresh(it, service, failedToken) }) {
-            is ServerResult.Ok -> adopt(service, r.value)
+        return when (val r = withGoogle { srv.refresh(it, service, acct, failedToken) }) {
+            is ServerResult.Ok -> adopt(service, acct, r.value)
             ServerResult.Gone -> {
-                store.load(service)?.let { expire(service, it) }
+                store.load(service, acct)?.let { expire(service, acct, it) }
                 null
             }
-            ServerResult.Unauthorized -> null
+            ServerResult.Unauthorized, is ServerResult.Conflict -> null
             is ServerResult.Failed -> throw java.io.IOException("Could not renew the ${service.id} sign-in (${r.message})")
         }
     }
 
-    /** A server call with the Google token, renewed and retried once when the server refuses it. */
+    /** A server call with the main Google token, renewed and retried once when the server refuses it. */
     private suspend fun <T> withGoogle(call: suspend (String) -> ServerResult<T>): ServerResult<T> {
-        val google = runCatching { token(Service.GOOGLE) }.getOrNull() ?: return ServerResult.Unauthorized
+        val google = runCatching { token(Service.GOOGLE, MAIN) }.getOrNull() ?: return ServerResult.Unauthorized
         val first = call(google)
         if (first !is ServerResult.Unauthorized) return first
-        val fresh = runCatching { refresh(Service.GOOGLE, google) }.getOrNull() ?: return first
+        val fresh = runCatching { refresh(Service.GOOGLE, google, MAIN) }.getOrNull() ?: return first
         return call(fresh)
     }
 
-    private suspend fun upload(srv: TokenServer, service: Service, account: StoredAccount): Boolean {
-        val r = withGoogle { srv.upload(it, service, account, clock()) }
-        if (r is ServerResult.Ok) adopt(service, r.value)
+    private suspend fun upload(srv: TokenServer, service: Service, acct: String, account: StoredAccount): Boolean {
+        val r = withGoogle { srv.upload(it, service, acct, account, clock()) }
+        if (r is ServerResult.Ok) adopt(service, acct, r.value)
         return r is ServerResult.Ok
     }
 
-    private suspend fun adopt(service: Service, entry: ServerToken): String {
-        val previous = store.load(service)
+    private suspend fun adopt(service: Service, acct: String, entry: ServerToken, announce: Boolean = true): String {
+        val previous = store.load(service, acct)
         val acc = StoredAccount(
             accessToken = entry.accessToken,
             refreshToken = null,
@@ -301,48 +385,82 @@ class Accounts(
             label = entry.workspaceName ?: previous?.label,
             server = true,
         )
-        store.save(service, acc)
-        publish(service, acc)
-        if (previous == null || previous.expired) _events.emit(AccountEvent.SignedIn(service))
+        store.save(service, acct, acc)
+        publish(service)
+        if (announce && (previous == null || previous.expired)) _events.emit(AccountEvent.SignedIn(service, acct))
         return acc.accessToken
     }
 
-    private fun remove(service: Service) {
-        store.save(service, null)
-        publish(service, null)
+    private fun remove(service: Service, acct: String) {
+        store.save(service, acct, null)
+        publish(service)
     }
 
-    private suspend fun expire(service: Service, current: StoredAccount) {
-        val updated = current.copy(expired = true)
-        store.save(service, updated)
-        publish(service, updated)
-        _events.emit(AccountEvent.Expired(service))
+    private suspend fun expire(service: Service, acct: String, current: StoredAccount) {
+        store.save(service, acct, current.copy(expired = true))
+        publish(service)
+        _events.emit(AccountEvent.Expired(service, acct))
     }
 
-    private fun save(service: Service, tokens: Tokens, previous: StoredAccount?): StoredAccount {
+    private fun save(service: Service, acct: String, tokens: Tokens, previous: StoredAccount?) {
         val acc = StoredAccount(
             accessToken = tokens.accessToken,
             refreshToken = tokens.refreshToken ?: previous?.refreshToken,
             expiresAt = tokens.expiresAt,
             label = tokens.workspaceName ?: previous?.label,
         )
-        store.save(service, acc)
-        publish(service, acc)
-        return acc
+        store.save(service, acct, acc)
+        publish(service)
     }
 
-    private fun publish(service: Service, acc: StoredAccount?) {
-        _states.update { it + (service to stateOf(acc)) }
+    private fun publish(service: Service) {
+        val list = infosOf(service)
+        _lists.value = _lists.value + (service to list)
+        _states.value = _states.value + (service to summary(service, list))
     }
 
-    private fun stateOf(acc: StoredAccount?) = when {
-        acc == null -> AccountState()
-        acc.expired -> AccountState(AccountStatus.EXPIRED, acc.label)
-        else -> AccountState(AccountStatus.CONNECTED, acc.label)
+    private fun infosOf(service: Service): List<AccountInfo> = store.accts(service).mapNotNull { acct ->
+        store.load(service, acct)?.let { AccountInfo(acct, statusOf(it), it.label) }
     }
+
+    private fun summary(service: Service, list: List<AccountInfo>): AccountState {
+        val pick = if (service == Service.GOOGLE) {
+            list.firstOrNull { it.acct == MAIN }
+        } else {
+            list.firstOrNull { it.status == AccountStatus.CONNECTED } ?: list.firstOrNull()
+        }
+        return pick?.let { AccountState(it.status, it.label) } ?: AccountState()
+    }
+
+    private fun statusOf(acc: StoredAccount) = if (acc.expired) AccountStatus.EXPIRED else AccountStatus.CONNECTED
+
+    /** Every account but the main Google one is kept by the server. */
+    private fun onServer(service: Service, acct: String) = service.linked || acct != MAIN
 
     companion object {
         const val RENEW_BEFORE_MS = 5 * 60_000L
+
+        /** The main Google account (hoofdaccount): signed in on this device. */
+        const val MAIN = "main"
+
+        /** The first account of a service on the server. */
+        const val FIRST = "0"
+
+        /** Sign-in errors the screens explain: another account needs the main Google sign-in first, or is the main one. */
+        const val GOOGLE_REQUIRED = "google_required"
+        const val MAIN_ACCOUNT = "main_account"
+        const val TOO_MANY_ACCOUNTS = "too_many_accounts"
+
+        private const val EXTRA_MARK = "+"
+
         val LINKED = listOf(Service.NOTION, Service.CLICKUP, Service.TOGGL)
+
+        /** The account a thing without an `acct` uses: Google's main account, otherwise "0". */
+        fun defaultAcct(service: Service): String = if (service == Service.GOOGLE) MAIN else FIRST
+
+        /** A valid account id: [MAIN] (Google only), "0" or `a` + 10 lowercase letters or digits. */
+        fun isAcct(value: String?): Boolean = value == MAIN || value == FIRST || (value != null && ACCT.matches(value))
+
+        private val ACCT = Regex("^a[a-z0-9]{10}$")
     }
 }

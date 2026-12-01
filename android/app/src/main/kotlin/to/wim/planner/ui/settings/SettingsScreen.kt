@@ -68,7 +68,19 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
 import to.wim.planner.R
+import to.wim.planner.data.auth.AccountInfo
 import to.wim.planner.data.auth.AccountState
+import to.wim.planner.data.auth.Accounts
+import to.wim.planner.data.model.AccountGroups
+import to.wim.planner.data.repo.TogglConnect
+import to.wim.planner.ui.components.ConfirmDialog
+import to.wim.planner.ui.components.InputSheet
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import kotlinx.coroutines.launch
 import to.wim.planner.data.auth.AccountStatus
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.CalendarInfo
@@ -103,6 +115,7 @@ fun SettingsScreen(
     onSignIn: (Service) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val accountLists by vm.accountLists.collectAsState()
     val context = LocalContext.current
     val view by vm.view.collectAsState()
     var editing by remember { mutableStateOf<Project?>(null) }
@@ -127,36 +140,10 @@ fun SettingsScreen(
         }
 
         SectionTitle(stringResource(R.string.settings_accounts))
-        // Toggl is connected from a project's time tracking; it is listed here once it is.
-        val listed = listOf(Service.GOOGLE, Service.NOTION, Service.CLICKUP) + listOfNotNull(Service.TOGGL.takeIf { accounts[it]?.status == AccountStatus.CONNECTED })
-        listed.forEach { s ->
-            val st = accounts[s] ?: AccountState()
-            // Notion and ClickUp are kept per Google account (spec section 3), so Google comes first.
-            val needsGoogle = s.linked && st.status == AccountStatus.DISCONNECTED &&
-                accounts[Service.GOOGLE]?.status != AccountStatus.CONNECTED
-            SettingRow(
-                title = Format.service(androidx.compose.ui.platform.LocalResources.current, s),
-                subtitle = when (st.status) {
-                    AccountStatus.CONNECTED -> st.label ?: stringResource(R.string.account_connected)
-                    AccountStatus.EXPIRED -> stringResource(R.string.account_expired)
-                    AccountStatus.DISCONNECTED -> stringResource(if (needsGoogle) R.string.account_needs_google else R.string.account_disconnected)
-                },
-            ) {
-                when (st.status) {
-                    AccountStatus.CONNECTED -> Row {
-                        // As Time Tracker: Notion's own page picker again, to share more (or fewer) pages with Planner.
-                        if (s == Service.NOTION) TextButton(onClick = { onSignIn(s) }) { Text(stringResource(R.string.action_choose_pages)) }
-                        TextButton(onClick = { vm.disconnect(s) }) { Text(stringResource(R.string.action_disconnect)) }
-                    }
-                    AccountStatus.EXPIRED -> TextButton(onClick = { onSignIn(s) }) { Text(stringResource(R.string.action_sign_in_again)) }
-                    AccountStatus.DISCONNECTED -> TextButton(onClick = { onSignIn(s) }, enabled = !needsGoogle) { Text(stringResource(R.string.action_connect)) }
-                }
-            }
-        }
+        AccountsSection(vm, accounts, accountLists, onSignIn)
 
         SectionTitle(stringResource(R.string.settings_calendars))
         if (calendars.isEmpty()) Text(stringResource(R.string.calendars_none), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val (mine, other) = SharedCalendars.group(calendars)
         @Composable
         fun calendarRow(c: CalendarInfo) {
             val pref = settings.cal[c.id] ?: CalendarPref()
@@ -179,13 +166,29 @@ fun SettingsScreen(
                 },
             )
         }
-        if (other.isEmpty()) {
-            mine.forEach { calendarRow(it) }
+        // With extra Google accounts: a group per account, headed by its e-mail (the main account first).
+        val googleAccounts = accountLists[Service.GOOGLE].orEmpty()
+        val (phoneCals, googleCals) = calendars.partition { DeviceCalendars.isDevice(it.id) }
+        if (googleAccounts.size <= 1) {
+            val (mine, other) = SharedCalendars.group(calendars)
+            if (other.isEmpty()) {
+                mine.forEach { calendarRow(it) }
+            } else {
+                GroupLabel(stringResource(R.string.calendars_mine))
+                mine.forEach { calendarRow(it) }
+                GroupLabel(stringResource(R.string.calendars_other))
+                other.forEach { calendarRow(it) }
+            }
         } else {
-            GroupLabel(stringResource(R.string.calendars_mine))
-            mine.forEach { calendarRow(it) }
-            GroupLabel(stringResource(R.string.calendars_other))
-            other.forEach { calendarRow(it) }
+            AccountGroups.group(googleCals, googleAccounts.map { it.acct }) { it.acct }.forEach { (acct, list) ->
+                GroupLabel(googleAccounts.firstOrNull { it.acct == acct }?.label ?: Format.service(LocalResources.current, Service.GOOGLE))
+                val (mine, other) = SharedCalendars.group(list)
+                (mine + other).forEach { calendarRow(it) }
+            }
+            if (phoneCals.isNotEmpty()) {
+                GroupLabel(stringResource(R.string.device_calendar_label))
+                phoneCals.forEach { calendarRow(it) }
+            }
         }
         if (calendars.isNotEmpty()) AddSharedCalendar(vm)
         DeviceCalendarsSwitch(vm)
@@ -436,6 +439,149 @@ private fun leadLabel(m: Int): String = when (m) {
 
 @Composable
 private fun longLabel(h: Int): String = if (h == 0) stringResource(R.string.off) else pluralStringResource(R.plurals.after_hours, h, h)
+
+/**
+ * Settings › Accounts (spec "Connections"): the main Google account first, labelled Hoofdaccount,
+ * with only Afmelden; then per service every connected account with Loskoppelen (after a yes/no
+ * question) and one "Account toevoegen". The other accounts need the main sign-in first.
+ */
+@Composable
+private fun AccountsSection(
+    vm: PlannerViewModel,
+    states: Map<Service, AccountState>,
+    lists: Map<Service, List<AccountInfo>>,
+    onSignIn: (Service) -> Unit,
+) {
+    val context = LocalContext.current
+    val res = LocalResources.current
+    val main = states[Service.GOOGLE] ?: AccountState()
+    val signedIn = main.status == AccountStatus.CONNECTED
+    var unlink by remember { mutableStateOf<Pair<Service, AccountInfo>?>(null) }
+    var addToggl by remember { mutableStateOf(false) }
+    val extraGoogle = { context.startActivity(Intent(Intent.ACTION_VIEW, vm.signInUrl(Service.GOOGLE, extra = true).toUri())) }
+
+    SettingRow(
+        title = main.label ?: Format.service(res, Service.GOOGLE),
+        subtitle = when (main.status) {
+            AccountStatus.CONNECTED -> stringResource(R.string.account_main)
+            AccountStatus.EXPIRED -> stringResource(R.string.account_expired)
+            AccountStatus.DISCONNECTED -> stringResource(R.string.account_disconnected)
+        },
+        leading = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { PlaceIcon(Place.GOOGLE) } },
+    ) {
+        when (main.status) {
+            AccountStatus.CONNECTED -> TextButton(onClick = { vm.disconnect(Service.GOOGLE, Accounts.MAIN) }) { Text(stringResource(R.string.action_sign_out)) }
+            AccountStatus.EXPIRED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }) { Text(stringResource(R.string.action_sign_in_again)) }
+            AccountStatus.DISCONNECTED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }) { Text(stringResource(R.string.action_connect)) }
+        }
+    }
+    for (service in listOf(Service.GOOGLE, Service.NOTION, Service.CLICKUP, Service.TOGGL)) {
+        GroupLabel(Format.service(res, service))
+        val list = lists[service].orEmpty().filter { it.acct != Accounts.MAIN }
+        list.forEach { a ->
+            SettingRow(
+                title = a.label ?: Format.service(res, service),
+                subtitle = stringResource(if (a.status == AccountStatus.EXPIRED) R.string.account_expired else R.string.account_connected),
+            ) {
+                Row {
+                    val again = when (service) {
+                        Service.GOOGLE -> extraGoogle
+                        Service.TOGGL -> ({ addToggl = true })
+                        else -> ({ onSignIn(service) })
+                    }
+                    when {
+                        a.status == AccountStatus.EXPIRED -> TextButton(onClick = again) { Text(stringResource(R.string.action_sign_in_again)) }
+                        // As Time Tracker: Notion's own page picker again, to share more (or fewer) pages with Planner.
+                        service == Service.NOTION -> TextButton(onClick = again) { Text(stringResource(R.string.action_choose_pages)) }
+                    }
+                    TextButton(onClick = { unlink = service to a }) { Text(stringResource(R.string.action_disconnect)) }
+                }
+            }
+        }
+        TextButton(
+            onClick = {
+                when (service) {
+                    Service.GOOGLE -> extraGoogle()
+                    Service.TOGGL -> addToggl = true
+                    else -> onSignIn(service)
+                }
+            },
+            enabled = signedIn,
+            modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp),
+        ) {
+            Icon(Icons.Outlined.Add, null)
+            Text(stringResource(R.string.account_add), Modifier.padding(start = 8.dp))
+        }
+    }
+    if (!signedIn) {
+        Text(stringResource(R.string.account_needs_google), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    unlink?.let { (service, a) ->
+        ConfirmDialog(
+            title = stringResource(R.string.account_disconnect_title, a.label ?: Format.service(res, service)),
+            text = stringResource(R.string.account_disconnect_text),
+            confirm = stringResource(R.string.action_disconnect),
+            onConfirm = {
+                unlink = null
+                vm.disconnect(service, a.acct)
+            },
+            onDismiss = { unlink = null },
+            destructive = true,
+        )
+    }
+    if (addToggl) TogglKeySheet(vm, onDismiss = { addToggl = false })
+}
+
+/**
+ * The Toggl Track API key of one more Toggl account, in a bottom sheet: checked with Toggl
+ * (`GET me`), then kept by the Planner server. The same Toggl user again replaces its account.
+ */
+@Composable
+internal fun TogglKeySheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
+    var key by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<Int?>(null) }
+    val scope = rememberCoroutineScope()
+    InputSheet(
+        title = stringResource(R.string.toggl_add_title),
+        onDismiss = onDismiss,
+        confirmButton = {
+            Button(
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        error = togglError(vm.repo.connectToggl(key))
+                        busy = false
+                        if (error == null) onDismiss()
+                    }
+                },
+                enabled = key.isNotBlank() && !busy,
+            ) { Text(stringResource(R.string.action_connect)) }
+        },
+    ) {
+        OutlinedTextField(
+            key,
+            { key = it; error = null },
+            label = { Text(stringResource(R.string.toggl_key)) },
+            supportingText = { Text(error?.let { stringResource(it) } ?: stringResource(R.string.toggl_key_help)) },
+            isError = error != null,
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+}
+
+/** The message for what connecting a Toggl key came to, or null when it is connected. */
+internal fun togglError(result: TogglConnect): Int? = when (result) {
+    TogglConnect.Connected -> null
+    TogglConnect.Refused -> R.string.toggl_key_refused
+    TogglConnect.RateLimited -> R.string.error_toggl_rate_limited
+    TogglConnect.NotKept -> R.string.toggl_not_kept
+    is TogglConnect.Failed -> R.string.toggl_connect_failed
+}
 
 /** A small label above a group of rows inside a section. */
 @Composable

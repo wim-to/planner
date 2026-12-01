@@ -467,13 +467,25 @@
     <string name="toggl_scope">Portée</string>
     <string name="toggl_client">Client</string>
     <string name="toggl_project">Projet</string>
-    <string name="toggl_read_only">Les entrées Toggl sont en lecture seule dans Planner.</string>
+    <string name="toggl_read_only">Planner affiche et modifie les entrées Toggl ; les minuteurs se lancent dans Toggl.</string>
     <string name="toggl_remove">Désactiver Toggl pour ce projet</string>
     <string name="toggl_no_description">(sans description)</string>
     <string name="toggl_no_project">(sans projet)</string>
-    <string name="toggl_edit">Modifier dans Toggl</string>
+    <string name="toggl_edit">Ouvrir dans Toggl</string>
     <string name="toggl_entry_running">En cours</string>
     <string name="toggl_entry_duration">Durée</string>
+    <string name="account_main">Compte principal</string>
+    <string name="action_sign_out">Se déconnecter</string>
+    <string name="account_add">Ajouter un compte</string>
+    <string name="account_disconnect_title">Déconnecter %1$s ?</string>
+    <string name="account_disconnect_text">Ce compte est déconnecté sur tous vos appareils. Les projets qui l’utilisent ne le chargent plus.</string>
+    <string name="error_main_account">C’est déjà votre compte principal</string>
+    <string name="error_too_many_accounts">10 comptes au maximum par service</string>
+    <string name="toggl_add_title">Ajouter un compte Toggl Track</string>
+    <string name="toggl_not_kept">Le serveur Planner n’a pas pu garder cette clé. Réessayez plus tard.</string>
+    <string name="toggl_entry_project">Projet Toggl</string>
+    <string name="toggl_delete_title">Supprimer cette entrée Toggl ?</string>
+    <string name="toggl_delete_text">Elle est aussi supprimée dans Toggl Track.</string>
     <string name="error_sync">Vos réglages n\'ont pas pu être synchronisés avec le serveur Planner (%1$s). Planner réessaie sous peu.</string>
     <string name="error_sync_offline">Hors ligne : vos réglages seront synchronisés dès que la connexion revient.</string>
 </resources>

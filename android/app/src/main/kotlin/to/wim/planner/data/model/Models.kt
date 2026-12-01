@@ -13,6 +13,8 @@ data class CalendarInfo(
     val primary: Boolean = false,
     /** Minutes of the calendar's default popup reminders. */
     val defaultReminders: List<Int> = emptyList(),
+    /** The Google account that lists it first (main first): its events are read and written with that account. */
+    val acct: String = "main",
 ) {
     val writable: Boolean get() = accessRole == "owner" || accessRole == "writer"
 }
@@ -137,8 +139,11 @@ data class TimeEntry(
     val url: String? = null,
     /** Extra field values read from the page (strings, see ExtraFields). */
     val extraValues: Map<String, String> = emptyMap(),
-    /** A Toggl Track entry: only shown, never written (no timer, Stop, edit or delete). */
+    /** A Toggl Track entry: no timer, Stop or extra fields; edited only on its own screen. */
     val readOnly: Boolean = false,
-    /** Toggl: the name of the entry's Toggl project. */
+    /** Toggl: the name and id of the entry's Toggl project, its workspace and the Toggl account it was read with. */
     val togglProjectName: String? = null,
+    val togglProjectId: Long? = null,
+    val togglWorkspaceId: Long? = null,
+    val togglAcct: String? = null,
 )

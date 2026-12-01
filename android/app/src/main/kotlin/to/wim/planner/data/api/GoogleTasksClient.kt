@@ -11,6 +11,9 @@ import java.net.URLEncoder
 
 /** Google Tasks v1 with the Google sign-in's token (spec section 2). */
 class GoogleTasksClient(private val caller: ServiceCaller, private val base: String = BASE) {
+    /** The same client for another account of the service (null = the default account). */
+    fun account(acct: String?): GoogleTasksClient = GoogleTasksClient(caller.forAccount(acct), base)
+
     suspend fun lists(): List<GTaskList> {
         val out = mutableListOf<GTaskList>()
         var page: String? = null

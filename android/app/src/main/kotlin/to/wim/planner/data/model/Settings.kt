@@ -92,6 +92,12 @@ sealed interface TaskSource {
     val title: String
     val raw: JsonObject
 
+    /**
+     * The account the source is read with (spec section 3, `acct`): null = the service's first
+     * account ("0"), for Google Tasks the main Google account.
+     */
+    val acct: String?
+
     /** Stable key for errors and caches. */
     val key: String
 }
@@ -102,6 +108,7 @@ data class NotionSource(
     val planning: String? = null,
     val deadline: String? = null,
     override val raw: JsonObject = JsonObject(emptyMap()),
+    override val acct: String? = null,
 ) : TaskSource {
     override val key: String get() = "notion:$db"
 }
@@ -116,15 +123,17 @@ data class ClickUpSource(
     /** The workspace (team) the space, folder or list belongs to; needed to query its tasks. */
     val team: String? = null,
     override val raw: JsonObject = JsonObject(emptyMap()),
+    override val acct: String? = null,
 ) : TaskSource {
     override val key: String get() = "clickup:$level:$id"
 }
 
-/** A Google Tasks list: `{type:"gtasks", id, title}`. */
+/** A Google Tasks list: `{type:"gtasks", id, title, acct?}` (no `acct` or "main" = the main Google account). */
 data class GoogleTasksSource(
     val id: String,
     override val title: String,
     override val raw: JsonObject = JsonObject(emptyMap()),
+    override val acct: String? = null,
 ) : TaskSource {
     override val key: String get() = "gtasks:$id"
 }
@@ -145,6 +154,8 @@ data class TimeConfig(
     /** Extra fields (Time Tracker's extraProps), at most [ExtraFields.MAX], in display order. */
     val extraProps: List<ExtraProp> = emptyList(),
     val raw: JsonObject = JsonObject(emptyMap()),
+    /** The Notion account of the database (null = account "0"). */
+    val acct: String? = null,
 ) {
     val ready: Boolean get() = db.isNotBlank() && date.isNotBlank() && status.isNotBlank() && running.isNotBlank() && done.isNotBlank()
 }
@@ -161,6 +172,8 @@ data class TogglConfig(
     val id: Long? = null,
     val name: String? = null,
     val raw: JsonObject = JsonObject(emptyMap()),
+    /** The Toggl account (null = account "0"). */
+    val acct: String? = null,
 ) {
     companion object {
         const val WORKSPACE = "workspace"
@@ -258,18 +271,24 @@ object SettingsCodec {
             id = if (scope == TogglConfig.WORKSPACE) null else id,
             name = o.s("name"),
             raw = o,
+            acct = acctOf(o),
         )
     }
+
+    /** An account id as stored (`"0"`, `"main"` or `a` + 10 characters); anything else reads as none. */
+    private fun acctOf(o: JsonObject): String? = o.s("acct")?.takeIf { ACCT.matches(it) }
+
+    private val ACCT = Regex("^(0|main|a[a-z0-9]{10})$")
 
     private fun decodeSource(o: JsonObject?): TaskSource? {
         if (o == null) return null
         return when (o.s("type")) {
-            "notion" -> o.s("db")?.let { NotionSource(it, o.s("title").orEmpty(), o.s("planning"), o.s("deadline"), o) }
+            "notion" -> o.s("db")?.let { NotionSource(it, o.s("title").orEmpty(), o.s("planning"), o.s("deadline"), o, acctOf(o)) }
             "clickup" -> {
                 val level = o.s("level")?.takeIf { it in listOf("workspace", "space", "folder", "list") } ?: return null
-                o.s("id")?.let { ClickUpSource(level, it, o.s("title").orEmpty(), o.b("mine") ?: false, o.s("team"), o) }
+                o.s("id")?.let { ClickUpSource(level, it, o.s("title").orEmpty(), o.b("mine") ?: false, o.s("team"), o, acctOf(o)) }
             }
-            "gtasks" -> o.s("id")?.let { GoogleTasksSource(it, o.s("title").orEmpty(), o) }
+            "gtasks" -> o.s("id")?.let { GoogleTasksSource(it, o.s("title").orEmpty(), o, acctOf(o)) }
             else -> null
         }
     }
@@ -291,6 +310,7 @@ object SettingsCodec {
             dbTitle = o.s("dbTitle"),
             extraProps = ExtraFields.decode(o["extraProps"]),
             raw = o,
+            acct = acctOf(o),
         )
     }
 
@@ -337,6 +357,7 @@ object SettingsCodec {
             "scope" to JsonPrimitive(t.scope),
             "id" to (t.id?.let(::JsonPrimitive) ?: JsonNull),
             "name" to (t.name?.let(::JsonPrimitive) ?: JsonNull),
+            "acct" to t.acct?.let(::JsonPrimitive),
         ),
     )
 
@@ -345,18 +366,21 @@ object SettingsCodec {
     private fun encodeSource(src: TaskSource): JsonObject = when (src) {
         is NotionSource -> overlay(
             src.raw,
-            mapOf("type" to JsonPrimitive("notion"), "db" to JsonPrimitive(src.db), "title" to JsonPrimitive(src.title), "planning" to str(src.planning), "deadline" to str(src.deadline)),
+            mapOf("type" to JsonPrimitive("notion"), "db" to JsonPrimitive(src.db), "title" to JsonPrimitive(src.title), "planning" to str(src.planning), "deadline" to str(src.deadline),
+                "acct" to src.acct?.let(::JsonPrimitive),
+            ),
         )
         is ClickUpSource -> overlay(
             src.raw,
             mapOf(
                 "type" to JsonPrimitive("clickup"), "level" to JsonPrimitive(src.level), "id" to JsonPrimitive(src.id),
                 "title" to JsonPrimitive(src.title), "mine" to JsonPrimitive(src.mine), "team" to src.team?.let(::JsonPrimitive),
+                "acct" to src.acct?.let(::JsonPrimitive),
             ),
         )
         is GoogleTasksSource -> overlay(
             src.raw,
-            mapOf("type" to JsonPrimitive("gtasks"), "id" to JsonPrimitive(src.id), "title" to JsonPrimitive(src.title)),
+            mapOf("type" to JsonPrimitive("gtasks"), "id" to JsonPrimitive(src.id), "title" to JsonPrimitive(src.title), "acct" to src.acct?.let(::JsonPrimitive)),
         )
     }
 
@@ -370,6 +394,7 @@ object SettingsCodec {
             "dbTitle" to t.dbTitle?.let(::JsonPrimitive),
             // Only written once there are fields (or were), so an older document stays as it was.
             "extraProps" to if (t.extraProps.isEmpty() && "extraProps" !in t.raw) null else ExtraFields.encode(t.extraProps),
+            "acct" to t.acct?.let(::JsonPrimitive),
         ),
     )
 

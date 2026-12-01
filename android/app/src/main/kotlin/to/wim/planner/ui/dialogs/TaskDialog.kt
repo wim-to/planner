@@ -118,7 +118,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     before[p.name] = v
                     values[p.name] = v
                 }
-                if (sc.props.any { it.type == "people" }) users = vm.repo.notionUsers()
+                if (sc.props.any { it.type == "people" }) users = vm.repo.notionUsers(task)
             }
         } else if (task.kind == SourceKind.CLICKUP) {
             statuses = vm.repo.clickUpStatuses(task)
@@ -174,8 +174,8 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             }
             val oldDue = Dates.parseDay(task.deadline)
             if (cuDue != oldDue) {
-                fwd.putAll(ClickUpClient.dueFields(cuDue, vm.repo.clickUpZone()))
-                back.putAll(ClickUpClient.dueFields(oldDue, vm.repo.clickUpZone()))
+                fwd.putAll(ClickUpClient.dueFields(cuDue, vm.repo.clickUpZone(task)))
+                back.putAll(ClickUpClient.dueFields(oldDue, vm.repo.clickUpZone(task)))
             }
             val oldPeople = task.people.map { it.id }.toSet()
             if (cuPeople != oldPeople) {

@@ -25,7 +25,7 @@ enum class Service(val id: String) {
     /** ClickUp and Toggl tokens don't expire and can't be renewed. */
     val refreshes: Boolean get() = this == GOOGLE || this == NOTION
 
-    /** Notion, ClickUp and Toggl are kept by the Planner server per Google account ([TokenServer]). */
+    /** Notion, ClickUp and Toggl are kept by the Planner server per main Google account ([TokenServer]). */
     val linked: Boolean get() = this != GOOGLE
 
     companion object {
@@ -41,8 +41,9 @@ enum class Service(val id: String) {
  *     (`planner-debug://` for the Dev build).
  *  3. POST code, state and verifier to `/auth/<service>/token`. Another app that catches the
  *     link can't do this: it doesn't have the verifier.
- *  4. Renew Google tokens with `/auth/google/refresh`. Notion and ClickUp are handed to the server
- *     (`/tokens`, [TokenServer]), which renews Notion itself.
+ *  4. Renew the main Google account's tokens with `/auth/google/refresh`. Extra Google accounts and
+ *     the Notion, ClickUp and Toggl accounts are handed to the server (`/tokens`, [TokenServer]),
+ *     which renews Google and Notion itself.
  */
 object AuthServer {
     const val URL = "https://planner.wim.to"
@@ -78,6 +79,9 @@ data class Tokens(
     val refreshToken: String?,
     val expiresAt: Long?,
     val workspaceName: String? = null,
+    /** Notion: the workspace and bot of the connection (the server's account key is the workspace). */
+    val workspaceId: String? = null,
+    val botId: String? = null,
 )
 
 sealed interface AuthResult {
@@ -118,7 +122,14 @@ class AuthClient(private val http: HttpTransport, private val baseUrl: String = 
             if (status == 200 && !access.isNullOrBlank()) {
                 val expires = data.l("expires_in")?.takeIf { it > 0 }
                 return AuthResult.Success(
-                    Tokens(access, data.s("refresh_token"), expires?.let { now + it * 1000 }, data.s("workspace_name")),
+                    Tokens(
+                        access,
+                        data.s("refresh_token"),
+                        expires?.let { now + it * 1000 },
+                        data.s("workspace_name"),
+                        data.s("workspace_id"),
+                        data.s("bot_id"),
+                    ),
                 )
             }
             val error = data.s("error_description") ?: data.s("error") ?: "HTTP $status"

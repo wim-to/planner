@@ -12,8 +12,8 @@ data class TogglClientRef(val id: Long, val name: String)
 
 data class TogglWorkspace(val id: Long, val name: String)
 
-/** `GET me`: the e-mail is the label of the connection in Settings. */
-data class TogglMe(val email: String, val defaultWorkspaceId: Long?)
+/** `GET me`: the id is the server's account key, the e-mail the label of the connection in Settings. */
+data class TogglMe(val email: String, val defaultWorkspaceId: Long?, val id: Long? = null)
 
 /** The projects of one workspace as loaded at [at] (epoch ms); kept for [Toggl.PROJECTS_MAX_AGE_MS]. */
 @Serializable
@@ -21,7 +21,8 @@ data class TogglProjectsCache(val at: Long, val projects: List<TogglProject>)
 
 /**
  * One of my time entries as Toggl returns it (`me/time_entries`), before it is matched with a
- * Planner project. [end] is null while it runs (Toggl: negative duration).
+ * Planner project. [end] is null while it runs (Toggl: negative duration). [acct] is the Toggl
+ * account it was read with.
  */
 @Serializable
 data class TogglRawEntry(
@@ -32,11 +33,15 @@ data class TogglRawEntry(
     val start: Long,
     val end: Long?,
     val running: Boolean,
+    val acct: String = "0",
 )
 
+/** What the Toggl entry screen saves: [stop] is ignored for a running entry. */
+data class TogglEdit(val description: String, val projectId: Long?, val start: Long, val stop: Long?)
+
 /**
- * Toggl Track (spec "Toggl Track", read only): turning Toggl's entries into Planner's time
- * entries and the rules for how often Toggl is asked. Plain, so it is unit tested.
+ * Toggl Track (spec "Toggl Track"): turning Toggl's entries into Planner's time entries, the body
+ * of an edit and the rules for how often Toggl is asked. Plain, so it is unit tested.
  */
 object Toggl {
     const val TIMER_URL = "https://track.toggl.com/timer"
@@ -50,8 +55,8 @@ object Toggl {
 
     fun entryId(togglId: Long) = "toggl:$togglId"
 
-    /** An entry as the `me/time_entries` answer has it; null when it has no usable id or start. */
-    fun parseEntry(o: JsonObject): TogglRawEntry? {
+    /** An entry as the `me/time_entries` answer (or an edit's answer) has it; null when it has no usable id or start. */
+    fun parseEntry(o: JsonObject, acct: String = "0"): TogglRawEntry? {
         val id = o.l("id") ?: return null
         val start = Dates.parse(o.s("start"), java.time.ZoneOffset.UTC) ?: return null
         val duration = o.l("duration") ?: 0
@@ -65,8 +70,40 @@ object Toggl {
             start = start,
             end = stop?.coerceAtLeast(start),
             running = running,
+            acct = acct,
         )
     }
+
+    /**
+     * The body of `PUT workspaces/{wid}/time_entries/{id}`: times in UTC ISO (whole seconds),
+     * `duration` in seconds = stop - start. A running entry keeps `stop: null` (and Toggl's
+     * running duration, -1): only its description, project and start change.
+     */
+    fun editBody(edit: TogglEdit, running: Boolean): JsonObject {
+        val start = edit.start / 1000 * 1000
+        val stop = if (running) null else edit.stop?.let { it / 1000 * 1000 }?.coerceAtLeast(start)
+        return jsonOf(
+            "description" to edit.description.trim(),
+            "project_id" to edit.projectId?.takeIf { it > 0 },
+            "start" to iso(start),
+            "stop" to stop?.let(::iso),
+            "duration" to if (stop == null) -1L else (stop - start) / 1000,
+        )
+    }
+
+    /** Whether an edit can be saved: a stopped entry needs an end after its start. */
+    fun validEdit(edit: TogglEdit, running: Boolean): Boolean = running || (edit.stop != null && edit.stop > edit.start)
+
+    private fun iso(ms: Long): String = java.time.Instant.ofEpochMilli(ms).toString()
+
+    /** [list] with the entry [updated] in place of the one with its id (an edit's answer); unchanged when it isn't there. */
+    fun replace(list: List<TogglRawEntry>, updated: TogglRawEntry): List<TogglRawEntry> =
+        list.map { if (it.id == updated.id) updated else it }
+
+    fun remove(list: List<TogglRawEntry>, id: Long): List<TogglRawEntry> = list.filter { it.id != id }
+
+    /** The Toggl id of a shown entry ([entryId]), or null for another kind of entry. */
+    fun togglId(entryId: String): Long? = entryId.removePrefix("toggl:").takeIf { entryId.startsWith("toggl:") }?.toLongOrNull()
 
     fun parseProject(o: JsonObject): TogglProject? {
         val id = o.l("id") ?: return null
@@ -83,16 +120,24 @@ object Toggl {
     /** The workspaces whose project lists the configured projects need. */
     fun workspaces(projects: List<Project>): List<Long> = configs(projects).map { it.second.workspaceId }.distinct()
 
+    /** The Toggl accounts the projects use (missing `acct` = "0"), each asked once for its entries. */
+    fun accounts(projects: List<Project>): List<String> = configs(projects).map { it.second.acct ?: "0" }.distinct()
+
+    /** The account that reads the projects list of [workspace]: the first project's that uses it. */
+    fun accountOf(projects: List<Project>, workspace: Long): String =
+        configs(projects).firstOrNull { it.second.workspaceId == workspace }?.second?.acct ?: "0"
+
     /** Workspaces whose projects list is missing or older than 6 hours. */
     fun staleWorkspaces(workspaces: List<Long>, cache: Map<Long, TogglProjectsCache>, now: Long): List<Long> =
         workspaces.filter { w -> cache[w]?.let { now - it.at >= PROJECTS_MAX_AGE_MS } != false }
 
     /**
-     * Whether [entry] belongs to the Planner project with [cfg]: it is in the workspace and, for a
-     * client, its Toggl project belongs to that client; for a project, it is on that project.
+     * Whether [entry] belongs to the Planner project with [cfg]: it was read with the project's Toggl
+     * account, it is in the workspace and, for a client, its Toggl project belongs to that client;
+     * for a project, it is on that project.
      */
     fun matches(cfg: TogglConfig, entry: TogglRawEntry, projectsOfWorkspace: Map<Long, TogglProject>): Boolean {
-        if (entry.workspaceId != cfg.workspaceId) return false
+        if (entry.workspaceId != cfg.workspaceId || entry.acct != (cfg.acct ?: "0")) return false
         return when (cfg.scope) {
             TogglConfig.WORKSPACE -> true
             TogglConfig.CLIENT -> entry.projectId?.let { projectsOfWorkspace[it]?.clientId } == cfg.id && cfg.id != null
@@ -102,7 +147,7 @@ object Toggl {
     }
 
     /**
-     * Planner's read-only time entries: each of [raw] goes to the first Planner project it matches
+     * Planner's Toggl time entries: each of [raw] goes to the first Planner project it matches
      * (an entry that matches several shows once), the others are dropped. [catalog] holds the
      * projects of each workspace.
      */
@@ -122,6 +167,9 @@ object Toggl {
                 running = e.running,
                 readOnly = true,
                 togglProjectName = e.projectId?.let { ws[it]?.name },
+                togglProjectId = e.projectId,
+                togglWorkspaceId = e.workspaceId,
+                togglAcct = e.acct,
             )
         }.sortedBy { it.start }
     }

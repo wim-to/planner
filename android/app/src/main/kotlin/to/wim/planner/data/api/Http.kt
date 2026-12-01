@@ -68,7 +68,8 @@ class ApiException(val service: Service?, val code: Int, message: String, val bo
 }
 
 /**
- * Calls one service with its bearer token: renews the token and retries once after a 401
+ * Calls one service with the bearer token of one of its accounts ([acct], null = the default one:
+ * the main Google account, or account "0"): renews the token and retries once after a 401
  * (spec section 1). Answers are parsed as JSON.
  */
 class ServiceCaller(
@@ -79,12 +80,17 @@ class ServiceCaller(
     private val extraHeaders: Map<String, String> = emptyMap(),
     /** The answers that count as "the token was refused" and renew it (Toggl answers 403 as well). */
     private val refusedCodes: Set<Int> = setOf(401),
+    private val acct: String? = null,
 ) {
+    /** The same calls with another account of the service. */
+    fun forAccount(acct: String?): ServiceCaller =
+        if (acct == this.acct) this else ServiceCaller(http, accounts, service, authHeader, extraHeaders, refusedCodes, acct)
+
     suspend fun call(method: String, url: String, body: JsonElement? = null): JsonElement? {
-        val token = accounts.token(service)
+        val token = accounts.token(service, acct)
         var r = send(method, url, body, token)
         if (r.code in refusedCodes) {
-            val fresh = accounts.refresh(service, token) ?: throw ApiException(service, r.code, errorText(r), r.body)
+            val fresh = accounts.refresh(service, token, acct) ?: throw ApiException(service, r.code, errorText(r), r.body)
             r = send(method, url, body, fresh)
         }
         if (r.code !in 200..299) throw ApiException(service, r.code, errorText(r), r.body)

@@ -170,6 +170,8 @@ fun <T> ChoiceField(
     trailing: (@Composable () -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
     isError: Boolean = false,
+    // A heading above the options of each group (an account, when there are several).
+    groupOf: ((T) -> String?)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = open, onExpandedChange = { if (enabled) open = it }, modifier = modifier.padding(contentPadding)) {
@@ -190,7 +192,16 @@ fun <T> ChoiceField(
             modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled),
         )
         ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { o ->
+            options.forEachIndexed { i, o ->
+                val group = groupOf?.invoke(o)
+                if (group != null && (i == 0 || groupOf.invoke(options[i - 1]) != group)) {
+                    Text(
+                        group,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(ExposedDropdownMenuDefaults.ItemContentPadding).padding(top = 8.dp, bottom = 4.dp).semantics { heading() },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text(optionLabel(o)) },
                     leadingIcon = leading?.let { { it(o) } },
