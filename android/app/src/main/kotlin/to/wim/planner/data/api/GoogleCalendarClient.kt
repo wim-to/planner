@@ -203,6 +203,53 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             )
         }
 
+        /**
+         * [e] as Google writes it (the fields [parseEvent] reads), for the answer to a change made
+         * offline: parseEvent(rawEvent(e)) gives [e] back.
+         */
+        fun rawEvent(e: CalEvent, zone: ZoneId): JsonObject {
+            val m = LinkedHashMap<String, JsonElement>()
+            m["id"] = JsonPrimitive(e.id)
+            m["status"] = JsonPrimitive("confirmed")
+            m["summary"] = JsonPrimitive(e.title)
+            if (e.description.isNotEmpty()) m["description"] = JsonPrimitive(e.description)
+            if (e.location.isNotEmpty()) m["location"] = JsonPrimitive(e.location)
+            if (e.allDay) {
+                val sd = e.startDate ?: Dates.dayOf(e.start, zone).toString()
+                m["start"] = jsonOf("date" to sd)
+                m["end"] = jsonOf("date" to (e.endDate ?: Dates.dayOf(e.end, zone).toString()))
+            } else {
+                m["start"] = jsonOf("dateTime" to Dates.offsetIso(e.start, zone), "timeZone" to zone.id)
+                m["end"] = jsonOf("dateTime" to Dates.offsetIso(e.end, zone), "timeZone" to zone.id)
+            }
+            m["transparency"] = JsonPrimitive(if (e.free) "transparent" else "opaque")
+            e.colorId?.let { m["colorId"] = JsonPrimitive(it) }
+            m["eventType"] = JsonPrimitive(e.eventType)
+            if (e.attendees.isNotEmpty()) {
+                m["attendees"] = JsonArray(
+                    e.attendees.map { a ->
+                        val x = LinkedHashMap<String, JsonElement>()
+                        x["email"] = JsonPrimitive(a.email)
+                        a.name?.let { x["displayName"] = JsonPrimitive(it) }
+                        if (a.self) x["self"] = JsonPrimitive(true)
+                        if (a.resource) x["resource"] = JsonPrimitive(true)
+                        if (a.organizer) x["organizer"] = JsonPrimitive(true)
+                        a.response?.let { x["responseStatus"] = JsonPrimitive(it) }
+                        JsonObject(x)
+                    },
+                )
+            }
+            m["organizer"] = jsonOf("self" to e.organizerSelf)
+            e.htmlLink?.let { m["htmlLink"] = JsonPrimitive(it) }
+            e.recurringEventId?.let { m["recurringEventId"] = JsonPrimitive(it) }
+            m["reminders"] = e.reminders?.let { r ->
+                jsonOf("useDefault" to false, "overrides" to r.map { mapOf("method" to "popup", "minutes" to it) })
+            } ?: jsonOf("useDefault" to true)
+            e.joinUrl?.let { m["hangoutLink"] = JsonPrimitive(it) }
+            e.uid?.let { m["iCalUID"] = JsonPrimitive(it) }
+            return JsonObject(m)
+        }
+
         private fun popupMinutes(list: List<JsonElement>): List<Int> = list.mapNotNull { r ->
             val x = r as? JsonObject ?: return@mapNotNull null
             if (x.s("method") != "popup") null else x.i("minutes")

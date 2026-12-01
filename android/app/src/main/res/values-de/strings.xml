@@ -185,6 +185,23 @@
     <string name="notice_unplanned">%1$s ist wieder in den Aufgaben</string>
     <string name="notice_write_failed">Speichern in %1$s hat nicht geklappt.</string>
     <string name="notice_write_offline">Du bist offline. Es wurde nichts geändert.</string>
+    <string name="notice_offline_conflict">„%1$s“ wurde inzwischen anderswo geändert. Deine Offline-Änderung wurde nicht gespeichert.</string>
+    <string name="notice_offline_gone">„%1$s“ gibt es nicht mehr. Deine Offline-Änderung wurde nicht gespeichert.</string>
+    <string name="notice_offline_refused">Deine Offline-Änderung an „%1$s“ wurde abgelehnt: %2$s</string>
+    <string name="offline_status">Offline. Zuletzt aktualisiert um %1$s.</string>
+    <string name="offline_status_never">Offline.</string>
+    <plurals name="notice_offline_sent">
+        <item quantity="one">Offline-Änderung gespeichert</item>
+        <item quantity="other">%1$d Offline-Änderungen gespeichert</item>
+    </plurals>
+    <plurals name="offline_waiting">
+        <item quantity="one">%1$d Änderung wird gesendet, sobald wieder eine Verbindung besteht.</item>
+        <item quantity="other">%1$d Änderungen werden gesendet, sobald wieder eine Verbindung besteht.</item>
+    </plurals>
+    <plurals name="offline_sending">
+        <item quantity="one">%1$d Änderung wird gesendet…</item>
+        <item quantity="other">%1$d Änderungen werden gesendet…</item>
+    </plurals>
     <string name="error_source">%1$s konnte nicht geladen werden.</string>
     <string name="error_offline_source">%1$s: offline, die zuletzt bekannten Daten werden angezeigt.</string>
     <string name="error_signed_out_source">%1$s: Melde dich erneut bei %2$s an.</string>

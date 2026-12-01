@@ -69,6 +69,13 @@ import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material.icons.rounded.ViewWeek
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -204,6 +211,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val view by vm.view.collectAsState()
     val now by vm.now.collectAsState()
     val accounts by vm.accountStates.collectAsState()
+    val offline by vm.offline.collectAsState()
+    val waiting by vm.waiting.collectAsState()
     val prompt by vm.prompt.collectAsState()
     val target by vm.openTarget.collectAsState()
     val shared by vm.shared.collectAsState()
@@ -420,6 +429,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Rounded.Menu, stringResource(R.string.menu)) } },
                     actions = {
                         if (wide) ViewSwitch(view.view, vm::setView, Modifier.padding(end = 8.dp))
+                        if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
                         IconButton(onClick = vm::today) { Icon(Icons.Rounded.Today, stringResource(R.string.today)) }
                         // On a phone a sideways swipe on the calendar goes to the previous or next period.
                         if (wide) {
@@ -851,5 +861,40 @@ private fun PeriodSwipe(
             },
     ) {
         Box(Modifier.fillMaxSize().graphicsLayer { translationX = offset.value }) { content() }
+    }
+}
+
+/**
+ * Offline, or changes made offline still waiting: a cloud with the number of waiting changes.
+ * Tapping it refreshes, which sends them first. Shown only then, so the top bar stays as it is.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OfflineIndicator(offline: Boolean, waiting: Int, updatedAt: Long?, onRefresh: () -> Unit) {
+    val res = LocalResources.current
+    val description = if (offline) {
+        val status = updatedAt?.let { res.getString(R.string.offline_status, Format.time(it)) } ?: res.getString(R.string.offline_status_never)
+        if (waiting > 0) status + " " + res.getQuantityString(R.plurals.offline_waiting, waiting, waiting) else status
+    } else {
+        res.getQuantityString(R.plurals.offline_sending, waiting, waiting)
+    }
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+        tooltip = { PlainTooltip { Text(description) } },
+        state = rememberTooltipState(),
+    ) {
+        IconButton(onClick = onRefresh) {
+            BadgedBox(
+                badge = {
+                    if (waiting > 0) {
+                        Badge(containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+                            Text(if (waiting > 99) "99+" else waiting.toString())
+                        }
+                    }
+                },
+            ) {
+                Icon(Icons.Rounded.CloudOff, description, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }

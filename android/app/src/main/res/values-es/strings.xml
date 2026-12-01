@@ -185,6 +185,26 @@
     <string name="notice_unplanned">%1$s vuelve a estar en Tareas</string>
     <string name="notice_write_failed">No se pudo guardar en %1$s.</string>
     <string name="notice_write_offline">Estás sin conexión. No se ha cambiado nada.</string>
+    <string name="notice_offline_conflict">“%1$s” se ha cambiado en otro lugar mientras tanto. Tu cambio sin conexión no se ha guardado.</string>
+    <string name="notice_offline_gone">“%1$s” ya no existe. Tu cambio sin conexión no se ha guardado.</string>
+    <string name="notice_offline_refused">Se ha rechazado tu cambio sin conexión en “%1$s”: %2$s</string>
+    <string name="offline_status">Sin conexión. Última actualización a las %1$s.</string>
+    <string name="offline_status_never">Sin conexión.</string>
+    <plurals name="notice_offline_sent">
+        <item quantity="one">Cambio sin conexión guardado</item>
+        <item quantity="many">%1$d cambios sin conexión guardados</item>
+        <item quantity="other">%1$d cambios sin conexión guardados</item>
+    </plurals>
+    <plurals name="offline_waiting">
+        <item quantity="one">%1$d cambio se enviará en cuanto vuelva la conexión.</item>
+        <item quantity="many">%1$d cambios se enviarán en cuanto vuelva la conexión.</item>
+        <item quantity="other">%1$d cambios se enviarán en cuanto vuelva la conexión.</item>
+    </plurals>
+    <plurals name="offline_sending">
+        <item quantity="one">Enviando %1$d cambio…</item>
+        <item quantity="many">Enviando %1$d cambios…</item>
+        <item quantity="other">Enviando %1$d cambios…</item>
+    </plurals>
     <string name="error_source">No se pudo cargar %1$s.</string>
     <string name="error_offline_source">%1$s: sin conexión, se muestran los últimos datos conocidos.</string>
     <string name="error_signed_out_source">%1$s: vuelve a iniciar sesión en %2$s.</string>

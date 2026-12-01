@@ -18,8 +18,10 @@ import kotlinx.serialization.json.JsonObject
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.auth.StoredAccount
 import to.wim.planner.data.auth.TokenStore
+import to.wim.planner.data.model.OutboxStorage
 import to.wim.planner.data.model.PlannerJson
 import java.io.File
+import java.util.concurrent.Executors
 
 /**
  * Names of the stored files. Only [SETTINGS] goes into Android's backup and phone-to-phone
@@ -38,6 +40,9 @@ object DataFiles {
 
     /** Last loaded calendars, events, tasks and time entries, for offline reading. Never backed up. */
     const val CACHE = "planner_cache.json"
+
+    /** Writes made offline, waiting to be sent (data/model/Outbox.kt). Never backed up. */
+    const val OUTBOX = "planner_outbox.json"
 
     fun dataStorePath(name: String) = "datastore/$name.preferences_pb"
 }
@@ -99,6 +104,31 @@ class CacheFile(context: Context) {
             tmp.renameTo(file)
         }
         Unit
+    }
+}
+
+/**
+ * The offline queue: one JSON file in the no-backup folder. Read once at start; written in the
+ * background in order (the last state wins), so a write never waits for the disk.
+ */
+class OutboxFile(context: Context) : OutboxStorage {
+    private val file = File(context.noBackupFilesDir, DataFiles.OUTBOX)
+    private val writer = Executors.newSingleThreadExecutor()
+
+    override fun load(): String? = runCatching { file.readText() }.getOrNull()
+
+    override fun save(text: String?) {
+        writer.execute {
+            runCatching {
+                if (text == null) {
+                    file.delete()
+                } else {
+                    val tmp = File(file.parentFile, file.name + ".tmp")
+                    tmp.writeText(text)
+                    tmp.renameTo(file)
+                }
+            }
+        }
     }
 }
 

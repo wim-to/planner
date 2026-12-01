@@ -88,7 +88,8 @@ Android: JVM tests in `android/app/src/test/` (177 tests):
 | `ApiClientsTest`, `CalendarExtrasTest` | Google, Notion and ClickUp parsing; reminders, series, video links and RSVP; a new event's guests |
 | `AccountsTest`, `ServerAccountsTest`, `TokensClientTest`, `DocSyncerTest` | Sign-in and renewal; Notion and ClickUp from the server (`/tokens`) as on the web and Windows; the synced documents: offline copy, save, 409 merge |
 | `FormatTest`, `AppLanguageTest` | Month titles, the widget's "next" text and lengths as "1 u 42" in the app's language; the app language as a locale (nl-BE, en-GB, fr-FR, de-DE, es-ES, it-IT), System following the phone or English |
-| `BackupRulesTest` | Only the settings file is backed up; tokens and caches never |
+| `OutboxTest`, `OfflineCallsTest` | Offline writes as on Windows (`outbox.test.js`): which requests are queued, made-up answers, merging writes for one item, a create and delete made offline cancel out, order kept, conflicts (the other change wins), gone items, refusals, temporary ids replaced; `ServiceCaller` with the outbox, an event's raw round trip and a Notion page made offline read back |
+| `BackupRulesTest` | Only the settings file is backed up; tokens, caches and the outbox never |
 | `RemoteTimerTest`, `PushRegistrarTest`, `PushClientTest` | Timer pushes: reading the message (ids as the app keeps them), following a start only without an own timer (or for the same or the switched-away entry), a stop ends only its entry, unknown projects ignored; registering the push token while signed in with Google and removing it before the sign-out; `/push/devices` with the Google token |
 
 Plus the release-script tests in `android/scripts/tests/` (version parsing and bumping, version codes, keystore-secret decoding).

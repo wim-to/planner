@@ -28,7 +28,9 @@ import to.wim.planner.data.repo.DocApi
 import to.wim.planner.data.repo.DocSyncer
 import to.wim.planner.data.repo.EncryptedTokenStore
 import to.wim.planner.data.repo.PlannerRepository
+import to.wim.planner.data.repo.OutboxFile
 import to.wim.planner.data.repo.PushRegistrar
+import to.wim.planner.data.model.Outbox
 import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -75,9 +77,23 @@ class PlannerApp : Application() {
         super.onCreate()
         val http = OkHttpTransport()
         accounts = Accounts(EncryptedTokenStore(this), AuthClient(http), TokensClient(http))
-        val googleCaller = ServiceCaller(http, accounts, Service.GOOGLE)
-        val notionCaller = ServiceCaller(http, accounts, Service.NOTION, extraHeaders = mapOf("Notion-Version" to NotionClient.VERSION))
-        val clickupCaller = ServiceCaller(http, accounts, Service.CLICKUP, authHeader = { "Authorization" to it })
+        // Writes made offline wait here and are sent again before every refresh (data/model/Outbox.kt).
+        lateinit var callers: Map<String, ServiceCaller>
+        val bases = mapOf(
+            "google" to GoogleCalendarClient.BASE,
+            "gtasks" to GoogleTasksClient.BASE,
+            "notion" to NotionClient.BASE,
+            "clickup" to ClickUpClient.BASE,
+        )
+        val outbox = Outbox(
+            storage = OutboxFile(this),
+            send = { service, req -> callers.getValue(service).raw(req.method, Outbox.urlOf(bases.getValue(service), req), req.body) },
+            bases = bases,
+        )
+        val googleCaller = ServiceCaller(http, accounts, Service.GOOGLE, outbox = outbox)
+        val notionCaller = ServiceCaller(http, accounts, Service.NOTION, extraHeaders = mapOf("Notion-Version" to NotionClient.VERSION), outbox = outbox)
+        val clickupCaller = ServiceCaller(http, accounts, Service.CLICKUP, authHeader = { "Authorization" to it }, outbox = outbox)
+        callers = mapOf("google" to googleCaller, "gtasks" to googleCaller, "notion" to notionCaller, "clickup" to clickupCaller)
         val togglCaller = ServiceCaller(http, accounts, Service.TOGGL, authHeader = TogglClient::authHeader, refusedCodes = setOf(401, 403))
         val sync = SyncClient(googleCaller)
         fun api(doc: String) = object : DocApi {
@@ -112,6 +128,7 @@ class PlannerApp : Application() {
             scope = appScope,
             device = deviceCalendars,
             busyTitle = { getString(R.string.availability_busy) },
+            outbox = outbox,
         )
         pushRegistrar = PushRegistrar(
             wanted = { accounts.isConnected(Service.GOOGLE) },

@@ -1,0 +1,602 @@
+package to.wim.planner.data.model
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import kotlin.random.Random
+
+/*
+ * Offline writes (spec section 6, "Offline"): a write to Google Calendar, Google Tasks, Notion or
+ * ClickUp that gets no answer is kept in a queue on this phone and sent again later, in order.
+ * The app goes on with an answer made up from the request (a new item gets a temporary id), so it
+ * works the same offline. The same rules as windows/src/lib/outbox.js:
+ * - Only writes to items are queued: create, change and delete of events, tasks and pages. Reads,
+ *   searches, queries and everything else go straight to the service.
+ * - While a service has queued writes, new writes to it join the queue, so the order is kept.
+ * - A change to an item that waits in the queue is merged into the waiting write (a change of an
+ *   item created offline goes into its create; deleting it drops both).
+ * - Sending again: before a queued change or delete, the item is read. When it was changed
+ *   elsewhere after the change was made here, the other change wins (last change wins) and the
+ *   user is told; a gone item drops the change. A new item's real id replaces its temporary id in
+ *   the writes behind it and in the app (onRemap).
+ * - No answer, 401, 429 or a server error keeps the write for the next try (that service waits);
+ *   any other refusal drops it and the user is told.
+ */
+
+/** One request as the outbox keeps it: [path] relative to the service's base, without the query. */
+@Serializable
+data class OutboxRequest(
+    val method: String = "GET",
+    val path: String,
+    val query: Map<String, String> = emptyMap(),
+    val body: JsonElement? = null,
+)
+
+/** What a request does to which item: [target] is the item's id, [check] the path that reads it before a change is sent again. */
+@Serializable
+data class OutboxWrite(
+    val action: String,
+    val target: String? = null,
+    val check: String? = null,
+    val stamp: String? = null,
+)
+
+/** A queued write. [n] keeps the order, [at] is when it was made here, [temp] the temporary id of a new item. */
+@Serializable
+data class OutboxOp(
+    val n: Int,
+    val service: String,
+    val req: OutboxRequest,
+    val d: OutboxWrite,
+    val at: Long,
+    val temp: String? = null,
+    val label: String = "",
+)
+
+/** The stored queue; [written] holds when this phone last wrote an item ("service:id" to ms). */
+@Serializable
+data class OutboxState(val ops: List<OutboxOp> = emptyList(), val written: Map<String, Long> = emptyMap())
+
+/** A service's answer: [status] 0 = no answer. [queued] when the outbox made the answer up. */
+data class OutboxResponse(val status: Int, val data: JsonElement? = null, val text: String = "", val queued: Boolean = false)
+
+data class OutboxItem(val service: String, val label: String)
+
+data class OutboxFailure(val service: String, val label: String, val error: String)
+
+/** What a run of [Outbox.flush] came to. */
+data class OutboxReport(
+    val sent: Int = 0,
+    val conflicts: List<OutboxItem> = emptyList(),
+    val gone: List<OutboxItem> = emptyList(),
+    val failed: List<OutboxFailure> = emptyList(),
+    val remaining: Int = 0,
+)
+
+/** Where the queue is kept (a JSON file on the phone; memory in tests). null = nothing queued. */
+interface OutboxStorage {
+    fun load(): String?
+
+    fun save(text: String?)
+}
+
+/**
+ * The queue. [send] is the platform door (status 0 = no answer); [current] gives the item as the
+ * app has it (raw, for the made-up answer) and [label] a name for messages. [onChange] after every
+ * change of the queue, [onRemap] when an item made offline got its real id. [bases] maps each
+ * service ("google", "gtasks", "notion", "clickup") to its base URL ([route]).
+ */
+class Outbox(
+    private val storage: OutboxStorage,
+    private val send: suspend (service: String, req: OutboxRequest) -> OutboxResponse,
+    var current: (service: String, d: OutboxWrite) -> JsonObject? = { _, _ -> null },
+    var label: (service: String, req: OutboxRequest, d: OutboxWrite) -> String = { _, _, _ -> "" },
+    var onChange: (count: Int) -> Unit = {},
+    var onRemap: (tempId: String, realId: String, service: String, data: JsonElement?) -> Unit = { _, _, _, _ -> },
+    private val now: () -> Long = System::currentTimeMillis,
+    private val random: Random = Random.Default,
+    private val bases: Map<String, String> = emptyMap(),
+) {
+    private val lock = Any()
+    private var state: OutboxState = read()
+    private var seq = state.ops.maxOfOrNull { it.n } ?: 0
+    private val flushLock = Mutex()
+
+    /** The write being sent right now ([OutboxOp.n]): nothing is merged into it. */
+    @Volatile private var inflight: Int? = null
+
+    private val _waiting = MutableStateFlow(state.ops.size)
+
+    /** The number of queued writes. */
+    val waiting: StateFlow<Int> = _waiting.asStateFlow()
+
+    private val _offline = MutableStateFlow(false)
+
+    /** True after a call got no answer, false again after any answer ([answered]). */
+    val offline: StateFlow<Boolean> = _offline.asStateFlow()
+
+    private val _sending = MutableStateFlow(false)
+
+    /** True while [flush] runs. */
+    val sending: StateFlow<Boolean> = _sending.asStateFlow()
+
+    /** Every call to Google, Notion, ClickUp or the Planner server reports here whether it got an answer. */
+    fun answered(gotAnswer: Boolean) {
+        _offline.value = !gotAnswer
+    }
+
+    private fun read(): OutboxState = storage.load()?.takeIf { it.isNotBlank() }?.let { text ->
+        runCatching { PlannerJson.decodeFromString(OutboxState.serializer(), text) }.getOrNull()
+    } ?: OutboxState()
+
+    private fun save() {
+        if (state.ops.isEmpty()) state = state.copy(written = emptyMap())
+        storage.save(if (state.ops.isEmpty()) null else PlannerJson.encodeToString(OutboxState.serializer(), state))
+        _waiting.value = state.ops.size
+        onChange(state.ops.size)
+    }
+
+    private fun tempId() = TEMP + now().toString(36) + random.nextInt(1_000_000_000).toString(36)
+
+    private fun sameTarget(op: OutboxOp, service: String, target: String?) =
+        op.service == service && target != null && (op.d.target == target || op.temp == target)
+
+    /** The service and request for a full [url] under one of [bases], or null when no queue covers it. */
+    fun route(method: String, url: String, body: JsonElement?): Pair<String, OutboxRequest>? {
+        val (service, req) = route(bases, url) ?: return null
+        val full = req.copy(method = method.uppercase(), body = body)
+        return if (describe(service, full) == null) null else service to full
+    }
+
+    private fun enqueue(service: String, req: OutboxRequest, d: OutboxWrite): OutboxResponse {
+        synchronized(lock) { return enqueueLocked(service, req, d) }
+    }
+
+    private fun enqueueLocked(service: String, req: OutboxRequest, d: OutboxWrite): OutboxResponse {
+        val at = now()
+        val cur = if (d.target != null) current(service, d) else null
+        val name = label(service, req, d)
+        val temp = if (d.action == "create" && d.target == null) tempId() else null
+        val answer = optimisticAnswer(service, req, d, temp, cur, at)
+        // The last queued write for the same item: merge into it where possible.
+        val idx = if (d.target == null) -1 else state.ops.indexOfLast { sameTarget(it, service, d.target) }
+        val last = if (idx == -1 || state.ops[idx].n == inflight) null else state.ops[idx]
+        val ops = state.ops.toMutableList()
+        if (last != null && last.d.action == "create") {
+            if (d.action == "delete") {
+                state = state.copy(ops = ops.filter { it.n == inflight || !sameTarget(it, service, d.target) })
+                save()
+                return OutboxResponse(200, answer, queued = true)
+            }
+            var body = mergeBodies(last.req.body, if (d.action == "move") null else req.body)
+            // Notion: an item that is not sent yet is simply not archived.
+            if (service == "notion" && (req.body as? JsonObject)?.containsKey("archived") == true) body = JsonObject(body - "archived")
+            var lreq = last.req.copy(body = body)
+            // Moving an event that is not sent yet: create it in the other calendar.
+            val dest = req.query["destination"]
+            if (d.action == "move" && dest != null) lreq = lreq.copy(path = "calendars/${enc(dest)}/events")
+            ops[idx] = last.copy(at = at, req = lreq)
+            state = state.copy(ops = ops)
+            save()
+            return OutboxResponse(200, answer, queued = true)
+        }
+        if (last != null && d.action == "update" && last.d.action == "update" && last.req.method == req.method && last.req.path == req.path && last.req.query == req.query) {
+            ops[idx] = last.copy(at = at, label = name.ifEmpty { last.label }, req = last.req.copy(body = mergeBodies(last.req.body, req.body)))
+            state = state.copy(ops = ops)
+            save()
+            return OutboxResponse(200, answer, queued = true)
+        }
+        seq += 1
+        ops += OutboxOp(seq, service, req, d, at, temp, name)
+        state = state.copy(ops = ops)
+        save()
+        return OutboxResponse(200, answer, queued = true)
+    }
+
+    /** Queued writes, of one [service] or of all. */
+    fun pending(service: String? = null): Int = synchronized(lock) {
+        if (service == null) state.ops.size else state.ops.count { it.service == service }
+    }
+
+    fun count(): Int = pending()
+
+    fun list(): List<OutboxOp> = synchronized(lock) { state.ops.toList() }
+
+    fun flushing(): Boolean = flushLock.isLocked
+
+    /** Sends [req] or, when it is a write that cannot be sent now, queues it and answers at once. */
+    suspend fun request(service: String, req: OutboxRequest): OutboxResponse {
+        var r = req
+        var d = describe(service, r) ?: return send(service, r)
+        // A new Google event gets its id here, so sending it twice never makes two events.
+        if (service == "google" && d.action == "create" && d.target == null) {
+            val id = newEventId(random)
+            r = r.copy(body = JsonObject((r.body as? JsonObject).orEmpty() + ("id" to JsonPrimitive(id))))
+            d = d.copy(target = id)
+        }
+        if (pending(service) > 0) return enqueue(service, r, d)
+        val res = send(service, r)
+        if (res.status == 0) return enqueue(service, r, d)
+        return res
+    }
+
+    /** Takes a write out of the queue; a create that will never be sent takes the writes for its item along. */
+    private fun drop(op: OutboxOp, withDependents: Boolean) = synchronized(lock) {
+        val temp = op.temp
+        state = state.copy(
+            ops = state.ops.filter { o ->
+                o.n != op.n && !(withDependents && temp != null && encode(o.req).contains(temp))
+            },
+        )
+    }
+
+    /** One call while sending again: an exception (no sign-in, ...) counts as no answer. */
+    private suspend fun trySend(service: String, req: OutboxRequest): OutboxResponse = try {
+        send(service, req)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        OutboxResponse(0, null, e.message.orEmpty())
+    }
+
+    private suspend fun replay(): OutboxReport {
+        val report = Report()
+        val blocked = HashSet<String>()
+        val done = HashSet<Int>()
+        // Writes queued while this runs are sent in the same run.
+        while (true) {
+            val op = synchronized(lock) { state.ops.firstOrNull { it.n !in done && it.service !in blocked } } ?: break
+            done += op.n
+            inflight = op.n
+            try {
+                replayOne(op, report, blocked)
+            } finally {
+                inflight = null
+            }
+        }
+        return OutboxReport(report.sent, report.conflicts, report.gone, report.failed, count())
+    }
+
+    private class Report {
+        var sent = 0
+        val conflicts = mutableListOf<OutboxItem>()
+        val gone = mutableListOf<OutboxItem>()
+        val failed = mutableListOf<OutboxFailure>()
+    }
+
+    private suspend fun replayOne(op: OutboxOp, report: Report, blocked: MutableSet<String>) {
+        val d = op.d
+        if (d.check != null && !isTempId(d.target)) {
+            val res = trySend(op.service, OutboxRequest("GET", d.check))
+            if (isTransient(res.status)) {
+                blocked += op.service
+                return
+            }
+            if (res.status == 404 || res.status == 410) {
+                drop(op, false)
+                synchronized(lock) { save() }
+                if (d.action != "delete") report.gone += OutboxItem(op.service, op.label)
+                return
+            }
+            if (res.status in 200..299) {
+                val data = res.data as? JsonObject
+                val stamp = stampMs(d.stamp?.let { data?.get(it) })
+                val own = synchronized(lock) { state.written["${op.service}:${d.target}"] }
+                if (changedAfter(op.service, stamp, maxOf(op.at, own ?: 0))) {
+                    drop(op, false)
+                    synchronized(lock) { save() }
+                    report.conflicts += OutboxItem(op.service, op.label.ifEmpty { data.s("summary") ?: data.s("name") ?: data.s("title") ?: "" })
+                    return
+                }
+            }
+        }
+        val res = trySend(op.service, op.req)
+        if (isTransient(res.status)) {
+            blocked += op.service
+            return
+        }
+        val ok = res.status in 200..299 ||
+            (d.action == "delete" && (res.status == 404 || res.status == 410)) ||
+            (op.service == "google" && d.action == "create" && res.status == 409)
+        drop(op, !ok)
+        if (!ok) {
+            synchronized(lock) { save() }
+            report.failed += OutboxFailure(op.service, op.label, errorOf(res.data) ?: "HTTP ${res.status}")
+            return
+        }
+        report.sent += 1
+        val data = res.data as? JsonObject
+        val realId = if (d.action == "create") data.s("id") ?: d.target else d.target
+        val temp = op.temp
+        if (temp != null && realId != null && realId != temp) {
+            synchronized(lock) {
+                state = state.copy(
+                    ops = state.ops.map { o ->
+                        if (!encode(o).contains(temp)) return@map o
+                        val req = replaceIn(o.req, temp, realId)
+                        val nd = describe(o.service, req) ?: o.d
+                        o.copy(req = req, d = nd.copy(target = nd.target ?: o.d.target))
+                    },
+                )
+            }
+            onRemap(temp, realId, op.service, res.data)
+        }
+        val stamp = stampMs(STAMPS[op.service]?.let { data?.get(it) })
+        synchronized(lock) {
+            if (realId != null) state = state.copy(written = state.written + ("${op.service}:$realId" to maxOf(stamp ?: 0, now())))
+            save()
+        }
+    }
+
+    /** Sends the queue again; one run at a time (a call during a run waits for it and gets an empty report). */
+    suspend fun flush(): OutboxReport {
+        if (count() == 0) return OutboxReport()
+        if (!flushLock.tryLock()) {
+            flushLock.withLock { }
+            return OutboxReport(remaining = count())
+        }
+        _sending.value = true
+        return try {
+            replay()
+        } finally {
+            _sending.value = false
+            flushLock.unlock()
+        }
+    }
+
+    /** The items with a queued write for a service: id to "create", "update" or "delete" (the last one). */
+    fun targets(service: String): Map<String, String> = synchronized(lock) {
+        val m = LinkedHashMap<String, String>()
+        for (o in state.ops) {
+            if (o.service != service) continue
+            val id = o.d.target ?: o.temp ?: continue
+            m[id] = if (o.d.action == "move") "update" else o.d.action
+        }
+        m
+    }
+
+    companion object {
+        const val TEMP = "local-"
+
+        fun isTempId(id: String?): Boolean = id != null && id.startsWith(TEMP)
+
+        private data class Endpoint(val service: String, val method: String, val rx: Regex, val action: String, val idFromBody: Boolean = false, val stamp: String? = null)
+
+        private val ENDPOINTS = listOf(
+            Endpoint("google", "POST", Regex("^calendars/([^/]+)/events$"), "create", idFromBody = true),
+            Endpoint("google", "PATCH", Regex("^calendars/([^/]+)/events/([^/]+)$"), "update", stamp = "updated"),
+            Endpoint("google", "DELETE", Regex("^calendars/([^/]+)/events/([^/]+)$"), "delete", stamp = "updated"),
+            Endpoint("google", "POST", Regex("^calendars/([^/]+)/events/([^/]+)/move$"), "move", stamp = "updated"),
+            Endpoint("gtasks", "POST", Regex("^lists/([^/]+)/tasks$"), "create"),
+            Endpoint("gtasks", "PATCH", Regex("^lists/([^/]+)/tasks/([^/]+)$"), "update", stamp = "updated"),
+            Endpoint("gtasks", "DELETE", Regex("^lists/([^/]+)/tasks/([^/]+)$"), "delete", stamp = "updated"),
+            Endpoint("notion", "POST", Regex("^pages$"), "create"),
+            Endpoint("notion", "PATCH", Regex("^pages/([^/]+)$"), "update", stamp = "last_edited_time"),
+            Endpoint("clickup", "POST", Regex("^list/([^/]+)/task$"), "create"),
+            Endpoint("clickup", "PUT", Regex("^task/([^/]+)$"), "update", stamp = "date_updated"),
+        )
+
+        private val STAMPS = mapOf("google" to "updated", "gtasks" to "updated", "notion" to "last_edited_time", "clickup" to "date_updated")
+
+        /** Percent-decoding of a path segment ("+" stays "+"). */
+        private fun dec(s: String): String = runCatching { URLDecoder.decode(s.replace("+", "%2B"), "UTF-8") }.getOrDefault(s)
+
+        private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
+
+        /** What a request does to which item, or null when it is not queued. */
+        fun describe(service: String, req: OutboxRequest): OutboxWrite? {
+            val method = req.method.uppercase()
+            for (e in ENDPOINTS) {
+                if (e.service != service || e.method != method) continue
+                val m = e.rx.find(req.path) ?: continue
+                if (e.action == "create") {
+                    return OutboxWrite("create", if (e.idFromBody) (req.body as? JsonObject).s("id") else null, null, null)
+                }
+                val target = dec(m.groupValues.last())
+                val archive = service == "notion" && (req.body as? JsonObject)?.get("archived") == JsonPrimitive(true)
+                val check = if (e.action == "move") req.path.removeSuffix("/move") else req.path
+                return OutboxWrite(if (archive) "delete" else e.action, target, check, e.stamp)
+            }
+            return null
+        }
+
+        /** The service and request (path and query, GET) of a full [url] under one of [bases]. */
+        fun route(bases: Map<String, String>, url: String): Pair<String, OutboxRequest>? {
+            for ((service, base) in bases) {
+                val prefix = base.trimEnd('/') + "/"
+                if (!url.startsWith(prefix)) continue
+                val rest = url.removePrefix(prefix)
+                val path = rest.substringBefore('?')
+                val query = LinkedHashMap<String, String>()
+                if ('?' in rest) {
+                    for (part in rest.substringAfter('?').split('&')) {
+                        if (part.isEmpty()) continue
+                        query[URLDecoder.decode(part.substringBefore('='), "UTF-8")] = URLDecoder.decode(part.substringAfter('=', ""), "UTF-8")
+                    }
+                }
+                return service to OutboxRequest("GET", path, query)
+            }
+            return null
+        }
+
+        /** [base] plus the path and query of [req]. */
+        fun urlOf(base: String, req: OutboxRequest): String {
+            val q = req.query.entries.joinToString("&") { (k, v) -> enc(k) + "=" + enc(v) }
+            return base.trimEnd('/') + "/" + req.path + (if (q.isEmpty()) "" else "?$q")
+        }
+
+        /** The calendar of a Google event write ("calendars/<id>/events/..."), decoded. */
+        fun calendarOf(d: OutboxWrite): String? =
+            d.check?.let { Regex("^calendars/([^/]+)/").find(it) }?.groupValues?.get(1)?.let(::dec)
+
+        /** A new Google event id (base32hex, as Google allows ids chosen by the app): an offline insert sent twice stays one event. */
+        fun newEventId(random: Random = Random.Default): String {
+            val chars = "0123456789abcdefghijklmnopqrstuv"
+            return buildString { repeat(26) { append(chars[random.nextInt(32)]) } }
+        }
+
+        /** A Notion property as written (title: [{text}]) in the form Notion reads it back (with plain_text and type). */
+        fun readProperty(value: JsonElement): JsonElement {
+            val o = value as? JsonObject ?: return value
+            val type = o.keys.firstOrNull { it != "type" && it != "id" } ?: return value
+            val v = o.getValue(type)
+            val read = if ((type == "title" || type == "rich_text") && v is JsonArray) {
+                JsonArray(
+                    v.map { r ->
+                        val x = r as? JsonObject ?: return@map r
+                        val plain = x.s("plain_text") ?: x.o("text").s("content") ?: ""
+                        JsonObject(mapOf("type" to JsonPrimitive("text")) + x + ("plain_text" to JsonPrimitive(plain)))
+                    },
+                )
+            } else {
+                v
+            }
+            return JsonObject(mapOf("type" to JsonPrimitive(type), type to read))
+        }
+
+        fun readProperties(props: JsonObject?): JsonObject = JsonObject(props.orEmpty().mapValues { (_, v) -> readProperty(v) })
+
+        private fun iso(ms: Long): String =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").format(Instant.ofEpochMilli(ms).atOffset(ZoneOffset.UTC))
+
+        /** The answer the app gets for a queued write. [current] is the item as this phone knows it (raw), or null. */
+        fun optimisticAnswer(service: String, req: OutboxRequest, d: OutboxWrite, tempId: String?, current: JsonObject?, now: Long): JsonObject? {
+            val body = (req.body as? JsonObject).orEmpty()
+            val updated = JsonPrimitive(iso(now))
+            if (d.action == "delete" && service != "notion") return null
+            if (service == "google") {
+                if (d.action == "create") {
+                    val base = mapOf("status" to JsonPrimitive("confirmed"), "organizer" to jsonOf("self" to true), "htmlLink" to JsonPrimitive(""))
+                    return JsonObject(base + body + mapOf("id" to (body["id"] ?: JsonNull), "updated" to updated))
+                }
+                return JsonObject(current.orEmpty() + (if (d.action == "move") emptyMap() else body) + mapOf("id" to JsonPrimitive(d.target), "updated" to updated))
+            }
+            if (service == "notion") {
+                if (d.action == "create") {
+                    return JsonObject(
+                        mapOf(
+                            "object" to JsonPrimitive("page"),
+                            "id" to JsonPrimitive(tempId),
+                            "url" to JsonPrimitive(""),
+                            "archived" to JsonPrimitive(false),
+                            "parent" to (body["parent"] ?: JsonNull),
+                            "created_time" to updated,
+                            "last_edited_time" to updated,
+                            "properties" to readProperties(body["properties"] as? JsonObject),
+                        ),
+                    )
+                }
+                val cur = current.orEmpty()
+                val archived = body["archived"] ?: cur["archived"] ?: JsonPrimitive(false)
+                val props = (cur["properties"] as? JsonObject).orEmpty() + readProperties(body["properties"] as? JsonObject)
+                return JsonObject(
+                    mapOf("object" to JsonPrimitive("page")) + cur + mapOf(
+                        "id" to JsonPrimitive(d.target),
+                        "archived" to archived,
+                        "last_edited_time" to updated,
+                        "properties" to JsonObject(props),
+                    ),
+                )
+            }
+            if (d.action == "create") return JsonObject(body + ("id" to JsonPrimitive(tempId)))
+            return JsonObject(current.orEmpty() + body + ("id" to JsonPrimitive(d.target)))
+        }
+
+        /** The title written in a Notion page body (its "title" property), for messages. */
+        fun notionTitle(body: JsonObject?): String? {
+            val props = body.o("properties") ?: return null
+            val title = props.values.firstNotNullOfOrNull { (it as? JsonObject)?.get("title") as? JsonArray } ?: return null
+            return title.joinToString("") { r -> (r as? JsonObject).let { it.s("plain_text") ?: it.o("text").s("content").orEmpty() } }.ifEmpty { null }
+        }
+
+        /** Two queued bodies for the same item as one: the later wins per field (Notion: per property). */
+        fun mergeBodies(a: JsonElement?, b: JsonElement?): JsonObject {
+            val x = (a as? JsonObject).orEmpty()
+            val y = (b as? JsonObject).orEmpty()
+            val out = LinkedHashMap<String, JsonElement>(x)
+            out.putAll(y)
+            if (x["properties"] != null || y["properties"] != null) {
+                out["properties"] = JsonObject((x["properties"] as? JsonObject).orEmpty() + (y["properties"] as? JsonObject).orEmpty())
+            }
+            return JsonObject(out)
+        }
+
+        /** An item's change stamp in ms: a number (ClickUp) or an ISO time (Google, Notion). */
+        fun stampMs(raw: JsonElement?): Long? {
+            val p = raw as? JsonPrimitive ?: return null
+            if (p is JsonNull) return null
+            val s = p.contentOrNull?.trim().orEmpty()
+            if (s.isEmpty()) return null
+            if (s.all { it.isDigit() }) return s.toLongOrNull()
+            return runCatching { OffsetDateTime.parse(s).toInstant().toEpochMilli() }.getOrNull()
+                ?: runCatching { Instant.parse(s).toEpochMilli() }.getOrNull()
+        }
+
+        /** True when the item changed elsewhere after [since] (ms). Notion keeps the edit time to the minute, so there only a later minute counts. */
+        fun changedAfter(service: String, stamp: Long?, since: Long?): Boolean {
+            if (stamp == null || since == null) return false
+            if (service == "notion") return Math.floorDiv(stamp, 60_000L) > Math.floorDiv(since, 60_000L)
+            return stamp > since
+        }
+
+        /** No answer, a refused sign-in, too many calls or a server error: try again later. */
+        fun isTransient(status: Int): Boolean = status == 0 || status == 401 || status == 408 || status == 429 || status >= 500
+
+        private fun encode(req: OutboxRequest) = PlannerJson.encodeToString(OutboxRequest.serializer(), req)
+
+        private fun encode(op: OutboxOp) = PlannerJson.encodeToString(OutboxOp.serializer(), op)
+
+        private fun replaceIn(req: OutboxRequest, from: String, to: String): OutboxRequest =
+            PlannerJson.decodeFromString(OutboxRequest.serializer(), encode(req).split(from).joinToString(to))
+
+        /** The message of a refusal, as the services word it. */
+        fun errorOf(data: JsonElement?): String? {
+            val o = data as? JsonObject ?: return null
+            return o.o("error").s("message") ?: o.s("message") ?: o.s("err") ?: (o["error"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        }
+
+        /**
+         * [loaded] with the items that have a queued write ([targets], by [idOf]) as this phone has
+         * them in [local]: a refresh never undoes a waiting offline change. A queued delete keeps
+         * the item hidden; a queued create or change keeps the local copy (none: hidden). Items
+         * [idOf] gives no id for are left alone.
+         */
+        fun <T> keepLocal(loaded: List<T>, local: List<T>, targets: Map<String, String>, idOf: (T) -> String?): List<T> {
+            if (targets.isEmpty()) return loaded
+            val localById = local.mapNotNull { x -> idOf(x)?.let { it to x } }.toMap()
+            val out = ArrayList<T>()
+            val seen = HashSet<String>()
+            for (x in loaded) {
+                val id = idOf(x)
+                val action = id?.let { targets[it] }
+                if (id == null || action == null) {
+                    out += x
+                    continue
+                }
+                if (action == "delete") continue
+                localById[id]?.let { if (seen.add(id)) out += it }
+            }
+            for ((id, action) in targets) {
+                if (action == "delete" || id in seen) continue
+                localById[id]?.let { if (seen.add(id)) out += it }
+            }
+            return out
+        }
+    }
+}
