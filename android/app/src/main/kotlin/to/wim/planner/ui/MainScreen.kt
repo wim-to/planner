@@ -592,7 +592,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     entryOpen?.let { e ->
         if (e.readOnly) {
             // Toggl Track: shown, never edited.
-            TogglEntryDialog(state.toggl.firstOrNull { it.id == e.id } ?: e, model, onDismiss = { entryOpen = null })
+            TogglEntryDialog(state.toggl.firstOrNull { it.id == e.id } ?: e, model, vm, onDismiss = { entryOpen = null })
         } else {
             // A running or visible entry, or one of "Recent".
             val live = state.data.entries.firstOrNull { it.id == e.id } ?: state.data.recent.firstOrNull { it.id == e.id } ?: e

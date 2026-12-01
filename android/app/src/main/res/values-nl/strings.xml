@@ -460,13 +460,25 @@
     <string name="toggl_scope">Bereik</string>
     <string name="toggl_client">Klant</string>
     <string name="toggl_project">Project</string>
-    <string name="toggl_read_only">Toggl-registraties zijn alleen-lezen in Planner.</string>
+    <string name="toggl_read_only">Planner toont en bewerkt Toggl-registraties; timers start je in Toggl.</string>
     <string name="toggl_remove">Toggl uitzetten voor dit project</string>
     <string name="toggl_no_description">(geen omschrijving)</string>
     <string name="toggl_no_project">(geen project)</string>
-    <string name="toggl_edit">Bewerken in Toggl</string>
+    <string name="toggl_edit">Openen in Toggl</string>
     <string name="toggl_entry_running">Loopt</string>
     <string name="toggl_entry_duration">Duur</string>
+    <string name="account_main">Hoofdaccount</string>
+    <string name="action_sign_out">Afmelden</string>
+    <string name="account_add">Account toevoegen</string>
+    <string name="account_disconnect_title">%1$s loskoppelen?</string>
+    <string name="account_disconnect_text">Dit account wordt op al je apparaten losgekoppeld. Projecten die het gebruiken, laden het niet meer.</string>
+    <string name="error_main_account">Dit is al je hoofdaccount</string>
+    <string name="error_too_many_accounts">Hoogstens 10 accounts per dienst</string>
+    <string name="toggl_add_title">Toggl Track-account toevoegen</string>
+    <string name="toggl_not_kept">De Planner-server kon deze sleutel niet bewaren. Probeer het later opnieuw.</string>
+    <string name="toggl_entry_project">Toggl-project</string>
+    <string name="toggl_delete_title">Deze Toggl-registratie verwijderen?</string>
+    <string name="toggl_delete_text">Ze wordt ook in Toggl Track verwijderd.</string>
     <string name="error_sync">Je instellingen konden niet gesynchroniseerd worden met de Planner-server (%1$s). Planner probeert het zo opnieuw.</string>
     <string name="error_sync_offline">Offline: je instellingen worden gesynchroniseerd zodra er verbinding is.</string>
 </resources>

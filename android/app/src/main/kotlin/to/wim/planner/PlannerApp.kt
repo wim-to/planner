@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import to.wim.planner.data.api.ClickUpClient
+import to.wim.planner.data.api.ClickUpIdentity
 import to.wim.planner.data.api.TogglClient
 import to.wim.planner.data.api.GoogleCalendarClient
 import to.wim.planner.data.api.GoogleTasksClient
@@ -74,7 +75,7 @@ class PlannerApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val http = OkHttpTransport()
-        accounts = Accounts(EncryptedTokenStore(this), AuthClient(http), TokensClient(http))
+        accounts = Accounts(EncryptedTokenStore(this), AuthClient(http), TokensClient(http), ClickUpIdentity(http))
         val googleCaller = ServiceCaller(http, accounts, Service.GOOGLE)
         val notionCaller = ServiceCaller(http, accounts, Service.NOTION, extraHeaders = mapOf("Notion-Version" to NotionClient.VERSION))
         val clickupCaller = ServiceCaller(http, accounts, Service.CLICKUP, authHeader = { "Authorization" to it })

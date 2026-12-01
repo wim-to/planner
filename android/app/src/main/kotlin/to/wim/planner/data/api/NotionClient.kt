@@ -57,6 +57,9 @@ data class DatabaseHit(val id: String, val title: String)
 
 /** Notion API (`Notion-Version: 2022-06-28`, spec section 2). Android calls it directly. */
 class NotionClient(private val caller: ServiceCaller, private val base: String = BASE) {
+    /** The same client for another account of the service (null = the default account). */
+    fun account(acct: String?): NotionClient = NotionClient(caller.forAccount(acct), base)
+
     suspend fun searchDatabases(query: String): List<DatabaseHit> {
         val body = jsonOf(
             "query" to query,

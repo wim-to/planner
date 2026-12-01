@@ -35,6 +35,9 @@ data class EventDraft(
 
 /** Google Calendar v3 (spec section 2). */
 class GoogleCalendarClient(private val caller: ServiceCaller, private val base: String = BASE) {
+    /** The same client for another account of the service (null = the default account). */
+    fun account(acct: String?): GoogleCalendarClient = GoogleCalendarClient(caller.forAccount(acct), base)
+
     suspend fun calendars(): List<CalendarInfo> {
         val out = mutableListOf<CalendarInfo>()
         var page: String? = null

@@ -460,13 +460,25 @@
     <string name="toggl_scope">Scope</string>
     <string name="toggl_client">Client</string>
     <string name="toggl_project">Project</string>
-    <string name="toggl_read_only">Toggl entries are read only in Planner.</string>
+    <string name="toggl_read_only">Planner shows and edits Toggl entries; timers are started in Toggl.</string>
     <string name="toggl_remove">Turn off Toggl for this project</string>
     <string name="toggl_no_description">(no description)</string>
     <string name="toggl_no_project">(no project)</string>
-    <string name="toggl_edit">Edit in Toggl</string>
+    <string name="toggl_edit">Open in Toggl</string>
     <string name="toggl_entry_running">Running</string>
     <string name="toggl_entry_duration">Duration</string>
+    <string name="account_main">Main account</string>
+    <string name="action_sign_out">Sign out</string>
+    <string name="account_add">Add account</string>
+    <string name="account_disconnect_title">Disconnect %1$s?</string>
+    <string name="account_disconnect_text">This account is disconnected on all your devices. Projects that use it no longer load it.</string>
+    <string name="error_main_account">This is already your main account</string>
+    <string name="error_too_many_accounts">At most 10 accounts per service</string>
+    <string name="toggl_add_title">Add a Toggl Track account</string>
+    <string name="toggl_not_kept">The Planner server could not keep this key. Try again later.</string>
+    <string name="toggl_entry_project">Toggl project</string>
+    <string name="toggl_delete_title">Delete this Toggl entry?</string>
+    <string name="toggl_delete_text">It is deleted in Toggl Track too.</string>
     <string name="error_sync">Your settings could not be synced with the Planner server (%1$s). Planner tries again shortly.</string>
     <string name="error_sync_offline">Offline: your settings are synced as soon as there is a connection.</string>
 </resources>

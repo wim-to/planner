@@ -6,6 +6,7 @@ import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.PlannerJson
 import to.wim.planner.data.model.Toggl
 import to.wim.planner.data.model.TogglClientRef
+import to.wim.planner.data.model.TogglEdit
 import to.wim.planner.data.model.TogglMe
 import to.wim.planner.data.model.TogglProject
 import to.wim.planner.data.model.TogglRawEntry
@@ -17,16 +18,20 @@ import java.net.URLEncoder
 import java.util.Base64
 
 /**
- * Toggl Track API v9 (spec "Toggl Track"): GET only, with the user's own API token as
- * `Authorization: Basic base64("<token>:api_token")`. A 402 or 429 is [ApiException.rateLimited].
- * [caller] is built with [TogglClient.authHeader] and renews on 401 and 403 (it only fetches the
- * server's token again, Toggl tokens don't renew).
+ * Toggl Track API v9 (spec "Toggl Track"), with the user's own API token as
+ * `Authorization: Basic base64("<token>:api_token")`: reading, and editing or deleting a time
+ * entry. A 402 or 429 is [ApiException.rateLimited]. [caller] is built with
+ * [TogglClient.authHeader] and renews on 401 and 403 (it only fetches the server's token again,
+ * Toggl tokens don't renew).
  */
 class TogglClient(
     private val http: HttpTransport,
     private val caller: ServiceCaller,
     private val base: String = BASE,
 ) {
+    /** The same client for another Toggl account (null = account "0"). */
+    fun account(acct: String?): TogglClient = TogglClient(http, caller.forAccount(acct), base)
+
     /** Checks a key before it is kept: the e-mail of its owner, or [ApiException] (401/403 = refused). */
     suspend fun verify(token: String): TogglMe {
         val r = try {
@@ -58,11 +63,20 @@ class TogglClient(
         return out
     }
 
-    /** My time entries of every workspace that start in [from, to) (epoch ms). */
-    suspend fun timeEntries(from: Long, to: Long): List<TogglRawEntry> {
+    /** My time entries of every workspace that start in [from, to) (epoch ms), marked as read with [acct]. */
+    suspend fun timeEntries(from: Long, to: Long, acct: String = "0"): List<TogglRawEntry> {
         val start = enc(java.time.Instant.ofEpochMilli(from).toString())
         val end = enc(java.time.Instant.ofEpochMilli(to).toString())
-        return array("${base}me/time_entries?start_date=$start&end_date=$end").mapNotNull(Toggl::parseEntry)
+        return array("${base}me/time_entries?start_date=$start&end_date=$end").mapNotNull { Toggl.parseEntry(it, acct) }
+    }
+
+    /** Saves an edit ([Toggl.editBody]); the answer is the entry as Toggl now has it. */
+    suspend fun updateEntry(workspace: Long, id: Long, edit: TogglEdit, running: Boolean, acct: String = "0"): TogglRawEntry =
+        Toggl.parseEntry(caller.obj("PUT", "${base}workspaces/$workspace/time_entries/$id", Toggl.editBody(edit, running)), acct)
+            ?: throw ApiException(Service.TOGGL, 200, "invalid answer")
+
+    suspend fun deleteEntry(workspace: Long, id: Long) {
+        caller.call("DELETE", "${base}workspaces/$workspace/time_entries/$id")
     }
 
     private suspend fun array(url: String): List<JsonObject> {
@@ -78,7 +92,7 @@ class TogglClient(
 
         fun parseMe(o: JsonObject?): TogglMe? {
             val email = o.s("email") ?: return null
-            return TogglMe(email, o.l("default_workspace_id")?.takeIf { it > 0 })
+            return TogglMe(email, o.l("default_workspace_id")?.takeIf { it > 0 }, o.l("id")?.takeIf { it > 0 })
         }
 
         private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
