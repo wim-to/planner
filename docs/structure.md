@@ -104,8 +104,8 @@ planner/
             │   ├── data/
             │   │   ├── api/          GoogleCalendarClient, GoogleTasksClient, GoogleScope, NotionClient, ClickUpClient, SyncClient, PushClient, Http (retries)
             │   │   ├── auth/         Accounts and Auth: PKCE sign-in through the server, token renewal
-            │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Guests, Agenda, TaskProps, SyncMerge
-            │   │   └── repo/         PlannerRepository, DocSyncer (synced documents), PushRegistrar (push token), AndroidStores (DataStore, tokens, offline copy), Notices
+            │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Guests, Agenda, TaskProps, SyncMerge, Outbox (offline writes)
+            │   │   └── repo/         PlannerRepository, DocSyncer (synced documents), PushRegistrar (push token), AndroidStores (DataStore, tokens, offline copy, outbox file), Notices
             │   ├── notify/           Notifications, Alarms, Background (reschedule, timer notification), Receivers (reminder, Stop, boot, refresh job), TimerPushService (timer pushes)
             │   ├── widget/           Widgets.kt: the five Glance widgets and their receivers
             │   ├── ui/

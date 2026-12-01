@@ -127,7 +127,12 @@ Loads pass their results through `overlay` with `outbox.targets(service)`, so a 
 never undone by a refresh. The offline copy (`planner.cache`, dates packed as `{$d}`) is saved a
 second after any cached slice changes. Option lists (opdrachten, people, related pages) keep their
 last successful answer in `planner.options` for use without a connection. Android does the same
-in `data/model/Outbox.kt`, hooked into `ServiceCaller`, with the queue in its own file.
+in `data/model/Outbox.kt`: `ServiceCaller` sends every Google, Google Tasks, Notion and ClickUp
+write through it and reports each answer (`answered`), `PlannerRepository.flushOutbox` runs before
+every refresh and as soon as an answer comes after none, `keepQueued` keeps waiting changes over a
+load, and `remap` swaps a temporary id in the loaded data and the planning document. The queue is
+`planner_outbox.json` in the no-backup folder; `PlannerData.onlineAt` is the last time a refresh
+reached every service (the indicator's "last updated").
 
 ### Settings and planning sync
 

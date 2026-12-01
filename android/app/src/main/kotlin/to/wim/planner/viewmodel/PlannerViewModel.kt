@@ -84,6 +84,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<PlannerState> = repo.state
     val accountStates: StateFlow<Map<Service, AccountState>> = accounts.states
 
+    /** No answer from Google, Notion, ClickUp or the Planner server (the offline indicator). */
+    val offline: StateFlow<Boolean> = repo.offline
+
+    /** Changes made offline that wait to be sent. */
+    val waiting: StateFlow<Int> = repo.waiting
+
     private val _view = MutableStateFlow(ViewState())
     val view: StateFlow<ViewState> = _view.asStateFlow()
 

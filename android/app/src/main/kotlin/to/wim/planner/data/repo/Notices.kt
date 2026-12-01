@@ -68,6 +68,18 @@ sealed interface Notice {
 
     data object ImportFailed : Notice
 
+    /** [count] changes made offline were sent. */
+    data class OfflineSent(val count: Int) : Notice
+
+    /** An offline change was not sent: [label] was changed elsewhere meanwhile (that change wins). */
+    data class OfflineConflict(val label: String) : Notice
+
+    /** An offline change was not sent: [label] no longer exists. */
+    data class OfflineGone(val label: String) : Notice
+
+    /** The service refused an offline change to [label] with [error]. */
+    data class OfflineRefused(val label: String, val error: String) : Notice
+
     /** A write failed; the change was undone on screen. */
     data class WriteFailed(val service: Service?, val offline: Boolean, val detail: String?) : Notice
 

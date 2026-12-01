@@ -50,6 +50,9 @@ import to.wim.planner.data.model.MeetingOrder
 import to.wim.planner.data.model.Membership
 import to.wim.planner.data.model.MembershipRules
 import to.wim.planner.data.model.NotionSource
+import to.wim.planner.data.model.Outbox
+import to.wim.planner.data.model.OutboxRequest
+import to.wim.planner.data.model.OutboxWrite
 import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.PlannerJson
 import to.wim.planner.data.model.PlannerSettings
@@ -118,6 +121,8 @@ data class PlannerData(
     val togglTo: Long = 0,
     val togglAt: Long = 0,
     val togglProjects: Map<Long, TogglProjectsCache> = emptyMap(),
+    /** When a refresh last reached every service (the offline indicator's "Last updated at"). */
+    val onlineAt: Long? = null,
 ) {
     /** The app's events plus the coming days outside its range (widgets, reminders). */
     val eventsAhead: List<CalEvent> get() = Agenda.withAhead(events, rangeFrom, rangeTo, ahead)
@@ -185,6 +190,8 @@ class PlannerRepository(
     private val clock: () -> Long = System::currentTimeMillis,
     /** The translated "Bezet" for events of a calendar that shares only free/busy. */
     private val busyTitle: () -> String = { "" },
+    /** Writes made offline, sent again before every refresh (data/model/Outbox.kt). */
+    private val outbox: Outbox? = null,
 ) {
     private val _settings = MutableStateFlow(PlannerSettings())
     val settings: StateFlow<PlannerSettings> = _settings.asStateFlow()
@@ -210,6 +217,108 @@ class PlannerRepository(
     private val recentlyStopped = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, TimeEntry>>()
     /** Options of extra fields (people, related pages), fetched at most once per 5 minutes. */
     private val optionCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<Pair<String, String>>>>()
+
+    /** True when the last call to Google, Notion, ClickUp or the Planner server got no answer. */
+    val offline: StateFlow<Boolean> = outbox?.offline ?: MutableStateFlow(false).asStateFlow()
+
+    /** Changes made offline that wait to be sent. */
+    val waiting: StateFlow<Int> = outbox?.waiting ?: MutableStateFlow(0).asStateFlow()
+
+    init {
+        outbox?.let { ob ->
+            ob.current = ::currentOf
+            ob.label = ::labelOf
+            ob.onRemap = { temp, real, service, _ -> remap(temp, real, service) }
+            // Back online (any answer after none): send what waits at once.
+            scope.launch {
+                var was = ob.offline.value
+                ob.offline.collect { off ->
+                    if (was && !off && ob.count() > 0) flushOutbox()
+                    was = off
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- offline changes
+
+    /** Sends the changes made offline and tells what came of them (snackbars). */
+    suspend fun flushOutbox() {
+        val ob = outbox ?: return
+        if (ob.count() == 0) return
+        val r = try {
+            ob.flush()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return
+        }
+        if (r.sent > 0) _notices.emit(Notice.OfflineSent(r.sent))
+        r.conflicts.forEach { _notices.emit(Notice.OfflineConflict(it.label)) }
+        r.gone.forEach { _notices.emit(Notice.OfflineGone(it.label)) }
+        r.failed.forEach { _notices.emit(Notice.OfflineRefused(it.label, it.error)) }
+    }
+
+    /** A Google event as this phone has it, raw, for the answer to a change made offline. */
+    private fun currentOf(service: String, d: OutboxWrite): JsonObject? {
+        if (service != "google") return null
+        val cal = Outbox.calendarOf(d)
+        val ev = _state.value.data.eventsAhead.firstOrNull { it.id == d.target && (cal == null || it.calendarId == cal) } ?: return null
+        return GoogleCalendarClient.rawEvent(ev, zone())
+    }
+
+    /** The name of the item a queued write is for (event title, task title, time entry description). */
+    private fun labelOf(service: String, req: OutboxRequest, d: OutboxWrite): String {
+        val data = _state.value.data
+        val body = req.body as? JsonObject
+        val id = d.target
+        val name = when (service) {
+            "google" -> data.eventsAhead.firstOrNull { it.id == id }?.title ?: body.s("summary")
+            "gtasks" -> data.tasks.firstOrNull { it.kind == SourceKind.GTASKS && it.rawId == id }?.title ?: body.s("title")
+            "clickup" -> data.tasks.firstOrNull { it.kind == SourceKind.CLICKUP && it.rawId == id }?.title ?: body.s("name")
+            "notion" -> {
+                val page = id?.let { Slots.notionId(it) ?: it }
+                data.tasks.firstOrNull { it.kind == SourceKind.NOTION && it.id == page }?.title
+                    ?: data.entries.firstOrNull { it.id == page }?.description
+                    ?: Outbox.notionTitle(body)
+            }
+            else -> null
+        }
+        return name.orEmpty()
+    }
+
+    /** An item made offline got its real id: it replaces the temporary one everywhere in the app's data. */
+    private fun remap(temp: String, real: String, service: String) {
+        val id = if (service == "notion") Slots.notionId(real) ?: real else real
+        _state.update { st ->
+            val text = PlannerJson.encodeToString(PlannerData.serializer(), st.data)
+            if (!text.contains(temp)) return@update st
+            val d = PlannerJson.decodeFromString(PlannerData.serializer(), text.replace(temp, id))
+            st.copy(data = d, membership = membershipOf(d))
+        }
+        updatePlanning { doc ->
+            val text = PlanningDoc.encode(doc).toString()
+            if (!text.contains(temp)) doc else PlanningDoc.decode(PlannerJson.parseToJsonElement(text.replace(temp, id)) as JsonObject)
+        }
+        recentlyStarted.remove(temp)?.let { recentlyStarted[id] = it }
+        recentlyStopped.remove(temp)?.let { (at, e) -> recentlyStopped[id] = at to e.copy(id = id) }
+        recompute()
+        scope.launch { cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), _state.value.data)) }
+    }
+
+    /** Events, tasks and time entries just loaded, with the ones that have a queued write as this phone has them. */
+    private fun keepQueued(events: List<CalEvent>, tasks: List<Task>, entries: List<TimeEntry>): Triple<List<CalEvent>, List<Task>, List<TimeEntry>> {
+        val ob = outbox ?: return Triple(events, tasks, entries)
+        if (ob.count() == 0) return Triple(events, tasks, entries)
+        val local = _state.value.data
+        val notionTargets = ob.targets("notion").mapKeys { (k, _) -> Slots.notionId(k) ?: k }
+        val ev = Outbox.keepLocal(events, local.events, ob.targets("google")) { if (it.onDevice) null else it.id }
+        var t = Outbox.keepLocal(tasks, local.tasks, notionTargets) { if (it.kind == SourceKind.NOTION) it.id else null }
+        t = Outbox.keepLocal(t, local.tasks, ob.targets("clickup")) { if (it.kind == SourceKind.CLICKUP) it.rawId else null }
+        t = Outbox.keepLocal(t, local.tasks, ob.targets("gtasks")) { if (it.kind == SourceKind.GTASKS) it.rawId else null }
+        val en = Outbox.keepLocal(entries, local.entries, notionTargets) { it.id }
+        return Triple(ev, t, en)
+    }
 
     // ---------------------------------------------------------------- start, cache, sync
 
@@ -288,6 +397,8 @@ class PlannerRepository(
     suspend fun refresh(from: Long, to: Long, manual: Boolean = false) = loadMutex.withLock {
         if (!accounts.isConnected(Service.GOOGLE)) return@withLock
         _state.update { it.copy(loading = true) }
+        // Changes made offline first, so what is loaded has them.
+        flushOutbox()
         val errors = HashMap<String, LoadError>()
         val old = _state.value.data
         val z = zone()
@@ -302,9 +413,9 @@ class PlannerRepository(
             val timeJob = async { loadEntries(s, from, to, old, errors) }
             val recentJob = async { loadRecentEntries(s, old.recent) }
             val togglJob = async { loadToggl(s, from, to, old, errors, manual) }
-            val events = evJob.await()
-            val (tasks, schemas, cuUser) = taskJob.await()
-            val (entries, timeSchemas) = timeJob.await()
+            val (events, tasks, entries) = keepQueued(evJob.await(), taskJob.await().tasks, timeJob.await().first)
+            val (_, schemas, cuUser) = taskJob.await()
+            val (_, timeSchemas) = timeJob.await()
             // A load that covers the coming days also renews them for the widgets.
             val (aFrom, aTo) = aheadWindow()
             val covers = from <= aFrom && to >= aTo
@@ -330,6 +441,7 @@ class PlannerRepository(
                 togglTo = togglLoad.to,
                 togglAt = togglLoad.at,
                 togglProjects = togglLoad.projects,
+                onlineAt = if (errors.values.none { it.offline }) clock() else old.onlineAt,
             )
             if (writes == 0) setData(data, initial = false)
             _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed) }
@@ -351,12 +463,16 @@ class PlannerRepository(
      */
     suspend fun refreshAhead(maxAgeMs: Long = 0) = loadMutex.withLock {
         if (!accounts.isConnected(Service.GOOGLE)) return@withLock
+        flushOutbox()
         val old = _state.value.data
         if (maxAgeMs > 0 && clock() - old.aheadAt < maxAgeMs) return@withLock
         val (from, to) = aheadWindow()
         val errors = HashMap<String, LoadError>()
         val (calendars, phone) = loadCalendars(old, errors)
-        val events = loadEvents(calendars, phone, _settings.value, from, to, old.copy(events = old.eventsAhead, rangeFrom = from, rangeTo = to), errors)
+        val loaded = loadEvents(calendars, phone, _settings.value, from, to, old.copy(events = old.eventsAhead, rangeFrom = from, rangeTo = to), errors)
+        val events = outbox?.takeIf { it.count() > 0 }?.let { ob ->
+            Outbox.keepLocal(loaded, old.eventsAhead, ob.targets("google")) { if (it.onDevice) null else it.id }
+        } ?: loaded
         _state.update { st -> st.copy(data = st.data.copy(ahead = events, aheadAt = clock())) }
         cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), _state.value.data))
     }
@@ -967,7 +1083,12 @@ class PlannerRepository(
             val values = Planning.values(plan, z)
             val task = when (src) {
                 is NotionSource -> {
-                    val sc = notion.schema(src.db)
+                    // Offline: the schema as last loaded, so the new page can wait in the outbox.
+                    val sc = try {
+                        notion.schema(src.db)
+                    } catch (e: ApiException) {
+                        if (e.offline) _state.value.data.schemas[NotionClient.dashless(src.db)] ?: throw e else throw e
+                    }
                     val planProp = sc.planning(src.planning)
                     val dlProp = sc.deadline(src.deadline, planProp)?.takeIf { it.isNotEmpty() }
                     val props = LinkedHashMap<String, JsonElement>(ExtraFields.properties(fields, fieldValues, z))
@@ -984,7 +1105,7 @@ class PlannerRepository(
                     if (deadline != null) fields.putAll(ClickUpClient.dueFields(deadline, clickUpZone()))
                     val created = clickup.createTask(src.id, JsonObject(fields))
                     if (plan != null) updatePlanning { it.copy(plans = it.plans + (created.s("id").orEmpty() to values)) }
-                    ClickUpClient.parseTask(created, src, p.id, values.takeIf { plan != null }, clickUpZone())
+                    ClickUpClient.parseTask(created, src, p.id, values.takeIf { plan != null }, clickUpZone())?.let { if (it.listId == null) it.copy(listId = src.id) else it }
                 }
                 is GoogleTasksSource -> {
                     val created = gtasks.create(src.id, title, link, GoogleTasks.dueFor(deadline))

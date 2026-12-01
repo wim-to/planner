@@ -185,6 +185,26 @@
     <string name="notice_unplanned">%1$s è di nuovo in Attività</string>
     <string name="notice_write_failed">Salvataggio in %1$s non riuscito.</string>
     <string name="notice_write_offline">Sei offline. Non è stato modificato niente.</string>
+    <string name="notice_offline_conflict">“%1$s” è stato modificato altrove nel frattempo. La tua modifica offline non è stata salvata.</string>
+    <string name="notice_offline_gone">“%1$s” non esiste più. La tua modifica offline non è stata salvata.</string>
+    <string name="notice_offline_refused">La tua modifica offline a “%1$s” è stata rifiutata: %2$s</string>
+    <string name="offline_status">Offline. Ultimo aggiornamento alle %1$s.</string>
+    <string name="offline_status_never">Offline.</string>
+    <plurals name="notice_offline_sent">
+        <item quantity="one">Modifica offline salvata</item>
+        <item quantity="many">%1$d modifiche offline salvate</item>
+        <item quantity="other">%1$d modifiche offline salvate</item>
+    </plurals>
+    <plurals name="offline_waiting">
+        <item quantity="one">%1$d modifica sarà inviata appena torna la connessione.</item>
+        <item quantity="many">%1$d modifiche saranno inviate appena torna la connessione.</item>
+        <item quantity="other">%1$d modifiche saranno inviate appena torna la connessione.</item>
+    </plurals>
+    <plurals name="offline_sending">
+        <item quantity="one">Invio di %1$d modifica…</item>
+        <item quantity="many">Invio di %1$d modifiche…</item>
+        <item quantity="other">Invio di %1$d modifiche…</item>
+    </plurals>
     <string name="error_source">Impossibile caricare %1$s.</string>
     <string name="error_offline_source">%1$s: offline, vengono mostrati gli ultimi dati noti.</string>
     <string name="error_signed_out_source">%1$s: accedi di nuovo a %2$s.</string>
