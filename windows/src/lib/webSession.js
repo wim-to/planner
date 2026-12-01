@@ -160,7 +160,7 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
   function saveList(service, list) {
     storage.set(
       `planner.accounts.${service}`,
-      list.filter((a) => !a.legacy).map(({ legacy, ...rest }) => rest),
+      list.filter((a) => !a.legacy).map(({ legacy: _legacy, ...rest }) => rest),
     );
   }
 

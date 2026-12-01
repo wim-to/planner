@@ -124,7 +124,7 @@ export function TimePane({ mini = false }) {
                   <button key={e.id} type="button" className="list-row result" onClick={() => openPanel({ type: 'time', id: e.id })}>
                     <span className="sq" style={{ '--c': p ? p.color : undefined }} aria-hidden="true" />
                     <span className="grow ellipsis">{e.description || t('timer.noDescription')}</span>
-                    {e.readOnly && <PlaceIcon place="toggl" />}
+                    {e.source === 'toggl' && <PlaceIcon place="toggl" />}
                     <span className="muted small">
                       {fmtTime(e.start)}–{e.end ? fmtTime(e.end) : t('timer.now')}
                     </span>
@@ -332,7 +332,7 @@ export function useOpdrachtOptions(project) {
       try {
         const schema = await schemaFor(project.time.db);
         const rel = schema.props.find((x) => x.name === project.time.opdracht);
-        const list = rel && rel.relationDb ? await notionOptions(rel.relationDb) : [];
+        const list = rel && rel.relationDb ? await notionOptions(rel.relationDb, project.time.acct) : [];
         if (live) setOptions(list);
       } catch {
         if (live) setOptions([]);

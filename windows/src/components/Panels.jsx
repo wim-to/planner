@@ -17,6 +17,26 @@ import { DESCRIPTION_AUTOSAVE_DELAY_MS, shouldAutoSaveDescription, stopAt, stopA
 import { EXTRA_AUTOSAVE_DELAY_MS, initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
 import { addGuests, canEditGuests, guestsOf, knownGuests, removeGuest, suggestGuests } from '../lib/guests.js';
+import { calendarAcct, calendarsByAccount } from '../lib/calendars.js';
+import { togglEditProblem } from '../lib/toggl.js';
+
+/** The calendars of a calendar select, grouped under each Google account's e-mail when there is more than one. */
+function CalendarOptions({ calendars }) {
+  const accounts = useStore((s) => s.accounts.list?.google || []);
+  const groups = calendarsByAccount(calendars, accounts);
+  const options = (list) =>
+    list.map((c) => (
+      <option key={c.id} value={c.id}>
+        {c.name}
+      </option>
+    ));
+  if (groups.length < 2) return options(calendars);
+  return groups.map((g) => (
+    <optgroup key={g.acct} label={g.name || g.acct}>
+      {options(g.calendars)}
+    </optgroup>
+  ));
+}
 
 const join = (date, time) => {
   const [y, m, d] = date.split('-').map(Number);
@@ -212,7 +232,8 @@ function EventPanel({ calId, id, onClose }) {
   const cal = calendars.find((c) => c.id === ev.calId);
   const isSlot = ev.calId === settings.slotCal && !ev.hasGuests && !ev.allDay;
   const canEdit = (cal ? cal.writable : true) && (ev.organizerSelf || !ev.hasGuests);
-  const writable = calendars.filter((c) => c.writable);
+  // An event moves only between calendars of its own Google account.
+  const writable = calendars.filter((c) => c.writable && (c.acct || 'main') === calendarAcct(calendars, ev.calId));
   const byKey = Object.fromEntries(Object.values(tasksMap).flatMap((v) => v.list).map((x) => [x.key, x]));
   const linked = ev.hasGuests ? meetingTasks(meetings, ev, byKey) : [];
   const items = isSlot ? slotItems(ev) : [];
@@ -275,11 +296,7 @@ function EventPanel({ calId, id, onClose }) {
         <div className="grid2">
           <Field label={t('event.calendar')}>
             <select className="input" value={form.calId} onChange={(e) => setForm({ ...form, calId: e.target.value })} disabled={ev.hasGuests && !ev.organizerSelf}>
-              {writable.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
+              <CalendarOptions calendars={writable} />
             </select>
           </Field>
           <div className="field">
@@ -352,7 +369,7 @@ function TaskPanel({ taskKey, onClose }) {
     setPlan(tt ? { start: tt.start, end: tt.allDay ? tt.start : tt.end, allDay: tt.allDay } : null);
   }, [task]);
   useEffect(() => {
-    if (task && task.src === 'clickup' && task.listId) clickupStatuses(task.listId).then(setStatuses, () => setStatuses([]));
+    if (task && task.src === 'clickup' && task.listId) clickupStatuses(task.listId, task.acct).then(setStatuses, () => setStatuses([]));
   }, [task, clickupStatuses]);
   if (!task) return <SidePanel title={t('task.panel')} onClose={onClose}><p className="muted">{t('task.gone')}</p></SidePanel>;
   const project = projectOfTask(task);
@@ -481,45 +498,94 @@ function TaskPanel({ taskKey, onClose }) {
 
 const fieldsOf = (entry) => ({ description: entry.description, start: entry.start, end: entry.end || new Date(), opdrachtId: entry.opdrachtIds[0] || '', extra: { ...(entry.extraValues || {}) } });
 
-/** A Toggl Track entry: shown only, edited in Toggl (spec section 5, "Toggl Track"). */
+/**
+ * A Toggl Track entry (spec section 3, "Toggl Track"): description, Toggl project, date, start and
+ * end (no end while it runs) and the duration, with Opslaan, Verwijderen and Openen in Toggl.
+ * Planner starts no Toggl timers, so there is no Stop or ▶.
+ */
 function TogglPanel({ id, onClose }) {
   const t = useT();
-  const locale = useLocale();
   const dur = useDuration();
   const entry = useStore((s) => s.togglEntries.find((e) => e.id === id));
   const project = useStore((s) => (entry ? s.settings.projects.find((p) => p.id === entry.projectId) : null));
-  const platform = useStore((s) => s.platform);
   const now = useStore((s) => s.now);
-  if (!entry) return <SidePanel title={t('toggl.entry')} onClose={onClose}><p className="muted">{t('time.gone')}</p></SidePanel>;
-  const end = entry.end || new Date(now);
+  const { saveTogglEntry, deleteTogglEntry, togglWorkspaceProjects, platform } = useStore.getState();
+  const [form, setForm] = useState(null);
+  const [choices, setChoices] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const wid = entry ? entry.workspaceId : null;
+  const acct = entry ? entry.acct || '0' : '0';
+  useEffect(() => {
+    if (entry) setForm((f) => f || { description: entry.description, togglProjectId: entry.togglProjectId == null ? '' : String(entry.togglProjectId), start: entry.start, end: entry.end || new Date() });
+  }, [entry]);
+  useEffect(() => {
+    if (!wid) return undefined;
+    let live = true;
+    togglWorkspaceProjects(wid, { acct }).then(
+      (list) => live && setChoices(list.filter((x) => x.active !== false).sort((a, b) => String(a.name).localeCompare(String(b.name)))),
+      () => live && setChoices([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [wid, acct, togglWorkspaceProjects]);
+  if (!entry || !form) return <SidePanel title={t('toggl.entry')} onClose={onClose}><p className="muted">{t('time.gone')}</p></SidePanel>;
+  const running = entry.running;
+  const problem = togglEditProblem({ start: form.start, end: form.end, running });
+  // The entry's own Toggl project stays choosable while the list loads, or when it is archived.
+  const known = choices || [];
+  const own = entry.togglProjectId != null && !known.some((x) => x.id === entry.togglProjectId) ? [{ id: entry.togglProjectId, name: entry.togglProject || String(entry.togglProjectId) }] : [];
+  const save = async () => {
+    if (problem || busy) return;
+    setBusy(true);
+    await saveTogglEntry(entry, { description: form.description, togglProjectId: form.togglProjectId ? Number(form.togglProjectId) : null, start: form.start, end: running ? null : form.end });
+    setBusy(false);
+  };
+  const end = running ? new Date(now) : form.end;
   return (
-    <SidePanel title={t('toggl.entry')} onClose={onClose}>
-      <PanelActions>
-        <button type="button" className="btn primary" onClick={() => platform.openExternal(entry.url)}>
-          <Open16Regular /> {t('toggl.edit')}
+    <SidePanel title={running ? t('toggl.running') : t('toggl.entry')} onClose={onClose}>
+      <PanelActions
+        danger={
+          <IconButton label={t('common.delete')} className="icon-btn danger" onClick={() => deleteTogglEntry(entry)}>
+            <Delete20Regular />
+          </IconButton>
+        }
+      >
+        <button type="button" className="btn primary" disabled={!!problem || busy} onClick={save}>
+          {t('common.save')}
         </button>
+        <IconButton label={t('toggl.open')} onClick={() => platform.openExternal(entry.url)}>
+          <Open16Regular />
+        </IconButton>
       </PanelActions>
       <div className="row" style={{ gap: 8 }}>
         <PlaceIcon place="toggl" />
-        <h3 className="grow" style={{ fontSize: 16, margin: 0, overflowWrap: 'anywhere' }}>
-          {entry.description || t('timer.noDescription')}
-        </h3>
+        <span className="muted small grow">
+          <span className="sq" style={{ '--c': project ? project.color : undefined }} aria-hidden="true" /> {project ? project.name : ''}
+        </span>
       </div>
-      <dl className="facts">
-        <dt>{t('toggl.project')}</dt>
-        <dd>
-          <span className="sq" style={{ '--c': project ? project.color : undefined }} aria-hidden="true" /> {[project?.name, entry.togglProject].filter(Boolean).join(' · ') || '–'}
-        </dd>
-        <dt>{t('event.date')}</dt>
-        <dd>{entry.start.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}</dd>
-        <dt>{t('toggl.time')}</dt>
-        <dd>
-          {fmtTime(entry.start)}–{entry.end ? fmtTime(entry.end) : t('timer.now')} · {dur((end - entry.start) / 60000)}
-        </dd>
-      </dl>
+      <Field label={t('time.description')}>
+        <input className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && save()} />
+      </Field>
+      <Field label={t('toggl.togglProject')}>
+        <select className="input" value={form.togglProjectId} onChange={(e) => setForm({ ...form, togglProjectId: e.target.value })}>
+          <option value="">{t('toggl.noProject')}</option>
+          {[...own, ...known].map((x) => (
+            <option key={x.id} value={String(x.id)}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <TimeFields value={{ ...form, allDay: false }} onChange={(v) => setForm({ ...form, start: v.start, end: v.end })} allowAllDay={false} open={running} fromLabel={running ? t('timer.startedAt') : undefined} />
       <p className="muted small" style={{ margin: 0 }}>
-        {t('toggl.readOnly')}
+        {t('toggl.duration', { duration: dur(Math.max(0, (end - form.start) / 60000)) })}
       </p>
+      {problem === 'end' && (
+        <p className="small text-danger" role="alert" style={{ margin: 0 }}>
+          {t('toggl.endBeforeStart')}
+        </p>
+      )}
     </SidePanel>
   );
 }
@@ -775,11 +841,7 @@ function TimeForm({ kind, start, end, onClose }) {
       {kind === 'event' && (
         <Field label={t('event.calendar')}>
           <select className="input" value={calId} onChange={(e) => setCalId(e.target.value)}>
-            {writable.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
+            <CalendarOptions calendars={writable} />
           </select>
         </Field>
       )}

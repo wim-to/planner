@@ -1,5 +1,5 @@
-// Google Calendar v3 client. `request(service, {method, path, query, body})` is the platform door
-// (Electron main process or the web session); it adds the token.
+// Google Calendar v3 client. `request(service, {method, path, query, body, acct})` is the platform
+// door (Electron main process or the web session); it adds the token of the account `acct`.
 
 import { offsetISO, parseYMD, ymd } from './dates.js';
 import { joinLink } from './commands.js';
@@ -30,6 +30,12 @@ export function isScopeError(e) {
   }
   return /ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficient authentication scopes/i.test(text);
 }
+
+/**
+ * The platform door for one account: every request carries `acct` (spec section 3, "Several
+ * accounts per connection"). Without an account the request is passed on as it is.
+ */
+export const withAccount = (request, acct) => (acct == null ? request : (service, req) => request(service, { ...req, acct }));
 
 /** True when the request never reached the service (no connection, DNS, blocked): the platform door answers status 0. */
 export const isNetworkError = (e) => !!e && e.status === 0;
@@ -96,27 +102,33 @@ export function toGoogleTimes(start, end, allDay) {
   return { start: { dateTime: offsetISO(start), timeZone: zone() }, end: { dateTime: offsetISO(end), timeZone: zone() } };
 }
 
-export function createGoogle(request) {
-  const g = (req) => call(request, 'google', req);
+/**
+ * `acctOf(calId)` names the Google account a calendar belongs to (lib/calendars.js calendarAcct);
+ * every event call is made with that account.
+ */
+export function createGoogle(request, { acctOf = () => undefined } = {}) {
+  const withAcct = (req, acct) => (acct ? { ...req, acct } : req);
+  const forCal = (calId, req) => call(request, 'google', withAcct(req, acctOf(calId)));
   return {
-    async calendars() {
+    /** One Google account's calendar list ("main" or missing: the main account); each calendar gets `acct`. */
+    async calendars(acct) {
       const out = [];
       let pageToken;
       do {
-        const data = await g({ path: 'users/me/calendarList', query: { maxResults: 250, pageToken } });
+        const data = await call(request, 'google', withAcct({ path: 'users/me/calendarList', query: { maxResults: 250, pageToken } }, acct));
         out.push(...(data.items || []));
         pageToken = data.nextPageToken;
       } while (pageToken);
-      return out.map(calendarFromGoogle);
+      return out.map((c) => ({ ...calendarFromGoogle(c), acct: acct || 'main' }));
     },
-    /** Adds a calendar someone shared (its address) to your Google calendar list. */
-    addCalendar: async (id) => calendarFromGoogle(await g({ method: 'POST', path: 'users/me/calendarList', body: { id } })),
+    /** Adds a calendar someone shared (its address) to the main account's Google calendar list. */
+    addCalendar: async (id) => calendarFromGoogle(await call(request, 'google', { method: 'POST', path: 'users/me/calendarList', body: { id } })),
     async events(calId, timeMin, timeMax) {
       const out = [];
       let pageToken;
       let pages = 0;
       do {
-        const data = await g({
+        const data = await forCal(calId, {
           path: `calendars/${enc(calId)}/events`,
           query: { singleEvents: true, orderBy: 'startTime', timeMin: timeMin.toISOString(), timeMax: timeMax.toISOString(), maxResults: 2500, eventTypes: EVENT_TYPES, pageToken },
         });
@@ -127,20 +139,20 @@ export function createGoogle(request) {
       return out.filter((e) => e.status !== 'cancelled' && e.start).map((e) => fromGoogle(e, calId));
     },
     /** A few events matching a text (for the calendar sync label). */
-    search: async (calId, q, maxResults = 10) => ((await g({ path: `calendars/${enc(calId)}/events`, query: { q, maxResults, singleEvents: true } })).items || []).map((e) => ({ id: e.id, title: e.summary || '', description: e.description || '' })),
+    search: async (calId, q, maxResults = 10) => ((await forCal(calId, { path: `calendars/${enc(calId)}/events`, query: { q, maxResults, singleEvents: true } })).items || []).map((e) => ({ id: e.id, title: e.summary || '', description: e.description || '' })),
     async event(calId, id) {
       try {
-        return fromGoogle(await g({ path: `calendars/${enc(calId)}/events/${enc(id)}` }), calId);
+        return fromGoogle(await forCal(calId, { path: `calendars/${enc(calId)}/events/${enc(id)}` }), calId);
       } catch (e) {
         if (e.status === 404 || e.status === 410) return null;
         throw e;
       }
     },
     /** Inserts an event; `sendUpdates` is 'all' only when the user chose to email the guests. */
-    insert: async (calId, body, sendUpdates = 'none') => fromGoogle(await g({ method: 'POST', path: `calendars/${enc(calId)}/events`, query: { sendUpdates }, body }), calId),
-    patch: async (calId, id, body, sendUpdates = 'none') => fromGoogle(await g({ method: 'PATCH', path: `calendars/${enc(calId)}/events/${enc(id)}`, query: { sendUpdates }, body }), calId),
-    remove: (calId, id, sendUpdates = 'none') => g({ method: 'DELETE', path: `calendars/${enc(calId)}/events/${enc(id)}`, query: { sendUpdates } }),
-    /** Moves an event to another calendar (organizer only). */
-    move: async (calId, id, destination) => fromGoogle(await g({ method: 'POST', path: `calendars/${enc(calId)}/events/${enc(id)}/move`, query: { destination, sendUpdates: 'none' } }), destination),
+    insert: async (calId, body, sendUpdates = 'none') => fromGoogle(await forCal(calId, { method: 'POST', path: `calendars/${enc(calId)}/events`, query: { sendUpdates }, body }), calId),
+    patch: async (calId, id, body, sendUpdates = 'none') => fromGoogle(await forCal(calId, { method: 'PATCH', path: `calendars/${enc(calId)}/events/${enc(id)}`, query: { sendUpdates }, body }), calId),
+    remove: (calId, id, sendUpdates = 'none') => forCal(calId, { method: 'DELETE', path: `calendars/${enc(calId)}/events/${enc(id)}`, query: { sendUpdates } }),
+    /** Moves an event to another calendar of the same Google account (organizer only). */
+    move: async (calId, id, destination) => fromGoogle(await forCal(calId, { method: 'POST', path: `calendars/${enc(calId)}/events/${enc(id)}/move`, query: { destination, sendUpdates: 'none' } }), destination),
   };
 }

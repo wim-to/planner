@@ -1,11 +1,13 @@
-// Toggl Track as a read-only time source for a project (docs/planner-spec.md, section 5, "Toggl
-// Track"). Only GET calls; the entries are shown beside Planner's own time entries but never
-// written. Toggl allows few calls an hour on its free plan, so loads are throttled (shouldLoad).
+// Toggl Track as a time source for a project (docs/planner-spec.md, section 3, "Toggl Track"). The
+// entries are shown beside Planner's own time entries and can be edited or deleted (Wim,
+// 2026-11-30), but Planner starts no Toggl timers. Toggl allows few calls an hour on its free plan,
+// so loads are throttled per Toggl account (shouldLoad) and an edit replaces the entry from the
+// answer instead of loading again.
 
 import { call } from './google.js';
 
 export const TOGGL_SCOPES = ['workspace', 'client', 'project'];
-/** Where an entry is edited: Toggl has no link to a single entry. */
+/** "Openen in Toggl": Toggl has no link to a single entry. */
 export const TOGGL_EDIT_URL = 'https://track.toggl.com/timer';
 /** The same range is loaded again at most every 5 minutes; Vernieuwen or a new range at once, never twice in 60 s. */
 export const TOGGL_MIN_MS = 60 * 1000;
@@ -24,7 +26,7 @@ export function normalizeToggl(x) {
   if (!workspaceId || !TOGGL_SCOPES.includes(x.scope)) return null;
   const id = x.scope === 'workspace' ? null : posInt(x.id);
   if (x.scope !== 'workspace' && !id) return null;
-  return {
+  const out = {
     ...x,
     workspaceId,
     workspaceName: typeof x.workspaceName === 'string' ? x.workspaceName : '',
@@ -32,6 +34,9 @@ export function normalizeToggl(x) {
     id,
     name: typeof x.name === 'string' && x.name ? x.name : null,
   };
+  // The Toggl account (spec section 3, `acct`): "0" or an id the Planner server gave out.
+  if ('acct' in out && !(out.acct === '0' || (typeof out.acct === 'string' && /^a[a-z0-9]{10}$/.test(out.acct)))) delete out.acct;
+  return out;
 }
 
 export function createToggl(request) {
@@ -50,7 +55,40 @@ export function createToggl(request) {
       return out;
     },
     timeEntries: async (start, end) => (await get('me/time_entries', { start_date: start.toISOString(), end_date: end.toISOString() })) || [],
+    /** Changes an entry (body from togglEntryBody); answers the entry as Toggl now has it. */
+    updateEntry: (wid, id, body) => call(request, 'toggl', { method: 'PUT', path: `workspaces/${wid}/time_entries/${id}`, body }),
+    deleteEntry: (wid, id) => call(request, 'toggl', { method: 'DELETE', path: `workspaces/${wid}/time_entries/${id}` }),
   };
+}
+
+/**
+ * The PUT body for an edited entry (spec: `{description, project_id, start, stop, duration}`, ISO
+ * times in UTC, duration in seconds = stop - start). A running entry keeps `stop: null` (and
+ * Toggl's running duration -1): only its description, project and start change.
+ */
+export function togglEntryBody({ description, projectId = null, start, end = null, running = false }) {
+  const body = {
+    description: String(description || '').trim(),
+    project_id: Number.isInteger(projectId) && projectId > 0 ? projectId : null,
+    start: start.toISOString().replace(/\.\d{3}Z$/, 'Z'),
+  };
+  if (running) return { ...body, stop: null, duration: -1 };
+  return { ...body, stop: end.toISOString().replace(/\.\d{3}Z$/, 'Z'), duration: Math.max(0, Math.round((end - start) / 1000)) };
+}
+
+/** Why an edit can't be saved: 'end' when a stopped entry ends before it starts, else null. */
+export function togglEditProblem({ start, end, running }) {
+  if (!(start instanceof Date) || Number.isNaN(start.getTime())) return 'start';
+  if (!running && (!(end instanceof Date) || Number.isNaN(end.getTime()) || end <= start)) return 'end';
+  return null;
+}
+
+/** The shown list after an edit: the entry replaced by `updated` (or left out when it no longer belongs to a project), or removed. */
+export function replaceTogglEntry(list, id, updated) {
+  const i = list.findIndex((e) => e.id === id);
+  if (!updated) return list.filter((e) => e.id !== id);
+  if (i === -1) return [...list, updated];
+  return list.map((e, j) => (j === i ? updated : e));
 }
 
 /** True when Toggl refused because of its hourly limit. */
@@ -80,15 +118,17 @@ export function projectFor(entry, projects, clientOf) {
   return null;
 }
 
-/** A Toggl entry as a Planner time entry (read only). */
-export function entryFromToggl(raw, projectId, projectName = null) {
+/** A Toggl entry as a Planner time entry; `acct` is the Toggl account it was read with. */
+export function entryFromToggl(raw, projectId, projectName = null, acct = '0') {
   const start = raw.start ? new Date(raw.start) : null;
   const running = typeof raw.duration === 'number' && raw.duration < 0;
   return {
     id: `toggl:${raw.id}`,
     togglId: raw.id,
     source: 'toggl',
-    readOnly: true,
+    acct,
+    workspaceId: raw.workspace_id,
+    togglProjectId: raw.project_id ?? null,
     projectId,
     togglProject: projectName,
     url: TOGGL_EDIT_URL,
@@ -103,10 +143,10 @@ export function entryFromToggl(raw, projectId, projectName = null) {
 }
 
 /**
- * Toggl's entries for the Planner projects that use Toggl. `projectsByWs`: {<wid>: [{id, name,
- * client_id}]}, needed for names and the client scope.
+ * Toggl's entries for the Planner projects that use Toggl (with this Toggl account). `projectsByWs`:
+ * {<wid>: [{id, name, client_id}]}, needed for names and the client scope.
  */
-export function mapTogglEntries(raws, projects, projectsByWs = {}) {
+export function mapTogglEntries(raws, projects, projectsByWs = {}, acct = '0') {
   const info = (wid, pid) => (projectsByWs[wid] || []).find((x) => x.id === pid) || null;
   const clientOf = (wid, pid) => info(wid, pid)?.client_id ?? null;
   const out = [];
@@ -114,7 +154,7 @@ export function mapTogglEntries(raws, projects, projectsByWs = {}) {
     if (!raw || raw.server_deleted_at) continue;
     const p = projectFor(raw, projects, clientOf);
     if (!p) continue;
-    const e = entryFromToggl(raw, p.id, info(raw.workspace_id, raw.project_id)?.name || null);
+    const e = entryFromToggl(raw, p.id, info(raw.workspace_id, raw.project_id)?.name || null, acct);
     if (e.start) out.push(e);
   }
   return out;

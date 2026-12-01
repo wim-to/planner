@@ -1,7 +1,7 @@
 // The Google, Notion and ClickUp clients against a recorded fake `request`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGoogle, fromGoogle, isNetworkError } from './google.js';
+import { createGoogle, fromGoogle, isNetworkError, withAccount } from './google.js';
 import { createNotion, parseSchema, statusInfo, taskFromPage } from './notion.js';
 import { createClickUp, dueFromClickUp, dueToClickUp, taskFromClickUp } from './clickup.js';
 
@@ -155,6 +155,21 @@ test('Google: calendars keep their access role; a shared calendar is added to th
   assert.equal(calls[1].path, 'users/me/calendarList');
   assert.deepEqual(calls[1].body, { id: 'lies@x.be' });
   assert.deepEqual([added.id, added.name, added.color, added.writable], ['lies@x.be', 'Lies', '#123456', false]);
+});
+
+test('Google: each account has its own calendar list; events go with the calendar’s account', async () => {
+  const ok = { status: 200, data: { items: [{ id: 'x@y.be', summary: 'X', accessRole: 'owner' }] } };
+  const { request, calls } = fake([ok, ok, { status: 200, data: { items: [] } }, { status: 200, data: { id: 'n', start: { date: '2026-11-28' }, end: { date: '2026-11-29' } } }]);
+  const g = createGoogle(request, { acctOf: (calId) => (calId === 'x@y.be' ? 'a0123456789' : undefined) });
+  assert.equal((await g.calendars())[0].acct, 'main');
+  assert.equal((await g.calendars('a0123456789'))[0].acct, 'a0123456789');
+  assert.equal(calls[0].acct, undefined);
+  assert.equal(calls[1].acct, 'a0123456789');
+  await g.events('x@y.be', new Date(2026, 10, 23), new Date(2026, 10, 30));
+  assert.equal(calls[2].acct, 'a0123456789');
+  await g.insert('ik@x.be', { summary: 'a' });
+  assert.equal(calls[3].acct, undefined, 'the main account');
+  assert.deepEqual(await withAccount(async (service, req) => req, 'a1111111111')('notion', { path: 'users' }), { path: 'users', acct: 'a1111111111' });
 });
 
 test('Google: an event organized by the shared calendar itself counts as your own', () => {

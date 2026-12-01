@@ -260,7 +260,7 @@ function createAuth({
   const findAccount = (service, acct) => listOf(service).find((a) => a.acct === acct && !a.expired && a.accessToken) || null;
 
   function saveList(service, list) {
-    tokens.setList(service, list.filter((a) => !a.legacy).map(({ legacy, ...rest }) => rest));
+    tokens.setList(service, list.filter((a) => !a.legacy).map(({ legacy: _legacy, ...rest }) => rest));
   }
 
   function upsert(service, item) {

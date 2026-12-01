@@ -65,7 +65,7 @@ function tokenServer(entries = {}) {
     calls.push(`${method} ${url.replace(ORIGIN, '')}`);
     const body = init.body ? JSON.parse(init.body) : undefined;
     if (url === `${ORIGIN}/tokens`) {
-      const accounts = Object.fromEntries(['google', 'notion', 'clickup', 'toggl'].map((s) => [s, list(s).map(({ account_key, ...e }) => e)]));
+      const accounts = Object.fromEntries(['google', 'notion', 'clickup', 'toggl'].map((s) => [s, list(s).map(({ account_key: _key, ...e }) => e)]));
       return reply(200, { accounts, expiredAccounts: server.expiredAccounts });
     }
     const m = /\/tokens\/(google|notion|clickup|toggl)(?:\/([a-z0-9]{1,11}))?(\/refresh)?$/.exec(url);
@@ -80,7 +80,7 @@ function tokenServer(entries = {}) {
         const id = same ? same.acct : list(svc).some((e) => e.acct === '0') ? `a${String(next++).padStart(10, '0')}` : '0';
         const entry = { acct: id, access_token: body.access_token, expires_at: null, workspace_name: body.workspace_name || null, account_key: key };
         server.entries[svc] = [...list(svc).filter((e) => e.acct !== id), entry];
-        const { account_key, ...pub } = entry;
+        const { account_key: _key, ...pub } = entry;
         return reply(200, pub);
       }
       if (method === 'PUT') {

@@ -1,6 +1,6 @@
 // The "+" panel: the one place to make something new (Afspraak, Tijdslot, Taak, Timer).
 
-import { sourceAccount } from './settings.js';
+import { accountConnected, acctOf, sourceConnected } from './settings.js';
 
 /** Every kind, in the order the "+" panel shows them. */
 export const NEW_KINDS = ['event', 'slot', 'task', 'timer'];
@@ -20,9 +20,9 @@ export function timerMode(start) {
   return start == null ? 'now' : 'range';
 }
 
-/** Whether time tracking can be used: Notion connected and a project with time tracking. */
+/** Whether time tracking can be used: a project with a Notion time database whose Notion account is connected. */
 export function canTrackTime(projects, accounts) {
-  return !!(accounts && accounts.notion && accounts.notion.connected) && projects.some((p) => p.time);
+  return !!(accounts && accounts.notion && accounts.notion.connected) && projects.some((p) => p.time && accountConnected(accounts, 'notion', acctOf(p.time)));
 }
 
 /**
@@ -34,7 +34,7 @@ export function taskTargets(projects, accounts) {
   return projects.flatMap((p) =>
     p.sources
       .map((src, i) => ({ project: p, src, index: i, value: `${p.id}#${i}` }))
-      .filter((o) => accounts[sourceAccount(o.src)]?.connected && (o.src.type !== 'clickup' || o.src.level === 'list')),
+      .filter((o) => sourceConnected(accounts, o.src) && (o.src.type !== 'clickup' || o.src.level === 'list')),
   );
 }
 

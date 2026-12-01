@@ -51,23 +51,39 @@ const str = (v, fallback = '') => (typeof v === 'string' ? v : fallback);
 const strOrNull = (v) => (typeof v === 'string' && v ? v : null);
 const int = (v, min, max, fallback) => (Number.isInteger(v) && v >= min && v <= max ? v : fallback);
 
+/**
+ * The account a source, time database or Toggl setting uses (spec section 3, `acct`): "0" or an id
+ * the Planner server gave out ("a" + 10 lowercase letters and digits); Google Tasks also "main".
+ */
+export const isAcct = (v, allowMain = false) => v === '0' || (typeof v === 'string' && /^a[a-z0-9]{10}$/.test(v)) || (allowMain && v === 'main');
+/** `x` with a valid `acct` kept and an invalid one dropped (missing = account "0", or the main Google account). */
+export function withAcct(x, allowMain = false) {
+  if (!('acct' in x) || isAcct(x.acct, allowMain)) return x;
+  const { acct: _acct, ...rest } = x;
+  return rest;
+}
+/** The account of a Notion, ClickUp or Toggl thing: its `acct`, else "0". */
+export const acctOf = (x) => (x && isAcct(x.acct) ? x.acct : '0');
+/** The Google account of a Google Tasks source: its extra account, or "main". */
+export const googleAcctOf = (x) => (x && isAcct(x.acct) ? x.acct : 'main');
+
 function normalizeSource(s) {
   if (!s || typeof s !== 'object') return null;
   if (s.type === 'notion' && typeof s.db === 'string' && s.db) {
-    return { ...s, type: 'notion', db: s.db, title: str(s.title), planning: strOrNull(s.planning), deadline: strOrNull(s.deadline) };
+    return withAcct({ ...s, type: 'notion', db: s.db, title: str(s.title), planning: strOrNull(s.planning), deadline: strOrNull(s.deadline) });
   }
   if (s.type === 'clickup' && ['workspace', 'space', 'folder', 'list'].includes(s.level) && s.id != null) {
-    return { ...s, type: 'clickup', level: s.level, id: String(s.id), title: str(s.title), mine: s.mine !== false };
+    return withAcct({ ...s, type: 'clickup', level: s.level, id: String(s.id), title: str(s.title), mine: s.mine !== false });
   }
   if (s.type === 'gtasks' && typeof s.id === 'string' && s.id) {
-    return { ...s, type: 'gtasks', id: s.id, title: str(s.title) };
+    return withAcct({ ...s, type: 'gtasks', id: s.id, title: str(s.title) }, true);
   }
   return null;
 }
 
 function normalizeTime(t) {
   if (!t || typeof t !== 'object' || typeof t.db !== 'string' || !t.db) return null;
-  return {
+  return withAcct({
     ...t,
     db: t.db,
     title: str(t.title),
@@ -80,7 +96,7 @@ function normalizeTime(t) {
     roundingMinutes: ROUNDING.includes(t.roundingMinutes) ? t.roundingMinutes : 15,
     descriptionRequired: t.descriptionRequired === true,
     extraProps: normalizeExtraProps(t.extraProps),
-  };
+  });
 }
 
 function normalizeProject(p, i) {
@@ -144,8 +160,27 @@ export function guessDateProps(dateProps) {
 }
 
 /** The planning and deadline properties a Notion source uses: the chosen ones, else the guess. */
-/** The account a source's tasks come from: Google Tasks uses the Google sign-in. */
+/** The service a source's tasks come from: Google Tasks uses a Google sign-in. */
 export const sourceAccount = (src) => (src && src.type === 'gtasks' ? 'google' : src && src.type);
+
+/**
+ * True when the account a source (or time database, Toggl setting: pass its service) uses is
+ * connected. `accounts` is the platform's accounts() answer (with `list`).
+ */
+export function accountConnected(accounts, service, acct) {
+  if (!accounts) return false;
+  if (service === 'google') {
+    if (!accounts.google?.connected) return false;
+    if (!acct || acct === 'main') return true;
+  }
+  const list = accounts.list && accounts.list[service];
+  // Without account lists (an older answer), the connection itself counts.
+  if (!Array.isArray(list)) return !!accounts[service]?.connected;
+  return list.some((a) => a.acct === (acct || '0') && !a.expired);
+}
+
+/** True when a source's account is connected. */
+export const sourceConnected = (accounts, src) => (src.type === 'gtasks' ? accountConnected(accounts, 'google', googleAcctOf(src)) : accountConnected(accounts, src.type, acctOf(src)));
 
 /** Sources whose planning Planner keeps in its synced `plans` document (not in the service). */
 export const plansInPlanner = (src) => src === 'clickup' || src === 'gtasks';
