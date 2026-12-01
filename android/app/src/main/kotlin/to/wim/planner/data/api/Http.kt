@@ -14,6 +14,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.Outbox
+import to.wim.planner.data.model.OutboxResponse
 import to.wim.planner.data.model.PlannerJson
 import to.wim.planner.data.model.s
 import java.io.IOException
@@ -70,7 +72,9 @@ class ApiException(val service: Service?, val code: Int, message: String, val bo
 /**
  * Calls one service with the bearer token of one of its accounts ([acct], null = the default one:
  * the main Google account, or account "0"): renews the token and retries once after a 401
- * (spec section 1). Answers are parsed as JSON.
+ * (spec section 1). Answers are parsed as JSON. With an [outbox], a write to an item that gets no
+ * answer is queued with its account and answered at once (data/model/Outbox.kt), and every call
+ * tells the outbox whether the service answered (offline or online).
  */
 class ServiceCaller(
     private val http: HttpTransport,
@@ -81,31 +85,58 @@ class ServiceCaller(
     /** The answers that count as "the token was refused" and renew it (Toggl answers 403 as well). */
     private val refusedCodes: Set<Int> = setOf(401),
     private val acct: String? = null,
+    private val outbox: Outbox? = null,
 ) {
     /** The same calls with another account of the service. */
     fun forAccount(acct: String?): ServiceCaller =
-        if (acct == this.acct) this else ServiceCaller(http, accounts, service, authHeader, extraHeaders, refusedCodes, acct)
+        if (acct == this.acct) this else ServiceCaller(http, accounts, service, authHeader, extraHeaders, refusedCodes, acct, outbox)
 
     suspend fun call(method: String, url: String, body: JsonElement? = null): JsonElement? {
-        val token = accounts.token(service, acct)
-        var r = send(method, url, body, token)
-        if (r.code in refusedCodes) {
-            val fresh = accounts.refresh(service, token, acct) ?: throw ApiException(service, r.code, errorText(r), r.body)
-            r = send(method, url, body, fresh)
+        val ob = outbox
+        val routed = ob?.route(method, url, body)
+        if (ob != null && routed != null) {
+            val res = ob.request(routed.first, routed.second.copy(acct = acct))
+            if (res.status == 0) throw ApiException(service, 0, res.text.ifBlank { "network" })
+            if (res.status !in 200..299) throw ApiException(service, res.status, errorText(HttpResponse(res.status, res.text)), res.text)
+            return res.data
         }
+        val r = exchange(method, url, body)
+        if (r.code == 0) throw ApiException(service, 0, r.body.ifBlank { "network" })
         if (r.code !in 200..299) throw ApiException(service, r.code, errorText(r), r.body)
-        if (r.body.isBlank()) return null
-        return runCatching { PlannerJson.parseToJsonElement(r.body) }.getOrNull()
+        return parse(r.body)
     }
 
     suspend fun obj(method: String, url: String, body: JsonElement? = null): JsonObject =
         call(method, url, body) as? JsonObject ?: JsonObject(emptyMap())
 
-    private suspend fun send(method: String, url: String, body: JsonElement?, token: String): HttpResponse = try {
-        http.send(method, url, extraHeaders + authHeader(token) + ("Accept" to "application/json"), body?.toString())
-    } catch (e: IOException) {
-        throw ApiException(service, 0, e.message ?: "network")
+    /** One call as the outbox sends it: no answer is status 0, an error answer is returned, not thrown. */
+    suspend fun raw(method: String, url: String, body: JsonElement? = null): OutboxResponse {
+        val r = exchange(method, url, body)
+        return OutboxResponse(r.code, parse(r.body), r.body)
     }
+
+    /** The call with the token, renewed once when refused; code 0 when there was no answer. */
+    private suspend fun exchange(method: String, url: String, body: JsonElement?): HttpResponse {
+        val r = try {
+            val token = accounts.token(service, acct)
+            val first = send(method, url, body, token)
+            if (first.code in refusedCodes) {
+                accounts.refresh(service, token, acct)?.let { send(method, url, body, it) } ?: first
+            } else {
+                first
+            }
+        } catch (e: IOException) {
+            HttpResponse(0, e.message ?: "network")
+        }
+        outbox?.answered(r.code != 0)
+        return r
+    }
+
+    private fun parse(text: String): JsonElement? =
+        if (text.isBlank()) null else runCatching { PlannerJson.parseToJsonElement(text) }.getOrNull()
+
+    private suspend fun send(method: String, url: String, body: JsonElement?, token: String): HttpResponse =
+        http.send(method, url, extraHeaders + authHeader(token) + ("Accept" to "application/json"), body?.toString())
 
     private fun errorText(r: HttpResponse): String {
         val o = runCatching { PlannerJson.parseToJsonElement(r.body) as? JsonObject }.getOrNull()

@@ -185,6 +185,23 @@
     <string name="notice_unplanned">%1$s staat terug in Taken</string>
     <string name="notice_write_failed">Bewaren in %1$s lukte niet.</string>
     <string name="notice_write_offline">Je bent offline. Er is niets gewijzigd.</string>
+    <string name="notice_offline_conflict">“%1$s” is intussen elders gewijzigd. Je offline wijziging is niet bewaard.</string>
+    <string name="notice_offline_gone">“%1$s” bestaat niet meer. Je offline wijziging is niet bewaard.</string>
+    <string name="notice_offline_refused">Je offline wijziging aan “%1$s” is geweigerd: %2$s</string>
+    <string name="offline_status">Offline. Laatst bijgewerkt om %1$s.</string>
+    <string name="offline_status_never">Offline.</string>
+    <plurals name="notice_offline_sent">
+        <item quantity="one">Offline wijziging bewaard</item>
+        <item quantity="other">%1$d offline wijzigingen bewaard</item>
+    </plurals>
+    <plurals name="offline_waiting">
+        <item quantity="one">%1$d wijziging wordt verstuurd zodra er verbinding is.</item>
+        <item quantity="other">%1$d wijzigingen worden verstuurd zodra er verbinding is.</item>
+    </plurals>
+    <plurals name="offline_sending">
+        <item quantity="one">%1$d wijziging versturen…</item>
+        <item quantity="other">%1$d wijzigingen versturen…</item>
+    </plurals>
     <string name="error_source">%1$s kon niet geladen worden.</string>
     <string name="error_offline_source">%1$s: offline, de laatst gekende gegevens worden getoond.</string>
     <string name="error_signed_out_source">%1$s: meld je opnieuw aan bij %2$s.</string>

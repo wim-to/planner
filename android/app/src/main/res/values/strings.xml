@@ -185,6 +185,23 @@
     <string name="notice_unplanned">%1$s is back in Tasks</string>
     <string name="notice_write_failed">Saving to %1$s did not work.</string>
     <string name="notice_write_offline">You are offline. Nothing was changed.</string>
+    <string name="notice_offline_conflict">“%1$s” was changed elsewhere meanwhile. Your offline change was not saved.</string>
+    <string name="notice_offline_gone">“%1$s” no longer exists. Your offline change was not saved.</string>
+    <string name="notice_offline_refused">Your offline change to “%1$s” was refused: %2$s</string>
+    <string name="offline_status">Offline. Last updated at %1$s.</string>
+    <string name="offline_status_never">Offline.</string>
+    <plurals name="notice_offline_sent">
+        <item quantity="one">Offline change saved</item>
+        <item quantity="other">%1$d offline changes saved</item>
+    </plurals>
+    <plurals name="offline_waiting">
+        <item quantity="one">%1$d change will be sent once you are back online.</item>
+        <item quantity="other">%1$d changes will be sent once you are back online.</item>
+    </plurals>
+    <plurals name="offline_sending">
+        <item quantity="one">Sending %1$d change…</item>
+        <item quantity="other">Sending %1$d changes…</item>
+    </plurals>
     <string name="error_source">%1$s could not be loaded.</string>
     <string name="error_offline_source">%1$s: offline, showing the last known data.</string>
     <string name="error_signed_out_source">%1$s: sign in to %2$s again.</string>

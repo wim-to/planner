@@ -185,6 +185,26 @@
     <string name="notice_unplanned">%1$s est de retour dans les tâches</string>
     <string name="notice_write_failed">L’enregistrement dans %1$s a échoué.</string>
     <string name="notice_write_offline">Vous êtes hors ligne. Rien n’a été modifié.</string>
+    <string name="notice_offline_conflict">« %1$s » a été modifié ailleurs entre-temps. Votre modification hors ligne n’a pas été enregistrée.</string>
+    <string name="notice_offline_gone">« %1$s » n’existe plus. Votre modification hors ligne n’a pas été enregistrée.</string>
+    <string name="notice_offline_refused">Votre modification hors ligne de « %1$s » a été refusée : %2$s</string>
+    <string name="offline_status">Hors ligne. Dernière mise à jour à %1$s.</string>
+    <string name="offline_status_never">Hors ligne.</string>
+    <plurals name="notice_offline_sent">
+        <item quantity="one">%1$d modification hors ligne enregistrée</item>
+        <item quantity="many">%1$d modifications hors ligne enregistrées</item>
+        <item quantity="other">%1$d modifications hors ligne enregistrées</item>
+    </plurals>
+    <plurals name="offline_waiting">
+        <item quantity="one">%1$d modification sera envoyée dès le retour de la connexion.</item>
+        <item quantity="many">%1$d modifications seront envoyées dès le retour de la connexion.</item>
+        <item quantity="other">%1$d modifications seront envoyées dès le retour de la connexion.</item>
+    </plurals>
+    <plurals name="offline_sending">
+        <item quantity="one">Envoi de %1$d modification…</item>
+        <item quantity="many">Envoi de %1$d modifications…</item>
+        <item quantity="other">Envoi de %1$d modifications…</item>
+    </plurals>
     <string name="error_source">Impossible de charger %1$s.</string>
     <string name="error_offline_source">%1$s : hors ligne, dernières données connues affichées.</string>
     <string name="error_signed_out_source">%1$s : reconnectez-vous à %2$s.</string>

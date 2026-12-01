@@ -21,8 +21,10 @@ object Slots {
         .replace("&lt;", "<")
         .replace("&gt;", ">")
 
-    /** Notion page id from a URL or a dashed/undashed id, as 32 lowercase hex. */
+    /** Notion page id from a URL or a dashed/undashed id, as 32 lowercase hex (a page made offline: its temporary id). */
     fun notionId(value: String): String? {
+        // A page made offline keeps its temporary id until it is sent (Outbox).
+        if (Outbox.isTempId(value)) return value
         val compact = value.replace("-", "")
         return Regex("([0-9a-fA-F]{32})(?![0-9a-fA-F])").findAll(compact).lastOrNull()?.groupValues?.get(1)?.lowercase()
     }

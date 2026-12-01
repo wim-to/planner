@@ -158,6 +158,10 @@ object Format {
         Notice.DescriptionRequired -> res.getString(R.string.notice_description_required)
         Notice.SettingsImported -> res.getString(R.string.notice_imported)
         Notice.ImportFailed -> res.getString(R.string.notice_import_failed)
+        is Notice.OfflineSent -> res.getQuantityString(R.plurals.notice_offline_sent, n.count, n.count)
+        is Notice.OfflineConflict -> res.getString(R.string.notice_offline_conflict, n.label)
+        is Notice.OfflineGone -> res.getString(R.string.notice_offline_gone, n.label)
+        is Notice.OfflineRefused -> res.getString(R.string.notice_offline_refused, n.label, n.error)
         is Notice.WriteFailed -> if (n.offline) res.getString(R.string.notice_write_offline) else res.getString(R.string.notice_write_failed, service(res, n.service))
         is Notice.SignInFailed -> when (n.detail) {
             // An extra Google account that is the main one, or an 11th account of a service.

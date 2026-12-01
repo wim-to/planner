@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import to.wim.planner.data.model.NotionProps
 import to.wim.planner.data.model.NotionSource
+import to.wim.planner.data.model.Outbox
 import to.wim.planner.data.model.Person
 import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.Slots
@@ -144,7 +145,8 @@ class NotionClient(private val caller: ServiceCaller, private val base: String =
         const val BASE = "https://api.notion.com/v1"
         const val VERSION = "2022-06-28"
 
-        fun dashless(id: String) = id.replace("-", "")
+        /** An id without dashes; a page made offline keeps its temporary id. */
+        fun dashless(id: String) = if (Outbox.isTempId(id)) id else id.replace("-", "")
 
         fun parseSchema(db: JsonObject): NotionSchema {
             val props = db.o("properties")?.map { (name, v) ->

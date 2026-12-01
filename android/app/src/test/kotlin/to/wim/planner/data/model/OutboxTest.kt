@@ -1,0 +1,484 @@
+package to.wim.planner.data.model
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+
+/** The same scenarios as windows/src/lib/outbox.test.js: both platforms follow one set of rules. */
+class OutboxTest {
+    private class MemStorage : OutboxStorage {
+        var text: String? = null
+
+        override fun load(): String? = text
+
+        override fun save(text: String?) {
+            this.text = text
+        }
+
+        fun ops(): Int = text?.let { PlannerJson.decodeFromString(OutboxState.serializer(), it).ops.size } ?: 0
+    }
+
+    private data class Call(val service: String, val req: OutboxRequest)
+
+    /** A fake service: [answer] decides per call; every call is recorded. */
+    private class FakeSend(val answer: (String, OutboxRequest, Int) -> OutboxResponse) {
+        val calls = mutableListOf<Call>()
+        val send: suspend (String, OutboxRequest) -> OutboxResponse = { service, req ->
+            calls += Call(service, req)
+            answer(service, req, calls.size)
+        }
+    }
+
+    private val offline = OutboxResponse(0, json("""{"error":"Failed to fetch"}"""))
+
+    private fun json(text: String): JsonObject = PlannerJson.parseToJsonElement(text).jsonObject
+
+    private fun ok(text: String) = OutboxResponse(200, json(text))
+
+    private fun req(method: String, path: String, body: String? = null, query: Map<String, String> = emptyMap()) =
+        OutboxRequest(method, path, query, body?.let(::json))
+
+    private fun iso(ms: Long) = Instant.ofEpochMilli(ms).toString()
+
+    @Test
+    fun `describe - only item writes are queued`() {
+        assertNull(Outbox.describe("google", OutboxRequest(path = "calendars/a/events")))
+        assertNull(Outbox.describe("notion", req("POST", "databases/x/query")))
+        assertNull(Outbox.describe("notion", req("POST", "search")))
+        assertNull(Outbox.describe("google", req("POST", "users/me/calendarList")))
+        assertNull(Outbox.describe("sync", req("PUT", "settings")))
+        assertEquals(
+            OutboxWrite("update", "e1", "calendars/me%40x.be/events/e1", "updated"),
+            Outbox.describe("google", req("PATCH", "calendars/me%40x.be/events/e1")),
+        )
+        assertEquals(
+            OutboxWrite("move", "e1", "calendars/c/events/e1", "updated"),
+            Outbox.describe("google", req("POST", "calendars/c/events/e1/move")),
+        )
+        assertEquals("abc", Outbox.describe("google", req("POST", "calendars/c/events", """{"id":"abc"}"""))!!.target)
+        assertEquals("delete", Outbox.describe("notion", req("PATCH", "pages/p1", """{"archived":true}"""))!!.action)
+        assertEquals("create", Outbox.describe("notion", req("POST", "pages"))!!.action)
+        assertEquals("date_updated", Outbox.describe("clickup", req("PUT", "task/t1"))!!.stamp)
+        assertEquals("delete", Outbox.describe("gtasks", req("DELETE", "lists/l/tasks/t"))!!.action)
+    }
+
+    @Test
+    fun `a new Google event id is base32hex`() {
+        assertTrue(Outbox.newEventId().matches(Regex("^[0-9a-v]{26}$")))
+    }
+
+    @Test
+    fun `Notion properties as written read back with plain_text`() {
+        val p = Outbox.readProperties(
+            json(
+                """{"Name":{"title":[{"type":"text","text":{"content":"Hi"}}]},"Datum":{"date":{"start":"2026-01-01"}},
+                "Status":{"status":{"name":"Bezig"}},"Taak":{"relation":[{"id":"r"}]}}""",
+            ),
+        )
+        assertEquals("title", p.o("Name").s("type"))
+        assertEquals("Hi", (p.o("Name").a("title")[0] as JsonObject).s("plain_text"))
+        assertEquals(json("""{"type":"date","date":{"start":"2026-01-01"}}"""), p["Datum"])
+        assertEquals(json("""{"type":"status","status":{"name":"Bezig"}}"""), p["Status"])
+        assertEquals(json("""{"type":"relation","relation":[{"id":"r"}]}"""), p["Taak"])
+    }
+
+    @Test
+    fun `made-up answers - a change keeps what the item had`() {
+        val patch = req("PATCH", "calendars/c/events/e", """{"summary":"New"}""")
+        val a = Outbox.optimisticAnswer("google", patch, Outbox.describe("google", patch)!!, null, json("""{"id":"e","summary":"Old","location":"Here"}"""), 0)!!
+        assertEquals("New", a.s("summary"))
+        assertEquals("Here", a.s("location"))
+        val create = req("POST", "pages", """{"properties":{"Name":{"title":[{"text":{"content":"x"}}]}}}""")
+        val n = Outbox.optimisticAnswer("notion", create, Outbox.describe("notion", create)!!, "local-1", null, 0)!!
+        assertEquals("local-1", n.s("id"))
+        assertEquals("x", (n.o("properties").o("Name").a("title")[0] as JsonObject).s("plain_text"))
+        val del = req("DELETE", "lists/l/tasks/t")
+        assertNull(Outbox.optimisticAnswer("gtasks", del, Outbox.describe("gtasks", del)!!, null, null, 0))
+    }
+
+    @Test
+    fun `merge - later field wins, Notion per property`() {
+        assertEquals(
+            json("""{"a":1,"b":2,"properties":{"x":1,"y":2}}"""),
+            Outbox.mergeBodies(json("""{"a":1,"properties":{"x":1,"y":1}}"""), json("""{"b":2,"properties":{"y":2}}""")),
+        )
+    }
+
+    @Test
+    fun `changed after - Notion counts whole minutes`() {
+        assertTrue(Outbox.changedAfter("google", 1001, 1000))
+        assertFalse(Outbox.changedAfter("google", 1000, 1000))
+        assertFalse(Outbox.changedAfter("notion", 60000L * 5 + 30000, 60000L * 5 + 10000))
+        assertTrue(Outbox.changedAfter("notion", 60000L * 6, 60000L * 5 + 10000))
+        assertFalse(Outbox.changedAfter("notion", null, 0))
+    }
+
+    @Test
+    fun `stamps - numbers and ISO times`() {
+        assertEquals(1700000000000L, Outbox.stampMs(JsonPrimitive("1700000000000")))
+        assertEquals(5000L, Outbox.stampMs(JsonPrimitive(iso(5000))))
+        assertEquals(0L, Outbox.stampMs(JsonPrimitive("1970-01-01T01:00:00.000+01:00")))
+        assertNull(Outbox.stampMs(null))
+        assertNull(Outbox.stampMs(JsonPrimitive("")))
+    }
+
+    @Test
+    fun `online - writes go straight through, a Google insert gets an id`() = runBlocking {
+        val f = FakeSend { _, _, _ -> ok("""{"id":"x"}""") }
+        val ob = Outbox(MemStorage(), f.send)
+        ob.request("google", req("POST", "calendars/c/events", """{"summary":"A"}"""))
+        assertTrue((f.calls[0].req.body as JsonObject).s("id")!!.matches(Regex("^[0-9a-v]{26}$")))
+        ob.request("google", OutboxRequest(path = "calendars/c/events"))
+        assertEquals(2, f.calls.size)
+        assertEquals(0, ob.count())
+    }
+
+    @Test
+    fun `offline - a write is queued, answered at once and kept in storage`() = runBlocking {
+        val storage = MemStorage()
+        val f = FakeSend { _, _, _ -> offline }
+        val counts = mutableListOf<Int>()
+        val ob = Outbox(
+            storage,
+            f.send,
+            current = { _, _ -> json("""{"id":"e","summary":"Old"}""") },
+            label = { _, _, _ -> "Old" },
+            onChange = { counts += it },
+        )
+        val res = ob.request("google", req("PATCH", "calendars/c/events/e", """{"summary":"New"}""", mapOf("sendUpdates" to "none")))
+        assertEquals(200, res.status)
+        assertTrue(res.queued)
+        assertEquals("New", (res.data as JsonObject).s("summary"))
+        assertEquals(1, ob.count())
+        assertEquals(1, ob.waiting.value)
+        assertEquals(listOf(1), counts)
+        assertEquals(1, storage.ops())
+        // A new outbox on the same storage (the app restarted) has the write.
+        assertEquals(1, Outbox(storage, f.send).count())
+    }
+
+    @Test
+    fun `two changes of one item become one write`() = runBlocking {
+        val f = FakeSend { _, _, _ -> offline }
+        val ob = Outbox(MemStorage(), f.send)
+        ob.request("notion", req("PATCH", "pages/p", """{"properties":{"A":{"number":1}}}"""))
+        ob.request("notion", req("PATCH", "pages/p", """{"properties":{"B":{"number":2},"A":{"number":3}}}"""))
+        assertEquals(1, ob.count())
+        assertEquals(json("""{"A":{"number":3},"B":{"number":2}}"""), (ob.list()[0].req.body as JsonObject).o("properties"))
+    }
+
+    @Test
+    fun `an item made offline - changes go into its create, deleting drops it`() = runBlocking {
+        val f = FakeSend { _, _, _ -> offline }
+        val ob = Outbox(MemStorage(), f.send)
+        val made = ob.request("notion", req("POST", "pages", """{"parent":{"database_id":"db"},"properties":{"Name":{"title":[{"text":{"content":"T"}}]}}}"""))
+        val id = (made.data as JsonObject).s("id")!!
+        assertTrue(Outbox.isTempId(id))
+        ob.request("notion", req("PATCH", "pages/$id", """{"properties":{"Status":{"status":{"name":"Klaar"}}}}"""))
+        assertEquals(1, ob.count())
+        assertEquals(listOf("Name", "Status"), (ob.list()[0].req.body as JsonObject).o("properties")!!.keys.toList())
+        ob.request("notion", req("PATCH", "pages/$id", """{"archived":true}"""))
+        assertEquals(0, ob.count())
+    }
+
+    @Test
+    fun `moving an event made offline creates it in the other calendar`() = runBlocking {
+        val f = FakeSend { _, _, _ -> offline }
+        val ob = Outbox(MemStorage(), f.send)
+        val made = ob.request("google", req("POST", "calendars/a/events", """{"summary":"X"}"""))
+        val id = (made.data as JsonObject).s("id")
+        ob.request("google", req("POST", "calendars/a/events/$id/move", query = mapOf("destination" to "b@x.be")))
+        assertEquals(1, ob.count())
+        assertEquals("calendars/b%40x.be/events", ob.list()[0].req.path)
+    }
+
+    @Test
+    fun `while writes wait, new writes queue behind them (order kept)`() = runBlocking {
+        var online = false
+        val f = FakeSend { _, _, _ -> if (online) ok("""{"id":"real","updated":"${iso(0)}"}""") else offline }
+        val ob = Outbox(MemStorage(), f.send)
+        ob.request("clickup", req("PUT", "task/1", """{"name":"a"}"""))
+        online = true
+        val res = ob.request("clickup", req("PUT", "task/2", """{"name":"b"}"""))
+        assertTrue(res.queued)
+        ob.flush()
+        val puts = f.calls.filter { it.req.method == "PUT" }.map { it.req.path }
+        assertEquals(listOf("task/1", "task/2"), puts.takeLast(2))
+        assertEquals(0, ob.count())
+    }
+
+    @Test
+    fun `flush - sends, swaps the temporary id in later writes and tells the app`() = runBlocking {
+        var online = false
+        val remaps = mutableListOf<Pair<String, String>>()
+        val f = FakeSend { _, _, _ -> if (!online) offline else ok("""{"id":"real-1","last_edited_time":"${iso(0)}"}""") }
+        val ob = Outbox(MemStorage(), f.send, onRemap = { a, b, _, _ -> remaps += a to b })
+        val made = ob.request("notion", req("POST", "pages", """{"properties":{}}"""))
+        val temp = (made.data as JsonObject).s("id")!!
+        // A write that names the new page (a relation) is queued separately and gets the real id.
+        ob.request("notion", req("PATCH", "pages/other", """{"properties":{"Taak":{"relation":[{"id":"$temp"}]}}}"""))
+        online = true
+        val r = ob.flush()
+        assertEquals(2, r.sent)
+        assertEquals(0, r.remaining)
+        assertEquals(listOf(temp to "real-1"), remaps)
+        val patch = f.calls.first { it.req.method == "PATCH" }
+        assertEquals(json("""{"relation":[{"id":"real-1"}]}"""), (patch.req.body as JsonObject).o("properties").o("Taak"))
+    }
+
+    @Test
+    fun `flush - a change made elsewhere later wins, the user is told`() = runBlocking {
+        var online = false
+        var t = 1000L
+        val f = FakeSend { _, r, _ ->
+            when {
+                !online -> offline
+                r.method == "GET" -> ok("""{"id":"e","summary":"Theirs","updated":"${iso(5000)}"}""")
+                else -> ok("{}")
+            }
+        }
+        val ob = Outbox(MemStorage(), f.send, now = { t }, label = { _, _, _ -> "Mine" })
+        ob.request("google", req("PATCH", "calendars/c/events/e", """{"summary":"Mine"}"""))
+        online = true
+        t = 9000
+        val r = ob.flush()
+        assertEquals(0, r.sent)
+        assertEquals(listOf(OutboxItem("google", "Mine")), r.conflicts)
+        assertEquals(1, f.calls.count { it.req.method == "PATCH" })
+        assertEquals(0, ob.count())
+    }
+
+    @Test
+    fun `flush - a change made elsewhere before ours is overwritten by ours`() = runBlocking {
+        var online = false
+        val f = FakeSend { _, r, _ ->
+            when {
+                !online -> offline
+                r.method == "GET" -> ok("""{"id":"e","updated":"${iso(500)}"}""")
+                else -> ok("""{"updated":"${iso(9000)}"}""")
+            }
+        }
+        val ob = Outbox(MemStorage(), f.send, now = { 1000 })
+        ob.request("google", req("PATCH", "calendars/c/events/e", """{"summary":"Mine"}"""))
+        online = true
+        val r = ob.flush()
+        assertEquals(1, r.sent)
+        assertEquals(0, r.conflicts.size)
+    }
+
+    @Test
+    fun `flush - a queued write and its check go with the account it was made with`() = runBlocking {
+        var online = false
+        val f = FakeSend { _, r, _ ->
+            when {
+                !online -> offline
+                r.method == "GET" -> ok("""{"id":"e","updated":"${iso(500)}"}""")
+                else -> ok("""{"updated":"${iso(9000)}"}""")
+            }
+        }
+        val ob = Outbox(MemStorage(), f.send, now = { 1000 })
+        ob.request("google", req("PATCH", "calendars/c/events/e", """{"summary":"Mine"}""").copy(acct = "a0123456789"))
+        online = true
+        assertEquals(1, ob.flush().sent)
+        val replayed = f.calls.drop(1)
+        assertTrue(replayed.isNotEmpty())
+        assertTrue(replayed.all { it.req.acct == "a0123456789" })
+    }
+
+    @Test
+    fun `flush - our own earlier write is not a change made elsewhere`() = runBlocking {
+        var online = false
+        var t = 1000L
+        var serverStamp = 0L
+        val f = FakeSend { _, r, _ ->
+            when {
+                !online -> offline
+                r.method == "GET" -> ok("""{"updated":"${iso(serverStamp)}"}""")
+                else -> {
+                    serverStamp = t + 50
+                    ok("""{"updated":"${iso(serverStamp)}"}""")
+                }
+            }
+        }
+        val ob = Outbox(MemStorage(), f.send, now = { t })
+        ob.request("google", req("PATCH", "calendars/c/events/e", """{"summary":"A"}""", mapOf("sendUpdates" to "none")))
+        t = 1100
+        // A different query cannot be merged: two writes for one item.
+        ob.request("google", req("PATCH", "calendars/c/events/e", """{"summary":"B"}""", mapOf("sendUpdates" to "all")))
+        assertEquals(2, ob.count())
+        online = true
+        t = 5000
+        val r = ob.flush()
+        assertEquals(2, r.sent)
+        assertEquals(0, r.conflicts.size)
+    }
+
+    @Test
+    fun `flush - gone items drop the change, a delete of a gone item counts as done`() = runBlocking {
+        var online = false
+        val f = FakeSend { _, _, _ -> if (online) OutboxResponse(404, json("{}")) else offline }
+        val ob = Outbox(MemStorage(), f.send, label = { _, _, _ -> "T" })
+        ob.request("gtasks", req("PATCH", "lists/l/tasks/a", """{"title":"x"}"""))
+        ob.request("gtasks", req("DELETE", "lists/l/tasks/b"))
+        online = true
+        val r = ob.flush()
+        assertEquals(listOf(OutboxItem("gtasks", "T")), r.gone)
+        assertEquals(0, r.remaining)
+    }
+
+    @Test
+    fun `flush - no answer keeps the write, that service waits, others go on`() = runBlocking {
+        val f = FakeSend { s, _, _ -> if (s == "notion") offline else ok("""{"id":"x","date_updated":"0"}""") }
+        val ob = Outbox(MemStorage(), f.send)
+        ob.request("notion", req("PATCH", "pages/p", """{"properties":{}}"""))
+        ob.request("clickup", req("POST", "list/l/task", """{"name":"n"}"""))
+        assertEquals("clickup was online, so it went straight through", 1, ob.count())
+        val r = ob.flush()
+        assertEquals(1, r.remaining)
+        assertEquals(1, ob.pending("notion"))
+    }
+
+    @Test
+    fun `flush - a refused write is dropped and reported, with the writes for an unsent new item`() = runBlocking {
+        var online = false
+        val f = FakeSend { _, _, _ -> if (online) OutboxResponse(400, json("""{"message":"bad"}""")) else offline }
+        val ob = Outbox(MemStorage(), f.send, label = { _, _, _ -> "Nieuw" })
+        val made = ob.request("clickup", req("POST", "list/l/task", """{"name":"Nieuw"}"""))
+        val id = (made.data as JsonObject).s("id")
+        ob.request("notion", req("PATCH", "pages/p", """{"properties":{"Link":{"url":"$id"}}}"""))
+        online = true
+        val r = ob.flush()
+        assertEquals("bad", r.failed[0].error)
+        assertEquals(0, r.remaining)
+    }
+
+    @Test
+    fun `flush - a Google insert already made (409) counts as done`() = runBlocking {
+        var online = false
+        val f = FakeSend { _, _, _ -> if (online) OutboxResponse(409, json("{}")) else offline }
+        val ob = Outbox(MemStorage(), f.send)
+        ob.request("google", req("POST", "calendars/c/events", """{"summary":"x"}"""))
+        online = true
+        val r = ob.flush()
+        assertEquals(1, r.sent)
+        assertEquals(0, r.failed.size)
+    }
+
+    @Test
+    fun `targets - which items have a queued write`() = runBlocking {
+        val f = FakeSend { _, _, _ -> offline }
+        val ob = Outbox(MemStorage(), f.send)
+        ob.request("google", req("DELETE", "calendars/c/events/e1"))
+        ob.request("google", req("POST", "calendars/c/events/e2/move", query = mapOf("destination" to "d")))
+        assertEquals(listOf("e1" to "delete", "e2" to "update"), ob.targets("google").toList())
+    }
+
+    // ------------------------------------------------------------ Android only
+
+    @Test
+    fun `route - full URLs map to a service, path and query`() {
+        val bases = mapOf("google" to "https://www.googleapis.com/calendar/v3", "gtasks" to "https://www.googleapis.com/tasks/v1")
+        val (service, r) = Outbox.route(bases, "https://www.googleapis.com/calendar/v3/calendars/me%40x.be/events/e1?sendUpdates=none")!!
+        assertEquals("google", service)
+        assertEquals("calendars/me%40x.be/events/e1", r.path)
+        assertEquals(mapOf("sendUpdates" to "none"), r.query)
+        assertEquals("gtasks", Outbox.route(bases, "https://www.googleapis.com/tasks/v1/lists/l/tasks")!!.first)
+        assertNull(Outbox.route(bases, "https://planner.wim.to/sync/settings"))
+        assertEquals(
+            "https://www.googleapis.com/calendar/v3/calendars/b%40x.be/events?sendUpdates=all",
+            Outbox.urlOf(bases.getValue("google"), OutboxRequest("POST", "calendars/b%40x.be/events", mapOf("sendUpdates" to "all"))),
+        )
+        assertEquals("me@x.be", Outbox.calendarOf(Outbox.describe("google", OutboxRequest("PATCH", r.path))!!))
+    }
+
+    @Test
+    fun `route - only writes to items go through the queue`() {
+        val ob = Outbox(MemStorage(), { _, _ -> offline }, bases = mapOf("notion" to "https://api.notion.com/v1"))
+        assertNull(ob.route("GET", "https://api.notion.com/v1/pages/p", null))
+        assertNull(ob.route("POST", "https://api.notion.com/v1/databases/d/query", null))
+        assertNotNull(ob.route("PATCH", "https://api.notion.com/v1/pages/p", json("{}")))
+    }
+
+    @Test
+    fun `answers tell online from offline`() {
+        val ob = Outbox(MemStorage(), { _, _ -> offline })
+        assertFalse(ob.offline.value)
+        ob.answered(false)
+        assertTrue(ob.offline.value)
+        ob.answered(true)
+        assertFalse(ob.offline.value)
+    }
+
+    @Test
+    fun `a stop of a timer started offline goes into its create`() = runBlocking {
+        val ob = Outbox(MemStorage(), { _, _ -> offline })
+        val made = ob.request("notion", req("POST", "pages", """{"properties":{"Status":{"status":{"name":"Bezig"}}}}"""))
+        val id = (made.data as JsonObject).s("id")!!
+        val stop = ob.request("notion", req("PATCH", "pages/$id", """{"properties":{"Status":{"status":{"name":"Klaar"}}}}"""))
+        assertEquals(200, stop.status)
+        assertEquals(1, ob.count())
+        assertEquals("Klaar", (ob.list()[0].req.body as JsonObject).o("properties").o("Status").o("status").s("name"))
+        assertEquals(mapOf(id to "create"), ob.targets("notion"))
+    }
+
+    @Test
+    fun `nothing is merged into the write being sent`() = runBlocking {
+        lateinit var ob: Outbox
+        var online = false
+        var during: OutboxResponse? = null
+        val f = FakeSend { _, r, _ ->
+            when {
+                !online -> offline
+                r.method == "GET" -> ok("{}")
+                else -> {
+                    // A change made while the first one is on its way.
+                    if (during == null) during = runBlocking { ob.request("clickup", req("PUT", "task/1", """{"name":"b"}""")) }
+                    ok("""{"id":"1","date_updated":"0"}""")
+                }
+            }
+        }
+        ob = Outbox(MemStorage(), f.send)
+        ob.request("clickup", req("PUT", "task/1", """{"name":"a"}"""))
+        online = true
+        val r = ob.flush()
+        assertTrue(during!!.queued)
+        // The second change was queued on its own and sent in the same run.
+        assertEquals(2, r.sent)
+        // The first "a" is the try that got no answer.
+        assertEquals(listOf("a", "a", "b"), f.calls.filter { it.req.method == "PUT" }.map { (it.req.body as JsonObject).s("name") })
+    }
+
+    @Test
+    fun `keep local - a refresh never undoes a waiting change`() {
+        data class Item(val id: String, val v: Int)
+        val loaded = listOf(Item("a", 1), Item("b", 1), Item("c", 1))
+        val local = listOf(Item("a", 2), Item("c", 2), Item("local-x", 2))
+        val out = Outbox.keepLocal(loaded, local, mapOf("a" to "update", "b" to "delete", "local-x" to "create")) { it.id }
+        assertEquals(listOf(Item("a", 2), Item("c", 1), Item("local-x", 2)), out)
+        assertEquals(loaded, Outbox.keepLocal(loaded, local, emptyMap()) { it.id })
+    }
+
+    @Test
+    fun `notion title of a page body`() {
+        assertEquals("Hi", Outbox.notionTitle(json("""{"properties":{"Name":{"title":[{"text":{"content":"Hi"}}]}}}""")))
+        assertNull(Outbox.notionTitle(json("""{"properties":{}}""")))
+    }
+
+    @Test
+    fun `refusal messages as the services word them`() {
+        assertEquals("a", Outbox.errorOf(json("""{"error":{"message":"a"}}""")))
+        assertEquals("b", Outbox.errorOf(json("""{"message":"b"}""")))
+        assertEquals("c", Outbox.errorOf(json("""{"err":"c"}""")))
+        assertEquals("d", Outbox.errorOf(json("""{"error":"d"}""")))
+        assertNull(Outbox.errorOf(null as JsonElement?))
+    }
+}

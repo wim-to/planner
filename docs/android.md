@@ -33,7 +33,9 @@ Google account, and the two synced documents.
   week and month, or moving inside that stretch, shows what is loaded at once without a new load.
   A source that fails keeps its last good data and shows its own error above the calendar. The
   screen refreshes every 60 seconds while it is open, and on pull to refresh. The last loaded data
-  is kept on the phone, so the app opens offline with what it last saw.
+  is kept on the phone, so the app opens offline with what it last saw. Changes made without a
+  connection wait on the phone and are sent before the next refresh (spec section 6, "Offline");
+  meanwhile a cloud icon with the number of waiting changes sits in the top bar.
 - **The coming days:** apart from the visible range, the repository keeps today and the next 14
   days (`ahead`) for the widgets and the reminders, so they don't depend on what the app shows. A
   load that covers those days renews them; otherwise they are loaded on their own at most every
@@ -121,6 +123,7 @@ Every widget shows the coming days whatever the app has open (see "The coming da
 | Device-only state: view, date, the planning document, remembered choices, the push token the server has, Dynamische kleuren | DataStore `planner_device` | No |
 | Sign-ins (the main Google account; for the other accounts only the access token, the server keeps the rest). Keys `<service>_*` for the main Google account and account `0`, `<service>:<acct>_*` for the others, the list in `<service>_accts`, disconnects still to send in `<service>_unlink` | EncryptedSharedPreferences `planner_tokens` | No |
 | Last loaded data (offline copy, with Recent and the timer chosen with "Hier verdergaan") | One JSON file in the no-backup folder | No |
+| Changes made offline that wait to be sent (outbox) | `planner_outbox.json` in the no-backup folder | No |
 | "Calendars on this phone" switch | DataStore `planner_device` | No |
 | Scheduled reminder ids | SharedPreferences `planner_alarms` | No |
 
