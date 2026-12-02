@@ -10,9 +10,9 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
@@ -285,6 +285,11 @@ fun TimeGrid(
         val scope = rememberCoroutineScope()
         // The columns' place: the days before sit left of the screen, plus the finger's offset.
         val shift = { -n * colPx + swipe.translation(days.first()) }
+        // The gesture below lives across swipes: it must read today's days and callbacks, not the
+        // ones of the first swipe (which left the offset stuck and stopped swiping after a while).
+        val currentFirst by rememberUpdatedState(days.first())
+        val step by rememberUpdatedState(onStep)
+        val shiftDays by rememberUpdatedState(onShift)
         val swipeInput = Modifier.pointerInput(n, byDay, drag.dragging) {
             if (drag.dragging) return@pointerInput
             val tracker = VelocityTracker()
@@ -302,8 +307,8 @@ fun TimeGrid(
                     scope.launch {
                         swipe.settle(cols, colPx, v, reduced)
                         if (cols != 0) {
-                            swipe.expect(days.first().plusDays(cols.toLong()), cols * colPx)
-                            if (byDay) onShift(cols) else onStep(cols > 0)
+                            swipe.expect(currentFirst.plusDays(cols.toLong()), cols * colPx)
+                            if (byDay) shiftDays(cols) else step(cols > 0)
                         }
                     }
                 },
@@ -414,12 +419,11 @@ private fun RowScope.SlidingDays(shift: () -> Float, width: Dp, modifier: Modifi
 @Stable
 private class GridSwipe(first: LocalDate) {
     val offset = Animatable(0f)
-    private var expectFirst by mutableStateOf<LocalDate?>(null)
-    private var expectPx by mutableFloatStateOf(0f)
+    private var expected by mutableStateOf<SwipeExpect.Pending?>(null)
     var shownFirst by mutableStateOf(first)
 
     /** The offset to draw with when [first] is shown. */
-    fun translation(first: LocalDate): Float = offset.value + if (expectFirst != null && first == expectFirst) expectPx else 0f
+    fun translation(first: LocalDate): Float = offset.value + SwipeExpect.extra(expected, first)
 
     suspend fun dragBy(amount: Float, max: Float) {
         offset.snapTo((offset.value + amount).coerceIn(-max, max))
@@ -431,20 +435,15 @@ private class GridSwipe(first: LocalDate) {
     }
 
     fun expect(first: LocalDate, px: Float) {
-        expectFirst = first
-        expectPx = px
+        expected = SwipeExpect.Pending(first, px)
     }
 
-    /** The new days are shown: back to 0. */
+    /** Other days are shown: the offset goes back to 0 and nothing stays expected. */
     suspend fun arrived(first: LocalDate) {
+        if (!SwipeExpect.resets(shownFirst, first, expected, offset.isRunning)) return
         shownFirst = first
-        if (expectFirst == first) {
-            expectFirst = null
-            expectPx = 0f
-            offset.snapTo(0f)
-        } else if (expectFirst == null && !offset.isRunning) {
-            offset.snapTo(0f)
-        }
+        expected = null
+        offset.snapTo(0f)
     }
 }
 

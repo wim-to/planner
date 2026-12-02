@@ -82,7 +82,7 @@ Android: JVM tests in `android/app/src/test/` (177 tests):
 | `NewKindsTest` | What + offers (the same kinds and order as Windows' `newKinds.js`), a timer now or for a picked time (one hour), the new-task form's other properties (same rule as `taskFieldDefs`) |
 | `ListReorderTest` | Where a dragged row of a slot's tasks lands |
 | `DragControllerTest` | One drag at a time (a second source can't start, move or end it), no drop target left after a cancel, the cancel zone drops nothing |
-| `TimeMarkTest`, `DayDotsTest`, `PanelFilterTest` | The time range marked by press and drag (quarter hours, at least one, within the day); the mini month's dots (up to three colours per day); Taken's and Tijd's own project filters as stored on the device |
+| `TimeMarkTest`, `DayDotsTest`, `PanelFilterTest`, `SwipeExpectTest` | The grid swipe never keeps an old offset once other days show (endless swiping); The time range marked by press and drag (quarter hours, at least one, within the day); the mini month's dots (up to three colours per day); Taken's and Tijd's own project filters as stored on the device |
 | `FabPlacementTest` | + rides up with the Taken sheet, never below its place |
 | `DisplayFormatTest` | Date formats, clock times in 24h and 12h and the hour labels, the same output as Windows' `format.js` |
 | `ExtraFieldsTest` | Extra fields as on Windows: the stored list, the Notion value per type written, cleared and read back, default values, required fields |
