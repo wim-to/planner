@@ -19,7 +19,6 @@
     <string name="action_new">Nuevo</string>
     <string name="action_next">Siguiente</string>
     <string name="action_ok">Aceptar</string>
-    <string name="action_open">Abrir</string>
     <string name="action_plan">Planificar</string>
     <string name="action_retry">Reintentar</string>
     <string name="action_save">Guardar</string>
@@ -425,11 +424,6 @@
         <item quantity="many">Evento movido con %1$d tareas</item>
         <item quantity="other">Evento movido con %1$d tareas</item>
     </plurals>
-    <plurals name="tasks_planned">
-        <item quantity="one">%1$d planificada</item>
-        <item quantity="many">%1$d planificadas</item>
-        <item quantity="other">%1$d planificadas</item>
-    </plurals>
 
     <!-- Extra fields and timer reliability -->
     <string name="timer_needs_fields">Rellena los campos obligatorios en la app para detener este temporizador.</string>
@@ -458,7 +452,6 @@
     <string name="time_group_by_project">Agrupar por proyecto</string>
     <string name="time_no_project">Sin proyecto</string>
     <string name="time_recent_none">Aún no hay registros de tiempo detenidos.</string>
-    <string name="time_day_none">Aún no hay nada registrado este día.</string>
     <string name="time_recent_error">No se pudieron cargar los registros de tiempo recientes.</string>
     <string name="timer_restart">Volver a iniciar con los mismos datos</string>
     <string name="timer_continue_here">Continuar aquí</string>
@@ -508,4 +501,11 @@
     <string name="toggl_delete_text">También se elimina en Toggl Track.</string>
     <string name="error_sync">No se pudieron sincronizar tus ajustes con el servidor de Planner (%1$s). Planner lo volverá a intentar en breve.</string>
     <string name="error_sync_offline">Sin conexión: tus ajustes se sincronizarán en cuanto haya conexión.</string>
+    <string name="drop_to_cancel">Suelta aquí para cancelar</string>
+    <string name="task_add">Nueva tarea</string>
+    <string name="filter_tasks">Filtrar tareas</string>
+    <string name="filter_time">Filtrar tiempo</string>
+    <string name="task_planned">Planificada</string>
+    <string name="filter_calendar_only">Estos filtran el calendario. Tareas y Tiempo tienen cada uno su propio filtro.</string>
+    <string name="filter_active">filtro activo</string>
 </resources>

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkMeetingLink, dayBlocks, deadlineBuckets, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, moveItem, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
+import { checkMeetingLink, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, moveItem, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -59,6 +59,20 @@ test('tasks inside a meeting: planning start, then title; an unlinked task at th
   assert.equal(timed[0].cols, 2);
 });
 
+test('every timed event hosts tasks, not only meetings; the meeting look stays for events with guests', () => {
+  const plain = meeting(new Date(2026, 10, 30, 10), new Date(2026, 10, 30, 12), { hasGuests: false });
+  const task = { ...notionTask, ps: '2026-11-30T10:00:00+01:00', pe: '2026-11-30T12:00:00+01:00' };
+  const meetings = { [task.key]: { cal: 'work', ev: 'ev1' } };
+  const { timed } = dayBlocks({ day: new Date(2026, 10, 30), events: [plain], tasks: [task], meetings, slotCal: 'planner' });
+  assert.equal(timed.length, 1);
+  assert.equal(timed[0].kind, 'event');
+  assert.deepEqual(timed[0].tasks.map((x) => x.key), [task.key]);
+  assert.equal(hostsTasks(plain, 'planner'), true);
+  assert.equal(hostsTasks({ ...plain, allDay: true }, 'planner'), false);
+  assert.equal(hostsTasks({ ...plain, allDay: true, hasGuests: true }, 'planner'), true);
+  assert.equal(hostsTasks({ ...plain, calId: 'planner' }, 'planner'), false);
+});
+
 test('slots hold their tasks; tasks in a slot are not drawn twice', () => {
   const slot = { id: 's1', calId: 'planner', title: 'Werk', start: new Date(2026, 10, 30, 13), end: new Date(2026, 10, 30, 15), allDay: false, hasGuests: false, description: slotDescription('Werk', [notionTask]) };
   const task = { ...notionTask, ps: '2026-11-30T13:00:00+01:00', pe: '2026-11-30T15:00:00+01:00' };
@@ -81,7 +95,7 @@ test('planned tasks wait for the events of their day, so a task in a slot never 
   assert.equal(dayBlocks({ day, events: [], tasks: [task], meetings: {}, slotCal: 'planner', loadedRange: loaded }).timed.length, 1);
 });
 
-test('deadline buckets: relative periods in time order; planned tasks collapse; done tasks hidden', () => {
+test('deadline buckets: relative periods in time order; planned tasks in the same list; done tasks hidden', () => {
   const today = new Date(2026, 10, 4); // Wednesday 4 November
   const tasks = [
     { key: 'late', title: 'Te laat', deadline: '2026-11-01' },
@@ -111,6 +125,10 @@ test('deadline buckets: relative periods in time order; planned tasks collapse; 
     ['none', ['none']],
   ]);
   assert.deepEqual(b[1].planned.map((t) => t.key), ['todayPlanned']);
+  // One list per bucket: planned tasks sit between the open ones, sorted the same way.
+  assert.deepEqual(b[1].tasks.map((t) => t.key), ['today', 'todayPlanned']);
+  // A bucket with only planned tasks still shows.
+  assert.deepEqual(deadlineBuckets([{ key: 'p', deadline: '2026-11-04', ps: '2026-11-04' }], today, 1).map((x) => [x.kind, x.tasks.length]), [['today', 1]]);
 });
 
 test('deadline buckets: periods never overlap at the end of a week or a month', () => {

@@ -5,11 +5,11 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowDown16Regular, ArrowUp16Regular, Checkmark16Regular, Delete20Regular, Dismiss12Regular, Dismiss20Regular, Open16Regular, People16Regular, Play16Filled, Stop16Filled, Video16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { addMinutes, hm, parseAny, ymd } from '../lib/dates.js';
-import { DEFAULT_TASK_MINUTES, meetingTasks, parseSlot, stepItem, taskTimes } from '../lib/planning.js';
+import { DEFAULT_TASK_MINUTES, hostsTasks, meetingTasks, parseSlot, stepItem, taskTimes } from '../lib/planning.js';
 import { propText } from '../lib/notion.js';
 import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
 import { StopPanel, TimerForm, useOpdrachtOptions } from './Time.jsx';
-import { FilterPanel, TaskForm } from './Tasks.jsx';
+import { FilterPanel, TabFilterPanel, TaskForm } from './Tasks.jsx';
 import { Settings } from './Settings.jsx';
 import { canTrackTime, initialKind, offeredKinds, timerMode } from '../lib/newKinds.js';
 import { search } from '../lib/commands.js';
@@ -235,7 +235,9 @@ function EventPanel({ calId, id, onClose }) {
   // An event moves only between calendars of its own Google account.
   const writable = calendars.filter((c) => c.writable && (c.acct || 'main') === calendarAcct(calendars, ev.calId));
   const byKey = Object.fromEntries(Object.values(tasksMap).flatMap((v) => v.list).map((x) => [x.key, x]));
-  const linked = ev.hasGuests ? meetingTasks(meetings, ev, byKey) : [];
+  // Every event but a slot can hold linked tasks (planning.meetings), with or without guests.
+  const hosts = hostsTasks(ev, settings.slotCal);
+  const linked = hosts ? meetingTasks(meetings, ev, byKey) : [];
   const items = isSlot ? slotItems(ev) : [];
   const projectName = isSlot ? parseSlot(ev.description, ev.title).project : null;
   const amAttendee = ev.attendees.some((a) => a.self) && !ev.organizerSelf;
@@ -333,7 +335,7 @@ function EventPanel({ calId, id, onClose }) {
           <TaskPicker exclude={items.map((x) => x.key)} onPick={(task) => addToSlot(task, ev, items.length)} label={t('slot.add')} />
         </section>
       )}
-      {ev.hasGuests && (
+      {hosts && (
         <section className="stack" style={{ gap: 8 }}>
           <h3 className="section-title">
             {t('meeting.tasks')} <PlaceIcon place="planner" />
@@ -968,6 +970,8 @@ export function Panel() {
     return <NewPanel key={`${kind}:${panel.start || ''}:${panel.task ? panel.task.key : ''}`} start={panel.start} end={panel.end} kind={kind} task={panel.task} onClose={close} />;
   }
   if (panel.type === 'filter') return <FilterPanel onClose={close} />;
+  if (panel.type === 'tasksFilter') return <TabFilterPanel tab="tasks" onClose={close} />;
+  if (panel.type === 'timeFilter') return <TabFilterPanel tab="time" onClose={close} />;
   if (panel.type === 'settings') return <Settings onClose={close} />;
   if (panel.type === 'search') return <SearchPanel onClose={close} />;
   if (panel.type === 'stop' && entry) return <StopPanel entry={entry} end={panel.end ? new Date(panel.end) : null} onClose={close} />;

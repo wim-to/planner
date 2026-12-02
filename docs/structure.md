@@ -109,8 +109,8 @@ planner/
             │   ├── notify/           Notifications, Alarms, Background (reschedule, timer notification), Receivers (reminder, Stop, boot, refresh job), TimerPushService (timer pushes)
             │   ├── widget/           Widgets.kt: the five Glance widgets and their receivers
             │   ├── ui/
-            │   │   ├── calendar/     TimeGrid (day, 3 days, week), MonthView
-            │   │   ├── tasks/        TasksPanel (the Tasks sheet or pane)
+            │   │   ├── calendar/     TimeGrid (day, 3 days, week; sideways swipe, marking a range), MonthView, MiniMonth, ScheduleView, DayDots, TimeMark
+            │   │   ├── tasks/        TasksPanel (the Tasks sheet or pane), PanelFilterSheet (Taken's and Tijd's own filter)
             │   │   ├── dialogs/      EventDialog, TaskDialog, TimeDialogs (time entry; the new timer, timer-for-a-time, stop and new task sheets)
             │   │   ├── settings/     SettingsScreen, ProjectEditor, ColorPicker
             │   │   ├── time/         TimeScreen (the menu's Tijd: Lopende timers, Recent)
@@ -119,7 +119,7 @@ planner/
             │   │   ├── components/   Shared rows, pickers, InputSheet (bottom-sheet forms), confirmation dialogs, place hints
             │   │   ├── theme/        Material 3 theme
             │   │   └── MainScreen.kt, PlannerRoot.kt, SearchScreen.kt, Format.kt
-            │   └── viewmodel/        PlannerViewModel, CalendarRange
+            │   └── viewmodel/        PlannerViewModel, CalendarRange, PanelFilter
             └── res/
                 ├── drawable/, mipmap-anydpi-v26/   Launcher icon layers, place and widget icons
                 ├── layout/                         The widget timer (a ticking Chronometer)

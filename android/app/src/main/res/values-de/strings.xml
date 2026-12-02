@@ -19,7 +19,6 @@
     <string name="action_new">Neu</string>
     <string name="action_next">Weiter</string>
     <string name="action_ok">OK</string>
-    <string name="action_open">Öffnen</string>
     <string name="action_plan">Einplanen</string>
     <string name="action_retry">Erneut versuchen</string>
     <string name="action_save">Speichern</string>
@@ -416,10 +415,6 @@
         <item quantity="one">Termin mit %1$d Aufgabe verschoben</item>
         <item quantity="other">Termin mit %1$d Aufgaben verschoben</item>
     </plurals>
-    <plurals name="tasks_planned">
-        <item quantity="one">%1$d eingeplant</item>
-        <item quantity="other">%1$d eingeplant</item>
-    </plurals>
 
     <!-- Extra fields and timer reliability -->
     <string name="timer_needs_fields">Fülle in der App die Pflichtfelder aus, um diesen Timer zu stoppen.</string>
@@ -448,7 +443,6 @@
     <string name="time_group_by_project">Nach Projekt gruppieren</string>
     <string name="time_no_project">Kein Projekt</string>
     <string name="time_recent_none">Noch keine gestoppten Zeiteinträge.</string>
-    <string name="time_day_none">An diesem Tag noch nichts erfasst.</string>
     <string name="time_recent_error">Die letzten Zeiteinträge konnten nicht geladen werden.</string>
     <string name="timer_restart">Mit denselben Angaben neu starten</string>
     <string name="timer_continue_here">Hier fortsetzen</string>
@@ -498,4 +492,11 @@
     <string name="toggl_delete_text">Er wird auch in Toggl Track gelöscht.</string>
     <string name="error_sync">Deine Einstellungen konnten nicht mit dem Planner-Server synchronisiert werden (%1$s). Planner versucht es gleich erneut.</string>
     <string name="error_sync_offline">Offline: Deine Einstellungen werden synchronisiert, sobald eine Verbindung besteht.</string>
+    <string name="drop_to_cancel">Hier loslassen zum Abbrechen</string>
+    <string name="task_add">Neue Aufgabe</string>
+    <string name="filter_tasks">Aufgaben filtern</string>
+    <string name="filter_time">Zeit filtern</string>
+    <string name="task_planned">Eingeplant</string>
+    <string name="filter_calendar_only">Diese filtern den Kalender. Aufgaben und Zeit haben jeweils einen eigenen Filter.</string>
+    <string name="filter_active">Filter an</string>
 </resources>

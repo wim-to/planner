@@ -19,7 +19,6 @@
     <string name="action_new">Nieuw</string>
     <string name="action_next">Volgende</string>
     <string name="action_ok">OK</string>
-    <string name="action_open">Openen</string>
     <string name="action_plan">Inplannen</string>
     <string name="action_retry">Opnieuw proberen</string>
     <string name="action_save">Bewaren</string>
@@ -416,10 +415,6 @@
         <item quantity="one">Afspraak verplaatst met %1$d taak</item>
         <item quantity="other">Afspraak verplaatst met %1$d taken</item>
     </plurals>
-    <plurals name="tasks_planned">
-        <item quantity="one">%1$d ingepland</item>
-        <item quantity="other">%1$d ingepland</item>
-    </plurals>
 
     <!-- Extra fields and timer reliability -->
     <string name="timer_needs_fields">Vul de verplichte velden in de app in om deze timer te stoppen.</string>
@@ -448,7 +443,6 @@
     <string name="time_group_by_project">Per project groeperen</string>
     <string name="time_no_project">Geen project</string>
     <string name="time_recent_none">Nog geen gestopte tijdregistraties.</string>
-    <string name="time_day_none">Nog niets geregistreerd op deze dag.</string>
     <string name="time_recent_error">Recente tijdregistraties konden niet geladen worden.</string>
     <string name="timer_restart">Opnieuw starten met dezelfde gegevens</string>
     <string name="timer_continue_here">Hier verdergaan</string>
@@ -498,4 +492,11 @@
     <string name="toggl_delete_text">Ze wordt ook in Toggl Track verwijderd.</string>
     <string name="error_sync">Je instellingen konden niet gesynchroniseerd worden met de Planner-server (%1$s). Planner probeert het zo opnieuw.</string>
     <string name="error_sync_offline">Offline: je instellingen worden gesynchroniseerd zodra er verbinding is.</string>
+    <string name="drop_to_cancel">Laat hier los om te annuleren</string>
+    <string name="task_add">Nieuwe taak</string>
+    <string name="filter_tasks">Taken filteren</string>
+    <string name="filter_time">Tijd filteren</string>
+    <string name="task_planned">Ingepland</string>
+    <string name="filter_calendar_only">Deze filteren de agenda. Taken en Tijd hebben elk hun eigen filter.</string>
+    <string name="filter_active">filter aan</string>
 </resources>

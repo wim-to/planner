@@ -49,6 +49,11 @@ data class ViewState(
     val ready: Boolean = false,
     /** Material You colours from the wallpaper (Android 12+, this device only, off by default as Time Tracker). */
     val dynamicColor: Boolean = false,
+    /** Weeks the Planning list holds; it grows as the list is scrolled down (endless, as Google Calendar). */
+    val scheduleWeeks: Int = CalendarRange.SCHEDULE_WEEKS,
+    /** Projects left out of Taken and of Tijd by their own filters (this device only; the menu filters the calendar). */
+    val tasksHidden: Set<String> = emptySet(),
+    val timeHidden: Set<String> = emptySet(),
 )
 
 /** A timer that waits for the user: switch from the running one, or a description or opdracht at Stop. */
@@ -125,7 +130,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             container.ensureStarted()
             val v = CalView.of(device.get(KEY_VIEW) ?: repo.settings.value.view)
             val anchor = device.get(KEY_ANCHOR)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
-            _view.value = ViewState(v, anchor, device.get(KEY_ONBOARDED) == "1", ready = true, dynamicColor = device.get(KEY_DYNAMIC_COLOR) == "1")
+            _view.value = ViewState(
+                v, anchor, device.get(KEY_ONBOARDED) == "1", ready = true, dynamicColor = device.get(KEY_DYNAMIC_COLOR) == "1",
+                tasksHidden = PanelFilter.decode(device.get(KEY_TASKS_HIDDEN)),
+                timeHidden = PanelFilter.decode(device.get(KEY_TIME_HIDDEN)),
+            )
             if (accounts.isConnected(Service.GOOGLE)) {
                 repo.syncDocs()
                 if (repo.settings.value.projects.isNotEmpty()) markOnboarded()
@@ -178,7 +187,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun visibleDays(): List<LocalDate> {
         val v = _view.value
-        return CalendarRange.days(v.view, v.anchor, settings.value.weekStart)
+        return CalendarRange.days(v.view, v.anchor, settings.value.weekStart, v.scheduleWeeks)
     }
 
     /** Reloads the visible range (pull to refresh, view or date change). */
@@ -231,7 +240,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------ view and date
 
     fun setView(v: CalView) {
-        _view.value = _view.value.copy(view = v)
+        _view.value = _view.value.copy(view = v, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
         viewModelScope.launch { device.set(KEY_VIEW, v.id) }
         reloadIfNeeded()
     }
@@ -243,10 +252,30 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun today() = setAnchor(LocalDate.now())
 
+    /** Taken's own project filter (this device). */
+    fun setTasksHidden(ids: Set<String>) {
+        _view.value = _view.value.copy(tasksHidden = ids)
+        viewModelScope.launch { device.set(KEY_TASKS_HIDDEN, PanelFilter.encode(ids)) }
+    }
+
+    /** Tijd's own project filter (this device). */
+    fun setTimeHidden(ids: Set<String>) {
+        _view.value = _view.value.copy(timeHidden = ids)
+        viewModelScope.launch { device.set(KEY_TIME_HIDDEN, PanelFilter.encode(ids)) }
+    }
+
+    /** The Planning list reached its end: four more weeks, loaded as any other range. */
+    fun extendSchedule() {
+        val v = _view.value
+        if (v.view != CalView.SCHEDULE || v.scheduleWeeks >= CalendarRange.SCHEDULE_MAX_WEEKS) return
+        _view.value = v.copy(scheduleWeeks = v.scheduleWeeks + CalendarRange.SCHEDULE_WEEKS)
+        reloadIfNeeded()
+    }
+
     fun setAnchor(day: LocalDate) {
         if (day == _view.value.anchor) return
         val before = visibleDays()
-        _view.value = _view.value.copy(anchor = day)
+        _view.value = _view.value.copy(anchor = day, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
         viewModelScope.launch { device.set(KEY_ANCHOR, day.toString()) }
         if (visibleDays() != before) reloadIfNeeded()
     }
@@ -664,6 +693,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val KEY_VIEW = "view"
+        private const val KEY_TASKS_HIDDEN = "tasks_hidden"
+        private const val KEY_TIME_HIDDEN = "time_hidden"
         private const val KEY_ANCHOR = "anchor"
         private const val KEY_ONBOARDED = "onboarded"
         private const val KEY_OPDRACHT = "opdracht_"

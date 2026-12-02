@@ -31,6 +31,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import to.wim.planner.ui.time.GroupSwitch
+import to.wim.planner.ui.tasks.PanelFilterSheet
+import to.wim.planner.data.model.TaskGrouping
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.outlined.AddTask
+import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -124,6 +130,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.DisposableEffect
+import to.wim.planner.ui.calendar.DayDots
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -218,7 +228,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val shared by vm.shared.collectAsState()
     val zone = ZoneId.systemDefault()
     val model = CalendarModel(state, settings, now, zone)
-    val days = CalendarRange.days(view.view, view.anchor, settings.weekStart)
+    val days = CalendarRange.days(view.view, view.anchor, settings.weekStart, view.scheduleWeeks)
     val today = Dates.dayOf(now, zone)
     val scope = rememberCoroutineScope()
     val drawer = rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
@@ -234,12 +244,16 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     // The task the new-timer form is filled in with (the play button in a task's panel).
     var newTimerTask by remember { mutableStateOf<Task?>(null) }
     var newAt by remember { mutableStateOf<Long?>(null) }
+    // The end of a stretch marked in the calendar (long press and drag); null after a tap.
+    var newEnd by remember { mutableStateOf<Long?>(null) }
     var timerAt by remember { mutableStateOf<Long?>(null) }
     var pageGone by remember { mutableStateOf(false) }
     var quickAdd by remember { mutableStateOf<QuickAdd?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf(false) }
     var sideTab by rememberSaveable { mutableIntStateOf(0) }
+    // The filter sheet open for Taken (0) or Tijd (1), or none.
+    var panelFilter by remember { mutableStateOf<Int?>(null) }
     var fabOpen by remember { mutableStateOf(false) }
     var monthOpen by remember { mutableStateOf(false) }
     var moveAsk by remember { mutableStateOf<Pair<CalEvent, Long>?>(null) }
@@ -311,7 +325,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is DropHit.Time -> vm.dropTask(item.task, hit.start, hit.hostKey, hit.index)
                 is DropHit.AllDay -> vm.planAllDay(item.task, hit.day)
                 DropHit.Taken -> if (item.task.ps != null) vm.unplan(item.task)
-                null -> {}
+                DropHit.Cancel, null -> {}
             }
             is DragItem.EventItem -> {
                 // A time in the grid, or a day of the month (same time, that day).
@@ -339,17 +353,19 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     // "+" (no time: the next hour, a timer starts now) or the choice at a time picked in the calendar.
     val onNew = { kind: NewKind, at: Long? ->
         fabOpen = false
+        val end = newEnd.takeIf { at != null }
         newAt = null
+        newEnd = null
         val start = at ?: Dates.at(Dates.dayOf(now, zone), (Dates.minuteOfDay(now, zone) / 60 + 1) * 60 % (24 * 60), zone)
         when (kind) {
-            NewKind.EVENT -> eventTarget = EventTarget.New(start, false)
-            NewKind.SLOT -> eventTarget = EventTarget.New(start, true)
+            NewKind.EVENT -> eventTarget = EventTarget.New(start, false, end)
+            NewKind.SLOT -> eventTarget = EventTarget.New(start, true, end)
             NewKind.TASK -> quickAdd = QuickAdd()
             NewKind.TIMER -> if (NewKinds.timerStartsNow(at)) newTimer = true else timerAt = at
         }
     }
     // Open tasks still waiting in Taken, for the count next to the sheet's title.
-    val openCount = model.data.tasks.count { model.taskVisible(it) && Planning.inTaken(it, now, zone) }
+    val openCount = model.data.tasks.count { TaskGrouping.inPanel(it, view.tasksHidden) }
 
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -396,6 +412,13 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             modifier = Modifier.padding(horizontal = 12.dp),
                         )
                     }
+                    // The menu filters the calendar only; Taken and Tijd have their own filter button.
+                    Text(
+                        stringResource(R.string.filter_calendar_only),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp),
+                    )
                     HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 28.dp))
                     NavigationDrawerItem(
                         label = { Text(stringResource(R.string.settings)) },
@@ -445,25 +468,42 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val calendar: @Composable (Modifier, Dp) -> Unit = { mod, monthMax ->
                 Column(mod) {
                     AnimatedVisibility(monthOpen, enter = expandVertically(), exit = shrinkVertically()) {
+                        // A dot per colour of what is on a day: the shown events and planned tasks.
+                        val dotItems = remember(model.data.events, model.data.tasks, settings) {
+                            model.data.events.filter(model::visible).map { Triple(it.start, it.end, model.eventColor(it)) } +
+                                model.data.tasks.filter(model::taskVisible).mapNotNull { t -> Planning.planOf(t, zone)?.let { p -> Triple(p.start, p.end, model.taskColor(t)) } }
+                        }
                         MiniMonth(
                             view.anchor, today, settings.weekStart, onPick = { vm.setAnchor(it); monthOpen = false },
                             modifier = Modifier.heightIn(max = monthMax).verticalScroll(rememberScrollState()),
+                            dots = { d -> DayDots.colors(Dates.startOfDay(d, zone), Dates.startOfDay(d.plusDays(1), zone), dotItems, { it.first }, { it.second }, { it.third }) },
                         )
                     }
                     Errors(model, onSignIn)
                     PullToRefreshBox(isRefreshing = state.loading && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
-                        PeriodSwipe(enabled = !drag.dragging, onStep = vm::step, columns = if (view.view == CalView.THREE_DAYS) 3 else 0, onShift = vm::shiftDays, modifier = Modifier.fillMaxSize()) {
-                            if (view.view == CalView.MONTH) {
+                        when (view.view) {
+                            CalView.MONTH -> PeriodSwipe(enabled = !drag.dragging, onStep = vm::step, modifier = Modifier.fillMaxSize()) {
                                 MonthView(
                                     days, view.anchor, view.anchor, model, drag,
                                     onSelect = vm::setAnchor, onOpenDay = vm::openDay, onOpenEvent = openEvent, onOpenTask = openTask,
                                     modifier = Modifier.fillMaxSize(),
                                 )
-                            } else if (view.view == CalView.SCHEDULE) {
-                                ScheduleView(days, model, onOpenDay = vm::openDay, onOpenEvent = openEvent, onOpenTask = openTask, modifier = Modifier.fillMaxSize())
-                            } else {
-                                TimeGrid(days, model, drag, openEvent, openTask, openEntry, onCreateAt = { newAt = it }, onOpenDay = vm::openDay, modifier = Modifier.fillMaxSize())
                             }
+                            // Planning scrolls on and on downwards, as Google Calendar's schedule: no sideways steps.
+                            CalView.SCHEDULE -> ScheduleView(
+                                days, model, onOpenDay = vm::openDay, onOpenEvent = openEvent, onOpenTask = openTask,
+                                onEndReached = vm::extendSchedule, modifier = Modifier.fillMaxSize(),
+                            )
+                            // Day, 3 days and week slide their day columns themselves, the hours stay put.
+                            else -> TimeGrid(
+                                days, model, drag, openEvent, openTask, openEntry,
+                                onCreate = { start, end -> newAt = start; newEnd = end },
+                                onOpenDay = vm::openDay,
+                                onStep = vm::step,
+                                onShift = vm::shiftDays,
+                                byDay = view.view == CalView.THREE_DAYS,
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         }
                     }
                     TimerBar(model, vm, onOpen = openEntry)
@@ -473,9 +513,26 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // Taken shows again: it is the "back to Taken" drop zone.
             LaunchedEffect(drag.dragging) { if (drag.dragging) sideTab = 0 }
             val tasks: @Composable (Modifier, Boolean) -> Unit = { mod, _ ->
+                // Each tab's own actions at the end of the header: its filter, then a new task or a timer.
+                val actions: @Composable () -> Unit = {
+                    val onTime = canTime && sideTab == 1
+                    val active = (if (onTime) view.timeHidden else view.tasksHidden).any { id -> settings.projects.any { it.id == id } }
+                    val label = stringResource(if (onTime) R.string.filter_time else R.string.filter_tasks)
+                    val activeLabel = stringResource(R.string.filter_active)
+                    IconButton(onClick = { panelFilter = if (onTime) 1 else 0 }) {
+                        BadgedBox(badge = { if (active) Badge() }) {
+                            Icon(Icons.Outlined.FilterList, if (active) "$label, $activeLabel" else label)
+                        }
+                    }
+                    if (onTime) {
+                        IconButton(onClick = { newTimer = true }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start), tint = MaterialTheme.colorScheme.primary) }
+                    } else {
+                        IconButton(onClick = { quickAdd = QuickAdd() }) { Icon(Icons.Outlined.AddTask, stringResource(R.string.task_add), tint = MaterialTheme.colorScheme.primary) }
+                    }
+                }
                 val header: @Composable () -> Unit = {
-                    if (canTime) {
-                        SecondaryTabRow(selectedTabIndex = sideTab, containerColor = Color.Transparent, divider = {}) {
+                    if (canTime) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 4.dp)) {
+                        SecondaryTabRow(selectedTabIndex = sideTab, containerColor = Color.Transparent, divider = {}, modifier = Modifier.weight(1f)) {
                             Tab(selected = sideTab == 0, onClick = { sideTab = 0 }, modifier = Modifier.heightIn(min = 48.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(stringResource(R.string.tasks), style = MaterialTheme.typography.titleSmall)
@@ -486,24 +543,27 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 Text(stringResource(R.string.time), style = MaterialTheme.typography.titleSmall)
                             }
                         }
+                        actions()
                     } else {
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 16.dp),
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(stringResource(R.string.tasks), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                             if (openCount > 0) Badge(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurfaceVariant) { Text(openCount.toString()) }
+                            Spacer(Modifier.weight(1f))
+                            Row(verticalAlignment = Alignment.CenterVertically) { actions() }
                         }
                     }
                 }
                 if (canTime && sideTab == 1) {
                     Column(mod) {
                         header()
-                        TimeList(model, vm, day = view.anchor, onOpenEntry = openEntry, modifier = Modifier.fillMaxSize())
+                        TimeList(model, vm, hidden = view.timeHidden, onOpenEntry = openEntry, modifier = Modifier.fillMaxSize())
                     }
                 } else {
-                    TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, modifier = mod, header = header)
+                    TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, hidden = view.tasksHidden, modifier = mod, header = header)
                 }
             }
 
@@ -571,6 +631,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 FabMenu(fabOpen, { fabOpen = it }, kinds) { onNew(it, null) }
             }
 
+            // While something is dragged, a cancel zone over the top bar: drop it there to change nothing.
+            if (drag.dragging) CancelZone(drag, Modifier.align(Alignment.TopCenter))
+
             // The lifted item follows the finger.
             drag.item?.let { item ->
                 val local = root[0]?.takeIf { it.isAttached }?.windowToLocal(drag.position) ?: drag.position
@@ -610,7 +673,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         }
     }
     if (newTimer) NewTimerSheet(model, vm, task = newTimerTask, onDismiss = { newTimer = false; newTimerTask = null })
-    newAt?.let { at -> NewAtSheet(at, kinds, zone, onPick = { onNew(it, at) }, onDismiss = { newAt = null }) }
+    newAt?.let { at -> NewAtSheet(at, newEnd, kinds, zone, onPick = { onNew(it, at) }, onDismiss = { newAt = null; newEnd = null }) }
     timerAt?.let { at -> TimerRangeSheet(at, model, vm, onDismiss = { timerAt = null }) }
     if (pageGone) {
         // As Time Tracker: the time entry's page was deleted in Notion (or is no longer shared).
@@ -622,6 +685,15 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         )
     }
     quickAdd?.let { TaskSheet(it, model, vm, onDismiss = { quickAdd = null }) }
+    panelFilter?.let { tab ->
+        if (tab == 1) {
+            PanelFilterSheet(stringResource(R.string.filter_time), settings, view.timeHidden, vm::setTimeHidden, onDismiss = { panelFilter = null }) {
+                GroupSwitch(settings.groupByProject) { on -> vm.updateSettings { it.copy(groupByProject = on) } }
+            }
+        } else {
+            PanelFilterSheet(stringResource(R.string.filter_tasks), settings, view.tasksHidden, vm::setTasksHidden, onDismiss = { panelFilter = null })
+        }
+    }
     prompt?.let { TimerPromptDialog(it, vm) }
     if (search) SearchScreen(model, onOpenTask = { taskOpen = it; search = false }, onOpenEvent = { eventTarget = EventTarget.Existing(it); search = false }, onDismiss = { search = false })
     if (showSettings) SettingsScreen(vm, settings, state.data.calendars, accounts, onSignIn, onDismiss = { showSettings = false })
@@ -633,6 +705,37 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             confirmButton = { Button(onClick = { moveAsk = null; vm.moveEvent(e, start, false) }) { Text(stringResource(R.string.notify_guests_no)) } },
             dismissButton = { TextButton(onClick = { moveAsk = null; vm.moveEvent(e, start, true) }) { Text(stringResource(R.string.notify_guests_yes)) } },
         )
+    }
+}
+
+/** Drop here to cancel the drag: a band over the top bar while something is dragged. */
+@Composable
+private fun CancelZone(drag: DragController, modifier: Modifier = Modifier) {
+    val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    DisposableEffect(drag) {
+        drag.register("cancel") { p ->
+            val c = coords[0]?.takeIf { it.isAttached } ?: return@register null
+            val l = c.windowToLocal(p)
+            if (l.x in 0f..c.size.width.toFloat() && l.y in 0f..c.size.height.toFloat()) DropHit.Cancel else null
+        }
+        onDispose { drag.unregister("cancel") }
+    }
+    val over = drag.hit == DropHit.Cancel
+    Surface(
+        color = if (over) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = if (over) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+        shadowElevation = 3.dp,
+        modifier = modifier.fillMaxWidth().onGloballyPositioned { coords[0] = it },
+    ) {
+        Row(
+            Modifier.statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(Icons.Rounded.Close, null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.drop_to_cancel), style = MaterialTheme.typography.titleSmall)
+        }
     }
 }
 
@@ -674,10 +777,10 @@ private fun kindLook(kind: NewKind): Pair<Int, ImageVector> = when (kind) {
  * timer here records an hour from that time instead of starting now.
  */
 @Composable
-private fun NewAtSheet(at: Long, kinds: List<NewKind>, zone: ZoneId, onPick: (NewKind) -> Unit, onDismiss: () -> Unit) {
+private fun NewAtSheet(at: Long, end: Long?, kinds: List<NewKind>, zone: ZoneId, onPick: (NewKind) -> Unit, onDismiss: () -> Unit) {
     InputSheet(title = stringResource(R.string.action_new), onDismiss = onDismiss) {
         Text(
-            Format.dayMedium(Dates.dayOf(at, zone)) + " · " + Format.minuteLabel(Dates.minuteOfDay(at, zone)),
+            Format.dayMedium(Dates.dayOf(at, zone)) + " · " + (if (end != null) Format.range(at, end) else Format.minuteLabel(Dates.minuteOfDay(at, zone))),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -790,7 +893,7 @@ private fun Errors(model: CalendarModel, onSignIn: (Service) -> Unit) {
 }
 
 /**
- * A sideways swipe over the calendar goes to the previous or next period: the content follows the
+ * A sideways swipe over the month goes to the previous or next month: the content follows the
  * finger, and past a quarter of the width (or with a fling) it slides out and the new period slides
  * in. Vertical scrolling and long-press drags keep working: they consume the pointer first.
  */
@@ -798,8 +901,6 @@ private fun Errors(model: CalendarModel, onSignIn: (Service) -> Unit) {
 private fun PeriodSwipe(
     enabled: Boolean,
     onStep: (Boolean) -> Unit,
-    columns: Int,
-    onShift: (Int) -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -810,7 +911,7 @@ private fun PeriodSwipe(
     Box(
         modifier
             .clipToBounds()
-            .pointerInput(enabled, columns) {
+            .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 val tracker = VelocityTracker()
                 detectHorizontalDragGestures(
@@ -824,22 +925,6 @@ private fun PeriodSwipe(
                     onDragEnd = {
                         val width = size.width.toFloat()
                         val v = tracker.calculateVelocity().x
-                        if (columns > 0) {
-                            // 3 days: move by the day columns dragged, so it scrolls day by day.
-                            val flung = abs(v) > fling && sign(v) == sign(offset.value)
-                            val n = CalendarRange.swipeDays(offset.value, width, columns, flung)
-                            val dir = if (offset.value < 0) 1 else -1
-                            scope.launch {
-                                if (n == 0) {
-                                    offset.animateTo(0f)
-                                    return@launch
-                                }
-                                if (!reduced) offset.animateTo(-dir * n * width / columns, Motion.exit())
-                                onShift(dir * n)
-                                offset.snapTo(0f)
-                            }
-                            return@detectHorizontalDragGestures
-                        }
                         val go = abs(offset.value) > width * 0.25f || (abs(v) > fling && sign(v) == sign(offset.value))
                         scope.launch {
                             if (!go) {

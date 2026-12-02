@@ -56,10 +56,13 @@ import to.wim.planner.ui.dialogs.DeleteEntryConfirm
 import to.wim.planner.viewmodel.PlannerViewModel
 
 /**
- * "Tijd", the second tab next to Taken (bottom sheet on a phone, side pane on a tablet), as Time Tracker's main screen: "Lopende timers" when more than one runs (stop, open, discard, continue here) and "Recent", the last 15 stopped entries with ▶.
+ * "Tijd", the second tab next to Taken (bottom sheet on a phone, side pane on a tablet), as Time
+ * Tracker's main screen: "Lopende timers" when more than one runs (stop, open, discard, continue
+ * here) and "Recent", the last 15 stopped entries from Notion and Toggl Track with ▶. [hidden] is
+ * Tijd's own project filter; "Per project groeperen" sits in that filter ([TimeFilterSheet]).
  */
 @Composable
-fun TimeList(model: CalendarModel, vm: PlannerViewModel, day: java.time.LocalDate, onOpenEntry: (TimeEntry) -> Unit, modifier: Modifier = Modifier) {
+fun TimeList(model: CalendarModel, vm: PlannerViewModel, hidden: Set<String>, onOpenEntry: (TimeEntry) -> Unit, modifier: Modifier = Modifier) {
     var confirmDelete by remember { mutableStateOf<TimeEntry?>(null) }
     Box(modifier) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -73,36 +76,6 @@ fun TimeList(model: CalendarModel, vm: PlannerViewModel, day: java.time.LocalDat
                     }
                 }
             }
-            // The shown day's entries, Toggl Track included (read only), as on the PC and the website.
-            val dayList = TimeTracking.dayList(model.data.entries + model.state.toggl, day, model.zone)
-            GroupSwitch(model.settings.groupByProject) { on -> vm.updateSettings { it.copy(groupByProject = on) } }
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(Format.dayLong(day).replaceFirstChar { it.titlecase() }, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                Text(
-                    Format.duration(TimeTracking.minutes(dayList, model.now), stringResource(R.string.hour_short)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (dayList.isEmpty()) {
-                Text(
-                    stringResource(R.string.time_day_none),
-                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            val dayRow: @Composable (TimeEntry) -> Unit = { e ->
-                EntryRow(model, e, subtitleExtra = if (e.readOnly) stringResource(R.string.place_toggl) else null, onClick = { onOpenEntry(e) }, clickLabel = stringResource(R.string.action_open), onDelete = { confirmDelete = e }) {}
-            }
-            if (model.settings.groupByProject) {
-                TimeGroups.byProject(dayList, model.settings.projects, model.now).forEach { g ->
-                    GroupHeader(g.project?.name ?: stringResource(R.string.time_no_project), hexColor(g.project?.color), Format.duration(g.minutes, stringResource(R.string.hour_short)))
-                    g.entries.forEach { dayRow(it) }
-                }
-            } else {
-                dayList.forEach { dayRow(it) }
-            }
             Heading(stringResource(R.string.time_recent))
             if (model.state.recentError) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -112,7 +85,8 @@ fun TimeList(model: CalendarModel, vm: PlannerViewModel, day: java.time.LocalDat
                     TextButton(onClick = vm::loadRecent) { Text(stringResource(R.string.action_retry)) }
                 }
             }
-            val recent = model.data.recent
+            // Notion and stopped Toggl Track entries together, without what Tijd's filter leaves out.
+            val recent = TimeTracking.recentWithToggl(model.data.recent, model.state.toggl, hidden)
             if (recent.isEmpty() && !model.state.recentError) {
                 Text(
                     stringResource(R.string.time_recent_none),
@@ -122,8 +96,11 @@ fun TimeList(model: CalendarModel, vm: PlannerViewModel, day: java.time.LocalDat
                 )
             }
             val recentRow: @Composable (TimeEntry) -> Unit = { e ->
-                EntryRow(model, e, subtitleExtra = null, onClick = { onOpenEntry(e) }, clickLabel = stringResource(R.string.action_edit), onDelete = { confirmDelete = e }) {
-                    IconButton(onClick = { vm.restartEntry(e) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_restart)) }
+                EntryRow(model, e, subtitleExtra = if (e.readOnly) stringResource(R.string.place_toggl) else null, onClick = { onOpenEntry(e) }, clickLabel = stringResource(R.string.action_edit), onDelete = { confirmDelete = e }) {
+                    // Timers start in Notion: a Toggl entry restarts only when its project has a time database.
+                    if (model.settings.project(e.projectId)?.time?.ready == true) {
+                        IconButton(onClick = { vm.restartEntry(e) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_restart)) }
+                    }
                 }
             }
             if (model.settings.groupByProject) {
@@ -144,9 +121,9 @@ fun TimeList(model: CalendarModel, vm: PlannerViewModel, day: java.time.LocalDat
     }
 }
 
-/** The "Per project groeperen" switch above the list of entries (synced setting groupByProject). */
+/** The "Per project groeperen" switch in Tijd's filter (synced setting groupByProject). */
 @Composable
-private fun GroupSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+fun GroupSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(on, role = Role.Switch, onValueChange = onChange).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.time_group_by_project), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Switch(checked = on, onCheckedChange = null)

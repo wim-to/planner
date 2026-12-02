@@ -9,7 +9,7 @@ import { ONBOARDING_KEY, currentStep } from './lib/onboarding.js';
 import { intlLocale, resolveLang } from './i18n.js';
 import { BrandMark, Confirm, Dialog, IconButton, Segmented, Toasts, useLocale, useMedia, useT } from './components/ui.jsx';
 import { Calendar } from './components/Calendar.jsx';
-import { Board, BoardButton, TaskList } from './components/Tasks.jsx';
+import { Board, TabActions, TaskList } from './components/Tasks.jsx';
 import { MiniTimer, TimePane, TimerChip } from './components/Time.jsx';
 import { Panel } from './components/Panels.jsx';
 import { Onboarding } from './components/Onboarding.jsx';
@@ -300,8 +300,8 @@ function SideTabs({ children, onTab }) {
           </button>
         ))}
       </div>
-      {/* Taken as a board: its button sits on the tab row, so the list gets the room below. */}
-      {tab === 'tasks' && <BoardButton />}
+      {/* The active tab's actions (add, filter, board) sit on the tab row, so the list gets the room below. */}
+      <TabActions tab={tab} />
       {children}
     </div>
   );

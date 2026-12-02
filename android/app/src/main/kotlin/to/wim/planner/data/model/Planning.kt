@@ -121,6 +121,9 @@ object TaskGrouping {
         }
     }
 
+    /** Whether Taken lists [t]: open, and its project not left out by Taken's own filter ([hidden]). */
+    fun inPanel(t: Task, hidden: Set<String>): Boolean = !t.done && t.projectId !in hidden
+
     /**
      * The Taken widget: only the groups with tasks still to plan (it has no "N ingepland" row, so
      * a group of planned tasks only would be a heading with nothing under it).

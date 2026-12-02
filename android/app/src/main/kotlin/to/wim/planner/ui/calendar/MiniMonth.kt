@@ -3,6 +3,9 @@ package to.wim.planner.ui.calendar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,10 +23,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,65 +45,90 @@ import java.time.LocalDate
 
 /**
  * The month that folds out under the title, as in Google Calendar (Wim, 2026-11-29): a tap on a
- * day goes there, the arrows show another month. Six weeks, so it never changes height.
+ * day goes there, a sideways swipe or the arrows show another month (2026-12-02). Six weeks, so it
+ * never changes height. The chosen day is a filled circle, today a ring, so they never look alike;
+ * up to three dots under a day show the colours of what is on it.
  */
 @Composable
-fun MiniMonth(selected: LocalDate, today: LocalDate, weekStart: Int, onPick: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
-    var month by remember(selected) { mutableStateOf(selected.withDayOfMonth(1)) }
-    val days = CalendarRange.days(CalView.MONTH, month, weekStart)
+fun MiniMonth(
+    selected: LocalDate,
+    today: LocalDate,
+    weekStart: Int,
+    onPick: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier,
+    dots: (LocalDate) -> List<Color> = { emptyList() },
+) {
+    val start = selected.withDayOfMonth(1)
+    val pager = key(start) { rememberPagerState(initialPage = CENTER) { CENTER * 2 + 1 } }
+    val scope = rememberCoroutineScope()
+    val shownMonth = start.plusMonths((pager.currentPage - CENTER).toLong())
     Column(modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 420.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(Format.monthYear(month), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.Rounded.ChevronLeft, stringResource(R.string.previous)) }
-                IconButton(onClick = { month = month.plusMonths(1) }) { Icon(Icons.Rounded.ChevronRight, stringResource(R.string.next)) }
+                Text(Format.monthYear(shownMonth), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                IconButton(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }) { Icon(Icons.Rounded.ChevronLeft, stringResource(R.string.previous)) }
+                IconButton(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }) { Icon(Icons.Rounded.ChevronRight, stringResource(R.string.next)) }
             }
+            HorizontalPager(pager, Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) { page ->
+                MonthPage(start.plusMonths((page - CENTER).toLong()), selected, today, weekStart, onPick, dots)
+            }
+        }
+    }
+}
+
+/** Months either side of the chosen one the swipe reaches (a hundred years). */
+private const val CENTER = 1200
+
+@Composable
+private fun MonthPage(month: LocalDate, selected: LocalDate, today: LocalDate, weekStart: Int, onPick: (LocalDate) -> Unit, dots: (LocalDate) -> List<Color>) {
+    val days = CalendarRange.days(CalView.MONTH, month, weekStart)
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth()) {
+            days.take(7).forEach { d ->
+                Text(
+                    Format.dayShort(d).take(1).uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f).padding(vertical = 4.dp),
+                )
+            }
+        }
+        days.chunked(7).forEach { week ->
             Row(Modifier.fillMaxWidth()) {
-                days.take(7).forEach { d ->
-                    Text(
-                        Format.dayShort(d).take(1).uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f).padding(vertical = 4.dp),
-                    )
-                }
-            }
-            days.chunked(7).forEach { week ->
-                Row(Modifier.fillMaxWidth()) {
-                    week.forEach { d ->
-                        val isSelected = d == selected
-                        val inMonth = d.month == month.month
-                        Box(Modifier.weight(1f).height(40.dp), contentAlignment = Alignment.Center) {
-                            Box(
-                                Modifier.size(36.dp)
-                                    .background(
-                                        when {
-                                            isSelected -> MaterialTheme.colorScheme.primary
-                                            d == today -> MaterialTheme.colorScheme.primaryContainer
-                                            else -> Color.Transparent
-                                        },
-                                        CircleShape,
-                                    )
-                                    .clickable(role = Role.Button) { onPick(d) }
-                                    .semantics {
-                                        contentDescription = Format.dayLong(d)
-                                        this.selected = isSelected
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    d.dayOfMonth.toString(),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (d == today) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = when {
-                                        isSelected -> MaterialTheme.colorScheme.onPrimary
-                                        d == today -> MaterialTheme.colorScheme.onPrimaryContainer
-                                        inMonth -> MaterialTheme.colorScheme.onSurface
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                                    },
-                                )
-                            }
+                week.forEach { d ->
+                    val isSelected = d == selected
+                    val isToday = d == today
+                    val inMonth = d.month == month.month
+                    val primary = MaterialTheme.colorScheme.primary
+                    Column(
+                        Modifier.weight(1f).height(48.dp).clickable(role = Role.Button) { onPick(d) }
+                            .semantics {
+                                contentDescription = Format.dayLong(d)
+                                this.selected = isSelected
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            Modifier.padding(top = 2.dp).size(32.dp)
+                                .background(if (isSelected) primary else Color.Transparent, CircleShape)
+                                .then(if (isToday && !isSelected) Modifier.border(1.5.dp, primary, CircleShape) else Modifier),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                d.dayOfMonth.toString(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                                color = when {
+                                    isSelected -> MaterialTheme.colorScheme.onPrimary
+                                    isToday -> primary
+                                    inMonth -> MaterialTheme.colorScheme.onSurface
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                },
+                            )
+                        }
+                        Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            dots(d).forEach { c -> Box(Modifier.size(5.dp).background(if (inMonth) c else c.copy(alpha = 0.5f), CircleShape)) }
                         }
                     }
                 }

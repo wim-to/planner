@@ -2,6 +2,7 @@ package to.wim.planner.viewmodel
 
 import to.wim.planner.data.model.Dates
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 /** The calendar views (spec section 6). [id] is the value in the settings document. */
 enum class CalView(val id: String, val days: Int) {
@@ -27,9 +28,16 @@ object CalendarRange {
         CalView.MONTH -> Dates.weekStartOf(anchor.withDayOfMonth(1), weekStart)
     }
 
-    fun days(view: CalView, anchor: LocalDate, weekStart: Int): List<LocalDate> {
+    /** Weeks the Planning list starts with, and adds each time it is scrolled to its end. */
+    const val SCHEDULE_WEEKS = 4
+
+    /** The most the Planning list grows to (two years), so one long scroll can't load without end. */
+    const val SCHEDULE_MAX_WEEKS = 104
+
+    fun days(view: CalView, anchor: LocalDate, weekStart: Int, scheduleWeeks: Int = SCHEDULE_WEEKS): List<LocalDate> {
         val first = firstDay(view, anchor, weekStart)
-        return (0 until view.days).map { first.plusDays(it.toLong()) }
+        val n = if (view == CalView.SCHEDULE) scheduleWeeks * 7 else view.days
+        return (0 until n).map { first.plusDays(it.toLong()) }
     }
 
     /**
@@ -43,6 +51,22 @@ object CalendarRange {
         return first to Dates.weekStartOf(last, weekStart).plusWeeks(2)
     }
 
+    /** How far a fling carries on after the finger lifts, in seconds of its speed. */
+    private const val GLIDE_SECONDS = 0.2f
+
+    /**
+     * The columns a sideways swipe of the time grid moves (positive = forward, later days): the
+     * drag ([offsetPx], positive = to the right) plus a short glide of the fling ([velocity] px/s),
+     * rounded to the nearest whole [step] (1 day in the 3-day view, the whole period in day and
+     * week), and never more than the [max] columns drawn on either side.
+     */
+    fun swipeColumns(offsetPx: Float, velocity: Float, columnPx: Float, step: Int, max: Int): Int {
+        if (columnPx <= 0f || step <= 0) return 0
+        val columns = -(offsetPx + velocity * GLIDE_SECONDS) / columnPx
+        val steps = (columns / step).roundToInt()
+        return (steps * step).coerceIn(-max, max)
+    }
+
     /** The anchor one step back or forward: a day, three days, a week or a month. */
     fun step(view: CalView, anchor: LocalDate, forward: Boolean): LocalDate {
         val n = if (forward) 1L else -1L
@@ -53,15 +77,5 @@ object CalendarRange {
             CalView.MONTH -> anchor.withDayOfMonth(1).plusMonths(n)
             CalView.SCHEDULE -> anchor.plusWeeks(4 * n)
         }
-    }
-
-    /**
-     * How many days a sideways swipe in the 3-day view moves: the number of day columns the finger
-     * dragged (rounded), at least one for a fling, at most the three shown. 0 means stay.
-     */
-    fun swipeDays(dragPx: Float, widthPx: Float, columns: Int, fling: Boolean): Int {
-        if (widthPx <= 0f || columns <= 0) return 0
-        val n = Math.round(kotlin.math.abs(dragPx) / (widthPx / columns))
-        return (if (n == 0 && fling) 1 else n).coerceIn(0, columns)
     }
 }

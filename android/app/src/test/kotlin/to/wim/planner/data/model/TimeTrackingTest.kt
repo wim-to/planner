@@ -269,6 +269,18 @@ class TimeTrackingTest {
     }
 
     @Test
+    fun `recent mixes notion and stopped toggl entries without hidden projects`() {
+        val notion = listOf(TimeEntry("n1", "p", "", at("08:00"), at("09:00")), TimeEntry("n2", "q", "", at("11:00"), at("12:00")))
+        val toggl = listOf(
+            TimeEntry("t1", "p", "", at("10:00"), at("10:30")),
+            TimeEntry("t2", "p", "", at("13:00"), null),
+        )
+        assertEquals(listOf("n2", "t1", "n1"), TimeTracking.recentWithToggl(notion, toggl, emptySet()).map { it.id })
+        assertEquals(listOf("t1", "n1"), TimeTracking.recentWithToggl(notion, toggl, setOf("q")).map { it.id })
+        assertEquals(listOf("n2"), TimeTracking.recentWithToggl(notion, toggl, emptySet(), limit = 1).map { it.id })
+    }
+
+    @Test
     fun `the timer chosen with continue here wins while it runs, else the newest`() {
         val a = TimeEntry("a", "p", "", at("08:00"), null, running = true)
         val b = TimeEntry("b", "p", "", at("09:00"), null, running = true)

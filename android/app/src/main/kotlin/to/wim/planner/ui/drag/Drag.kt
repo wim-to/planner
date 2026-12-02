@@ -1,6 +1,7 @@
 package to.wim.planner.ui.drag
 
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,9 @@ sealed interface DropHit {
 
     /** Back to Taken (unplan). */
     data object Taken : DropHit
+
+    /** The cancel zone at the top of the screen: the drag ends without a change. */
+    data object Cancel : DropHit
 }
 
 /** Long-press drag across the Taken sheet and the calendar. Positions are window coordinates. */
@@ -66,43 +70,70 @@ class DragController {
         targets.remove(key)
     }
 
-    fun start(i: DragItem, at: Offset) {
+    /**
+     * The source that lifted the item. Only it may move, drop or cancel the drag: an event's task
+     * rows are drag sources inside the event's own, and both see the same long press. Without an
+     * owner the outer one cancelled the drag while the inner one kept moving it, which left the
+     * drop preview on the grid with nothing to drop.
+     */
+    private var owner: Any? = null
+
+    /** Lifts [i] for [source]; false when another drag already runs. */
+    fun start(i: DragItem, at: Offset, source: Any = Unit): Boolean {
+        if (item != null) return false
+        owner = source
         item = i
         position = at
         hit = resolve(at)
+        return true
     }
 
-    fun move(by: Offset) {
+    fun move(by: Offset, source: Any = Unit) {
+        if (item == null || owner != source) return
         position += by
         hit = resolve(position)
     }
 
-    fun moveTo(at: Offset) {
+    fun moveTo(at: Offset, source: Any = Unit) {
+        if (item == null || owner != source) return
         position = at
         hit = resolve(at)
     }
 
-    fun end() {
+    fun end(source: Any = Unit) {
+        if (owner != source) return
         val i = item ?: return
         val h = hit
-        item = null
-        hit = null
-        onDrop(i, h)
+        clear()
+        onDrop(i, h.takeUnless { it == DropHit.Cancel })
     }
 
-    fun cancel() {
-        item = null
-        hit = null
+    fun cancel(source: Any = Unit) {
+        if (owner != source) return
+        clear()
     }
 
-    // The Taken zone wins: on a phone it lies over the calendar.
-    private fun resolve(p: Offset): DropHit? = targets["taken"]?.invoke(p) ?: targets.values.firstNotNullOfOrNull { it(p) }
+    /** Whether [source] lifted the item being dragged now. */
+    fun owns(source: Any): Boolean = item != null && owner == source
+
+    private fun clear() {
+        item = null
+        hit = null
+        owner = null
+    }
+
+    // The cancel zone wins, then Taken: on a phone it lies over the calendar.
+    private fun resolve(p: Offset): DropHit? = targets["cancel"]?.invoke(p) ?: targets["taken"]?.invoke(p) ?: targets.values.firstNotNullOfOrNull { it(p) }
 }
 
 /** Makes this element a drag source: long-press lifts [item]. */
 fun Modifier.dragSource(controller: DragController, item: () -> DragItem?): Modifier = composed {
     val haptic = LocalHapticFeedback.current
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    // This source's token: only the source that lifted the item moves and drops it.
+    val token = remember { Any() }
+    // A source that leaves the screen mid-drag can no longer follow the finger: drop nothing.
+    DisposableEffect(controller) { onDispose { controller.cancel(token) } }
     this
         .onGloballyPositioned { coords[0] = it }
         .pointerInput(controller) {
@@ -110,20 +141,20 @@ fun Modifier.dragSource(controller: DragController, item: () -> DragItem?): Modi
                 onDragStart = { local ->
                     val c = coords[0]
                     val i = item()
-                    if (c != null && i != null) {
+                    if (c != null && i != null && controller.start(i, c.localToWindow(local), token)) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        controller.start(i, c.localToWindow(local))
                     }
                 },
                 onDrag = { change, amount ->
+                    if (!controller.owns(token)) return@detectDragGesturesAfterLongPress
                     change.consume()
                     // The finger's place on screen, even when the source moves under it (the Taken
                     // sheet folds down as a drag starts); summed deltas would drift by that move.
                     val c = coords[0]
-                    if (c != null && c.isAttached) controller.moveTo(c.localToWindow(change.position)) else controller.move(amount)
+                    if (c != null && c.isAttached) controller.moveTo(c.localToWindow(change.position), token) else controller.move(amount, token)
                 },
-                onDragEnd = { controller.end() },
-                onDragCancel = { controller.cancel() },
+                onDragEnd = { controller.end(token) },
+                onDragCancel = { controller.cancel(token) },
             )
         }
 }

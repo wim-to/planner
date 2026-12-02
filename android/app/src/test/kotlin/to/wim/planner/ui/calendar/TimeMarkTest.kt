@@ -1,0 +1,27 @@
+package to.wim.planner.ui.calendar
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class TimeMarkTest {
+    @Test
+    fun `a press alone marks one quarter hour`() {
+        assertEquals(600..615, TimeMark.range(600, 600))
+    }
+
+    @Test
+    fun `dragging down marks to the next quarter hour`() {
+        assertEquals(600..690, TimeMark.range(600, 677))
+    }
+
+    @Test
+    fun `dragging up marks from the finger to the end of the pressed quarter`() {
+        assertEquals(525..615, TimeMark.range(600, 532))
+    }
+
+    @Test
+    fun `the mark stays inside the day`() {
+        assertEquals(1425..1440, TimeMark.range(1439, 2000))
+        assertEquals(0..15, TimeMark.range(0, -50))
+    }
+}

@@ -19,7 +19,6 @@
     <string name="action_new">New</string>
     <string name="action_next">Next</string>
     <string name="action_ok">OK</string>
-    <string name="action_open">Open</string>
     <string name="action_plan">Plan</string>
     <string name="action_retry">Try again</string>
     <string name="action_save">Save</string>
@@ -416,10 +415,6 @@
         <item quantity="one">Event moved with %1$d task</item>
         <item quantity="other">Event moved with %1$d tasks</item>
     </plurals>
-    <plurals name="tasks_planned">
-        <item quantity="one">%1$d planned</item>
-        <item quantity="other">%1$d planned</item>
-    </plurals>
 
     <!-- Extra fields and timer reliability -->
     <string name="timer_needs_fields">Fill in the required fields in the app to stop this timer.</string>
@@ -448,7 +443,6 @@
     <string name="time_group_by_project">Group by project</string>
     <string name="time_no_project">No project</string>
     <string name="time_recent_none">No stopped time entries yet.</string>
-    <string name="time_day_none">Nothing logged on this day yet.</string>
     <string name="time_recent_error">Recent time entries could not be loaded.</string>
     <string name="timer_restart">Start again with the same details</string>
     <string name="timer_continue_here">Continue here</string>
@@ -498,4 +492,11 @@
     <string name="toggl_delete_text">It is deleted in Toggl Track too.</string>
     <string name="error_sync">Your settings could not be synced with the Planner server (%1$s). Planner tries again shortly.</string>
     <string name="error_sync_offline">Offline: your settings are synced as soon as there is a connection.</string>
+    <string name="drop_to_cancel">Drop here to cancel</string>
+    <string name="task_add">New task</string>
+    <string name="filter_tasks">Filter tasks</string>
+    <string name="filter_time">Filter time</string>
+    <string name="task_planned">Planned</string>
+    <string name="filter_calendar_only">These filter the calendar. Tasks and Time each have their own filter.</string>
+    <string name="filter_active">filter on</string>
 </resources>

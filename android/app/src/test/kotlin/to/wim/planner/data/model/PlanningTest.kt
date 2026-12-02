@@ -165,4 +165,12 @@ class PlanningTest {
         assertEquals(TaskGrouping.Empty.ERROR, TaskGrouping.emptyCase(listOf(withSource), setOf("cal:x", "src:p1:notion:db1")))
         assertEquals(TaskGrouping.Empty.EMPTY, TaskGrouping.emptyCase(listOf(withSource), setOf("cal:x", "time:p1")))
     }
+
+    @Test
+    fun `taken lists open tasks outside its own filter, planned or not`() {
+        val open = task(ps = "2026-11-28T10:00:00+01:00")
+        assertTrue(TaskGrouping.inPanel(open, emptySet()))
+        assertFalse(TaskGrouping.inPanel(open, setOf("p1")))
+        assertFalse(TaskGrouping.inPanel(open.copy(statusGroup = "complete"), emptySet()))
+    }
 }

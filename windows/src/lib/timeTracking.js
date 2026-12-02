@@ -4,6 +4,7 @@
 import { offsetISO } from './dates.js';
 import { extraValuesFromPage } from './extraFields.js';
 import { DATE_FORMATS, formatDate } from './format.js';
+import { withoutHidden } from './projectFilter.js';
 
 /** The Notion title of an entry without description: its start date in the chosen date format (never "Untitled"), as Time Tracker. */
 export const fallbackTitle = (start, dateFormat = DATE_FORMATS[0]) => formatDate(start, dateFormat);
@@ -191,6 +192,14 @@ export function mergeRecent(lists, limit = RECENT_LIMIT) {
     .filter((e) => e && e.start && !e.running && !seen.has(e.id) && seen.add(e.id))
     .sort((a, b) => b.start - a.start)
     .slice(0, limit);
+}
+
+/**
+ * "Recent" in Tijd: Notion's recent entries and the stopped Toggl Track entries in one list, without
+ * the projects the Tijd filter hides (`hidden`), the newest first, at most 15.
+ */
+export function recentList(notionRecent, togglEntries, hidden = [], limit = RECENT_LIMIT) {
+  return mergeRecent([withoutHidden(notionRecent || [], hidden), withoutHidden(togglEntries || [], hidden)], limit);
 }
 
 /** What ▶ on an entry starts again: the same project, description, task, opdracht and extra values. */
