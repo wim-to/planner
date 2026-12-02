@@ -236,11 +236,16 @@ offered in the new-timer dialog.
   with something on it shows its date (weekday and number, today in a filled circle) and its items
   in order (all-day first, then by start), each a card in its colour with the time and the tasks of
   a slot or meeting. Days without items are left out, today always shows ("Niets gepland"); a month
-  heading starts each new month. Previous/next (or a swipe) moves four weeks; a tap on a date opens
-  that day; a task dropped on a day is planned on it for the whole day.
+  heading starts each new month. The list scrolls on without end (Wim, 2026-12-02): near its end
+  the next four weeks load and join it, up to two years ahead; there is no sideways swipe here, and
+  previous/next or a new date starts again from that day. A tap on a date opens that day; a task
+  dropped on a day is planned on it for the whole day.
 - **Fold-out month** (Wim, 2026-11-29, every platform): a tap on the period title folds a month out
-  under the top bar, as in Google Calendar (the arrow turns). Its arrows show another month; a tap
-  on a day goes there in the current view and folds it back. It replaces the date picker. Where
+  under the top bar, as in Google Calendar (the arrow turns). Its arrows, a sideways swipe (Android),
+  the mouse wheel or PageUp/PageDown (Windows/web) show another month; a tap on a day goes there in
+  the current view and folds it back. The chosen day is a filled circle; today is a bold number in
+  the accent colour with a ring (filled when it is also the chosen day). Under each day up to three
+  small dots in the colours of that day's visible events and planned tasks (Wim, 2026-12-02). It replaces the date picker. Where
   Taken and Tijd sit below the calendar (the website on a phone or narrow window, the Android
   phone), the whole month always shows above them: opening it folds Taken down to its tab row (the
   website) or its peek (Android), and opening Taken again (a tab, the arrow, pulling the sheet up)
@@ -262,15 +267,24 @@ offered in the new-timer dialog.
   Vandaag, Morgen, Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende
   maand, Later, Zonder deadline. Each period starts where the one before ends (so at the end of a week
   or month some are empty), the groups don't depend on the calendar view, and empty groups are hidden;
-  planned tasks collapse behind "N ingepland". Card = title,
+  every open task shows in its group, planned or not (Wim, 2026-12-02: one list, no "N ingepland");
+  a planned task has a small calendar mark before its planned day and time. Card = title,
   project colour bar + name, deadline, and a drag handle (shown on hover or focus on a PC, always
-  on touch screens). Filter "Tonen" (calendars + projects) sits in the top bar
-  next to search (it changes the whole view) with a dot while something is hidden. Desktop ≥900 px:
+  on touch screens). Filter "Tonen" (calendars + projects; Android: the menu) sits in the top bar
+  next to search with a dot while something is hidden; it filters the calendar only (Wim,
+  2026-12-02). Taken and Tijd each have their own filter button at the end of their tab row: a
+  checkbox per project, kept on this device only (not synced), with a dot while a project is left
+  out. Next to it Taken has a "Nieuwe taak" button and Tijd a "Timer starten" button. Desktop ≥900 px:
   right sidebar with tabs Taken / Tijd; below that a dock under the calendar; Android: the same two
   tabs in the bottom sheet (phone) or side pane (tablet), Tijd only with time tracking set up
   (Wim, 2026-11-29). Task rows show a drag handle. Full-screen Taken board option (Windows/web).
 - **Plan by dragging** a task onto the calendar (creates the planning), into a slot (adds to it),
-  onto Taken (unplans), reorder inside a slot with an insertion line. Android: long-press lifts.
+  onto any other timed event (links it to that event through the `planning` document, as a meeting;
+  Wim, 2026-12-02: not only meetings and slots), onto the all-day row or a day's header (planned
+  for that whole day), onto Taken (unplans), reorder inside a slot with an insertion line. Android:
+  long-press lifts; while something is dragged a "Laat hier los om te annuleren" bar covers the top
+  bar, and letting go there puts everything back (Windows/web: Escape). Only one drag runs at a
+  time, so a lifted task inside an event never leaves a stuck box behind.
   The tasks drawn inside a slot or meeting can be dragged too (Wim, 2026-11-29): onto an empty spot
   in the grid (or the all-day row) = planned there on their own and out of the slot / meeting
   link; onto another slot or meeting = out of the old one, into the new one (slot: at the
@@ -303,8 +317,8 @@ offered in the new-timer dialog.
   chosen time it starts now (omschrijving, project, "Begonnen om", opdracht (optional: "Kiezen bij
   het stoppen"), extra fields; the same on every platform); with a
   chosen time it records that range as a stopped entry (omschrijving, project, date, start, end).
-  There are no other "new task" or "new timer" buttons (not in Taken, the Tijd tab or screen, or
-  the top bar); the play button on a task card or in its panel still starts a timer for that task
+  The only other ones are Taken's "Nieuwe taak" and Tijd's "Timer starten" buttons (Wim,
+  2026-12-02), which open the same forms; there are none in the top bar; the play button on a task card or in its panel still starts a timer for that task
   (the panel's opens Timer in "+" with the task filled in). The mini-timer (no "+") keeps a "Nieuwe
   timer" button, and the tray's "Timer starten", N and the widgets open "+" with the right kind.
 - **Pop-ups only for yes / no / OK** (Wim, 2026-11-29: "Popups enkel gebruiken voor ja/nee/ok
@@ -318,11 +332,13 @@ offered in the new-timer dialog.
   (width, header with title and Sluiten, field spacing, actions in the footer: primary first,
   delete on the far right), and every Android bottom sheet the same layout.
 - **Timer**: header chip with running time + stop; start from task card/panel play button or with
-  "+" → Timer. The Tijd tab (every platform) holds Lopende timers (when more than one runs), the shown
-  day's entries with their total (Notion and Toggl Track, earliest first; a Toggl entry opens
-  read only) and Recent (section 5).
-  **Per project groeperen** (Wim, 2026-11-29; a switch on the Tijd tab / Tijd screen, the synced
-  setting `groupByProject`, so it follows you across devices): the day's entries and Recent become one block per project, with the project colour and name and the
+  "+" → Timer. The Tijd tab (every platform) holds Lopende timers (when more than one runs) and
+  Recent (section 5): the last 15 stopped entries from Notion and Toggl Track together, newest
+  first, without the projects Tijd's filter leaves out; a Toggl entry is marked "Toggl", opens on
+  its own screen and has ▶ only when its project has a Notion time database. The shown day's list
+  is gone (Wim, 2026-12-02); the day's entries stay in the calendar.
+  **Per project groeperen** (Wim, 2026-11-29; a switch in Tijd's filter since 2026-12-02, the synced
+  setting `groupByProject`, so it follows you across devices): Recent becomes one block per project, with the project colour and name and the
   total time of the block, in the order of the projects in Settings; entries without a project
   ("Geen project") come last, and inside a block the order stays as without grouping.
 - **Vernieuwen** (Windows and web, top bar, as Time Tracker's refresh): loads the calendars, tasks,
@@ -408,9 +424,15 @@ offered in the new-timer dialog.
   - Day header: weekday and date on one line (today's date in a filled circle), logged time beside
     it or, in a narrow column, small below it. The all-day row only shows when a shown day has an
     all-day item, or while a task is dragged (so it can still be dropped there); no label.
-  - Swipe sideways on the calendar (all four views) for the previous or next period; the content
-    follows the finger and slides on past a quarter of the width or with a fling. The 3-day view
-    moves day by day: as many days as columns dragged (at least one for a fling; Wim, 2026-11-29).
+  - Swipe sideways on the day, 3-day and week grid as in Google Calendar (Wim, 2026-12-02): the
+    days follow the finger with the neighbouring days already drawn beside them while the hour
+    column stays put, and on release they settle with a spring. The 3-day view settles on the
+    nearest day (a fling glides a few days further, at most three); day and week move a whole
+    period once dragged past half of it or flung. The month view swipes a month at a time; the
+    Planning list does not swipe (it scrolls on without end).
+  - Press and hold an empty spot in the day, 3-day or week grid, then drag up or down, to mark a
+    time range in quarter hours (the range shows with its times); letting go opens the same choice
+    as a tap (Afspraak · Tijdslot · Taak · Timer) for that range.
   - The day, 3-day and week grid always covers 00:00-24:00, as on the PC; "Dag begint om" sets
     where it opens (today: an hour before now). Android's Settings offer only "Dag begint om": the
     PC's "Dag eindigt om" fits its hour rows to the window, and the phone keeps a fixed row height. Planned tasks of a day show once that day's events

@@ -1,5 +1,11 @@
 package to.wim.planner.ui.calendar
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +54,7 @@ import to.wim.planner.ui.components.hexColor
 import java.time.LocalDate
 
 /**
- * "Planning" (Wim, 2026-11-29): four weeks from the chosen day as one list, as Google Calendar's
+ * "Planning" (Wim, 2026-11-29): from the chosen day on as one endless list (2026-12-02), as Google Calendar's
  * schedule. A day with nothing on it is left out (today always shows); a month heading starts
  * each new month. A tap on a date opens that day, a tap on an item opens it.
  */
@@ -59,12 +65,17 @@ fun ScheduleView(
     onOpenDay: (LocalDate) -> Unit,
     onOpenEvent: (CalEvent) -> Unit,
     onOpenTask: (Task) -> Unit,
+    onEndReached: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val listState = rememberLazyListState()
+    // Near the end of the list, the next weeks are added (and loaded): it scrolls on without end.
+    val nearEnd by remember { derivedStateOf { listState.layoutInfo.run { totalItemsCount > 0 && (visibleItemsInfo.lastOrNull()?.index ?: 0) >= totalItemsCount - 4 } } }
+    LaunchedEffect(nearEnd, days.size, model.state.loading) { if (nearEnd && !model.state.loading) onEndReached() }
     val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
     val today = Dates.dayOf(model.now, model.zone)
     val list = Agenda.schedule(days, today, input, model.state.membership, model.settings, model.zone) { model.eventsLoaded(it) }
-    LazyColumn(modifier, contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp)) {
+    LazyColumn(modifier, state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp)) {
         list.forEachIndexed { i, (d, items) ->
             if (i == 0 || d.month != list[i - 1].first.month) {
                 item(key = "m:$d") {

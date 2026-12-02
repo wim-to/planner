@@ -121,7 +121,7 @@ import java.time.LocalDate
 sealed interface EventTarget {
     data class Existing(val event: CalEvent) : EventTarget
 
-    data class New(val start: Long, val slot: Boolean) : EventTarget
+    data class New(val start: Long, val slot: Boolean, val end: Long? = null) : EventTarget
 }
 
 /**
@@ -136,7 +136,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val existing = (target as? EventTarget.Existing)?.event
     val isSlot = existing?.let(model::isSlot) ?: (target as EventTarget.New).slot
     val start0 = existing?.start ?: (target as EventTarget.New).start
-    val end0 = existing?.end ?: (start0 + Dates.HOUR)
+    val end0 = existing?.end ?: (target as EventTarget.New).end?.takeIf { it > start0 } ?: (start0 + Dates.HOUR)
     val allDay0 = existing?.allDay ?: false
     val slotInfo = existing?.let { Slots.parse(it.description, it.title, model.settings) }
     val writable = model.data.calendars.filter { it.writable }
@@ -329,9 +329,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 PlainField(description, { description = it }, stringResource(R.string.description_hint), Modifier.weight(1f), enabled = canEdit, singleLine = false)
             }
             if (existing != null) Invitation(existing, vm, context, showGuests = !editGuests)
-            if (existing != null && existing.guests.isNotEmpty()) {
+            if (existing != null && !existing.allDay && !model.isSlot(existing)) {
                 FormDivider()
-                // The tasks linked to this meeting live in Planner's own synced storage.
+                // The tasks linked to this event live in Planner's own synced storage (any timed event, as a meeting).
                 SectionTitle(stringResource(R.string.meeting_tasks), Modifier.padding(start = FormIndent - 16.dp), place = Place.PLANNER)
                 val kids = model.state.membership.members[existing.key].orEmpty()
                 if (kids.isEmpty()) Text(stringResource(R.string.meeting_no_tasks), Modifier.padding(start = FormIndent, end = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)

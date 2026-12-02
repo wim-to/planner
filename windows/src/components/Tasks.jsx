@@ -1,26 +1,34 @@
-// Taken: deadline buckets in time order, planned tasks behind "N ingepland", the Tonen filter,
-// the task form of "+" and the full-screen board. The list is also the drop target to unplan a task.
+// Taken: deadline buckets in time order (planned tasks inline, with a calendar icon), the Tonen
+// filter (calendar only), Taken's own project filter, the task form of "+" and the full-screen
+// board. The list is also the drop target to unplan a task.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowMaximize20Regular, ArrowMinimize20Regular, ErrorCircle16Regular, Play16Filled, ReOrderDotsVertical16Regular } from '@fluentui/react-icons';
+import { Add20Regular, ArrowMaximize20Regular, ArrowMinimize20Regular, CalendarCheckmark16Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Play16Filled, Play20Regular, ReOrderDotsVertical16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { deadlineBuckets } from '../lib/planning.js';
 import { calendarsByAccount } from '../lib/calendars.js';
-import { taskFieldDefs, taskTargets } from '../lib/newKinds.js';
+import { canTrackTime, taskFieldDefs, taskTargets } from '../lib/newKinds.js';
+import { filterActive, setShown, withoutHidden } from '../lib/projectFilter.js';
 import { extraProperties, initialExtraValues } from '../lib/extraFields.js';
 import { sourceAccount, sourceFields } from '../lib/settings.js';
 import { dateProps } from '../lib/notion.js';
 import { parseAny, isDateOnly } from '../lib/dates.js';
 import { startDrag, useDropTarget } from '../dnd.js';
 import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, fmtDate, fmtTime, useLocale, useT } from './ui.jsx';
-import { useColors, useVisibleData } from './Calendar.jsx';
+import { useColors } from './Calendar.jsx';
 import { ExtraFields } from './ExtraFields.jsx';
 
 function useBuckets() {
-  const data = useVisibleData();
+  const tasksMap = useStore((s) => s.tasks);
+  // Taken's own filter (this device), not "Tonen": that one only filters the calendar.
+  const hidden = useStore((s) => s.device.tasksHidden);
   const weekStart = useStore((s) => s.settings.weekStart);
   // Re-bucket once an hour (today moves on), not on every clock tick.
   const hour = useStore((s) => Math.floor(s.now / 3600000));
-  return useMemo(() => deadlineBuckets(data.tasks, new Date(hour * 3600000), weekStart), [data.tasks, weekStart, hour]);
+  return useMemo(() => {
+    const seen = new Set();
+    const tasks = withoutHidden(Object.values(tasksMap).flatMap((v) => v.list), hidden).filter((x) => !seen.has(x.key) && seen.add(x.key));
+    return deadlineBuckets(tasks, new Date(hour * 3600000), weekStart);
+  }, [tasksMap, hidden, weekStart, hour]);
 }
 
 const bucketTitle = (b, t) => t(`bucket.${b.kind}`);
@@ -39,7 +47,7 @@ export function TaskCard({ task }) {
   return (
     <div className="card" style={{ '--c': colors.taskColor(task) }}>
       <span className="bar" aria-hidden="true" />
-      {/* The handle shows the card can be dragged (onto the calendar, a slot or a meeting); the whole card drags. */}
+      {/* The handle shows the card can be dragged (onto the calendar or onto any event); the whole card drags. */}
       <span className="grip" aria-hidden="true" onPointerDown={drag}>
         <ReOrderDotsVertical16Regular />
       </span>
@@ -54,7 +62,12 @@ export function TaskCard({ task }) {
         <div className="meta">
           {project && <span>{project.name}</span>}
           {deadline && <span className={late ? 'late' : ''}>{fmtDate(deadline, locale)}{!isDateOnly(task.deadline) ? ` ${fmtTime(deadline)}` : ''}</span>}
-          {task.ps && <span>{t('task.plannedAt', { when: fmtDate(parseAny(task.ps), locale) })}</span>}
+          {task.ps && (
+            <span className="planned-at">
+              <CalendarCheckmark16Regular aria-hidden="true" />
+              {t('task.plannedAt', { when: fmtDate(parseAny(task.ps), locale) })}
+            </span>
+          )}
         </div>
       </button>
       {project && project.time && (
@@ -68,25 +81,17 @@ export function TaskCard({ task }) {
   );
 }
 
+/** One deadline bucket: open and planned tasks in one list (a planned card shows a calendar icon). */
 function Bucket({ b }) {
   const t = useT();
-  const [showPlanned, setShowPlanned] = useState(false);
   return (
     <section className="bucket" aria-label={bucketTitle(b, t)}>
       <h3 className={b.kind === 'overdue' ? 'late' : ''}>
         {bucketTitle(b, t)}
       </h3>
-      {b.open.map((task) => (
+      {b.tasks.map((task) => (
         <TaskCard key={task.key} task={task} />
       ))}
-      {b.planned.length > 0 && (
-        <>
-          <button type="button" className="planned-toggle" aria-expanded={showPlanned} onClick={() => setShowPlanned(!showPlanned)}>
-            {showPlanned ? t('bucket.hidePlanned') : t('bucket.planned', { n: b.planned.length })}
-          </button>
-          {showPlanned && b.planned.map((task) => <TaskCard key={task.key} task={task} />)}
-        </>
-      )}
     </section>
   );
 }
@@ -155,7 +160,40 @@ export function TaskList({ board = false }) {
   );
 }
 
-/** Above the list: only "full screen". A new task is made with "+" in the top bar. */
+/**
+ * The buttons on the Taken / Tijd tab row for the active tab: Taken has "add task" (the same form
+ * as "+" → Taak), its filter and the board; Tijd has "start timer" (the same form as "+" → Timer,
+ * only when time tracking is possible) and its filter.
+ */
+export function TabActions({ tab }) {
+  const t = useT();
+  const openPanel = useStore((s) => s.openPanel);
+  const projects = useStore((s) => s.settings.projects);
+  const canTrack = useStore((s) => canTrackTime(s.settings.projects, s.accounts));
+  const hidden = useStore((s) => (tab === 'time' ? s.device.timeHidden : s.device.tasksHidden));
+  const active = filterActive(hidden, projects);
+  const title = t(tab === 'time' ? 'filter.time' : 'filter.tasks');
+  return (
+    <>
+      {tab === 'tasks' ? (
+        <IconButton label={t('task.new')} onClick={() => openPanel({ type: 'new', kind: 'task' })}>
+          <Add20Regular />
+        </IconButton>
+      ) : (
+        canTrack && (
+          <IconButton label={t('timer.new')} onClick={() => openPanel({ type: 'new', kind: 'timer' })}>
+            <Play20Regular />
+          </IconButton>
+        )
+      )}
+      <IconButton label={active ? t('filter.activeLabel', { title }) : title} className={`icon-btn${active ? ' has-dot' : ''}`} onClick={() => openPanel({ type: tab === 'time' ? 'timeFilter' : 'tasksFilter' })}>
+        {active ? <Filter20Filled /> : <Filter20Regular />}
+      </IconButton>
+      {tab === 'tasks' && <BoardButton />}
+    </>
+  );
+}
+
 /** Opens Taken as a board (on the Taken / Tijd tab row). */
 export function BoardButton() {
   const t = useT();
@@ -185,7 +223,45 @@ export function Board() {
   );
 }
 
-/** "Tonen": which calendars and projects are shown (synced settings), in the side panel. */
+/**
+ * Taken's or Tijd's own filter (`tab`), in the side panel: which projects the tab lists, kept on
+ * this device only (device.tasksHidden / device.timeHidden). Tijd also has "Per project groeperen".
+ */
+export function TabFilterPanel({ tab, onClose }) {
+  const t = useT();
+  const projects = useStore((s) => s.settings.projects);
+  const field = tab === 'time' ? 'timeHidden' : 'tasksHidden';
+  const hidden = useStore((s) => s.device[field]);
+  const setDevice = useStore((s) => s.setDevice);
+  const grouped = useStore((s) => s.settings.groupByProject);
+  const updateSettings = useStore((s) => s.updateSettings);
+  // Tijd lists the projects that record time (a Notion time database or Toggl Track).
+  const list = tab === 'time' ? projects.filter((p) => p.time || p.toggl) : projects;
+  return (
+    <SidePanel title={t(tab === 'time' ? 'filter.time' : 'filter.tasks')} onClose={onClose}>
+      {list.length > 0 && (
+        <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 0 }}>
+          <legend className="section-title">{t('filter.projects')}</legend>
+          {list.map((p) => (
+            <label key={p.id} className="check">
+              <input type="checkbox" checked={!hidden.includes(p.id)} onChange={(e) => setDevice({ [field]: setShown(hidden, p.id, e.target.checked) })} />
+              <span className="sq" style={{ '--c': p.color }} aria-hidden="true" />
+              {p.name}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {tab === 'time' && (
+        <label className="check">
+          <input type="checkbox" checked={grouped} onChange={(e) => updateSettings((x) => ({ ...x, groupByProject: e.target.checked }))} />
+          {t('time.groupByProject')}
+        </label>
+      )}
+    </SidePanel>
+  );
+}
+
+/** "Tonen": which calendars and projects the calendar shows (synced settings), in the side panel. */
 export function FilterPanel({ onClose }) {
   const t = useT();
   const calendars = useStore((s) => s.calendars);
@@ -198,6 +274,7 @@ export function FilterPanel({ onClose }) {
   const groups = calendarsByAccount(calendars, googleAccounts || []);
   return (
     <SidePanel title={t('filter.title')} onClose={onClose}>
+      <p className="muted small" style={{ margin: 0 }}>{t('filter.calendarOnly')}</p>
       {groups.map((g, i) => (
         <fieldset key={g.acct} className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 0 }}>
           {/* More than one Google account: the calendars per account, headed by its e-mail. */}

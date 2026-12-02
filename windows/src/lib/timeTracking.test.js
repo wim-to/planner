@@ -225,6 +225,15 @@ test('recent entries: the done ones of every project, newest first, at most 15; 
   const merged = mergeRecent([[e('a', 8), e('b', 12)], [e('c', 10), e('a', 8), e('r', 13, true)]]);
   assert.deepEqual(merged.map((x) => x.id), ['b', 'c', 'a']);
   assert.equal(mergeRecent([Array.from({ length: 20 }, (_, i) => e(`x${i}`, i))]).length, 15);
+  // Toggl Track's stopped entries join the list; the Tijd filter's hidden projects are left out before the limit.
+  const { recentList } = await import('./timeTracking.js');
+  const n = (id, h, projectId) => ({ ...e(id, h), projectId });
+  const tg = (id, h, projectId, running = false) => ({ ...e(id, h, running), projectId, source: 'toggl' });
+  const mixed = recentList([n('a', 8, 'p'), n('b', 12, 'q')], [tg('toggl:1', 10, 'p'), tg('toggl:2', 14, 'p', true)]);
+  assert.deepEqual(mixed.map((x) => x.id), ['b', 'toggl:1', 'a']);
+  assert.deepEqual(recentList([n('a', 8, 'p'), n('b', 12, 'q')], [tg('toggl:1', 10, 'p')], ['p']).map((x) => x.id), ['b']);
+  const many = Array.from({ length: 20 }, (_, i) => n(`h${i}`, i, 'hidden'));
+  assert.deepEqual(recentList([...many, n('kept', 1, 'p')], [], ['hidden']).map((x) => x.id), ['kept']);
   const entry = { projectId: 'p', description: 'Mail', taskIds: ['t1'], opdrachtIds: ['o1'], extraValues: { Klant: 'Acme' } };
   assert.deepEqual(restartDetails(entry), { projectId: 'p', description: 'Mail', taskPageId: 't1', opdrachtId: 'o1', extraValues: { Klant: 'Acme' } });
   assert.deepEqual(restartDetails({ projectId: 'p', description: '', taskIds: [], opdrachtIds: [], extraValues: {} }), { projectId: 'p', description: '', taskPageId: null, opdrachtId: null, extraValues: {} });

@@ -20,11 +20,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.TaskAlt
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.KeyboardReturn
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -36,11 +35,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
@@ -48,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,9 +68,10 @@ import to.wim.planner.ui.drag.dragSource
 import java.time.LocalDate
 
 /**
- * Taken: open tasks grouped by deadline (Te laat, per day, Volgende week, Later, Zonder
- * deadline); planned ones collapse behind "N ingepland". While a task is dragged, this panel
- * is the "back to Taken" drop zone.
+ * Taken: every open task in one list, grouped by deadline (Te laat, per day, Volgende week, Later,
+ * Zonder deadline); a planned task stays in its group with a small calendar mark (Wim,
+ * 2026-12-02). [hidden] is Taken's own project filter. While a task is dragged, this panel is the
+ * "back to Taken" drop zone.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -85,6 +82,7 @@ fun TasksPanel(
     onPlay: (Task) -> Unit,
     onSetup: () -> Unit,
     onRetry: () -> Unit,
+    hidden: Set<String>,
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     header: @Composable () -> Unit = {},
@@ -92,12 +90,9 @@ fun TasksPanel(
     val res = LocalResources.current
     val zone = model.zone
     val today = Dates.dayOf(model.now, zone)
-    val expanded = remember { mutableStateMapOf<String, Boolean>() }
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val tasks = model.data.tasks.filter { model.taskVisible(it) }
-    val groups = TaskGrouping.group(tasks, today, model.settings.weekStart, model.settings.projects.map { it.id }) {
-        !Planning.inTaken(it, model.now, zone)
-    }
+    val tasks = model.data.tasks.filter { TaskGrouping.inPanel(it, hidden) }
+    val groups = TaskGrouping.group(tasks, today, model.settings.weekStart, model.settings.projects.map { it.id }) { false }
     val draggingPlanned = (drag.item as? DragItem.TaskItem)?.task?.let { !Planning.inTaken(it, model.now, zone) || it.ps != null } == true
 
     DisposableEffect(drag) {
@@ -122,17 +117,6 @@ fun TasksPanel(
                             GroupHeader(Format.group(res, g.group), g.open.size, late = g.group == DeadlineGroup.Late, color = containerColor)
                         }
                         items(g.open, key = { "t:${it.id}" }) { t -> TaskRow(t, model, drag, onOpenTask, onPlay) }
-                        if (g.planned.isNotEmpty()) {
-                            val open = expanded[key] == true
-                            item(key = "p:$key") {
-                                TextButton(onClick = { expanded[key] = !open }, modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp)) {
-                                    Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(pluralStringResource(R.plurals.tasks_planned, g.planned.size, g.planned.size))
-                                }
-                            }
-                            if (open) items(g.planned, key = { "tp:${it.id}" }) { t -> TaskRow(t, model, drag, onOpenTask, onPlay) }
-                        }
                     }
                 }
             }
@@ -277,6 +261,9 @@ fun TaskRow(t: Task, model: CalendarModel, drag: DragController, onOpenTask: (Ta
                 plan?.let {
                     val day = Format.dayMedium(Dates.dayOf(it.start, model.zone))
                     if (project != null || t.deadline != null) Text(" · ", style = small, color = variant)
+                    // Planned: a small calendar mark before the planned day and time.
+                    Icon(Icons.Outlined.EventAvailable, stringResource(R.string.task_planned), Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(2.dp))
                     Text(if (it.allDay) day else day + " " + Format.time(it.start), style = small, color = variant, maxLines = 1)
                 }
             }

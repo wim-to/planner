@@ -817,3 +817,22 @@ to edit in Toggl.
   device (Android: its own no-backup file, never in Android's backup). No new permission: online
   or offline is read from the answers, not from Android's network state.
 
+## 2026-12-02: Android feedback round (four screen recordings)
+
+- **Tasks on any event:** a task dropped on any timed event that is not a slot is linked to it in
+  the `planning` document, as meetings already were. The document format stays the same (a link
+  is `{ cal, ev, o? }` whatever the event), so older app versions still read it; they only draw
+  the task as linked when the event has guests.
+- **Own filters for Taken and Tijd, on the device only:** the menu's project checkboxes (the synced
+  `hidden` flag) now filter only the calendar. Taken and Tijd each get a project filter that is not
+  synced, so the synced settings format is untouched and each device can show its own lists.
+- **Taken and Tijd get their own "new" buttons:** Wim asked for an add-task button in Taken and a
+  start-timer button in Tijd; this is an exception to "one + for everything new" (2026-11-29). Both
+  open the same forms as "+".
+- **Grid swipe (Android) without a pager:** the day, 3-day and week grid draws the days before and
+  after the shown ones and moves them with the finger (an `Animatable` offset settled with a spring),
+  instead of a `HorizontalPager`, so the hour column stays fixed and the vertical scroll position is
+  shared by all days. No new dependency.
+- **Planning scrolls on:** the list grows by four weeks near its end, up to two years ahead (Android)
+  or 364 days (Windows/web), instead of paging by four weeks.
+

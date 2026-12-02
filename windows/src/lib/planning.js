@@ -70,6 +70,12 @@ export function slotDescription(projectName, tasks) {
 /** A slot is an event in the slot calendar without guests. */
 export const isSlot = (ev, slotCal) => !!slotCal && ev.calId === slotCal && !ev.hasGuests && !ev.allDay;
 export const isMeeting = (ev) => !!ev.hasGuests;
+/**
+ * Whether tasks can be linked to an event (links in planning.meetings): every timed event that is
+ * not a slot, and a meeting even when it lasts all day. A plain event hosts tasks like a meeting;
+ * only the look ("meeting" icon and label) stays for events with guests.
+ */
+export const hostsTasks = (ev, slotCal) => !!ev && !isSlot(ev, slotCal) && (isMeeting(ev) || !ev.allDay);
 
 /** The planning value for a timed range or a whole day. */
 export function planRange(start, end, allDay = false) {
@@ -169,7 +175,8 @@ export const BUCKETS = ['overdue', 'today', 'tomorrow', 'restOfWeek', 'nextWeek'
  * Morgen, Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende maand,
  * Later, Zonder deadline. Each period starts where the one before ends, so a deadline lands in
  * exactly one; empty buckets are left out.
- * Each: {id, kind, open: [], planned: []} with kind one of BUCKETS.
+ * Each: {id, kind, tasks: [], open: [], planned: []} with kind one of BUCKETS; `tasks` is open and
+ * planned together in one list (Taken shows planned tasks inline, marked with a calendar icon).
  */
 export function deadlineBuckets(tasks, today, weekStart = 1) {
   const t0 = dayStart(today);
@@ -180,7 +187,7 @@ export function deadlineBuckets(tasks, today, weekStart = 1) {
   // Exclusive end of each period, never before the end of the one before.
   const ends = [t0, addDays(t0, 1), addDays(t0, 2), weekEnd, addDays(weekEnd, 7), addDays(weekEnd, 14), monthEnd, nextMonthEnd];
   for (let i = 1; i < ends.length; i++) if (ends[i] < ends[i - 1]) ends[i] = ends[i - 1];
-  const buckets = BUCKETS.map((kind) => ({ id: kind, kind, open: [], planned: [] }));
+  const buckets = BUCKETS.map((kind) => ({ id: kind, kind, tasks: [], open: [], planned: [] }));
   for (const task of tasks) {
     if (task.done) continue;
     const d = deadlineDay(task);
@@ -191,13 +198,15 @@ export function deadlineBuckets(tasks, today, weekStart = 1) {
       if (i === -1) i = ends.length;
     }
     (task.ps ? buckets[i].planned : buckets[i].open).push(task);
+    buckets[i].tasks.push(task);
   }
   const order = (a, b) => (deadlineDay(a) || 0) - (deadlineDay(b) || 0) || String(a.title).localeCompare(String(b.title));
   for (const b of buckets) {
+    b.tasks.sort(order);
     b.open.sort(order);
     b.planned.sort(order);
   }
-  return buckets.filter((b) => b.open.length || b.planned.length);
+  return buckets.filter((b) => b.tasks.length);
 }
 
 // ---- day layout ----
@@ -246,7 +255,7 @@ export function eventsLoadedOn(day, loaded) {
 }
 
 /**
- * The blocks of one day: events (slots with their tasks, meetings with their linked tasks) and
+ * The blocks of one day: events (slots with their tasks, other events with their linked tasks) and
  * loose planned tasks, these only once the day's events are loaded (`loadedRange`, see
  * eventsLoadedOn). Returns {allDay: [...], timed: [...with col/cols]} in minutes of the day.
  */
@@ -268,7 +277,7 @@ export function dayBlocks({ day, events, tasks, meetings, slotCal, loadedRange }
       block.project = parsed.project;
       block.tasks = parsed.keys.map((k) => byKey[k] || { key: k, missing: true });
       parsed.keys.forEach((k) => inSlot.add(k));
-    } else if (block.kind === 'meeting') {
+    } else if (hostsTasks(ev, slotCal)) {
       block.tasks = meetingTasks(meetings, ev, byKey);
     }
     if (ev.allDay) allDay.push(block);
@@ -278,7 +287,7 @@ export function dayBlocks({ day, events, tasks, meetings, slotCal, loadedRange }
     if (task.done || inSlot.has(task.key)) continue;
     const tt = taskTimes(task);
     if (!tt || !(tt.start < d1 && tt.end > d0)) continue;
-    if (linked.has(task.key) && timed.some((b) => b.kind === 'meeting' && b.tasks.includes(task))) continue;
+    if (linked.has(task.key) && timed.some((b) => b.type === 'event' && b.kind !== 'slot' && b.tasks.includes(task))) continue;
     const block = { type: 'task', id: `task:${task.key}`, task };
     if (tt.allDay) allDay.push(block);
     else timed.push({ ...block, ...clip(tt.start, tt.end) });

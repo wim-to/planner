@@ -143,6 +143,13 @@ object TimeTracking {
     fun mergeRecent(lists: List<List<TimeEntry>>, limit: Int = RECENT_LIMIT): List<TimeEntry> =
         lists.flatten().filter { !it.running }.distinctBy { it.id }.sortedByDescending { it.start }.take(limit)
 
+    /**
+     * "Recent" in Tijd (Wim, 2026-12-02): the Notion entries and the stopped Toggl Track ones
+     * together, newest first, without the projects Tijd's filter leaves out ([hidden]).
+     */
+    fun recentWithToggl(recent: List<TimeEntry>, toggl: List<TimeEntry>, hidden: Set<String>, limit: Int = RECENT_LIMIT): List<TimeEntry> =
+        mergeRecent(listOf(recent, toggl.filter { it.end != null }).map { l -> l.filter { it.projectId !in hidden } }, limit)
+
     /** What ▶ on an entry starts again: the same project, description, task, opdracht and extra values. */
     data class Restart(val projectId: String, val description: String, val taskId: String?, val opdrachtId: String?, val extraValues: Map<String, String>)
 

@@ -62,6 +62,9 @@ export const sourceId = (project, i) => `${project.id}#${i}`;
 const rawErrText = (e) => (e && e.message) || String(e);
 const SERVICE_NAMES = ['google', 'notion', 'clickup', 'toggl'];
 const DEVICE_KEY = 'planner.device';
+// Planning: four weeks at first, four more each time it is scrolled to the end, at most a year.
+const SCHEDULE_DAYS = 28;
+const SCHEDULE_MAX_DAYS = 364;
 /** The project of the last timer started on this device (device-only, never synced). */
 export const LAST_TIME_PROJECT_KEY = 'planner.lastTimeProject';
 /** The running timer chosen with "Hier verdergaan" when several run (device-only, never synced). */
@@ -85,7 +88,9 @@ let flushRun = null;
 
 function readDevice(storage) {
   const d = storage.get(DEVICE_KEY) || {};
-  return { view: d.view || null, anchor: d.anchor || ymd(new Date()), tab: d.tab === 'time' ? 'time' : 'tasks', board: false, dockOpen: d.dockOpen !== false };
+  // tasksHidden / timeHidden: the projects Taken and Tijd leave out (their own filters, this device only).
+  const ids = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string') : []);
+  return { view: d.view || null, anchor: d.anchor || ymd(new Date()), tab: d.tab === 'time' ? 'time' : 'tasks', board: false, dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden) };
 }
 
 export const useStore = create((set, get) => {
@@ -134,7 +139,7 @@ export const useStore = create((set, get) => {
   };
   const saveDevice = () => {
     const s = get();
-    s.platform?.storage.set(DEVICE_KEY, { view: s.device.view, anchor: s.device.anchor, tab: s.device.tab, dockOpen: s.device.dockOpen });
+    s.platform?.storage.set(DEVICE_KEY, { view: s.device.view, anchor: s.device.anchor, tab: s.device.tab, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden });
   };
   // The offline copy: everything needed to open and work without a connection.
   const saveCache = () => {
@@ -184,7 +189,10 @@ export const useStore = create((set, get) => {
   const findTask = (key) => allTasks().find((x) => x.key === key) || null;
   const shownRange = () => {
     const s = get();
-    return viewRange(s.device.view || defaultView(s.settings.view, window.innerWidth), parseYMD(s.device.anchor), s.settings.weekStart);
+    const view = s.device.view || defaultView(s.settings.view, window.innerWidth);
+    const r = viewRange(view, parseYMD(s.device.anchor), s.settings.weekStart);
+    // Planning scrolls on without end: it shows (and loads) as many days as scrolled to.
+    return view === 'schedule' ? { ...r, end: addDays(r.start, s.scheduleLen) } : r;
   };
   // For the outbox: the item as this device has it (raw, for the answer to a queued change) and its name.
   const currentRaw = (service, id) => {
@@ -230,7 +238,7 @@ export const useStore = create((set, get) => {
     settings: defaultSettings(),
     planning: emptyPlanning(),
     syncStatus: 'saved',
-    device: { view: null, anchor: ymd(new Date()), tab: 'tasks', board: false, dockOpen: true },
+    device: { view: null, anchor: ymd(new Date()), tab: 'tasks', board: false, dockOpen: true, tasksHidden: [], timeHidden: [] },
     accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false }, toggl: { connected: false }, list: { google: [], notion: [], clickup: [], toggl: [] } },
     signingIn: null,
     calendars: [],
@@ -258,6 +266,8 @@ export const useStore = create((set, get) => {
     panel: null,
     // The month folded out under the period title (as Google Calendar); this window only.
     monthOpen: false,
+    /** Days the Planning list shows from the chosen day; grows as it is scrolled (moreSchedule). */
+    scheduleLen: SCHEDULE_DAYS,
     confirm: null,
     toasts: [],
     updateReady: null,
@@ -555,12 +565,12 @@ export const useStore = create((set, get) => {
 
     // ---------- view ----------
     setView(view) {
-      set((s) => ({ device: { ...s.device, view } }));
+      set((s) => ({ device: { ...s.device, view }, scheduleLen: SCHEDULE_DAYS }));
       saveDevice();
       loadShown();
     },
     setAnchor(date) {
-      set((s) => ({ device: { ...s.device, anchor: ymd(date) } }));
+      set((s) => ({ device: { ...s.device, anchor: ymd(date) }, scheduleLen: SCHEDULE_DAYS }));
       saveDevice();
       loadShown();
     },
@@ -570,6 +580,15 @@ export const useStore = create((set, get) => {
     },
     range,
     saveCacheSoon,
+    /**
+     * Planning scrolled near its end: four more weeks, loaded through the normal range loading. Only
+     * once the days shown so far are loaded, and at most a year ahead.
+     */
+    moreSchedule() {
+      if (get().scheduleLen >= SCHEDULE_MAX_DAYS || !rangeInside(shownRange(), get().loadedRange)) return;
+      set((s) => ({ scheduleLen: Math.min(SCHEDULE_MAX_DAYS, s.scheduleLen + SCHEDULE_DAYS) }));
+      loadShown();
+    },
     toggleMonth: () => set((s) => ({ monthOpen: !s.monthOpen })),
     openPanel: (panel) => set({ panel }),
     closePanel: () => set({ panel: null }),

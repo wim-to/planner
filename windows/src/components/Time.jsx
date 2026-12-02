@@ -1,11 +1,11 @@
-// Tijd: the running timer, the day's entries, the new-timer form (shown by "+") and the stop panel
-// when Notion needs an opdracht or a description first.
-import { useEffect, useState } from 'react';
+// Tijd: the running timers, the recent entries (Notion and Toggl Track), the new-timer form (shown
+// by "+" and the tab row) and the stop panel when Notion needs an opdracht or a description first.
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowClockwise20Regular, Delete16Regular, ErrorCircle16Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, sameDay } from '../lib/dates.js';
-import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, capitalize, fmtShortDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
-import { currentRunning, runningTimers, startAt } from '../lib/timeTracking.js';
+import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, fmtShortDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+import { currentRunning, recentList, runningTimers, startAt } from '../lib/timeTracking.js';
 import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime } from '../lib/newKinds.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
@@ -63,40 +63,17 @@ function EntryGroups({ entries, grouped, render }) {
   );
 }
 
-/** The "Per project" switch (synced setting groupByProject) above the lists of entries. */
-function GroupSwitch() {
+export function TimePane() {
   const t = useT();
-  const on = useStore((s) => s.settings.groupByProject);
-  const updateSettings = useStore((s) => s.updateSettings);
-  return (
-    <label className="check" style={{ alignSelf: 'flex-start' }}>
-      <input type="checkbox" checked={on} onChange={(e) => updateSettings((x) => ({ ...x, groupByProject: e.target.checked }))} />
-      {t('time.groupByProject')}
-    </label>
-  );
-}
-
-export function TimePane({ mini = false }) {
-  const t = useT();
-  const locale = useLocale();
-  const dur = useDuration();
-  const notionEntries = useStore((s) => s.entries);
-  const togglEntries = useStore((s) => s.togglEntries);
   const notionErrors = useStore((s) => s.timeErrors);
   const togglErrors = useStore((s) => s.togglErrors);
   const projects = useStore((s) => s.settings.projects);
   const notion = useStore((s) => s.accounts.notion.connected);
   const toggl = useStore((s) => !!s.accounts.toggl?.connected);
-  const openPanel = useStore((s) => s.openPanel);
-  const grouped = useStore((s) => s.settings.groupByProject);
-  const anchor = useStore((s) => s.device.anchor);
-  const day = new Date(`${anchor}T00:00:00`);
   // Timers need a Notion time database; Toggl Track projects are only shown.
   const timers = notion && projects.some((p) => p.time);
   const togglOn = toggl && projects.some((p) => p.toggl);
   const timeErrors = { ...notionErrors, ...togglErrors };
-  const list = [...notionEntries, ...togglEntries].filter((e) => e.start && sameDay(e.start, day)).sort((a, b) => a.start - b.start);
-  const total = list.reduce((m, e) => m + ((e.end || (e.running ? new Date() : e.start)) - e.start) / 60000, 0);
   if (!timers && !togglOn) return <p className="empty">{t('time.notSetUp')}</p>;
   return (
     <div className="stack">
@@ -107,36 +84,6 @@ export function TimePane({ mini = false }) {
         </div>
       ))}
       <RunningTimers />
-      <GroupSwitch />
-      {!mini && (
-        <>
-          <div className="row">
-            <h3 className="grow" style={{ fontSize: 14 }}>{capitalize(day.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
-            <span className="muted">{dur(total)}</span>
-          </div>
-          {list.length ? (
-            <EntryGroups
-              entries={list}
-              grouped={grouped}
-              render={(e) => {
-                const p = projects.find((x) => x.id === e.projectId);
-                return (
-                  <button key={e.id} type="button" className="list-row result" onClick={() => openPanel({ type: 'time', id: e.id })}>
-                    <span className="sq" style={{ '--c': p ? p.color : undefined }} aria-hidden="true" />
-                    <span className="grow ellipsis">{e.description || t('timer.noDescription')}</span>
-                    {e.source === 'toggl' && <PlaceIcon place="toggl" />}
-                    <span className="muted small">
-                      {fmtTime(e.start)}–{e.end ? fmtTime(e.end) : t('timer.now')}
-                    </span>
-                  </button>
-                );
-              }}
-            />
-          ) : (
-            <p className="empty">{t('time.none')}</p>
-          )}
-        </>
-      )}
       <RecentEntries />
     </div>
   );
@@ -197,11 +144,18 @@ function RunningTimers() {
   );
 }
 
-/** "Recent": the last 15 stopped entries over all time projects, each with ▶ (start again with the same details). */
+/**
+ * "Recent": the last 15 stopped entries over all time projects and Toggl Track, without the projects
+ * the Tijd filter hides. A Notion entry has ▶ (start again with the same details); a Toggl Track
+ * entry has ▶ only when its project also has a Notion time database (timers start in Notion).
+ */
 function RecentEntries() {
   const t = useT();
   const locale = useLocale();
   const recent = useStore((s) => s.recent);
+  const togglEntries = useStore((s) => s.togglEntries);
+  const hidden = useStore((s) => s.device.timeHidden);
+  const list = useMemo(() => recentList(recent.list, togglEntries, hidden), [recent.list, togglEntries, hidden]);
   const grouped = useStore((s) => s.settings.groupByProject);
   const projects = useStore((s) => s.settings.projects);
   const showNotionLink = useStore((s) => s.settings.showNotionLink);
@@ -219,18 +173,22 @@ function RecentEntries() {
           </button>
         </div>
       )}
-      {recent.list.length ? (
+      {list.length ? (
         <EntryGroups
-          entries={recent.list}
+          entries={list}
           grouped={grouped}
           render={(e) => {
             const p = projects.find((x) => x.id === e.projectId);
+            const isToggl = e.source === 'toggl';
             return (
               <div key={e.id} className="list-row">
                 <span className="sq" style={{ '--c': p ? p.color : undefined }} aria-hidden="true" />
                 <button type="button" className="result grow" style={{ padding: '4px 0', minWidth: 0 }} onClick={() => openPanel({ type: 'time', id: e.id })}>
                   <span className="stack grow" style={{ gap: 0, minWidth: 0 }}>
-                    <span className="ellipsis">{e.description || t('timer.noDescription')}</span>
+                    <span className="row" style={{ gap: 4, minWidth: 0 }}>
+                      <span className="ellipsis">{e.description || t('timer.noDescription')}</span>
+                      {isToggl && <PlaceIcon place="toggl" />}
+                    </span>
                     <span className="muted small ellipsis">
                       {/* Grouped, the project is the group's heading: the row keeps the room for the date and times. */}
                       {p && !grouped ? `${p.name} · ` : ''}
@@ -238,19 +196,21 @@ function RecentEntries() {
                     </span>
                   </span>
                 </button>
-                {showNotionLink && e.url && (
+                {showNotionLink && e.url && !isToggl && (
                   <IconButton label={t('task.openNotion')} onClick={() => platform.openExternal(e.url)}>
                     <Open16Regular />
                   </IconButton>
                 )}
-                {showArchiveAction && (
+                {showArchiveAction && !isToggl && (
                   <IconButton label={t('common.delete')} className="icon-btn danger" onClick={() => deleteEntry(e)}>
                     <Delete16Regular />
                   </IconButton>
                 )}
-                <IconButton label={t('timer.restart')} onClick={() => restartEntry(e)}>
-                  <Play16Filled />
-                </IconButton>
+                {(!isToggl || (p && p.time)) && (
+                  <IconButton label={t('timer.restart')} onClick={() => restartEntry(e)}>
+                    <Play16Filled />
+                  </IconButton>
+                )}
               </div>
             );
           }}
@@ -313,7 +273,7 @@ export function MiniTimer() {
             <Play16Filled /> {t('timer.new')}
           </button>
         )}
-        {google ? <TimePane mini /> : <p className="empty">{t('signin.body')}</p>}
+        {google ? <TimePane /> : <p className="empty">{t('signin.body')}</p>}
       </div>
     </div>
   );

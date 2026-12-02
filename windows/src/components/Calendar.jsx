@@ -1,11 +1,12 @@
 // The calendar: Day / 3 days / Week (time grid) and Month. Events, slots with their tasks,
-// meetings with their linked tasks, loose planned tasks, the now line and the time lane.
+// every other event with its linked tasks, loose planned tasks, the now line and the time lane.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarLtr16Regular, ChevronLeft20Regular, ChevronRight20Regular, ErrorCircle16Regular, People16Regular, ReOrderDotsVertical16Regular, TaskListLtr20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { dayStart, minutesOfDay, sameDay, viewRange, weekday, ymd, parseYMD } from '../lib/dates.js';
+import { addDays, dayStart, minutesOfDay, sameDay, viewRange, weekday, ymd, parseYMD } from '../lib/dates.js';
 import { DEFAULT_TASK_MINUTES, atMinutes, dayBlocks, insertIndex, minutesAt, moveItem, scheduleDays, snapStart } from '../lib/planning.js';
 import { totalsByDay } from '../lib/timeTracking.js';
+import { dotColorsByDay } from '../lib/dayDots.js';
 import { startDrag, useDropTarget } from '../dnd.js';
 import { fmtTime, useDuration, useLocale, useT } from './ui.jsx';
 import { hourLabel } from '../lib/format.js';
@@ -57,7 +58,7 @@ export function Calendar() {
     <>
       <MiniMonth />
       <LoadBanner />
-      {view === 'month' ? <MonthGrid days={range.days} anchor={parseYMD(anchor)} /> : view === 'schedule' ? <ScheduleList days={range.days} /> : <TimeGrid days={range.days} />}
+      {view === 'month' ? <MonthGrid days={range.days} anchor={parseYMD(anchor)} /> : view === 'schedule' ? <ScheduleList start={range.start} /> : <TimeGrid days={range.days} />}
     </>
   );
 }
@@ -332,10 +333,12 @@ function Block({ block, hourH, now }) {
     width: `calc(${width}% - 10px)`,
     '--c': colors.blockColor(block),
   };
-  const host = isEvent && (block.kind === 'slot' || block.kind === 'meeting') ? { kind: block.kind, calId: ev.calId, id: ev.id } : null;
+  // Every timed event takes tasks: a slot in its description, any other event (with or without
+  // guests) as links in the planning document.
+  const host = isEvent ? { kind: block.kind, calId: ev.calId, id: ev.id } : null;
   // A slot's task list is in its description: only a writable slot takes tasks in or lets them go.
-  // A meeting's links live in the planning document, so even a read-only meeting can.
-  const listOk = !!host && (block.kind === 'meeting' || writable);
+  // Other events' links live in the planning document, so even a read-only event can.
+  const listOk = !!host && (block.kind !== 'slot' || writable);
   const ref = useDropTarget({
     accepts: (p) => p.type === 'task' && listOk,
     onHover: (pt) => {
@@ -354,8 +357,8 @@ function Block({ block, hourH, now }) {
       else linkMeeting(p.task, ev, at);
     },
   });
-  // A task inside the event: drag it to reorder (slot), onto another slot or meeting, or onto the
-  // grid to plan it on its own. Alt+Up/Down moves it inside its slot or meeting from the keyboard.
+  // A task inside the event: drag it to reorder, onto another event, or onto the
+  // grid to plan it on its own. Alt+Up/Down moves it inside its event from the keyboard.
   const openTask = (task) => openPanel({ type: 'task', key: task.key });
   const taskDown = (e, task) => {
     if (task.missing) return; // a task Planner can't find: the event opens, as before
@@ -398,7 +401,7 @@ function Block({ block, hourH, now }) {
   return (
     <div
       ref={ref}
-      className={`block ${block.type === 'task' ? 'task' : ''} ${block.kind === 'slot' || block.kind === 'meeting' ? 'takes-tasks' : ''} ${past ? 'past' : ''} ${short ? 'short' : ''}`}
+      className={`block ${block.type === 'task' ? 'task' : ''} ${isEvent ? 'takes-tasks' : ''} ${past ? 'past' : ''} ${short ? 'short' : ''}`}
       style={style}
       role="button"
       tabIndex={0}
@@ -501,27 +504,43 @@ function MonthCell({ day, other, today, data, onOpenDay, t, locale }) {
 
 
 /**
- * "Planning": four weeks from the chosen day as one list, as Google Calendar's schedule. Days
- * without anything are left out (today always shows); a month heading starts each new month. A
- * task dropped on a day is planned on it for the whole day, as in the month view.
+ * "Planning": the days from the chosen day as one list, as Google Calendar's schedule, without end:
+ * four weeks first, and four more each time the end of the list scrolls into view (moreSchedule
+ * loads them). Days without anything are left out (today always shows); a month heading starts
+ * each new month. A task dropped on a day is planned on it for the whole day, as in the month view.
  */
-function ScheduleList({ days }) {
+function ScheduleList({ start }) {
   const locale = useLocale();
   const t = useT();
   const now = useStore((s) => s.now);
   const setAnchor = useStore((s) => s.setAnchor);
   const setView = useStore((s) => s.setView);
+  const len = useStore((s) => s.scheduleLen);
+  const moreSchedule = useStore((s) => s.moreSchedule);
   const data = useVisibleData();
   const todayKey = ymd(new Date(now));
+  const startKey = ymd(start);
+  const days = useMemo(() => Array.from({ length: len }, (_, i) => addDays(parseYMD(startKey), i)), [startKey, len]);
   const list = useMemo(() => scheduleDays({ days, today: parseYMD(todayKey), ...data }), [days, data, todayKey]);
+  const scroller = useRef(null);
+  const end = useRef(null);
+  // A new observer after every load or extension: it reports at once whether the end is still in
+  // view (few days with items), so the list keeps growing until it fills the screen.
+  useEffect(() => {
+    if (!end.current || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver((entries) => entries.some((x) => x.isIntersecting) && moreSchedule(), { root: scroller.current, rootMargin: '0px 0px 400px 0px' });
+    io.observe(end.current);
+    return () => io.disconnect();
+  }, [len, data.loadedRange, moreSchedule]);
   return (
-    <div className="schedule">
+    <div className="schedule" ref={scroller}>
       {list.map(({ day, items }, i) => (
         <div key={ymd(day)}>
           {(i === 0 || day.getMonth() !== list[i - 1].day.getMonth()) && <h3 className="sched-month">{day.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}</h3>}
           <ScheduleDay day={day} items={items} today={ymd(day) === todayKey} onOpenDay={() => (setAnchor(day), setView('day'))} t={t} locale={locale} />
         </div>
       ))}
+      <div ref={end} aria-hidden="true" style={{ height: 1 }} />
     </div>
   );
 }
@@ -574,7 +593,9 @@ function ScheduleItem({ block, day, t }) {
 
 /**
  * The month folded out under the period title, as in Google Calendar: a click on a day goes there
- * and folds it back, the arrows show another month. Six weeks, so it keeps its height.
+ * and folds it back; the arrows, the mouse wheel (or a sideways trackpad swipe) and PageUp /
+ * PageDown show another month. Six weeks, so it keeps its height. Under each day up to three dots
+ * in the colours of that day's events and planned tasks.
  */
 function MiniMonth() {
   const open = useStore((s) => s.monthOpen);
@@ -590,20 +611,42 @@ function MiniMonthBody({ anchor }) {
   const now = useStore((s) => s.now);
   const locale = useLocale();
   const t = useT();
+  const data = useVisibleData();
+  const colors = useColors();
   const [month, setMonth] = useState(() => {
     const a = parseYMD(anchor);
     return new Date(a.getFullYear(), a.getMonth(), 1);
   });
-  const days = viewRange('month', month, weekStart).days.slice(0, 42);
+  const days = useMemo(() => viewRange('month', month, weekStart).days.slice(0, 42), [month, weekStart]);
   const todayKey = ymd(new Date(now));
+  const dots = useMemo(() => dotColorsByDay(days, data, colors.blockColor), [days, data, colors]);
+  const step = (dir) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + dir, 1));
+  // A trackpad sends many small wheel events for one swipe: add them up and turn one month per
+  // swipe, then wait a moment before the next.
+  const wheel = useRef({ sum: 0, until: 0 });
+  const onWheel = (e) => {
+    const w = wheel.current;
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (Date.now() < w.until) return;
+    w.sum += delta;
+    if (Math.abs(w.sum) < 40) return;
+    step(w.sum > 0 ? 1 : -1);
+    w.sum = 0;
+    w.until = Date.now() + 350;
+  };
+  const onKeyDown = (e) => {
+    if (e.key !== 'PageUp' && e.key !== 'PageDown') return;
+    e.preventDefault();
+    step(e.key === 'PageDown' ? 1 : -1);
+  };
   return (
-    <div className="mini-month" role="group" aria-label={t('view.chooseDate')}>
+    <div className="mini-month" role="group" aria-label={t('view.chooseDate')} aria-keyshortcuts="PageUp PageDown" onWheel={onWheel} onKeyDown={onKeyDown}>
       <div className="mini-head">
         <span className="mini-title">{month.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}</span>
-        <button type="button" className="icon-btn" aria-label={t('view.prev')} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>
+        <button type="button" className="icon-btn" aria-label={t('view.prev')} onClick={() => step(-1)}>
           <ChevronLeft20Regular />
         </button>
-        <button type="button" className="icon-btn" aria-label={t('view.next')} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>
+        <button type="button" className="icon-btn" aria-label={t('view.next')} onClick={() => step(1)}>
           <ChevronRight20Regular />
         </button>
       </div>
@@ -620,7 +663,12 @@ function MiniMonthBody({ anchor }) {
             aria-label={d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}
             onClick={() => (setAnchor(d), toggleMonth())}
           >
-            {d.getDate()}
+            <span className="mini-num">{d.getDate()}</span>
+            <span className="mini-dots" aria-hidden="true">
+              {(dots[ymd(d)] || []).map((c) => (
+                <i key={c} style={{ '--c': c }} />
+              ))}
+            </span>
           </button>
         ))}
       </div>
