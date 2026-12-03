@@ -142,13 +142,16 @@ function ProjectStep() {
         <ProjectEditor project={project} compact />
       ) : (
         <form
-          className="row"
+          className="row add-row"
           onSubmit={(e) => {
             e.preventDefault();
             if (name.trim()) addProject(name.trim());
           }}
         >
-          <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('settings.newProject')} aria-label={t('settings.newProject')} />
+          <label className="field grow">
+            <span>{t('settings.projectName')}</span>
+            <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
           <button type="submit" className="btn" disabled={!name.trim()}>
             {t('settings.addProject')}
           </button>

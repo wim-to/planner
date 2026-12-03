@@ -1,0 +1,28 @@
+// What a list shows when it has nothing to show: still loading, not set up yet, hidden by the
+// filters, or really empty. And one message instead of the same error for every source.
+
+/** Taken with no card to show: 'loading' | 'setup' | 'filtered' | 'empty'. */
+export function taskListState({ loading, hasSources, filtersOn }) {
+  if (!hasSources) return 'setup';
+  if (loading) return 'loading';
+  return filtersOn ? 'filtered' : 'empty';
+}
+
+/** Tijd with no entry to show: 'setup' | 'loading' | 'filtered' | 'empty'. */
+export function timeBoardState({ tracking, loading, filtersOn }) {
+  if (!tracking) return 'setup';
+  if (loading) return 'loading';
+  return filtersOn ? 'filtered' : 'empty';
+}
+
+/**
+ * The load errors to show. When every one of several sources failed (offline, the service is down)
+ * that is one message: {all: true}. Otherwise each error once: {all: false, errors}.
+ */
+export function mergeLoadErrors(errors, total) {
+  const seen = new Set();
+  const unique = errors.filter((e) => !seen.has(e.text) && seen.add(e.text));
+  // A source that asks to sign in again keeps its own line: it has its own button.
+  if (total > 1 && errors.length >= total && !errors.some((e) => e.reauth)) return { all: true, errors: [] };
+  return { all: false, errors: unique };
+}

@@ -13,11 +13,13 @@ import { sourceAccount, sourceFields } from '../lib/settings.js';
 import { dateProps } from '../lib/notion.js';
 import { parseAny, isDateOnly } from '../lib/dates.js';
 import { startDrag, useDropTarget } from '../dnd.js';
-import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useT } from './ui.jsx';
+import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useBusy, useLocale, useT } from './ui.jsx';
 import { useColors } from './Calendar.jsx';
 import { ExtraFields } from './ExtraFields.jsx';
 import { bucketTasks } from '../lib/taskDates.js';
 import { DATE_RANGES, datesOn, passesDates } from '../lib/taskRange.js';
+import { mergeLoadErrors, taskListState } from '../lib/emptyStates.js';
+import { isKeyboardClick } from '../lib/uiHelpers.js';
 import { DONE_VALUE, doneChosen, entryFacets, facetChoices, filterOn, passes, taskFacets, tasksByProject, toggleValue } from '../lib/facets.js';
 
 function useBuckets() {
@@ -34,7 +36,7 @@ function useBuckets() {
   return useMemo(() => {
     const seen = new Set();
     const now = new Date(hour * 3600000);
-    // Complete tasks (from sources that load them) only when the status filter picks their status (Wim, 2026-12-03).
+    // Complete tasks (from sources that load them) only when the status filter picks their status.
     const tasks = withoutHidden(bucketTasks(Object.values(tasksMap).flatMap((v) => v.list)), hidden)
       .filter((x) => !seen.has(x.key) && seen.add(x.key))
       .filter((x) => !x.done || doneChosen(x, filter))
@@ -77,7 +79,8 @@ export function TaskCard({ task }) {
         type="button"
         className="body"
         onPointerDown={drag}
-        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}
+        // A pointer opens the card on release (the drag code); the keyboard and assistive technology click.
+        onClick={(e) => isKeyboardClick(e) && open()}
         aria-label={`${task.title}${deadline ? `, ${t('task.deadline')} ${fmtDate(deadline, locale)}` : ''}${task.ps ? `, ${t('task.planned')}` : ''}`}
       >
         <div className="ttl">{task.title || t('task.untitled')}</div>
@@ -124,18 +127,26 @@ function SourceErrors() {
   const tasks = useStore((s) => s.tasks);
   const settings = useStore((s) => s.settings);
   const accounts = useStore((s) => s.accounts);
+  const [busy, run] = useBusy();
   const errors = [];
   const off = [];
+  let connected = 0;
   for (const p of settings.projects) {
     p.sources.forEach((src, i) => {
       const v = tasks[`${p.id}#${i}`];
       const account = sourceAccount(src);
       if (!accounts[account]?.connected) {
         if (!off.includes(account)) off.push(account);
-      } else if (v && v.error) errors.push({ text: v.reauth ? v.error : t('tasks.sourceError', { source: src.title || t(`service.${src.type}`), error: v.error }), detail: v.error, reauth: !!v.reauth });
+        return;
+      }
+      connected += 1;
+      if (v && v.error) errors.push({ text: v.reauth ? v.error : t('tasks.sourceError', { source: src.title || t(`service.${src.type}`), error: v.error }), detail: v.error, reauth: !!v.reauth });
     });
   }
   if (!errors.length && !off.length) return null;
+  // Every source failed (offline, a service that is down): one message, not one per source.
+  const merged = mergeLoadErrors(errors, connected);
+  const plain = merged.errors.filter((e) => !e.reauth);
   return (
     <div className="stack" style={{ gap: 6, marginBottom: 10 }}>
       {off.map((svc) => (
@@ -147,23 +158,60 @@ function SourceErrors() {
           </button>
         </div>
       ))}
-      {errors.map((e) => (
-        <div key={e.text} className="error-line" title={e.detail}>
-          <ErrorCircle16Regular aria-hidden="true" style={{ flex: 'none', marginTop: 2 }} />
-          <span className="grow">{e.text}</span>
-          {e.reauth && (
+      {merged.errors
+        .filter((e) => e.reauth)
+        .map((e) => (
+          <div key={e.text} className="error-line load-errors" role="alert" title={e.detail}>
+            <ErrorCircle16Regular aria-hidden="true" style={{ flex: 'none', marginTop: 2 }} />
+            <span className="grow">{e.text}</span>
             <button type="button" className="btn small" onClick={() => useStore.getState().signIn('google')}>
               {t('gtasks.signInAgain')}
             </button>
-          )}
+          </div>
+        ))}
+      {(merged.all || plain.length > 0) && (
+        <div className="error-line load-errors" role="alert" title={errors.map((e) => e.detail).join('\n')}>
+          <ErrorCircle16Regular aria-hidden="true" style={{ flex: 'none', marginTop: 2 }} />
+          <span className="grow stack" style={{ gap: 2 }}>{merged.all ? t('tasks.allFailed') : plain.map((e) => <span key={e.text}>{e.text}</span>)}</span>
+          <button type="button" className="btn small" disabled={busy} aria-busy={busy || undefined} onClick={() => run(() => useStore.getState().loadTasks())}>
+            {t('common.retry')}
+          </button>
         </div>
-      ))}
+      )}
     </div>
   );
 }
 
-export function TaskList({ board = false }) {
+/** Taken has no card to show: still loading, nothing set up yet, everything filtered away, or no open tasks. */
+function TasksEmpty({ state }) {
   const t = useT();
+  const dates = useStore((s) => s.device.tasksDates);
+  const { openPanel, setDevice } = useStore.getState();
+  if (state === 'loading') return <p className="empty" role="status">{t('common.loading')}</p>;
+  if (state === 'setup') {
+    return (
+      <div className="empty">
+        <p>{t('tasks.noSources')}</p>
+        <button type="button" className="btn" onClick={() => openPanel({ type: 'settings' })}>
+          {t('settings.go')}
+        </button>
+      </div>
+    );
+  }
+  if (state === 'filtered') {
+    return (
+      <div className="empty">
+        <p>{t('tasks.filtered')}</p>
+        <button type="button" className="btn" onClick={() => setDevice({ tasksHidden: [], tasksFilter: {}, tasksDates: { ...dates, range: 'any' } })}>
+          {t('filter.clear')}
+        </button>
+      </div>
+    );
+  }
+  return <p className="empty">{t('tasks.empty')}</p>;
+}
+
+export function TaskList({ board = false }) {
   const buckets = useBuckets();
   const unplan = useStore((s) => s.unplan);
   const projects = useStore((s) => s.settings.projects);
@@ -172,19 +220,19 @@ export function TaskList({ board = false }) {
   const failed = useStore((s) => Object.values(s.tasks).some((v) => v.error));
   const ref = useDropTarget({ accepts: (p) => p.type === 'task' && !!p.task.ps, onDrop: (_pt, p) => unplan(p.task) });
   const hasSources = projects.some((p) => p.sources.length);
+  const filtersOn = useStore((s) => filterActive(s.device.tasksHidden, s.settings.projects) || filterOn(s.device.tasksFilter) || datesOn(s.device.tasksDates));
   return (
     <div ref={ref} className={board ? 'cols tasks-drop' : 'tasks-drop'} style={board ? undefined : { minHeight: '100%' }}>
       {!board && <SourceErrors />}
       {buckets.map((b) => (
         <Bucket key={b.id} b={b} />
       ))}
-      {!buckets.length && !(failed && !loading && !board) && <p className="empty">{loading ? t('common.loading') : hasSources ? t('tasks.empty') : t('tasks.noSources')}</p>}
+      {!buckets.length && !(failed && !loading) && <TasksEmpty state={taskListState({ loading, hasSources, filtersOn })} />}
     </div>
   );
 }
 
-/** Taken's own buttons (sidebar heading and Taken tab): add a task (the form of "+" → Taak) and its filter. */
-/** Taken's buttons: new task (only on the Taken tab; the Kalender sidebar has none, Wim 2026-12-03) and the filter. */
+/** Taken's buttons: new task (only on the Taken tab; the Kalender sidebar has none) and the filter. */
 export function TaskActions({ add = false }) {
   const t = useT();
   const openPanel = useStore((s) => s.openPanel);
@@ -227,7 +275,7 @@ export function TasksBoard() {
 
 /**
  * Taken's or Tijd's own filter (`tab`), in the side panel: which projects the tab lists, kept on
- * this device only (device.tasksHidden / device.timeHidden). Tijd also has "Per project groeperen".
+ * this device only (device.tasksHidden / device.timeHidden). Taken also has its grouping and date filter.
  */
 export function TabFilterPanel({ tab, onClose }) {
   const t = useT();
@@ -389,14 +437,13 @@ export function FilterPanel({ onClose }) {
  * its other simple properties (status first; lib/newKinds.js taskFieldDefs). Enter adds the task,
  * clears the fields and puts the cursor back in the title, for the next one (a toast confirms).
  */
-export function TaskForm() {
+export function TaskForm({ title, onTitle: setTitle }) {
   const t = useT();
   const projects = useStore((s) => s.settings.projects);
   const accounts = useStore((s) => s.accounts);
   const createTask = useStore((s) => s.createTask);
   const options = taskTargets(projects, accounts);
   const [choice, setChoice] = useState(options.length ? options[0].value : '');
-  const [title, setTitle] = useState('');
   const [deadline, setDeadline] = useState('');
   const [busy, setBusy] = useState(false);
   const [fields, setFields] = useState({ defs: [], missing: 0 });
@@ -442,7 +489,16 @@ export function TaskForm() {
     }
     titleRef.current?.focus();
   };
-  if (!options.length) return <p className="muted">{t('quickAdd.noTarget')}</p>;
+  if (!options.length) {
+    return (
+      <div className="stack" style={{ alignItems: 'flex-start' }}>
+        <p className="muted" style={{ margin: 0 }}>{t('quickAdd.noTarget')}</p>
+        <button type="button" className="btn" onClick={() => useStore.getState().openPanel({ type: 'settings' })}>
+          {t('settings.go')}
+        </button>
+      </div>
+    );
+  }
   return (
     <PanelForm id="task-form" onSubmit={submit}>
       <Field label={t('task.title')}>
@@ -462,7 +518,7 @@ export function TaskForm() {
       </Field>
       {db && <ExtraFields info={fields} values={values} onChange={(name, v) => setValues((x) => ({ ...x, [name]: v }))} />}
       <PanelActions>
-        <button type="submit" form="task-form" className="btn primary" disabled={!title.trim() || busy || !fields}>
+        <button type="submit" form="task-form" className="btn primary" disabled={!title.trim() || busy || !fields} aria-busy={busy || undefined}>
           {t('new.create')}
         </button>
       </PanelActions>

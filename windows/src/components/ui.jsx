@@ -5,6 +5,8 @@ import { useStore } from '../store/useStore.js';
 import { intlLocale, translate } from '../i18n.js';
 import { GOOGLE_COLORS } from '../lib/settings.js';
 import { formatShortDate, formatTime } from '../lib/format.js';
+import { pushLayer } from '../lib/layers.js';
+import { radioStep, readableOn, tabWrap } from '../lib/uiHelpers.js';
 
 export function useT() {
   const lang = useStore((s) => s.settings.lang);
@@ -38,11 +40,22 @@ export function Field({ label, children, place, hint }) {
   );
 }
 
+/** One choice out of a few. One tab stop; the arrow keys, Home and End move the choice, as in any radio group. */
 export function Segmented({ label, value, options, onChange }) {
+  const ref = useRef(null);
+  const current = options.findIndex(([v]) => v === value);
+  const onKeyDown = (e) => {
+    const next = radioStep(e.key, current, options.length);
+    if (next === -1) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onChange(options[next][0]);
+    ref.current.querySelectorAll('[role="radio"]')[next]?.focus();
+  };
   return (
-    <div className="seg" role="radiogroup" aria-label={label}>
-      {options.map(([v, l]) => (
-        <button key={String(v)} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}>
+    <div className="seg" role="radiogroup" aria-label={label} ref={ref} onKeyDown={onKeyDown}>
+      {options.map(([v, l], i) => (
+        <button key={String(v)} type="button" role="radio" aria-checked={value === v} tabIndex={i === Math.max(0, current) ? 0 : -1} onClick={() => onChange(v)}>
           {l}
         </button>
       ))}
@@ -50,7 +63,57 @@ export function Segmented({ label, value, options, onChange }) {
   );
 }
 
-// ---- "where is this stored": icon only, the accessible name is the place ----
+/** While `active`, this component is the topmost layer: Escape calls `close` (and nothing under it). */
+export function useLayer(close, active = true) {
+  const ref = useRef(close);
+  useEffect(() => {
+    ref.current = close;
+  });
+  useEffect(() => (active ? pushLayer(() => ref.current()) : undefined), [active]);
+}
+
+/** Runs one action at a time: `[busy, run]`. A second click while the first is still pending does nothing. */
+export function useBusy() {
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+  const run = async (fn) => {
+    if (pending.current) return undefined;
+    pending.current = true;
+    setBusy(true);
+    try {
+      return await fn();
+    } finally {
+      pending.current = false;
+      if (live.current) setBusy(false);
+    }
+  };
+  return [busy, run];
+}
+
+/** A small turning ring for "busy"; decorative, the text next to it (or an sr-only one) says what is busy. */
+export function Spinner() {
+  return <span className="spinner" aria-hidden="true" />;
+}
+
+const FOCUSABLE = 'button, input, select, textarea, a[href], [tabindex="0"]';
+const focusables = (el) => [...el.querySelectorAll(FOCUSABLE)].filter((x) => !x.disabled && x.getClientRects().length > 0);
+
+/** Keeps Tab inside `el` (a modal layer). */
+function trapTab(e, el) {
+  if (e.key !== 'Tab') return;
+  const to = tabWrap(focusables(el), document.activeElement, e.shiftKey);
+  if (!to) return;
+  e.preventDefault();
+  to.focus();
+}
+
 const glyphs = {
   google: (
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
@@ -98,38 +161,39 @@ const PanelFoot = createContext(null);
  * The one side panel every panel uses (event, task, time entry, "+", Tonen, Zoeken, the stop form,
  * Settings and its pickers): the same width and place, the same header (title, Sluiten on the
  * right), the body with the same spacing, and the actions in the footer (PanelActions). Every form
- * lives in one, never in a pop-up (pop-ups are only for yes / no / OK). Escape closes it. With
- * [autoFocus] the first field gets the focus, and the focus goes back when the panel closes.
+ * lives in one, never in a pop-up (pop-ups are only for yes / no / OK). Escape closes it. The focus
+ * moves into it when it opens (with [autoFocus] to its first field) and goes back when it closes.
+ * Where it covers the page (under 900 px, the mini timer) it is modal and keeps Tab inside.
  */
 export function SidePanel({ title, onClose, children, className = '', autoFocus = false }) {
   const t = useT();
   const ref = useRef(null);
   const [foot, setFoot] = useState(null);
-  const closeRef = useRef(onClose);
+  const covers = useMedia('(max-width: 899px)');
+  const mini = useStore((s) => s.mini);
+  const modal = covers || mini;
+  const modalRef = useRef(modal);
   useEffect(() => {
-    closeRef.current = onClose;
+    modalRef.current = modal;
   });
+  // What had the focus before the panel was there (read before a field inside takes it).
+  const [opener] = useState(() => (typeof document === 'undefined' ? null : document.activeElement));
+  useLayer(onClose);
   useEffect(() => {
     const el = ref.current;
-    const prev = document.activeElement;
-    if (autoFocus) {
-      const first = el.querySelector('.panel-body input, .panel-body select, .panel-body textarea');
-      if (first) first.focus();
+    if (!el.contains(document.activeElement)) {
+      const first = autoFocus ? el.querySelector('.panel-body input, .panel-body select, .panel-body textarea') : null;
+      (first || el).focus();
     }
-    const onKey = (e) => {
-      if (e.key === 'Escape' && !useStore.getState().confirm) {
-        e.stopPropagation();
-        closeRef.current();
-      }
-    };
+    const onKey = (e) => modalRef.current && trapTab(e, el);
     el.addEventListener('keydown', onKey);
     return () => {
       el.removeEventListener('keydown', onKey);
-      if (autoFocus && prev && prev.focus && document.body.contains(prev)) prev.focus();
+      if (opener && opener.focus && document.body.contains(opener)) opener.focus();
     };
-  }, [autoFocus]);
+  }, [autoFocus, opener]);
   return (
-    <aside className={`panel ${className}`} role="dialog" aria-label={title} ref={ref}>
+    <aside className={`panel ${className}`} role="dialog" aria-modal={modal || undefined} aria-label={title} tabIndex={-1} ref={ref}>
       <div className="panel-head">
         <h2 className="ellipsis">{title}</h2>
         <IconButton label={t('common.close')} onClick={onClose}>
@@ -145,17 +209,23 @@ export function SidePanel({ title, onClose, children, className = '', autoFocus 
 }
 
 /**
- * A panel's actions, always in its footer and in the same order: the primary action first, then
- * the others, and [danger] (delete, discard) alone on the far right. A form's submit button names
- * its form (`form="…"`), as the footer is outside it.
+ * A panel's actions, always in its footer and in the same order on one row: the primary action
+ * first, the secondary ones next to it, then at the far end [more] (the "⋯" menu and icon actions)
+ * and [danger] (delete, discard). A form's submit button names its form (`form="…"`), as the footer
+ * is outside it.
  */
-export function PanelActions({ children, danger = null }) {
+export function PanelActions({ children, more = null, danger = null }) {
   const node = useContext(PanelFoot);
   if (!node) return null;
   return createPortal(
     <>
-      {children}
-      {danger && <span className="panel-danger">{danger}</span>}
+      <span className="panel-main">{children}</span>
+      {(more || danger) && (
+        <span className="panel-end">
+          {more}
+          {danger}
+        </span>
+      )}
     </>,
     node,
   );
@@ -177,32 +247,17 @@ export function Dialog({ title, onClose, children, className = '', labelledBy })
   useEffect(() => {
     closeRef.current = onClose;
   });
+  useLayer(onClose);
   useEffect(() => {
     const prev = document.activeElement;
     const el = ref.current;
-    const first = el && el.querySelector('input, select, textarea, button.primary, button');
+    const first = el.querySelector('input, select, textarea, button.primary, button');
     if (first) first.focus();
-    const onKey = (e) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        closeRef.current();
-      }
-      if (e.key === 'Tab' && el) {
-        const items = [...el.querySelectorAll('button, input, select, textarea, a[href], [tabindex="0"]')].filter((x) => !x.disabled);
-        if (!items.length) return;
-        if (e.shiftKey && document.activeElement === items[0]) {
-          e.preventDefault();
-          items[items.length - 1].focus();
-        } else if (!e.shiftKey && document.activeElement === items[items.length - 1]) {
-          e.preventDefault();
-          items[0].focus();
-        }
-      }
-    };
+    const onKey = (e) => trapTab(e, el);
     el.addEventListener('keydown', onKey);
     return () => {
       el.removeEventListener('keydown', onKey);
-      if (prev && prev.focus) prev.focus();
+      if (prev && prev.focus && document.body.contains(prev)) prev.focus();
     };
   }, []);
   return (
@@ -361,20 +416,21 @@ export function ColorPicker({ value, onChange, label }) {
     if (!open && ref.current) setUp(ref.current.getBoundingClientRect().bottom + 230 > window.innerHeight);
     setOpen(!open);
   };
+  const btn = useRef(null);
+  useLayer(() => {
+    setOpen(false);
+    btn.current?.focus();
+  }, open);
   useEffect(() => {
     if (!open) return undefined;
-    const close = (e) => (e.type === 'keydown' ? e.key === 'Escape' : ref.current && !ref.current.contains(e.target)) && setOpen(false);
-    document.addEventListener('pointerdown', close);
-    document.addEventListener('keydown', close);
-    return () => {
-      document.removeEventListener('pointerdown', close);
-      document.removeEventListener('keydown', close);
-    };
+    const away = (e) => ref.current && !ref.current.contains(e.target) && setOpen(false);
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
   }, [open]);
   const current = (value || '').toLowerCase();
   return (
     <span className="color-menu" ref={ref}>
-      <button type="button" className="color-pick" style={{ '--c': value }} aria-label={label} title={label} aria-haspopup="true" aria-expanded={open} onClick={toggle} />
+      <button type="button" ref={btn} className="color-pick" style={{ '--c': value }} aria-label={label} title={label} aria-haspopup="true" aria-expanded={open} onClick={toggle} />
       {open && (
         <span className={up ? 'color-pop up' : 'color-pop'} role="radiogroup" aria-label={label}>
           {GOOGLE_COLORS.map(([name, c]) => (
@@ -386,10 +442,11 @@ export function ColorPicker({ value, onChange, label }) {
               aria-label={t(`color.${name}`)}
               title={t(`color.${name}`)}
               className="color-pick"
-              style={{ '--c': c }}
+              style={{ '--c': c, color: readableOn(c) }}
               onClick={() => {
                 onChange(c);
                 setOpen(false);
+                btn.current?.focus();
               }}
             >
               {current === c.toLowerCase() && <Checkmark16Filled />}

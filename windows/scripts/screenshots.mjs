@@ -212,7 +212,7 @@ async function walk() {
     await waitText('Stap 1 van 5');
   });
   await step(flow, 'Skip the setup', 'Shows the sign-in card "Meld je aan bij Google" and the top bar (search, settings; the calendar buttons come with the calendar)', async () => {
-    await click('Overslaan');
+    await click('Instellen overslaan');
     await waitText('Meld je aan bij Google');
     await waitFor('the button "Zoeken (Ctrl+K)"', () => evaluate(`${inPage(findByLabel, 'Zoeken (Ctrl+K)')} !== null`));
   });
@@ -226,9 +226,12 @@ async function walk() {
     await click('Sluiten');
     await waitNoText('Zoeken in taken en afspraken');
   });
-  await step(flow, 'Keyboard shortcuts', 'The "?" key opens the list "Sneltoetsen"', async () => {
+  await step(flow, 'Keyboard shortcuts', 'The "?" key opens the list "Sneltoetsen", with Esc and the keys of a block and the small calendar', async () => {
     await press('?');
     await waitText('Sneltoetsen');
+    await waitText('Menu, venster of paneel sluiten');
+    await waitText('Acties van een blok tonen');
+    await waitText('Vorige of volgende maand in de kleine kalender');
   });
   await step(flow, 'Close the shortcuts', 'The list closes again', async () => {
     await click('Sluiten');
@@ -247,11 +250,31 @@ async function walk() {
       if (!(await scrollTo(id))) throw new Error(`The settings section ${id} is missing`);
     });
   }
-  await step(flow, 'Add a project', 'A project "Demo" appears in the list', async () => {
+  await step(flow, 'Add a project', 'The name box has the label "Nieuw project"; a project "Demo" appears in the list and opens', async () => {
     await scrollTo('s-projects');
+    await waitFor('the label "Nieuw project"', () => evaluate("(document.querySelector('#s-projects form label')?.innerText || '').includes('Nieuw project')"));
     await type('#s-projects input', 'Demo');
     await click('Project toevoegen');
     await waitFor('the project in the list', async () => (await evaluate("document.querySelector('#s-projects .list-row')?.innerText || ''")).includes('Demo'));
+  });
+  await step(flow, 'Sources need an account', 'Under the greyed-out buttons: "Nog niet verbonden: Notion, ClickUp, Google."', async () => {
+    await waitText('Nog niet verbonden: Notion, ClickUp, Google.');
+  });
+  await step(flow, 'Toggl for time tracking', 'One way to add a Toggl account: the button "Toggl-account toevoegen", no second key box', async () => {
+    await click('Toggl Track');
+    await waitFor('the button "Toggl-account toevoegen"', () => evaluate("[...document.querySelectorAll('#s-projects .sub button')].some((b) => b.innerText.trim() === 'Toggl-account toevoegen')"));
+    if (await evaluate("document.querySelector('#s-projects .sub input[type=password]') !== null")) throw new Error('The project still has its own box for the Toggl key');
+  });
+  await step(flow, 'Question above the settings', 'The question "Demo verwijderen?" is in front of the settings, not behind them', async () => {
+    await click('Project verwijderen');
+    await waitText('Demo verwijderen?');
+    const onTop = await evaluate("(() => { const d = document.querySelector('.dialog'); if (!d) return false; const r = d.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + 12); return !!el && d.contains(el); })()");
+    if (!onTop) throw new Error('The question is covered by the settings panel');
+  });
+  await step(flow, 'Escape closes the question only', 'After Esc the question is gone and the settings are still open, with the project', async () => {
+    await press('Escape');
+    await waitNoText('Demo verwijderen?');
+    await waitText('Project verwijderen');
   });
 
   flow = 'Dutch, dark';
@@ -311,6 +334,12 @@ async function walk() {
     await click('Settings');
     await waitText('Display');
     await scrollTo('s-display');
+  });
+  await step(flow, 'Projects in a narrow window', 'The project row shows its name and "0 sources" in full, nothing is wider than the window', async () => {
+    await scrollTo('s-projects');
+    await waitText('0 sources');
+    const overflow = await evaluate("(() => { const b = document.querySelector('.panel-body'); return b ? b.scrollWidth - b.clientWidth : 0; })()");
+    if (overflow > 0) throw new Error(`The settings are ${overflow} px wider than the window`);
   });
   await viewport(1280, 800);
 }
