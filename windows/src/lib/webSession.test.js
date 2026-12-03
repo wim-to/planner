@@ -37,6 +37,7 @@ test('web addresses: Google direct, Notion and ClickUp through the same origin',
   assert.equal(buildWebUrl('google', ORIGIN, 'users/me/calendarList', { maxResults: 5 }), 'https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=5');
   assert.equal(buildWebUrl('notion', ORIGIN, 'databases/x/query'), `${ORIGIN}/api/notion/databases/x/query`);
   assert.equal(buildWebUrl('gtasks', ORIGIN, 'lists/L/tasks', { showCompleted: false }), 'https://www.googleapis.com/tasks/v1/lists/L/tasks?showCompleted=false');
+  assert.equal(buildWebUrl('contacts', ORIGIN, 'otherContacts', { readMask: 'names' }), 'https://people.googleapis.com/v1/otherContacts?readMask=names');
   assert.equal(buildWebUrl('clickup', ORIGIN, 'team/1/task', { 'space_ids[]': ['a', 'b'] }), `${ORIGIN}/api/clickup/team/1/task?space_ids%5B%5D=a&space_ids%5B%5D=b`);
   assert.equal(buildWebUrl('sync', ORIGIN, 'settings'), `${ORIGIN}/sync/settings`);
   assert.equal(buildWebUrl('push', ORIGIN, 'timer'), `${ORIGIN}/push/timer`);
@@ -163,7 +164,9 @@ test('several Notion accounts and an extra Google account; each request uses its
   await t.request('notion', { path: 'users' });
   await t.request('google', { path: 'users/me/calendarList', acct: extra.acct });
   await t.request('gtasks', { path: 'users/@me/lists', acct: 'main' });
-  assert.deepEqual(seen, ['Bearer n2', 'Bearer n1', 'Bearer x1', 'Bearer g']);
+  await t.request('contacts', { path: 'otherContacts', acct: extra.acct });
+  assert.deepEqual(seen, ['Bearer n2', 'Bearer n1', 'Bearer x1', 'Bearer g', 'Bearer x1']);
+  await assert.rejects(t.request('contacts', { method: 'POST', path: 'otherContacts', body: {} }), /Method not allowed/);
   await assert.rejects(t.request('notion', { path: 'users', acct: 'main' }), /Invalid account/);
   await assert.rejects(t.request('sync', { path: 'settings', acct: '0' }), /Invalid account/);
 });

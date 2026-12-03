@@ -98,6 +98,7 @@
     <string name="notify_guests_yes">Avisar</string>
     <string name="notify_guests_no">No avisar</string>
     <string name="guests_add">Añadir invitados</string>
+    <string name="guests_contacts_reauth">Vuelve a iniciar sesión en Google para sugerir tus contactos.</string>
     <string name="guest_remove">Quitar a %1$s</string>
     <string name="guest_invalid">No es una dirección de correo válida: %1$s</string>
     <string name="invite_guests_title">¿Enviar un correo a los invitados?</string>

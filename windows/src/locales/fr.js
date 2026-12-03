@@ -126,6 +126,7 @@ export default {
   'guests.label': 'Invités',
   'guests.remove': 'Retirer {name}',
   'guests.invalid': 'Adresse e-mail non valide : {text}',
+  'guests.contactsReauth': 'Reconnectez-vous à Google pour suggérer vos contacts.',
   'invite.title': 'Envoyer un e-mail aux invités ?',
   'invite.bodyNew': 'Google doit-il envoyer une invitation par e-mail aux invités ?',
   'invite.bodyChanged': 'Vous avez ajouté ou retiré des invités. Google doit-il leur envoyer un e-mail (une invitation aux nouveaux invités, une annulation aux invités retirés) ?',

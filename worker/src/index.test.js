@@ -47,6 +47,7 @@ test('start sends the browser to Google with the calendar scopes, offline access
   assert.equal(location.searchParams.get('scope'), GOOGLE_SCOPES.join(' '));
   assert.ok(GOOGLE_SCOPES.includes('https://www.googleapis.com/auth/tasks'), 'Google Tasks');
   assert.ok(GOOGLE_SCOPES.includes('https://www.googleapis.com/auth/calendar.calendarlist'), 'add shared calendars');
+  for (const s of ['contacts.readonly', 'contacts.other.readonly', 'directory.readonly']) assert.ok(GOOGLE_SCOPES.includes(`https://www.googleapis.com/auth/${s}`), `guest suggestions: ${s}`);
   assert.equal(location.searchParams.get('access_type'), 'offline');
   assert.equal(location.searchParams.get('prompt'), 'select_account consent');
   const data = await verifyState(state, env.STATE_SECRET);

@@ -126,6 +126,7 @@ export default {
   'guests.label': 'Gäste',
   'guests.remove': '{name} entfernen',
   'guests.invalid': 'Keine gültige E-Mail-Adresse: {text}',
+  'guests.contactsReauth': 'Melde dich erneut bei Google an, um deine Kontakte vorzuschlagen.',
   'invite.title': 'Gäste per E-Mail benachrichtigen?',
   'invite.bodyNew': 'Soll Google den Gästen eine Einladung per E-Mail senden?',
   'invite.bodyChanged': 'Du hast Gäste hinzugefügt oder entfernt. Soll Google ihnen eine E-Mail senden (eine Einladung an neue Gäste, eine Absage an entfernte)?',

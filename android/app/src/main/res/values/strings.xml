@@ -98,6 +98,7 @@
     <string name="notify_guests_yes">Notify</string>
     <string name="notify_guests_no">Don\'t notify</string>
     <string name="guests_add">Add guests</string>
+    <string name="guests_contacts_reauth">Sign in to Google again to suggest your contacts.</string>
     <string name="guest_remove">Remove %1$s</string>
     <string name="guest_invalid">Not a valid email address: %1$s</string>
     <string name="invite_guests_title">Email the guests?</string>

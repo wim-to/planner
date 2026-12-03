@@ -126,6 +126,7 @@ export default {
   'guests.label': 'Invitati',
   'guests.remove': 'Rimuovi {name}',
   'guests.invalid': 'Indirizzo email non valido: {text}',
+  'guests.contactsReauth': 'Accedi di nuovo a Google per suggerire i tuoi contatti.',
   'invite.title': 'Inviare un’email agli invitati?',
   'invite.bodyNew': 'Vuoi che Google invii un invito via email agli invitati?',
   'invite.bodyChanged': 'Hai aggiunto o rimosso invitati. Vuoi che Google invii loro un’email (un invito ai nuovi, un annullamento a quelli rimossi)?',

@@ -13,7 +13,7 @@ const policy = (web) =>
     "default-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
-    web ? "connect-src 'self' https://www.googleapis.com" : "connect-src 'self'",
+    web ? "connect-src 'self' https://www.googleapis.com https://people.googleapis.com" : "connect-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

@@ -29,7 +29,7 @@ use the app; Notion and ClickUp are optional and each can be connected/disconnec
 ## 2. APIs
 
 - Google Calendar v3 (`https://www.googleapis.com/calendar/v3`, bearer token): `users/me/calendarList`
-  (list; insert `{id}` to add a calendar someone shared), `calendars/{id}/events` (singleEvents=true, orderBy=startTime, timeMin/timeMax, eventTypes
+  (list), `calendars/{id}/events` (singleEvents=true, orderBy=startTime, timeMin/timeMax, eventTypes
   default/outOfOffice/focusTime/fromGmail), insert/patch/delete events. Allows CORS, so the web
   calls it directly.
 - Notion (`https://api.notion.com/v1`, `Notion-Version: 2022-06-28`): `search` (filter object
@@ -497,7 +497,11 @@ running entries as stopped (Toggl stops them itself).
     toevoegen"; a slot shows its project there), "Opslaan" filled in the top bar, then rows led by
     an icon and separated by dividers: Hele dag, start date and time, end date and time, calendar
     (dot and name) or the slot's tasks, Bezet/Beschikbaar, Locatie toevoegen, Beschrijving
-    toevoegen, Gasten toevoegen (your own events); for an invitation Deelnemen, Ja/Nee/Misschien
+    toevoegen, Gasten toevoegen (your own events; while typing it suggests the guests of the loaded
+    events and, read through the People API, your Google contacts, "other contacts" and your
+    Workspace directory of every Google account, kept in memory only and loaded again after half an
+    hour; a sign-in without the contacts scopes shows "Sign in to Google again" under the field and
+    the rest keeps working; same on Windows and the website); for an invitation Deelnemen, Ja/Nee/Misschien
     and the guests. The slot's tasks are list rows: a drag handle (drag to reorder; move up and
     down for TalkBack), the title over the project's dot and name, and remove; then "Taak
     toevoegen" (a bottom sheet). Empty, a new slot says only "Nog geen taken." (nothing can be

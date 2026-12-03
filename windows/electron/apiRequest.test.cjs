@@ -74,6 +74,19 @@ test('adds the token per service (ClickUp without Bearer, Notion with its versio
   assert.equal(seen[4].init.headers.Authorization, 'Bearer g1', 'Google Tasks uses the Google sign-in');
   await api.request('gtasks', { path: 'users/@me/lists' });
   assert.equal(seen[5].url, 'https://www.googleapis.com/tasks/v1/users/@me/lists');
+  await api.request('contacts', { path: 'otherContacts', query: { readMask: 'names,emailAddresses', pageSize: 1000 } });
+  assert.equal(seen[6].url, 'https://people.googleapis.com/v1/otherContacts?readMask=names%2CemailAddresses&pageSize=1000');
+  assert.equal(seen[6].init.headers.Authorization, 'Bearer g1', 'Google Contacts uses the Google sign-in');
+});
+
+test('Google Contacts: only the three reads, never a change', () => {
+  for (const path of ['people/me/connections', 'people:listDirectoryPeople', 'otherContacts']) assert.equal(validate('contacts', { path }).path, path);
+  assert.equal(validate('contacts', { path: 'otherContacts', acct: 'a1234567890' }).acct, 'a1234567890');
+  assert.equal(validate('contacts', { path: 'otherContacts', acct: 'main' }).acct, 'main');
+  assert.throws(() => validate('contacts', { path: 'people/c123' }), /Invalid path/);
+  assert.throws(() => validate('contacts', { path: 'people:createContact' }), /Invalid path/);
+  assert.throws(() => validate('contacts', { method: 'POST', path: 'otherContacts', body: {} }), /Method not allowed/);
+  assert.throws(() => validate('contacts', { method: 'DELETE', path: 'otherContacts' }), /Method not allowed/);
 });
 
 test('renews once on 401 and retries; without a sign-in it answers 401 without calling out', async () => {

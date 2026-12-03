@@ -98,6 +98,7 @@
     <string name="notify_guests_yes">Verwittigen</string>
     <string name="notify_guests_no">Niet verwittigen</string>
     <string name="guests_add">Gasten toevoegen</string>
+    <string name="guests_contacts_reauth">Meld je opnieuw aan bij Google om je contacten voor te stellen.</string>
     <string name="guest_remove">%1$s verwijderen</string>
     <string name="guest_invalid">Geen geldig e-mailadres: %1$s</string>
     <string name="invite_guests_title">Gasten mailen?</string>
