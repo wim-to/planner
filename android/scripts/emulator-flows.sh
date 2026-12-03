@@ -234,7 +234,6 @@ adb shell input swipe 540 2150 540 900 400
 sleep 2
 check_text tasks-list "Offerte uitwerken"
 check_tap open-task "Facturen nakijken"
-back
 check_text task-details Status
 back
 check_tap time Tijd
@@ -249,6 +248,8 @@ check_tap search Zoeken
 adb shell input text Offerte
 sleep 2
 check_text search-result "Offerte uitwerken"
+# The first back hides the keyboard, the second closes the search.
+back
 back
 front
 check_tap menu Menu
