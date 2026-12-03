@@ -1051,7 +1051,8 @@ private fun FabMenu(open: Boolean, setOpen: (Boolean) -> Unit, kinds: List<NewKi
                 enter = if (reduced) EnterTransition.None else fadeIn(Motion.enter()) + slideInVertically(Motion.enter()) { it / 2 },
                 exit = if (reduced) ExitTransition.None else fadeOut(Motion.exit()),
             ) {
-                ExtendedFloatingActionButton(onClick = { onNew(kind) }, icon = { Icon(icon, null) }, text = { Text(stringResource(label)) })
+                // Material hides the label from screen readers, so the icon carries the name.
+                ExtendedFloatingActionButton(onClick = { onNew(kind) }, icon = { Icon(icon, stringResource(label)) }, text = { Text(stringResource(label)) })
             }
         }
         FloatingActionButton(
