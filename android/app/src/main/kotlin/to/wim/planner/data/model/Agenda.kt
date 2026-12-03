@@ -57,6 +57,27 @@ object Agenda {
     }
 
     /**
+     * [day] for each of [days] (the month view), with the events and tasks outside those days
+     * left out first, so a long loaded range doesn't make every day look through all of it.
+     */
+    fun days(
+        days: List<LocalDate>,
+        input: ScheduleInput,
+        membership: Membership,
+        settings: PlannerSettings,
+        zone: ZoneId,
+    ): Map<LocalDate, List<AgendaItem>> {
+        if (days.isEmpty()) return emptyMap()
+        val from = Dates.startOfDay(days.min(), zone)
+        val to = Dates.startOfDay(days.max().plusDays(1), zone)
+        val near = input.copy(
+            events = input.events.filter { it.start < to && it.end > from },
+            tasks = input.tasks.filter { t -> Planning.planOf(t, zone)?.let { it.start < to && it.end > from } == true },
+        )
+        return days.associateWith { day(it, near, membership, settings, zone) }
+    }
+
+    /**
      * The Planning view (as Google Calendar's schedule): [days] that have something on them, each
      * with its agenda; [today] always shows, even when empty. Days whose events are not loaded yet
      * ([loaded] false) are left out, so nothing flashes up in the wrong place.

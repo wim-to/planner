@@ -29,6 +29,7 @@ import to.wim.planner.data.repo.DocApi
 import to.wim.planner.data.repo.DocSyncer
 import to.wim.planner.data.repo.EncryptedTokenStore
 import to.wim.planner.data.repo.PlannerRepository
+import to.wim.planner.demo.DemoSetup
 import to.wim.planner.data.repo.OutboxFile
 import to.wim.planner.data.repo.PushRegistrar
 import to.wim.planner.data.model.Outbox
@@ -76,8 +77,15 @@ class PlannerApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        val http = OkHttpTransport()
-        accounts = Accounts(EncryptedTokenStore(this), AuthClient(http), TokensClient(http), ClickUpIdentity(http))
+        // Demo mode for the emulator tests: never in a release build (docs/testing.md).
+        val demo = if (BuildConfig.DEBUG) DemoSetup.load(this) else null
+        val http = demo?.http ?: OkHttpTransport()
+        accounts = Accounts(
+            demo?.tokens ?: EncryptedTokenStore(this),
+            AuthClient(http),
+            if (demo == null) TokensClient(http) else null,
+            ClickUpIdentity(http),
+        )
         // Writes made offline wait here and are sent again before every refresh (data/model/Outbox.kt),
         // each with the account it was made with.
         lateinit var callers: Map<String, ServiceCaller>
@@ -98,7 +106,7 @@ class PlannerApp : Application() {
         callers = mapOf("google" to googleCaller, "gtasks" to googleCaller, "notion" to notionCaller, "clickup" to clickupCaller)
         val togglCaller = ServiceCaller(http, accounts, Service.TOGGL, authHeader = TogglClient::authHeader, refusedCodes = setOf(401, 403))
         val sync = SyncClient(googleCaller)
-        fun api(doc: String) = object : DocApi {
+        fun api(doc: String) = demo?.docs?.invoke(doc) ?: object : DocApi {
             override suspend fun get(): SyncedDoc? = sync.get(doc)
 
             override suspend fun put(data: JsonObject, baseUpdatedAt: Long): PutResult = sync.put(doc, data, baseUpdatedAt)
@@ -131,6 +139,7 @@ class PlannerApp : Application() {
             device = deviceCalendars,
             busyTitle = { getString(R.string.availability_busy) },
             outbox = outbox,
+            demo = demo?.server,
         )
         pushRegistrar = PushRegistrar(
             wanted = { accounts.isConnected(Service.GOOGLE) },
@@ -139,10 +148,13 @@ class PlannerApp : Application() {
             registered = DeviceRegisteredPushToken(device),
         )
         // Registered while signed in with Google (settings sync); again after every Google sign-in.
-        appScope.launch { runCatching { pushRegistrar.update() } }
-        appScope.launch {
-            accounts.events.collect { e ->
-                if (e is AccountEvent.SignedIn && e.service == Service.GOOGLE) runCatching { pushRegistrar.update() }
+        // Demo mode has no real account to register with the Planner server.
+        if (demo == null) {
+            appScope.launch { runCatching { pushRegistrar.update() } }
+            appScope.launch {
+                accounts.events.collect { e ->
+                    if (e is AccountEvent.SignedIn && e.service == Service.GOOGLE) runCatching { pushRegistrar.update() }
+                }
             }
         }
         // The notification and widgets show clock times in the synced time format too.

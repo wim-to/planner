@@ -1,0 +1,328 @@
+#!/bin/bash
+# The emulator tests (docs/testing.md, "Emulator tests"): installs the debug APK on a running
+# emulator, turns on demo mode (made-up data, no network) and walks through the main screens the
+# way a person does, checking what changes and keeping a screenshot of every step and a video of
+# the swipes. Run from the repository root with one emulator attached:
+#
+#   bash android/scripts/emulator-flows.sh [path/to/app-debug.apk] [out-dir]
+#
+# Results land in out-dir (default emulator-out): results.tsv, README.md, shots/*.png and
+# *.xml (the screen as uiautomator sees it), video/*.mp4 and logcat.txt. Exits 1 when a check
+# failed or the app crashed.
+
+set -u
+APK=${1:-$(ls android/app/build/outputs/apk/debug/*.apk | head -1)}
+OUT=${2:-emulator-out}
+PKG=to.wim.planner.debug
+ACT=$PKG/to.wim.planner.MainActivity
+UI="python3 android/scripts/emulator_ui.py"
+# The week the app opens on: Monday 14 December 2026, three weeks before the week of 28 December.
+ANCHOR=2026-12-14
+
+mkdir -p "$OUT/shots" "$OUT/video"
+: > "$OUT/results.tsv"
+FLOW=start
+
+log() { echo "[$(date +%H:%M:%S)] $*"; }
+
+# result STATUS STEP DETAIL [SCREENSHOT]
+result() {
+  printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$FLOW" "$2" "$3" "${4:-}" >> "$OUT/results.tsv"
+  log "$1 [$FLOW] $2: $3"
+}
+
+dump() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb pull /sdcard/ui.xml "$OUT/ui.xml" > /dev/null 2>&1
+}
+
+# shot NAME: the screen and what uiautomator sees, as shots/NAME.png and shots/NAME.xml.
+shot() {
+  adb exec-out screencap -p > "$OUT/shots/$1.png"
+  dump
+  cp "$OUT/ui.xml" "$OUT/shots/$1.xml"
+}
+
+pref() {
+  adb exec-out run-as $PKG cat files/datastore/planner_device.preferences_pb > "$OUT/prefs.pb" 2> /dev/null
+  $UI pref "$OUT/prefs.pb" "$1"
+}
+
+# tap LABEL [--contains]: taps the item with this text or description; false when it isn't there.
+tap() {
+  dump
+  local at
+  at=$($UI find "$OUT/ui.xml" "$@") || return 1
+  adb shell input tap $at
+  sleep 1.5
+}
+
+# check_tap STEP LABEL [--contains]
+check_tap() {
+  local step=$1; shift
+  if tap "$@"; then
+    shot "$FLOW-$step"
+    result OK "$step" "tapped $1" "$FLOW-$step.png"
+  else
+    shot "$FLOW-$step-missing"
+    result FAIL "$step" "not on screen: $1" "$FLOW-$step-missing.png"
+  fi
+}
+
+# check_tap_scroll STEP LABEL: as check_tap, scrolling the side menu up first when LABEL is below it.
+check_tap_scroll() {
+  dump
+  if ! $UI find "$OUT/ui.xml" "$2" > /dev/null; then
+    adb shell input swipe 300 1900 300 600 400
+    sleep 1.5
+  fi
+  check_tap "$1" "$2"
+}
+
+# check_pref STEP KEY EXPECTED
+check_pref() {
+  local got
+  got=$(pref "$2")
+  shot "$FLOW-$1"
+  if [ "$got" = "$3" ]; then
+    result OK "$1" "$2 = $got" "$FLOW-$1.png"
+  else
+    result FAIL "$1" "$2 = ${got:-nothing}, expected $3" "$FLOW-$1.png"
+  fi
+}
+
+# check_text STEP TEXT [SECONDS]: the text is on screen, within SECONDS (default 5); says how long it took.
+check_text() {
+  local start=$SECONDS limit=${3:-5}
+  while :; do
+    dump
+    if $UI find "$OUT/ui.xml" "$2" --contains > /dev/null; then
+      shot "$FLOW-$1"
+      result OK "$1" "shows $2 after $((SECONDS - start)) s" "$FLOW-$1.png"
+      return
+    fi
+    [ $((SECONDS - start)) -ge "$limit" ] && break
+    sleep 0.5
+  done
+  shot "$FLOW-$1"
+  result FAIL "$1" "doesn't show $2 within $limit s" "$FLOW-$1.png"
+}
+
+# The app in front again (a step may have left it), without restarting it.
+front() { adb shell am start -n $ACT > /dev/null; sleep 1.5; }
+
+back() { adb shell input keyevent KEYCODE_BACK; sleep 1.2; }
+
+# A y on the calendar where a sideways swipe starts on no event (it would open it instead).
+swipe_y() {
+  dump
+  $UI free-y "$OUT/ui.xml" 300 900 1000 1700 || echo 1350
+}
+
+# hswipe X1 X2 MS: a sideways swipe at $Y. On a busy emulator `input swipe` can send the press and
+# the release with no movement between them, which the app rightly reads as a tap on the empty
+# calendar (the "Nieuw" sheet opens); a finger never does that. Then the sheet is closed and the
+# swipe tried again (at most twice), and the retry is noted in the log.
+hswipe() {
+  local try
+  for try in 1 2 3; do
+    adb shell input swipe "$1" "$Y" "$2" "$Y" "$3"
+    sleep 2.5
+    dump
+    $UI find "$OUT/ui.xml" Tijdslot > /dev/null || return 0
+    log "the swipe arrived as a tap (try $try), closing the Nieuw sheet"
+    back
+  done
+}
+
+# swipe_to WANT X1 X2 MS: swipes the calendar and checks the anchor is now WANT. On a stalled
+# emulator `input swipe` can skip the last part of the movement, so the page springs back; when the
+# anchor didn't change at all, the swipe is tried once more and the step is named "...-retried" in
+# the results, so a swipe that sticks for real still fails, and one lost swipe stays visible.
+swipe_to() {
+  local before step="$FLOW_STEP"
+  before=$(pref anchor)
+  hswipe "$2" "$3" "$4"
+  if [ "$(pref anchor)" = "$before" ] && [ "$before" != "$1" ]; then
+    log "the swipe didn't move the calendar, trying once more"
+    hswipe "$2" "$3" "$4"
+    step="$step-retried"
+  fi
+  check_pref "$step" anchor "$1"
+}
+
+rec_start() {
+  adb shell screenrecord --bit-rate 6000000 --time-limit 170 "/sdcard/$1.mp4" &
+  REC_PID=$!
+  sleep 1
+}
+
+rec_stop() {
+  adb shell pkill -INT screenrecord
+  wait "$REC_PID" 2> /dev/null
+  sleep 2
+  adb pull "/sdcard/$1.mp4" "$OUT/video/" > /dev/null 2>&1
+}
+
+# demo_start OPTIONS: (re)starts the app in demo mode with these options and fresh settings.
+demo_start() {
+  adb shell am force-stop $PKG
+  adb shell "run-as $PKG sh -c 'mkdir -p files && rm -f files/demo.seeded && printf \"$1\" > files/demo'"
+  adb shell am start -W -n $ACT > /dev/null
+  sleep 8
+}
+
+log "Installing $APK"
+adb shell settings put global hide_error_dialogs 1
+adb shell settings put global anr_show_background 0
+adb shell settings put system screen_off_timeout 1800000
+adb shell svc power stayon true
+# A fixed clock in the status bar, so screenshots only differ where the app does.
+adb shell settings put global sysui_demo_allowed 1
+adb shell am broadcast -a com.android.systemui.demo -e command enter > /dev/null
+adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0930 > /dev/null
+adb install -r -g "$APK" || { result FAIL install "adb install failed"; exit 1; }
+adb logcat -c
+
+# ------------------------------------------------------------------ start
+FLOW=start
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null
+check_pref opens view week
+check_pref date anchor $ANCHOR
+check_text tasks-sheet Taken 20
+# The first seconds after start the app is still busy loading; a swipe then can get lost.
+sleep 3
+
+# ------------------------------------------------------------------ week swipe
+# The week of 28 December 2026 once made the swipe stick: quick short flicks (as a thumb does
+# them) and slow drags must each move exactly one week.
+FLOW=week-swipe
+rec_start week-swipe
+Y=$(swipe_y)
+log "swiping at y=$Y"
+for want in 2026-12-21 2026-12-28 2027-01-04; do
+  FLOW_STEP="flick-to-$want" swipe_to "$want" 700 400 80
+done
+for want in 2026-12-28 2026-12-21 2026-12-14; do
+  FLOW_STEP="drag-back-to-$want" swipe_to "$want" 250 900 700
+done
+for want in 2026-12-21 2026-12-28; do
+  FLOW_STEP="fast-to-$want" swipe_to "$want" 950 300 120
+done
+rec_stop week-swipe
+check_text busy-week Kerstvakantie
+
+# ------------------------------------------------------------------ views
+FLOW=views
+rec_start views
+check_tap menu Menu
+check_tap day Dag
+check_pref day-view view day
+Y=$(swipe_y)
+hswipe 700 400 100
+check_pref day-next anchor 2026-12-29
+check_tap menu-2 Menu
+check_tap three-days "3 dagen"
+check_pref three-days-view view 3day
+check_tap menu-3 Menu
+check_tap month Maand
+check_pref month-view view month
+adb shell input swipe 900 1300 200 1300 150
+sleep 0.5
+# The month view steps to the 1st; the new month must show within a few seconds.
+check_text month-next-shows "31 januari" 8
+check_pref month-next anchor 2027-01-01
+check_tap menu-4 Menu
+check_tap schedule Planning
+check_pref schedule-view view schedule
+adb shell input swipe 540 1700 540 700 400
+sleep 2
+shot views-schedule-scrolled
+result OK schedule-scroll "scrolled down" views-schedule-scrolled.png
+check_tap menu-5 Menu
+check_tap week Week
+check_pref week-view view week
+check_tap today Vandaag
+check_pref today-date anchor "$(adb shell date +%Y-%m-%d | tr -d '\r')"
+rec_stop views
+
+# ------------------------------------------------------------------ today: events and tasks
+FLOW=items
+check_tap open-event Stand-up
+check_text event-details Stand-up
+back
+check_tap tasks Taken --contains
+adb shell input swipe 540 2150 540 900 400
+sleep 2
+check_text tasks-list "Offerte uitwerken"
+check_tap open-task "Facturen nakijken"
+check_text task-details Status
+back
+check_tap time Tijd
+check_text time-running "Offerte uitwerken"
+
+# ------------------------------------------------------------------ new, search, settings
+FLOW=more
+# A fresh start, so these steps don't depend on where the ones before left the app.
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
+check_tap new Nieuw
+back
+check_tap search Zoeken
+adb shell input text Offerte
+sleep 2
+check_text search-result "Offerte uitwerken"
+# The first back hides the keyboard, the second closes the search.
+back
+back
+front
+check_tap menu Menu
+check_tap_scroll settings Instellingen
+check_text settings-open Accounts
+# The projects are further down the settings page.
+for i in 1 2 3; do
+  dump
+  $UI find "$OUT/ui.xml" "Klant Delta" > /dev/null && break
+  adb shell input swipe 540 1800 540 600 400
+  sleep 1.5
+done
+check_text settings-projects "Klant Delta"
+back
+
+# ------------------------------------------------------------------ dark theme and empty data
+FLOW=dark
+demo_start "anchor=2026-12-28\nview=week\ntheme=dark\nlang=nl\n"
+check_pref week-of-28-december anchor 2026-12-28
+check_text all-day Oudejaarsavond
+
+FLOW=empty
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\ndata=empty\n"
+check_pref opens view week
+
+# ------------------------------------------------------------------ crashes
+FLOW=health
+dump
+if $UI find "$OUT/ui.xml" "Offline" --contains > /dev/null; then
+  result FAIL offline "the app says it is offline: demo mode tried the network"
+else
+  result OK offline "no offline notice"
+fi
+adb logcat -d > "$OUT/logcat.txt"
+if grep -E "FATAL EXCEPTION|ANR in $PKG" "$OUT/logcat.txt" > "$OUT/crashes.txt"; then
+  result FAIL crashes "the app crashed or froze: see crashes.txt"
+else
+  result OK crashes "no crash or freeze in logcat"
+fi
+if adb shell pidof $PKG > /dev/null; then
+  result OK running "the app still runs"
+else
+  result FAIL running "the app is gone"
+fi
+
+$UI report "$OUT/results.tsv" > "$OUT/README.md"
+rm -f "$OUT/ui.xml" "$OUT/prefs.pb"
+if grep -q "^FAIL" "$OUT/results.tsv"; then
+  log "Some checks failed"
+  exit 1
+fi
+log "All checks passed"

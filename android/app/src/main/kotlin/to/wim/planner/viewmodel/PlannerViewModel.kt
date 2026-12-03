@@ -706,11 +706,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun storedLanguage(): String = repo.settings.first().lang
 
     companion object {
-        private const val KEY_VIEW = "view"
+        const val KEY_VIEW = "view"
         private const val KEY_TASKS_HIDDEN = "tasks_hidden"
         private const val KEY_TIME_HIDDEN = "time_hidden"
-        private const val KEY_ANCHOR = "anchor"
-        private const val KEY_ONBOARDED = "onboarded"
+        const val KEY_ANCHOR = "anchor"
+        const val KEY_ONBOARDED = "onboarded"
         private const val KEY_OPDRACHT = "opdracht_"
         private const val KEY_LAST_PROJECT = "last_time_project"
         private const val KEY_NOTIFY_ASKED = "notify_asked"

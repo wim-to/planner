@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
 import to.wim.planner.data.model.Agenda
@@ -79,7 +80,10 @@ fun MonthView(
 ) {
     val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
     val today = java.time.Instant.ofEpochMilli(model.now).atZone(model.zone).toLocalDate()
-    val agendas = days.associateWith { Agenda.day(it, input, model.state.membership, model.settings, model.zone) }
+    // Worked out once per change, not on every recomposition (a month step recomposes all 42 days).
+    val agendas = remember(days, model.data.calendars, model.data.events, model.data.tasks, model.state.membership, model.settings, model.zone) {
+        Agenda.days(days, input, model.state.membership, model.settings, model.zone)
+    }
     // Drop target: a task dropped on a day is planned on it for the whole day; an event dragged
     // from the day's list moves to the same time on that day.
     val weeksArea = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -101,7 +105,11 @@ fun MonthView(
         }
         val line = MaterialTheme.colorScheme.outlineVariant
         val primary = MaterialTheme.colorScheme.primary
-        Column(Modifier.fillMaxWidth().weight(weeks.size.toFloat()).onGloballyPositioned { weeksArea[0] = it }) {
+        // One measurement for every cell: how many item lines fit under the day number
+        // (one BoxWithConstraints for the month rather than one per cell, which is costly to compose).
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(weeks.size.toFloat()).onGloballyPositioned { weeksArea[0] = it }) {
+        val fit = MonthGrid.linesThatFit(maxHeight, weeks.size)
+        Column(Modifier.fillMaxSize()) {
         weeks.forEach { week ->
             // Weeks are separated by a hairline on top, not by a box around every day.
             Row(Modifier.fillMaxWidth().weight(1f).drawBehind { drawLine(line, Offset(0f, 0f), Offset(size.width, 0f), 1f) }) {
@@ -143,8 +151,7 @@ fun MonthView(
                             Text(d.dayOfMonth.toString(), style = MaterialTheme.typography.labelMedium, color = if (d == today) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
                         }
                         // Only the lines that fit the cell; the rest becomes "+N meer", never a line cut in half.
-                        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                            val fit = (maxHeight / MONTH_LINE).toInt().coerceAtLeast(0)
+                        Box(Modifier.fillMaxWidth().weight(1f)) {
                             val shown = if (items.size <= fit) items.size else (fit - 1).coerceAtLeast(0)
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 items.take(shown).forEach { it ->
@@ -169,6 +176,7 @@ fun MonthView(
                     }
                 }
             }
+        }
         }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -214,6 +222,16 @@ fun AgendaRow(a: AgendaItem, now: Long, onOpenEvent: (CalEvent) -> Unit, onOpenT
 
 /** Which day of the month grid a point is on (plain, so it is unit tested). */
 object MonthGrid {
+    /**
+     * How many item lines fit in a day cell when the weeks get [height] together: the cell less its
+     * margin (2 dp around), padding (4 dp top and bottom), the day number (24 dp) and the 2 dp gap.
+     */
+    fun linesThatFit(height: Dp, weeks: Int): Int {
+        if (weeks <= 0) return 0
+        val content = height / weeks - 4.dp - 8.dp - 24.dp - 2.dp
+        return (content / MONTH_LINE).toInt().coerceAtLeast(0)
+    }
+
     fun dayAt(days: List<LocalDate>, x: Float, y: Float, width: Float, height: Float): LocalDate? {
         if (x < 0 || y < 0 || x > width || y > height || width <= 0 || height <= 0) return null
         val rows = (days.size + 6) / 7
