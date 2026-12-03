@@ -51,7 +51,6 @@ test('every key the code uses exists', () => {
     ...['google', 'notion', 'clickup'].map((s) => `service.${s}`),
     ...['google', 'notion', 'clickup', 'planner'].map((s) => `place.${s}`),
     ...['day', '3day', 'week', 'month'].map((v) => `view.${v}`),
-    ...['saved', 'saving', 'offline', 'error'].map((x) => `syncStatus.${x}`),
     ...['workspace', 'space', 'folder', 'list'].map((x) => `clickup.${x}`),
     ...FREQUENCIES.map((f) => `calsync.freq${f}`),
     ...EVENT_COLORS.map((c) => `calsync.color${c}`),

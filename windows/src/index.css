@@ -114,7 +114,7 @@ textarea.input { min-height: 72px; resize: vertical; }
 .topbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--border); min-height: 52px; }
 .brand { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-size: 16px; font-weight: 600; margin-right: 4px; }
 .brand img { width: 24px; height: 24px; }
-.period { font-family: var(--font-display); font-size: 18px; font-weight: 600; margin: 0 4px; white-space: nowrap; }
+.period { font-family: var(--font-display); font-size: 18px; font-weight: 600; margin: 0 4px; white-space: nowrap; min-width: 0; }
 .timer-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px 0 10px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--border); font-variant-numeric: tabular-nums; font-weight: 600; max-width: 280px; }
 .timer-chip .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--now)); flex: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--c, var(--now)) 25%, transparent); }
 /* Kalender, Taken, Tijd: the app's three tabs next to its name (Fluent's top navigation: text, accent underline). */
@@ -214,6 +214,12 @@ body.dragging-task .allday.empty { display: grid; }
 .block.short .bm { flex: none; }
 @container (max-width: 150px) { .block.short .bm { display: none; } }
 .topbar-break { display: none; }
+/* The view switch is a segmented control where the top bar has room for it, else a list. */
+.view-sel { display: none; }
+@media (max-width: 1499px) { .view-seg { display: none; } .view-sel { display: block; } }
+@media (max-width: 1299px) { .brand span, .topbar .chip-desc { display: none; } }
+.topbar > .period { flex: none; }
+.topbar > .timer-chip { min-width: 134px; flex-shrink: 1; overflow: hidden; }
 .block .ins { height: 2px; background: var(--accent); margin: 1px 0; }
 .chip-ev { border-radius: var(--r-s); padding: 1px 6px; font-size: 12px; background: color-mix(in srgb, var(--c) 22%, var(--surface)); border: 1px solid color-mix(in srgb, var(--c) 45%, var(--surface)); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; color: var(--text); }
 .time-lane { position: absolute; top: 0; bottom: 0; right: 0; width: 6px; z-index: 1; }
@@ -357,7 +363,7 @@ kbd { font: 12px var(--font); border: 1px solid var(--border-strong); border-bot
 @media (max-width: 599px) {
   .topbar { flex-wrap: wrap; padding: 6px 8px; gap: 4px; }
   .topbar > .brand { order: 0; }
-  .topbar > .period { order: 1; }
+  .topbar > .period { order: 4; }
   .topbar > .timer-chip { order: 2; }
   /* Two rows: the period, the timer, search and settings on top; Vandaag (an icon here), the arrows, the view and the rest below.
      The period and the view list start from no width and take the room that is left (up to their own width),
@@ -365,18 +371,22 @@ kbd { font: 12px var(--font); border: 1px solid var(--border-strong); border-bot
   .topbar > .period { flex: 1 1 0; min-width: 0; }
   .topbar > select.input { flex: 1 1 0; min-width: 0; max-width: max-content; }
   .topbar > .topbar-top { order: 2; }
+  .topbar > .top-grow { display: none; }
   .topbar > .brand { display: none; }
   .topbar > .topbar-break { display: block; order: 3; flex-basis: 100%; height: 0; }
   .topbar > * { order: 4; }
   .brand span, .hide-phone { display: none !important; }
   .period { font-size: 15px; }
-  .timer-chip { max-width: 160px; }
+  .period-btn { padding: 2px; }
+  .period-btn > svg { display: none; }
+  .topbar > .period { flex: none; max-width: 45%; }
+  .timer-chip { max-width: none; flex-shrink: 0; gap: 4px; padding: 0 2px 0 8px; font-size: 13px; }
   .topbar .btn { padding: 4px 8px; }
   .topbar select.input { padding: 4px 2px 4px 6px; }
   .dock { max-height: min(55vh, calc(100vh - 280px)); }
   .main-tab-label { display: none; }
   .main-tabs { margin: 0; align-self: center; }
-  .main-tabs [role=tab] { padding: 0 10px; min-height: 40px; }
+  .main-tabs [role=tab] { padding: 0 8px; min-height: 40px; }
   .main-tabs [role=tab][aria-selected='true']::after { left: 8px; right: 8px; }
   .topbar > .main-tabs { order: 0; }
   .board-body .bucket { width: min(300px, calc(100vw - 48px)); }

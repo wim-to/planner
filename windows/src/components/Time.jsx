@@ -34,7 +34,7 @@ export function TimerChip() {
     <div className="timer-chip" role="timer" aria-label={t('timer.running')} style={{ '--c': color }}>
       <span className="pulse" aria-hidden="true" />
       <button type="button" className="btn subtle small ellipsis" style={{ padding: 0, minHeight: 24 }} onClick={() => openPanel({ type: 'time', id: running.id })}>
-        <span className="ellipsis hide-phone" style={{ maxWidth: 140 }}>{running.description || t('timer.noDescription')}</span>
+        <span className="ellipsis hide-phone chip-desc" style={{ maxWidth: 140 }}>{running.description || t('timer.noDescription')}</span>
         <span>{clock(Date.now() - running.start.getTime())}</span>
       </button>
       <IconButton label={t('timer.stop')} onClick={() => stopTimer(running)}>

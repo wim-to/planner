@@ -3,7 +3,7 @@
 // Everything except accounts and "Start bij aanmelden" is in the synced settings document.
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown16Regular, ArrowSwap16Regular, ArrowUp16Regular, CalendarClock16Regular, ChevronRight16Regular, Delete16Regular, LockClosed16Regular, Open16Regular } from '@fluentui/react-icons';
-import { busyOnly, calendarAddress, calendarsByAccount, groupCalendars } from '../lib/calendars.js';
+import { busyOnly, calendarsByAccount, groupCalendars } from '../lib/calendars.js';
 import { useStore } from '../store/useStore.js';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
@@ -23,13 +23,8 @@ const GOOGLE_REMINDERS = 'https://calendar.google.com/calendar/r/settings';
 export function Settings({ onClose }) {
   const t = useT();
   const phone = useMedia('(max-width: 599px)');
-  const syncStatus = useStore((s) => s.syncStatus);
   return (
     <SidePanel title={t('settings.title')} onClose={onClose}>
-      <div className="row muted small" aria-live="polite">
-        <PlaceIcon place="planner" />
-        {t(`syncStatus.${syncStatus}`)}
-      </div>
       <Accounts />
       <Calendars />
       <Projects />
@@ -303,34 +298,6 @@ export function CalendarRole({ cal }) {
   );
 }
 
-/** A calendar someone shared with you: their e-mail address, the calendar ID or its Google Calendar link. */
-function AddSharedCalendar() {
-  const t = useT();
-  const addCalendar = useStore((s) => s.addCalendar);
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const address = calendarAddress(text);
-  return (
-    <Field label={t('settings.calAdd')} place={<PlaceIcon place="google" />}>
-      <form
-        className="row"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!address || busy) return;
-          setBusy(true);
-          if (await addCalendar(address)) setText('');
-          setBusy(false);
-        }}
-      >
-        <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder={t('settings.calAddPlaceholder')} aria-label={t('settings.calAdd')} inputMode="email" autoComplete="off" spellCheck={false} />
-        <button type="submit" className="btn" disabled={!address || busy}>
-          {t('settings.calAddButton')}
-        </button>
-      </form>
-    </Field>
-  );
-}
-
 export function SlotCalendarField() {
   const t = useT();
   const calendars = useStore((s) => s.calendars);
@@ -339,7 +306,7 @@ export function SlotCalendarField() {
   // The Planner calendar is one of the main account's calendars (spec section 3).
   const writable = calendars.filter((c) => c.writable && (c.acct || 'main') === 'main');
   return (
-    <Field label={t('settings.slotCal')} place={<PlaceIcon place="google" />}>
+    <Field label={t('settings.slotCal')}>
       <Select
         value={slotCal || ''}
         onChange={(v) => {
@@ -360,7 +327,6 @@ function Calendars() {
   return (
     <Section id="s-cals" title={t('settings.calendars')}>
       <CalendarList />
-      <AddSharedCalendar />
       <SlotCalendarField />
       <p className="muted small" style={{ margin: 0 }}>{t('settings.slotCalHelp')}</p>
       <div>
@@ -466,7 +432,6 @@ export function ProjectEditor({ project: p, onDeleted, compact = false }) {
           <ColorPicker value={p.color} label={t('settings.projectColorOf', { name: p.name })} onChange={(color) => updateProject(p.id, (x) => ({ ...x, color }))} />
         </div>
       </div>
-      {!compact && <Check label={t('settings.projectHidden')} checked={p.hidden} onChange={(v) => updateProject(p.id, (x) => ({ ...x, hidden: v }))} />}
 
       <h3>{t('settings.sources')}</h3>
       {p.sources.map((src, i) => (
@@ -1185,6 +1150,7 @@ function Display() {
           <Select value={s.timeFormat} onChange={(v) => set({ timeFormat: v })} options={[['24h', t('settings.time24')], ['12h', t('settings.time12')]]} />
         </Field>
       </div>
+      <h3>{t('notifySet.time')}</h3>
       <Check label={t('settings.showNotionLink')} checked={s.showNotionLink} onChange={(v) => set({ showNotionLink: v })} />
       <Check label={t('settings.showArchiveAction')} checked={s.showArchiveAction} onChange={(v) => set({ showArchiveAction: v })} />
     </Section>

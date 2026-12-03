@@ -648,20 +648,6 @@ export const useStore = create((set, get) => {
       set({ calendars: mergeAccountCalendars(lists), calError: null });
       saveCache();
     },
-    /** Adds a calendar someone shared with you to your Google list (and so to Planner); true when it worked. */
-    async addCalendar(address) {
-      try {
-        const cal = await api.google.addCalendar(address);
-        await get().loadCalendars();
-        get().loadEvents({ quiet: true });
-        toast(t('settings.calAdded', { name: cal.name }));
-        return true;
-      } catch (e) {
-        const key = e.status === 404 || e.status === 400 ? 'settings.calAddNotFound' : e.status === 403 ? 'settings.calAddSignIn' : null;
-        toast(key ? t(key) : t('settings.calAddFailed', { error: errText(e) }), 'error');
-        return false;
-      }
-    },
     calOn(id) {
       const c = get().settings.cal[id];
       return c ? c.on !== false : true;

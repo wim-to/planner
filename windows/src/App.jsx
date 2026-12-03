@@ -165,7 +165,8 @@ function CalendarNav() {
   const { setAnchor } = useStore.getState();
   const phone = useMedia('(max-width: 599px)');
   const a = parseYMD(anchor);
-  const title = periodTitle(view, a, viewRange(view, a, weekStart).days, locale);
+  const short = useMedia('(max-width: 1299px)');
+  const title = periodTitle(view, a, viewRange(view, a, weekStart).days, locale, short);
   const monthOpen = useStore((s) => s.monthOpen);
   const toggleMonth = useStore((s) => s.toggleMonth);
   return (
@@ -186,7 +187,7 @@ function CalendarNav() {
       <IconButton label={t('view.next')} onClick={() => setAnchor(shiftAnchor(view, a, 1))}>
         <ChevronRight20Regular />
       </IconButton>
-      <h1 className="period grow ellipsis" aria-live="polite">
+      <h1 className="period ellipsis" aria-live="polite">
         {/* Tapping the period folds a month out below it, as in Google Calendar. */}
         <button type="button" className="period-btn" aria-expanded={monthOpen} aria-label={`${title}, ${t('view.chooseDate')}`} onClick={toggleMonth}>
           <span className="ellipsis">{title}</span>
@@ -211,10 +212,10 @@ function ViewSwitch() {
   ];
   return (
     <>
-      <span className="wide-only">
+      <span className="view-seg">
         <Segmented label={t('view.label')} value={view} options={views} onChange={setView} />
       </span>
-      <select className="input narrow-only" aria-label={t('view.label')} value={view} onChange={(e) => setView(e.target.value)} style={{ width: 'auto' }}>
+      <select className="input view-sel" aria-label={t('view.label')} value={view} onChange={(e) => setView(e.target.value)} style={{ width: 'auto' }}>
         {views.map(([v, l]) => (
           <option key={v} value={v}>
             {l}
@@ -249,8 +250,9 @@ function TopBar() {
         <span>Planner</span>
       </div>
       {google && <MainTabs />}
-      {calendar ? <CalendarNav /> : <span className="grow" />}
+      <span className="grow top-grow" />
       <TimerChip />
+      {calendar && <CalendarNav />}
       <span className="topbar-break" aria-hidden="true" />
       {calendar && <ViewSwitch />}
       <IconButton label={t('search.open')} className="icon-btn topbar-top" onClick={() => openPanel({ type: 'search' })}>
@@ -262,13 +264,13 @@ function TopBar() {
         </IconButton>
       )}
       {google && (
-        <IconButton label={t('new.title')} onClick={() => openPanel({ type: 'new' })}>
+        <IconButton label={t('new.title')} className="icon-btn topbar-top" onClick={() => openPanel({ type: 'new' })}>
           <Add20Regular />
         </IconButton>
       )}
       {google && <RefreshButton refresh={refresh} refreshing={refreshing} />}
       {platform && platform.kind === 'windows' && (
-        <IconButton label={t('mini.open')} onClick={() => platform.setMini(true)}>
+        <IconButton label={t('mini.open')} className="icon-btn hide-phone" onClick={() => platform.setMini(true)}>
           <PictureInPicture20Regular />
         </IconButton>
       )}

@@ -55,6 +55,15 @@ test('periodTitle names the shown period', () => {
   assert.match(periodTitle('day', anchor, [anchor], 'en-GB'), /Wednesday/);
 });
 
+test('the short period title (a phone) leaves out this year and shortens names', () => {
+  const anchor = new Date(2026, 10, 25);
+  const now = new Date(2026, 11, 3);
+  assert.equal(periodTitle('week', anchor, viewRange('week', anchor, 1).days, 'en-GB', true, now), '23 – 29 Nov');
+  assert.equal(periodTitle('week', anchor, viewRange('week', anchor, 1).days, 'en-GB', true, new Date(2027, 0, 5)), '23 – 29 Nov 2026');
+  assert.match(periodTitle('day', anchor, [anchor], 'en-GB', true, now), /^Wed/);
+  assert.doesNotMatch(periodTitle('month', anchor, viewRange('month', anchor).days, 'en-GB', true, now), /2026/);
+});
+
 test('the load window covers the whole month from the week before to the week after', () => {
   const sun = new Date(2026, 10, 29);
   const w = loadWindow(viewRange('day', sun, 1), 1);
