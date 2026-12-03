@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarLtr16Regular, ChevronLeft20Regular, ChevronRight20Regular, ErrorCircle16Regular, People16Regular, ReOrderDotsVertical16Regular, TaskListLtr20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { addDays, dayStart, minutesOfDay, sameDay, viewRange, weekday, ymd, parseYMD } from '../lib/dates.js';
-import { DEFAULT_TASK_MINUTES, atMinutes, dayBlocks, insertIndex, minutesAt, moveItem, scheduleDays, snapStart } from '../lib/planning.js';
+import { DEFAULT_TASK_MINUTES, atMinutes, dayBlocks, dropStart, insertIndex, minutesAt, moveItem, scheduleDays } from '../lib/planning.js';
 import { totalsByDay } from '../lib/timeTracking.js';
 import { dotColorsByDay } from '../lib/dayDots.js';
 import { startDrag, useDropTarget } from '../dnd.js';
@@ -111,8 +111,6 @@ function useHourHeight(scroller, hours) {
 
 function TimeGrid({ days }) {
   const t = useT();
-  const locale = useLocale();
-  const dur = useDuration();
   const hours = useStore((s) => s.settings.hours);
   const timeFormat = useStore((s) => s.settings.timeFormat);
   const notionEntries = useStore((s) => s.entries);
@@ -139,23 +137,11 @@ function TimeGrid({ days }) {
       <div className="grid-head gutter" style={{ gridTemplateColumns: cols }}>
         <div />
         {days.map((d) => (
-          <div key={ymd(d)} className={`day-head ${sameDay(d, today) ? 'today' : ''}`}>
-            <button
-              type="button"
-              aria-label={d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}
-              onClick={() => {
-                setAnchor(d);
-                setView('day');
-              }}
-            >
-              <span className="dname">{d.toLocaleDateString(locale, { weekday: 'short' })}</span>
-              <span className="dnum">{d.getDate()}</span>
-            </button>
-            {totals[ymd(d)] ? <span className="total" title={t('time.loggedToday')}>{dur(totals[ymd(d)])}</span> : null}
-          </div>
+          <DayHead key={ymd(d)} day={d} today={sameDay(d, today)} total={totals[ymd(d)]} onOpen={() => (setAnchor(d), setView('day'))} />
         ))}
       </div>
-      {/* Only when a shown day has an all-day item, or while a task is dragged (to plan it for the whole day). */}
+      {/* Only when a shown day has an all-day item. While a task is dragged it stays as it is, so the
+          hours don't move under the pointer: a task dropped on the date plans it for the whole day. */}
       <div className={`allday ${blocks.some((b) => b.allDay.length) ? '' : 'empty'}`} style={{ gridTemplateColumns: cols }}>
         <div className="gutter-label">{t('cal.allDay')}</div>
         {days.map((d, i) => (
@@ -176,6 +162,24 @@ function TimeGrid({ days }) {
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** A day's date above the grid; a task dropped on it is planned for that whole day. */
+function DayHead({ day, today, total, onOpen }) {
+  const t = useT();
+  const locale = useLocale();
+  const dur = useDuration();
+  const planAt = useStore((s) => s.planAt);
+  const ref = useDropTarget({ accepts: (p) => p.type === 'task', onDrop: (_pt, p) => planAt(p.task, day, 0, true) });
+  return (
+    <div ref={ref} className={`day-head ${today ? 'today' : ''}`} data-allday={t('cal.allDay')}>
+      <button type="button" aria-label={day.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })} onClick={onOpen}>
+        <span className="dname">{day.toLocaleDateString(locale, { weekday: 'short' })}</span>
+        <span className="dnum">{day.getDate()}</span>
+      </button>
+      {total ? <span className="total" title={t('time.loggedToday')}>{dur(total)}</span> : null}
     </div>
   );
 }
@@ -226,19 +230,21 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
   const [sel, setSel] = useState(null);
   const colRef = useRef(null);
 
-  const minutesFor = (pt, el) => minutesAt(pt.y - el.getBoundingClientRect().top, hourH, 0);
+  // The pointer's place in the column, unrounded: the block's own grab point is taken off before
+  // the one rounding to the quarter hour, so it lands exactly where the preview showed it.
+  const startFor = (pt, el, p, duration) => dropStart(pt.y - el.getBoundingClientRect().top, hourH, p.offset, duration);
   const ref = useDropTarget({
     accepts: (p) => p.type === 'task' || p.type === 'event',
     onHover: (pt, p, el) => {
       const duration = p.type === 'event' ? p.duration : DEFAULT_TASK_MINUTES;
-      const start = snapStart(minutesFor(pt, el) - (p.offset || 0), duration);
+      const start = startFor(pt, el, p, duration);
       setHint({ start, duration });
     },
     onLeave: () => setHint(null),
     onDrop: (pt, p, el) => {
       setHint(null);
       const duration = p.type === 'event' ? p.duration : p.task.pe && p.task.ps ? Math.max(15, Math.round((new Date(p.task.pe) - new Date(p.task.ps)) / 60000)) || DEFAULT_TASK_MINUTES : DEFAULT_TASK_MINUTES;
-      const start = atMinutes(day, snapStart(minutesFor(pt, el) - (p.offset || 0), duration));
+      const start = atMinutes(day, startFor(pt, el, p, duration));
       if (p.type === 'task') planAt(p.task, start, p.task.ps && p.task.pe && p.task.ps.length > 10 ? duration : DEFAULT_TASK_MINUTES);
       else saveEvent(p.ev, { start, end: new Date(start.getTime() + duration * 60000), allDay: false });
     },
@@ -392,7 +398,8 @@ function Block({ block, hourH, now }) {
     e.stopPropagation();
     if (!dragOk) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const offset = Math.round((((e.clientY - rect.top) / hourH) * 60) / 15) * 15;
+    // Where in the block it was picked up, in minutes (not rounded: the drop rounds once).
+    const offset = ((e.clientY - rect.top) / hourH) * 60;
     const duration = Math.round((end - start) / 60000);
     startDrag(e, isEvent ? { type: 'event', ev, offset, duration } : { type: 'task', task: block.task, offset }, { label: title, onClick: open, source: e.currentTarget });
   };

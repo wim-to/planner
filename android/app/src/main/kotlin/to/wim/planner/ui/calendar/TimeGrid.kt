@@ -240,8 +240,10 @@ fun TimeGrid(
             val dayW = (c.size.width - gutterPx) / days.size
             val col = ((local.x - gutterPx) / dayW).toInt().coerceIn(0, days.size - 1)
             val day = days[col]
-            val minute = from * 60 + (local.y / hourPx * 60).toInt()
-            val start = Dates.at(day, Planning.snapMinute(minute).coerceIn(0, 24 * 60 - 15), zone)
+            // Unrounded, minus the spot where the block was picked up, then rounded once: the
+            // block lands exactly where the preview shows it.
+            val minute = from * 60 + local.y / hourPx * 60.0
+            val start = Dates.at(day, Planning.dropMinute(minute, drag.grabMinutes), zone)
             val dragged = (drag.item as? DragItem.TaskItem)
             // The event under the finger (or just next to it) takes the task, as drawn side by
             // side with the events it overlaps.
@@ -337,6 +339,8 @@ fun TimeGrid(
             )
         }
         Column(swipeInput) {
+            val hitAllDay = (drag.hit as? DropHit.AllDay)?.day
+            val draggingTask = drag.item is DragItem.TaskItem
             Column(Modifier.fillMaxWidth().onGloballyPositioned { allDayRow[0] = it }) {
                 // Weekday, date (today in a filled circle) and logged time on one line per day.
                 Row(Modifier.fillMaxWidth()) {
@@ -344,23 +348,26 @@ fun TimeGrid(
                     SlidingDays(shift, colW * shown.size) {
                         shown.forEach { day ->
                             val total = TimeTracking.dayTotal(model.data.entries + model.state.toggl, day, model.now, zone)
-                            DayHeader(day, day == today, total, Modifier.width(colW)) { onOpenDay(day) }
+                            DayHeader(
+                                day, day == today, total,
+                                Modifier.width(colW).padding(horizontal = 1.dp)
+                                    .then(if (draggingTask) Modifier.dashedBorder(MaterialTheme.colorScheme.outline, 6.dp) else Modifier)
+                                    .background(if (hitAllDay == day) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(6.dp)),
+                            ) { onOpenDay(day) }
                         }
                     }
                 }
-                // All-day events and tasks planned for a whole day: only when there are any, or while a
-                // task is dragged so it can be dropped on a day.
+                // All-day events and tasks planned for a whole day: only when there are any. A drag
+                // doesn't add the row, so the hours don't move under the finger; a task dropped on
+                // a date (highlighted while a task is dragged) is planned for that whole day.
                 val allDay = shown.map { day -> allDayItems(day, model) }
-                val hitAllDay = (drag.hit as? DropHit.AllDay)?.day
-                val draggingTask = drag.item is DragItem.TaskItem
-                if (allDay.any { it.isNotEmpty() } || draggingTask) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = if (draggingTask) 36.dp else 0.dp).padding(bottom = 2.dp)) {
+                if (allDay.any { it.isNotEmpty() }) {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 2.dp)) {
                         Spacer(Modifier.width(GUTTER))
                         SlidingDays(shift, colW * shown.size) {
                             shown.forEachIndexed { i, day ->
                                 Column(
                                     Modifier.width(colW).padding(horizontal = 1.dp)
-                                        .then(if (draggingTask) Modifier.heightIn(min = 34.dp).dashedBorder(MaterialTheme.colorScheme.outline, 6.dp) else Modifier)
                                         .background(if (hitAllDay == day) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(6.dp)),
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
@@ -688,6 +695,9 @@ private fun DayColumn(
                 }
             }
         }
+        // Where a block is picked up, in minutes below its start (the box's 1 dp padding included).
+        val padPx = with(density) { 1.dp.toPx() }
+        val grab = { o: Offset -> (o.y + padPx) / hourPx * 60.0 }
         blocks.forEach { b ->
             val p = placement[b.key]
             val cols = p?.columns ?: 1
@@ -700,14 +710,14 @@ private fun DayColumn(
             val box = Modifier.offset(x = x, y = dp(top)).width(width / cols).height(h).padding(1.dp)
             when {
                 b.event != null -> EventBlock(
-                    b.event, model, drag, box,
+                    b.event, model, drag, box, grab,
                     past = past,
                     compact = h < 36.dp,
                     insertAt = hitHere?.takeIf { it.hostKey == b.key }?.index,
                     onOpen = { onOpenEvent(b.event) },
                     onOpenTask = onOpenTask,
                 )
-                b.task != null -> TaskBlock(b.task, pastColor(model.taskColor(b.task), past), drag, box) { onOpenTask(b.task) }
+                b.task != null -> TaskBlock(b.task, pastColor(model.taskColor(b.task), past), drag, box, grab) { onOpenTask(b.task) }
             }
         }
         // Logged time: a thin lane on the right, in the project's colour, striped while running.
@@ -775,6 +785,7 @@ private fun EventBlock(
     model: CalendarModel,
     drag: DragController,
     modifier: Modifier,
+    grab: (Offset) -> Double,
     past: Boolean,
     compact: Boolean,
     insertAt: Int?,
@@ -812,7 +823,7 @@ private fun EventBlock(
     Column(
         modifier.clip(shape).background(fill).then(outline)
             .clickable(onClick = onOpen)
-            .dragSource(drag) { DragItem.EventItem(e) }
+            .dragSource(drag, grab) { DragItem.EventItem(e) }
             .semantics { contentDescription = "$kind: ${e.title}, ${Format.range(e.start, e.end)}" }
             .padding(horizontal = 4.dp, vertical = if (compact) 0.dp else 2.dp),
         // A short event is one line, centred, so its title is never cut in half.
@@ -859,13 +870,13 @@ private fun InsertionLine(color: Color) {
 }
 
 @Composable
-private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Modifier, onOpen: () -> Unit) {
+private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Modifier, grab: (Offset) -> Double, onOpen: () -> Unit) {
     val surface = MaterialTheme.colorScheme.surfaceContainerLowest
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     Row(
         modifier.clip(shape).background(surface).border(1.5.dp, color, shape)
             .clickable(onClick = onOpen)
-            .dragSource(drag) { DragItem.TaskItem(t, null) }
+            .dragSource(drag, grab) { DragItem.TaskItem(t, null) }
             .padding(horizontal = 4.dp, vertical = 2.dp),
     ) {
         Icon(Icons.Outlined.TaskAlt, stringResource(R.string.kind_task), tint = blockAccent(color), modifier = Modifier.size(12.dp).padding(top = 1.dp))

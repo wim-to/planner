@@ -143,11 +143,16 @@ textarea.input { min-height: 72px; resize: vertical; }
 .day-head .dname::first-letter { text-transform: uppercase; }
 .day-head .dnum { font-family: var(--font-display); font-size: 18px; font-weight: 600; line-height: 1.2; }
 .day-head.today .dnum { color: var(--accent-text); }
+.day-head { position: relative; }
+/* While a task is dragged the dates take it for a whole day: a dashed frame and "Hele dag" show it. */
+body.dragging-task .grid-head .day-head { outline: 1px dashed var(--border-strong); outline-offset: -3px; border-radius: var(--r-s); }
+body.dragging-task .grid-head .day-head .total { display: none; }
+body.dragging-task .grid-head .day-head::after { content: attr(data-allday); margin-left: auto; font-size: 11px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grid-head .day-head.drop-target { background-color: color-mix(in srgb, var(--accent) 12%, transparent); }
 .day-head .total { margin-left: auto; font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @container (max-width: 72px) { .day-head .total { display: none; } .day-head { padding-left: 2px; padding-right: 2px; } .day-head button { flex-direction: column; gap: 0; } }
 .allday { display: grid; border-bottom: 1px solid var(--border); background: var(--surface); }
 .allday.empty { display: none; }
-body.dragging-task .allday.empty { display: grid; }
 .allday .cell { border-left: 1px solid var(--border); padding: 2px; min-height: 28px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .gutter-label { font-size: 11px; color: var(--text-2); padding: 4px 6px; text-align: right; }
 .scroller { flex: 1; overflow: auto; position: relative; min-height: 0; scrollbar-gutter: stable; }

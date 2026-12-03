@@ -56,6 +56,10 @@ class DragController {
     var hit by mutableStateOf<DropHit?>(null)
         private set
 
+    /** How far below the item's own start it was picked up, in minutes (0: not from the grid). */
+    var grabMinutes = 0.0
+        private set
+
     /** Drop targets: each turns a window position into a hit, or null when it is not over it. */
     private val targets = LinkedHashMap<String, (Offset) -> DropHit?>()
     var onDrop: (DragItem, DropHit?) -> Unit = { _, _ -> }
@@ -79,9 +83,10 @@ class DragController {
     private var owner: Any? = null
 
     /** Lifts [i] for [source]; false when another drag already runs. */
-    fun start(i: DragItem, at: Offset, source: Any = Unit): Boolean {
+    fun start(i: DragItem, at: Offset, source: Any = Unit, grab: Double = 0.0): Boolean {
         if (item != null) return false
         owner = source
+        grabMinutes = grab
         item = i
         position = at
         hit = resolve(at)
@@ -120,14 +125,19 @@ class DragController {
         item = null
         hit = null
         owner = null
+        grabMinutes = 0.0
     }
 
     // The cancel zone wins, then Taken: on a phone it lies over the calendar.
     private fun resolve(p: Offset): DropHit? = targets["cancel"]?.invoke(p) ?: targets["taken"]?.invoke(p) ?: targets.values.firstNotNullOfOrNull { it(p) }
 }
 
-/** Makes this element a drag source: long-press lifts [item]. */
-fun Modifier.dragSource(controller: DragController, item: () -> DragItem?): Modifier = composed {
+/**
+ * Makes this element a drag source: long-press lifts [item]. [grab] turns the finger's place in the
+ * element into minutes below the item's start (a block in the hour grid), so a moved block keeps
+ * the spot where the finger holds it.
+ */
+fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? = null, item: () -> DragItem?): Modifier = composed {
     val haptic = LocalHapticFeedback.current
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     // This source's token: only the source that lifted the item moves and drops it.
@@ -141,7 +151,7 @@ fun Modifier.dragSource(controller: DragController, item: () -> DragItem?): Modi
                 onDragStart = { local ->
                     val c = coords[0]
                     val i = item()
-                    if (c != null && i != null && controller.start(i, c.localToWindow(local), token)) {
+                    if (c != null && i != null && controller.start(i, c.localToWindow(local), token, grab?.invoke(local) ?: 0.0)) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
                 },

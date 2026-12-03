@@ -303,6 +303,15 @@ export function minutesAt(y, hourHeight, fromHour, step = 15) {
   return Math.max(0, Math.min(1440 - step, Math.round(m / step) * step));
 }
 
+/**
+ * Start minutes of a block dropped with the pointer `y` px below the top of the day column, held
+ * `grab` minutes below the block's own start (0 for a task from the list). Rounded once, to the
+ * nearest `step`, so the block lands where the preview shows it; kept inside the day.
+ */
+export function dropStart(y, hourHeight, grab, duration, step = 15) {
+  return snapStart((y / hourHeight) * 60 - (grab || 0), duration, step);
+}
+
 /** Start minutes for a dropped block of `duration` minutes, kept inside the day. */
 export function snapStart(minutes, duration, step = 15) {
   const s = Math.round(minutes / step) * step;
@@ -356,4 +365,41 @@ export function scheduleDays({ days, today, ...data }) {
     if (items.length || sameDay(day, today)) out.push({ day, items });
   }
   return out;
+}
+
+// ---- snapping tasks of one project into a time slot ----
+
+/** Minutes a task takes on its own: its planned length when it is timed, else the default hour. */
+export function taskMinutes(task) {
+  const tt = taskTimes(task);
+  if (!tt || tt.allDay) return DEFAULT_TASK_MINUTES;
+  return Math.max(15, Math.round((tt.end - tt.start) / 60000));
+}
+
+/**
+ * The block a dragged task of project `projectId` (named `projectName`) snaps into when dropped at
+ * [start, end) (minutes of the day) among a day's timed `blocks` (dayBlocks): a loose task of the
+ * same project, or a slot of that project, that overlaps the drop or touches it. Tasks of other
+ * projects and every other event never take it. The task's own block (`selfKey`) doesn't count.
+ * The block with the most overlap wins, then the nearest. Null: no snap, an ordinary drop.
+ */
+export function snapTarget(blocks, { projectId, projectName, start, end, selfKey }) {
+  if (!projectId && !projectName) return null;
+  const name = String(projectName || '').trim().toLowerCase();
+  const same = (b) => {
+    if (b.type === 'task') return !!projectId && b.task.projectId === projectId && b.task.key !== selfKey;
+    return b.kind === 'slot' && !!name && String(b.project || '').trim().toLowerCase() === name;
+  };
+  let best = null;
+  let bestScore = -Infinity;
+  for (const b of blocks) {
+    if (!same(b) || b.start > end || b.end < start) continue;
+    const overlap = Math.min(b.end, end) - Math.max(b.start, start);
+    const score = overlap * 10000 - Math.abs(b.start - start);
+    if (score > bestScore) {
+      best = b;
+      bestScore = score;
+    }
+  }
+  return best;
 }
