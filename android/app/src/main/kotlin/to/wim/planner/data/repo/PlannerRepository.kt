@@ -525,6 +525,12 @@ class PlannerRepository(
         lastWindow = from to to
         _state.update { it.copy(loading = true) }
         delay(server.loadMs)
+        if (server.offline) {
+            // As a real load without network: nothing changes, what was kept (the cache) stays.
+            outbox?.answered(false)
+            _state.update { it.copy(errors = mapOf("cal:demo" to LoadError(Service.GOOGLE, "Google Agenda", true, "demo: no network")), loading = false) }
+            return
+        }
         val old = _state.value.data
         val src = server.data
         val loaded = server.load(from, to)
@@ -630,10 +636,12 @@ class PlannerRepository(
                 } catch (e: Exception) {
                     errors["cal:$id"] = errorOf(e, Service.GOOGLE, calendars.firstOrNull { it.id == id }?.name ?: id)
                     val mirror = DeviceCalendars.mirror(phone, id)
+                    // What this phone had of the calendar (the app's range and the coming days).
+                    val kept = LoadedSpan.keptOnError(old.eventsAhead.filter { it.calendarId == id }, from, to, { it.start }, { it.end }, { it.key })
                     if (old.rangeFrom <= from && old.rangeTo >= to || mirror == null || device == null) {
-                        old.events.filter { it.calendarId == id && old.rangeFrom <= from && old.rangeTo >= to }
+                        kept
                     } else {
-                        runCatching { device.events(mirror, id, from, to, z) }.getOrDefault(emptyList())
+                        runCatching { device.events(mirror, id, from, to, z) }.getOrNull() ?: kept
                     }
                 }
             }

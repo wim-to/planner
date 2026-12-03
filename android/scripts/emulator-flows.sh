@@ -259,6 +259,8 @@ result OK schedule-scroll "scrolled down" views-schedule-scrolled.png
 check_tap view-5 Weergave --contains
 check_tap week Week
 check_pref week-view view week
+# The filter sits in the same menu as the views (one button, Wim 2026-12-03).
+check_tap view-6 Weergave --contains
 check_tap filter Tonen
 check_text filter-open "Agenda's"
 back
@@ -403,6 +405,29 @@ else
 fi
 # The menu is gone after Back, and the day view is still there.
 check_pref still-day view day
+
+# ------------------------------------------------------------------ offline, after a restart
+# What was loaded stays after the app is closed, also without network: the app (and the widgets,
+# which read the same saved copy) shows it, with the offline cloud. Twice, so an offline start
+# never wipes the saved copy either (Wim, 2026-12-03: widgets lost their data).
+FLOW=offline
+demo_start "view=day\ntheme=light\nlang=nl\n"
+check_text online Stand-up
+sleep 3
+# restart_offline: closes the app and opens it again without network, keeping its saved data.
+restart_offline() {
+  adb shell am force-stop $PKG
+  adb shell "run-as $PKG sh -c 'printf \"view=day\ntheme=light\nlang=nl\nnetwork=off\n\" > files/demo'"
+  adb shell am start -W -n $ACT > /dev/null
+  sleep 8
+}
+restart_offline
+check_text kept Stand-up
+check_text cloud "Offline" 8
+restart_offline
+check_text kept-again Stand-up
+# Back to the network for the flows below.
+adb shell "run-as $PKG sh -c 'printf \"view=day\ntheme=light\nlang=nl\n\" > files/demo'"
 
 # ------------------------------------------------------------------ dark theme and empty data
 FLOW=dark

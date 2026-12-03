@@ -64,4 +64,21 @@ class LoadedSpanTest {
         // Not loaded at all: that is a normal load, not a prefetch.
         assertFalse(LoadedSpan.nearEdge(50 * d, 57 * d, 0, 45 * d))
     }
+    private fun kept(old: List<Item>, from: Long, to: Long) = LoadedSpan.keptOnError(old, from, to, { it.start }, { it.end }, { it.id }).map { it.id }
+
+    @Test fun aFailedLoadKeepsWhatOverlapsEvenOutsideTheOldRange() {
+        // The app had another month loaded; the coming days only in the widgets' copy: an offline
+        // refresh of those days keeps them instead of clearing the widgets.
+        val old = listOf(Item("today", 20 * d + 9, 20 * d + 10), Item("next-month", 50 * d, 50 * d + 1), Item("yesterday", 19 * d, 19 * d + 1))
+        assertEquals(listOf("today"), kept(old, 20 * d, 27 * d))
+    }
+
+    @Test fun aFailedLoadKeepsEachItemOnce() {
+        val old = listOf(Item("a", 21 * d, 21 * d + 5), Item("a", 21 * d, 21 * d + 5), Item("b", 22 * d, 22 * d))
+        assertEquals(listOf("a", "b"), kept(old, 20 * d, 27 * d))
+    }
+
+    @Test fun aFailedLoadKeepsItemsRunningIntoTheStretch() {
+        assertEquals(listOf("long"), kept(listOf(Item("long", 15 * d, 21 * d), Item("ended", 15 * d, 20 * d)), 20 * d, 27 * d))
+    }
 }

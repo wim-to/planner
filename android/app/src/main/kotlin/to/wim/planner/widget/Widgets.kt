@@ -189,6 +189,9 @@ private fun useDefaultLocale(locale: Locale) {
     if (Locale.getDefault() != locale) Locale.setDefault(locale)
 }
 
+/** A widget's title: today's day and date ("Donderdag 3 december"), not a name that says nothing (Wim, 2026-12-03). */
+private fun dayTitle(today: LocalDate): String = Format.dayLong(today).replaceFirstChar { it.titlecase() }
+
 private suspend fun started(ctx: Context): PlannerApp = (ctx.applicationContext as PlannerApp).also { it.ensureStarted() }
 
 // ------------------------------------------------------------------ 1. Vandaag
@@ -214,7 +217,7 @@ internal fun TodayContent(st: PlannerState, settings: PlannerSettings, now: Long
     val small = LocalSize.current.height < 180.dp
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Header(Format.dayLong(today).replaceFirstChar { it.titlecase() }, Widgets.open(ctx, "new:event"), ctx.getString(R.string.new_event))
+            Header(dayTitle(today), Widgets.open(ctx, "new:event"), ctx.getString(R.string.new_event))
             Spacer(GlanceModifier.height(6.dp))
             if (items.isEmpty()) {
                 Muted(ctx.getString(R.string.day_empty))
@@ -330,7 +333,7 @@ internal fun TasksContent(st: PlannerState, settings: PlannerSettings, now: Long
     val groups = TaskGrouping.forWidget(TaskGrouping.group(tasks, today, settings.weekStart, settings.projects.map { it.id }) { !Planning.inTaken(it, now, zone) })
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            val title = ctx.getString(R.string.tasks)
+            val title = dayTitle(today)
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, GlanceModifier.defaultWeight().height(40.dp).clickable(Widgets.openApp(ctx)).padding(top = 10.dp), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                 // The filter as a chip: it shows the current choice, a tap moves to the next project.
@@ -472,7 +475,7 @@ internal fun WeekContent(st: PlannerState, settings: PlannerSettings, now: Long)
     val barMax = (LocalSize.current.height - 70.dp).coerceAtLeast(16.dp)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Text(ctx.getString(R.string.widget_week_title), GlanceModifier.fillMaxWidth().clickable(Widgets.openApp(ctx)), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium))
+            Text(dayTitle(today), GlanceModifier.fillMaxWidth().clickable(Widgets.openApp(ctx)), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium))
             Spacer(GlanceModifier.height(4.dp))
             Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
                 days.forEachIndexed { i, d ->
@@ -531,7 +534,7 @@ internal fun PlanningContent(st: PlannerState, settings: PlannerSettings, now: L
     val days = Agenda.upcoming(now, PLANNING_DAYS, input(st), st.membership, settings, zone)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Header(ctx.getString(R.string.widget_planning_name), Widgets.open(ctx, "new:event"), ctx.getString(R.string.new_event))
+            Header(dayTitle(today), Widgets.open(ctx, "new:event"), ctx.getString(R.string.new_event))
             Spacer(GlanceModifier.height(6.dp))
             if (days.isEmpty()) {
                 Muted(ctx.getString(R.string.widget_planning_empty))
@@ -573,7 +576,7 @@ internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: L
     val due = TaskGrouping.dueToday(tasks, today, settings.weekStart, settings.projects.map { it.id })
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Header(Format.dayLong(today).replaceFirstChar { it.titlecase() }, Widgets.open(ctx, "new:event"), ctx.getString(R.string.new_event))
+            Header(dayTitle(today), Widgets.open(ctx, "new:event"), ctx.getString(R.string.new_event))
             Spacer(GlanceModifier.height(6.dp))
             LazyColumn {
                 if (items.isEmpty()) item { Muted(ctx.getString(R.string.day_empty)) }

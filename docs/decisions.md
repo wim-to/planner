@@ -1,5 +1,18 @@
 # Technical decisions
 
+## 2026-12-03: Widgets keep their data offline, one view-and-filter button on a phone
+
+Wim saw the widgets lose their data. The cause: a load that failed (no network) kept a
+calendar's old events only when the app's loaded range already covered the requested days. The
+background refresh asks for today and the coming days; when the app had another month open,
+an offline refresh replaced those days, and the widgets' copy of them, with nothing. A failed load
+now keeps every event the phone had for those days (`LoadedSpan.keptOnError`), from the app's range
+and the widgets' coming days alike: stale beats empty. The saved copy (`CacheFile`) is also written
+one write at a time; two writes at once shared one temporary file and could leave half a file. The
+debug build's demo mode got `network=off`, so the emulator run checks two offline restarts.
+Also from Wim: widget titles are today's day and date; on a phone the view button's menu holds
+Tonen (one icon less); the Taken sheet has no new-task button; the Taken tab doesn't drag tasks.
+
 ## 2026-12-03: No side menu on Android, ends dragged, block actions in the event screen
 
 Wim asked to drop the hamburger menu and chose icons in the top bar, as the PC has them: a view

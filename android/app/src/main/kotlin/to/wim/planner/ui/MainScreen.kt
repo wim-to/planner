@@ -450,8 +450,13 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         }
                     },
                     actions = {
-                        if (wide) ViewSwitch(view.view, vm::setView, Modifier.padding(end = 8.dp)) else ViewButton(view.view, vm::setView)
-                        CalendarFilterButton(state.data.calendars, settings) { panelFilter = 2 }
+                        // A phone has one button for the view and the filter (fewer icons, Wim 2026-12-03).
+                        if (wide) {
+                            ViewSwitch(view.view, vm::setView, Modifier.padding(end = 8.dp))
+                            CalendarFilterButton(state.data.calendars, settings) { panelFilter = 2 }
+                        } else {
+                            ViewButton(view.view, vm::setView, calendarFilterActive(state.data.calendars, settings)) { panelFilter = 2 }
+                        }
                         if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
                         IconButton(onClick = vm::today) { Icon(Icons.Rounded.Today, stringResource(R.string.today)) }
                         // On a phone a sideways swipe on the calendar goes to the previous or next period.
@@ -526,7 +531,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         if (openCount > 0) CountBadge(openCount)
                         Spacer(Modifier.weight(1f))
                         FilterButton(false, view, settings) { panelFilter = 0 }
-                        IconButton(onClick = { quickAdd = QuickAdd() }) { Icon(Icons.Outlined.AddTask, stringResource(R.string.task_add), tint = MaterialTheme.colorScheme.primary) }
                     }
                 }
                 TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, hidden = view.tasksHidden, filter = view.tasksFilter, group = view.tasksGroup, modifier = mod, header = header)
@@ -538,7 +542,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         TasksPanel(
                             model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, hidden = view.tasksHidden,
                             filter = view.tasksFilter, group = view.tasksGroup,
-                            modifier = Modifier.fillMaxSize(), containerColor = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.fillMaxSize(), containerColor = MaterialTheme.colorScheme.surface, draggable = false,
                         )
                     }
                     TimerBar(model, vm, onOpen = openEntry)
@@ -839,13 +843,23 @@ private fun SettingsButton(onClick: () -> Unit) {
     IconButton(onClick = onClick) { Icon(Icons.Outlined.Settings, stringResource(R.string.settings)) }
 }
 
-/** The calendar's view on a phone: the current view's icon, a tap lists Dag, 3 dagen, Week, Maand and Planning. */
+/**
+ * The calendar's view and filter on a phone, in one button: the current view's icon (with a dot
+ * while calendars or projects are hidden); a tap lists Dag, 3 dagen, Week, Maand and Planning,
+ * then Tonen (the filter).
+ */
 @Composable
-private fun ViewButton(current: CalView, onChoose: (CalView) -> Unit) {
+private fun ViewButton(current: CalView, onChoose: (CalView) -> Unit, filterActive: Boolean, onFilter: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     val now = VIEWS.firstOrNull { it.view == current } ?: VIEWS[2]
+    val activeLabel = stringResource(R.string.filter_active)
     Box {
-        IconButton(onClick = { open = true }) { Icon(now.icon, stringResource(R.string.view_label) + ", " + stringResource(now.label)) }
+        val label = stringResource(R.string.view_label) + ", " + stringResource(now.label)
+        IconButton(onClick = { open = true }) {
+            BadgedBox(badge = { if (filterActive) Badge() }) {
+                Icon(now.icon, if (filterActive) "$label, $activeLabel" else label)
+            }
+        }
         DropdownMenu(open, onDismissRequest = { open = false }) {
             VIEWS.forEach { o ->
                 val selected = o.view == current
@@ -856,14 +870,26 @@ private fun ViewButton(current: CalView, onChoose: (CalView) -> Unit) {
                     onClick = { open = false; onChoose(o.view) },
                 )
             }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.filter_calendar)) },
+                leadingIcon = {
+                    BadgedBox(badge = { if (filterActive) Badge() }) { Icon(Icons.Outlined.FilterList, null) }
+                },
+                onClick = { open = false; onFilter() },
+            )
         }
     }
 }
 
+/** True while the calendar leaves calendars or projects out. */
+private fun calendarFilterActive(calendars: List<to.wim.planner.data.model.CalendarInfo>, settings: to.wim.planner.data.model.PlannerSettings): Boolean =
+    calendars.any { c -> settings.cal[c.id]?.on == false } || settings.projects.any { it.hidden }
+
 /** Which calendars and projects the calendar shows, with a dot while some are hidden (as Taken's and Tijd's filter). */
 @Composable
 private fun CalendarFilterButton(calendars: List<to.wim.planner.data.model.CalendarInfo>, settings: to.wim.planner.data.model.PlannerSettings, onClick: () -> Unit) {
-    val active = calendars.any { c -> settings.cal[c.id]?.on == false } || settings.projects.any { it.hidden }
+    val active = calendarFilterActive(calendars, settings)
     val label = stringResource(R.string.filter_calendar)
     val activeLabel = stringResource(R.string.filter_active)
     IconButton(onClick = onClick) {

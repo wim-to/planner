@@ -302,7 +302,7 @@ running entries as stopped (Toggl stops them itself).
   every open task shows in its group, planned or not (Wim, 2026-12-02: one list, no "N ingepland");
   a planned task has a small calendar mark before its planned day and time. Card = title,
   project colour bar + name, deadline, and a drag handle (shown on hover or focus on a PC, always
-  on touch screens). Filter "Tonen" (calendars + projects; Android: the menu) sits in the top bar
+  on touch screens). Filter "Tonen" (calendars + projects; Android phone: in the view menu) sits in the top bar
   next to search with a dot while something is hidden; it filters the calendar only (Wim,
   2026-12-02). Taken and Tijd each have their own filter button at the end of their tab row: a
   checkbox per project, kept on this device only (not synced), with a dot while a project is left
@@ -524,9 +524,13 @@ running entries as stopped (Toggl stops them itself).
     where it opens (today: an hour before now). Android's Settings offer only "Dag begint om": the
     PC's "Dag eindigt om" fits its hour rows to the window, and the phone keeps a fixed row height. Planned tasks of a day show once that day's events
     are loaded, so a task inside a slot or meeting never flashes up as a loose block first. There is no side
-    menu (Wim, 2026-12-03): the Kalender top bar holds the view button (Dag, 3 dagen, Week, Maand,
-    Planning; a wide window keeps the segmented switch), the calendar filter (calendars and
-    projects, as the PC's Tonen) and a gear for Instellingen, which every tab's top bar has. On a phone the top bar has no previous/next arrows (a wide window
+    menu (Wim, 2026-12-03): the Kalender top bar holds the view button and a gear for
+    Instellingen, which every tab's top bar has. On a phone the view button is one menu with the
+    views (Dag, 3 dagen, Week, Maand, Planning) and, below a line, Tonen (the calendar filter:
+    calendars and projects, as the PC's Tonen), with a dot on the button while something is
+    hidden (Wim, 2026-12-03: fewer icons); a wide window keeps the segmented switch and a filter
+    button. The Taken sheet on Kalender has no new-task button (new tasks go through +), and the
+    Taken tab's tasks have no drag handle and can't be dragged: there is no calendar there. On a phone the top bar has no previous/next arrows (a wide window
     keeps them) and no timer button: a new timer is made with +. While the Taken sheet is pulled up the + button rides on its top edge (the sheet never slides under it) and hides once the sheet opens fully; it also hides while a panel is open.
   - Month: a chosen day without events shows "Geen afspraken" (adding goes through +), in an area
     of fixed height so the weeks above don't move.
@@ -570,8 +574,12 @@ running entries as stopped (Toggl stops them itself).
      appointment; tap a day heading to open that day.
   7. **Agenda en taken**: today's agenda, then the open tasks that are overdue or due today, with
      the play button.
-  Every widget shows today and the coming days whatever range the app has open (Wim, 2026-11-29:
-  the widgets showed only what the app had last loaded). Widgets refresh with the background
+  Every widget's title is today's day and date ("Donderdag 3 december"), not a name such as
+  "Planning" or "Deze week" (Wim, 2026-12-03). Every widget shows today and the coming days
+  whatever range the app has open (Wim, 2026-11-29: the widgets showed only what the app had last
+  loaded). What was loaded is saved on the phone and survives a restart; a load without network
+  keeps what each calendar had for those days, never an empty day (Wim, 2026-12-03: widgets lost
+  their data, an offline refresh in the background cleared them). Widgets refresh with the background
   refresh and right after changes in the app; the running
   timer ticks via Chronometer-style text, not by refreshing every second.
 - **Calendars on this phone** (Android only; Wim, 2026-11-29: "lokale agendaopslag, zonder risico

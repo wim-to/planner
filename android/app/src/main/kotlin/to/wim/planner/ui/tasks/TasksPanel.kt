@@ -91,6 +91,8 @@ fun TasksPanel(
     group: TasksGroup = TasksGroup.DEADLINE,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     header: @Composable () -> Unit = {},
+    /** False on the Taken tab: there is no calendar to drag a task to (Wim, 2026-12-03). */
+    draggable: Boolean = true,
 ) {
     val res = LocalResources.current
     val zone = model.zone
@@ -123,7 +125,7 @@ fun TasksPanel(
                         stickyHeader(key = "p:${g.projectId}") {
                             GroupHeader(g.project?.name ?: noProject, g.tasks.size, late = false, color = containerColor, dot = hexColor(g.project?.color))
                         }
-                        items(g.tasks, key = { "t:${it.id}" }) { t -> TaskRow(t, model, drag, onOpenTask, onPlay) }
+                        items(g.tasks, key = { "t:${it.id}" }) { t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable) }
                     }
                 }
                 else -> LazyColumn(Modifier.fillMaxSize()) {
@@ -132,7 +134,7 @@ fun TasksPanel(
                         stickyHeader(key = "h:$key") {
                             GroupHeader(Format.group(res, g.group), g.open.size, late = g.group == DeadlineGroup.Late, color = containerColor)
                         }
-                        items(g.open, key = { "t:${it.id}" }) { t -> TaskRow(t, model, drag, onOpenTask, onPlay) }
+                        items(g.open, key = { "t:${it.id}" }) { t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable) }
                     }
                 }
             }
@@ -240,7 +242,7 @@ private fun statusIcon(group: String) = when (group) {
  * late) and planning; play starts a timer for the task.
  */
 @Composable
-fun TaskRow(t: Task, model: CalendarModel, drag: DragController, onOpenTask: (Task) -> Unit, onPlay: (Task) -> Unit) {
+fun TaskRow(t: Task, model: CalendarModel, drag: DragController, onOpenTask: (Task) -> Unit, onPlay: (Task) -> Unit, draggable: Boolean = true) {
     val project = model.settings.project(t.projectId)
     val color = hexColor(project?.color)
     val plan = Planning.planOf(t, model.zone)
@@ -250,13 +252,17 @@ fun TaskRow(t: Task, model: CalendarModel, drag: DragController, onOpenTask: (Ta
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp)
             .clickable { onOpenTask(t) }
-            .dragSource(drag) { DragItem.TaskItem(t, model.state.membership.hostOf[t.id]) }
+            .then(if (draggable) Modifier.dragSource(drag) { DragItem.TaskItem(t, model.state.membership.hostOf[t.id]) } else Modifier)
             .padding(start = 4.dp, end = if (playable) 4.dp else 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Shows the row can be dragged (press and hold) onto the calendar.
-        Icon(Icons.Rounded.DragIndicator, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline)
-        Spacer(Modifier.width(4.dp))
+        if (draggable) {
+            Icon(Icons.Rounded.DragIndicator, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline)
+            Spacer(Modifier.width(4.dp))
+        } else {
+            Spacer(Modifier.width(12.dp))
+        }
         Icon(statusIcon(t.statusGroup), t.status, Modifier.size(20.dp), tint = color)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

@@ -56,7 +56,7 @@ object DemoSetup {
             http = OfflineTransport(),
             tokens = DemoTokenStore(DemoSeed.ME),
             docs = { LocalDocApi() },
-            server = DemoServer(seed.data(), options.loadMs),
+            server = DemoServer(seed.data(), options.loadMs, offline = options.offline),
         )
     }
 
@@ -72,6 +72,8 @@ data class DemoOptions(
     val anchor: LocalDate? = null,
     val empty: Boolean = false,
     val loadMs: Long = 600,
+    /** `network=off`: loads fail as offline (the app shows what it kept from the last start). */
+    val offline: Boolean = false,
 ) {
     companion object {
         fun parse(text: String): DemoOptions {
@@ -87,6 +89,7 @@ data class DemoOptions(
                 anchor = map["anchor"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
                 empty = map["data"] == "empty",
                 loadMs = map["load_ms"]?.toLongOrNull()?.coerceIn(0, 10_000) ?: d.loadMs,
+                offline = map["network"] == "off",
             )
         }
     }
