@@ -147,6 +147,8 @@ function emailFromIdToken(idToken) {
   }
 }
 
+const plainEmail = (value) => (typeof value === 'string' && value.includes('@') ? value.trim().slice(0, 300) : '');
+
 /** The stored session for a token answer from the sign-in server. */
 function sessionFrom(service, data, previous = {}, now = Date.now()) {
   const session = {
@@ -159,7 +161,8 @@ function sessionFrom(service, data, previous = {}, now = Date.now()) {
     session.workspaceId = data.workspace_id || previous.workspaceId || null;
   }
   if (service === 'google') {
-    const email = emailFromIdToken(data.id_token) || previous.email || '';
+    // The Planner server sends the address as `email`; an id_token is read for older answers.
+    const email = plainEmail(data.email) || emailFromIdToken(data.id_token) || previous.email || '';
     if (email) session.email = email;
   }
   return session;
@@ -238,7 +241,7 @@ function createAuth({
   const refreshing = {};
   const isMain = (service, acct) => service === 'google' && (acct == null || acct === MAIN);
 
-  // ---------- the local copies ----------
+  // The local copies.
 
   /** A sign-in from before the server kept several accounts, shown as account 0 until migrated. */
   function legacyItem(service) {
@@ -295,7 +298,7 @@ function createAuth({
     return out;
   }
 
-  // ---------- the Planner server (/tokens) ----------
+  // The Planner server (/tokens).
 
   async function tokensCall(method, sub, body, tok) {
     const headers = { Accept: 'application/json', Authorization: `Bearer ${tok}` };

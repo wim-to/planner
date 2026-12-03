@@ -1,8 +1,8 @@
 /**
  * The weeks the app keeps loaded (as Android's LoadedSpan). Each load asks for the month(s) around
  * what is shown; what was loaded before stays when it touches the new stretch, up to MAX_DAYS in
- * all, so going back to a week seen a moment ago shows it at once instead of loading it again
- * (2026-12-03). Within PREFETCH_DAYS of the edge the weeks beyond are loaded already.
+ * all, so going back to a week seen a moment ago shows it at once instead of loading it again.
+ * Within PREFETCH_DAYS of the edge the weeks beyond are loaded already.
  */
 const DAY = 86400000;
 export const MAX_DAYS = 120;
@@ -56,4 +56,30 @@ export function nearEdge(range, loaded, days = PREFETCH_DAYS) {
   const f = ms(loaded.from);
   const t = ms(loaded.to);
   return t > f && a >= f && b <= t && (a - f < days * DAY || t - b < days * DAY);
+}
+
+/**
+ * What to do with the answer of a load that got `ticket` ({n, epoch}) when it started, now that
+ * `latest` ({started, epoch}) holds the newest started load and the count of local writes:
+ * 'use' it, drop it as 'superseded' (a newer load is on its way and will answer), or drop it as
+ * 'outdated' (something was written here after it started, so it may miss that; load again).
+ */
+export function loadVerdict(ticket, latest) {
+  if (!ticket || ticket.n !== latest.started) return 'superseded';
+  return ticket.epoch === latest.epoch ? 'use' : 'outdated';
+}
+
+/** Keeps an older answer from overwriting newer state: `begin()` gives a load its ticket, `wrote()` counts a local write. */
+export function createLoadGuard() {
+  const latest = { started: 0, epoch: 0 };
+  return {
+    begin() {
+      latest.started += 1;
+      return { n: latest.started, epoch: latest.epoch };
+    },
+    wrote() {
+      latest.epoch += 1;
+    },
+    verdict: (ticket) => loadVerdict(ticket, latest),
+  };
 }

@@ -72,6 +72,10 @@ export function fromGoogle(item, calId) {
     recurring: !!item.recurringEventId,
     recurringEventId: item.recurringEventId || null,
     recurrence: item.recurrence || null,
+    // An instance's start as its series planned it (it stays when the instance is moved).
+    originalStart: item.originalStartTime ? (item.originalStartTime.date ? parseYMD(item.originalStartTime.date) : new Date(item.originalStartTime.dateTime)) : null,
+    visibility: item.visibility || 'default',
+    conferenceData: item.conferenceData || null,
     reminders: item.reminders || { useDefault: true },
     selfResponse: (attendees.find((a) => a.self) || {}).responseStatus || null,
     joinLink: joinLink(item),
@@ -99,6 +103,8 @@ export function toGoogleRaw(ev) {
     eventType: ev.eventType,
     recurringEventId: ev.recurringEventId || undefined,
     recurrence: ev.recurrence || undefined,
+    visibility: ev.visibility && ev.visibility !== 'default' ? ev.visibility : undefined,
+    conferenceData: ev.conferenceData || undefined,
     reminders: ev.reminders,
     hangoutLink: ev.joinLink || undefined,
     organizer: ev.organizerSelf ? { self: true } : { self: false },
@@ -146,8 +152,6 @@ export function createGoogle(request, { acctOf = () => undefined } = {}) {
       } while (pageToken);
       return out.map((c) => ({ ...calendarFromGoogle(c), acct: acct || 'main' }));
     },
-    /** Adds a calendar someone shared (its address) to the main account's Google calendar list. */
-    addCalendar: async (id) => calendarFromGoogle(await call(request, 'google', { method: 'POST', path: 'users/me/calendarList', body: { id } })),
     async events(calId, timeMin, timeMax) {
       const out = [];
       let pageToken;
@@ -173,8 +177,31 @@ export function createGoogle(request, { acctOf = () => undefined } = {}) {
         throw e;
       }
     },
-    /** Inserts an event; `sendUpdates` is 'all' only when the user chose to email the guests. */
-    insert: async (calId, body, sendUpdates = 'none') => fromGoogle(await forCal(calId, { method: 'POST', path: `calendars/${enc(calId)}/events`, query: { sendUpdates }, body }), calId),
+    /**
+     * Every instance of a repeating event, cancelled ones included (they count for an RRULE COUNT):
+     * {list: [{id, originalStart}], complete}; `complete` is false when Google had more pages than read.
+     */
+    async instances(calId, id) {
+      const list = [];
+      let pageToken;
+      let pages = 0;
+      do {
+        const data = await forCal(calId, { path: `calendars/${enc(calId)}/events/${enc(id)}/instances`, query: { showDeleted: true, maxResults: 2500, pageToken } });
+        for (const item of data.items || []) {
+          const o = item.originalStartTime || item.start;
+          const originalStart = o ? (o.date ? parseYMD(o.date) : new Date(o.dateTime)) : null;
+          if (originalStart && !Number.isNaN(originalStart.getTime())) list.push({ id: item.id, originalStart });
+        }
+        pageToken = data.nextPageToken;
+        pages += 1;
+      } while (pageToken && pages < 4);
+      return { list, complete: !pageToken };
+    },
+    /**
+     * Inserts an event; `sendUpdates` is 'all' only when the user chose to email the guests. A body
+     * with `conferenceData` (a copied meeting link) needs Google's conferenceDataVersion to keep it.
+     */
+    insert: async (calId, body, sendUpdates = 'none') => fromGoogle(await forCal(calId, { method: 'POST', path: `calendars/${enc(calId)}/events`, query: { sendUpdates, ...(body && body.conferenceData ? { conferenceDataVersion: 1 } : {}) }, body }), calId),
     patch: async (calId, id, body, sendUpdates = 'none') => fromGoogle(await forCal(calId, { method: 'PATCH', path: `calendars/${enc(calId)}/events/${enc(id)}`, query: { sendUpdates }, body }), calId),
     remove: (calId, id, sendUpdates = 'none') => forCal(calId, { method: 'DELETE', path: `calendars/${enc(calId)}/events/${enc(id)}`, query: { sendUpdates } }),
     /** Moves an event to another calendar of the same Google account (organizer only). */

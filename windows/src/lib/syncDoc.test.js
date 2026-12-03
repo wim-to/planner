@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changedKeys, createSyncDoc, emptyPlanning, mergeDoc } from './syncDoc.js';
+import { changedKeys, clearSyncState, createSyncDoc, emptyPlanning, mergeDoc, syncKey } from './syncDoc.js';
 
 function memStorage() {
   const m = {};
@@ -75,4 +75,73 @@ test('404 means nothing stored yet: the local copy is uploaded when it has chang
   doc.change({ a: 2 });
   await doc.pull();
   assert.deepEqual(methods, ['GET', 'GET', 'PUT']);
+});
+
+test('signing out of the main account forgets both documents: data, base and unsent changes', async () => {
+  const storage = memStorage();
+  storage.set('planner.sync.settings', { data: { theme: 'dark' }, base: 40, dirty: { theme: 3 } });
+  storage.set('planner.sync.planning', { data: { plans: { x: { ps: '1' } }, meetings: {} }, base: 41, dirty: { 'plans:x': 2 } });
+  storage.set('planner.device', { main: 'tasks' });
+  clearSyncState(storage);
+  assert.equal(storage.get(syncKey('settings')), null);
+  assert.equal(storage.get(syncKey('planning')), null);
+  assert.deepEqual(storage.get('planner.device'), { main: 'tasks' }, 'device-only choices stay');
+  assert.equal(syncKey('planning'), 'planner.sync.planning', 'the stored format and key are unchanged');
+});
+
+test('reset: the next account starts from the empty document and uploads nothing of the previous one', async () => {
+  const storage = memStorage();
+  const calls = [];
+  let remote = { status: 404, data: null };
+  const statuses = [];
+  const doc = createSyncDoc({
+    name: 'planning',
+    kind: 'planning',
+    storage,
+    initial: emptyPlanning(),
+    request: async (method, body) => {
+      calls.push([method, body ? structuredClone(body) : null]);
+      return method === 'GET' ? remote : { status: 200, data: { updatedAt: 99 } };
+    },
+    onStatus: (s) => statuses.push(s),
+    ...noTimer,
+  });
+  // The first account planned something that was not sent yet.
+  doc.change({ plans: { secret: { ps: '2026-12-01' } }, meetings: { 'notion:a': { cal: 'c', ev: 'e' } } });
+  assert.equal(doc.isDirty(), true);
+  assert.deepEqual(doc.reset(), emptyPlanning());
+  assert.equal(doc.isDirty(), false);
+  assert.deepEqual(doc.get(), emptyPlanning());
+  assert.equal(storage.get('planner.sync.planning'), null);
+  assert.equal(statuses.at(-1), 'saved');
+  // The second account has no document yet: nothing is uploaded for it.
+  assert.equal(await doc.pull(), true);
+  assert.equal(await doc.flush(), true);
+  assert.deepEqual(calls, [['GET', null]]);
+  // It has one: that one is taken, without anything of the first account in it.
+  remote = { status: 200, data: { updatedAt: 7, data: { plans: { own: { ps: '2026-12-05' } }, meetings: {} } } };
+  await doc.pull();
+  assert.deepEqual(doc.get(), { plans: { own: { ps: '2026-12-05' } }, meetings: {} });
+  assert.ok(!calls.some(([m]) => m === 'PUT'));
+});
+
+test('reset while a save is on its way: its answer is not taken for the next account', async () => {
+  const storage = memStorage();
+  let release;
+  const doc = createSyncDoc({
+    name: 'settings',
+    kind: 'settings',
+    storage,
+    initial: { theme: 'system' },
+    request: () => new Promise((resolve) => (release = () => resolve({ status: 200, data: { updatedAt: 55 } }))),
+    ...noTimer,
+  });
+  doc.change({ theme: 'dark' });
+  const saving = doc.flush();
+  await Promise.resolve();
+  doc.reset();
+  release();
+  assert.equal(await saving, false);
+  assert.deepEqual(doc.get(), { theme: 'system' });
+  assert.equal(storage.get('planner.sync.settings'), null, 'nothing of the first account is stored again');
 });

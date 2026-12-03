@@ -4,7 +4,7 @@
 // gets no answer waits in the outbox (lib/outbox.js) and is sent once the connection is back.
 import { create } from 'zustand';
 import { createGoogle, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
-import { createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
+import { accountKnown, createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
 import { createGoogleTasks, dueFromGoogle, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
 import { createNotion, dateProps, dateValue, statusInfo, taskFromPage } from '../lib/notion.js';
 import { sourceDateModel, withDateModel, withPlannerTime } from '../lib/taskDates.js';
@@ -14,8 +14,8 @@ import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js'
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, isDateOnly, loadWindow, offsetISO, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
-import { AHEAD_WEEKS, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
-import { checkMeetingLink, dropIntoList, linkToMeeting, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
+import { checkMeetingLink, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations } from '../lib/extraFields.js';
@@ -24,8 +24,8 @@ import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
-import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
-import { endSeriesBefore, followingRecurrence, shiftSeriesTimes } from '../lib/recurring.js';
+import { calendarAcct, eventCopyBody, mergeAccountCalendars, transferMode, withBusyTitles } from '../lib/calendars.js';
+import { endSeriesBefore, followingSeriesBody, hasCount, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
 import { buildSchedule, createNotifier, normalizeNotify } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
@@ -101,6 +101,9 @@ const OPTIONS_KEY = 'planner.options';
 // The services whose answers tell whether this device is online.
 const NET_SERVICES = new Set(['google', 'gtasks', 'notion', 'clickup', 'sync']);
 let outbox = null;
+// An older load never overwrites a newer one, or what was written here meanwhile (lib/loadedSpan.js).
+const eventsGuard = createLoadGuard();
+const tasksGuard = createLoadGuard();
 let cacheTimer = null;
 let reconnecting = false;
 let flushRun = null;
@@ -199,12 +202,14 @@ export const useStore = create((set, get) => {
     const p = typeof projectOrId === 'string' ? get().settings.projects.find((x) => x.id === projectOrId) : projectOrId;
     return N(acctOf(p && p.time));
   };
-  const patchTask = (key, changes) =>
+  const patchTask = (key, changes) => {
+    tasksGuard.wrote();
     set((s) => {
       const tasks = {};
       for (const [sid, v] of Object.entries(s.tasks)) tasks[sid] = { ...v, list: v.list.map((x) => (x.key === key ? { ...x, ...changes } : x)) };
       return { tasks };
     });
+  };
   const allTasks = () => Object.values(get().tasks).flatMap((v) => v.list);
   /** A task's plan in Planner's synced plans document (sources without a planning date of their own). */
   const planInPlanner = (id, ps, pe) => {
@@ -356,7 +361,7 @@ export const useStore = create((set, get) => {
       if (r.sent) toast(r.sent === 1 ? t('offline.synced1') : t('offline.synced', { n: r.sent }));
       for (const c of r.conflicts) toast(t('offline.conflict', { title: name(c) }), 'error');
       for (const g of r.gone) toast(t('offline.gone', { title: name(g) }), 'error');
-      for (const f of r.failed) toast(t('offline.refused', { title: name(f), error: f.error }), 'error');
+      for (const f of r.failed) toast(t('offline.refused', { title: name(f), error: f.accountGone ? t('account.gone') : f.error }), 'error');
       return r;
     },
     /** An item made offline got its real id: use it everywhere this device keeps the temporary one. */
@@ -387,7 +392,7 @@ export const useStore = create((set, get) => {
       saveCache();
     },
 
-    // ---------- start ----------
+    // Start.
     async init(platform) {
       clientCache.clear();
       contactsLoad = null;
@@ -423,13 +428,23 @@ export const useStore = create((set, get) => {
         label: (service, req, d) => labelOf(service, req, d.target),
         onChange: (pending) => set({ pending }),
         onRemap: (temp, real) => get().remapId(temp, real),
+        accountExists: (service, acct) => accountKnown(get().accounts, service, acct),
       });
       set({ pending: outbox.count() });
       const request = outbox.request;
+      // Every event call goes with the account of its calendar (the main account when unknown).
+      const google = createGoogle(request, { acctOf: (calId) => { const a = calendarAcct(get().calendars, calId); return a === 'main' ? undefined : a; } });
+      // An event load that started before a write may miss it: every write counts for eventsGuard.
+      const writing = (fn) => async (...args) => {
+        try {
+          return await fn(...args);
+        } finally {
+          eventsGuard.wrote();
+        }
+      };
       api = {
         request,
-        // Every event call goes with the account of its calendar (the main account when unknown).
-        google: createGoogle(request, { acctOf: (calId) => { const a = calendarAcct(get().calendars, calId); return a === 'main' ? undefined : a; } }),
+        google: { ...google, insert: writing(google.insert), patch: writing(google.patch), remove: writing(google.remove), move: writing(google.move) },
         calsync: createCalsyncClient(request),
       };
       // Timer notifications on the phones: tied to the Google sign-in, which settings sync uses too.
@@ -505,11 +520,12 @@ export const useStore = create((set, get) => {
       await Promise.all([get().loadTime({ fresh }), get().loadRecent(), get().loadEvents({ quiet: true, fresh })]);
       get().scheduleNotifications();
     },
-    /** The refresh button: the same as the 60 s poll, with the sign-ins taken from the server again. */
+    /** The refresh button: the sign-ins from the server again, then calendars, events, tasks, time entries and Recent. */
     async refreshNow() {
       if (!get().accounts.google.connected) return;
       await get().syncAccounts();
-      await Promise.all([get().poll({ fresh: true }), get().loadToggl({ force: true })]);
+      await get().loadCalendars();
+      await Promise.all([get().poll({ fresh: true }), get().loadTasks(), get().loadToggl({ force: true })]);
     },
 
     async refreshAll({ quiet = false } = {}) {
@@ -521,7 +537,7 @@ export const useStore = create((set, get) => {
       get().scheduleNotifications();
     },
 
-    // ---------- accounts ----------
+    // Accounts.
     /**
      * Signs in: `signIn('google')` is the main account; `signIn(service, {add: true})` adds an
      * account (an extra Google account, or another Notion or ClickUp account).
@@ -566,6 +582,8 @@ export const useStore = create((set, get) => {
      */
     async signOut(service, acct) {
       const main = service === 'google' && (acct == null || acct === 'main');
+      // Changes of the last second still go to the account they were made with.
+      if (main) await Promise.all([docs.settings.flush(), docs.planning.flush()]).catch(() => {});
       await get().platform.signOut(service, main ? undefined : acct);
       const accounts = await get().platform.accounts();
       set({ accounts });
@@ -577,16 +595,63 @@ export const useStore = create((set, get) => {
         togglLast.clear();
         set((s) => ({ togglEntries: main ? [] : s.togglEntries.filter((e) => e.acct !== acct), togglErrors: {} }));
       }
-      if (!main) {
-        // Tasks of the sources that used the account that is gone now.
-        set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).filter(([sid]) => { const src = get().sourceOf(sid); return !src || sourceAccount(src) !== service || sourceConnected(accounts, src); })) }));
-        if (service === 'google') {
-          await get().loadCalendars();
-          await get().loadEvents({ quiet: true });
-        }
-        if (service === 'notion') await get().loadTime();
+      if (main) {
+        get().forgetAccountData();
+        return;
       }
+      // Tasks of the sources that used the account that is gone now.
+      set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).filter(([sid]) => { const src = get().sourceOf(sid); return !src || sourceAccount(src) !== service || sourceConnected(accounts, src); })) }));
+      if (service === 'google') {
+        await get().loadCalendars();
+        await get().loadEvents({ quiet: true });
+      }
+      if (service === 'notion') await get().loadTime();
       saveCache();
+    },
+    /**
+     * After signing out of the main Google account: everything that belongs to it leaves this
+     * device (the synced documents with their unsent changes, the offline copy, the writes that
+     * waited and what is in memory), so the next account starts empty and uploads none of it.
+     */
+    forgetAccountData() {
+      const { platform } = get();
+      clearTimeout(cacheTimer);
+      cacheTimer = null;
+      const settings = docs.settings.reset();
+      const planning = docs.planning.reset();
+      outbox.clear();
+      for (const key of [CACHE_KEY, OPTIONS_KEY, ACTIVE_TIMER_KEY]) platform.storage.set(key, null);
+      clientCache.clear();
+      notionMeCache.clear();
+      optionCache.clear();
+      togglProjectsCache.clear();
+      togglBoardLast.clear();
+      recentlyStarted.clear();
+      recentlyStopped.clear();
+      eventsGuard.wrote();
+      tasksGuard.wrote();
+      set({
+        settings,
+        planning,
+        syncStatus: 'saved',
+        calendars: [],
+        calError: null,
+        events: [],
+        eventErrors: {},
+        loadedRange: null,
+        tasks: {},
+        schemas: {},
+        cu: {},
+        entries: [],
+        timeErrors: {},
+        timeStatusType: {},
+        recent: { list: [], loading: false, error: null },
+        timeBoard: { key: null, entries: [], loading: false, errors: {} },
+        activeTimerId: null,
+        panel: null,
+        undoEntry: null,
+      });
+      platform.setTheme(settings.theme);
     },
     sourceOf(sid) {
       const [pid, i] = sid.split('#');
@@ -594,7 +659,7 @@ export const useStore = create((set, get) => {
       return p ? p.sources[Number(i)] : null;
     },
 
-    // ---------- settings ----------
+    // Settings.
     updateSettings(fn) {
       const before = get().settings;
       const next = normalizeSettings(fn(structuredClone(before)));
@@ -615,7 +680,7 @@ export const useStore = create((set, get) => {
       return id;
     },
 
-    // ---------- view ----------
+    // View.
     setView(view) {
       set((s) => ({ device: { ...s.device, view }, scheduleLen: SCHEDULE_DAYS }));
       saveDevice();
@@ -632,10 +697,6 @@ export const useStore = create((set, get) => {
     },
     range,
     saveCacheSoon,
-    /**
-     * Planning scrolled near its end: four more weeks, loaded through the normal range loading. Only
-     * once the days shown so far are loaded, and at most a year ahead.
-     */
     /** Planning scrolled near its top: four weeks earlier, the list keeps its place (Calendar.jsx). */
     earlierSchedule() {
       if (get().scheduleLen >= SCHEDULE_MAX_DAYS || !rangeInside(shownRange(), get().loadedRange)) return false;
@@ -644,6 +705,10 @@ export const useStore = create((set, get) => {
       loadShown();
       return true;
     },
+    /**
+     * Planning scrolled near its end: four more weeks, loaded through the normal range loading. Only
+     * once the days shown so far are loaded, and at most ten years in all.
+     */
     moreSchedule() {
       if (get().scheduleLen >= SCHEDULE_MAX_DAYS || !rangeInside(shownRange(), get().loadedRange)) return;
       set((s) => ({ scheduleLen: Math.min(SCHEDULE_MAX_DAYS, s.scheduleLen + SCHEDULE_DAYS) }));
@@ -659,7 +724,7 @@ export const useStore = create((set, get) => {
       if (c) c.resolve(value);
     },
 
-    // ---------- calendars and events ----------
+    // Calendars and events.
     /**
      * Every Google account's calendar list (the main account first): a calendar is read and written
      * with the first account that lists it. An extra account that fails keeps its calendars.
@@ -696,8 +761,13 @@ export const useStore = create((set, get) => {
       const from = addDays(r.start, -1);
       const to = addDays(r.end, 1);
       if (!quiet) set({ loadingEvents: true });
+      const ticket = eventsGuard.begin();
       const wanted = calendars.filter((c) => get().calOn(c.id) || c.id === settings.slotCal);
       const results = await Promise.all(wanted.map((c) => api.google.events(c.id, from, to).then((list) => ({ id: c.id, list }), (e) => ({ id: c.id, error: errText(e) }))));
+      const verdict = eventsGuard.verdict(ticket);
+      // A newer load answers instead; after a write here, this answer may miss it: load once more.
+      if (verdict === 'superseded') return;
+      if (verdict === 'outdated') return get().loadEvents({ quiet, ahead, fresh });
       const events = [];
       const eventErrors = {};
       for (const res of results) {
@@ -785,16 +855,19 @@ export const useStore = create((set, get) => {
             }
             await api.google.patch(ev.calId, series.id, body, sendUpdates);
           } else {
-            await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, ev.start, series.allDay) }, sendUpdates);
-            await api.google.insert(changes.calId || ev.calId, {
-              summary: body.summary ?? series.title,
-              description: body.description ?? series.description,
-              location: series.location,
-              transparency: body.transparency ?? series.transparency,
-              attendees: attendees || series.rawAttendees,
-              recurrence: followingRecurrence(series.recurrence),
-              ...toGoogleTimes(changes.start || ev.start, changes.end || ev.end, allDay),
-            }, sendUpdates);
+            // Where the instance stood in the series, also when it was moved on its own before.
+            const splitAt = ev.originalStart || ev.start;
+            const instances = hasCount(series.recurrence) ? await api.google.instances(ev.calId, series.id) : null;
+            const recurrence = splitRecurrence(series, splitAt, instances);
+            // The new series first: when that fails, the old one still holds every occurrence.
+            const made = await api.google.insert(changes.calId || ev.calId, followingSeriesBody(series, { changes: { ...body, attendees }, start: changes.start || ev.start, end: changes.end || ev.end, allDay, recurrence }), sendUpdates);
+            try {
+              await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, splitAt, series.allDay) }, sendUpdates);
+            } catch (e) {
+              // The old series still runs on: take the new one away again, so nothing shows twice.
+              await api.google.remove(made.calId, made.id, sendUpdates).catch(() => {});
+              throw e;
+            }
           }
           await get().loadEvents({ quiet: true });
           set({ panel: null });
@@ -843,7 +916,7 @@ export const useStore = create((set, get) => {
       });
     },
 
-    // ---------- undo ----------
+    // Undo.
     undoEntry: null,
     pushUndo(label, revert) {
       const e = undo.push(label, revert);
@@ -858,7 +931,7 @@ export const useStore = create((set, get) => {
       if (e) await undo.undo(e.id);
     },
 
-    // ---------- notifications ----------
+    // Notifications.
     notifySettings: () => normalizeNotify(get().settings.notify),
     scheduleNotifications() {
       const { platform } = get();
@@ -882,7 +955,7 @@ export const useStore = create((set, get) => {
       notifier.update(buildSchedule({ events: s.events, tasks: allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), notify: s.settings.notify, now: Date.now() }));
     },
 
-    // ---------- tasks ----------
+    // Tasks.
     /** ClickUp's user and workspaces of a ClickUp account (kept). */
     async ensureClickUp(acct = '0') {
       const cu = get().cu[acct];
@@ -901,6 +974,8 @@ export const useStore = create((set, get) => {
     },
     async loadTasks() {
       const { settings, accounts } = get();
+      const ticket = tasksGuard.begin();
+      const current = () => tasksGuard.verdict(ticket) === 'use';
       const jobs = [];
       for (const p of settings.projects) {
         p.sources.forEach((src, i) => {
@@ -939,10 +1014,12 @@ export const useStore = create((set, get) => {
                 }
                 // Every write to a task goes with the account it was read with.
                 list = list.map((x) => ({ ...x, acct }));
+                if (!current()) return;
                 set((s) => ({ tasks: { ...s.tasks, [sid]: { list: withQueued(src.type, list, s.tasks[sid]?.list || []), error: null, loading: false } } }));
               } catch (e) {
                 // A Google sign-in from before the Tasks scope: sign in to Google again (spec section 4).
                 const reauth = src.type === 'gtasks' && isScopeError(e);
+                if (!current()) return;
                 set((s) => ({ tasks: { ...s.tasks, [sid]: { list: s.tasks[sid]?.list || [], error: reauth ? t('gtasks.reauth') : errText(e), reauth, loading: false } } }));
               }
             })(),
@@ -950,6 +1027,10 @@ export const useStore = create((set, get) => {
         });
       }
       await Promise.all(jobs);
+      const verdict = tasksGuard.verdict(ticket);
+      // A newer load answers instead; after a change here, these answers may miss it: load once more.
+      if (verdict === 'superseded') return;
+      if (verdict === 'outdated') return get().loadTasks();
       const valid = new Set(settings.projects.flatMap((p) => p.sources.map((_, i) => sourceId(p, i))));
       set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).filter(([k]) => valid.has(k))) }));
       saveCache();
@@ -1181,7 +1262,7 @@ export const useStore = create((set, get) => {
     },
     googleSearch: (calId, q) => api.google.search(calId, q),
 
-    // ---------- slots ----------
+    // Slots.
     slotItems(ev) {
       const parsed = parseSlot(ev.description, ev.title);
       return parsed.items.map((it) => {
@@ -1282,7 +1363,7 @@ export const useStore = create((set, get) => {
       return ev;
     },
 
-    // ---------- undo of slot changes ----------
+    // Undo of slot changes.
     /**
      * What an undo needs to put tasks and their slots back: the slots holding any of `keys` (as they
      * are now), every task in them and those tasks' plannings and meeting links.
@@ -1377,7 +1458,7 @@ export const useStore = create((set, get) => {
       });
     },
 
-    // ---------- the block menu: events into time slots, slots split or fitted ----------
+    // The block menu: events into time slots, slots split or fitted.
     /**
      * An event becomes a time slot of `projectName`: it moves to the slot calendar and keeps its time;
      * its title becomes the project name and the tasks linked to it become the slot's tasks.
@@ -1392,14 +1473,7 @@ export const useStore = create((set, get) => {
       const colorId = project ? nearestEventColor(project.color) : null;
       const body = { summary: projectName, description: slotDescription(projectName, linked.map((x) => ({ key: x.key, title: x.title, url: x.url, minutes: null }))), ...(colorId ? { colorId } : {}) };
       const saved = await get().eventWrite(async () => {
-        let moved;
-        try {
-          moved = await api.google.move(ev.calId, ev.id, slotCal);
-        } catch {
-          // Another Google account than the slot calendar's: Google can't move it, so it is copied there and removed here.
-          moved = await api.google.insert(slotCal, { summary: ev.title, ...toGoogleTimes(ev.start, ev.end, false) }, 'none');
-          await api.google.remove(ev.calId, ev.id, 'none');
-        }
+        const moved = await get().transferEvent(ev, slotCal);
         const out = await api.google.patch(slotCal, moved.id, body, 'none');
         set((s) => ({ events: [...s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)), out] }));
         return out;
@@ -1408,13 +1482,8 @@ export const useStore = create((set, get) => {
       for (const task of linked) get().unlinkMeeting(task.key);
       get().pushUndo(t('undo.converted'), async () => {
         await get().eventWrite(async () => {
-          let back;
-          try {
-            back = await api.google.move(slotCal, saved.id, ev.calId);
-          } catch {
-            back = await api.google.insert(ev.calId, { summary: ev.title, ...toGoogleTimes(ev.start, ev.end, false) }, 'none');
-            await api.google.remove(slotCal, saved.id, 'none');
-          }
+          // A copy is made from the event as it was; a move back keeps the slot's text, which is put right after.
+          const back = await get().transferEvent(saved, ev.calId, ev);
           const out = await api.google.patch(ev.calId, back.id, { summary: ev.title, description: ev.description || '', colorId: ev.colorId || null }, 'none');
           set((s) => ({ events: [...s.events.filter((x) => !(x.calId === slotCal && x.id === saved.id)), out] }));
           // The old links point at the event's id; it is kept by a move, a copy has a new one.
@@ -1423,6 +1492,28 @@ export const useStore = create((set, get) => {
         await get().restoreUndo({ ...before, slots: [] });
       });
       return saved;
+    },
+    /**
+     * Takes an event to another calendar. The same Google account: Google moves it, and a refusal is
+     * an error that leaves the event as it is. Another account: it is made again there with every
+     * field of `as` (default: the event itself) and then removed here.
+     */
+    async transferEvent(ev, toCal, as = ev) {
+      if (transferMode(get().calendars, ev.calId, toCal) === 'move') return api.google.move(ev.calId, ev.id, toCal);
+      const body = eventCopyBody(as);
+      // Google may refuse a meeting link made with another account: the event then goes without it.
+      const copy = await api.google.insert(toCal, body, 'none').catch((e) => {
+        if (!body.conferenceData || ![400, 403].includes(e.status)) throw e;
+        return api.google.insert(toCal, { ...body, conferenceData: undefined }, 'none');
+      });
+      try {
+        await api.google.remove(ev.calId, ev.id, 'none');
+      } catch (e) {
+        // The original stays: take the copy away again, so the event is not there twice.
+        await api.google.remove(toCal, copy.id, 'none').catch(() => {});
+        throw e;
+      }
+      return copy;
     },
     /** A new time slot of `projectName` at the event's time; the event itself stays as it is. */
     async cloneAsSlot(ev, projectName) {
@@ -1453,7 +1544,7 @@ export const useStore = create((set, get) => {
       get().pushUndo(t('undo.fitted'), () => get().restoreUndo(before));
     },
 
-    // ---------- meetings (explicit links in the planning document) ----------
+    // Meetings (explicit links in the planning document).
     /**
      * Links a task to a meeting. With `index` (a drop at the insertion line, rows as drawn) every
      * task of the meeting gets its order number; without it the link has none (old order).
@@ -1478,17 +1569,20 @@ export const useStore = create((set, get) => {
       set({ planning });
       docs.planning.change(planning);
     },
-    /** After loading: planning follows moved meetings; links to gone meetings are dropped. */
+    /**
+     * After loading: planning follows moved meetings; links to gone meetings are dropped. A link
+     * whose calendar is not loaded is left alone (planning.js meetingLinkStep).
+     */
     async reconcileMeetings() {
       const links = Object.entries(get().planning.meetings || {});
       if (!links.length) return;
       const { eventErrors } = get();
       for (const [key, link] of links) {
         const task = findTask(key);
-        let ev = get().events.find((x) => x.calId === link.cal && x.id === link.ev);
-        if (!ev) {
-          // Not in the loaded weeks: ask Google for that one event (moved far away, or gone).
-          if (eventErrors[link.cal]) continue;
+        const step = meetingLinkStep(link, { events: get().events, calendars: get().calendars, eventErrors });
+        if (step.action === 'skip') continue;
+        let ev = step.event;
+        if (step.action === 'fetch') {
           try {
             ev = await api.google.event(link.cal, link.ev);
           } catch {
@@ -1501,7 +1595,7 @@ export const useStore = create((set, get) => {
       }
     },
 
-    // ---------- time tracking ----------
+    // Time tracking.
     timeProjects: () => get().settings.projects.filter((p) => p.time && accountConnected(get().accounts, 'notion', acctOf(p.time))),
     async loadTime({ ahead = false, fresh = false } = {}) {
       const toggl = get().loadToggl({ ahead, fresh });
@@ -1550,7 +1644,7 @@ export const useStore = create((set, get) => {
     },
     running: () => currentRunning(get().entries, get().activeTimerId),
 
-    // ---------- Toggl Track (spec section 3, "Toggl Track") ----------
+    // Toggl Track (spec section 3, "Toggl Track").
     /** The projects with Toggl whose Toggl account is connected. */
     togglProjects: () => get().settings.projects.filter((p) => p.toggl && accountConnected(get().accounts, 'toggl', acctOf(p.toggl))),
     /** A Toggl workspace's projects, kept 6 hours (names, and which client each belongs to). */
@@ -2003,7 +2097,7 @@ export const useStore = create((set, get) => {
       }
     },
 
-    // ---------- calendar sync (runs on the server) ----------
+    // Calendar sync (runs on the server).
     calsync: () => normalizeCalsync(get().settings.calsync),
     async setCalsync(fn) {
       const before = get().calsync();
@@ -2032,9 +2126,6 @@ export const useStore = create((set, get) => {
         toast(e.code === 'busy' ? t('calsync.busy') : t('calsync.runFailed', { error: errText(e) }), 'error');
       }
     },
-
-    // ---------- helpers for views ----------
-    dayRange: (d) => ({ start: dayStart(d), end: addDays(dayStart(d), 1) }),
   };
 });
 

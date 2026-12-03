@@ -214,7 +214,7 @@ function showWindow() {
   mainWindow.focus();
 }
 
-// ---- IPC: accounts and the network door ----
+// IPC: accounts and the network door.
 
 const SERVICES = ['google', 'notion', 'clickup', 'toggl'];
 const checkService = (service) => {
@@ -292,7 +292,7 @@ on('app:setLocale', (_event, value) => {
   updateTray();
 });
 
-// ---- Tray, notifications, start at sign-in ----
+// Tray, notifications, start at sign-in.
 
 const autostart = () => app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin;
 function setAutostart(value) {
@@ -363,7 +363,7 @@ on('app:setAutostart', (_event, value) => {
   updateTray();
 });
 
-// ---- Automatic updates (GitHub Releases, only the installed real app) ----
+// Automatic updates (GitHub Releases, only the installed real app).
 
 let updater = null;
 function startUpdates() {
@@ -384,7 +384,7 @@ handle('update:install', () => {
   return updater.install();
 });
 
-// ---- App lifecycle ----
+// App lifecycle.
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();

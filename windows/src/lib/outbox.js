@@ -6,15 +6,18 @@
 // Rules (the same on every platform):
 // - Only writes to items are queued: create, change and delete of events, tasks and pages. Reads,
 //   searches, queries and everything else go straight to the service.
-// - While a service has queued writes, new writes to it join the queue, so the order is kept.
+// - While an account of a service has queued writes, new writes with that account join the queue,
+//   so the order is kept.
 // - A change to an item that waits in the queue is merged into the waiting write (a change of an
 //   item created offline goes into its create; deleting it drops both).
 // - Sending again: before a queued change or delete, the item is read. When it was changed
 //   elsewhere after the change was made here, the other change wins (last change wins) and the
 //   user is told; a gone item drops the change. A new item's real id replaces its temporary id in
 //   the writes behind it and in the app (onRemap).
-// - No answer, 401, 429 or a server error keeps the write for the next try (that service waits);
-//   any other refusal drops it and the user is told.
+// - No answer, 401, 429, Google's "rate limit exceeded" (a 403) or a server error keeps the write
+//   for the next try: that account of that service waits, every other account goes on. Any other
+//   refusal drops it and the user is told, and so does a write for an account that is no longer
+//   connected on this device.
 
 const TEMP = 'local-';
 export const isTempId = (id) => typeof id === 'string' && id.startsWith(TEMP);
@@ -123,8 +126,41 @@ export function changedAfter(service, stamp, since) {
   return stamp > since;
 }
 
+const GOOGLE_SERVICES = ['google', 'gtasks'];
+const RATE_REASONS = ['rateLimitExceeded', 'userRateLimitExceeded'];
+
+/** Google answers "too many calls" with a 403 whose reason says so. */
+export function isGoogleRateLimit(service, status, data) {
+  if (!GOOGLE_SERVICES.includes(service) || status !== 403) return false;
+  const errors = data && data.error && Array.isArray(data.error.errors) ? data.error.errors : [];
+  return errors.some((e) => e && RATE_REASONS.includes(e.reason));
+}
+
 /** No answer, a refused sign-in, too many calls or a server error: try again later. */
-export const isTransient = (status) => status === 0 || status === 401 || status === 408 || status === 429 || status >= 500;
+export const isTransient = (status, service, data) => status === 0 || status === 401 || status === 408 || status === 429 || status >= 500 || isGoogleRateLimit(service, status, data);
+
+/** The account a request is made with: the main Google account, or account "0", when none is named. */
+export const accountOf = (service, req) => {
+  const acct = req && req.acct;
+  if (GOOGLE_SERVICES.includes(service)) return acct == null ? 'main' : acct;
+  return acct == null ? '0' : acct;
+};
+
+/** The queue a write waits in: one per account of a service, so one account that fails never holds up another. */
+export const queueKey = (service, req) => `${service}:${accountOf(service, req)}`;
+
+/**
+ * True when the account of a queued write is still on this device (`accounts`: the platform's
+ * accounts() answer). An expired account counts: it can be connected again. Without account
+ * lists nothing is known, so the write stays.
+ */
+export function accountKnown(accounts, service, acct) {
+  const name = GOOGLE_SERVICES.includes(service) ? 'google' : service;
+  if (name === 'google' && acct === 'main') return true;
+  const list = accounts && accounts.list && accounts.list[name];
+  if (!Array.isArray(list)) return true;
+  return list.some((a) => a && a.acct === acct);
+}
 
 const replaceIn = (value, from, to) => (value == null ? value : JSON.parse(JSON.stringify(value).split(from).join(to)));
 
@@ -134,9 +170,10 @@ const errorOf = (data) => (data && (data.error?.message || data.message || data.
  * The queue. `send(service, req)` is the platform door ({status, data}); `current(service, d)`
  * gives the item as the app has it (raw, for the made-up answer) and `label(service, req, d)` a
  * name for messages. `onChange(count)` after every change of the queue, `onRemap(tempId,
- * realId, service, data)` when an item made offline got its real id.
+ * realId, service, data)` when an item made offline got its real id. `accountExists(service,
+ * acct)` says whether a write's account is still on this device (see accountKnown).
  */
-export function createOutbox({ storage, key = 'planner.outbox', send, current = () => null, label = () => '', onChange = () => {}, onRemap = () => {}, now = Date.now, random = Math.random }) {
+export function createOutbox({ storage, key = 'planner.outbox', send, current = () => null, label = () => '', onChange = () => {}, onRemap = () => {}, accountExists = () => true, now = Date.now, random = Math.random }) {
   const read = () => {
     const s = storage.get(key);
     return { ops: Array.isArray(s && s.ops) ? s.ops : [], written: (s && s.written) || {} };
@@ -199,7 +236,8 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
       req = { ...req, body: { ...(req.body || {}), id: newEventId(random) } };
       d = { ...d, target: req.body.id };
     }
-    if (pending(service)) return enqueue(service, req, d);
+    const queue = queueKey(service, req);
+    if (state.ops.some((o) => queueKey(o.service, o.req) === queue)) return enqueue(service, req, d);
     const res = await send(service, req);
     if (res && res.status === 0) return enqueue(service, req, d);
     return res;
@@ -216,7 +254,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     const done = new Set();
     let next;
     // Writes queued while this runs are sent in the same run.
-    while ((next = state.ops.find((o) => !done.has(o) && !blocked.has(o.service)))) {
+    while ((next = state.ops.find((o) => !done.has(o) && !blocked.has(queueKey(o.service, o.req))))) {
       const op = next;
       done.add(op);
       inflight = op;
@@ -232,10 +270,17 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
 
   async function replayOne(op, report, blocked) {
     const { d } = op;
+    const queue = queueKey(op.service, op.req);
+    if (!accountExists(op.service, accountOf(op.service, op.req))) {
+      drop(op, true);
+      save();
+      report.failed.push({ service: op.service, label: op.label, error: null, accountGone: true });
+      return;
+    }
     if (d.check && !isTempId(d.target)) {
       const res = await send(op.service, { path: d.check, ...(op.req.acct ? { acct: op.req.acct } : {}) });
-      if (isTransient(res.status)) {
-        blocked.add(op.service);
+      if (isTransient(res.status, op.service, res.data)) {
+        blocked.add(queue);
         return;
       }
       if (res.status === 404 || res.status === 410) {
@@ -256,8 +301,8 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
       }
     }
     const res = await send(op.service, op.req);
-    if (isTransient(res.status)) {
-      blocked.add(op.service);
+    if (isTransient(res.status, op.service, res.data)) {
+      blocked.add(queue);
       return;
     }
     const ok = (res.status >= 200 && res.status < 300) || (d.action === 'delete' && (res.status === 404 || res.status === 410)) || (op.service === 'google' && d.action === 'create' && res.status === 409);
@@ -298,7 +343,13 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     return m;
   }
 
-  return { request, flush, pending, targets, count: () => state.ops.length, list: () => state.ops.map((o) => ({ ...o })), flushing: () => !!flushing };
+  /** Empties the queue without sending (main sign-out: the writes belong to the account that left). */
+  function clear() {
+    state = { ops: [], written: {} };
+    save();
+  }
+
+  return { request, flush, pending, targets, clear, count: () => state.ops.length, list: () => state.ops.map((o) => ({ ...o })), flushing: () => !!flushing };
 }
 
 /** A copy of `value` with every `from` in its strings replaced by `to` (dates and other objects kept as they are). */

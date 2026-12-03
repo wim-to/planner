@@ -33,11 +33,21 @@ test('week, month and custom ranges', () => {
   assert.equal(ymd(c.to), '2026-11-05');
 });
 
-test('the Notion query covers the period on the date property, newest first', () => {
+test('the Notion query asks a day more on each side of the period, newest first', () => {
   const q = periodQuery({ date: 'Datum' }, new Date(2026, 11, 1), new Date(2026, 11, 8));
-  assert.deepEqual(q.filter.and[0], { property: 'Datum', date: { on_or_after: '2026-12-01' } });
-  assert.deepEqual(q.filter.and[1], { property: 'Datum', date: { before: '2026-12-08' } });
+  assert.deepEqual(q.filter.and[0], { property: 'Datum', date: { on_or_after: '2026-11-30' } });
+  assert.deepEqual(q.filter.and[1], { property: 'Datum', date: { before: '2026-12-09' } });
   assert.equal(q.sorts[0].direction, 'descending');
+});
+
+test('entries of the padded days stay out of the columns and totals', () => {
+  const from = new Date(2026, 11, 1);
+  const to = new Date(2026, 11, 8);
+  const e = (id, start, end) => ({ id, projectId: 'p', start, end });
+  const entries = [e('before', new Date(2026, 10, 30, 22), new Date(2026, 10, 30, 23)), e('in', new Date(2026, 11, 1, 9), new Date(2026, 11, 1, 10)), e('after', new Date(2026, 11, 8, 0, 30), new Date(2026, 11, 8, 1))];
+  const r = timeColumns({ entries, projects: [{ id: 'p', time: { db: 'd' } }], from, to, now: new Date(2026, 11, 9) });
+  assert.deepEqual(r.columns[0].entries.map((x) => x.id), ['in']);
+  assert.equal(r.total, 60);
 });
 
 test('columns per time project, newest first, totals and the grand total', () => {
