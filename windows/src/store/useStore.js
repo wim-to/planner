@@ -20,6 +20,7 @@ import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsy
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
+import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
 import { endSeriesBefore, followingRecurrence, shiftSeriesTimes } from '../lib/recurring.js';
 import { buildSchedule, createNotifier, normalizeNotify } from '../lib/notify.js';
@@ -54,6 +55,8 @@ const client = (kind, acct) => {
 const N = (acct) => client('notion', acct || '0');
 const CU = (acct) => client('clickup', acct || '0');
 const GT = (acct) => client('gtasks', acct || 'main');
+// Google Contacts for the guest field: the last load {key, at, busy}; `key` names the Google accounts.
+let contactsLoad = null;
 const TG = (acct) => client('toggl', acct || '0');
 /** The ClickUp user and workspaces of an older cache (one account) as the per-account shape. */
 const cuCache = (cu) => (cu && typeof cu === 'object' && !('user' in cu) ? cu : cu && cu.user ? { 0: cu } : {});
@@ -264,6 +267,9 @@ export const useStore = create((set, get) => {
     loadingEvents: false,
     // The range of the last event load; planned tasks of a day wait for it (planning.js eventsLoadedOn).
     loadedRange: null,
+    // Google Contacts as guest suggestions (lib/contacts.js), every Google account together. Kept
+    // in memory only, never in the offline copy. `reauth`: the main sign-in lacks the contacts scopes.
+    contacts: { list: [], reauth: false },
     tasks: {},
     schemas: {},
     // ClickUp's user and workspaces per ClickUp account: {<acct>: {user, teams}}.
@@ -359,6 +365,7 @@ export const useStore = create((set, get) => {
     // ---------- start ----------
     async init(platform) {
       clientCache.clear();
+      contactsLoad = null;
       const device = readDevice(platform.storage);
       const cache = unpackDates(platform.storage.get(CACHE_KEY) || {});
       set({
@@ -537,6 +544,10 @@ export const useStore = create((set, get) => {
       await get().platform.signOut(service, main ? undefined : acct);
       const accounts = await get().platform.accounts();
       set({ accounts });
+      if (service === 'google') {
+        contactsLoad = null;
+        set({ contacts: { list: [], reauth: false } });
+      }
       if (main || service === 'toggl') {
         togglLast.clear();
         set((s) => ({ togglEntries: main ? [] : s.togglEntries.filter((e) => e.acct !== acct), togglErrors: {} }));
@@ -1131,6 +1142,23 @@ export const useStore = create((set, get) => {
     notionOptions: (db, acct) => lastKnown(`active:${acct || dbAcct(db)}:${db}`, () => N(acct).activeOptions(db)),
     clickupApi: (acct) => CU(acct),
     gtasksLists: (acct) => GT(acct).lists(),
+    /**
+     * Loads the Google Contacts of every Google account for the guest field, at most every half
+     * hour, sooner after the Google accounts changed or while the main sign-in lacks the scopes.
+     */
+    async loadContacts() {
+      const accts = ((get().accounts.list || {}).google || []).filter((a) => !a.expired).map((a) => a.acct);
+      if (!api || !accts.length) return;
+      const key = accts.join(',');
+      const now = Date.now();
+      if (contactsLoad && contactsLoad.key === key && (contactsLoad.busy || (!get().contacts.reauth && now - contactsLoad.at < CONTACTS_TTL_MS))) return;
+      const load = { key, at: now, busy: true };
+      contactsLoad = load;
+      const results = await Promise.all(accts.map((acct) => createContacts(withAccount(api.request, acct)).load().catch(() => ({ list: [], reauth: false }))));
+      load.busy = false;
+      if (contactsLoad !== load) return;
+      set({ contacts: { list: mergeGuestLists(...results.map((r) => r.list)), reauth: results.some((r, i) => r.reauth && accts[i] === 'main') } });
+    },
     googleSearch: (calId, q) => api.google.search(calId, q),
 
     // ---------- slots ----------

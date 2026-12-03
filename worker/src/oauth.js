@@ -25,7 +25,8 @@ export const STATE_TTL_MS = 15 * 60 * 1000;
 
 /**
  * Google scopes: who you are, your calendar list (read, and add a calendar someone shared with
- * you), the events in your calendars and your Google Tasks.
+ * you), the events in your calendars, your Google Tasks and, read only, your contacts, "other
+ * contacts" and your organisation's directory (guest suggestions).
  */
 export const GOOGLE_SCOPES = [
   'openid',
@@ -34,6 +35,9 @@ export const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/calendar.calendarlist',
   'https://www.googleapis.com/auth/calendar.events',
   'https://www.googleapis.com/auth/tasks',
+  'https://www.googleapis.com/auth/contacts.readonly',
+  'https://www.googleapis.com/auth/contacts.other.readonly',
+  'https://www.googleapis.com/auth/directory.readonly',
 ];
 
 /** Where each app wants the code delivered. `windows` uses a local port chosen by the app. */

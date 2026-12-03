@@ -133,6 +133,7 @@ export default {
   'guests.label': 'Gasten',
   'guests.remove': '{name} verwijderen',
   'guests.invalid': 'Geen geldig e-mailadres: {text}',
+  'guests.contactsReauth': 'Meld je opnieuw aan bij Google om je contacten voor te stellen.',
   'invite.title': 'Gasten mailen?',
   'invite.bodyNew': 'Moet Google de gasten een uitnodiging mailen?',
   'invite.bodyChanged': 'Je hebt gasten toegevoegd of verwijderd. Moet Google hen mailen (een uitnodiging voor nieuwe gasten, een annulering voor wie weg is)?',

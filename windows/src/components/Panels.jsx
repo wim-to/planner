@@ -17,6 +17,7 @@ import { DESCRIPTION_AUTOSAVE_DELAY_MS, shouldAutoSaveDescription, stopAt, stopA
 import { EXTRA_AUTOSAVE_DELAY_MS, initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
 import { addGuests, canEditGuests, guestsOf, knownGuests, removeGuest, suggestGuests } from '../lib/guests.js';
+import { mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, calendarsByAccount } from '../lib/calendars.js';
 import { togglEditProblem } from '../lib/toggl.js';
 
@@ -99,12 +100,16 @@ function TimeFields({ value, onChange, allowAllDay = true, open = false, fromLab
 
 /**
  * "Gasten toevoegen": chips for the guests, an address field (Enter, comma or semicolon adds it)
- * and suggestions from the guests of the loaded events.
+ * and suggestions from the guests of the loaded events and your Google Contacts.
  */
 function GuestEditor({ guests, onChange, own }) {
   const t = useT();
   const events = useStore((s) => s.events);
-  const known = useMemo(() => knownGuests(events), [events]);
+  const contacts = useStore((s) => s.contacts);
+  useEffect(() => {
+    useStore.getState().loadContacts();
+  }, []);
+  const known = useMemo(() => mergeGuestLists(knownGuests(events), contacts.list), [events, contacts.list]);
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const listId = useId();
@@ -164,6 +169,14 @@ function GuestEditor({ guests, onChange, own }) {
         ))}
       </datalist>
       {error && <p className="error-line" role="alert" style={{ margin: 0 }}>{error}</p>}
+      {contacts.reauth && (
+        <p className="muted small row" style={{ margin: 0, gap: 6, flexWrap: 'wrap' }}>
+          {t('guests.contactsReauth')}
+          <button type="button" className="btn subtle small" onClick={() => useStore.getState().signIn('google')}>
+            {t('gtasks.signInAgain')}
+          </button>
+        </p>
+      )}
     </div>
   );
 }

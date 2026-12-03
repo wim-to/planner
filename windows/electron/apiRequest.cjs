@@ -3,16 +3,17 @@
 // sign-in token (which the renderer never sees) and retries once with a renewed token on 401.
 //
 // Hosts (and nothing else): Google Calendar and Google Tasks (both www.googleapis.com, with a
-// Google sign-in), the Notion API, the ClickUp API, the Toggl Track API (read, edit and delete
+// Google sign-in), Google Contacts (people.googleapis.com, read only, the same sign-in), the Notion API, the ClickUp API, the Toggl Track API (read, edit and delete
 // time entries) and the Planner server's /sync/ documents, /calsync/ (calendar sync on the server)
 // and /push/timer (timer notifications on the phones), these three always with the main Google
 // account. `req.acct` picks the account (spec section 3, "Several accounts per connection"):
-// missing or "main" is the main Google account for google/gtasks, missing is account "0" for
+// missing or "main" is the main Google account for google/gtasks/contacts, missing is account "0" for
 // Notion, ClickUp and Toggl. Electron-free, unit tested in apiRequest.test.cjs.
 
 const BASES = {
   google: 'https://www.googleapis.com/calendar/v3/',
   gtasks: 'https://www.googleapis.com/tasks/v1/',
+  contacts: 'https://people.googleapis.com/v1/',
   notion: 'https://api.notion.com/v1/',
   clickup: 'https://api.clickup.com/api/v2/',
   toggl: 'https://api.track.toggl.com/api/v9/',
@@ -24,6 +25,8 @@ const NOTION_VERSION = '2022-06-28';
 const METHODS = {
   google: ['GET', 'POST', 'PATCH', 'DELETE'],
   gtasks: ['GET', 'POST', 'PATCH', 'DELETE'],
+  // Google Contacts: guest suggestions only, never a change.
+  contacts: ['GET'],
   notion: ['GET', 'POST', 'PATCH'],
   clickup: ['GET', 'PUT', 'POST'],
   // Toggl Track: reading, and editing or deleting a time entry (Planner starts no Toggl timers).
@@ -36,7 +39,9 @@ const SYNC_DOCS = ['settings', 'planning'];
 // The Planner server's own calls, signed with the Google sign-in.
 const SERVER_SERVICES = ['sync', 'calsync', 'push'];
 // Services that use the Google sign-in.
-const GOOGLE_ACCOUNT = ['gtasks', ...SERVER_SERVICES];
+const GOOGLE_ACCOUNT = ['gtasks', 'contacts', ...SERVER_SERVICES];
+// The Google Contacts reads: your contacts, your organisation's directory and "other contacts".
+const CONTACTS_PATHS = ['people/me/connections', 'people:listDirectoryPeople', 'otherContacts'];
 // The calendar sync calls: [method, path].
 const CALSYNC = ['PUT token', 'DELETE token', 'GET status', 'POST run', 'POST clear'];
 const MAX_BODY = 512 * 1024;
@@ -59,6 +64,7 @@ function validate(service, req) {
   if (typeof path !== 'string' || !path || path.length > 600 || !PATH_RE.test(path)) throw new Error('Invalid path');
   if (path.startsWith('/') || path.split('/').some((part) => part === '..' || part === '.' || part === '')) throw new Error('Invalid path');
   if (service === 'sync' && !SYNC_DOCS.includes(path)) throw new Error('Invalid path');
+  if (service === 'contacts' && !CONTACTS_PATHS.includes(path)) throw new Error('Invalid path');
   if (service === 'calsync' && !CALSYNC.includes(`${method} ${path}`)) throw new Error('Invalid path');
   // Windows only sends timer events; registering phones is the Android app's.
   if (service === 'push' && path !== 'timer') throw new Error('Invalid path');
@@ -67,7 +73,7 @@ function validate(service, req) {
   if (service === 'toggl' && method !== 'GET' && !/^workspaces\/\d+\/time_entries\/\d+$/.test(path)) throw new Error('Invalid path');
   let acct;
   if (req.acct !== undefined && req.acct !== null) {
-    const googleAccount = service === 'google' || service === 'gtasks';
+    const googleAccount = service === 'google' || service === 'gtasks' || service === 'contacts';
     if (SERVER_SERVICES.includes(service)) {
       if (req.acct !== 'main') throw new Error('Invalid account');
     } else if (typeof req.acct !== 'string' || !(ACCT_RE.test(req.acct) || (googleAccount && req.acct === 'main'))) {
