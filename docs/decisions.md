@@ -10,6 +10,13 @@ now keeps every event the phone had for those days (`LoadedSpan.keptOnError`), f
 and the widgets' coming days alike: stale beats empty. The saved copy (`CacheFile`) is also written
 one write at a time; two writes at once shared one temporary file and could leave half a file. The
 debug build's demo mode got `network=off`, so the emulator run checks two offline restarts.
+Wim also asked whether the widgets are Material You and how they look in dark mode. They used the
+app's fixed palette and followed the phone's dark mode, not the app's theme setting, and the running
+timer's text kept the colour of the moment it was drawn. Now Android 12+ widgets use the phone's
+dynamic colours (the launcher's live colours when the theme follows the phone; a dynamic scheme
+for a fixed Licht or Donker), older phones the app's palette, and the timer text has a light and a
+dark colour (`RemoteViews.setColorInt`). The app's own "Dynamische kleuren" switch stays as it is:
+the widgets sit among other widgets on the home screen, where Material You is what fits.
 Also from Wim: widget titles are today's day and date; on a phone the view button's menu holds
 the calendar filter Agenda (one icon less); the Taken sheet has no new-task button; the Taken tab doesn't drag tasks.
 

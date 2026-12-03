@@ -120,16 +120,33 @@ private fun input(s: PlannerState) = ScheduleInput(s.data.calendars, s.data.even
 
 private fun fixed(c: Color) = ColorProvider(c)
 
-/** The app's own light and dark colour schemes, so a widget matches the app on every Android version. */
-private val WidgetColors = ColorProviders(light = LightColors, dark = DarkColors)
+/**
+ * The widgets' colours (Wim, 2026-12-03: "material dynamic?"): on Android 12 and later the
+ * phone's own Material You colours, from the wallpaper; before that the app's palette. Light or
+ * dark follows the app's theme setting: "system" follows the phone, live.
+ */
+@Composable
+private fun widgetColors(theme: String): androidx.glance.color.ColorProviders {
+    val ctx = LocalContext.current
+    val sdk = android.os.Build.VERSION.SDK_INT
+    val mode = WidgetTheme.mode(theme, sdk)
+    if (mode == WidgetTheme.Mode.LIVE_DYNAMIC) return GlanceTheme.colors
+    // The version check is written out (not WidgetTheme.dynamic) so lint sees it guards the calls.
+    val dynamic = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+    val light = if (dynamic) androidx.compose.material3.dynamicLightColorScheme(ctx) else LightColors
+    val dark = if (dynamic) androidx.compose.material3.dynamicDarkColorScheme(ctx) else DarkColors
+    return when (mode) {
+        WidgetTheme.Mode.LIGHT -> ColorProviders(light)
+        WidgetTheme.Mode.DARK -> ColorProviders(dark)
+        else -> ColorProviders(light = light, dark = dark)
+    }
+}
 
-/** The shared frame: a rounded surface in the app's colours, light or dark with the system. */
+/** The shared frame: a rounded surface in the widget colours ([widgetColors]). */
 @Composable
 private fun Frame(onClick: androidx.glance.action.Action? = null, content: @Composable () -> Unit) {
-    GlanceTheme(colors = WidgetColors) {
-        val m = GlanceModifier.fillMaxSize().background(GlanceTheme.colors.surface).cornerRadius(20.dp).padding(12.dp)
-        Box(if (onClick != null) m.clickable(onClick) else m) { content() }
-    }
+    val m = GlanceModifier.fillMaxSize().background(GlanceTheme.colors.surface).cornerRadius(20.dp).padding(12.dp)
+    Box(if (onClick != null) m.clickable(onClick) else m) { content() }
 }
 
 @Composable
@@ -163,8 +180,22 @@ private fun Chrono(e: TimeEntry) {
     // h:mm:ss like the timer bar; the service redraws the widget when the first hour is reached.
     rv.setChronometer(R.id.chronometer, SystemClock.elapsedRealtime() - elapsed, WidgetClock.format(elapsed), true)
     // A RemoteViews text takes the launcher's colour otherwise, which can be dark on a dark widget.
-    rv.setTextColor(R.id.chronometer, GlanceTheme.colors.onSurface.getColor(ctx).toArgb())
+    // Android 12+: a light and a dark colour, so it switches with the phone as the rest does.
+    val onSurface = GlanceTheme.colors.onSurface
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+        rv.setColorInt(R.id.chronometer, "setTextColor", onSurface.getColor(inNight(ctx, false)).toArgb(), onSurface.getColor(inNight(ctx, true)).toArgb())
+    } else {
+        rv.setTextColor(R.id.chronometer, onSurface.getColor(ctx).toArgb())
+    }
     AndroidRemoteViews(rv)
+}
+
+/** [ctx] in day ([night] false) or night mode, to read a colour as either. */
+private fun inNight(ctx: Context, night: Boolean): Context {
+    val config = Configuration(ctx.resources.configuration)
+    config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+        (if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
+    return ctx.createConfigurationContext(config)
 }
 
 /**
@@ -172,7 +203,7 @@ private fun Chrono(e: TimeEntry) {
  * resources through a context with that locale, the dates through the default locale.
  */
 @Composable
-private fun InAppLanguage(lang: String, content: @Composable () -> Unit) {
+private fun InAppLanguage(lang: String, theme: String, content: @Composable () -> Unit) {
     val base = LocalContext.current
     val locale = AppLanguage.locale(lang, base.resources.configuration.locales[0])
     val ctx = remember(base, locale) {
@@ -181,7 +212,9 @@ private fun InAppLanguage(lang: String, content: @Composable () -> Unit) {
     }
     // Before the content composes: Format reads the default locale.
     useDefaultLocale(locale)
-    CompositionLocalProvider(LocalContext provides ctx, content = content)
+    CompositionLocalProvider(LocalContext provides ctx) {
+        GlanceTheme(colors = widgetColors(theme), content = content)
+    }
 }
 
 /** Makes [locale] the default one (for Format's dates), when it isn't yet. */
@@ -204,7 +237,7 @@ class TodayWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { TodayContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
+            InAppLanguage(settings.lang, settings.theme) { TodayContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -272,7 +305,7 @@ class NextWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { NextContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
+            InAppLanguage(settings.lang, settings.theme) { NextContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -318,7 +351,7 @@ class TasksWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { TasksContent(st, settings, System.currentTimeMillis(), currentState<Preferences>()[FILTER]) }
+            InAppLanguage(settings.lang, settings.theme) { TasksContent(st, settings, System.currentTimeMillis(), currentState<Preferences>()[FILTER]) }
         }
     }
 }
@@ -408,7 +441,7 @@ class TimerWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { TimerContent(st, settings) }
+            InAppLanguage(settings.lang, settings.theme) { TimerContent(st, settings) }
         }
     }
 }
@@ -459,7 +492,7 @@ class WeekWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { WeekContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
+            InAppLanguage(settings.lang, settings.theme) { WeekContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -505,7 +538,7 @@ class PlanningWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { PlanningContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
+            InAppLanguage(settings.lang, settings.theme) { PlanningContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -560,7 +593,7 @@ class OverviewWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { OverviewContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
+            InAppLanguage(settings.lang, settings.theme) { OverviewContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
         }
     }
 }

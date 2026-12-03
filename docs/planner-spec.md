@@ -585,6 +585,9 @@ running entries as stopped (Toggl stops them itself).
      appointment; tap a day heading to open that day.
   7. **Agenda en taken**: today's agenda, then the open tasks that are overdue or due today, with
      the play button.
+  Colours (Wim, 2026-12-03): on Android 12 and later the phone's Material You colours, from the
+  wallpaper; before that the app's palette. Light or dark follows the app's theme setting
+  (Systeem follows the phone and switches with it at once, the running timer's text too).
   Every widget's title is today's day and date ("Donderdag 3 december"), not a name such as
   "Planning" or "Deze week" (Wim, 2026-12-03). Every widget shows today and the coming days
   whatever range the app has open (Wim, 2026-11-29: the widgets showed only what the app had last
