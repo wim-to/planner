@@ -57,6 +57,17 @@ class SwipeColumnsTest {
     }
 
     @Test
+    fun `a quick flick without tracked speed counts with its average speed`() {
+        // 270 px in 80 ms, no points left to measure: 3375 px/s to the left.
+        assertEquals(-3375f, CalendarRange.flickVelocity(0f, -270f, 80), 0.01f)
+        // A tracked speed is kept as it is.
+        assertEquals(-900f, CalendarRange.flickVelocity(-900f, -270f, 80), 0.01f)
+        // A slower drag that ended at rest stays at 0.
+        assertEquals(0f, CalendarRange.flickVelocity(0f, -270f, 600), 0.01f)
+        assertEquals(0f, CalendarRange.flickVelocity(0f, -270f, 0), 0.01f)
+    }
+
+    @Test
     fun `a quick short flick always moves one step its way`() {
         // Week of 140 px columns: a 150 px flick at 2000 px/s is far below half a week, yet goes on.
         assertEquals(7, CalendarRange.swipeColumns(-150f, -2000f, 140f, 7, 7, flingPx = 1000f))

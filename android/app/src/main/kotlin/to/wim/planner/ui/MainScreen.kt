@@ -917,21 +917,29 @@ private fun PeriodSwipe(
                 val tracker = VelocityTracker()
                 // The finger's own total: the offset moves a frame later (see the time grid's swipe).
                 var total = 0f
+                var moved = 0f
+                var startMs = -1L
+                var endMs = 0L
                 detectHorizontalDragGestures(
                     onDragStart = {
                         tracker.resetTracking()
                         total = offset.value
+                        moved = 0f
+                        startMs = -1L
                     },
                     onHorizontalDrag = { change, amount ->
                         change.consume()
                         tracker.addPointerInputChange(change)
+                        if (startMs < 0L) startMs = change.previousUptimeMillis
+                        endMs = change.uptimeMillis
+                        moved += amount
                         total += amount
                         scope.launch { offset.snapTo(offset.value + amount) }
                     },
                     onDragCancel = { scope.launch { offset.animateTo(0f) } },
                     onDragEnd = {
                         val width = size.width.toFloat()
-                        val v = tracker.calculateVelocity().x
+                        val v = CalendarRange.flickVelocity(tracker.calculateVelocity().x, moved, endMs - startMs)
                         val go = abs(total) > width * 0.25f || (abs(v) > fling && sign(v) == sign(total))
                         scope.launch {
                             if (!go) {

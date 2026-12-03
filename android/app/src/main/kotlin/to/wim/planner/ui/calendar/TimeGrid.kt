@@ -302,21 +302,29 @@ fun TimeGrid(
             // The finger's own total, kept here: the offset is moved a frame later, so on a slow
             // frame it still lagged behind a quick flick when the finger came up.
             var total = 0f
+            var moved = 0f
+            var startMs = -1L
+            var endMs = 0L
             detectHorizontalDragGestures(
                 onDragStart = {
                     tracker.resetTracking()
                     total = swipe.offset.value
+                    moved = 0f
+                    startMs = -1L
                 },
                 onHorizontalDrag = { change, amount ->
                     change.consume()
                     // Every point of the move, also the ones a slow frame gathered into one event.
                     tracker.addPointerInputChange(change)
+                    if (startMs < 0L) startMs = change.previousUptimeMillis
+                    endMs = change.uptimeMillis
+                    moved += amount
                     total = (total + amount).coerceIn(-n * columnPx, n * columnPx)
                     scope.launch { swipe.dragBy(amount, n * columnPx) }
                 },
                 onDragCancel = { scope.launch { swipe.settle(0, columnPx, 0f, reduced) } },
                 onDragEnd = {
-                    val v = tracker.calculateVelocity().x
+                    val v = CalendarRange.flickVelocity(tracker.calculateVelocity().x, moved, endMs - startMs)
                     val cols = CalendarRange.swipeColumns(total, v, columnPx, if (byDay) 1 else n, n, flingPx)
                     scope.launch {
                         // The columns land on the new days, which become the grid's own at once
