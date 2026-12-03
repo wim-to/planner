@@ -307,8 +307,9 @@ back
 
 # ------------------------------------------------------------------ block menu
 # Long-press a block and let go without moving: its menu opens (Wim, 2026-12-03), with only the
-# actions found nowhere else. A meeting can only be cloned as a time slot; a slot can be split
-# into its tasks or fitted to them. Long-press and move still drags (the week-swipe and items
+# actions found nowhere else. A meeting can only be cloned as a time slot; an event without guests
+# can be converted or cloned. (The demo slot holds no tasks the app links to it, so it has no
+# menu; split and fit are covered by unit tests.) Long-press and move still drags (the week-swipe and items
 # flows would catch a block that no longer opens or drags).
 FLOW=block-menu
 demo_start "anchor=$ANCHOR\nview=day\ntheme=light\nlang=nl\n"
@@ -334,13 +335,13 @@ else
   shot "$FLOW-meeting-missing"
   result FAIL meeting "not on screen: Stand-up" "$FLOW-meeting-missing.png"
 fi
-if hold "Tijdslot: Klant Delta" --contains; then
-  check_text slot-split "Opsplitsen in taken"
-  check_text slot-fit "Passend maken op taken"
+if hold "Lunch met Sarah" --contains; then
+  check_text event-convert "Omzetten naar tijdslot"
+  check_text event-clone "Klonen als tijdslot"
   back
 else
-  shot "$FLOW-slot-missing"
-  result FAIL slot "not on screen: the Klant Delta time slot" "$FLOW-slot-missing.png"
+  shot "$FLOW-event-missing"
+  result FAIL event "not on screen: Lunch met Sarah" "$FLOW-event-missing.png"
 fi
 # The menu is gone after Back, and the day view is still there.
 check_pref still-day view day

@@ -43,8 +43,8 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
   as a thumb does, and five quick swipes in a row each counting (recorded as a video);
 - every view from the menu (Dag, 3 dagen, Week, Maand, Planning), swiping in them, Vandaag;
 - an appointment, Taken (a task opened), Tijd with the running timer, Nieuw, Zoeken, Instellingen;
-- the block menu: a long press let go on a meeting offers only "Klonen als tijdslot", on a time
-  slot "Opsplitsen in taken" and "Passend maken op taken";
+- the block menu: a long press let go on a meeting offers only "Klonen als tijdslot", on a
+  plain event "Omzetten naar tijdslot" and "Klonen als tijdslot";
 - the dark theme on the week of 28 December and an empty calendar;
 - no crash or freeze in the log, and the app still running at the end.
 
