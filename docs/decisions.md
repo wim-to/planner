@@ -1,5 +1,25 @@
 # Technical decisions
 
+## 2026-12-03: Widgets keep their data offline, one view-and-filter button on a phone
+
+Wim saw the widgets lose their data. The cause: a load that failed (no network) kept a
+calendar's old events only when the app's loaded range already covered the requested days. The
+background refresh asks for today and the coming days; when the app had another month open,
+an offline refresh replaced those days, and the widgets' copy of them, with nothing. A failed load
+now keeps every event the phone had for those days (`LoadedSpan.keptOnError`), from the app's range
+and the widgets' coming days alike: stale beats empty. The saved copy (`CacheFile`) is also written
+one write at a time; two writes at once shared one temporary file and could leave half a file. The
+debug build's demo mode got `network=off`, so the emulator run checks two offline restarts.
+Wim also asked whether the widgets are Material You and how they look in dark mode. They used the
+app's fixed palette and followed the phone's dark mode, not the app's theme setting, and the running
+timer's text kept the colour of the moment it was drawn. Now Android 12+ widgets use the phone's
+dynamic colours (the launcher's live colours when the theme follows the phone; a dynamic scheme
+for a fixed Licht or Donker), older phones the app's palette, and the timer text has a light and a
+dark colour (`RemoteViews.setColorInt`). The app's own "Dynamische kleuren" switch stays as it is:
+the widgets sit among other widgets on the home screen, where Material You is what fits.
+Also from Wim: widget titles are today's day and date; on a phone the view button's menu holds
+the calendar filter Agenda (one icon less); the Taken sheet has no new-task button; the Taken tab doesn't drag tasks.
+
 ## 2026-12-03: The time of a Google Tasks task lives in Planner
 
 Wim noticed that the time of a Google Tasks task does not come through. The Google Tasks API keeps

@@ -339,7 +339,6 @@
     <string name="widget_planning_empty">Niets gepland de komende twee weken</string>
     <string name="widget_due_tasks">Taken voor vandaag</string>
     <string name="widget_no_due">Geen taken voor vandaag</string>
-    <string name="widget_week_title">Deze week</string>
     <string name="widget_filter">Alle projecten</string>
     <string name="widget_in">over %1$s</string>
     <string name="widget_now_busy">nu</string>

@@ -342,7 +342,6 @@
     <string name="widget_planning_empty">Niente in programma nelle prossime due settimane</string>
     <string name="widget_due_tasks">In scadenza oggi</string>
     <string name="widget_no_due">Nessuna attività in scadenza oggi</string>
-    <string name="widget_week_title">Questa settimana</string>
     <string name="widget_filter">Tutti i progetti</string>
     <string name="widget_in">tra %1$s</string>
     <string name="widget_now_busy">adesso</string>

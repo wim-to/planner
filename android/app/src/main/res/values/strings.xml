@@ -339,7 +339,6 @@
     <string name="widget_planning_empty">Nothing planned in the next two weeks</string>
     <string name="widget_due_tasks">Due today</string>
     <string name="widget_no_due">No tasks due today</string>
-    <string name="widget_week_title">This week</string>
     <string name="widget_filter">All projects</string>
     <string name="widget_in">in %1$s</string>
     <string name="widget_now_busy">now</string>

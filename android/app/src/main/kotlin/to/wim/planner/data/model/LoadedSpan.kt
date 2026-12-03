@@ -50,6 +50,19 @@ object LoadedSpan {
         return kept + loaded
     }
 
+    /**
+     * What a source that could not be loaded keeps for [from, to): every item it had before that
+     * overlaps that stretch, whatever stretch was loaded then. Stale beats empty: an offline
+     * refresh in the background must never wipe the widgets (Wim, 2026-12-03).
+     */
+    fun <T> keptOnError(old: List<T>, from: Long, to: Long, start: (T) -> Long, end: (T) -> Long, key: (T) -> String): List<T> {
+        val seen = HashSet<String>()
+        return old.filter { o ->
+            val s = start(o)
+            maxOf(end(o), s + 1) > from && s < to && seen.add(key(o))
+        }
+    }
+
     /** True when the days [dayFrom, dayTo) are loaded but come within [marginMs] of an edge of what is loaded. */
     fun nearEdge(dayFrom: Long, dayTo: Long, spanFrom: Long, spanTo: Long, marginMs: Long = PREFETCH_DAYS * Dates.DAY): Boolean =
         spanTo > spanFrom && dayFrom >= spanFrom && dayTo <= spanTo && (dayFrom - spanFrom < marginMs || spanTo - dayTo < marginMs)

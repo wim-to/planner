@@ -82,6 +82,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -193,6 +194,8 @@ private val LANE = 7.dp
 private val FLING = 400.dp
 private val SLOT_HEADER = 34.dp
 private val SLOT_ROW = 22.dp
+// The all-day row when a day has nothing on it: low, but easy to drop a task on.
+private val ALL_DAY_EMPTY = 20.dp
 
 /** One block in a day column. */
 private data class Block(val key: String, val start: Long, val end: Long, val event: CalEvent? = null, val task: Task? = null)
@@ -269,6 +272,9 @@ fun TimeGrid(
     DisposableEffect(drag, days, model) {
         drag.register("grid") { p ->
             val c = grid[0]?.takeIf { it.isAttached } ?: return@register null
+            // Only the part of the hours that is on screen: scrolled down, the hidden early hours
+            // lie under the dates and the all-day row, which take the drop there.
+            if (!c.boundsInWindow().contains(p)) return@register null
             val local = c.windowToLocal(p)
             if (local.x < gutterPx || local.x > c.size.width || local.y < 0 || local.y > c.size.height) return@register null
             val dayW = (c.size.width - gutterPx) / days.size
@@ -314,8 +320,7 @@ fun TimeGrid(
             }
             DropHit.Time(start, host?.key, index, snapKey)
         }
-        // The dates and the all-day row together: a finger on a date also drops on that day, so the
-        // row is easy to hit while the lifted card covers it.
+        // The all-day row: a task dropped there is planned for that whole day.
         drag.register("allday") { p ->
             val c = allDayRow[0]?.takeIf { it.isAttached } ?: return@register null
             val local = c.windowToLocal(p)
@@ -385,39 +390,32 @@ fun TimeGrid(
         Column(swipeInput) {
             val hitAllDay = (drag.hit as? DropHit.AllDay)?.day
             val draggingTask = drag.item is DragItem.TaskItem
-            Column(Modifier.fillMaxWidth().onGloballyPositioned { allDayRow[0] = it }) {
-                // Weekday, date (today in a filled circle) and logged time on one line per day.
-                Row(Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.width(GUTTER))
-                    SlidingDays(shift, colW * shown.size) {
-                        shown.forEach { day ->
-                            val total = TimeTracking.dayTotal(model.data.entries + model.state.toggl, day, model.now, zone)
-                            DayHeader(
-                                day, day == today, total,
-                                Modifier.width(colW).padding(horizontal = 1.dp)
-                                    .then(if (draggingTask) Modifier.dashedBorder(MaterialTheme.colorScheme.outline, 6.dp) else Modifier)
-                                    .background(if (hitAllDay == day) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(6.dp)),
-                            ) { onOpenDay(day) }
-                        }
+            // Weekday, date (today in a filled circle) and logged time on one line per day.
+            Row(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.width(GUTTER))
+                SlidingDays(shift, colW * shown.size) {
+                    shown.forEach { day ->
+                        val total = TimeTracking.dayTotal(model.data.entries + model.state.toggl, day, model.now, zone)
+                        DayHeader(day, day == today, total, Modifier.width(colW).padding(horizontal = 1.dp)) { onOpenDay(day) }
                     }
                 }
-                // All-day events and tasks planned for a whole day: only when there are any. A drag
-                // doesn't add the row, so the hours don't move under the finger; a task dropped on
-                // a date (highlighted while a task is dragged) is planned for that whole day.
-                val allDay = shown.map { day -> allDayItems(day, model) }
-                if (allDay.any { it.isNotEmpty() }) {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 2.dp)) {
-                        Spacer(Modifier.width(GUTTER))
-                        SlidingDays(shift, colW * shown.size) {
-                            shown.forEachIndexed { i, day ->
-                                Column(
-                                    Modifier.width(colW).padding(horizontal = 1.dp)
-                                        .background(if (hitAllDay == day) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(6.dp)),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    allDay[i].forEach { (e, t) -> AllDayChip(e, t, day, model, drag, onOpenEvent, onOpenTask) }
-                                }
-                            }
+            }
+            // All-day events and tasks planned for a whole day. The row is always there (low when
+            // empty), so a drag never moves the hours under the finger, and it is the only place
+            // that plans a dropped task for the whole day (as on Windows); it is outlined while a
+            // task is dragged.
+            val allDay = shown.map { day -> allDayItems(day, model) }
+            Row(Modifier.fillMaxWidth().padding(bottom = 2.dp).onGloballyPositioned { allDayRow[0] = it }) {
+                Spacer(Modifier.width(GUTTER))
+                SlidingDays(shift, colW * shown.size) {
+                    shown.forEachIndexed { i, day ->
+                        Column(
+                            Modifier.width(colW).heightIn(min = ALL_DAY_EMPTY).padding(horizontal = 1.dp)
+                                .then(if (draggingTask) Modifier.dashedBorder(MaterialTheme.colorScheme.outline, 6.dp) else Modifier)
+                                .background(if (hitAllDay == day) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(6.dp)),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            allDay[i].forEach { (e, t) -> AllDayChip(e, t, day, model, drag, onOpenEvent, onOpenTask) }
                         }
                     }
                 }

@@ -259,6 +259,8 @@ result OK schedule-scroll "scrolled down" views-schedule-scrolled.png
 check_tap view-5 Weergave --contains
 check_tap week Week
 check_pref week-view view week
+# The filter sits in the same menu as the views (one button, Wim 2026-12-03).
+check_tap view-6 Weergave --contains
 check_tap filter Agenda
 check_text filter-open "Agenda's"
 back
@@ -403,6 +405,75 @@ else
 fi
 # The menu is gone after Back, and the day view is still there.
 check_pref still-day view day
+
+# ------------------------------------------------------------------ task onto the all-day row
+# A task dragged from the hours onto the all-day row is planned for that whole day, also when the
+# hours are scrolled down: the hidden early hours under the row once took the drop (Wim, 2026-12-03).
+FLOW=drag-all-day
+demo_start "view=day\ntheme=light\nlang=nl\n"
+# The hours scrolled to their start, then a little down again (as after opening at the current
+# hour), with the slot that holds "Offerte uitwerken" still on screen below the all-day row.
+adb shell input swipe 300 900 300 1700 300; sleep 1
+adb shell input swipe 300 900 300 1700 300; sleep 1.5
+dump
+lies=$($UI find "$OUT/ui.xml" "Verjaardag Lies" --contains) || lies=
+ly=${lies#* }
+at=
+if [ -n "$lies" ]; then
+  at=$($UI find "$OUT/ui.xml" "Offerte uitwerken" --between $((ly + 150)) 2000) || at=
+  if [ -n "$at" ] && [ "${at#* }" -gt $((ly + 450)) ]; then
+    adb shell input swipe 300 1500 300 1250 1500; sleep 1.5
+    dump
+    at=$($UI find "$OUT/ui.xml" "Offerte uitwerken" --between $((ly + 150)) 2000) || at=
+  fi
+fi
+if [ -n "$at" ] && [ -n "$lies" ]; then
+  shot "$FLOW-before"
+  x=${at% *}; y=${at#* }; lx=${lies% *}; ly=${lies#* }
+  adb shell input motionevent DOWN $x $y
+  sleep 1
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    adb shell input motionevent MOVE $((x + (lx - x) * i / 10)) $((y + (ly - y) * i / 10))
+  done
+  sleep 0.8
+  adb exec-out screencap -p > "$OUT/shots/$FLOW-over-row.png"
+  adb shell input motionevent UP $lx $ly
+  sleep 3
+  dump
+  got=$($UI find "$OUT/ui.xml" "Offerte uitwerken" --between $((ly - 200)) $((ly + 200))) || got=
+  shot "$FLOW-after"
+  if [ -n "$got" ]; then
+    result OK dropped "the task is in the all-day row (y ${got#* }, the row at $ly)" "$FLOW-after.png"
+  else
+    result FAIL dropped "the task isn't in the all-day row (the row at y $ly)" "$FLOW-after.png"
+  fi
+else
+  shot "$FLOW-missing"
+  result FAIL setup "not on screen: Offerte uitwerken (${at:-no}) or Verjaardag Lies (${lies:-no})" "$FLOW-missing.png"
+fi
+
+# ------------------------------------------------------------------ offline, after a restart
+# What was loaded stays after the app is closed, also without network: the app (and the widgets,
+# which read the same saved copy) shows it, with the offline cloud. Twice, so an offline start
+# never wipes the saved copy either (Wim, 2026-12-03: widgets lost their data).
+FLOW=offline
+demo_start "view=day\ntheme=light\nlang=nl\n"
+check_text online "Verjaardag Lies"
+sleep 3
+# restart_offline: closes the app and opens it again without network, keeping its saved data.
+restart_offline() {
+  adb shell am force-stop $PKG
+  adb shell "run-as $PKG sh -c 'printf \"view=day\ntheme=light\nlang=nl\nnetwork=off\n\" > files/demo'"
+  adb shell am start -W -n $ACT > /dev/null
+  sleep 8
+}
+restart_offline
+check_text kept "Verjaardag Lies"
+check_text cloud "Offline" 8
+restart_offline
+check_text kept-again "Verjaardag Lies"
+# Back to the network for the flows below.
+adb shell "run-as $PKG sh -c 'printf \"view=day\ntheme=light\nlang=nl\n\" > files/demo'"
 
 # ------------------------------------------------------------------ dark theme and empty data
 FLOW=dark

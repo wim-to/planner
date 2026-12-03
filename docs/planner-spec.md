@@ -309,7 +309,7 @@ running entries as stopped (Toggl stops them itself).
   a planned task has a small calendar mark before its planned day and time. Card = title,
   project colour bar + name, deadline, and a drag handle (shown on hover or focus on a PC, always
   on touch screens). Filter "Agenda" (calendars + projects; named "Tonen" until 2026-12-03, no help text) sits in the calendar's toolbar
-  next to the view switch with a dot while something is hidden; it filters the calendar only (Wim,
+  next to the view switch with a dot while something is hidden (Android phone: in the view button's menu); it filters the calendar only (Wim,
   2026-12-02). Taken and Tijd each have their own filter button at the end of their tab row: a
   checkbox per project, kept on this device only (not synced), with a dot while a project is left
   out. Next to it Taken has a "Nieuwe taak" button and Tijd a "Timer starten" button.
@@ -336,8 +336,8 @@ running entries as stopped (Toggl stops them itself).
   The chosen tab is kept on the device. Task rows show a drag handle.
 - **Plan by dragging** a task onto the calendar (creates the planning), into a slot (adds to it),
   onto any other timed event (links it to that event through the `planning` document, as a meeting;
-  Wim, 2026-12-02: not only meetings and slots), onto the all-day row or a day's header (planned
-  for that whole day), onto Taken (unplans), reorder inside a slot with an insertion line. Android:
+  Wim, 2026-12-02: not only meetings and slots), onto the all-day row (planned
+  for that whole day; also with the hours scrolled down, the hidden hours never take it), onto Taken (unplans), reorder inside a slot with an insertion line. Android:
   long-press lifts; while something is dragged a "Laat hier los om te annuleren" bar covers the top
   bar, and letting go there puts everything back (Windows/web: Escape). Only one drag runs at a
   time, so a lifted task inside an event never leaves a stuck box behind.
@@ -358,7 +358,8 @@ running entries as stopped (Toggl stops them itself).
   in it, so a short meeting is easy to hit; side-by-side events count by the one under it.
   **Drops follow the pointer** (Wim, 2026-12-03): a drop lands where the pointer or finger is,
   snapped to 15 minutes, keeping the spot where a block was picked up. Nothing moves the grid while
-  a drag runs: the all-day row no longer pops in; a day's header takes a whole-day drop instead.
+  a drag runs: the all-day row is always there (low when empty) and is the only whole-day drop
+  target; a day's header takes no drop (Wim, 2026-12-03).
   **Snapping into a time slot** (Wim, 2026-12-03): a task dropped onto, or right against, a planned
   task of the same project on the same day becomes a time slot of that project with it, in the
   slot calendar; dropped on or against a slot of its project it joins that slot. The preview shows
@@ -514,8 +515,8 @@ running entries as stopped (Toggl stops them itself).
 - **Android main screen and forms** (Wim, 2026-11-28: "fewer words, more icons, like Google
   Calendar"):
   - Day header: weekday and date on one line (today's date in a filled circle), logged time beside
-    it or, in a narrow column, small below it. The all-day row only shows when a shown day has an
-    all-day item, or while a task is dragged (so it can still be dropped there); no label.
+    it or, in a narrow column, small below it. The all-day row is always there, low when no shown
+    day has an all-day item, and outlined while a task is dragged; no label.
   - Swipe sideways on the day, 3-day and week grid as in Google Calendar (Wim, 2026-12-02): the
     days follow the finger with the neighbouring days already drawn beside them while the hour
     column stays put, and on release they settle with a spring. The 3-day view settles on the
@@ -538,9 +539,13 @@ running entries as stopped (Toggl stops them itself).
     where it opens (today: an hour before now). Android's Settings offer only "Dag begint om": the
     PC's "Dag eindigt om" fits its hour rows to the window, and the phone keeps a fixed row height. Planned tasks of a day show once that day's events
     are loaded, so a task inside a slot or meeting never flashes up as a loose block first. There is no side
-    menu (Wim, 2026-12-03): the Kalender top bar holds the view button (Dag, 3 dagen, Week, Maand,
-    Planning; a wide window keeps the segmented switch), the calendar filter (calendars and
-    projects, as the PC's Tonen) and a gear for Instellingen, which every tab's top bar has. On a phone the top bar has no previous/next arrows (a wide window
+    menu (Wim, 2026-12-03): the Kalender top bar holds the view button and a gear for
+    Instellingen, which every tab's top bar has. On a phone the view button is one menu with the
+    views (Dag, 3 dagen, Week, Maand, Planning) and, below a line, Agenda (the calendar filter:
+    calendars and projects, as the PC's Agenda filter), with a dot on the button while something is
+    hidden (Wim, 2026-12-03: fewer icons); a wide window keeps the segmented switch and a filter
+    button. The Taken sheet on Kalender has no new-task button (new tasks go through +), and the
+    Taken tab's tasks have no drag handle and can't be dragged: there is no calendar there. On a phone the top bar has no previous/next arrows (a wide window
     keeps them) and no timer button: a new timer is made with +. While the Taken sheet is pulled up the + button rides on its top edge (the sheet never slides under it) and hides once the sheet opens fully; it also hides while a panel is open.
   - Month: a chosen day without events shows "Geen afspraken" (adding goes through +), in an area
     of fixed height so the weeks above don't move.
@@ -584,8 +589,15 @@ running entries as stopped (Toggl stops them itself).
      appointment; tap a day heading to open that day.
   7. **Agenda en taken**: today's agenda, then the open tasks that are overdue or due today, with
      the play button.
-  Every widget shows today and the coming days whatever range the app has open (Wim, 2026-11-29:
-  the widgets showed only what the app had last loaded). Widgets refresh with the background
+  Colours (Wim, 2026-12-03): on Android 12 and later the phone's Material You colours, from the
+  wallpaper; before that the app's palette. Light or dark follows the app's theme setting
+  (Systeem follows the phone and switches with it at once, the running timer's text too).
+  Every widget's title is today's day and date ("Donderdag 3 december"), not a name such as
+  "Planning" or "Deze week" (Wim, 2026-12-03). Every widget shows today and the coming days
+  whatever range the app has open (Wim, 2026-11-29: the widgets showed only what the app had last
+  loaded). What was loaded is saved on the phone and survives a restart; a load without network
+  keeps what each calendar had for those days, never an empty day (Wim, 2026-12-03: widgets lost
+  their data, an offline refresh in the background cleared them). Widgets refresh with the background
   refresh and right after changes in the app; the running
   timer ticks via Chronometer-style text, not by refreshing every second.
 - **Calendars on this phone** (Android only; Wim, 2026-11-29: "lokale agendaopslag, zonder risico

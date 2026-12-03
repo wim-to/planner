@@ -110,6 +110,8 @@ class DemoSeedTest {
         assertNull(bad.anchor)
         assertEquals(0L, bad.loadMs)
         assertEquals(DemoOptions(), DemoOptions.parse(""))
+        assertEquals(true, DemoOptions.parse("network=off").offline)
+        assertEquals(false, DemoOptions.parse("network=on").offline)
     }
 
     @Test

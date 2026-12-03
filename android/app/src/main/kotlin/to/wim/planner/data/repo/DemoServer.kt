@@ -31,7 +31,12 @@ class DemoMode(
  * What the "server" holds in demo mode. A load takes [loadMs], as a real one takes a moment, and
  * returns only what lies in the window asked for, so loading while scrolling is tested too.
  */
-class DemoServer(val data: PlannerData, val loadMs: Long = 600) {
+class DemoServer(
+    val data: PlannerData,
+    val loadMs: Long = 600,
+    /** No network (demo option `network=off`): every load fails as offline, so the app shows what it kept. */
+    val offline: Boolean = false,
+) {
     /** The events, tasks and time entries a load of [from, to) gets. */
     fun load(from: Long, to: Long): Triple<List<CalEvent>, List<Task>, List<TimeEntry>> = Triple(
         data.events.filter { it.end > from && it.start < to },

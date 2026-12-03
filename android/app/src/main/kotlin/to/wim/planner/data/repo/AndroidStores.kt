@@ -13,6 +13,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import to.wim.planner.data.auth.Accounts
@@ -98,11 +99,17 @@ class CacheFile(context: Context) {
 
     suspend fun read(): String? = withContext(Dispatchers.IO) { runCatching { file.readText() }.getOrNull() }
 
+    // One write at a time: two at once shared the .tmp file and could leave half a file, which
+    // the next start could not read (empty widgets until the next load).
+    private val lock = kotlinx.coroutines.sync.Mutex()
+
     suspend fun write(text: String) = withContext(Dispatchers.IO) {
-        runCatching {
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(text)
-            tmp.renameTo(file)
+        lock.withLock {
+            runCatching {
+                val tmp = File(file.parentFile, file.name + ".tmp")
+                tmp.writeText(text)
+                tmp.renameTo(file)
+            }
         }
         Unit
     }

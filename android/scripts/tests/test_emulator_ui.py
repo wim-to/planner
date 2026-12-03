@@ -43,6 +43,12 @@ class FindTest(unittest.TestCase):
         self.assertEqual(find(two, "Taken"), (320, 160))
         self.assertEqual(find(two, "Taken", last=True), (540, 2050))
 
+    def test_between(self):
+        two = SCREEN.replace('text="December"', 'text="Stand-up"')
+        self.assertEqual(find(two, "Stand-up"), (320, 160))
+        self.assertEqual(find(two, "Stand-up", between=(300, 1900)), (375, 1250))
+        self.assertIsNone(find(two, "Stand-up", between=(1400, 1900)))
+
     def test_nodes_without_size_are_not_visible(self):
         self.assertIsNone(find(SCREEN, "Hidden"))
 
