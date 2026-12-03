@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkMeetingLink, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
+import { checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
 import { resizeEnd, scheduleItemHeight } from './planning.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -347,4 +347,140 @@ test('resizeEnd: snaps the dragged end, keeps a quarter and stops at midnight', 
   assert.equal(resizeEnd(540, 638), 645);
   assert.equal(resizeEnd(540, 500), 555);
   assert.equal(resizeEnd(1380, 1500), 1440);
+});
+
+test('a block that started on an earlier day is drawn from midnight to its end', () => {
+  const ev = { id: 'e', calId: 'c', title: 'Nacht', start: new Date(2026, 10, 30, 22, 0), end: new Date(2026, 11, 1, 1, 0), allDay: false, hasGuests: false, description: '' };
+  const tue = dayBlocks({ day: new Date(2026, 11, 1), events: [ev], tasks: [], meetings: {}, slotCal: 'planner' }).timed[0];
+  assert.deepEqual([tue.start, tue.end], [0, 60]);
+  const mon = dayBlocks({ day: new Date(2026, 10, 30), events: [ev], tasks: [], meetings: {}, slotCal: 'planner' }).timed[0];
+  assert.deepEqual([mon.start, mon.end], [1320, 1440]);
+  // Ending just after midnight: at least 15 minutes from midnight, not from the start's clock time.
+  const short = { ...ev, end: new Date(2026, 11, 1, 0, 5) };
+  const b = dayBlocks({ day: new Date(2026, 11, 1), events: [short], tasks: [], meetings: {}, slotCal: 'planner' }).timed[0];
+  assert.deepEqual([b.start, b.end], [0, 15]);
+  // A short block inside one day keeps its 15 minutes from its own start.
+  const tiny = { ...ev, start: new Date(2026, 11, 1, 9, 0), end: new Date(2026, 11, 1, 9, 5) };
+  const c = dayBlocks({ day: new Date(2026, 11, 1), events: [tiny], tasks: [], meetings: {}, slotCal: 'planner' }).timed[0];
+  assert.deepEqual([c.start, c.end], [540, 555]);
+});
+
+test('a whole-day plan with a last day (`pe`, as Android writes it) covers every day', () => {
+  const tt = taskTimes({ ps: '2026-12-01', pe: '2026-12-03' });
+  assert.equal(tt.allDay, true);
+  assert.deepEqual([tt.start, tt.end], [new Date(2026, 11, 1), new Date(2026, 11, 4)]);
+  assert.deepEqual(taskTimes({ ps: '2026-12-01', pe: null }).end, new Date(2026, 11, 2));
+  assert.deepEqual(taskTimes({ ps: '2026-12-01', pe: '2026-11-20' }).end, new Date(2026, 11, 2), 'a last day before the first is ignored');
+  assert.deepEqual(taskTimes({ ps: '2026-12-01', pe: '2026-12-01T10:00:00+01:00' }).end, new Date(2026, 11, 2), 'a moment is no last day');
+  const task = { key: 'notion:x', projectId: 'p', ps: '2026-12-01', pe: '2026-12-03' };
+  for (const [day, n] of [[30, 0], [1, 1], [2, 1], [3, 1], [4, 0]]) {
+    const date = day === 30 ? new Date(2026, 10, 30) : new Date(2026, 11, day);
+    assert.equal(dayBlocks({ day: date, events: [], tasks: [task], meetings: {}, slotCal: 'planner' }).allDay.length, n, `day ${day}`);
+  }
+});
+
+test('planRange writes the last day of a whole-day range, and none for one day', () => {
+  assert.deepEqual(planRange(new Date(2026, 11, 1), null, true), { ps: '2026-12-01', pe: null });
+  assert.deepEqual(planRange(new Date(2026, 11, 1), new Date(2026, 11, 2), true), { ps: '2026-12-01', pe: null });
+  assert.deepEqual(planRange(new Date(2026, 11, 1), new Date(2026, 11, 4), true), { ps: '2026-12-01', pe: '2026-12-03' });
+  assert.deepEqual(planRange(new Date(2026, 11, 1, 9), new Date(2026, 11, 1, 10)), { ps: '2026-12-01T09:00:00+01:00', pe: '2026-12-01T10:00:00+01:00' });
+  // What is read is written back unchanged.
+  const tt = taskTimes({ ps: '2026-12-01', pe: '2026-12-03' });
+  assert.deepEqual(planRange(tt.start, tt.end, true), { ps: '2026-12-01', pe: '2026-12-03' });
+});
+
+test('a task linked to a whole-day meeting of several days keeps its last day', () => {
+  const ev = { id: 'm', calId: 'c', start: new Date(2026, 11, 1), end: new Date(2026, 11, 4), allDay: true, hasGuests: true };
+  assert.deepEqual(checkMeetingLink(ev, { ps: '2026-12-01', pe: '2026-12-03' }), { action: 'keep' });
+  assert.deepEqual(checkMeetingLink(ev, { ps: '2026-12-01', pe: null }), { action: 'move', ps: '2026-12-01', pe: '2026-12-03' });
+  const one = { ...ev, end: new Date(2026, 11, 2) };
+  assert.deepEqual(checkMeetingLink(one, { ps: '2026-12-01', pe: null }), { action: 'keep' });
+  assert.deepEqual(linkToMeeting({}, { key: 'k' }, ev).plan, { ps: '2026-12-01', pe: '2026-12-03' });
+});
+
+test('a meeting link is skipped while its calendar is not loaded, and only then', () => {
+  const events = [{ id: 'e1', calId: 'main@x.be' }];
+  const calendars = [{ id: 'main@x.be', acct: 'main' }, { id: 'werk@y.be', acct: 'a0123456789' }];
+  assert.deepEqual(meetingLinkStep({ cal: 'main@x.be', ev: 'e1' }, { events, calendars }), { action: 'check', event: events[0] });
+  assert.deepEqual(meetingLinkStep({ cal: 'main@x.be', ev: 'far' }, { events, calendars }), { action: 'fetch' });
+  assert.deepEqual(meetingLinkStep({ cal: 'werk@y.be', ev: 'e9' }, { events, calendars }), { action: 'fetch' });
+  // The extra account's calendars did not load (expired, disconnected here, or the list failed).
+  assert.deepEqual(meetingLinkStep({ cal: 'werk@y.be', ev: 'e9' }, { events, calendars: calendars.slice(0, 1) }), { action: 'skip' });
+  assert.deepEqual(meetingLinkStep({ cal: 'main@x.be', ev: 'far' }, { events, calendars: [] }), { action: 'skip' });
+  assert.deepEqual(meetingLinkStep({ cal: 'main@x.be', ev: 'far' }, { events, calendars, eventErrors: { 'main@x.be': 'HTTP 500' } }), { action: 'skip' });
+  assert.deepEqual(meetingLinkStep(null, { events, calendars }), { action: 'skip' });
+});
+
+test('task links: Notion on notion.so, notion.site and notion.com, with or without dashes; ClickUp ids with - and _', () => {
+  const dashed = '1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809';
+  for (const host of ['www.notion.so', 'team.notion.site', 'www.notion.com', 'app.notion.com']) {
+    assert.equal(keyFromUrl(`https://${host}/Offerte-${NID}`), notionTask.key, host);
+    assert.equal(keyFromUrl(`https://${host}/${dashed}?pvs=4`), notionTask.key, host);
+  }
+  assert.equal(keyFromUrl(`https://www.notion.com/p/${NID.toUpperCase()}`), notionTask.key);
+  assert.equal(keyFromUrl(`https://notion.example.com/${NID}`), null);
+  assert.equal(keyFromUrl('https://app.clickup.com/t/86a-b_C9'), 'clickup:86a-b_C9');
+  assert.equal(keyFromUrl('https://app.clickup.com/t/9012345/DEV-123'), 'clickup:DEV-123');
+  assert.deepEqual(parseSlot(`1. A\nhttps://www.notion.com/A-${NID}\n2. B\nhttps://app.clickup.com/t/DEV-123`).keys, [notionTask.key, 'clickup:DEV-123']);
+});
+
+test('slot description: no "Project:" line without a project, no "Taken:" without tasks; old text still reads', () => {
+  assert.equal(slotDescription('', [clickTask]), 'Tijdslot van de Planner\n\nTaken:\n1. Bug\nhttps://app.clickup.com/t/86abc');
+  assert.equal(slotDescription('Werk', []), 'Tijdslot van de Planner\nProject: Werk\n');
+  assert.equal(slotDescription(null, []), 'Tijdslot van de Planner\n');
+  assert.equal(slotDescription('  ', []), 'Tijdslot van de Planner\n');
+  assert.equal(parseSlot(slotDescription('', [clickTask]), 'Titel').project, 'Titel');
+  assert.deepEqual(parseSlot(slotDescription('', [clickTask])).keys, [clickTask.key]);
+  assert.deepEqual(parseSlot(slotDescription('Werk', [])), { project: 'Werk', keys: [], items: [] });
+  // Text written before: empty "Project:" and "Taken:" lines.
+  const old = parseSlot('Tijdslot van de Planner\nProject: \n\nTaken:', 'Titel');
+  assert.deepEqual([old.project, old.keys], ['Titel', []]);
+  const oldFull = parseSlot('Tijdslot van de Planner\nProject: Werk\n\nTaken:\n1. Bug\nhttps://app.clickup.com/t/86abc', 'Titel');
+  assert.deepEqual([oldFull.project, oldFull.keys], ['Werk', [clickTask.key]]);
+});
+
+test('slotAfterLeave: a slot shorter than 15 minutes never grows', () => {
+  const slot = { start: new Date('2026-12-04T09:00:00'), end: new Date('2026-12-04T09:10:00') };
+  const r = slotAfterLeave(slot, [{ key: 'a', minutes: 30 }, { key: 'b', minutes: 30 }, { key: 'c' }], 'a');
+  assert.equal(r.end.getTime(), slot.end.getTime());
+  const exact = slotAfterLeave({ start: slot.start, end: new Date('2026-12-04T09:15:00') }, [{ key: 'a', minutes: 30 }, { key: 'b' }, { key: 'c' }], 'a');
+  assert.equal((exact.end - slot.start) / 60000, 15);
+});
+
+test('snapTarget: a slot is matched by its project id, by name only without one', () => {
+  const slot = (id, project, projectId) => ({ type: 'event', kind: 'slot', id, project, projectId, start: 600, end: 660, event: {} });
+  const drop = { start: 630, end: 690 };
+  // Two projects with the same name: only the slot of the task's own project takes it.
+  assert.equal(snapTarget([slot('other', 'Werk', 'p2')], { projectId: 'p1', projectName: 'Werk', ...drop }), null);
+  assert.equal(snapTarget([slot('other', 'Werk', 'p2'), slot('mine', 'Werk', 'p1')], { projectId: 'p1', projectName: 'Werk', ...drop }).id, 'mine');
+  // The id wins over a name that differs (the slot's title was edited by hand).
+  assert.equal(snapTarget([slot('mine', 'Iets anders', 'p1')], { projectId: 'p1', projectName: 'Werk', ...drop }).id, 'mine');
+  assert.equal(snapTarget([slot('byName', ' werk ', null)], { projectId: 'p1', projectName: 'Werk', ...drop }).id, 'byName');
+  assert.equal(snapTarget([slot('byName', 'Intern', null)], { projectId: 'p1', projectName: 'Werk', ...drop }), null);
+});
+
+test('dayBlocks gives a slot its project id from the settings, by name', () => {
+  const slot = { id: 's1', calId: 'planner', title: 'x', start: new Date(2026, 10, 30, 13), end: new Date(2026, 10, 30, 15), allDay: false, hasGuests: false, description: slotDescription(' WERK', []) };
+  const projects = [{ id: 'p1', name: 'Intern' }, { id: 'p2', name: 'Werk ' }];
+  const args = { day: new Date(2026, 10, 30), events: [slot], tasks: [], meetings: {}, slotCal: 'planner' };
+  assert.equal(dayBlocks({ ...args, projects }).timed[0].projectId, 'p2');
+  assert.equal(dayBlocks(args).timed[0].projectId, null);
+  assert.equal(dayBlocks({ ...args, projects: [{ id: 'p1', name: 'Intern' }] }).timed[0].projectId, null);
+});
+
+test('deadline buckets: within a bucket by deadline, then project order, then title', () => {
+  const today = new Date(2026, 10, 4);
+  const tasks = [
+    { key: 'd', title: 'Zeta', projectId: 'p1', deadline: '2026-11-04' },
+    { key: 'c', title: 'alfa', projectId: 'p2', deadline: '2026-11-04' },
+    { key: 'b', title: 'Beta', projectId: 'p2', deadline: '2026-11-04' },
+    { key: 'e', title: 'Unknown project', projectId: 'px', deadline: '2026-11-04' },
+    { key: 'a', title: 'Later vandaag', projectId: 'p1', deadline: '2026-11-04T15:00:00+01:00' },
+    { key: 'f', title: 'Vroeg vandaag', projectId: 'p2', deadline: '2026-11-04T08:00:00+01:00' },
+  ];
+  const keys = (order) => deadlineBuckets(tasks, today, 1, order)[0].tasks.map((t) => t.key);
+  assert.deepEqual(keys(['p1', 'p2']), ['d', 'c', 'b', 'e', 'f', 'a']);
+  assert.deepEqual(keys(['p2', 'p1']), ['c', 'b', 'd', 'e', 'f', 'a']);
+  // Without an order: deadline, then title.
+  assert.deepEqual(keys(), ['c', 'b', 'e', 'd', 'f', 'a']);
 });

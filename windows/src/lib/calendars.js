@@ -1,5 +1,7 @@
-// Calendars of other people: grouping, the busy-only role and the address to add one by.
+// Calendars of other people: grouping and the busy-only role; and which Google account a calendar belongs to.
 // The same rules are in android/.../data/model/SharedCalendars.kt.
+
+import { toGoogleTimes } from './google.js';
 
 /** Your own calendars first (owner), then the ones shared with you or subscribed to, each in Google's order. */
 export function groupCalendars(calendars) {
@@ -55,36 +57,31 @@ export function withBusyTitles(events, calendars, title) {
   return events.map((e) => (busy.has(e.calId) && !e.title ? { ...e, title, busyOnly: true } : e));
 }
 
-/**
- * The calendar address in what the user typed or pasted: an e-mail address, a calendar ID
- * (…@group.calendar.google.com) or a Google Calendar link with `cid=` (base64) or `src=`.
- * Returns null when there is no address in it.
- */
-export function calendarAddress(input) {
-  const text = String(input || '').trim();
-  if (!text) return null;
-  if (/^https?:\/\//i.test(text)) {
-    let url;
-    try {
-      url = new URL(text);
-    } catch {
-      return null;
-    }
-    const src = url.searchParams.get('src');
-    if (src) return calendarAddress(src);
-    const cid = url.searchParams.get('cid');
-    if (cid) return calendarAddress(cid.includes('@') ? cid : decodeBase64(cid));
-    return null;
-  }
-  const address = text.replace(/^mailto:/i, '');
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) ? address : null;
-}
+/** True when two calendars are read and written with the same Google account (Google can move an event between them). */
+export const sameGoogleAccount = (calendars, calA, calB) => calendarAcct(calendars, calA) === calendarAcct(calendars, calB);
 
-function decodeBase64(value) {
-  try {
-    const b64 = value.replace(/-/g, '+').replace(/_/g, '/');
-    return atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
-  } catch {
-    return '';
-  }
+/**
+ * How an event gets from calendar `from` to calendar `to`: 'move' (Google moves it, the event keeps
+ * its id and everything in it) or 'copy' (another Google account: Google can't move it, so it is
+ * made again there and removed here). A failed move is an error, never a reason to copy.
+ */
+export const transferMode = (calendars, from, to) => (sameGoogleAccount(calendars, from, to) ? 'move' : 'copy');
+
+/**
+ * The body that makes `ev` again in another calendar with every field Planner can write: title,
+ * times, description, place, guests, reminders, colour, visibility, free/busy and the meeting link.
+ */
+export function eventCopyBody(ev) {
+  return {
+    summary: ev.title || '',
+    ...toGoogleTimes(ev.start, ev.end, !!ev.allDay),
+    ...(ev.description ? { description: ev.description } : {}),
+    ...(ev.location ? { location: ev.location } : {}),
+    ...(ev.rawAttendees && ev.rawAttendees.length ? { attendees: ev.rawAttendees } : {}),
+    ...(ev.reminders ? { reminders: ev.reminders } : {}),
+    ...(ev.colorId ? { colorId: ev.colorId } : {}),
+    ...(ev.visibility && ev.visibility !== 'default' ? { visibility: ev.visibility } : {}),
+    ...(ev.transparency ? { transparency: ev.transparency } : {}),
+    ...(ev.conferenceData ? { conferenceData: ev.conferenceData } : {}),
+  };
 }

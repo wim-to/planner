@@ -43,6 +43,12 @@ test('web addresses: Google direct, Notion and ClickUp through the same origin',
   assert.equal(buildWebUrl('push', ORIGIN, 'timer'), `${ORIGIN}/push/timer`);
   assert.throws(() => buildWebUrl('google', ORIGIN, '../x'));
   assert.throws(() => buildWebUrl('google', ORIGIN, '//evil.example/x'));
+  for (const path of ['http:evil.com/x', 'ftp:evil.com/a', 'calendars/%2e%2e/%2e%2e/oauth2/v3/userinfo', 'calendars/a%2Fb', 'calendars/a%5cb', 'calendars\\x', 'calendars/./x', 'calendars//x', 'a b']) {
+    assert.throws(() => buildWebUrl('google', ORIGIN, path), /Invalid path/, path);
+    assert.throws(() => buildWebUrl('notion', ORIGIN, path), /Invalid path/, path);
+  }
+  assert.equal(buildWebUrl('contacts', ORIGIN, 'people:listDirectoryPeople'), 'https://people.googleapis.com/v1/people:listDirectoryPeople');
+  assert.throws(() => buildWebUrl('google', ORIGIN, 'people:listDirectoryPeople'), /Invalid path/);
 });
 
 
@@ -50,6 +56,9 @@ test('sessionFrom reads the main Google e-mail from the id_token', () => {
   const payload = btoa(JSON.stringify({ email: 'wim@example.com' })).replace(/=+$/, '');
   assert.equal(sessionFrom('google', { access_token: 'a', id_token: `h.${payload}.s` }).email, 'wim@example.com');
   assert.equal(emailFromIdToken('nonsense'), '');
+  assert.equal(sessionFrom('google', { access_token: 'a', email: 'plain@example.com' }).email, 'plain@example.com', 'the server sends a plain e-mail field');
+  assert.equal(sessionFrom('google', { access_token: 'a', email: 'plain@example.com', id_token: `h.${payload}.s` }).email, 'plain@example.com');
+  assert.equal(sessionFrom('google', { access_token: 'a', email: null }, { email: 'wim@example.com' }).email, 'wim@example.com');
 });
 
 /**
@@ -292,6 +301,17 @@ test('a 401 renews the Google token once and retries; a refused renewal asks to 
   const again = await s.request('google', { path: 'users/me/calendarList' });
   assert.equal(again.status, 401);
   assert.deepEqual(s.accounts().google, { connected: false, expired: true });
+});
+
+test('a rate limit or server error on renewal keeps the Google sign-in (only 400 asks to sign in again)', async () => {
+  for (const [status, error] of [[429, 'rate_limited'], [502, 'bad_gateway'], [500, 'error']]) {
+    const storage = memStorage();
+    storage.set('planner.auth.google', { accessToken: 'old', refreshToken: 'r', expiresAt: null });
+    const s = createWebSessions({ storage, fetchImpl: async () => reply(status, { error }), origin: ORIGIN });
+    await assert.rejects(s.refresh('google', 'old'), /Could not renew/);
+    assert.equal(s.accounts().google.connected, true, `HTTP ${status} is temporary`);
+    assert.equal(storage.get('planner.auth.google').refreshToken, 'r');
+  }
 });
 
 test('no sign-in: requests answer 401 without calling the network', async () => {

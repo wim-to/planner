@@ -25,14 +25,8 @@ export function offsetISO(d) {
   return `${ymd(d)}T${hm(d)}:${p2(d.getSeconds())}${sign}${p2(Math.floor(Math.abs(o) / 60))}:${p2(Math.abs(o) % 60)}`;
 }
 
-/** Weekday with Monday = 0 (weekStart 1) or Sunday = 0 (weekStart 0). */
+/** How many days `d` is into its week; `weekStart` is the week's first day (0 = Sunday … 6 = Saturday). */
 export const weekday = (d, weekStart = 1) => (d.getDay() - weekStart + 7) % 7;
-
-export function isoWeek(d) {
-  const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 3 - ((d.getDay() + 6) % 7));
-  const jan4 = new Date(t.getFullYear(), 0, 4);
-  return 1 + Math.round(((t - jan4) / 864e5 - 3 + ((jan4.getDay() + 6) % 7)) / 7);
-}
 
 /** The days a view shows around `anchor`: {start, days: Date[]}. */
 export function viewRange(view, anchor, weekStart = 1) {
@@ -74,15 +68,6 @@ export const rangeInside = (range, loaded) => !!loaded && range.start >= loaded.
 export function shiftAnchor(view, anchor, dir) {
   if (view === 'month') return new Date(anchor.getFullYear(), anchor.getMonth() + dir, 1);
   return addDays(dayStart(anchor), dir * (view === 'day' ? 1 : view === '3day' ? 3 : view === 'schedule' ? 28 : 7));
-}
-
-/** Rounds minutes to the nearest step (15 by default). */
-export const snapMinutes = (m, step = 15) => Math.round(m / step) * step;
-
-/** "1 u 05" style duration text pieces: {h, m}. */
-export function splitDuration(ms) {
-  const total = Math.max(0, Math.round(ms / 60000));
-  return { h: Math.floor(total / 60), m: total % 60 };
 }
 
 /** "HH:MM" of a moment, for a time field (24-hour, as <input type="time"> wants). */

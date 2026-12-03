@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountConnected, acctOf, defaultSettings, defaultView, exportSettings, googleAcctOf, guessDateProps, importSettings, newProject, normalizeSettings, sourceConnected, sourceFields } from './settings.js';
+import { accountConnected, acctOf, defaultSettings, defaultView, exportSettings, googleAcctOf, guessDateProps, importSettings, newProject, normalizeSettings, normalizeWeekStart, sourceConnected, sourceFields } from './settings.js';
 
 test('garbage becomes the default document', () => {
   assert.deepEqual(normalizeSettings(null), defaultSettings());
@@ -169,4 +169,14 @@ test('a manual source uses exactly the chosen dates; an old one still guesses', 
 test('task sources load only open tasks unless "Alleen onvoltooide taken" is switched off', () => {
   const s = normalizeSettings({ projects: [{ id: 'p', name: 'P', sources: [{ type: 'notion', db: 'd' }, { type: 'clickup', level: 'list', id: '1', openOnly: false }, { type: 'gtasks', id: 'g', openOnly: true }] }] });
   assert.deepEqual(s.projects[0].sources.map((x) => x.openOnly), [true, false, true]);
+});
+
+test('week start: 0 = Sunday … 6 = Saturday; 7 reads as Sunday, anything else as Monday', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(normalizeWeekStart), [0, 1, 2, 3, 4, 5, 6]);
+  assert.equal(normalizeWeekStart(7), 0, 'Android wrote Sunday as 7');
+  for (const bad of [8, -1, 1.5, '0', '7', null, undefined, NaN, {}]) assert.equal(normalizeWeekStart(bad), 1);
+  assert.equal(normalizeSettings({ weekStart: 7 }).weekStart, 0);
+  assert.equal(normalizeSettings({ weekStart: 6 }).weekStart, 6);
+  assert.equal(normalizeSettings({ weekStart: 3 }).weekStart, 3);
+  assert.equal(normalizeSettings({}).weekStart, 1);
 });

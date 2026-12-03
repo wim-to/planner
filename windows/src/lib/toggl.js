@@ -1,7 +1,6 @@
 // Toggl Track as a time source for a project (docs/planner-spec.md, section 3, "Toggl Track"). The
-// entries are shown beside Planner's own time entries and can be edited or deleted (Wim,
-// 2026-11-30), and Planner starts and stops Toggl timers (Wim, 2026-12-03). Toggl allows few calls an hour on its free plan,
-// so loads are throttled per Toggl account (shouldLoad) and an edit replaces the entry from the
+// entries are shown beside Planner's own time entries and can be edited or deleted, and Planner
+// starts and stops Toggl timers. Toggl allows few calls an hour on its free plan, so loads are throttled per Toggl account (shouldLoad) and an edit replaces the entry from the
 // answer instead of loading again.
 
 import { call } from './google.js';
@@ -148,8 +147,12 @@ export function projectFor(entry, projects, clientOf) {
 
 /** A Toggl entry as a Planner time entry; `acct` is the Toggl account it was read with. */
 export function entryFromToggl(raw, projectId, projectName = null, acct = '0') {
-  const start = raw.start ? new Date(raw.start) : null;
+  const parsed = raw.start ? new Date(raw.start) : null;
+  const start = parsed && !Number.isNaN(parsed.getTime()) ? parsed : null;
   const running = typeof raw.duration === 'number' && raw.duration < 0;
+  // A stopped entry that comes without `stop` ends its duration (seconds) after its start.
+  const fromDuration = start && typeof raw.duration === 'number' && raw.duration >= 0 ? new Date(start.getTime() + raw.duration * 1000) : null;
+  const stop = raw.stop ? new Date(raw.stop) : null;
   return {
     id: `toggl:${raw.id}`,
     togglId: raw.id,
@@ -161,8 +164,8 @@ export function entryFromToggl(raw, projectId, projectName = null, acct = '0') {
     togglProject: projectName,
     url: TOGGL_EDIT_URL,
     description: typeof raw.description === 'string' ? raw.description : '',
-    start: start && !Number.isNaN(start.getTime()) ? start : null,
-    end: !running && raw.stop ? new Date(raw.stop) : null,
+    start,
+    end: running ? null : stop && !Number.isNaN(stop.getTime()) ? stop : fromDuration,
     running,
     taskIds: [],
     opdrachtIds: [],

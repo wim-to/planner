@@ -1,7 +1,9 @@
 // Recurring events (spec section 6, "Also in this release" 3): editing or deleting asks
 // "Deze afspraak / Deze en volgende / Alle afspraken". Google gives instances an id and a
-// recurringEventId (the series); "this and following" ends the series before the instance with
-// an RRULE UNTIL and starts a new series from the instance.
+// recurringEventId (the series); "this and following" starts a new series from the instance and
+// then ends the old series before it with an RRULE UNTIL.
+
+import { toGoogleTimes } from './google.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -28,11 +30,110 @@ export function endSeriesBefore(recurrence, start, allDay) {
   });
 }
 
-/** The recurrence for the new series that starts at the instance (COUNT/UNTIL kept as they were). */
-export const followingRecurrence = (recurrence) => (recurrence || []).filter((l) => !/^EXDATE/i.test(l));
+/** RRULE UNTIL value that still includes the occurrence starting at `start`. */
+export function untilAt(start, allDay) {
+  if (allDay) return `${start.getFullYear()}${pad(start.getMonth() + 1)}${pad(start.getDate())}`;
+  return `${start.getUTCFullYear()}${pad(start.getUTCMonth() + 1)}${pad(start.getUTCDate())}T${pad(start.getUTCHours())}${pad(start.getUTCMinutes())}${pad(start.getUTCSeconds())}Z`;
+}
 
-/** Which event id a scope writes to: the instance, or the series. */
-export const scopeTarget = (ev, scope) => (scope === 'all' && ev.recurringEventId ? ev.recurringEventId : ev.id);
+/** How many of a series' `instances` ([{originalStart}], cancelled ones included) come before the instance at `splitAt`. */
+export const occurrencesBefore = (instances, splitAt) => (instances || []).filter((i) => i.originalStart && i.originalStart < splitAt).length;
+
+const STEP = {
+  DAILY: (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes(), d.getSeconds()),
+  WEEKLY: (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7 * n, d.getHours(), d.getMinutes(), d.getSeconds()),
+  MONTHLY: (d, n) => new Date(d.getFullYear(), d.getMonth() + n, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()),
+  YEARLY: (d, n) => new Date(d.getFullYear() + n, d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()),
+};
+
+/**
+ * The start of the last occurrence of a series with a COUNT, worked out from its first start. Only
+ * for a plain rule (FREQ, INTERVAL and COUNT, one RRULE, on a day every month has); null for
+ * anything else.
+ */
+export function lastOccurrence(recurrence, firstStart) {
+  const rules = (recurrence || []).filter((l) => /^RRULE:/i.test(l));
+  if (rules.length !== 1 || !firstStart || (recurrence || []).some((l) => /^(RDATE|EXRULE)/i.test(l))) return null;
+  const parts = Object.fromEntries(rules[0].slice(6).split(';').filter(Boolean).map((p) => p.split('=')).map(([k, v]) => [String(k).toUpperCase(), String(v || '').toUpperCase()]));
+  const count = Number(parts.COUNT);
+  const interval = parts.INTERVAL === undefined ? 1 : Number(parts.INTERVAL);
+  const step = STEP[parts.FREQ];
+  if (!step || !Number.isInteger(count) || count < 1 || !Number.isInteger(interval) || interval < 1) return null;
+  if (Object.keys(parts).some((k) => !['FREQ', 'INTERVAL', 'COUNT', 'WKST'].includes(k))) return null;
+  if ((parts.FREQ === 'MONTHLY' || parts.FREQ === 'YEARLY') && firstStart.getDate() > 28) return null;
+  return step(firstStart, (count - 1) * interval);
+}
+
+/**
+ * The recurrence for the new series that starts at the split instance. A COUNT covers the whole
+ * old series, so the new one gets what is left: COUNT minus `before` (the occurrences before the
+ * instance) when that is known, else an UNTIL at `last` (the old series' last occurrence). With
+ * neither, or without a COUNT, the rule stays as it is.
+ */
+export function followingRecurrence(recurrence, { before = null, last = null, allDay = false } = {}) {
+  return (recurrence || [])
+    .filter((l) => !/^EXDATE/i.test(l))
+    .map((line) => {
+      if (!/^RRULE:/i.test(line)) return line;
+      const parts = line.slice(6).split(';').filter(Boolean);
+      const count = parts.find((p) => /^COUNT=/i.test(p));
+      if (!count) return line;
+      const total = Number(count.slice(6));
+      if (Number.isInteger(before) && before >= 0 && Number.isInteger(total)) return `RRULE:${parts.map((p) => (p === count ? `COUNT=${Math.max(1, total - before)}` : p)).join(';')}`;
+      if (last instanceof Date && !Number.isNaN(last.getTime())) return `RRULE:${[...parts.filter((p) => p !== count), `UNTIL=${untilAt(last, allDay)}`].join(';')}`;
+      return line;
+    });
+}
+
+const countOf = (line) => {
+  const m = /(?:^RRULE:|;)COUNT=(\d+)/i.exec(line);
+  return m ? Number(m[1]) : null;
+};
+
+/** True when a series' recurrence has a COUNT (the new series of a split then needs its share). */
+export const hasCount = (recurrence) => (recurrence || []).some((l) => /^RRULE:/i.test(l) && countOf(l) !== null);
+
+/**
+ * The recurrence of the new series when `series` is split at the instance that started at
+ * `splitAt`. `instances` is Google's list of the series ({list: [{originalStart}], complete}, or
+ * null when it was not asked). The list tells how many occurrences came before when it holds the
+ * whole series (as many as the COUNT); when it does not add up, the new series ends at the last
+ * listed occurrence; without a whole list, at the last occurrence worked out from the rule.
+ */
+export function splitRecurrence(series, splitAt, instances = null) {
+  const recurrence = series.recurrence || [];
+  if (!hasCount(recurrence)) return followingRecurrence(recurrence);
+  const allDay = !!series.allDay;
+  if (instances && instances.complete && instances.list.length) {
+    const rules = recurrence.filter((l) => /^RRULE:/i.test(l));
+    if (rules.length === 1 && countOf(rules[0]) === instances.list.length) return followingRecurrence(recurrence, { before: occurrencesBefore(instances.list, splitAt) });
+    const last = instances.list.reduce((m, i) => (i.originalStart > m ? i.originalStart : m), instances.list[0].originalStart);
+    if (last >= splitAt) return followingRecurrence(recurrence, { last, allDay });
+  }
+  const last = lastOccurrence(recurrence, series.start);
+  // An hour of room: the series may live in a time zone whose clock changes on another day than here.
+  return followingRecurrence(recurrence, { last: last && !allDay ? new Date(last.getTime() + 3600000) : last, allDay });
+}
+
+/**
+ * The new series of "this and following": what the old series had (place, guests, colour,
+ * reminders, visibility, free/busy), with the edited fields of `changes` ({summary, description,
+ * transparency, attendees}) on top, from `start` to `end`.
+ */
+export function followingSeriesBody(series, { changes = {}, start, end, allDay = false, recurrence }) {
+  return {
+    summary: changes.summary ?? series.title,
+    description: changes.description ?? series.description,
+    location: series.location,
+    transparency: changes.transparency ?? series.transparency,
+    attendees: changes.attendees || series.rawAttendees,
+    ...(series.colorId ? { colorId: series.colorId } : {}),
+    ...(series.reminders ? { reminders: series.reminders } : {}),
+    ...(series.visibility && series.visibility !== 'default' ? { visibility: series.visibility } : {}),
+    recurrence,
+    ...toGoogleTimes(start, end, allDay),
+  };
+}
 
 /**
  * For scope 'all' with a time change: shift the series' own start/end by the same amount the

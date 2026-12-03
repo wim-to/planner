@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changedAfter, createOutbox, describe, isTempId, mergeBodies, newEventId, optimisticAnswer, overlay, packDates, readProperties, replaceId, unpackDates } from './outbox.js';
+import { accountKnown, accountOf, changedAfter, createOutbox, describe, isGoogleRateLimit, isTempId, isTransient, queueKey, mergeBodies, newEventId, optimisticAnswer, overlay, packDates, readProperties, replaceId, unpackDates } from './outbox.js';
 import { fromGoogle, toGoogleRaw } from './google.js';
 
 function memStorage() {
@@ -257,6 +257,116 @@ test('flush: no answer keeps the write; that service waits, others go on', async
   const r = await ob.flush();
   assert.equal(r.remaining, 1);
   assert.equal(ob.pending('notion'), 1);
+});
+
+test('one account that fails holds up only its own writes, not the other accounts of that service', async () => {
+  let online = false;
+  const f = fakeSend((s, req) => {
+    if (!online) return offline();
+    if (req.acct === 'abcdefghijk') return { status: 401, data: { error: 'not_signed_in' } };
+    return { status: 200, data: { id: 'x', last_edited_time: new Date(0).toISOString() } };
+  });
+  const ob = createOutbox({ storage: memStorage(), send: f.send });
+  await ob.request('notion', { method: 'PATCH', path: 'pages/p1', body: { properties: {} }, acct: 'abcdefghijk' });
+  await ob.request('notion', { method: 'PATCH', path: 'pages/p2', body: { properties: {} }, acct: '0' });
+  await ob.request('notion', { method: 'PATCH', path: 'pages/p3', body: { properties: {} } });
+  assert.equal(ob.count(), 3);
+  online = true;
+  const r = await ob.flush();
+  assert.equal(r.sent, 2, 'account 0 (named or not) is sent');
+  assert.equal(r.remaining, 1);
+  assert.equal(ob.list()[0].req.acct, 'abcdefghijk');
+  // Online again: a write with the account that waits joins its queue, another account goes straight through.
+  const waiting = await ob.request('notion', { method: 'PATCH', path: 'pages/p4', body: { properties: {} }, acct: 'abcdefghijk' });
+  assert.equal(waiting.queued, true);
+  const direct = await ob.request('notion', { method: 'PATCH', path: 'pages/p5', body: { properties: {} }, acct: '0' });
+  assert.equal(direct.queued, undefined);
+  assert.equal(ob.count(), 2);
+});
+
+test('the queue of a write: per service and account; no account is the main Google account or account 0', () => {
+  assert.equal(accountOf('google', {}), 'main');
+  assert.equal(accountOf('gtasks', { acct: 'main' }), 'main');
+  assert.equal(accountOf('google', { acct: 'a0123456789' }), 'a0123456789');
+  assert.equal(accountOf('notion', {}), '0');
+  assert.equal(accountOf('clickup', { acct: 'a0123456789' }), 'a0123456789');
+  assert.equal(queueKey('notion', {}), queueKey('notion', { acct: '0' }));
+  assert.notEqual(queueKey('google', {}), queueKey('gtasks', {}));
+  assert.notEqual(queueKey('notion', { acct: '0' }), queueKey('notion', { acct: 'a0123456789' }));
+});
+
+test('Google rate limits (403 with that reason) wait for the next try; another 403 is a refusal', async () => {
+  const limit = (reason) => ({ error: { code: 403, message: 'Rate Limit Exceeded', errors: [{ domain: 'usageLimits', reason }] } });
+  assert.equal(isGoogleRateLimit('google', 403, limit('rateLimitExceeded')), true);
+  assert.equal(isGoogleRateLimit('gtasks', 403, limit('userRateLimitExceeded')), true);
+  assert.equal(isGoogleRateLimit('google', 403, limit('forbidden')), false);
+  assert.equal(isGoogleRateLimit('google', 403, null), false);
+  assert.equal(isGoogleRateLimit('notion', 403, limit('rateLimitExceeded')), false);
+  assert.equal(isGoogleRateLimit('google', 400, limit('rateLimitExceeded')), false);
+  assert.equal(isTransient(403, 'google', limit('userRateLimitExceeded')), true);
+  assert.equal(isTransient(403, 'google', limit('insufficientPermissions')), false);
+  for (const status of [0, 401, 408, 429, 500, 503]) assert.equal(isTransient(status, 'notion', null), true);
+  for (const status of [400, 403, 404, 409]) assert.equal(isTransient(status, 'notion', null), false);
+
+  let answer = offline();
+  const f = fakeSend((s, req) => (req.method ? answer : answer.status === 0 ? answer : { status: 200, data: { updated: new Date(0).toISOString() } }));
+  const ob = createOutbox({ storage: memStorage(), send: f.send, label: () => 'Overleg' });
+  await ob.request('google', { method: 'PATCH', path: 'calendars/c/events/e', body: { summary: 'x' } });
+  answer = { status: 403, data: limit('rateLimitExceeded') };
+  let r = await ob.flush();
+  assert.deepEqual([r.sent, r.failed.length, r.remaining], [0, 0, 1], 'kept for the next try');
+  answer = { status: 403, data: limit('forbidden') };
+  r = await ob.flush();
+  assert.equal(r.failed.length, 1);
+  assert.equal(r.remaining, 0);
+});
+
+test('a write for an account that is no longer on this device is dropped and reported, never sent', async () => {
+  let online = false;
+  const f = fakeSend(() => (online ? { status: 200, data: { id: 'real', last_edited_time: new Date(0).toISOString() } } : offline()));
+  let gone = false;
+  const ob = createOutbox({ storage: memStorage(), send: f.send, label: () => 'Taak', accountExists: (service, acct) => !(gone && service === 'notion' && acct === 'abcdefghijk') });
+  const made = await ob.request('notion', { method: 'POST', path: 'pages', body: { parent: { database_id: 'd' }, properties: {} }, acct: 'abcdefghijk' });
+  await ob.request('google', { method: 'PATCH', path: 'calendars/c/events/e', body: { description: `x ${made.data.id}` }, acct: 'a0123456789' });
+  await ob.request('notion', { method: 'PATCH', path: 'pages/p2', body: { properties: {} } });
+  assert.equal(ob.count(), 3);
+  online = true;
+  gone = true;
+  const before = f.calls.length;
+  const r = await ob.flush();
+  assert.deepEqual(r.failed, [{ service: 'notion', label: 'Taak', error: null, accountGone: true }]);
+  assert.equal(r.sent, 1, 'the other account goes on; the write that needed the unsent page went with it');
+  assert.equal(r.remaining, 0);
+  assert.ok(f.calls.slice(before).every((c) => c.acct !== 'abcdefghijk'));
+});
+
+test('accountKnown: connected or expired accounts stay; a disconnected one is gone', () => {
+  const accounts = { google: { connected: true }, list: { google: [{ acct: 'main', main: true }, { acct: 'a0123456789' }], notion: [{ acct: '0' }, { acct: 'abcdefghijk', expired: true }], clickup: [] } };
+  assert.equal(accountKnown(accounts, 'google', 'main'), true);
+  assert.equal(accountKnown(accounts, 'gtasks', 'a0123456789'), true);
+  assert.equal(accountKnown(accounts, 'google', 'azzzzzzzzzz'), false);
+  assert.equal(accountKnown(accounts, 'notion', '0'), true);
+  assert.equal(accountKnown(accounts, 'notion', 'abcdefghijk'), true, 'expired: it can be connected again');
+  assert.equal(accountKnown(accounts, 'notion', 'azzzzzzzzzz'), false);
+  assert.equal(accountKnown(accounts, 'clickup', '0'), false);
+  assert.equal(accountKnown({ notion: { connected: true } }, 'notion', '0'), true, 'no lists: nothing is known');
+  assert.equal(accountKnown(null, 'notion', '0'), true);
+});
+
+test('clear: the queue is emptied without sending (main sign-out)', async () => {
+  const storage = memStorage();
+  const f = fakeSend(offline);
+  const counts = [];
+  const ob = createOutbox({ storage, send: f.send, onChange: (n) => counts.push(n) });
+  await ob.request('notion', { method: 'PATCH', path: 'pages/p', body: { properties: {} } });
+  assert.ok(storage.get('planner.outbox'));
+  ob.clear();
+  assert.equal(ob.count(), 0);
+  assert.equal(storage.get('planner.outbox'), null);
+  assert.equal(counts.at(-1), 0);
+  const calls = f.calls.length;
+  await ob.flush();
+  assert.equal(f.calls.length, calls);
 });
 
 test('flush: a refused write is dropped and reported, with the writes for an unsent new item', async () => {
