@@ -74,6 +74,47 @@ release source set's `DemoSetup` always answers null. To try it on a local emula
 adb shell "run-as to.wim.planner.debug sh -c 'mkdir -p files && printf \"anchor=2026-12-28\n\" > files/demo'"
 ```
 
+## Screenshot run (Windows)
+
+The unit tests don't show how the Windows app looks. For that, `.github/workflows/screenshots.yml`
+("Screenshots") starts the real app on a Windows machine, walks through it and saves a picture of
+every step. It runs **only when started**: Actions → Screenshots → Run workflow on a branch, or a
+Claude Code session starts it when a UI change needs to be seen (see `CLAUDE.md`). It does not run
+on pull requests and is not a required check. A run takes a few minutes. It builds the app
+(`npm run build`) and runs `windows/scripts/screenshots.mjs`.
+
+It covers what is on screen **without signing in** (a fresh settings folder, signed out):
+
+- the first-run setup (step 1 of 5) and skipping it, the sign-in card with the top bar;
+- Search (typing something that finds nothing), the keyboard shortcuts list (the "?" key);
+- Settings: Accounts, Projects (adding a project), Display, Notifications, Windows start-up, Back-up;
+- dark and light theme, Dutch and English, the mini timer, and a narrow window (420 px wide).
+
+**Not covered:** everything that needs an account: the calendar, tasks, time tracking, calendar
+sync, the Calendars section of Settings. The Windows app has no demo mode (the Android app has
+one, see above), so a possible later step is a build with made-up data for these screens.
+
+Each step is checked (the expected text is on screen) and gets a screenshot, also when it fails.
+Results: the job summary, the `screenshots` artifact, and the branch `screenshots/<branch>`
+(`README.md` with a table of every step, pictures in `shots/`, `app.log`), which can be read on
+GitHub without downloading anything. These branches are overwritten on every run; delete old ones
+whenever you like.
+
+**How it works.** No new dependency: the script starts Electron with Chromium's
+`--remote-debugging-port` and drives the page over the Chrome DevTools Protocol, with Node's
+built-in `fetch` and `WebSocket` (Node 22 or newer). It finds buttons by their visible text or
+aria-label, so a step like `click('Instellingen')` reads like what a person does. The pictures show
+the page inside the window (laid out at 1280 x 800, or 420 x 760 and 340 x 620 for the narrow
+window and the mini timer), not the Windows title bar. The logic that needs no window (finding the
+app's page, matching labels, the report table) is in `screenshots-lib.mjs` and unit tested in
+`screenshots-lib.test.mjs`. Add a step to the walk for every fix a person can see.
+
+To run it yourself: `cd windows && npm ci && npm run screenshots`; on Linux without a screen
+`xvfb-run -a -s "-screen 0 1280x1024x24" npm run screenshots`. The results are in
+`windows/screenshots-out/`. It starts the app with its own empty settings folder, so it never
+touches your own Planner data. It doesn't test the installed app: the installer smoke test does
+that, and its security switches (the Electron fuses) block the debugging port by design.
+
 ## What is covered
 
 All tests are unit tests. Windows and website: 186 tests across 29 files:
@@ -141,7 +182,7 @@ Android: JVM tests in `android/app/src/test/` (177 tests):
 | `DemoServerTest`, `DemoSeedTest` (in `src/testDebug/`) | Demo mode for the emulator tests: a load gets only its window; the made-up data (all-day items on every day of the week of 28 December and two weeks from today, meetings on working days, a running timer, unique events, the offline cache round trip); the demo file's options; no network; every service signed in without real tokens; the synced documents kept on the phone |
 | `RemoteTimerTest`, `PushRegistrarTest`, `PushClientTest` | Timer pushes: reading the message (ids as the app keeps them), following a start only without an own timer (or for the same or the switched-away entry), a stop ends only its entry, unknown projects ignored; registering the push token while signed in with Google and removing it before the sign-out; `/push/devices` with the Google token |
 
-Plus the script tests in `android/scripts/tests/` (version parsing and bumping, version codes, keystore-secret decoding, and the emulator tests' screen and DataStore reading).
+Plus the script tests in `android/scripts/tests/` (version parsing and bumping, version codes, keystore-secret decoding, and the emulator tests' screen and DataStore reading). The Windows screenshot run's helpers are tested in `windows/scripts/screenshots-lib.test.mjs` (the app's page among the debugging targets, finding buttons and options by their text, the report table).
 
 Worker (`worker/`): 66 tests in `src/index.test.js` (sign-in start, callback and token swap for Google, Notion and ClickUp, the website and its files), `src/sync.test.js` (settings and planning documents per Google account, 409 on an older base), `src/proxy.test.js` (Notion and ClickUp pass-through for the website, nothing else) `src/calsync.test.js` (copies, private and custom modes, buffers, labels, the schedule, clearing copies) and `src/tokens.test.js` (Notion and ClickUp sign-ins per Google account: sealed at rest, refresh tokens never in an answer, renewal by the server with the rotated pair stored, a refused renewal deletes, disconnect, unknown services, at most one renewal per call) and `src/push.test.js` (timer notifications: phones per Google account, at most 10, only the push token stored, unregister, gone tokens forgotten, the FCM access token reused, nothing sent without the secret, refused input, the signed JWT checked with the public key), run with `node --test` in the "Worker" CI job.
 

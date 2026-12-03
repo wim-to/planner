@@ -1,5 +1,25 @@
 # Technical decisions
 
+## 2026-12-03: Screenshot run for the Windows app, started by hand
+
+Wim chose the same for the Windows apps as for the Android emulator tests: a run that only starts
+by hand (Actions → Screenshots → Run workflow, or a session starts it), never on every pull
+request. `.github/workflows/screenshots.yml` starts the real app on a Windows machine, walks
+through the screens that need no sign-in and saves a screenshot of every step to a branch
+`screenshots/<branch>` (a README table plus pictures) and as an artifact. No new dependency, as
+the rules require: Planner has no Playwright, so the app is started with Chromium's
+`--remote-debugging-port` and driven over the Chrome DevTools Protocol with Node's built-in
+`fetch` and `WebSocket` (`windows/scripts/screenshots.mjs`, the testable logic in
+`screenshots-lib.mjs`). The debugging port works because the Electron fuses only apply to the
+packaged app and the run starts the app unpackaged; no security setting was changed, and the
+installed app is still checked by the installer smoke test. The walk covers the first-run setup,
+the sign-in card, search, the shortcuts list, Settings, dark and light, Dutch and English, the mini
+timer and a narrow window; screens behind an account are out of scope until there is a demo
+build. Rejected: adding Playwright (a new dependency that needs approval, for what a few DevTools
+calls do), a demo mode in the Windows app (more code in the shipped app), running it on every
+pull request (a Windows machine is the slow and costly part of CI) and visual-comparison
+services (accounts, keys, network access).
+
 ## 2026-12-03: Emulator tests run only when started
 
 Wim chose to run the emulator tests by hand (Actions → Run workflow, or a session starts them),
