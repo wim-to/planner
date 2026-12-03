@@ -434,8 +434,9 @@ offered in the new-timer dialog.
     column stays put, and on release they settle with a spring. The 3-day view settles on the
     nearest day (a fling glides a few days further, at most three); day and week move a whole
     period once dragged past half of it or flung. A quick flick (faster than 400 dp/s) always
-    moves at least one step its way, however short (2026-12-03: short flicks sprang back from the
-    week of 28 December on). The month view swipes a month at a time; the
+    moves at least one step its way, however short; when a slow frame leaves too few points to
+    measure a flick of at most 150 ms, its average speed counts (2026-12-03: short flicks sprang
+    back from the week of 28 December on). The month view swipes a month at a time; the
     Planning list does not swipe (it scrolls on without end).
   - Press and hold an empty spot in the day, 3-day or week grid, then drag up or down, to mark a
     time range in quarter hours (the range shows with its times); letting go opens the same choice

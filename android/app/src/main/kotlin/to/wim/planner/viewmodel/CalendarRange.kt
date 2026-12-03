@@ -71,6 +71,18 @@ object CalendarRange {
         return (steps * step).coerceIn(-max, max)
     }
 
+    /** A gesture this short is a flick; see [flickVelocity]. */
+    const val FLICK_MS = 150L
+
+    /**
+     * The speed of a sideways swipe in px/s: the tracked speed ([tracked]) or, when that is 0
+     * because a slow frame left too few points to measure, the average over the whole gesture
+     * ([moved] px in [durationMs]) if it was a quick flick. A drag that took longer and ended
+     * with the finger at rest stays at 0.
+     */
+    fun flickVelocity(tracked: Float, moved: Float, durationMs: Long): Float =
+        if (tracked != 0f || durationMs <= 0L || durationMs > FLICK_MS) tracked else moved * 1000f / durationMs
+
     /** The anchor one step back or forward: a day, three days, a week or a month. */
     fun step(view: CalView, anchor: LocalDate, forward: Boolean): LocalDate {
         val n = if (forward) 1L else -1L

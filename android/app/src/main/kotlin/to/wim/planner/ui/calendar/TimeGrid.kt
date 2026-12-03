@@ -302,23 +302,31 @@ fun TimeGrid(
             // The finger's own total, kept here: the offset is moved a frame later, so on a slow
             // frame it still lagged behind a quick flick when the finger came up.
             var total = 0f
+            var moved = 0f
+            var startMs = -1L
+            var endMs = 0L
             detectHorizontalDragGestures(
                 onDragStart = {
                     tracker.resetTracking()
                     total = swipe.offset.value
+                    moved = 0f
+                    startMs = -1L
                     System.err.println("REPRO dragStart base=${swipe.base} offset=${swipe.offset.value}")
                 },
                 onHorizontalDrag = { change, amount ->
                     change.consume()
                     // Every point of the move, also the ones a slow frame gathered into one event.
                     tracker.addPointerInputChange(change)
+                    if (startMs < 0L) startMs = change.previousUptimeMillis
+                    endMs = change.uptimeMillis
+                    moved += amount
                     total = (total + amount).coerceIn(-n * columnPx, n * columnPx)
                     scope.launch { swipe.dragBy(amount, n * columnPx) }
                 },
                 onDragCancel = { System.err.println("REPRO dragCancel"); scope.launch { swipe.settle(0, columnPx, 0f, reduced) } },
                 onDragEnd = {
-                    val v = tracker.calculateVelocity().x
-                    System.err.println("REPRO dragEnd total=$total offset=${swipe.offset.value} v=$v colPx=$columnPx")
+                    val v = CalendarRange.flickVelocity(tracker.calculateVelocity().x, moved, endMs - startMs)
+                    System.err.println("REPRO dragEnd total=$total v=$v tracked=${tracker.calculateVelocity().x} ms=${endMs - startMs} colPx=$columnPx")
                     val cols = CalendarRange.swipeColumns(total, v, columnPx, if (byDay) 1 else n, n, flingPx)
                     scope.launch {
                         // The columns land on the new days, which become the grid's own at once
@@ -454,14 +462,13 @@ private class GridSwipe(first: LocalDate) {
             return false
         }
         base = SwipeBase.afterSettle(base, columns)
-        offset.snapTo(0f)
         System.err.println("REPRO settle cols=$columns base=$base")
+        offset.snapTo(0f)
         return true
     }
 
     /** The view model's first day: taken over when it differs and no swipe is settling. */
     suspend fun follow(first: LocalDate) {
-        System.err.println("REPRO follow first=$first base=$base running=${offset.isRunning} offset=${offset.value}")
         val next = SwipeBase.follow(base, first, offset.isRunning) ?: return
         base = next
         offset.snapTo(0f)
