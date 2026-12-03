@@ -4,6 +4,9 @@ set -x
 PKG=to.wim.planner.debug
 APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -1)
 mkdir -p out
+adb shell settings put global hide_error_dialogs 1
+adb shell settings put global anr_show_background 0
+sleep 30
 adb install -r -g "$APK"
 adb shell am start -n $PKG/to.wim.planner.MainActivity
 sleep 8
@@ -18,7 +21,8 @@ adb shell wm size
 adb shell screencap -p /sdcard/s00.png
 adb shell screenrecord --bit-rate 6000000 --time-limit 175 /sdcard/rec.mp4 &
 sleep 3
-shot() { adb shell screencap -p /sdcard/$1.png; }
+shot() { adb shell screencap -p /sdcard/$1.png; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1; }
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
 # Short quick flicks as in Wim's recording (300 px in 80 ms), forward.
 for i in 30 31 32 33 34 35 36 37; do adb shell input swipe 700 1500 400 1500 80; sleep 2; shot s$i; done
 # Short flicks with a stop before lifting (the finger rests 0 s, swipe then a hold via motionevent).
