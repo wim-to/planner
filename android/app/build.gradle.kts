@@ -121,6 +121,8 @@ android {
 
     buildFeatures {
         compose = true
+        // BuildConfig.DEBUG keeps the emulator tests' demo mode out of release builds (PlannerApp).
+        buildConfig = true
     }
 
     androidResources {

@@ -203,6 +203,8 @@ class PlannerRepository(
     private val busyTitle: () -> String = { "" },
     /** Writes made offline, sent again before every refresh (data/model/Outbox.kt). */
     private val outbox: Outbox? = null,
+    /** Demo mode (debug builds, emulator tests): loads come from here instead of the network. */
+    private val demo: DemoServer? = null,
 ) {
     private val _settings = MutableStateFlow(PlannerSettings())
     val settings: StateFlow<PlannerSettings> = _settings.asStateFlow()
@@ -410,6 +412,7 @@ class PlannerRepository(
     @Volatile private var lastWindow: Pair<Long, Long>? = null
 
     suspend fun refresh(from: Long, to: Long, manual: Boolean = false, keepRest: Boolean = true) = loadMutex.withLock {
+        if (demo != null) return@withLock demoRefresh(demo, from, to, keepRest)
         if (!accounts.isConnected(Service.GOOGLE)) return@withLock
         lastWindow = from to to
         _state.update { it.copy(loading = true) }
@@ -472,6 +475,38 @@ class PlannerRepository(
         followMovedHosts(from, to)
     }
 
+    /** [refresh] in demo mode: the same keeping of what was loaded and of queued writes, from [DemoServer]. */
+    private suspend fun demoRefresh(server: DemoServer, from: Long, to: Long, keepRest: Boolean) {
+        lastWindow = from to to
+        _state.update { it.copy(loading = true) }
+        delay(server.loadMs)
+        val old = _state.value.data
+        val src = server.data
+        val loaded = server.load(from, to)
+        val (events, tasks, entries) = keepQueued(loaded.first, loaded.second, loaded.third)
+        val span = if (keepRest) LoadedSpan.span(old.rangeFrom, old.rangeTo, from, to) else from to to
+        val (aFrom, aTo) = aheadWindow()
+        val data = old.copy(
+            calendars = src.calendars,
+            events = LoadedSpan.merge(old.events, events, from, to, span, { it.start }, { it.end }, { it.key }),
+            rangeFrom = span.first,
+            rangeTo = span.second,
+            tasks = tasks,
+            entries = LoadedSpan.merge(old.entries, entries, from, to, span, { it.start }, { it.start }, { it.id }, keep = { !it.running }),
+            schemas = src.schemas,
+            email = src.email,
+            clickupUsers = src.clickupUsers,
+            updatedAt = clock(),
+            ahead = server.ahead(aFrom, aTo),
+            aheadAt = clock(),
+            recent = old.recent.ifEmpty { src.recent },
+            onlineAt = clock(),
+        )
+        if (writes == 0) setData(data, initial = false)
+        _state.update { it.copy(errors = emptyMap(), loading = false, recentError = false) }
+        cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), data))
+    }
+
     /** Today and the next [AHEAD_DAYS] days: what the widgets and the reminders need. */
     fun aheadWindow(): Pair<Long, Long> {
         val z = zone()
@@ -484,6 +519,7 @@ class PlannerRepository(
      * they are older than [maxAgeMs]. The widgets then show the coming days whatever the app shows.
      */
     suspend fun refreshAhead(maxAgeMs: Long = 0) = loadMutex.withLock {
+        if (demo != null) return@withLock
         if (!accounts.isConnected(Service.GOOGLE)) return@withLock
         flushOutbox()
         val old = _state.value.data
@@ -776,6 +812,7 @@ class PlannerRepository(
 
     /** "Opnieuw proberen" under Recent. */
     suspend fun loadRecent() {
+        if (demo != null) return
         val (recent, failed) = loadRecentEntries(_settings.value, _state.value.data.recent)
         _state.update { st -> st.copy(data = st.data.copy(recent = recent), recentError = failed) }
     }
