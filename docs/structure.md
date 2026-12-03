@@ -59,7 +59,7 @@ planner/
 │       ├── platform/                 The only place the UI touches the system: electron.js (window.plannerAPI),
 │       │                             web.js (redirect sign-in, localStorage), storage.js
 │       ├── store/useStore.js         All state and actions (Zustand): load, plan, save, undo, timers, sync
-│       ├── components/               Calendar, Tasks, Time (with Lopende timers, Recent, the Windows mini timer), Panels (event, slot, task, time, "+", Tonen, Zoeken, stop, Settings), Settings, ui (SidePanel: the one panel shell), Onboarding, ui
+│       ├── components/               Calendar, Tasks, Time (with Lopende timers, Recent, the Windows mini timer), Panels (event, slot, task, time, "+", Tonen, Zoeken, stop, Settings), Settings, BlockMenu (a calendar block's right-click menu), ui (SidePanel: the one panel shell), Onboarding, ui
 │       ├── lib/                      Plain modules, each with a *.test.js where it has logic
 │       │   ├── google.js, notion.js, clickup.js   The Calendar, Notion and ClickUp clients (through the platform's request door)
 │       │   ├── gtasks.js             Google Tasks client and task mapping (with the Google sign-in)
@@ -119,7 +119,7 @@ planner/
             │   ├── ui/
             │   │   ├── calendar/     TimeGrid (day, 3 days, week; sideways swipe, marking a range), MonthView, MiniMonth, ScheduleView, DayDots, TimeMark
             │   │   ├── tasks/        TasksPanel (the Tasks sheet or pane), PanelFilterSheet (Taken's and Tijd's own filter)
-            │   │   ├── dialogs/      EventDialog, TaskDialog, TimeDialogs (time entry; the new timer, timer-for-a-time, stop and new task sheets)
+            │   │   ├── dialogs/      EventDialog, TaskDialog, TimeDialogs (time entry; the new timer, timer-for-a-time, stop and new task sheets), AsSlotSheet (an event into a time slot, from the block menu)
             │   │   ├── settings/     SettingsScreen, ProjectEditor, ColorPicker
             │   │   ├── time/         TimeScreen (the menu's Tijd: Lopende timers, Recent)
             │   │   ├── onboarding/   First-run steps

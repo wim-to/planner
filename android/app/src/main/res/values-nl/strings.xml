@@ -485,6 +485,20 @@
     <string name="task_planned">Ingepland</string>
     <string name="filter_calendar_only">Deze filteren de agenda. Taken en Tijd hebben elk hun eigen filter.</string>
     <string name="filter_active">filter aan</string>
+    <string name="slot_merge_hint">Samen in een tijdslot</string>
+    <string name="notice_merged">In een tijdslot gezet</string>
+    <string name="menu_convert">Omzetten naar tijdslot</string>
+    <string name="menu_clone">Klonen als tijdslot</string>
+    <string name="menu_split">Opsplitsen in taken</string>
+    <string name="menu_fit">Passend maken op taken</string>
+    <string name="menu_convert_hint">De afspraak verhuist naar je agenda voor tijdsloten, op hetzelfde uur. Ze krijgt de naam van het project en de taken die eraan hangen komen in het tijdslot.</string>
+    <string name="menu_clone_hint">Er komt een nieuw tijdslot op hetzelfde uur. De afspraak zelf blijft zoals ze is.</string>
+    <string name="menu_convert_do">Omzetten</string>
+    <string name="menu_clone_do">Tijdslot maken</string>
+    <string name="notice_converted">Omgezet naar tijdslot</string>
+    <string name="notice_cloned">Tijdslot gemaakt</string>
+    <string name="notice_split">Tijdslot opgesplitst</string>
+    <string name="notice_fitted">Tijdslot passend gemaakt</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->
     <string name="main_calendar">Kalender</string>
     <string name="period_week">Deze week</string>

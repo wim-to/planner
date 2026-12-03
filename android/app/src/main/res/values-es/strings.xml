@@ -494,6 +494,20 @@
     <string name="task_planned">Planificada</string>
     <string name="filter_calendar_only">Estos filtran el calendario. Tareas y Tiempo tienen cada uno su propio filtro.</string>
     <string name="filter_active">filtro activo</string>
+    <string name="slot_merge_hint">Juntar en una franja</string>
+    <string name="notice_merged">Puesto en una franja</string>
+    <string name="menu_convert">Convertir en franja</string>
+    <string name="menu_clone">Clonar como franja</string>
+    <string name="menu_split">Dividir en tareas</string>
+    <string name="menu_fit">Ajustar a las tareas</string>
+    <string name="menu_convert_hint">El evento pasa a tu calendario de franjas a la misma hora. Toma el nombre del proyecto y las tareas vinculadas entran en la franja.</string>
+    <string name="menu_clone_hint">Se crea una franja nueva a la misma hora. El evento queda como está.</string>
+    <string name="menu_convert_do">Convertir</string>
+    <string name="menu_clone_do">Crear franja</string>
+    <string name="notice_converted">Convertido en franja</string>
+    <string name="notice_cloned">Franja creada</string>
+    <string name="notice_split">Franja dividida</string>
+    <string name="notice_fitted">Franja ajustada</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->
     <string name="main_calendar">Calendario</string>
     <string name="period_week">Esta semana</string>

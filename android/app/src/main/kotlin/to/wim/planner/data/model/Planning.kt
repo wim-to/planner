@@ -54,6 +54,14 @@ object Planning {
         return snapped
     }
 
+    /**
+     * The start (minute of the day) of a block dropped with the finger at [fingerMinute], held
+     * [grabMinute] below the block's own start (0 for a task from Taken). Rounded once to the
+     * [step] grid, so it lands where the preview shows it, and kept inside the day.
+     */
+    fun dropMinute(fingerMinute: Double, grabMinute: Double, step: Int = SNAP_MINUTES): Int =
+        (Math.round((fingerMinute - grabMinute) / step) * step).toInt().coerceIn(0, 24 * 60 - step)
+
     /** Snaps a minute-of-day to the grid and keeps it inside the day. */
     fun snapMinute(minute: Int, step: Int = SNAP_MINUTES): Int =
         (Math.round(minute / step.toDouble()) * step).toInt().coerceIn(0, 24 * 60 - step)

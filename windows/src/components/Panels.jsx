@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowDown16Regular, ArrowUp16Regular, Checkmark16Regular, Delete20Regular, Dismiss12Regular, Dismiss20Regular, Open16Regular, People16Regular, Play16Filled, Stop16Filled, Video16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { addMinutes, hm, parseAny, ymd } from '../lib/dates.js';
-import { DEFAULT_TASK_MINUTES, hostsTasks, meetingTasks, parseSlot, stepItem, taskTimes } from '../lib/planning.js';
+import { DEFAULT_TASK_MINUTES, defaultSlotProject, hostsTasks, meetingTasks, parseSlot, stepItem, taskTimes } from '../lib/planning.js';
 import { propText } from '../lib/notion.js';
 import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
 import { StopPanel, TimerForm, useOpdrachtOptions } from './Time.jsx';
@@ -901,6 +901,58 @@ function TimeForm({ kind, start, end, onClose }) {
   );
 }
 
+/**
+ * From the block menu: an event becomes a time slot (mode 'convert': it moves to the slot calendar,
+ * keeps its time and takes the project's name) or a new slot is made at its time (mode 'clone').
+ * Only the project is asked.
+ */
+function AsSlotPanel({ calId, id, mode, onClose }) {
+  const t = useT();
+  const ev = useStore((s) => s.events.find((x) => x.calId === calId && x.id === id));
+  const projects = useStore((s) => s.settings.projects);
+  const slotCal = useStore((s) => s.settings.slotCal);
+  const convertToSlot = useStore((s) => s.convertToSlot);
+  const cloneAsSlot = useStore((s) => s.cloneAsSlot);
+  const [projectName, setProjectName] = useState(() => (defaultSlotProject(projects, ev && ev.title) || {}).name || '');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!ev) onClose();
+  }, [ev, onClose]);
+  if (!ev) return null;
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    const made = mode === 'convert' ? await convertToSlot(ev, projectName) : await cloneAsSlot(ev, projectName);
+    setBusy(false);
+    if (made) onClose();
+  };
+  return (
+    <SidePanel title={t(mode === 'convert' ? 'menu.convert' : 'menu.clone')} onClose={onClose} autoFocus>
+      <PanelForm id="as-slot-form" onSubmit={submit}>
+        <p className="muted">
+          {ev.title || t('event.untitled')} · {fmtTime(ev.start)} – {fmtTime(ev.end)}
+        </p>
+        <p className="muted">{t(mode === 'convert' ? 'menu.convertHint' : 'menu.cloneHint')}</p>
+        {!slotCal && <p className="error-line">{t('slot.noCalendar')}</p>}
+        <Field label={t('task.project')}>
+          <select className="input" value={projectName} onChange={(e) => setProjectName(e.target.value)}>
+            {projects.map((p) => (
+              <option key={p.id} value={p.name}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <PanelActions>
+          <button type="submit" form="as-slot-form" className="btn primary" disabled={busy || !slotCal || !projectName}>
+            {t(mode === 'convert' ? 'menu.convertDo' : 'menu.cloneDo')}
+          </button>
+        </PanelActions>
+      </PanelForm>
+    </SidePanel>
+  );
+}
+
 /** Zoeken (/ or Ctrl+K): tasks and events by title, in the side panel. Arrow keys and Enter choose. */
 function SearchPanel({ onClose }) {
   const t = useT();
@@ -987,6 +1039,7 @@ export function Panel() {
     const kind = panel.type === 'newTimer' ? 'timer' : panel.kind;
     return <NewPanel key={`${kind}:${panel.start || ''}:${panel.task ? panel.task.key : ''}`} start={panel.start} end={panel.end} kind={kind} task={panel.task} onClose={close} />;
   }
+  if (panel.type === 'asSlot') return <AsSlotPanel key={`${panel.mode}:${panel.calId}:${panel.id}`} calId={panel.calId} id={panel.id} mode={panel.mode} onClose={close} />;
   if (panel.type === 'filter') return <FilterPanel onClose={close} />;
   if (panel.type === 'tasksFilter') return <TabFilterPanel tab="tasks" onClose={close} />;
   if (panel.type === 'timeFilter') return <TabFilterPanel tab="time" onClose={close} />;

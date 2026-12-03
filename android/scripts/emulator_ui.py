@@ -1,7 +1,7 @@
 """Reads the screen and the app's state for the emulator tests (scripts/emulator-flows.sh).
 
 Commands (each prints its answer on one line, or nothing and exit code 1 when not found):
-  find UI.XML LABEL [--contains]   centre "x y" of the visible node whose text or description is LABEL
+  find UI.XML LABEL [--contains] [--last] centre "x y" of the visible node whose text or description is LABEL
   texts UI.XML                     every text and description on screen, one per line
   free-y UI.XML X1 X2 Y1 Y2        a y between Y1 and Y2 where no clickable node crosses x X1..X2
   pref PREFS.PB KEY                a value the app keeps in its DataStore (e.g. anchor, view)
@@ -36,10 +36,11 @@ def nodes(xml_text):
     return out
 
 
-def find(xml_text, label, contains=False):
-    """The centre of the first visible node whose text or description matches [label]."""
+def find(xml_text, label, contains=False, last=False):
+    """The centre of the first visible node whose text or description matches [label], or the
+    last one with [last] (the bottom bar's tab when a title above says the same)."""
     want = label.casefold()
-    for n in nodes(xml_text):
+    for n in (reversed(nodes(xml_text)) if last else nodes(xml_text)):
         x1, y1, x2, y2 = n["bounds"]
         if x2 <= x1 or y2 <= y1:
             continue
@@ -116,7 +117,7 @@ def main(argv):
     cmd = argv[1] if len(argv) > 1 else ""
     if cmd == "find" and len(argv) >= 4:
         with open(argv[2], encoding="utf-8") as f:
-            hit = find(f.read(), argv[3], contains="--contains" in argv[4:])
+            hit = find(f.read(), argv[3], contains="--contains" in argv[4:], last="--last" in argv[4:])
         if hit is None:
             return 1
         print(f"{hit[0]} {hit[1]}")

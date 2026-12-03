@@ -4,11 +4,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarLtr16Regular, ChevronLeft20Regular, ChevronRight20Regular, ErrorCircle16Regular, People16Regular, ReOrderDotsVertical16Regular, TaskListLtr20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { addDays, dayStart, minutesOfDay, sameDay, viewRange, weekday, ymd, parseYMD } from '../lib/dates.js';
-import { DEFAULT_TASK_MINUTES, atMinutes, dayBlocks, insertIndex, minutesAt, moveItem, scheduleDays, scheduleItemHeight, snapStart } from '../lib/planning.js';
+import { DEFAULT_TASK_MINUTES, atMinutes, blockMenu, dayBlocks, dropStart, insertIndex, minutesAt, moveItem, scheduleDays, scheduleItemHeight, snapTarget, taskMinutes } from '../lib/planning.js';
 import { totalsByDay } from '../lib/timeTracking.js';
 import { dotColorsByDay } from '../lib/dayDots.js';
 import { startDrag, useDropTarget } from '../dnd.js';
 import { fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+import { BlockMenu } from './BlockMenu.jsx';
 import { hourLabel } from '../lib/format.js';
 import { defaultView } from '../lib/settings.js';
 
@@ -111,8 +112,6 @@ function useHourHeight(scroller, hours) {
 
 function TimeGrid({ days }) {
   const t = useT();
-  const locale = useLocale();
-  const dur = useDuration();
   const hours = useStore((s) => s.settings.hours);
   const timeFormat = useStore((s) => s.settings.timeFormat);
   const notionEntries = useStore((s) => s.entries);
@@ -139,23 +138,11 @@ function TimeGrid({ days }) {
       <div className="grid-head gutter" style={{ gridTemplateColumns: cols }}>
         <div />
         {days.map((d) => (
-          <div key={ymd(d)} className={`day-head ${sameDay(d, today) ? 'today' : ''}`}>
-            <button
-              type="button"
-              aria-label={d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}
-              onClick={() => {
-                setAnchor(d);
-                setView('day');
-              }}
-            >
-              <span className="dname">{d.toLocaleDateString(locale, { weekday: 'short' })}</span>
-              <span className="dnum">{d.getDate()}</span>
-            </button>
-            {totals[ymd(d)] ? <span className="total" title={t('time.loggedToday')}>{dur(totals[ymd(d)])}</span> : null}
-          </div>
+          <DayHead key={ymd(d)} day={d} today={sameDay(d, today)} total={totals[ymd(d)]} onOpen={() => (setAnchor(d), setView('day'))} />
         ))}
       </div>
-      {/* Only when a shown day has an all-day item, or while a task is dragged (to plan it for the whole day). */}
+      {/* Only when a shown day has an all-day item. While a task is dragged it stays as it is, so the
+          hours don't move under the pointer: a task dropped on the date plans it for the whole day. */}
       <div className={`allday ${blocks.some((b) => b.allDay.length) ? '' : 'empty'}`} style={{ gridTemplateColumns: cols }}>
         <div className="gutter-label">{t('cal.allDay')}</div>
         {days.map((d, i) => (
@@ -176,6 +163,24 @@ function TimeGrid({ days }) {
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** A day's date above the grid; a task dropped on it is planned for that whole day. */
+function DayHead({ day, today, total, onOpen }) {
+  const t = useT();
+  const locale = useLocale();
+  const dur = useDuration();
+  const planAt = useStore((s) => s.planAt);
+  const ref = useDropTarget({ accepts: (p) => p.type === 'task', onDrop: (_pt, p) => planAt(p.task, day, 0, true) });
+  return (
+    <div ref={ref} className={`day-head ${today ? 'today' : ''}`} data-allday={t('cal.allDay')}>
+      <button type="button" aria-label={day.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })} onClick={onOpen}>
+        <span className="dname">{day.toLocaleDateString(locale, { weekday: 'short' })}</span>
+        <span className="dnum">{day.getDate()}</span>
+      </button>
+      {total ? <span className="total" title={t('time.loggedToday')}>{dur(total)}</span> : null}
     </div>
   );
 }
@@ -226,21 +231,44 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
   const [sel, setSel] = useState(null);
   const colRef = useRef(null);
 
-  const minutesFor = (pt, el) => minutesAt(pt.y - el.getBoundingClientRect().top, hourH, 0);
+  // The pointer's place in the column, unrounded: the block's own grab point is taken off before
+  // the one rounding to the quarter hour, so it lands exactly where the preview showed it.
+  const startFor = (pt, el, p, duration) => dropStart(pt.y - el.getBoundingClientRect().top, hourH, p.offset, duration);
+  const mergeIntoSlot = useStore((s) => s.mergeIntoSlot);
+  const snapIntoSlot = useStore((s) => s.snapIntoSlot);
+  const ownMinutes = useStore((s) => s.ownMinutes);
+  // Where a dragged item would land: {start, duration} in minutes, and for a task the block of its
+  // own project it would snap into (a planned task or a slot it overlaps or touches), if any.
+  const landing = (pt, p, el) => {
+    if (p.type === 'event') return { start: startFor(pt, el, p, p.duration), duration: p.duration, target: null };
+    // A task keeps its own length when it has one (moved on the grid, or out of a slot), else an hour.
+    const duration = p.task.ps && p.task.pe && p.task.ps.length > 10 ? ownMinutes(p.task) : DEFAULT_TASK_MINUTES;
+    const start = startFor(pt, el, p, duration);
+    const proj = project(p.task.projectId);
+    const target = snapTarget(blocks, { projectId: p.task.projectId, projectName: proj && proj.name, start, end: start + duration, selfKey: p.task.key });
+    return { start, duration, target };
+  };
   const ref = useDropTarget({
     accepts: (p) => p.type === 'task' || p.type === 'event',
     onHover: (pt, p, el) => {
-      const duration = p.type === 'event' ? p.duration : DEFAULT_TASK_MINUTES;
-      const start = snapStart(minutesFor(pt, el) - (p.offset || 0), duration);
-      setHint({ start, duration });
+      const { start, duration, target } = landing(pt, p, el);
+      if (!target) return setHint({ start, duration });
+      // The merge preview: the slot it would make (or the slot it joins), in the project's colour.
+      const color = (project(p.task.projectId) || {}).color;
+      if (target.type === 'task') {
+        const s0 = Math.min(start, target.start);
+        setHint({ start: s0, duration: duration + taskMinutes(target.task), snap: target.id, color });
+      } else setHint({ start: target.start, duration: target.end - target.start + duration, snap: target.id, color });
     },
     onLeave: () => setHint(null),
     onDrop: (pt, p, el) => {
       setHint(null);
-      const duration = p.type === 'event' ? p.duration : p.task.pe && p.task.ps ? Math.max(15, Math.round((new Date(p.task.pe) - new Date(p.task.ps)) / 60000)) || DEFAULT_TASK_MINUTES : DEFAULT_TASK_MINUTES;
-      const start = atMinutes(day, snapStart(minutesFor(pt, el) - (p.offset || 0), duration));
-      if (p.type === 'task') planAt(p.task, start, p.task.ps && p.task.pe && p.task.ps.length > 10 ? duration : DEFAULT_TASK_MINUTES);
-      else saveEvent(p.ev, { start, end: new Date(start.getTime() + duration * 60000), allDay: false });
+      const { start, duration, target } = landing(pt, p, el);
+      const at = atMinutes(day, start);
+      if (p.type === 'event') saveEvent(p.ev, { start: at, end: new Date(at.getTime() + duration * 60000), allDay: false });
+      else if (target && target.type === 'task') mergeIntoSlot(p.task, target.task, at, duration);
+      else if (target) snapIntoSlot(p.task, target.event);
+      else planAt(p.task, at, duration);
     },
   });
   const setRefs = (el) => {
@@ -274,7 +302,7 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
   return (
     <div className={`col ${today ? 'today' : ''}`} ref={setRefs} onPointerDown={onPointerDown} aria-label={day.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })} role="group">
       {blocks.map((b) => (
-        <Block key={b.id} block={b} hourH={hourH} now={now} />
+        <Block key={b.id} block={b} hourH={hourH} now={now} snap={hint && hint.snap === b.id} />
       ))}
       <div className="time-lane" aria-label={t('time.lane')}>
         {dayEntries.map((en) => {
@@ -295,7 +323,11 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
         })}
       </div>
       {today && <div className="now-line" style={{ top: (minutesOfDay(now) / 60) * hourH }} aria-hidden="true" />}
-      {hint && <div className="drop-hint" style={{ top: (hint.start / 60) * hourH, height: (hint.duration / 60) * hourH }} />}
+      {hint && (
+        <div className={`drop-hint ${hint.snap ? 'merge' : ''}`} style={{ top: (hint.start / 60) * hourH, height: (hint.duration / 60) * hourH, ...(hint.color ? { '--c': hint.color } : {}) }}>
+          {hint.snap && <span className="drop-hint-label">{t('slot.mergeHint')}</span>}
+        </div>
+      )}
       {sel && (
         <div className="ghost-sel" style={{ top: (sel.start / 60) * hourH, height: ((sel.end - sel.start) / 60) * hourH }}>
           {fmtTime(atMinutes(day, sel.start))} – {fmtTime(atMinutes(day, sel.end))}
@@ -305,12 +337,12 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
   );
 }
 
-function Block({ block, hourH, now }) {
+function Block({ block, hourH, now, snap }) {
   const t = useT();
   useLocale();
   const colors = useColors();
   const openPanel = useStore((s) => s.openPanel);
-  const addToSlot = useStore((s) => s.addToSlot);
+  const snapIntoSlot = useStore((s) => s.snapIntoSlot);
   const linkMeeting = useStore((s) => s.linkMeeting);
   const reorderSlot = useStore((s) => s.reorderSlot);
   const slotItems = useStore((s) => s.slotItems);
@@ -339,8 +371,12 @@ function Block({ block, hourH, now }) {
   // A slot's task list is in its description: only a writable slot takes tasks in or lets them go.
   // Other events' links live in the planning document, so even a read-only event can.
   const listOk = !!host && (block.kind !== 'slot' || writable);
+  // A slot only takes tasks of its own project (or any, when it has none): a task of another project
+  // drops through to the day under it and is planned there as a block of its own.
+  const projectOf = colors.project;
+  const fits = (task) => block.kind !== 'slot' || !block.project || (block.tasks || []).some((x) => x.key === task.key) || String((projectOf(task.projectId) || {}).name || '').toLowerCase() === block.project.toLowerCase();
   const ref = useDropTarget({
-    accepts: (p) => p.type === 'task' && listOk,
+    accepts: (p) => p.type === 'task' && listOk && fits(p.task),
     onHover: (pt) => {
       if (!listRef.current) return setIns(block.kind === 'slot' ? 0 : null);
       const rows = [...listRef.current.querySelectorAll('li')].map((li) => {
@@ -353,7 +389,7 @@ function Block({ block, hourH, now }) {
     onDrop: (_pt, p) => {
       const at = ins;
       setIns(null);
-      if (block.kind === 'slot') addToSlot(p.task, ev, at);
+      if (block.kind === 'slot') snapIntoSlot(p.task, ev, at);
       else linkMeeting(p.task, ev, at);
     },
   });
@@ -392,24 +428,73 @@ function Block({ block, hourH, now }) {
     e.stopPropagation();
     if (!dragOk) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const offset = Math.round((((e.clientY - rect.top) / hourH) * 60) / 15) * 15;
+    // Where in the block it was picked up, in minutes (not rounded: the drop rounds once).
+    const offset = ((e.clientY - rect.top) / hourH) * 60;
     const duration = Math.round((end - start) / 60000);
     startDrag(e, isEvent ? { type: 'event', ev, offset, duration } : { type: 'task', task: block.task, offset }, { label: title, onClick: open, source: e.currentTarget });
   };
   const past = end < now;
   const tasks = block.tasks || [];
+  // The block's menu: only actions found nowhere else (see blockMenu).
+  const [menu, setMenu] = useState(null);
+  const blockRef = useRef(null);
+  const splitSlot = useStore((s) => s.splitSlot);
+  const fitSlot = useStore((s) => s.fitSlot);
+  const actions = isEvent ? blockMenu({ kind: block.kind, allDay: ev.allDay, recurring: !!ev.recurringEventId, writable, tasks: tasks.length }) : [];
+  const run = {
+    convert: () => openPanel({ type: 'asSlot', mode: 'convert', calId: ev.calId, id: ev.id }),
+    clone: () => openPanel({ type: 'asSlot', mode: 'clone', calId: ev.calId, id: ev.id }),
+    split: () => splitSlot(ev),
+    fit: () => fitSlot(ev),
+  };
+  const menuItems = actions.map((id) => ({ id, label: t(`menu.${id}`), run: run[id] }));
+  const openMenu = (x, y) => menuItems.length && setMenu({ x, y });
+  const onContextMenu = (e) => {
+    if (!menuItems.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openMenu(e.clientX, e.clientY);
+  };
+  const onKey = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      open();
+    } else if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && menuItems.length) {
+      e.preventDefault();
+      const r = e.currentTarget.getBoundingClientRect();
+      openMenu(r.left + 8, r.top + 8);
+    }
+  };
+  const setRefs = (el) => {
+    blockRef.current = el;
+    ref.current = el;
+  };
   return (
     <div
-      ref={ref}
-      className={`block ${block.type === 'task' ? 'task' : ''} ${isEvent ? 'takes-tasks' : ''} ${past ? 'past' : ''} ${short ? 'short' : ''}`}
+      ref={setRefs}
+      className={`block ${block.type === 'task' ? 'task' : ''} ${isEvent ? 'takes-tasks' : ''} ${past ? 'past' : ''} ${short ? 'short' : ''} ${snap ? 'snap-target' : ''}`}
       style={style}
       role="button"
       tabIndex={0}
       aria-label={`${title}, ${fmtTime(start)} – ${fmtTime(end)}${block.kind === 'slot' ? `, ${t('kind.slot')}` : block.kind === 'meeting' ? `, ${t('kind.meeting')}` : ''}`}
       onPointerDown={onPointerDown}
       onClick={dragOk ? undefined : open}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}
+      onContextMenu={onContextMenu}
+      onKeyDown={onKey}
+      aria-haspopup={menuItems.length ? 'menu' : undefined}
+      aria-keyshortcuts={menuItems.length ? 'Shift+F10' : undefined}
     >
+      {menu && (
+        <BlockMenu
+          at={menu}
+          items={menuItems}
+          label={title}
+          onClose={(back) => {
+            setMenu(null);
+            if (back) blockRef.current?.focus();
+          }}
+        />
+      )}
       <div className="bt">
         {isEvent && kindIcon(block.kind)}
         <span className="ellipsis">{title}</span>

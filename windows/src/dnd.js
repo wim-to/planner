@@ -1,6 +1,7 @@
 // Pointer-based drag and drop (mouse, pen and touch). A drag starts after the pointer moved 6 px
 // (touch: after a 350 ms hold), shows a small label under the pointer and asks the drop target
-// under it. Targets register with useDropTarget(handlers); the innermost target wins.
+// under it. Targets register with useDropTarget(handlers); the innermost target that takes the
+// payload wins (a planned task's block lets a task through to the day under it).
 import { useEffect, useRef } from 'react';
 
 const targets = new Map();
@@ -20,10 +21,13 @@ export function useDropTarget(handlers) {
   return ref;
 }
 
-function targetAt(x, y) {
+/** The innermost target under (x, y) that takes `payload`; one that doesn't lets it through to the one under it. */
+function targetAt(x, y, payload) {
   for (const el of document.elementsFromPoint(x, y)) {
     const id = el.dataset && el.dataset.dropId;
-    if (id && targets.has(id)) return { id, el, handlers: targets.get(id).current };
+    if (!id || !targets.has(id)) continue;
+    const handlers = targets.get(id).current;
+    if (!handlers.accepts || handlers.accepts(payload)) return { id, el, handlers };
   }
   return null;
 }
@@ -66,18 +70,15 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
     ev.preventDefault();
     ghost.style.left = `${ev.clientX + 12}px`;
     ghost.style.top = `${ev.clientY + 12}px`;
-    const t = targetAt(ev.clientX, ev.clientY);
+    const t = targetAt(ev.clientX, ev.clientY, payload);
     if (over && (!t || t.id !== over.id)) {
       over.el.classList.remove('drop-target');
       over.handlers.onLeave && over.handlers.onLeave();
     }
     if (t) {
-      const accepts = !t.handlers.accepts || t.handlers.accepts(payload);
-      if (accepts) {
-        t.el.classList.add('drop-target');
-        t.handlers.onHover && t.handlers.onHover(point(ev), payload, t.el);
-        over = t;
-      } else over = null;
+      t.el.classList.add('drop-target');
+      t.handlers.onHover && t.handlers.onHover(point(ev), payload, t.el);
+      over = t;
     } else over = null;
   };
   const up = (ev) => {

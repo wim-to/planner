@@ -1,5 +1,7 @@
 package to.wim.planner.ui
 
+import to.wim.planner.data.model.BlockMenu
+import to.wim.planner.ui.dialogs.AsSlotSheet
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.draw.clipToBounds
@@ -273,6 +275,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     // The task the new-timer form is filled in with (the play button in a task's panel).
     var newTimerTask by remember { mutableStateOf<Task?>(null) }
     var newAt by remember { mutableStateOf<Long?>(null) }
+    // From the block menu: the event to make a time slot of, and whether it is converted (else cloned).
+    var asSlot by remember { mutableStateOf<Pair<CalEvent, Boolean>?>(null) }
     // The end of a stretch marked in the calendar (long press and drag); null after a tap.
     var newEnd by remember { mutableStateOf<Long?>(null) }
     var timerAt by remember { mutableStateOf<Long?>(null) }
@@ -326,9 +330,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 return@collect
             }
             val undo: (suspend () -> Unit)? = when (n) {
-                is Notice.Planned -> ({ vm.repo.planTask(n.task, n.previous, quiet = true); Unit })
-                is Notice.Unplanned -> ({ vm.repo.planTask(n.task, n.previous, quiet = true); Unit })
+                is Notice.Planned -> n.undo ?: ({ vm.repo.planTask(n.task, n.previous, quiet = true); Unit })
+                is Notice.Unplanned -> n.undo ?: ({ vm.repo.planTask(n.task, n.previous, quiet = true); Unit })
                 is Notice.EventMoved -> n.undo
+                is Notice.Merged -> n.undo
+                is Notice.SlotAction -> n.undo
                 is Notice.EventDeleted -> n.undo
                 is Notice.TaskSaved -> n.undo
                 is Notice.TaskCompleted -> n.undo
@@ -351,7 +357,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     drag.onDrop = { item, hit ->
         when (item) {
             is DragItem.TaskItem -> when (hit) {
-                is DropHit.Time -> vm.dropTask(item.task, hit.start, hit.hostKey, hit.index)
+                is DropHit.Time -> vm.dropTask(item.task, hit.start, hit.hostKey, hit.index, hit.snapKey)
                 is DropHit.AllDay -> vm.planAllDay(item.task, hit.day)
                 DropHit.Taken -> if (item.task.ps != null) vm.unplan(item.task)
                 DropHit.Cancel, null -> {}
@@ -551,6 +557,13 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 days, model, drag, openEvent, openTask, openEntry,
                                 onCreate = { start, end -> newAt = start; newEnd = end },
                                 onOpenDay = vm::openDay,
+                                onBlockAction = { e, a ->
+                                    when (a) {
+                                        BlockMenu.Action.SPLIT -> vm.splitSlot(e)
+                                        BlockMenu.Action.FIT -> vm.fitSlot(e)
+                                        else -> asSlot = e to (a == BlockMenu.Action.CONVERT)
+                                    }
+                                },
                                 onStep = vm::step,
                                 onShift = vm::shiftDays,
                                 byDay = view.view == CalView.THREE_DAYS,
@@ -803,6 +816,16 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         }
     }
     prompt?.let { TimerPromptDialog(it, vm) }
+    asSlot?.let { (e, convert) ->
+        AsSlotSheet(
+            e, convert, settings.projects, settings.slotCal != null,
+            onDone = { id ->
+                asSlot = null
+                if (convert) vm.convertToSlot(e, id) else vm.cloneAsSlot(e, id)
+            },
+            onDismiss = { asSlot = null },
+        )
+    }
     if (search) SearchScreen(model, onOpenTask = { taskOpen = it; search = false }, onOpenEvent = { eventTarget = EventTarget.Existing(it); search = false }, onDismiss = { search = false })
     if (showSettings) SettingsScreen(vm, settings, state.data.calendars, accounts, onSignIn, onDismiss = { showSettings = false })
     moveAsk?.let { (e, start) ->

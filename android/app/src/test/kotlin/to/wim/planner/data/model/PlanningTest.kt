@@ -173,4 +173,16 @@ class PlanningTest {
         assertFalse(TaskGrouping.inPanel(open, setOf("p1")))
         assertFalse(TaskGrouping.inPanel(open.copy(statusGroup = "complete"), emptySet()))
     }
+
+    @Test
+    fun dropMinuteRoundsOnceAfterTakingOffTheGrabPoint() {
+        // A task from Taken, finger exactly on 13:00 (and a little below it).
+        assertEquals(780, Planning.dropMinute(780.0, 0.0))
+        assertEquals(780, Planning.dropMinute(786.9, 0.0))
+        // A block held 38 minutes below its start, finger at 14:50: starts 14:12, so 14:15.
+        assertEquals(855, Planning.dropMinute(890.0, 38.0))
+        // Kept inside the day.
+        assertEquals(0, Planning.dropMinute(10.0, 40.0))
+        assertEquals(24 * 60 - 15, Planning.dropMinute(24 * 60.0, 0.0))
+    }
 }

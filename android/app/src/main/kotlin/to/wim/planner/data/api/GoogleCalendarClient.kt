@@ -31,6 +31,8 @@ data class EventDraft(
     val free: Boolean = false,
     /** The guests to write; null leaves the event's guests as they are. */
     val guests: List<Guest>? = null,
+    /** One of Google's 11 event colours ("1".."11"); null: the calendar's colour. */
+    val colorId: String? = null,
 )
 
 /** Google Calendar v3 (spec section 2). */
@@ -101,6 +103,10 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
         return patch(calendarId, eventId, body, zone, "all")
     }
 
+    /** Moves an event to another calendar of the same Google account (its id stays). */
+    suspend fun move(calendarId: String, eventId: String, destination: String, zone: ZoneId): CalEvent? =
+        parseEvent(destination, caller.obj("POST", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}/move?destination=${enc(destination)}&sendUpdates=none"), zone)
+
     suspend fun delete(calendarId: String, eventId: String, sendUpdates: String = "none") {
         try {
             caller.call("DELETE", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}?sendUpdates=${enc(sendUpdates)}")
@@ -135,6 +141,7 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             d.location?.let { m["location"] = JsonPrimitive(it) }
             m["transparency"] = JsonPrimitive(if (d.free) "transparent" else "opaque")
             d.guests?.takeIf { it.isNotEmpty() }?.let { m["attendees"] = Guests.merge(emptyList(), it) }
+            d.colorId?.let { m["colorId"] = JsonPrimitive(it) }
             return JsonObject(m)
         }
 
@@ -267,5 +274,25 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             "1" to "#7986CB", "2" to "#33B679", "3" to "#8E24AA", "4" to "#E67C73", "5" to "#F6BF26", "6" to "#F4511E",
             "7" to "#039BE5", "8" to "#616161", "9" to "#3F51B5", "10" to "#0B8043", "11" to "#D50000",
         )
+
+        /**
+         * The event colour (colorId) nearest to a project colour "#RRGGBB", or null: a slot in
+         * Google Calendar gets its project's colour as near as Google allows (nearestEventColor on Windows).
+         */
+        fun nearestColor(hex: String?): String? {
+            fun rgb(h: String?): IntArray? {
+                val m = Regex("^#?([0-9a-fA-F]{6})$").find(h ?: return null) ?: return null
+                val v = m.groupValues[1]
+                return intArrayOf(v.substring(0, 2).toInt(16), v.substring(2, 4).toInt(16), v.substring(4, 6).toInt(16))
+            }
+            val want = rgb(hex) ?: return null
+            return EVENT_COLORS.minByOrNull { (_, c) ->
+                val o = rgb(c)!!
+                val rm = (want[0] + o[0]) / 2.0
+                (2 + rm / 256) * sq(want[0] - o[0]) + 4.0 * sq(want[1] - o[1]) + (2 + (255 - rm) / 256) * sq(want[2] - o[2])
+            }?.key
+        }
+
+        private fun sq(x: Int) = (x * x).toDouble()
     }
 }

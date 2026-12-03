@@ -268,20 +268,21 @@ FLOW=items
 check_tap open-event Stand-up
 check_text event-details Stand-up
 back
-check_tap tasks Taken --contains
-adb shell input swipe 540 2150 540 900 400
-sleep 2
+# The bottom bar's tab, not the tasks sheet's title above it.
+check_tap tasks Taken --last
 check_text tasks-list "Offerte uitwerken"
 check_tap open-task "Facturen nakijken"
 check_text task-details Status
 back
-check_tap time Tijd
+check_tap time Tijd --last
 check_text time-running "Offerte uitwerken"
 
 # ------------------------------------------------------------------ new, search, settings
 FLOW=more
 # A fresh start, so these steps don't depend on where the ones before left the app.
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
+# The app keeps its tab, and the flow before ends on Tijd.
+check_tap calendar Kalender --last
 check_tap new Nieuw
 back
 check_tap search Zoeken
@@ -304,6 +305,47 @@ for i in 1 2 3; do
 done
 check_text settings-projects "Klant Delta"
 back
+
+# ------------------------------------------------------------------ block menu
+# Long-press a block and let go without moving: its menu opens (Wim, 2026-12-03), with only the
+# actions found nowhere else. A meeting can only be cloned as a time slot; an event without guests
+# can be converted or cloned. (The demo slot holds no tasks the app links to it, so it has no
+# menu; split and fit are covered by unit tests.) Long-press and move still drags (the week-swipe and items
+# flows would catch a block that no longer opens or drags).
+FLOW=block-menu
+demo_start "anchor=$ANCHOR\nview=day\ntheme=light\nlang=nl\n"
+check_tap today Vandaag
+# hold LABEL [--contains]: a long press on the item, let go where it started.
+hold() {
+  dump
+  local at
+  at=$($UI find "$OUT/ui.xml" "$@") || return 1
+  adb shell input swipe $at $at 1000
+  sleep 1.5
+}
+if hold "Stand-up" --contains; then
+  check_text meeting-clone "Klonen als tijdslot"
+  dump
+  if $UI find "$OUT/ui.xml" "Omzetten naar tijdslot" > /dev/null; then
+    result FAIL meeting-no-convert "a meeting offers Omzetten naar tijdslot"
+  else
+    result OK meeting-no-convert "a meeting only offers Klonen als tijdslot"
+  fi
+  back
+else
+  shot "$FLOW-meeting-missing"
+  result FAIL meeting "not on screen: Stand-up" "$FLOW-meeting-missing.png"
+fi
+if hold "Lunch met Sarah" --contains; then
+  check_text event-convert "Omzetten naar tijdslot"
+  check_text event-clone "Klonen als tijdslot"
+  back
+else
+  shot "$FLOW-event-missing"
+  result FAIL event "not on screen: Lunch met Sarah" "$FLOW-event-missing.png"
+fi
+# The menu is gone after Back, and the day view is still there.
+check_pref still-day view day
 
 # ------------------------------------------------------------------ dark theme and empty data
 FLOW=dark

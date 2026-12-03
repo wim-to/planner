@@ -342,6 +342,32 @@ running entries as stopped (Toggl stops them itself).
   gets a primary-colour outline, and the one it would land in a thicker outline with a light fill
   and the insertion line. A finger (or pointer) up to 12 dp outside a slot or meeting still lands
   in it, so a short meeting is easy to hit; side-by-side events count by the one under it.
+  **Drops follow the pointer** (Wim, 2026-12-03): a drop lands where the pointer or finger is,
+  snapped to 15 minutes, keeping the spot where a block was picked up. Nothing moves the grid while
+  a drag runs: the all-day row no longer pops in; a day's header takes a whole-day drop instead.
+  **Snapping into a time slot** (Wim, 2026-12-03): a task dropped onto, or right against, a planned
+  task of the same project on the same day becomes a time slot of that project with it, in the
+  slot calendar; dropped on or against a slot of its project it joins that slot. The preview shows
+  this in the project colour ("Samen in een tijdslot"). The slot starts at the earliest task and
+  lasts as long as its tasks together; a task leaving it shrinks it by that task's length; with one
+  task left the slot turns back into that planned task. Tasks of different projects never merge: a
+  task dropped on a slot of another project is planned there as a block of its own. The slot's
+  Google event gets the nearest of Google's 11 event colours to the project colour. Undo puts
+  everything back, merges included.
+  **Slot description** (synced, every app reads it): `Tijdslot van de Planner`, `Project: <name>`,
+  an empty line, `Taken:`, then per task `N. <title>` with its own length as ` (45 min)` when known
+  (2026-12-03; older apps read the line without it) and the task's link on the next line. A task
+  without a length counts for an equal share of the slot.
+  **Block menu** (Wim, 2026-12-03): right-click, the menu key or Shift+F10 on a block (PC); a
+  long-press let go without moving (Android; long-press and move still drags). It holds only actions
+  found nowhere else: an event without guests: "Omzetten naar tijdslot" (it moves to the slot
+  calendar at the same time, takes the project's name; its linked tasks become the slot's tasks)
+  and "Klonen als tijdslot" (a new slot at the same time, the event untouched); a read-only or
+  repeating event and an event with guests: only "Klonen als tijdslot"; a slot: "Opsplitsen in
+  taken" (the slot goes, its tasks follow one another from its start, each for its own length)
+  and "Passend maken op taken" (its length becomes its tasks' total). Converting and cloning ask
+  only the project, in the side panel (Android: a bottom sheet); it starts on the project named like
+  the event, else the first. Each action can be undone.
 - **Side panel** (Windows/web) or full screen (Android) for an event (Afspraak: title, time, calendar, free/busy; Tijdslot:
   project + ordered tasks; Tijd: time entry edit; Taak: Notion/ClickUp properties: status,
   deadline, people, other simple props, then Planning section).

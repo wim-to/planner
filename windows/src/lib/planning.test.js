@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkMeetingLink, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, moveItem, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
+import { checkMeetingLink, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
 import { scheduleItemHeight } from './planning.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -15,7 +15,7 @@ test('slot description: written exactly as the spec, read back in order', () => 
   const parsed = parseSlot(text, 'Iets anders');
   assert.equal(parsed.project, 'Werk');
   assert.deepEqual(parsed.keys, [notionTask.key, clickTask.key]);
-  assert.deepEqual(parsed.items[1], { key: clickTask.key, title: 'Bug', url: clickTask.url });
+  assert.deepEqual(parsed.items[1], { key: clickTask.key, title: 'Bug', url: clickTask.url, minutes: null });
 });
 
 test('slot description: project from the title, team ids, dashed ids and HTML from Google', () => {
@@ -230,6 +230,106 @@ test('schedule list: only days with items, today always, nothing for days not lo
   assert.deepEqual(out.map((d) => d.day.getDate()), [29, 30]);
   assert.equal(out[0].items.length, 0);
   assert.deepEqual(out[1].items.map((b) => b.event.title), ['Eerder', 'Later']);
+});
+
+test('dropStart: rounds once, after taking off the grab point', () => {
+  // 13:00 exactly under the pointer, a task from the list (no grab point).
+  assert.equal(dropStart(13 * 61, 61, 0, 60), 780);
+  // A block picked up 37 minutes below its start, dropped with the pointer at 14:44: starts 14:07 -> 14:00.
+  assert.equal(dropStart((14 * 60 + 44) / 60 * 50, 50, 37, 90), 840);
+  // Two roundings (pointer 14:52 -> 14:45, grab 37 -> 30) gave 14:15; one rounding of 14:15 gives the same,
+  // but pointer 14:50 with grab 38: 14:12 -> 14:15, not 14:45 - 45 = 14:00.
+  assert.equal(dropStart((14 * 60 + 50) / 60 * 50, 50, 38, 60), 855);
+  // Kept inside the day.
+  assert.equal(dropStart(-20, 50, 0, 60), 0);
+  assert.equal(dropStart(24 * 50, 50, 0, 60), 1380);
+});
+
+test('snapTarget: only blocks of the same project that overlap or touch the drop', () => {
+  const task = (key, projectId, start, end) => ({ type: 'task', id: `task:${key}`, task: { key, projectId }, start, end });
+  const slot = (id, project, start, end) => ({ type: 'event', kind: 'slot', id, project, start, end, event: {} });
+  const meeting = { type: 'event', kind: 'meeting', id: 'm', start: 780, end: 840, event: {} };
+  const blocks = [task('a', 'p1', 780, 840), task('b', 'p2', 780, 840), meeting, task('c', 'p1', 1020, 1080), slot('s', 'Klantwerk', 600, 660)];
+  const at = (start, end, extra = {}) => snapTarget(blocks, { projectId: 'p1', projectName: 'Klantwerk', start, end, ...extra });
+  assert.equal(at(800, 860).id, 'task:a'); // overlaps a
+  assert.equal(at(840, 900).id, 'task:a'); // touches a's end
+  assert.equal(at(720, 780).id, 'task:a'); // touches a's start
+  assert.equal(at(900, 960), null); // nothing of p1 there, the meeting and p2 don't count
+  assert.equal(at(1000, 1060).id, 'task:c'); // the same project elsewhere in the day: only where it is dropped
+  assert.equal(at(630, 690).id, 's'); // a slot of the project, by name
+  assert.equal(at(800, 860, { selfKey: 'a' }), null); // a block doesn't snap onto itself
+  assert.equal(snapTarget(blocks, { projectId: 'p2', projectName: 'Intern', start: 600, end: 660 }), null);
+  // Most overlap wins.
+  assert.equal(snapTarget([task('x', 'p1', 600, 660), task('y', 'p1', 650, 760)], { projectId: 'p1', start: 655, end: 715 }).id, 'task:y');
+});
+
+test('taskMinutes: own length, or the default hour', () => {
+  assert.equal(taskMinutes({ ps: '2026-11-25T09:00:00+01:00', pe: '2026-11-25T10:30:00+01:00' }), 90);
+  assert.equal(taskMinutes({ ps: '2026-11-25' }), 60);
+  assert.equal(taskMinutes({}), 60);
+});
+
+test('slot description keeps each task\'s own length', () => {
+  const d = slotDescription('Klantwerk', [{ title: 'Offerte', url: 'https://www.notion.so/a-' + '1'.repeat(32), minutes: 45 }, { title: 'Mail', url: 'https://app.clickup.com/t/abc' }]);
+  assert.match(d, /1\. Offerte \(45 min\)/);
+  assert.match(d, /2\. Mail\n/);
+  const p = parseSlot(d);
+  assert.deepEqual(p.items.map((x) => [x.title, x.minutes]), [['Offerte', 45], ['Mail', null]]);
+  // A title that ends in brackets of its own stays whole.
+  assert.equal(parseSlot('1. Plan (fase 2)\nhttps://app.clickup.com/t/x').items[0].title, 'Plan (fase 2)');
+});
+
+test('slotAfterLeave: shrinks by the task\'s length; one task left dissolves the slot', () => {
+  const slot = { start: new Date('2026-12-04T09:00:00'), end: new Date('2026-12-04T11:30:00') };
+  const items = [{ key: 'a', minutes: 60 }, { key: 'b', minutes: 45 }, { key: 'c', minutes: 45 }];
+  const r = slotAfterLeave(slot, items, 'b');
+  assert.equal(r.end.getHours() * 60 + r.end.getMinutes(), 10 * 60 + 45);
+  assert.equal(r.dissolve, null);
+  assert.deepEqual(r.items.map((x) => x.key), ['a', 'c']);
+  const two = slotAfterLeave({ start: slot.start, end: new Date('2026-12-04T10:45:00') }, r.items, 'a');
+  assert.equal(two.dissolve.key, 'c');
+  assert.equal(two.dissolve.minutes, 45);
+  // Unknown lengths: an equal share.
+  const old = slotAfterLeave(slot, [{ key: 'a' }, { key: 'b' }, { key: 'c' }], 'a');
+  assert.equal((old.end - slot.start) / 60000, 100);
+});
+
+test('nearestEventColor', () => {
+  assert.equal(nearestEventColor('#D50000'), '11');
+  assert.equal(nearestEventColor('#2D7FF9'), '7');
+  assert.equal(nearestEventColor('#33B67A'), '2');
+  assert.equal(nearestEventColor('nope'), null);
+});
+
+test('blockMenu offers only actions found nowhere else', async () => {
+  const { blockMenu } = await import('./planning.js');
+  assert.deepEqual(blockMenu({ kind: 'event', writable: true }), ['convert', 'clone']);
+  assert.deepEqual(blockMenu({ kind: 'event', writable: false }), ['clone']);
+  assert.deepEqual(blockMenu({ kind: 'event', writable: true, recurring: true }), ['clone']);
+  assert.deepEqual(blockMenu({ kind: 'meeting', writable: true }), ['clone']);
+  assert.deepEqual(blockMenu({ kind: 'slot', writable: true, tasks: 2 }), ['split', 'fit']);
+  assert.deepEqual(blockMenu({ kind: 'slot', writable: true, tasks: 0 }), []);
+  assert.deepEqual(blockMenu({ kind: 'slot', writable: false, tasks: 2 }), []);
+  assert.deepEqual(blockMenu({ kind: 'event', allDay: true, writable: true }), []);
+});
+
+test('slotSequence plans a slot\'s tasks one after another', async () => {
+  const { slotSequence } = await import('./planning.js');
+  const start = new Date('2026-12-03T09:00:00');
+  const out = slotSequence(start, [{ key: 'a', minutes: 30 }, { key: 'b' }, { key: 'c', minutes: 45 }], 120);
+  assert.deepEqual(out.map((x) => [x.key, x.start.toTimeString().slice(0, 5), x.end.toTimeString().slice(0, 5)]), [
+    ['a', '09:00', '09:30'],
+    ['b', '09:30', '10:10'],
+    ['c', '10:10', '10:55'],
+  ]);
+});
+
+test('defaultSlotProject picks the project named like the event, else the first', async () => {
+  const { defaultSlotProject } = await import('./planning.js');
+  const ps = [{ name: 'Alpha' }, { name: 'Beta' }];
+  assert.equal(defaultSlotProject(ps, ' beta ').name, 'Beta');
+  assert.equal(defaultSlotProject(ps, 'Lunch').name, 'Alpha');
+  assert.equal(defaultSlotProject([], 'x'), null);
 });
 
 test('Planning items grow with their length up to a cap; all-day items are medium high', () => {

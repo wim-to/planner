@@ -6,9 +6,10 @@ import to.wim.planner.data.model.Task
 
 /** Something to tell the user in a snackbar. The screens turn these into translated text. */
 sealed interface Notice {
-    data class Planned(val task: Task, val start: Long, val previous: Plan?) : Notice
+    /** [undo] puts the task and the slots it touched back as they were (null: only its planning). */
+    data class Planned(val task: Task, val start: Long, val previous: Plan?, val undo: (suspend () -> Unit)? = null) : Notice
 
-    data class Unplanned(val task: Task, val previous: Plan?) : Notice
+    data class Unplanned(val task: Task, val previous: Plan?, val undo: (suspend () -> Unit)? = null) : Notice
 
     data class FollowedHost(val count: Int) : Notice
 
@@ -16,6 +17,12 @@ sealed interface Notice {
     data class EventMoved(val tasks: Int, val undo: (suspend () -> Unit)? = null) : Notice
 
     data object EventSaved : Notice
+
+    /** A task snapped into a time slot of its project (a new one or one it touched); [undo] takes it back out. */
+    data class Merged(val undo: (suspend () -> Unit)? = null) : Notice
+
+    /** A block-menu action on a time slot: [action] is "convert", "clone", "split" or "fit". */
+    data class SlotAction(val action: String, val undo: (suspend () -> Unit)? = null) : Notice
 
     data class EventDeleted(val undo: (suspend () -> Unit)? = null) : Notice
 

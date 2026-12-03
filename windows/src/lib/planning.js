@@ -39,29 +39,36 @@ export function parseSlot(description, title = '') {
     .replace(/&amp;/g, '&');
   let project = null;
   const items = [];
-  let pending = '';
+  let pending = null;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     const m = /^project:\s*(.+)$/i.exec(line);
     if (m && project === null) project = m[1].trim();
     const numbered = /^\d+\.\s+(.*)$/.exec(line);
-    if (numbered) pending = numbered[1];
+    if (numbered) {
+      // "1. Title (45 min)": the task's own length, written since 2026-12 (older slots have none).
+      const len = /^(.*?)\s*\((\d{1,4})\s*min\)$/.exec(numbered[1]);
+      pending = len ? { title: len[1], minutes: Number(len[2]) || null } : { title: numbered[1], minutes: null };
+    }
     for (const part of line.split(/\s+/)) {
       const k = keyFromUrl(part);
       if (k && !items.some((it) => it.key === k)) {
-        items.push({ key: k, title: pending, url: part });
-        pending = '';
+        items.push({ key: k, title: pending ? pending.title : '', url: part, minutes: pending ? pending.minutes : null });
+        pending = null;
       }
     }
   }
   return { project: project || String(title || '').trim() || null, keys: items.map((it) => it.key), items };
 }
 
-/** The description Planner writes into a slot event (fixed Dutch: every app parses it). */
+/**
+ * The description Planner writes into a slot event (fixed Dutch: every app parses it). A task with
+ * its own length (`minutes`) gets it after its title: "1. Offerte (45 min)".
+ */
 export function slotDescription(projectName, tasks) {
   const lines = [SLOT_HEADER, `Project: ${projectName || ''}`, '', 'Taken:'];
   tasks.forEach((t, i) => {
-    lines.push(`${i + 1}. ${t.title || ''}`);
+    lines.push(`${i + 1}. ${t.title || ''}${t.minutes ? ` (${t.minutes} min)` : ''}`);
     if (t.url) lines.push(t.url);
   });
   return lines.join('\n');
@@ -303,6 +310,15 @@ export function minutesAt(y, hourHeight, fromHour, step = 15) {
   return Math.max(0, Math.min(1440 - step, Math.round(m / step) * step));
 }
 
+/**
+ * Start minutes of a block dropped with the pointer `y` px below the top of the day column, held
+ * `grab` minutes below the block's own start (0 for a task from the list). Rounded once, to the
+ * nearest `step`, so the block lands where the preview shows it; kept inside the day.
+ */
+export function dropStart(y, hourHeight, grab, duration, step = 15) {
+  return snapStart((y / hourHeight) * 60 - (grab || 0), duration, step);
+}
+
 /** Start minutes for a dropped block of `duration` minutes, kept inside the day. */
 export function snapStart(minutes, duration, step = 15) {
   const s = Math.round(minutes / step) * step;
@@ -368,4 +384,118 @@ export function scheduleDays({ days, today, ...data }) {
     if (items.length || sameDay(day, today)) out.push({ day, items });
   }
   return out;
+}
+
+// ---- snapping tasks of one project into a time slot ----
+
+/** Minutes a task takes on its own: its planned length when it is timed, else the default hour. */
+export function taskMinutes(task) {
+  const tt = taskTimes(task);
+  if (!tt || tt.allDay) return DEFAULT_TASK_MINUTES;
+  return Math.max(15, Math.round((tt.end - tt.start) / 60000));
+}
+
+/**
+ * The block a dragged task of project `projectId` (named `projectName`) snaps into when dropped at
+ * [start, end) (minutes of the day) among a day's timed `blocks` (dayBlocks): a loose task of the
+ * same project, or a slot of that project, that overlaps the drop or touches it. Tasks of other
+ * projects and every other event never take it. The task's own block (`selfKey`) doesn't count.
+ * The block with the most overlap wins, then the nearest. Null: no snap, an ordinary drop.
+ */
+export function snapTarget(blocks, { projectId, projectName, start, end, selfKey }) {
+  if (!projectId && !projectName) return null;
+  const name = String(projectName || '').trim().toLowerCase();
+  const same = (b) => {
+    if (b.type === 'task') return !!projectId && b.task.projectId === projectId && b.task.key !== selfKey;
+    return b.kind === 'slot' && !!name && String(b.project || '').trim().toLowerCase() === name;
+  };
+  let best = null;
+  let bestScore = -Infinity;
+  for (const b of blocks) {
+    if (!same(b) || b.start > end || b.end < start) continue;
+    const overlap = Math.min(b.end, end) - Math.max(b.start, start);
+    const score = overlap * 10000 - Math.abs(b.start - start);
+    if (score > bestScore) {
+      best = b;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+/**
+ * A slot after the task `key` leaves it. `slot` = {start, end} (Dates), `items` its tasks as parsed
+ * (with `minutes` when known). The slot shrinks by the task's own length (unknown: an equal share
+ * of the slot), never below 15 minutes. One task left: `dissolve` holds it with its length, as the
+ * slot turns back into that planned task. Returns {items, end, dissolve}.
+ */
+export function slotAfterLeave(slot, items, key) {
+  const leaving = items.find((x) => x.key === key);
+  const rest = items.filter((x) => x.key !== key);
+  const total = Math.round((slot.end - slot.start) / 60000);
+  if (!leaving) return { items, end: slot.end, dissolve: null };
+  const share = (it) => it.minutes || Math.max(15, Math.round(total / Math.max(1, items.length)));
+  const end = new Date(slot.end.getTime() - Math.min(share(leaving), total - 15) * 60000);
+  if (rest.length === 1) return { items: rest, end, dissolve: { ...rest[0], minutes: rest[0].minutes || Math.round((end - slot.start) / 60000) } };
+  return { items: rest, end, dissolve: null };
+}
+
+/** Google Calendar's 11 event colours (colorId to hex). */
+export const GOOGLE_EVENT_COLORS = { 1: '#7986CB', 2: '#33B679', 3: '#8E24AA', 4: '#E67C73', 5: '#F6BF26', 6: '#F4511E', 7: '#039BE5', 8: '#616161', 9: '#3F51B5', 10: '#0B8043', 11: '#D50000' };
+
+/** The Google event colour (colorId) nearest to a project colour `#RRGGBB`, or null. */
+export function nearestEventColor(hex) {
+  const rgb = (h) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(h || ''));
+    return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : null;
+  };
+  const want = rgb(hex);
+  if (!want) return null;
+  let best = null;
+  let bestD = Infinity;
+  for (const [id, c] of Object.entries(GOOGLE_EVENT_COLORS)) {
+    const [r, g, b] = rgb(c);
+    // Weighted distance: closer to how far apart two colours look than plain RGB.
+    const rm = (want[0] + r) / 2;
+    const d = (2 + rm / 256) * (want[0] - r) ** 2 + 4 * (want[1] - g) ** 2 + (2 + (255 - rm) / 256) * (want[2] - b) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = id;
+    }
+  }
+  return best;
+}
+
+/**
+ * The actions in a calendar block's menu (right-click on the PC, long-press on the phone). Only
+ * actions found nowhere else: an event without guests can be converted into a time slot or cloned
+ * as one, an event with guests only cloned, a time slot split into its tasks or fitted to them.
+ * `b`: {kind: 'event'|'meeting'|'slot', allDay, recurring, writable, tasks (count)}.
+ */
+export function blockMenu(b) {
+  if (!b || b.allDay) return [];
+  if (b.kind === 'slot') return b.writable && b.tasks > 0 ? ['split', 'fit'] : [];
+  if (b.kind === 'meeting') return ['clone'];
+  if (b.kind === 'event') return b.writable && !b.recurring ? ['convert', 'clone'] : ['clone'];
+  return [];
+}
+
+/**
+ * The tasks of a slot one after another from `start`, each for its own length (`minutes` per item;
+ * unknown: an equal share of `slotMinutes`, at least 15). Returns [{key, start, end}].
+ */
+export function slotSequence(start, items, slotMinutes) {
+  const share = Math.max(15, Math.round(slotMinutes / Math.max(1, items.length)));
+  let at = start.getTime();
+  return items.map((it) => {
+    const s = new Date(at);
+    at += (it.minutes || share) * 60000;
+    return { key: it.key, start: s, end: new Date(at) };
+  });
+}
+
+/** The project a time slot made from an event gets by default: the one named like the event, else the first. */
+export function defaultSlotProject(projects, title) {
+  const want = String(title || '').trim().toLowerCase();
+  return projects.find((p) => p.name.trim().toLowerCase() === want) || projects[0] || null;
 }

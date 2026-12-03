@@ -532,10 +532,32 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Plans a task by dropping it at [start] (snapped); a slot or meeting under the finger takes it in. */
-    fun dropTask(task: Task, start: Long, hostKey: String?, index: Int?) {
+    // The block menu (long-press and let go): an event into a time slot, a slot split or fitted.
+    fun convertToSlot(e: CalEvent, projectId: String) {
+        viewModelScope.launch { repo.convertToSlot(e, projectId) }
+    }
+
+    fun cloneAsSlot(e: CalEvent, projectId: String) {
+        viewModelScope.launch { repo.cloneAsSlot(e, projectId) }
+    }
+
+    fun splitSlot(e: CalEvent) {
+        viewModelScope.launch { repo.splitSlot(e) }
+    }
+
+    fun fitSlot(e: CalEvent) {
+        viewModelScope.launch { repo.fitSlot(e) }
+    }
+
+    fun dropTask(task: Task, start: Long, hostKey: String?, index: Int?, snapKey: String? = null) {
         val host = hostKey?.let { k -> state.value.data.events.firstOrNull { it.key == k } }
-        val old = to.wim.planner.data.model.Planning.planOf(task, zone)
-        val length = old?.takeIf { !it.allDay }?.let { it.end - it.start } ?: Dates.HOUR
+        // Its own length (in a slot: the one its line keeps), as the preview showed it.
+        val length = repo.ownMinutes(task) * Dates.MINUTE
+        // Dropped on or against a planned task or slot of its own project: snapped into a time slot.
+        if (host == null && snapKey != null) {
+            viewModelScope.launch { repo.snapIntoSlot(task, start, length, snapKey) }
+            return
+        }
         val plan = if (host != null) Plan(host.start, host.end, false) else Plan(start, start + length, false)
         planTask(task, plan, host?.key, index)
     }

@@ -913,6 +913,19 @@ only in the debug build (src/debug, checked with `BuildConfig.DEBUG`, switched o
 results are also pushed to a branch `emulator-results/<branch>`, readable on GitHub, because
 artifacts can't always be downloaded where the changes are made.
 
+## 2026-12-03: Time slots from drops, each task's own length, and a block menu
+
+Wim asked for a task dropped on or against a planned task of its project to snap into a time slot,
+and for events to become time slots. Each task's own length is written on its line in the slot
+description (`1. Title (45 min)`); Wim approved this change to a synced format, and older apps still
+read the lines (the length is ignored). A slot's Google event gets the nearest of Google's 11 event
+colours (weighted RGB distance), because Google can't store the project's own colour. The menu on a
+block holds only actions that exist nowhere else, so each action keeps one place (the side panel
+keeps Open, Delete and the timer). On Android the menu opens on a long-press let go without moving,
+so long-press and move still drags. Converting moves the event with Google's move call; between
+two Google accounts that can't, so the event is copied to the slot calendar and removed. The drop
+bug came from the all-day row appearing when a drag started (it shifted the grid); dates now take
+whole-day drops in their header instead. No new dependency.
 
 ## 2026-12-03: Google Contacts as guest suggestions
 
