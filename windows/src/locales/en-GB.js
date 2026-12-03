@@ -148,6 +148,7 @@ export default {
   'undo.planned': 'Planned',
   'undo.unplanned': 'Removed from the plan',
   'undo.status': 'Status changed',
+  'undo.merged': 'Put in a time slot',
   'undo.action': 'Undo',
   'update.ready': 'Version {version} is ready.',
   'update.restart': 'Restart',
@@ -183,6 +184,7 @@ export default {
   'quickAdd.noTarget': 'First add a Notion database or ClickUp list to a project in Settings.',
 
   'slot.noCalendar': 'First choose a calendar for time slots in Settings.',
+  'slot.mergeHint': 'Combine in a time slot',
   'slot.title': 'Time slot',
   'slot.unknownTask': 'Unknown task',
   'slot.chooseTask': 'Choose a task',

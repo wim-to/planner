@@ -12,7 +12,7 @@ import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, plansInPlanner, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, loadWindow, offsetISO, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
 import { AHEAD_WEEKS, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
-import { checkMeetingLink, dropIntoList, linkToMeeting, orderMeeting, parseSlot, placeInMeeting, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, dropIntoList, linkToMeeting, orderMeeting, parseSlot, placeInMeeting, planRange, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired } from '../lib/extraFields.js';
@@ -1188,6 +1188,65 @@ export const useStore = create((set, get) => {
         return null;
       }
       return get().createEvent({ calId, title: projectName || t('slot.title'), start, end, description: slotDescription(projectName || '', []) });
+    },
+
+    /**
+     * A task dropped onto, or right against, a planned task of the same project: the two become one
+     * time slot of that project in the slot calendar. It starts at the earlier of the two and lasts
+     * as long as both together; both tasks are planned on it. `start`/`minutes`: where the dragged
+     * task was dropped and how long it takes. Undo deletes the slot and puts both back.
+     */
+    async mergeIntoSlot(task, other, start, minutes) {
+      const calId = get().settings.slotCal;
+      if (!calId) {
+        toast(t('slot.noCalendar'), 'error');
+        return null;
+      }
+      const project = get().settings.projects.find((p) => p.id === task.projectId);
+      const name = project ? project.name : '';
+      const otherTimes = taskTimes(other);
+      if (!otherTimes) return null;
+      const parts = [
+        { task, start, minutes },
+        { task: other, start: otherTimes.start, minutes: taskMinutes(other) },
+      ].sort((a, b) => a.start - b.start);
+      const slotStart = parts[0].start;
+      const slotEnd = addMinutes(slotStart, parts[0].minutes + parts[1].minutes);
+      const before = parts.map((x) => ({ task: x.task, ps: x.task.ps, pe: x.task.pe, hosts: get().hostsOf(x.task) }));
+      const ev = await get().createEvent({ calId, title: name || t('slot.title'), start: slotStart, end: slotEnd, description: slotDescription(name, parts.map((x) => ({ title: x.task.title, url: x.task.url }))) });
+      if (!ev) return null;
+      for (const b of before) await get().leaveHosts(b.task, b.hosts);
+      for (const b of before) await get().setPlanning(findTask(b.task.key) || b.task, offsetISO(ev.start), offsetISO(ev.end));
+      get().pushUndo(t('undo.merged'), async () => {
+        await get().removeEventQuietly(ev);
+        for (const b of before) {
+          await get().setPlanning(findTask(b.task.key) || b.task, b.ps, b.pe);
+          await get().restoreHosts(findTask(b.task.key) || b.task, b.hosts);
+        }
+      });
+      return ev;
+    },
+    /**
+     * A task dropped right against a slot of its project (on the slot itself, Block's own drop
+     * takes it): it joins the slot at the end. Undo takes it out again and back to its old planning.
+     */
+    async snapIntoSlot(task, ev) {
+      const before = { ps: task.ps, pe: task.pe, hosts: get().hostsOf(task) };
+      await get().addToSlot(task, ev, null);
+      get().pushUndo(t('undo.merged'), async () => {
+        const cur = get().events.find((x) => x.calId === ev.calId && x.id === ev.id);
+        if (cur) await get().removeFromSlot(task, cur);
+        await get().setPlanning(findTask(task.key) || task, before.ps, before.pe);
+        await get().restoreHosts(findTask(task.key) || task, before.hosts);
+      });
+    },
+    /** Deletes an event Planner made itself (undo of a merge), without asking. */
+    async removeEventQuietly(ev) {
+      return get().eventWrite(async () => {
+        await api.google.remove(ev.calId, ev.id, 'none');
+        set((s) => ({ events: s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)) }));
+        return true;
+      });
     },
 
     // ---------- meetings (explicit links in the planning document) ----------

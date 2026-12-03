@@ -148,6 +148,7 @@ export default {
   'undo.planned': 'Eingeplant',
   'undo.unplanned': 'Aus der Planung entfernt',
   'undo.status': 'Status geändert',
+  'undo.merged': 'In ein Zeitfenster gelegt',
   'undo.action': 'Rückgängig',
   'update.ready': 'Version {version} ist bereit.',
   'update.restart': 'Neu starten',
@@ -183,6 +184,7 @@ export default {
   'quickAdd.noTarget': 'Füge zuerst in den Einstellungen einem Projekt eine Notion-Datenbank oder ClickUp-Liste hinzu.',
 
   'slot.noCalendar': 'Wähle zuerst in den Einstellungen einen Kalender für Zeitfenster.',
+  'slot.mergeHint': 'Zusammen in ein Zeitfenster',
   'slot.title': 'Zeitfenster',
   'slot.unknownTask': 'Unbekannte Aufgabe',
   'slot.chooseTask': 'Aufgabe wählen',

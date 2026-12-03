@@ -148,6 +148,7 @@ export default {
   'undo.planned': 'Pianificato',
   'undo.unplanned': 'Tolto dalla pianificazione',
   'undo.status': 'Stato modificato',
+  'undo.merged': 'Messo in una fascia oraria',
   'undo.action': 'Annulla',
   'update.ready': 'La versione {version} è pronta.',
   'update.restart': 'Riavvia',
@@ -183,6 +184,7 @@ export default {
   'quickAdd.noTarget': 'Prima aggiungi un database Notion o un elenco ClickUp a un progetto in Impostazioni.',
 
   'slot.noCalendar': 'Prima scegli un calendario per le fasce orarie in Impostazioni.',
+  'slot.mergeHint': 'Unisci in una fascia oraria',
   'slot.title': 'Fascia oraria',
   'slot.unknownTask': 'Attività sconosciuta',
   'slot.chooseTask': 'Scegli un’attività',

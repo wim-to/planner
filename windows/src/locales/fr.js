@@ -148,6 +148,7 @@ export default {
   'undo.planned': 'Planifié',
   'undo.unplanned': 'Retiré du planning',
   'undo.status': 'Statut modifié',
+  'undo.merged': 'Placé dans un créneau',
   'undo.action': 'Annuler',
   'update.ready': 'La version {version} est prête.',
   'update.restart': 'Redémarrer',
@@ -183,6 +184,7 @@ export default {
   'quickAdd.noTarget': 'Ajoutez d’abord une base de données Notion ou une liste ClickUp à un projet dans les Paramètres.',
 
   'slot.noCalendar': 'Choisissez d’abord un agenda pour les créneaux dans les Paramètres.',
+  'slot.mergeHint': 'Regrouper dans un créneau',
   'slot.title': 'Créneau',
   'slot.unknownTask': 'Tâche inconnue',
   'slot.chooseTask': 'Choisir une tâche',

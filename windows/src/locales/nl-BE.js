@@ -148,6 +148,7 @@ export default {
   'undo.planned': 'Ingepland',
   'undo.unplanned': 'Uit de planning gehaald',
   'undo.status': 'Status gewijzigd',
+  'undo.merged': 'In een tijdslot gezet',
   'undo.action': 'Ongedaan maken',
   'update.ready': 'Versie {version} is klaar.',
   'update.restart': 'Herstarten',
@@ -183,6 +184,7 @@ export default {
   'quickAdd.noTarget': 'Voeg eerst een Notion-database of ClickUp-lijst toe aan een project in Instellingen.',
 
   'slot.noCalendar': 'Kies eerst een agenda voor tijdsloten in Instellingen.',
+  'slot.mergeHint': 'Samen in een tijdslot',
   'slot.title': 'Tijdslot',
   'slot.unknownTask': 'Onbekende taak',
   'slot.chooseTask': 'Kies een taak',

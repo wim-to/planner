@@ -199,6 +199,10 @@ body.dragging-task .grid-head .day-head::after { content: attr(data-allday); mar
 .time-bar.running { background: repeating-linear-gradient(45deg, var(--c, var(--text-2)) 0 3px, transparent 3px 6px); opacity: 1; }
 .ghost-sel { position: absolute; left: 2px; right: 8px; background: color-mix(in srgb, var(--accent) 25%, transparent); border: 1px solid var(--accent); border-radius: var(--r-s); z-index: 4; pointer-events: none; font-size: 12px; padding: 2px 6px; }
 .drop-hint { position: absolute; left: 2px; right: 8px; border: 2px dashed var(--accent); border-radius: var(--r-s); z-index: 4; pointer-events: none; }
+/* A task about to snap into a slot of its project: the slot-to-be in the project's colour, and the block it joins lit up. */
+.drop-hint.merge { border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
+.drop-hint-label { position: absolute; bottom: 2px; left: 4px; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; background: var(--text); color: var(--surface); white-space: nowrap; }
+.block.snap-target { outline: 2px solid var(--c); outline-offset: 1px; box-shadow: 0 0 0 5px color-mix(in srgb, var(--c) 25%, transparent); }
 .month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); flex: 1; overflow: auto; scrollbar-gutter: stable; grid-auto-rows: minmax(96px, 1fr); }
 .mcell { border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 4px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .mcell.other { background: var(--surface-2); }

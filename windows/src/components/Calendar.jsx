@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarLtr16Regular, ChevronLeft20Regular, ChevronRight20Regular, ErrorCircle16Regular, People16Regular, ReOrderDotsVertical16Regular, TaskListLtr20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { addDays, dayStart, minutesOfDay, sameDay, viewRange, weekday, ymd, parseYMD } from '../lib/dates.js';
-import { DEFAULT_TASK_MINUTES, atMinutes, dayBlocks, dropStart, insertIndex, minutesAt, moveItem, scheduleDays } from '../lib/planning.js';
+import { DEFAULT_TASK_MINUTES, atMinutes, dayBlocks, dropStart, insertIndex, minutesAt, moveItem, scheduleDays, snapTarget, taskMinutes } from '../lib/planning.js';
 import { totalsByDay } from '../lib/timeTracking.js';
 import { dotColorsByDay } from '../lib/dayDots.js';
 import { startDrag, useDropTarget } from '../dnd.js';
@@ -233,20 +233,40 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
   // The pointer's place in the column, unrounded: the block's own grab point is taken off before
   // the one rounding to the quarter hour, so it lands exactly where the preview showed it.
   const startFor = (pt, el, p, duration) => dropStart(pt.y - el.getBoundingClientRect().top, hourH, p.offset, duration);
+  const mergeIntoSlot = useStore((s) => s.mergeIntoSlot);
+  const snapIntoSlot = useStore((s) => s.snapIntoSlot);
+  // Where a dragged item would land: {start, duration} in minutes, and for a task the block of its
+  // own project it would snap into (a planned task or a slot it overlaps or touches), if any.
+  const landing = (pt, p, el) => {
+    if (p.type === 'event') return { start: startFor(pt, el, p, p.duration), duration: p.duration, target: null };
+    // A task keeps its planned length when it has one (moved on the grid), else an hour.
+    const duration = p.task.ps && p.task.pe && p.task.ps.length > 10 ? taskMinutes(p.task) : DEFAULT_TASK_MINUTES;
+    const start = startFor(pt, el, p, duration);
+    const proj = project(p.task.projectId);
+    const target = snapTarget(blocks, { projectId: p.task.projectId, projectName: proj && proj.name, start, end: start + duration, selfKey: p.task.key });
+    return { start, duration, target };
+  };
   const ref = useDropTarget({
     accepts: (p) => p.type === 'task' || p.type === 'event',
     onHover: (pt, p, el) => {
-      const duration = p.type === 'event' ? p.duration : DEFAULT_TASK_MINUTES;
-      const start = startFor(pt, el, p, duration);
-      setHint({ start, duration });
+      const { start, duration, target } = landing(pt, p, el);
+      if (!target) return setHint({ start, duration });
+      // The merge preview: the slot it would make (or the slot it joins), in the project's colour.
+      const color = (project(p.task.projectId) || {}).color;
+      if (target.type === 'task') {
+        const s0 = Math.min(start, target.start);
+        setHint({ start: s0, duration: duration + taskMinutes(target.task), snap: target.id, color });
+      } else setHint({ start: target.start, duration: target.end - target.start + duration, snap: target.id, color });
     },
     onLeave: () => setHint(null),
     onDrop: (pt, p, el) => {
       setHint(null);
-      const duration = p.type === 'event' ? p.duration : p.task.pe && p.task.ps ? Math.max(15, Math.round((new Date(p.task.pe) - new Date(p.task.ps)) / 60000)) || DEFAULT_TASK_MINUTES : DEFAULT_TASK_MINUTES;
-      const start = atMinutes(day, startFor(pt, el, p, duration));
-      if (p.type === 'task') planAt(p.task, start, p.task.ps && p.task.pe && p.task.ps.length > 10 ? duration : DEFAULT_TASK_MINUTES);
-      else saveEvent(p.ev, { start, end: new Date(start.getTime() + duration * 60000), allDay: false });
+      const { start, duration, target } = landing(pt, p, el);
+      const at = atMinutes(day, start);
+      if (p.type === 'event') saveEvent(p.ev, { start: at, end: new Date(at.getTime() + duration * 60000), allDay: false });
+      else if (target && target.type === 'task') mergeIntoSlot(p.task, target.task, at, duration);
+      else if (target) snapIntoSlot(p.task, target.event);
+      else planAt(p.task, at, duration);
     },
   });
   const setRefs = (el) => {
@@ -280,7 +300,7 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
   return (
     <div className={`col ${today ? 'today' : ''}`} ref={setRefs} onPointerDown={onPointerDown} aria-label={day.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })} role="group">
       {blocks.map((b) => (
-        <Block key={b.id} block={b} hourH={hourH} now={now} />
+        <Block key={b.id} block={b} hourH={hourH} now={now} snap={hint && hint.snap === b.id} />
       ))}
       <div className="time-lane" aria-label={t('time.lane')}>
         {dayEntries.map((en) => {
@@ -301,7 +321,11 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
         })}
       </div>
       {today && <div className="now-line" style={{ top: (minutesOfDay(now) / 60) * hourH }} aria-hidden="true" />}
-      {hint && <div className="drop-hint" style={{ top: (hint.start / 60) * hourH, height: (hint.duration / 60) * hourH }} />}
+      {hint && (
+        <div className={`drop-hint ${hint.snap ? 'merge' : ''}`} style={{ top: (hint.start / 60) * hourH, height: (hint.duration / 60) * hourH, ...(hint.color ? { '--c': hint.color } : {}) }}>
+          {hint.snap && <span className="drop-hint-label">{t('slot.mergeHint')}</span>}
+        </div>
+      )}
       {sel && (
         <div className="ghost-sel" style={{ top: (sel.start / 60) * hourH, height: ((sel.end - sel.start) / 60) * hourH }}>
           {fmtTime(atMinutes(day, sel.start))} – {fmtTime(atMinutes(day, sel.end))}
@@ -311,7 +335,7 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
   );
 }
 
-function Block({ block, hourH, now }) {
+function Block({ block, hourH, now, snap }) {
   const t = useT();
   useLocale();
   const colors = useColors();
@@ -408,7 +432,7 @@ function Block({ block, hourH, now }) {
   return (
     <div
       ref={ref}
-      className={`block ${block.type === 'task' ? 'task' : ''} ${isEvent ? 'takes-tasks' : ''} ${past ? 'past' : ''} ${short ? 'short' : ''}`}
+      className={`block ${block.type === 'task' ? 'task' : ''} ${isEvent ? 'takes-tasks' : ''} ${past ? 'past' : ''} ${short ? 'short' : ''} ${snap ? 'snap-target' : ''}`}
       style={style}
       role="button"
       tabIndex={0}

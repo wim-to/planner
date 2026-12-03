@@ -148,6 +148,7 @@ export default {
   'undo.planned': 'Planificado',
   'undo.unplanned': 'Quitado de la planificación',
   'undo.status': 'Estado cambiado',
+  'undo.merged': 'Puesto en una franja',
   'undo.action': 'Deshacer',
   'update.ready': 'La versión {version} está lista.',
   'update.restart': 'Reiniciar',
@@ -183,6 +184,7 @@ export default {
   'quickAdd.noTarget': 'Primero añade una base de datos de Notion o una lista de ClickUp a un proyecto en Ajustes.',
 
   'slot.noCalendar': 'Primero elige un calendario para las franjas horarias en Ajustes.',
+  'slot.mergeHint': 'Juntar en una franja',
   'slot.title': 'Franja horaria',
   'slot.unknownTask': 'Tarea desconocida',
   'slot.chooseTask': 'Elige una tarea',
