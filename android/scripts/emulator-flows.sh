@@ -281,6 +281,8 @@ check_text time-running "Offerte uitwerken"
 FLOW=more
 # A fresh start, so these steps don't depend on where the ones before left the app.
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
+# The app keeps its tab, and the flow before ends on Tijd.
+check_tap calendar Kalender --last
 check_tap new Nieuw
 back
 check_tap search Zoeken
