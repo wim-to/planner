@@ -1,22 +1,13 @@
 # Emulator tests (docs/testing.md, "Emulator tests"): the debug APK on a real Android emulator in
 # demo mode (made-up data, no network), walking through the main screens with real swipes and
-# taps. Runs on every pull request and push to main that touches the Android app, and by hand
-# (Actions > Emulator tests > Run workflow).
+# taps. Only by hand, when a change needs it (Actions > Emulator tests > Run workflow, pick the
+# branch): it takes 10 to 15 minutes, so it doesn't run on every pull request.
 #
 # Results: the run's "emulator-results" artifact, and the branch emulator-results/<branch>
 # (README.md with every check, screenshots in shots/, videos in video/), readable on GitHub.
 name: Emulator tests
 
 on:
-  pull_request:
-    paths:
-      - "android/**"
-      - ".github/workflows/emulator.yml"
-  push:
-    branches: [main]
-    paths:
-      - "android/**"
-      - ".github/workflows/emulator.yml"
   workflow_dispatch:
 
 concurrency:
@@ -72,12 +63,11 @@ jobs:
         run: cat emulator-out/README.md >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Publish the results to a branch
-        # Not for pull requests from forks: their token can't push.
-        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: always()
         env:
           TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          BRANCH: emulator-results/${{ github.head_ref || github.ref_name }}
+          BRANCH: emulator-results/${{ github.ref_name }}
         run: |
           cd emulator-out
           git init -q

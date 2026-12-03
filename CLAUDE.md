@@ -26,6 +26,11 @@ time.
    Then push and make sure **all** CI jobs on the pull request are green ("Windows checks",
    "Windows build", "Android", "Worker"). Only CI can build and install the Windows installer; a Linux
    session cannot.
+   **Emulator tests** (the Android app on an emulator, `docs/testing.md`) run only when started.
+   Start them on the branch (`gh api -X POST repos/{owner}/{repo}/actions/workflows/emulator.yml/dispatches -f ref=<branch>`)
+   only when the owner asks, or when an Android change can't be trusted without a device:
+   gestures, rotation or lifecycle, a bug that passed unit tests and still failed on the phone.
+   Then add a flow for it to `android/scripts/emulator-flows.sh` and make sure the run is green.
 3. **Write the pull request description in plain language** (fill in
    `.github/pull_request_template.md`): what changed and why, in words a non-developer
    understands, and **exactly what to click on the PC / tap on the phone to test it**, step by
