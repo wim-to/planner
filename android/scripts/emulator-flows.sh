@@ -266,10 +266,14 @@ front
 check_tap menu Menu
 check_tap_scroll settings Instellingen
 check_text settings-open Accounts
+# The projects are further down the settings page.
+for i in 1 2 3; do
+  dump
+  $UI find "$OUT/ui.xml" "Klant Delta" > /dev/null && break
+  adb shell input swipe 540 1800 540 600 400
+  sleep 1.5
+done
 check_text settings-projects "Klant Delta"
-adb shell input swipe 540 1800 540 600 400
-sleep 1.5
-shot more-settings-scrolled
 back
 
 # ------------------------------------------------------------------ dark theme and empty data
