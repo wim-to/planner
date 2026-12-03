@@ -334,7 +334,7 @@ running entries as stopped (Toggl stops them itself).
 - **Plan by dragging** a task onto the calendar (creates the planning), into a slot (adds to it),
   onto any other timed event (links it to that event through the `planning` document, as a meeting;
   Wim, 2026-12-02: not only meetings and slots), onto the all-day row or a day's header (planned
-  for that whole day), onto Taken (unplans), reorder inside a slot with an insertion line. Android:
+  for that whole day; also with the hours scrolled down, the hidden hours never take it), onto Taken (unplans), reorder inside a slot with an insertion line. Android:
   long-press lifts; while something is dragged a "Laat hier los om te annuleren" bar covers the top
   bar, and letting go there puts everything back (Windows/web: Escape). Only one drag runs at a
   time, so a lifted task inside an event never leaves a stuck box behind.

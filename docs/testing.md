@@ -46,6 +46,7 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
 - the block menu: a long press let go on a meeting offers only "Klonen als tijdslot", on a
   plain event "Omzetten naar tijdslot" and "Klonen als tijdslot" (held with a wobbling finger), and
   its end handle dragged an hour down shows the new end;
+- a task in a slot dragged onto the all-day row, with the hours scrolled down, lands in that row;
 - offline after a restart: the app closed and opened twice without network still shows today's
   appointments (today's all-day item; the saved copy the widgets read too) and the offline cloud;
 - the dark theme on the week of 28 December and an empty calendar;

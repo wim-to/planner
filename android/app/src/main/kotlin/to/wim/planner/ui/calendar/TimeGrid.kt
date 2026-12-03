@@ -82,6 +82,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -269,6 +270,9 @@ fun TimeGrid(
     DisposableEffect(drag, days, model) {
         drag.register("grid") { p ->
             val c = grid[0]?.takeIf { it.isAttached } ?: return@register null
+            // Only the part of the hours that is on screen: scrolled down, the hidden early hours
+            // lie under the dates and the all-day row, which take the drop there.
+            if (!c.boundsInWindow().contains(p)) return@register null
             val local = c.windowToLocal(p)
             if (local.x < gutterPx || local.x > c.size.width || local.y < 0 || local.y > c.size.height) return@register null
             val dayW = (c.size.width - gutterPx) / days.size

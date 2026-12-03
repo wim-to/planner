@@ -1,7 +1,9 @@
 """Reads the screen and the app's state for the emulator tests (scripts/emulator-flows.sh).
 
 Commands (each prints its answer on one line, or nothing and exit code 1 when not found):
-  find UI.XML LABEL [--contains] [--last] centre "x y" of the visible node whose text or description is LABEL
+  find UI.XML LABEL [--contains] [--last] [--between Y1 Y2]
+                                   centre "x y" of the visible node whose text or description is LABEL
+                                   (with --between, only one whose centre lies between those ys)
   texts UI.XML                     every text and description on screen, one per line
   free-y UI.XML X1 X2 Y1 Y2        a y between Y1 and Y2 where no clickable node crosses x X1..X2
   pref PREFS.PB KEY                a value the app keeps in its DataStore (e.g. anchor, view)
@@ -36,13 +38,16 @@ def nodes(xml_text):
     return out
 
 
-def find(xml_text, label, contains=False, last=False):
+def find(xml_text, label, contains=False, last=False, between=None):
     """The centre of the first visible node whose text or description matches [label], or the
-    last one with [last] (the bottom bar's tab when a title above says the same)."""
+    last one with [last] (the bottom bar's tab when a title above says the same). With [between]
+    (y1, y2), only a node whose centre lies there (the calendar, not the timer bar above it)."""
     want = label.casefold()
     for n in (reversed(nodes(xml_text)) if last else nodes(xml_text)):
         x1, y1, x2, y2 = n["bounds"]
         if x2 <= x1 or y2 <= y1:
+            continue
+        if between and not between[0] <= (y1 + y2) // 2 <= between[1]:
             continue
         for value in (n["text"], n["desc"]):
             v = value.casefold()
@@ -117,7 +122,12 @@ def main(argv):
     cmd = argv[1] if len(argv) > 1 else ""
     if cmd == "find" and len(argv) >= 4:
         with open(argv[2], encoding="utf-8") as f:
-            hit = find(f.read(), argv[3], contains="--contains" in argv[4:], last="--last" in argv[4:])
+            opts = argv[4:]
+            between = None
+            if "--between" in opts:
+                i = opts.index("--between")
+                between = (int(opts[i + 1]), int(opts[i + 2]))
+            hit = find(f.read(), argv[3], contains="--contains" in opts, last="--last" in opts, between=between)
         if hit is None:
             return 1
         print(f"{hit[0]} {hit[1]}")
