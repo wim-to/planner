@@ -98,6 +98,7 @@
     <string name="notify_guests_yes">Benachrichtigen</string>
     <string name="notify_guests_no">Nicht benachrichtigen</string>
     <string name="guests_add">Gäste hinzufügen</string>
+    <string name="guests_contacts_reauth">Melde dich erneut bei Google an, um deine Kontakte vorzuschlagen.</string>
     <string name="guest_remove">%1$s entfernen</string>
     <string name="guest_invalid">Keine gültige E-Mail-Adresse: %1$s</string>
     <string name="invite_guests_title">Gäste per E-Mail benachrichtigen?</string>

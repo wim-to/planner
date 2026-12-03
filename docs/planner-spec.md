@@ -459,7 +459,11 @@ offered in the new-timer dialog.
     toevoegen"; a slot shows its project there), "Opslaan" filled in the top bar, then rows led by
     an icon and separated by dividers: Hele dag, start date and time, end date and time, calendar
     (dot and name) or the slot's tasks, Bezet/Beschikbaar, Locatie toevoegen, Beschrijving
-    toevoegen, Gasten toevoegen (your own events); for an invitation Deelnemen, Ja/Nee/Misschien
+    toevoegen, Gasten toevoegen (your own events; while typing it suggests the guests of the loaded
+    events and, read through the People API, your Google contacts, "other contacts" and your
+    Workspace directory of every Google account, kept in memory only and loaded again after half an
+    hour; a sign-in without the contacts scopes shows "Sign in to Google again" under the field and
+    the rest keeps working; same on Windows and the website); for an invitation Deelnemen, Ja/Nee/Misschien
     and the guests. The slot's tasks are list rows: a drag handle (drag to reorder; move up and
     down for TalkBack), the title over the project's dot and name, and remove; then "Taak
     toevoegen" (a bottom sheet). Empty, a new slot says only "Nog geen taken." (nothing can be

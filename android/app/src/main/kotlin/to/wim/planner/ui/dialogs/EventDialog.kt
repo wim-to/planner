@@ -68,6 +68,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -93,7 +95,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import to.wim.planner.R
 import to.wim.planner.data.api.EventDraft
+import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.Contacts
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Guest
 import to.wim.planner.data.model.Guests
@@ -164,7 +168,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var pickingMeeting by remember { mutableStateOf(false) }
     var guests by rememberSaveable(stateSaver = GuestListSaver) { mutableStateOf(existing?.let { Guests.of(it.attendees) }.orEmpty()) }
     var guestText by rememberSaveable { mutableStateOf("") }
-    val knownGuests = remember(model.data.events) { Guests.known(model.data.events) }
+    val contacts by vm.repo.contacts.collectAsState()
+    LaunchedEffect(editGuests) { if (editGuests) vm.repo.loadContacts() }
+    val knownGuests = remember(model.data.events, contacts.list) { Contacts.merge(Guests.known(model.data.events), contacts.list) }
     val ownAddresses = (listOfNotNull(model.data.calendars.firstOrNull { it.primary }?.id, cal) + existing?.attendees.orEmpty().filter { it.self }.map { it.email }).filter { '@' in it }
     var askNotify by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
     var askInvite by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
@@ -319,7 +325,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             ) { Text(stringResource(if (free) R.string.availability_free else R.string.availability_busy), style = MaterialTheme.typography.bodyLarge) }
             FormDivider()
             if (editGuests) {
-                GuestEditor(guests, { guests = it }, guestText, { guestText = it }, ownAddresses, knownGuests)
+                GuestEditor(guests, { guests = it }, guestText, { guestText = it }, ownAddresses, knownGuests, contacts.reauth) {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, vm.signInUrl(Service.GOOGLE).toUri()))
+                }
                 FormDivider()
             }
             FormRow(Icons.Outlined.Place) {
@@ -605,10 +613,11 @@ private val GuestListSaver = listSaver<List<Guest>, String>(
 
 /**
  * "Gasten toevoegen": the guests as chips (tap one to remove it), an address field (Done, comma or
- * semicolon adds it) and suggestions from the guests of the loaded events.
+ * semicolon adds it) and suggestions from the guests of the loaded events and your Google Contacts.
+ * [reauth]: the Google sign-in lacks the contacts scopes; [onSignIn] signs in to Google again.
  */
 @Composable
-private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, text: String, onText: (String) -> Unit, own: List<String>, known: List<Guest>) {
+private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, text: String, onText: (String) -> Unit, own: List<String>, known: List<Guest>, reauth: Boolean, onSignIn: () -> Unit) {
     var invalid by rememberSaveable { mutableStateOf("") }
     fun commit(value: String) {
         if (value.isBlank()) return
@@ -648,6 +657,12 @@ private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, te
     }
     if (invalid.isNotEmpty()) {
         Text(stringResource(R.string.guest_invalid, invalid), Modifier.padding(start = FormIndent, end = 16.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+    }
+    if (reauth) {
+        Row(Modifier.padding(start = FormIndent, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.guests_contacts_reauth), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = onSignIn, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_sign_in_again)) }
+        }
     }
     Guests.suggest(known, text, guests, own).forEach { g ->
         ListItem(

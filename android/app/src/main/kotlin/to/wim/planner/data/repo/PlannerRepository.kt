@@ -24,6 +24,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import to.wim.planner.data.api.ApiException
 import to.wim.planner.data.api.ClickUpClient
 import to.wim.planner.data.api.GoogleScope
+import to.wim.planner.data.api.GoogleContactsClient
 import to.wim.planner.data.api.GoogleTasksClient
 import to.wim.planner.data.api.CuUser
 import to.wim.planner.data.api.EventDraft
@@ -37,6 +38,7 @@ import to.wim.planner.data.auth.NotSignedInException
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.AccountGroups
 import to.wim.planner.data.model.Agenda
+import to.wim.planner.data.model.Contacts
 import to.wim.planner.data.model.LoadedSpan
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.CalendarInfo
@@ -205,6 +207,8 @@ class PlannerRepository(
     private val outbox: Outbox? = null,
     /** Demo mode (debug builds, emulator tests): loads come from here instead of the network. */
     private val demo: DemoServer? = null,
+    /** Google Contacts for the guest field (read only). */
+    private val contactsClient: GoogleContactsClient? = null,
 ) {
     private val _settings = MutableStateFlow(PlannerSettings())
     val settings: StateFlow<PlannerSettings> = _settings.asStateFlow()
@@ -214,6 +218,40 @@ class PlannerRepository(
 
     private val _state = MutableStateFlow(PlannerState())
     val state: StateFlow<PlannerState> = _state.asStateFlow()
+
+    // Google Contacts as guest suggestions, every Google account together. Memory only (never in
+    // the cache file); see loadContacts.
+    private val _contacts = MutableStateFlow(Contacts.State())
+    val contacts: StateFlow<Contacts.State> = _contacts.asStateFlow()
+    private val contactsLock = Mutex()
+    private var contactsKey: String? = null
+    private var contactsAt = 0L
+
+    /**
+     * Loads the Google Contacts of every Google account for the guest field, at most every half
+     * hour, sooner after the Google accounts changed or while the main sign-in lacks the scopes.
+     */
+    suspend fun loadContacts() {
+        val client = contactsClient ?: return
+        if (demo != null) return
+        val accts = listOf(Accounts.MAIN) + accounts.connected(Service.GOOGLE).filter { it != Accounts.MAIN }
+        if (!accounts.isConnected(Service.GOOGLE)) return
+        if (!contactsLock.tryLock()) return
+        try {
+            val key = accts.joinToString(",")
+            val now = clock()
+            if (key == contactsKey && !_contacts.value.reauth && now - contactsAt < Contacts.TTL_MS) return
+            val results = coroutineScope { accts.map { acct -> async { acct to runCatching { client.account(acct).load() }.getOrDefault(Contacts.State()) } }.awaitAll() }
+            contactsKey = key
+            contactsAt = now
+            _contacts.value = Contacts.State(
+                list = Contacts.merge(*results.map { it.second.list }.toTypedArray()),
+                reauth = results.any { (acct, r) -> acct == Accounts.MAIN && r.reauth },
+            )
+        } finally {
+            contactsLock.unlock()
+        }
+    }
 
     private val _notices = MutableSharedFlow<Notice>(extraBufferCapacity = 16)
     val notices: SharedFlow<Notice> = _notices.asSharedFlow()

@@ -888,3 +888,18 @@ only in the debug build (src/debug, checked with `BuildConfig.DEBUG`, switched o
 `run-as` can create) and never reaches the network, so no account or secret is needed in CI. The
 results are also pushed to a branch `emulator-results/<branch>`, readable on GitHub, because
 artifacts can't always be downloaded where the changes are made.
+
+
+## 2026-12-03: Google Contacts as guest suggestions
+
+Wim asked for his Google Contacts when inviting guests. The guest field now also suggests your
+contacts, "other contacts" and (Workspace accounts) the organisation's directory, read through the
+People API. That API only answers at `people.googleapis.com` (not `www.googleapis.com`), so the
+apps reach one more Google host: read only (`GET` on three paths, checked in
+`windows/electron/apiRequest.cjs` and `lib/webSession.js`), with the Google sign-in, and added to
+the website's `connect-src`. Three read-only scopes (`contacts.readonly`,
+`contacts.other.readonly`, `directory.readonly`) were added to the Google sign-in; the People API
+was enabled and the scopes added in Google Cloud on 2026-12-03. The list stays in memory on the
+device (not in the offline copy, not on the server). A sign-in from before keeps working and
+offers to sign in to Google again. The directory scope is harmless for a personal Gmail account
+(Google refuses that call, which is left out).

@@ -46,7 +46,7 @@ Planner on Windows and the web is one React UI (`windows/src/`) that runs in two
 | API clients | `windows/src/lib/google.js`, `notion.js`, `clickup.js` | Calls through `platform.request`; never notify guests unless the user confirms. |
 | UI | `windows/src/App.jsx`, `components/` | Top bar, calendar (day, 3 days, week, month), tasks and time sidebar (a dock on the phone), side panels (one shell, `SidePanel`/`PanelActions`/`PanelForm` in `ui.jsx`, for every panel: event, task, time entry, "+", Tonen, Zoeken, the stop form, Settings and its pickers; pop-ups only for yes / no / OK), first-run setup. |
 
-The website build (`npm run build:web`, Vite `--mode web`) writes `web/dist`, which the worker serves with Workers static assets. Its CSP allows `connect-src 'self' https://www.googleapis.com`: Google Calendar is called directly, Notion and ClickUp through the same-origin proxy (their APIs refuse browser calls).
+The website build (`npm run build:web`, Vite `--mode web`) writes `web/dist`, which the worker serves with Workers static assets. Its CSP allows `connect-src 'self' https://www.googleapis.com https://people.googleapis.com`: Google Calendar, Google Tasks and Google Contacts (read only) are called directly, Notion and ClickUp through the same-origin proxy (their APIs refuse browser calls).
 
 ## System flow
 
