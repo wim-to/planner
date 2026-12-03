@@ -65,6 +65,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,12 +90,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import to.wim.planner.R
 import to.wim.planner.data.api.GoogleCalendarClient
 import to.wim.planner.data.model.CalEvent
@@ -267,6 +266,9 @@ fun TimeGrid(
     // its end. A tap elsewhere, Back or a finished resize lets it go.
     var selectedKey by remember { mutableStateOf<String?>(null) }
     BackHandler(selectedKey != null) { selectedKey = null }
+    // A selected block that is gone (deleted, moved off these days) must not leave its handle behind.
+    val selectedGone = selectedKey != null && blocksByDay.values.none { list -> list.any { it.key == selectedKey } }
+    LaunchedEffect(selectedGone) { if (selectedGone) selectedKey = null }
 
     // Drop target: the hour grid turns a finger position into a time, a slot or a meeting.
     DisposableEffect(drag, days, model) {
@@ -422,10 +424,14 @@ fun TimeGrid(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             val scroll = rememberScrollState()
+            // Once: a rotation keeps the hour the grid was scrolled to.
+            var placed by rememberSaveable { mutableStateOf(false) }
             LaunchedEffect(Unit) {
+                if (placed) return@LaunchedEffect
                 // Open at the current hour when today is shown, else at the start of the day range.
                 val h = GridScroll.openHour(today in days, Dates.minuteOfDay(model.now, zone), model.settings.hoursFrom, model.settings.hoursTo)
                 scroll.scrollTo((h * hourPx).toInt())
+                placed = true
             }
             val outline = MaterialTheme.colorScheme.outlineVariant
             Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
@@ -462,7 +468,7 @@ fun TimeGrid(
                                 selectedKey = selectedKey,
                                 onSelect = { selectedKey = it },
                                 onResizeEvent = onResizeEvent,
-                                modifier = Modifier.width(colW).fillMaxHeight().drawBehind { drawLine(outline, Offset(0f, 0f), Offset(0f, size.height), 1f) },
+                                modifier = Modifier.width(colW).fillMaxHeight().drawBehind { drawLine(outline, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) },
                             )
                         }
                     }
@@ -769,6 +775,8 @@ private fun DayColumn(
             val snapTint = (drag.item as? DragItem.TaskItem)?.takeIf { hitHere?.snapKey == b.key }?.let { model.taskColor(it.task) }
             val box = Modifier.offset(x = x, y = dp(top)).width(width / cols).height(h).padding(1.dp)
                 .then(if (snapTint != null) Modifier.border(3.dp, snapTint, RoundedCornerShape(BLOCK_RADIUS)) else Modifier)
+            // Keyed: a block keeps its own gesture and state when the blocks around it change.
+            key(b.key) {
             when {
                 b.event != null -> EventBlock(
                     b.event, model, drag, box, grab,
@@ -783,6 +791,7 @@ private fun DayColumn(
                     previewEnd = if (selected) resizeEnd else null,
                 )
                 b.task != null -> TaskBlock(b.task, pastColor(model.taskColor(b.task), past), drag, box, grab) { onOpenTask(b.task) }
+            }
             }
         }
         // The selected block's handle: drag it up or down to change where the block ends, in
@@ -846,12 +855,12 @@ private fun DayColumn(
                             clipRect(clipOp = ClipOp.Intersect) {
                                 var y = -size.width
                                 while (y < size.height) {
-                                    drawLine(color, Offset(0f, y + size.width), Offset(size.width, y), 3f)
-                                    y += 8f
+                                    drawLine(color, Offset(0f, y + size.width), Offset(size.width, y), 1.dp.toPx())
+                                    y += 3.dp.toPx()
                                 }
                             }
                         } else {
-                            // Muted like a past event (Wim, 2026-12-03), as on Windows.
+                            // Muted like a past event, as on Windows.
                             drawRect(lerp(color, surface, 0.6f), size = Size(size.width, size.height))
                         }
                     }
@@ -974,14 +983,12 @@ private fun EventBlock(
             Text(
                 e.title.ifBlank { stringResource(R.string.no_title) },
                 color = fg,
-                fontSize = 12.sp,
-                lineHeight = 14.sp,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (!compact) Text(Format.range(e.start, previewEnd ?: e.end), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1)
+        if (!compact) Text(Format.range(e.start, previewEnd ?: e.end), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         kids.forEachIndexed { i, t ->
             if (insertAt == i) InsertionLine(MaterialTheme.colorScheme.primary)
             Row(
@@ -996,7 +1003,7 @@ private fun EventBlock(
                 if (model.takesTasks(e)) Icon(Icons.Rounded.DragIndicator, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(11.dp))
                 Icon(Icons.Outlined.TaskAlt, null, tint = accent, modifier = Modifier.size(11.dp))
                 Spacer(Modifier.width(3.dp))
-                Text(t.title, color = fg, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(t.title, color = fg, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (insertAt != null && insertAt >= kids.size) InsertionLine(MaterialTheme.colorScheme.primary)
@@ -1028,7 +1035,7 @@ fun blockActionLabel(a: BlockMenu.Action): Int = when (a) {
 }
 
 /** The touch area of a selected block's end handle. */
-private val HANDLE = 40.dp
+private val HANDLE = 48.dp
 
 @Composable
 private fun InsertionLine(color: Color) {
@@ -1047,6 +1054,6 @@ private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Mod
     ) {
         Icon(Icons.Outlined.TaskAlt, stringResource(R.string.kind_task), tint = blockAccent(color), modifier = Modifier.size(12.dp).padding(top = 1.dp))
         Spacer(Modifier.width(4.dp))
-        Text(t.title, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(t.title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }

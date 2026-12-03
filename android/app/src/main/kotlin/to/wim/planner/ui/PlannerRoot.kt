@@ -10,6 +10,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.material3.SnackbarHostState
+import to.wim.planner.ui.components.LocalFormStore
+import to.wim.planner.ui.components.LocalSnackbars
+import to.wim.planner.ui.components.Snackbars
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,6 +32,12 @@ import to.wim.planner.viewmodel.PlannerViewModel
 /** Loading, then the first-run setup, then the planner itself. */
 @Composable
 fun PlannerRoot(vm: PlannerViewModel) {
+    val snackbars = remember { Snackbars(SnackbarHostState()) }
+    CompositionLocalProvider(LocalFormStore provides vm.forms, LocalSnackbars provides snackbars) { RootContent(vm) }
+}
+
+@Composable
+private fun RootContent(vm: PlannerViewModel) {
     val context = LocalContext.current
     val view by vm.view.collectAsState()
     val settings by vm.settings.collectAsState()

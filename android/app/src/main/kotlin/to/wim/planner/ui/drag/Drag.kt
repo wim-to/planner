@@ -149,6 +149,9 @@ fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? 
     // This source's token: only the source that lifted the item moves and drops it.
     val token = remember { Any() }
     val hold = rememberUpdatedState(onHold)
+    // The gesture below lives as long as the element: it must lift today's item, not the one it was made with.
+    val currentItem = rememberUpdatedState(item)
+    val currentGrab = rememberUpdatedState(grab)
     // A long press let go near where it began is a hold (the menu), not a drag.
     val travel = remember { HoldTracker() }
     // A source that leaves the screen mid-drag can no longer follow the finger: drop nothing.
@@ -159,10 +162,10 @@ fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? 
             detectDragGesturesAfterLongPress(
                 onDragStart = { local ->
                     val c = coords[0]
-                    val i = item()
+                    val i = currentItem.value()
                     val at = c?.localToWindow(local) ?: local
                     travel.start(at.x, at.y)
-                    if (c != null && i != null && controller.start(i, at, token, grab?.invoke(local) ?: 0.0)) {
+                    if (c != null && i != null && controller.start(i, at, token, currentGrab.value?.invoke(local) ?: 0.0)) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
                 },
