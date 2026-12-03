@@ -33,10 +33,11 @@ object GoogleTasks {
 
     fun dueFor(day: LocalDate?): JsonElement = day?.let { JsonPrimitive(dueValue(it)) } ?: JsonNull
 
-    /** Null for a completed task (the app only lists open ones). */
+    /** Null for a completed task, unless its source loads them too ("Alleen onvoltooide taken" off). */
     fun parseTask(o: JsonObject, listId: String, source: GoogleTasksSource, projectId: String, plan: PlanValues?): Task? {
         val id = o.s("id") ?: return null
-        if (o.s("status") == "completed") return null
+        val completed = o.s("status") == "completed"
+        if (completed && source.openOnly) return null
         val deadline = dueDay(o.s("due"))
         return Task(
             id = key(id),
@@ -45,7 +46,7 @@ object GoogleTasks {
             projectId = projectId,
             sourceKey = source.key,
             title = o.s("title").orEmpty(),
-            statusGroup = "to_do",
+            statusGroup = if (completed) "complete" else "to_do",
             planProp = "planner",
             deadlineProp = "due",
             ps = plan?.ps,

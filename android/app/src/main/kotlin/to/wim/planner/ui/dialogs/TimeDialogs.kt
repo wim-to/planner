@@ -390,7 +390,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
     var description by rememberSaveable { mutableStateOf(fromTask?.title.orEmpty()) }
     var project by rememberSaveable { mutableStateOf(fromTask?.projectId ?: projects.firstOrNull()?.id) }
     var chosen by rememberSaveable { mutableStateOf(fromTask != null) }
-    // "Begonnen om"; null starts now.
+    // "Begonnen om" as chosen; null shows the current time and starts now.
     var since by rememberSaveable { mutableStateOf<Int?>(null) }
     var info by remember { mutableStateOf<PlannerRepository.ExtraInfo?>(null) }
     var extras by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -460,8 +460,12 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
             leading = { ColorDot(hexColor(it.color)) },
             contentPadding = PaddingValues(vertical = 4.dp),
         )
+        // "Begonnen om" shows the current time until it is changed (Wim, 2026-12-03); untouched, the timer starts now.
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OptionalTime(stringResource(R.string.timer_started_at), stringResource(R.string.timer_started_at_hint), since, Dates.minuteOfDay(model.now, model.zone)) { since = it }
+            val label = stringResource(R.string.timer_started_at)
+            Text(label, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge)
+            TimeText(label, since ?: Dates.minuteOfDay(model.now, model.zone), { since = it })
+            if (since != null) IconButton(onClick = { since = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
         }
         if (withOpdracht && !toggl) {
             val list = opdrachten

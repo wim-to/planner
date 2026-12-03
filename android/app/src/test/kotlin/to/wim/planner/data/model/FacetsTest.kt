@@ -29,6 +29,21 @@ class FacetsTest {
     }
 
     @Test
+    fun `a Notion time entry filters on its page properties too`() {
+        val e = TimeEntry("abc", "p", "", 0, facets = f("prop:Soort" to "Overleg", "prop:Factureerbaar" to "yes"))
+        assertEquals(f("src" to "notion", "prop:Soort" to "Overleg", "prop:Factureerbaar" to "yes"), Facets.entryFacets(e))
+        assertTrue(Facets.passes(e, mapOf("prop:Soort" to listOf("Overleg"))) { Facets.entryFacets(it) })
+    }
+
+    @Test
+    fun `notion facets leave out the properties asked to skip`() {
+        val props = PlannerJson.parseToJsonElement(
+            """{"Status":{"type":"status","status":{"name":"Gestopt"}},"Soort":{"type":"select","select":{"name":"Overleg"}}}""",
+        ).jsonObject
+        assertEquals(f("prop:Soort" to "Overleg"), Facets.notionFacets(props, listOf("Status")))
+    }
+
+    @Test
     fun `facets of time entries, Toggl tags billable and project, Notion extra fields without ids`() {
         val toggl = TimeEntry("toggl:5", "p", "", 0, readOnly = true, tags = listOf("klant"), billable = true, togglProjectName = "Site")
         assertEquals(f("src" to "toggl", "tags" to "klant", "billable" to "yes", "prop:Toggl" to "Site"), Facets.entryFacets(toggl))

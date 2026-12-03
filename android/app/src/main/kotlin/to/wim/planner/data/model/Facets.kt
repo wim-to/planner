@@ -37,10 +37,11 @@ object Facets {
     private val UUID = Regex("^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$", RegexOption.IGNORE_CASE)
     private val NOTION_TYPES = setOf("select", "multi_select", "status", "people", "checkbox")
 
-    /** The facets of a Notion page's properties (select, multi-select, status, people, checkbox), in their order. */
-    fun notionFacets(properties: JsonObject?): List<Facet> {
+    /** The facets of a Notion page's properties (select, multi-select, status, people, checkbox), in their order; [skip] names properties that are no filter. */
+    fun notionFacets(properties: JsonObject?, skip: Collection<String> = emptySet()): List<Facet> {
         val out = mutableListOf<Facet>()
         for ((name, v) in properties.orEmpty()) {
+            if (name in skip) continue
             val p = v as? JsonObject ?: continue
             val type = p.s("type") ?: continue
             if (type !in NOTION_TYPES) continue
@@ -75,7 +76,8 @@ object Facets {
 
     /**
      * The facets of a time entry: Toggl's tags, billable and project; for Planner's own entries the
-     * text values of the extra fields ([typeOf] gives a field's type: a checkbox reads yes/no, a
+     * page's own select, multi-select, status, people and checkbox values ([TimeEntry.facets], Wim
+     * 2026-12-03) and the text values of the extra fields ([typeOf] gives a field's type: a checkbox reads yes/no, a
      * multi-select each name; numbers, ids of people and related pages and long text are no filter).
      */
     fun entryFacets(entry: TimeEntry, typeOf: (String, String) -> String? = { _, _ -> null }): List<Facet> {
@@ -87,6 +89,7 @@ object Facets {
             return out
         }
         val out = mutableListOf(Facet(SRC, "notion"))
+        out += entry.facets
         for ((name, v) in entry.extraValues) {
             val values = when (typeOf(entry.projectId, name)) {
                 "checkbox" -> listOf(if (v.lowercase() == "true") YES else NO)

@@ -29,13 +29,13 @@ class GoogleTasksClient(private val caller: ServiceCaller, private val base: Str
         return out
     }
 
-    /** The open tasks of a list, all pages (at most 20). */
-    suspend fun tasks(listId: String): List<JsonObject> {
+    /** The tasks of a list, all pages (at most 20): open ones only, or ([openOnly] false) completed ones too. */
+    suspend fun tasks(listId: String, openOnly: Boolean = true): List<JsonObject> {
         val out = mutableListOf<JsonObject>()
         var page: String? = null
         var n = 0
         do {
-            val url = "$base/lists/${enc(listId)}/tasks?showCompleted=false&showHidden=false&maxResults=100" +
+            val url = "$base/lists/${enc(listId)}/tasks?showCompleted=${!openOnly}&showHidden=${!openOnly}&maxResults=100" +
                 (page?.let { "&pageToken=${enc(it)}" } ?: "")
             val r = caller.obj("GET", url)
             r.a("items").forEach { (it as? JsonObject)?.let(out::add) }

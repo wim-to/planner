@@ -104,6 +104,12 @@ sealed interface TaskSource {
     /** Stable key for errors and caches. */
     val key: String
 
+    /**
+     * "Alleen onvoltooide taken" (Wim, 2026-12-03, Windows' `openOnly`): load only open tasks; on
+     * unless switched off. Off, complete tasks load too and Taken shows them only when its filter asks.
+     */
+    val openOnly: Boolean
+
     companion object {
         /** `dateIs` of a ClickUp or Google Tasks source: the one date is the deadline, or the planning. */
         const val DEADLINE = "deadline"
@@ -129,6 +135,7 @@ data class NotionSource(
     /** Only pages whose people property [assignee] (the first one when null) holds the signed-in Notion user. */
     val mine: Boolean = false,
     val assignee: String? = null,
+    override val openOnly: Boolean = true,
 ) : TaskSource {
     override val key: String get() = "notion:$db"
 }
@@ -146,6 +153,7 @@ data class ClickUpSource(
     override val acct: String? = null,
     /** What the task's one date is: [TaskSource.DEADLINE] (default) or [TaskSource.PLANNING]. */
     val dateIs: String = TaskSource.DEADLINE,
+    override val openOnly: Boolean = true,
 ) : TaskSource {
     override val key: String get() = "clickup:$level:$id"
 }
@@ -158,6 +166,7 @@ data class GoogleTasksSource(
     override val acct: String? = null,
     /** What the task's one date is: [TaskSource.DEADLINE] (default) or [TaskSource.PLANNING]. */
     val dateIs: String = TaskSource.DEADLINE,
+    override val openOnly: Boolean = true,
 ) : TaskSource {
     override val key: String get() = "gtasks:$id"
 }
@@ -311,13 +320,14 @@ object SettingsCodec {
                 NotionSource(
                     it, o.s("title").orEmpty(), o.s("planning")?.ifEmpty { null }, o.s("deadline")?.ifEmpty { null }, o, acctOf(o),
                     manual = o.b("manual") == true, mine = o.b("mine") == true, assignee = o.s("assignee")?.ifEmpty { null },
+                    openOnly = o.b("openOnly") != false,
                 )
             }
             "clickup" -> {
                 val level = o.s("level")?.takeIf { it in listOf("workspace", "space", "folder", "list") } ?: return null
-                o.s("id")?.let { ClickUpSource(level, it, o.s("title").orEmpty(), o.b("mine") ?: true, o.s("team"), o, acctOf(o), TaskSource.dateIs(o.s("dateIs"))) }
+                o.s("id")?.let { ClickUpSource(level, it, o.s("title").orEmpty(), o.b("mine") ?: true, o.s("team"), o, acctOf(o), TaskSource.dateIs(o.s("dateIs")), o.b("openOnly") != false) }
             }
-            "gtasks" -> o.s("id")?.let { GoogleTasksSource(it, o.s("title").orEmpty(), o, acctOf(o), TaskSource.dateIs(o.s("dateIs"))) }
+            "gtasks" -> o.s("id")?.let { GoogleTasksSource(it, o.s("title").orEmpty(), o, acctOf(o), TaskSource.dateIs(o.s("dateIs")), o.b("openOnly") != false) }
             else -> null
         }
     }
@@ -404,6 +414,7 @@ object SettingsCodec {
             src.raw,
             mapOf("type" to JsonPrimitive("notion"), "db" to JsonPrimitive(src.db), "title" to JsonPrimitive(src.title), "planning" to str(src.planning), "deadline" to str(src.deadline),
                 "manual" to JsonPrimitive(src.manual), "mine" to JsonPrimitive(src.mine), "assignee" to str(src.assignee),
+                "openOnly" to JsonPrimitive(src.openOnly),
                 "acct" to src.acct?.let(::JsonPrimitive),
             ),
         )
@@ -412,13 +423,13 @@ object SettingsCodec {
             mapOf(
                 "type" to JsonPrimitive("clickup"), "level" to JsonPrimitive(src.level), "id" to JsonPrimitive(src.id),
                 "title" to JsonPrimitive(src.title), "mine" to JsonPrimitive(src.mine), "team" to src.team?.let(::JsonPrimitive),
-                "dateIs" to JsonPrimitive(src.dateIs),
+                "dateIs" to JsonPrimitive(src.dateIs), "openOnly" to JsonPrimitive(src.openOnly),
                 "acct" to src.acct?.let(::JsonPrimitive),
             ),
         )
         is GoogleTasksSource -> overlay(
             src.raw,
-            mapOf("type" to JsonPrimitive("gtasks"), "id" to JsonPrimitive(src.id), "title" to JsonPrimitive(src.title), "dateIs" to JsonPrimitive(src.dateIs), "acct" to src.acct?.let(::JsonPrimitive)),
+            mapOf("type" to JsonPrimitive("gtasks"), "id" to JsonPrimitive(src.id), "title" to JsonPrimitive(src.title), "dateIs" to JsonPrimitive(src.dateIs), "openOnly" to JsonPrimitive(src.openOnly), "acct" to src.acct?.let(::JsonPrimitive)),
         )
     }
 

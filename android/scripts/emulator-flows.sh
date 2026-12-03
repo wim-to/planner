@@ -259,7 +259,7 @@ result OK schedule-scroll "scrolled down" views-schedule-scrolled.png
 check_tap view-5 Weergave --contains
 check_tap week Week
 check_pref week-view view week
-check_tap filter Tonen
+check_tap filter Agenda
 check_text filter-open "Agenda's"
 back
 check_tap today Vandaag

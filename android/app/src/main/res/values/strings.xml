@@ -129,6 +129,7 @@
     <string name="group_next_month">Next month</string>
     <string name="group_later">Later</string>
     <string name="group_none">No deadline</string>
+    <string name="group_done">Completed</string>
     <string name="not_planned">Not planned</string>
     <string name="planning">Planning</string>
     <string name="task_properties">Properties</string>
@@ -149,7 +150,6 @@
     <string name="timer_start_for">Start timer for %1$s</string>
     <string name="timer_stop">Stop</string>
     <string name="timer_started_at">Start</string>
-    <string name="timer_started_at_hint">Empty: now.</string>
     <string name="timer_stop_at">End</string>
     <string name="timer_stop_at_hint">Empty: now.</string>
     <string name="timer_switch_title">Switch timer?</string>
@@ -236,6 +236,7 @@
     <string name="source_add_clickup">Add ClickUp location</string>
     <string name="source_remove">Remove source</string>
     <string name="source_mine">Only tasks assigned to me</string>
+    <string name="source_open_only">Only incomplete tasks</string>
     <string name="field_planning_property">Planning field</string>
     <string name="field_deadline_property">Deadline field</string>
     <string name="pick_database">Choose a database</string>
@@ -484,9 +485,8 @@
     <string name="task_planned">Planned</string>
     <string name="resize_handle">Drag to change the end</string>
     <string name="more_actions">More actions</string>
-    <string name="filter_calendar">Show</string>
+    <string name="filter_calendar">Calendar</string>
     <string name="view_label">View</string>
-    <string name="filter_calendar_only">These filter the calendar. Tasks and Time each have their own filter.</string>
     <string name="filter_active">filter on</string>
     <string name="slot_merge_hint">Combine in a time slot</string>
     <string name="notice_merged">Put in a time slot</string>
@@ -518,6 +518,18 @@
     <string name="filter_group_deadline">By deadline</string>
     <string name="filter_group_project">By project</string>
     <string name="filter_clear">Clear filters</string>
+    <string name="filter_show_done">Show completed tasks</string>
+    <string name="filter_dates">Date</string>
+    <string name="filter_date_deadline">Deadline</string>
+    <string name="filter_date_planning">Planned</string>
+    <string name="filter_range_any">Any</string>
+    <string name="filter_range_overdue">Past</string>
+    <string name="filter_range_today">Today</string>
+    <string name="filter_range_this_week">This week</string>
+    <string name="filter_range_next_week">Next week</string>
+    <string name="filter_range_this_month">This month</string>
+    <string name="filter_range_none">No date</string>
+    <string name="filter_range_custom">Custom</string>
     <string name="facet_src">Source</string>
     <string name="facet_status">Status</string>
     <string name="facet_priority">Priority</string>

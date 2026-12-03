@@ -165,4 +165,6 @@ data class TimeEntry(
     /** Toggl: the entry's tags and whether it is billable (null: not known), for the filters. */
     val tags: List<String> = emptyList(),
     val billable: Boolean? = null,
+    /** Notion: the page's select, multi-select, status, people and checkbox values (Tijd's filter), not the timer's own status. */
+    val facets: List<Facet> = emptyList(),
 )
