@@ -1,7 +1,7 @@
 // Tijd: the timer in the top bar, the Tijd tab (a column per project for a chosen period), the
 // mini timer's list (running timers and recent entries), the new-timer form (shown by "+" and the
 // Tijd tab) and the stop panel when Notion needs an opdracht or a description first.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowClockwise20Regular, Delete16Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, hhmm, sameDay } from '../lib/dates.js';
@@ -12,7 +12,7 @@ import { canTrackTime } from '../lib/newKinds.js';
 import { filterActive } from '../lib/projectFilter.js';
 import { entryFacets, filterOn, passes } from '../lib/facets.js';
 import { periodRange, timeColumns } from '../lib/timePeriod.js';
-import { TOGGL_EDIT_URL } from '../lib/toggl.js';
+import { TOGGL_EDIT_URL, scopeProjects, startProjectId } from '../lib/toggl.js';
 import { ymd } from '../lib/dates.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
@@ -504,6 +504,86 @@ export function useOpdrachtOptions(project) {
 }
 
 /**
+ * Toggl's own choices for an entry (Wim, 2026-12-03): the Toggl project (within the Planner
+ * project's scope), its task (when the project has tasks) and billable. `value` is
+ * { togglProjectId: '' | id string, taskId: '' | id string, billable: bool }; `own` keeps an
+ * entry's current Toggl project choosable while the list loads or when it is out of scope.
+ * `onProjects` gets the workspace's projects once loaded (to pick a default).
+ */
+export function TogglFields({ cfg, acct = '0', value, onChange, own = null, onProjects }) {
+  const t = useT();
+  const togglWorkspaceProjects = useStore((s) => s.togglWorkspaceProjects);
+  const togglTasks = useStore((s) => s.togglTasks);
+  const [choices, setChoices] = useState(null);
+  const [tasks, setTasks] = useState([]);
+  const wid = cfg ? cfg.workspaceId : null;
+  const scope = cfg ? cfg.scope : null;
+  const scopeId = cfg ? cfg.id : null;
+  const loaded = useRef(onProjects);
+  loaded.current = onProjects;
+  useEffect(() => {
+    if (!wid) return undefined;
+    let live = true;
+    togglWorkspaceProjects(wid, { acct }).then(
+      (list) => {
+        if (!live) return;
+        setChoices(scopeProjects({ scope, id: scopeId }, list));
+        if (loaded.current) loaded.current(list);
+      },
+      () => live && setChoices([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [wid, acct, scope, scopeId, togglWorkspaceProjects]);
+  const pid = value.togglProjectId ? Number(value.togglProjectId) : null;
+  useEffect(() => {
+    let live = true;
+    setTasks([]);
+    if (wid && pid) togglTasks(wid, pid, acct).then((list) => live && setTasks(list));
+    return () => {
+      live = false;
+    };
+  }, [wid, pid, acct, togglTasks]);
+  const known = choices || [];
+  const extra = own && own.id != null && !known.some((x) => x.id === own.id) ? [own] : [];
+  const pick = (id) => {
+    const proj = known.find((x) => String(x.id) === id);
+    onChange({ ...value, togglProjectId: id, taskId: '', billable: proj && typeof proj.billable === 'boolean' ? proj.billable : value.billable });
+  };
+  return (
+    <>
+      <Field label={t('toggl.togglProject')}>
+        <select className="input" value={value.togglProjectId} onChange={(e) => pick(e.target.value)}>
+          {scope !== 'project' && <option value="">{t('toggl.noProject')}</option>}
+          {[...extra, ...known].map((x) => (
+            <option key={x.id} value={String(x.id)}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {tasks.length > 0 && (
+        <Field label={t('toggl.task')}>
+          <select className="input" value={value.taskId} onChange={(e) => onChange({ ...value, taskId: e.target.value })}>
+            <option value="">{t('toggl.noTask')}</option>
+            {tasks.map((x) => (
+              <option key={x.id} value={String(x.id)}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <label className="row small" style={{ gap: 8 }}>
+        <input type="checkbox" checked={!!value.billable} onChange={(e) => onChange({ ...value, billable: e.target.checked })} />
+        {t('toggl.billable')}
+      </label>
+    </>
+  );
+}
+
+/**
  * "Nu starten": description, project, optional "Begonnen om", opdracht and extra fields. Used by
  * "+" (Timer, no time chosen) and by a task's "Timer starten" (the task filled in).
  */
@@ -534,10 +614,26 @@ export function TimerForm({ onDone, task = null }) {
     if (info) setExtra(initialExtraValues(info.defs));
   }, [info]);
   const toggl = !!(project && !project.time && project.toggl);
+  // Toggl: its project (by default the one the scope picks), task and billable; reset per Planner project.
+  const blank = { togglProjectId: '', taskId: '', billable: false, touched: false };
+  const [tg, setTg] = useState(blank);
+  const [tgFor, setTgFor] = useState(projectId);
+  if (tgFor !== projectId) {
+    setTgFor(projectId);
+    setTg(blank);
+  }
+  const defaultTg = (list) =>
+    setTg((v) => {
+      if (v.touched) return v;
+      const pid = startProjectId(project && project.toggl, list);
+      const proj = list.find((x) => x.id === pid);
+      return { ...v, togglProjectId: pid ? String(pid) : '', billable: !!(proj && proj.billable) };
+    });
   const submit = async (e) => {
     e.preventDefault();
     if (toggl) {
-      if (await startTogglTimer({ projectId, description, start: since ? startAt(since) : undefined })) onDone();
+      const togglProjectId = tg.togglProjectId ? Number(tg.togglProjectId) : null;
+      if (await startTogglTimer({ projectId, description, togglProjectId, taskId: tg.taskId ? Number(tg.taskId) : null, billable: tg.billable, start: since ? startAt(since) : undefined })) onDone();
       return;
     }
     if (!info) return;
@@ -557,6 +653,7 @@ export function TimerForm({ onDone, task = null }) {
             ))}
           </select>
         </Field>
+        {toggl && <TogglFields key={projectId} cfg={project.toggl} acct={project.toggl.acct || '0'} value={tg} onChange={(v) => setTg({ ...v, touched: true })} onProjects={defaultTg} />}
         <Field label={t('timer.startedAt')}>
           <input className="input" style={{ width: 'auto', alignSelf: 'flex-start' }} type="time" step="60" value={since || clockNow} onChange={(e) => setSince(e.target.value)} />
         </Field>

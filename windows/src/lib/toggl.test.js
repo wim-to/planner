@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createToggl, isTogglLimit, mapTogglEntries, normalizeToggl, replaceTogglEntry, shouldLoad, startProjectId, togglEditProblem, togglEntryBody, togglStartBody, TOGGL_EDIT_URL } from './toggl.js';
+import { createToggl, isTogglLimit, mapTogglEntries, normalizeToggl, replaceTogglEntry, scopeProjects, shouldLoad, startProjectId, togglEditProblem, togglEntryBody, togglStartBody, TOGGL_EDIT_URL } from './toggl.js';
 
 test('normalizeToggl keeps valid scopes and unknown keys, drops the rest', () => {
   assert.deepEqual(normalizeToggl({ workspaceId: 5, workspaceName: 'W', scope: 'workspace', id: 9, extra: 1 }), { workspaceId: 5, workspaceName: 'W', scope: 'workspace', id: null, name: null, extra: 1 });
@@ -74,8 +74,8 @@ test('the client reads with GET and pages through projects', async () => {
 test('an edit: UTC times, the duration is stop minus start, a running entry keeps no stop', () => {
   const start = new Date('2026-11-30T08:15:00+01:00');
   const end = new Date('2026-11-30T09:45:30+01:00');
-  assert.deepEqual(togglEntryBody({ description: ' Site ', projectId: 11, start, end }), { description: 'Site', project_id: 11, start: '2026-11-30T07:15:00Z', stop: '2026-11-30T08:45:30Z', duration: 5430 });
-  assert.deepEqual(togglEntryBody({ description: '', projectId: null, start, end: null, running: true }), { description: '', project_id: null, start: '2026-11-30T07:15:00Z', stop: null, duration: -1 });
+  assert.deepEqual(togglEntryBody({ description: ' Site ', projectId: 11, start, end }), { description: 'Site', project_id: 11, task_id: null, start: '2026-11-30T07:15:00Z', stop: '2026-11-30T08:45:30Z', duration: 5430 });
+  assert.deepEqual(togglEntryBody({ description: '', projectId: null, start, end: null, running: true }), { description: '', project_id: null, task_id: null, start: '2026-11-30T07:15:00Z', stop: null, duration: -1 });
   assert.equal(togglEntryBody({ description: 'x', projectId: '', start, end }).project_id, null, 'no project');
   assert.equal(togglEditProblem({ start, end, running: false }), null);
   assert.equal(togglEditProblem({ start: end, end: start, running: false }), 'end');
@@ -103,11 +103,26 @@ test('after an edit the shown entry is replaced from the answer, or removed', ()
 
 test('starting a Toggl timer: a running entry, and the Toggl project from the scope', () => {
   const body = togglStartBody({ workspaceId: 5, description: ' Mail ', projectId: 9, start: new Date('2026-12-03T10:00:00.123Z') });
-  assert.deepEqual(body, { created_with: 'Planner', workspace_id: 5, description: 'Mail', project_id: 9, start: '2026-12-03T10:00:00Z', duration: -1 });
+  assert.deepEqual(body, { created_with: 'Planner', workspace_id: 5, description: 'Mail', project_id: 9, task_id: null, start: '2026-12-03T10:00:00Z', duration: -1 });
   assert.equal(togglStartBody({ workspaceId: 5, description: '', projectId: null }).project_id, null);
   const projects = [{ id: 3, name: 'Zeta', client_id: 7 }, { id: 2, name: 'Alfa', client_id: 7 }, { id: 4, name: 'Aaa', client_id: 7, active: false }, { id: 1, name: 'Ander', client_id: 8 }];
   assert.equal(startProjectId({ scope: 'project', id: 11 }, projects), 11);
   assert.equal(startProjectId({ scope: 'client', id: 7 }, projects), 2);
   assert.equal(startProjectId({ scope: 'client', id: 99 }, projects), null);
   assert.equal(startProjectId({ scope: 'workspace' }, projects), null);
+});
+
+test('a Toggl timer with a task and billable; the projects of the scope', () => {
+  const body = togglStartBody({ workspaceId: 5, description: 'Mail', projectId: 9, taskId: 70, billable: true, start: new Date('2026-12-03T10:00:00Z') });
+  assert.equal(body.task_id, 70);
+  assert.equal(body.billable, true);
+  assert.equal(togglStartBody({ workspaceId: 5, description: '', projectId: null, taskId: 70 }).task_id, null, 'no task without a project');
+  assert.equal('billable' in togglStartBody({ workspaceId: 5, description: '' }), false, 'billable left to Toggl when not chosen');
+  const edit = togglEntryBody({ description: 'x', projectId: 9, taskId: 70, billable: false, start: new Date('2026-12-03T10:00:00Z'), running: true });
+  assert.deepEqual([edit.task_id, edit.billable], [70, false]);
+  const projects = [{ id: 3, name: 'Zeta', client_id: 7 }, { id: 2, name: 'Alfa', client_id: 7 }, { id: 4, name: 'Aaa', client_id: 7, active: false }, { id: 1, name: 'Ander', client_id: 8 }];
+  assert.deepEqual(scopeProjects({ scope: 'client', id: 7 }, projects).map((p) => p.id), [2, 3]);
+  assert.deepEqual(scopeProjects({ scope: 'project', id: 1 }, projects).map((p) => p.id), [1]);
+  assert.deepEqual(scopeProjects({ scope: 'workspace' }, projects).map((p) => p.id), [2, 1, 3]);
+  assert.deepEqual(scopeProjects(null, projects), []);
 });
