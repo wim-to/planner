@@ -1,0 +1,16 @@
+12-03 08:16:35.260  3774  3774 W System.err: REPRO refresh 2026-10-19T00:00:00Z .. 2027-01-11T00:00:00Z
+12-03 08:16:41.239  3774  3774 W System.err: REPRO follow first=2026-11-30 base=2026-11-30 running=false offset=0.0
+12-03 08:16:55.677  3774  3774 W System.err: REPRO dragStart base=2026-11-30 offset=0.0
+12-03 08:16:55.678  3774  3774 W System.err: REPRO drag amount=-151.5 offset=0.0
+12-03 08:16:55.744  3774  3774 W System.err: REPRO drag amount=-123.75 offset=-151.5
+12-03 08:16:55.895  3774  3774 W System.err: REPRO dragEnd offset=-275.25 v=0.0 colPx=137.78572
+12-03 08:16:56.710  3774  3774 W System.err: REPRO settle cols=0 base=2026-11-30
+12-03 08:16:58.658  3774  3774 W System.err: REPRO dragStart base=2026-11-30 offset=0.0
+12-03 08:16:58.658  3774  3774 W System.err: REPRO drag amount=-18.375 offset=0.0
+12-03 08:16:58.675  3774  3774 W System.err: REPRO drag amount=-65.625 offset=-18.375
+12-03 08:16:58.693  3774  3774 W System.err: REPRO drag amount=-67.771484 offset=-84.0
+12-03 08:16:58.778  3774  3774 W System.err: REPRO dragEnd offset=-151.77148 v=-3824.6414 colPx=137.78572
+12-03 08:16:59.523  3774  3774 W System.err: REPRO settle cols=7 base=2026-12-07
+12-03 08:17:00.976  3774  3774 W System.err: REPRO follow first=2026-12-07 base=2026-12-07 running=false offset=0.0
+12-03 08:17:34.240  3774  3774 W System.err: REPRO refresh 2026-11-23T00:00:00Z .. 2027-01-11T00:00:00Z
+12-03 08:18:35.447  3774  3774 W System.err: REPRO refresh 2026-11-23T00:00:00Z .. 2027-01-11T00:00:00Z
