@@ -211,10 +211,10 @@ async function walk() {
     await waitText('Welkom bij Planner');
     await waitText('Stap 1 van 5');
   });
-  await step(flow, 'Skip the setup', 'Shows the sign-in card "Meld je aan bij Google" and the top bar', async () => {
+  await step(flow, 'Skip the setup', 'Shows the sign-in card "Meld je aan bij Google" and the top bar (search, settings; the calendar buttons come with the calendar)', async () => {
     await click('Overslaan');
     await waitText('Meld je aan bij Google');
-    await waitText('Vandaag');
+    await waitFor('the button "Zoeken (Ctrl+K)"', () => evaluate(`${inPage(findByLabel, 'Zoeken (Ctrl+K)')} !== null`));
   });
   await step(flow, 'Search', 'Search opens; a search without results says "Niets gevonden."', async () => {
     await click('Zoeken (Ctrl+K)');
@@ -265,8 +265,9 @@ async function walk() {
     await waitText('Meld je aan bij Google');
   });
   await step(flow, 'Mini timer', 'The mini timer shows its own small screen', async () => {
-    await viewport(340, 620);
+    // The mini timer button is not on a phone-sized window, so click it first.
     await click('Mini-timer');
+    await viewport(340, 620);
     await waitFor('the mini timer', () => evaluate('document.querySelector(".mini") !== null'));
     await waitFor('the button "Volledig venster"', () => evaluate(`${inPage(findByLabel, 'Volledig venster')} !== null`));
   });
