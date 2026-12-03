@@ -450,14 +450,19 @@ adb shell input swipe 300 900 300 1700 300; sleep 1.5
 dump
 lies=$($UI find "$OUT/ui.xml" "Verjaardag Lies" --contains) || lies=
 ly=${lies#* }
+# The running timer's bar names the same task: only look above it.
+stop=$($UI find "$OUT/ui.xml" Stoppen) || stop=
+low=2000
+[ -n "$stop" ] && low=$(( ${stop#* } - 110 ))
 at=
 if [ -n "$lies" ]; then
-  at=$($UI find "$OUT/ui.xml" "Offerte uitwerken" --between $((ly + 150)) 2000) || at=
-  if [ -n "$at" ] && [ "${at#* }" -gt $((ly + 450)) ]; then
-    adb shell input swipe 300 1500 300 1250 1500; sleep 1.5
+  # Scroll the hours slowly (no fling) until the task's slot sits just below the all-day row.
+  for try in 1 2 3 4 5 6 7 8; do
+    at=$($UI find "$OUT/ui.xml" "Offerte uitwerken" --between $((ly + 150)) $low) || at=
+    [ -n "$at" ] && [ "${at#* }" -le $((ly + 450)) ] && break
+    adb shell input swipe 300 1200 300 950 1500; sleep 1.5
     dump
-    at=$($UI find "$OUT/ui.xml" "Offerte uitwerken" --between $((ly + 150)) 2000) || at=
-  fi
+  done
 fi
 if [ -n "$at" ] && [ -n "$lies" ]; then
   shot "$FLOW-before"
