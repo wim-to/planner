@@ -32,7 +32,7 @@ planner/
 │   ├── .nvmrc                        Node.js version (24), used by CI and for development
 │   ├── package.json                  Scripts (dev, build, build:web, check, dist, dist:dev), electron-builder config
 │   ├── vite.config.js                One UI, two modes: Electron (app://, CSP connect-src 'self') and `--mode web`
-│   │                                 (out to ../web/dist, CSP allows www.googleapis.com)
+│   │                                 (out to ../web/dist, CSP allows www.googleapis.com, people.googleapis.com)
 │   ├── index.html                    Entry HTML (title "Planner")
 │   ├── assets/                       icon.ico, icon-256.png (d-kalender-taart)
 │   ├── electron-builder.dev.cjs      Dev installer: same build, installs as "Planner Dev" with its own NSIS guid

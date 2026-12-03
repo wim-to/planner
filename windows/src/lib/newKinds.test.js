@@ -29,6 +29,9 @@ test('time tracking needs Notion and a project with time', () => {
   assert.equal(canTrackTime([{ id: 'a', time: null }], on), false);
   assert.equal(canTrackTime([{ id: 'a', time: { db: 'x' } }], { notion: { connected: false } }), false);
   assert.equal(canTrackTime([], on), false);
+  // Toggl Track counts too, with its account connected.
+  assert.equal(canTrackTime([{ id: 't', toggl: { workspaceId: 1, scope: 'workspace' } }], { toggl: { connected: true } }), true);
+  assert.equal(canTrackTime([{ id: 't', toggl: { workspaceId: 1, scope: 'workspace' } }], { toggl: { connected: false } }), false);
 });
 
 test('a task goes in a connected Notion database or ClickUp list', () => {

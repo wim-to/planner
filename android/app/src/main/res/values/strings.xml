@@ -98,6 +98,7 @@
     <string name="notify_guests_yes">Notify</string>
     <string name="notify_guests_no">Don\'t notify</string>
     <string name="guests_add">Add guests</string>
+    <string name="guests_contacts_reauth">Sign in to Google again to suggest your contacts.</string>
     <string name="guest_remove">Remove %1$s</string>
     <string name="guest_invalid">Not a valid email address: %1$s</string>
     <string name="invite_guests_title">Email the guests?</string>
@@ -207,7 +208,6 @@
 
     <!-- Settings -->
     <string name="settings">Settings</string>
-    <string name="settings_synced">Synced to your other devices</string>
     <string name="settings_accounts">Accounts</string>
     <string name="settings_calendars">Calendars</string>
     <string name="settings_projects">Projects</string>
@@ -223,12 +223,6 @@
     <string name="calendars_other">Shared and other</string>
     <string name="calendar_read_only">Read only</string>
     <string name="calendar_busy_only">Free/busy only</string>
-    <string name="calendar_add">Add a shared calendar</string>
-    <string name="calendar_add_hint">E-mail address or calendar ID</string>
-    <string name="calendar_add_action">Add</string>
-    <string name="notice_calendar_added">%1$s added</string>
-    <string name="notice_calendar_not_found">No calendar with that address, or it isn\'t shared with you</string>
-    <string name="notice_calendar_sign_in_again">Sign in to Google again to add calendars</string>
     <string name="device_calendars">Calendars on this phone</string>
     <string name="device_calendar_label">On this phone</string>
     <string name="slot_calendar">Calendar for time slots</string>
@@ -236,8 +230,6 @@
     <string name="project_new">New project</string>
     <string name="project_edit">Edit project</string>
     <string name="project_delete_title">Delete this project?</string>
-    <string name="project_hidden">Hidden</string>
-    <string name="project_hidden_help">Its tasks are not shown in Tasks or the calendar.</string>
     <string name="sources">Task sources</string>
     <string name="sources_none">No sources yet.</string>
     <string name="sources_connect_first">Connect Notion or ClickUp first.</string>
@@ -263,7 +255,6 @@
     <string name="time_running_option">Status while running</string>
     <string name="time_done_option">Status when stopped</string>
     <string name="time_task_relation">Task relation</string>
-    <string name="time_opdracht_relation">Assignment relation</string>
     <string name="time_description_required">Description required</string>
     <string name="time_rounding">Round to</string>
     <string name="time_incomplete">Choose the database, the date field and the status field.</string>
@@ -388,7 +379,6 @@
     <string name="timer_needs_description">Add a description in the app to stop this timer.</string>
     <string name="day_no_events">No events</string>
     <string name="event_add">Add event</string>
-    <string name="time_title_prop">Description field</string>
     <string name="time_db_change">Other database</string>
     <string name="time_not_time_db">%1$s has no date and status field, so it cannot hold time entries.</string>
     <plurals name="month_more">
@@ -439,11 +429,7 @@
     <string name="extra_required_before_stop">Fill in the required fields (red) before you stop.</string>
     <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->
     <string name="time_running_list">Running timers</string>
-    <string name="time_recent">Recent</string>
-    <string name="time_group_by_project">Group by project</string>
     <string name="time_no_project">No project</string>
-    <string name="time_recent_none">No stopped time entries yet.</string>
-    <string name="time_recent_error">Recent time entries could not be loaded.</string>
     <string name="timer_restart">Start again with the same details</string>
     <string name="timer_continue_here">Continue here</string>
     <string name="timer_this_device">On this device</string>
@@ -471,7 +457,7 @@
     <string name="toggl_scope">Scope</string>
     <string name="toggl_client">Client</string>
     <string name="toggl_project">Project</string>
-    <string name="toggl_read_only">Planner shows and edits Toggl entries; timers are started in Toggl.</string>
+    <string name="toggl_read_only">You can also start and stop Toggl timers in Planner, and change or delete entries here.</string>
     <string name="toggl_remove">Turn off Toggl for this project</string>
     <string name="toggl_no_description">(no description)</string>
     <string name="toggl_no_project">(no project)</string>
@@ -513,4 +499,37 @@
     <string name="notice_cloned">Time slot made</string>
     <string name="notice_split">Time slot split</string>
     <string name="notice_fitted">Time slot fitted</string>
+    <!-- Main tabs and the Tijd tab's period (as the PC) -->
+    <string name="main_calendar">Calendar</string>
+    <string name="period_week">This week</string>
+    <string name="period_month">This month</string>
+    <string name="period_custom">Custom</string>
+    <string name="period_from">From</string>
+    <string name="period_to">To</string>
+    <string name="period_total">Total</string>
+    <string name="period_none">No entries in this period</string>
+    <string name="time_now">now</string>
+    <string name="time_not_set_up">Connect Notion and choose a time-tracking database for a project.</string>
+    <string name="filter_projects">Projects</string>
+    <string name="filter_group">Group</string>
+    <string name="filter_group_deadline">By deadline</string>
+    <string name="filter_group_project">By project</string>
+    <string name="filter_clear">Clear filters</string>
+    <string name="facet_src">Source</string>
+    <string name="facet_status">Status</string>
+    <string name="facet_priority">Priority</string>
+    <string name="facet_tags">Tags</string>
+    <string name="facet_assignee">Assigned to</string>
+    <string name="facet_billable">Billable</string>
+    <string name="facet_yes">Yes</string>
+    <string name="facet_no">No</string>
+    <string name="extra_default">Default value</string>
+    <string name="extra_default_on">On by default</string>
+    <string name="source_assignee_prop">Who (people property)</string>
+    <string name="source_date_is">The date is</string>
+    <string name="source_date_is_deadline">The deadline</string>
+    <string name="source_date_is_planning">The planning</string>
+    <string name="source_dates_none">Without a date property Planner can\'t plan or sort these tasks.</string>
+    <string name="source_dates_deadline_only">Planner keeps the planning itself. The tasks show in Tasks by their deadline.</string>
+    <string name="source_dates_planning_only">The date is the planning: these tasks show in the calendar only, not in Tasks or the sidebar.</string>
 </resources>

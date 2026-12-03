@@ -5,7 +5,7 @@ import kotlinx.serialization.json.JsonObject
 
 /** A Toggl Track project of a workspace (for the project and client scopes and the entry's label). */
 @Serializable
-data class TogglProject(val id: Long, val name: String, val clientId: Long? = null)
+data class TogglProject(val id: Long, val name: String, val clientId: Long? = null, val active: Boolean = true)
 
 /** A Toggl client, for the "Klant" choice in Settings. */
 data class TogglClientRef(val id: Long, val name: String)
@@ -34,6 +34,9 @@ data class TogglRawEntry(
     val end: Long?,
     val running: Boolean,
     val acct: String = "0",
+    val tags: List<String> = emptyList(),
+    /** Null when Toggl does not say. */
+    val billable: Boolean? = null,
 )
 
 /** What the Toggl entry screen saves: [stop] is ignored for a running entry. */
@@ -71,7 +74,41 @@ object Toggl {
             end = stop?.coerceAtLeast(start),
             running = running,
             acct = acct,
+            tags = o.a("tags").mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content },
+            billable = o.b("billable"),
         )
+    }
+
+    /**
+     * The body of `POST workspaces/{wid}/time_entries` that starts a timer at [start]: a running
+     * entry (duration -1, no stop), as Windows' togglStartBody.
+     */
+    fun startBody(workspaceId: Long, description: String, projectId: Long?, start: Long): JsonObject = jsonOf(
+        "created_with" to "Planner",
+        "workspace_id" to workspaceId,
+        "description" to description.trim(),
+        "project_id" to projectId?.takeIf { it > 0 },
+        "start" to iso(start / 1000 * 1000),
+        "duration" to -1L,
+    )
+
+    /**
+     * The Toggl project a new timer of a Planner project gets: the chosen Toggl project (project
+     * scope), the first active project of the client by name (client scope), or none (workspace).
+     */
+    fun startProjectId(cfg: TogglConfig?, workspaceProjects: List<TogglProject>): Long? = when (cfg?.scope) {
+        TogglConfig.PROJECT -> cfg.id
+        TogglConfig.CLIENT -> workspaceProjects.filter { it.clientId != null && it.clientId == cfg.id && it.active }.minWithOrNull(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })?.id
+        else -> null
+    }
+
+    /**
+     * [list] after [started] began: Toggl stops the account's other running timer, so that one is
+     * shown as stopped at the new start; the new entry is added or replaces its old copy.
+     */
+    fun afterStart(list: List<TogglRawEntry>, started: TogglRawEntry): List<TogglRawEntry> {
+        val others = list.filter { it.id != started.id }.map { if (it.running && it.acct == started.acct) it.copy(running = false, end = maxOf(it.start, started.start)) else it }
+        return others + started
     }
 
     /**
@@ -107,7 +144,7 @@ object Toggl {
 
     fun parseProject(o: JsonObject): TogglProject? {
         val id = o.l("id") ?: return null
-        return TogglProject(id, o.s("name").orEmpty(), (o.l("client_id") ?: o.l("cid"))?.takeIf { it > 0 })
+        return TogglProject(id, o.s("name").orEmpty(), (o.l("client_id") ?: o.l("cid"))?.takeIf { it > 0 }, o.b("active") != false)
     }
 
     fun parseWorkspace(o: JsonObject): TogglWorkspace? = o.l("id")?.let { TogglWorkspace(it, o.s("name").orEmpty()) }
@@ -170,9 +207,29 @@ object Toggl {
                 togglProjectId = e.projectId,
                 togglWorkspaceId = e.workspaceId,
                 togglAcct = e.acct,
+                tags = e.tags,
+                billable = e.billable,
             )
         }.sortedBy { it.start }
     }
+
+    /**
+     * The shown entry of a timer just started for [project]: as the matching gives it, else (its
+     * Toggl project does not match the scope) under [project] all the same until the next load.
+     */
+    fun shown(raw: TogglRawEntry, project: Project, projects: List<Project>, catalog: Map<Long, List<TogglProject>>): TimeEntry =
+        entries(listOf(raw), projects, catalog).firstOrNull()
+            ?: entries(listOf(raw), listOf(project.copy(toggl = project.toggl?.copy(scope = TogglConfig.WORKSPACE, id = null))), catalog).firstOrNull()
+            ?: TimeEntry(entryId(raw.id), project.id, raw.description, raw.start, raw.end, raw.running, readOnly = true, togglProjectId = raw.projectId, togglWorkspaceId = raw.workspaceId, togglAcct = raw.acct)
+
+    /**
+     * A shown list (the Tijd tab's) after [started] began: the other running entries of its Toggl
+     * account are shown as stopped at its start, and it is added or replaces its old copy.
+     */
+    fun shownAfterStart(list: List<TimeEntry>, started: TimeEntry): List<TimeEntry> =
+        list.filter { it.id != started.id }.map {
+            if (it.running && togglId(it.id) != null && it.togglAcct == started.togglAcct) it.copy(running = false, end = maxOf(it.start, started.start)) else it
+        } + started
 
     /** The catalog the matching needs, from what is cached. */
     fun catalog(cache: Map<Long, TogglProjectsCache>): Map<Long, List<TogglProject>> = cache.mapValues { it.value.projects }

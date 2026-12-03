@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { normalizePeriod, periodQuery, periodRange, timeColumns } from './timePeriod.js';
+import { ymd } from './dates.js';
+
+process.env.TZ = 'Europe/Brussels';
+
+const at = (s) => new Date(`2026-12-${s}:00`);
+const projects = [
+  { id: 'a', name: 'A', time: { db: 'x' } },
+  { id: 'b', name: 'B', toggl: { workspaceId: 1 } },
+  { id: 'c', name: 'C', time: null, toggl: null },
+];
+
+test('a stored period falls back to this week; a custom period keeps its days in order', () => {
+  assert.deepEqual(normalizePeriod(null), { kind: 'week' });
+  assert.deepEqual(normalizePeriod({ kind: 'month' }), { kind: 'month' });
+  assert.deepEqual(normalizePeriod({ kind: 'custom' }), { kind: 'week' });
+  assert.deepEqual(normalizePeriod({ kind: 'custom', from: '2026-12-10', to: '2026-12-01' }), { kind: 'custom', from: '2026-12-01', to: '2026-12-10' });
+});
+
+test('week, month and custom ranges', () => {
+  const now = new Date(2026, 11, 3, 15, 0); // Thursday
+  const w = periodRange({ kind: 'week' }, now, 1);
+  assert.equal(ymd(w.from), '2026-11-30');
+  assert.equal(ymd(w.to), '2026-12-07');
+  assert.equal(ymd(periodRange({ kind: 'week' }, now, 0).from), '2026-11-29');
+  const m = periodRange({ kind: 'month' }, now);
+  assert.equal(ymd(m.from), '2026-12-01');
+  assert.equal(ymd(m.to), '2027-01-01');
+  const c = periodRange({ kind: 'custom', from: '2026-11-02', to: '2026-11-04' }, now);
+  assert.equal(ymd(c.from), '2026-11-02');
+  assert.equal(ymd(c.to), '2026-11-05');
+});
+
+test('the Notion query covers the period on the date property, newest first', () => {
+  const q = periodQuery({ date: 'Datum' }, new Date(2026, 11, 1), new Date(2026, 11, 8));
+  assert.deepEqual(q.filter.and[0], { property: 'Datum', date: { on_or_after: '2026-12-01' } });
+  assert.deepEqual(q.filter.and[1], { property: 'Datum', date: { before: '2026-12-08' } });
+  assert.equal(q.sorts[0].direction, 'descending');
+});
+
+test('columns per time project, newest first, totals and the grand total', () => {
+  const from = at('01T00:00');
+  const to = at('08T00:00');
+  const entries = [
+    { id: '1', projectId: 'a', start: at('01T09:00'), end: at('01T10:00') },
+    { id: '2', projectId: 'a', start: at('02T09:00'), end: at('02T09:30') },
+    { id: '3', projectId: 'b', start: at('02T13:00'), end: at('02T13:15') },
+    { id: '4', projectId: 'a', start: at('09T09:00'), end: at('09T10:00') }, // after the period
+    { id: '2', projectId: 'a', start: at('02T09:00'), end: at('02T09:30') }, // twice
+  ];
+  const { columns, total } = timeColumns({ entries, projects, from, to, now: at('03T12:00') });
+  assert.deepEqual(columns.map((c) => c.projectId), ['a', 'b']);
+  assert.deepEqual(columns[0].entries.map((e) => e.id), ['2', '1']);
+  assert.deepEqual(columns.map((c) => c.minutes), [90, 15]);
+  assert.equal(total, 105);
+});
+
+test('hidden projects leave out; a running timer shows first and counts from the period start up to now', () => {
+  const from = at('01T00:00');
+  const to = at('08T00:00');
+  const entries = [
+    { id: 'r', projectId: 'a', start: new Date(2026, 10, 30, 23, 0), end: null, running: true },
+    { id: '1', projectId: 'a', start: at('02T09:00'), end: at('02T10:00') },
+    { id: '3', projectId: 'b', start: at('02T13:00'), end: at('02T13:15') },
+  ];
+  const { columns, total } = timeColumns({ entries, projects, hidden: ['b'], from, to, now: at('01T01:00') });
+  assert.deepEqual(columns.map((c) => c.projectId), ['a']);
+  assert.deepEqual(columns[0].entries.map((e) => e.id), ['r', '1']);
+  assert.equal(columns[0].minutes, 60 + 60);
+  assert.equal(total, 120);
+});
+
+test('entries of a removed project share a last column', () => {
+  const from = at('01T00:00');
+  const to = at('08T00:00');
+  const { columns } = timeColumns({ entries: [{ id: '9', projectId: 'gone', start: at('02T09:00'), end: at('02T09:10') }], projects, from, to });
+  assert.deepEqual(columns.map((c) => c.projectId), ['a', 'b', null]);
+  assert.equal(columns[2].minutes, 10);
+});

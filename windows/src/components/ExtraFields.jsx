@@ -33,7 +33,7 @@ export function useExtraDefs(projectId) {
   return info;
 }
 
-function Input({ def, value, onChange, onCommit, invalid, id }) {
+export function ExtraInput({ def, value, onChange, onCommit, invalid, id }) {
   const t = useT();
   const common = { id, className: 'input', 'aria-invalid': invalid || undefined, onBlur: onCommit, style: invalid ? { borderColor: 'var(--danger)' } : undefined };
   const text = (type, extra = {}) => <input {...common} {...extra} type={type} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
@@ -117,7 +117,7 @@ export function ExtraFields({ info, values, onChange, onCommit = () => {}, inval
             <span id={`${id}-l`} className="row" style={bad ? { color: 'var(--danger)' } : undefined}>
               {label}
             </span>
-            <Input def={d} id={id} value={values[d.name]} invalid={bad} onChange={(v) => onChange(d.name, v)} onCommit={() => onCommit(d.name)} />
+            <ExtraInput def={d} id={id} value={values[d.name]} invalid={bad} onChange={(v) => onChange(d.name, v)} onCommit={() => onCommit(d.name)} />
           </Wrap>
         );
       })}

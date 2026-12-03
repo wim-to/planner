@@ -39,11 +39,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import to.wim.planner.data.model.SharedCalendars
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.runtime.LaunchedEffect
 import to.wim.planner.data.model.AppLanguage
 import to.wim.planner.data.model.DisplayFormat
@@ -132,13 +129,6 @@ fun SettingsScreen(
     }
 
     FullScreenDialog(title = stringResource(R.string.settings), confirm = null, onDismiss = onDismiss, onConfirm = {}, large = true, back = true) {
-        // Everything below is stored in Planner's own synced settings.
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            PlaceIcon(Place.PLANNER)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.settings_synced), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-
         SectionTitle(stringResource(R.string.settings_accounts))
         AccountsSection(vm, accounts, accountLists, onSignIn)
 
@@ -190,9 +180,8 @@ fun SettingsScreen(
                 phoneCals.forEach { calendarRow(it) }
             }
         }
-        if (calendars.isNotEmpty()) AddSharedCalendar(vm)
         DeviceCalendarsSwitch(vm)
-        SectionTitle(stringResource(R.string.slot_calendar), place = Place.GOOGLE)
+        SectionTitle(stringResource(R.string.slot_calendar))
         ChoiceField(
             label = stringResource(R.string.field_calendar),
             value = calendars.firstOrNull { it.id == settings.slotCal }?.name ?: stringResource(R.string.none),
@@ -276,8 +265,6 @@ fun SettingsScreen(
             optionLabel = { stringResource(if (it == "12h") R.string.time_12h else R.string.time_24h) },
             onChoose = { f -> vm.updateSettings { it.copy(timeFormat = f) } },
         )
-        SwitchRow(title = stringResource(R.string.show_notion_link), checked = settings.showNotionLink, onChange = { v -> vm.updateSettings { it.copy(showNotionLink = v) } })
-        SwitchRow(title = stringResource(R.string.show_archive_action), checked = settings.showArchiveAction, onChange = { v -> vm.updateSettings { it.copy(showArchiveAction = v) } })
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // Kept on this device only (as Time Tracker), off by default so the app's own colours show.
             SwitchRow(
@@ -287,6 +274,10 @@ fun SettingsScreen(
                 onChange = vm::setDynamicColor,
             )
         }
+        // "Tijdregistratie": its own heading in the display section, as on the PC.
+        GroupLabel(stringResource(R.string.time_tracking))
+        SwitchRow(title = stringResource(R.string.show_notion_link), checked = settings.showNotionLink, onChange = { v -> vm.updateSettings { it.copy(showNotionLink = v) } })
+        SwitchRow(title = stringResource(R.string.show_archive_action), checked = settings.showArchiveAction, onChange = { v -> vm.updateSettings { it.copy(showArchiveAction = v) } })
 
         SectionTitle(stringResource(R.string.settings_backup))
         SettingRow(title = stringResource(R.string.action_export), icon = Icons.Outlined.FileUpload, onClick = { export.launch("planner-settings.json") })
@@ -591,39 +582,5 @@ private fun GroupLabel(text: String) {
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-    )
-}
-
-/** A calendar someone shared with you: their e-mail address, the calendar ID or its Google Calendar link. */
-@Composable
-private fun AddSharedCalendar(vm: PlannerViewModel) {
-    var text by rememberSaveable { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    val address = SharedCalendars.address(text)
-    val add = {
-        if (address != null && !busy) {
-            busy = true
-            vm.addCalendar(address) { ok ->
-                busy = false
-                if (ok) text = ""
-            }
-        }
-    }
-    val addLabel = stringResource(R.string.calendar_add_action)
-    OutlinedTextField(
-        value = text,
-        onValueChange = { text = it },
-        label = { Text(stringResource(R.string.calendar_add)) },
-        placeholder = { Text(stringResource(R.string.calendar_add_hint)) },
-        singleLine = true,
-        enabled = !busy,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done, autoCorrectEnabled = false),
-        keyboardActions = KeyboardActions(onDone = { add() }),
-        trailingIcon = {
-            IconButton(onClick = { add() }, enabled = address != null && !busy) {
-                Icon(Icons.Outlined.Add, contentDescription = addLabel)
-            }
-        },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
     )
 }

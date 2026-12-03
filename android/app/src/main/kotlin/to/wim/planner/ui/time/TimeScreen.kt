@@ -2,13 +2,10 @@ package to.wim.planner.ui.time
 
 import android.content.Intent
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,22 +13,26 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,159 +40,275 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import to.wim.planner.R
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.Facets
+import to.wim.planner.data.model.TimeColumn
 import to.wim.planner.data.model.TimeEntry
-import to.wim.planner.data.model.TimeGroups
+import to.wim.planner.data.model.TimePeriod
+import to.wim.planner.data.model.TimePeriods
 import to.wim.planner.data.model.TimeTracking
+import to.wim.planner.data.model.Toggl
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.components.ConfirmDialog
+import to.wim.planner.ui.components.DatePickerButton
+import to.wim.planner.ui.components.Place
+import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.dialogs.DeleteEntryConfirm
 import to.wim.planner.viewmodel.PlannerViewModel
+import to.wim.planner.viewmodel.ViewState
 
 /**
- * "Tijd", the second tab next to Taken (bottom sheet on a phone, side pane on a tablet), as Time
- * Tracker's main screen: "Lopende timers" when more than one runs (stop, open, discard, continue
- * here) and "Recent", the last 15 stopped entries from Notion and Toggl Track with ▶. [hidden] is
- * Tijd's own project filter; "Per project groeperen" sits in that filter ([TimeFilterSheet]).
+ * The Tijd tab (as the PC's Tijd tab): a period (this week, this month or two chosen days, this
+ * device only), its grand total and a block per project with time tracking, each with its total
+ * and its entries, newest first (a running one first). [view] carries Tijd's own project filter
+ * and the period. "Lopende timers" shows on top when more than one runs (stop, continue here).
  */
 @Composable
-fun TimeList(model: CalendarModel, vm: PlannerViewModel, hidden: Set<String>, onOpenEntry: (TimeEntry) -> Unit, modifier: Modifier = Modifier) {
+fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpenEntry: (TimeEntry) -> Unit, modifier: Modifier = Modifier) {
+    val res = LocalResources.current
+    val board by vm.timeBoard.collectAsState()
+    val settings = model.settings
+    // A start, stop, edit or delete reloads "Recent": the period follows (as on the PC).
+    LaunchedEffect(model.data.recent, view.timePeriod, settings.projects, settings.weekStart) { vm.loadTimeBoard() }
+    val (firstDay, endDay) = TimePeriods.range(view.timePeriod, Dates.dayOf(model.now, model.zone), settings.weekStart)
+    val from = Dates.startOfDay(firstDay, model.zone)
+    val to = Dates.startOfDay(endDay, model.zone)
+    // What this device just changed (the calendar's entries, Toggl's list) wins over the period's copy.
+    val merged = remember(board.entries, model.data.entries, model.state.toggl, from, to, view.timeFilter, settings) {
+        val byId = LinkedHashMap<String, TimeEntry>()
+        board.entries.forEach { byId[it.id] = it }
+        (model.data.entries + model.state.toggl).forEach { e -> if (e.id in byId || e.running || e.start in from until to) byId[e.id] = e }
+        // Tijd's property filter (this device).
+        byId.values.filter { e -> Facets.passes(e, view.timeFilter) { Facets.entryFacets(it, settings::extraType) } }
+    }
+    val result = TimePeriods.columns(merged, settings.projects, view.timeHidden, from, to, model.now)
+    val hour = stringResource(R.string.hour_short)
     var confirmDelete by remember { mutableStateOf<TimeEntry?>(null) }
-    Box(modifier) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val running = TimeTracking.runningTimers(model.data.entries)
-            if (running.size > 1) {
-                Heading(stringResource(R.string.time_running_list))
-                val here = model.data.running?.id
-                running.forEach { e ->
-                    EntryRow(model, e, subtitleExtra = if (e.id == here) stringResource(R.string.timer_this_device) else null, onClick = { vm.continueHere(e) }, clickLabel = stringResource(R.string.timer_continue_here), onDelete = { confirmDelete = e }) {
-                        IconButton(onClick = { vm.stopTimer(e) }) { Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop_this, title(model, e))) }
+    LazyColumn(modifier, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "period") {
+            PeriodBar(view.timePeriod, firstDay, endDay.minusDays(1), Format.duration(result.total, hour), vm)
+        }
+        val errors = board.errors.values.toList()
+        if (errors.isNotEmpty()) {
+            item(key = "errors") {
+                Row(verticalAlignment = Alignment.Top) {
+                    Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        errors.forEach { Text(Format.loadError(res, it), style = MaterialTheme.typography.bodySmall) }
                     }
                 }
             }
-            Heading(stringResource(R.string.time_recent))
-            if (model.state.recentError) {
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.width(12.dp))
-                    Text(stringResource(R.string.time_recent_error), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = vm::loadRecent) { Text(stringResource(R.string.action_retry)) }
-                }
+        }
+        val running = TimeTracking.runningTimers(model.data.entries)
+        if (running.size > 1) {
+            item(key = "running") { RunningTimers(model, vm, running, onDelete = { confirmDelete = it }) }
+        }
+        if (settings.projects.none(TimePeriods::tracks)) {
+            item(key = "none") {
+                Text(stringResource(R.string.time_not_set_up), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            // Notion and stopped Toggl Track entries together, without what Tijd's filter leaves out.
-            val recent = TimeTracking.recentWithToggl(model.data.recent, model.state.toggl, hidden)
-            if (recent.isEmpty() && !model.state.recentError) {
+        }
+        items(result.columns, key = { "p:" + (it.project?.id ?: "") }) { c ->
+            ProjectBlock(c, model, vm, board.loading, hour, onOpenEntry, onDelete = { confirmDelete = it })
+        }
+    }
+    confirmDelete?.let { e ->
+        if (e.readOnly) {
+            ConfirmDialog(
+                stringResource(R.string.toggl_delete_title),
+                stringResource(R.string.toggl_delete_text),
+                stringResource(R.string.action_delete),
+                onConfirm = { confirmDelete = null; vm.deleteTogglEntry(e) {} },
+                onDismiss = { confirmDelete = null },
+                destructive = true,
+            )
+        } else {
+            DeleteEntryConfirm(e, onConfirm = { confirmDelete = null; vm.deleteEntry(e) {} }, onDismiss = { confirmDelete = null })
+        }
+    }
+}
+
+/** The period choice, the two days of "Aangepast", the days shown and the grand total. */
+@Composable
+private fun PeriodBar(period: TimePeriod, first: java.time.LocalDate, last: java.time.LocalDate, total: String, vm: PlannerViewModel) {
+    val kinds = listOf(TimePeriod.Kind.WEEK to R.string.period_week, TimePeriod.Kind.MONTH to R.string.period_month, TimePeriod.Kind.CUSTOM to R.string.period_custom)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            kinds.forEach { (kind, label) ->
+                val selected = period.kind == kind
+                FilterChip(
+                    selected = selected,
+                    onClick = {
+                        // Aangepast starts from the days shown now, so the dates only need a small change.
+                        vm.setTimePeriod(if (kind == TimePeriod.Kind.CUSTOM) TimePeriod(kind, first, last) else TimePeriod(kind))
+                    },
+                    label = { Text(stringResource(label)) },
+                    leadingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+            }
+        }
+        if (period.kind == TimePeriod.Kind.CUSTOM) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                DatePickerButton(stringResource(R.string.period_from), first, Format.dayMedium(first), { d -> vm.setTimePeriod(period.copy(from = d)) })
+                DatePickerButton(stringResource(R.string.period_to), last, Format.dayMedium(last), { d -> vm.setTimePeriod(period.copy(to = d)) })
+            }
+        }
+        val totalLabel = stringResource(R.string.period_total)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                Format.dayMedium(first) + " – " + Format.dayMedium(last),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                total,
+                style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                modifier = Modifier.semantics { contentDescription = "$totalLabel: $total" },
+            )
+        }
+    }
+}
+
+/** A project's block: colour dot, name and total, then its entries of the period. */
+@Composable
+private fun ProjectBlock(
+    c: TimeColumn,
+    model: CalendarModel,
+    vm: PlannerViewModel,
+    loading: Boolean,
+    hour: String,
+    onOpenEntry: (TimeEntry) -> Unit,
+    onDelete: (TimeEntry) -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 8.dp)) {
+            val name = c.project?.name ?: stringResource(R.string.time_no_project)
+            val total = Format.duration(c.minutes, hour)
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp).semantics(mergeDescendants = true) { heading() },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ColorDot(hexColor(c.project?.color), size = 12)
+                Spacer(Modifier.width(12.dp))
+                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(total, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
+            }
+            if (c.entries.isEmpty()) {
                 Text(
-                    stringResource(R.string.time_recent_none),
+                    stringResource(if (loading) R.string.loading else R.string.period_none),
                     Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            val recentRow: @Composable (TimeEntry) -> Unit = { e ->
-                EntryRow(model, e, subtitleExtra = if (e.readOnly) stringResource(R.string.place_toggl) else null, onClick = { onOpenEntry(e) }, clickLabel = stringResource(R.string.action_edit), onDelete = { confirmDelete = e }) {
-                    // Timers start in Notion: a Toggl entry restarts only when its project has a time database.
-                    if (model.settings.project(e.projectId)?.time?.ready == true) {
-                        IconButton(onClick = { vm.restartEntry(e) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_restart)) }
-                    }
-                }
-            }
-            if (model.settings.groupByProject) {
-                TimeGroups.byProject(recent, model.settings.projects, model.now).forEach { g ->
-                    GroupHeader(g.project?.name ?: stringResource(R.string.time_no_project), hexColor(g.project?.color), Format.duration(g.minutes, stringResource(R.string.hour_short)))
-                    g.entries.forEach { recentRow(it) }
-                }
-            } else {
-                recent.forEach { recentRow(it) }
-            }
+            c.entries.forEach { e -> EntryCard(e, model, vm, hour, onOpenEntry, onDelete) }
         }
     }
-    confirmDelete?.let { e ->
-        DeleteEntryConfirm(e, onConfirm = {
-            confirmDelete = null
-            vm.deleteEntry(e) {}
-        }, onDismiss = { confirmDelete = null })
-    }
 }
 
-/** The "Per project groeperen" switch in Tijd's filter (synced setting groupByProject). */
+/** One entry: title, where it is kept, date and times ("nu" while running), duration and its actions. */
 @Composable
-fun GroupSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(on, role = Role.Switch, onValueChange = onChange).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.time_group_by_project), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Switch(checked = on, onCheckedChange = null)
-    }
-}
-
-/** A project block: colour dot, name and the total of its entries. */
-@Composable
-private fun GroupHeader(name: String, color: androidx.compose.ui.graphics.Color, total: String) {
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        ColorDot(color, size = 12)
-        Spacer(Modifier.width(16.dp))
-        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(total, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-private fun title(model: CalendarModel, e: TimeEntry): String = e.description.ifBlank { model.settings.project(e.projectId)?.name.orEmpty() }
-
-@Composable
-private fun Heading(text: String) {
-    Text(
-        text,
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-    )
-}
-
-/** One entry: project colour, description, project with date and times; open in Notion and delete as the settings allow. */
-@Composable
-private fun EntryRow(
-    model: CalendarModel,
-    e: TimeEntry,
-    subtitleExtra: String?,
-    onClick: () -> Unit,
-    clickLabel: String,
-    onDelete: () -> Unit,
-    trailing: @Composable () -> Unit,
-) {
+private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, hour: String, onOpenEntry: (TimeEntry) -> Unit, onDelete: (TimeEntry) -> Unit) {
     val context = LocalContext.current
+    val title = e.description.ifBlank { stringResource(R.string.toggl_no_description) }
+    val end = e.end ?: if (e.running) model.now else null
+    val minutes = end?.let { ((it - e.start).coerceAtLeast(0)) / Dates.MINUTE } ?: 0
+    val times = Format.time(e.start) + "–" + (if (e.running) stringResource(R.string.time_now) else e.end?.let(Format::time).orEmpty())
     val project = model.settings.project(e.projectId)
-    val zone = model.zone
-    val day = Dates.dayOf(e.start, zone)
-    // A running entry shows only its start, as on the PC ("16:30–28:42:10" read as a time range).
-    val times = Format.time(e.start) + (e.end?.let { "–" + Format.time(it) } ?: "")
-    val subtitle = listOfNotNull(project?.name, Format.shortDate(day) + " " + times, subtitleExtra).joinToString(" · ")
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).heightIn(min = 56.dp).clickable(onClickLabel = clickLabel, onClick = onClick).padding(start = 16.dp, end = 8.dp),
+            Modifier.weight(1f).heightIn(min = 56.dp).clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpenEntry(e) }.padding(start = 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ColorDot(hexColor(project?.color), size = 12)
-            Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text(title(model, e), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                // Two lines: next to three icon buttons on a phone one line cut off the times.
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PlaceIcon(if (e.readOnly) Place.TOGGL else Place.NOTION, Modifier.size(20.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        Format.shortDate(Dates.dayOf(e.start, model.zone)) + " " + times,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(Format.duration(minutes, hour), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
+        }
+        if (model.settings.showNotionLink) {
+            val url = if (e.readOnly) Toggl.TIMER_URL else e.url
+            if (url != null) {
+                IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }) {
+                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(if (e.readOnly) R.string.toggl_edit else R.string.open_in_notion))
+                }
             }
         }
-        val url = e.url
-        if (model.settings.showNotionLink && url != null) {
-            IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_notion)) }
+        if (model.settings.showArchiveAction) {
+            IconButton(onClick = { onDelete(e) }) {
+                Icon(Icons.Outlined.Delete, stringResource(if (e.running && !e.readOnly) R.string.timer_discard else R.string.action_delete))
+            }
         }
-        if (model.settings.showArchiveAction && !e.readOnly) {
-            val label = stringResource(if (e.running) R.string.timer_discard else R.string.action_delete)
-            IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, label) }
+        if (e.running) {
+            IconButton(onClick = { if (e.readOnly) vm.stopTogglTimer(e) else vm.stopTimer(e) }) { Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop_this, title)) }
+        } else if (!e.readOnly) {
+            IconButton(onClick = { vm.restartEntry(e) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_restart)) }
+        } else if (project?.toggl != null) {
+            // A Toggl entry starts again in Toggl, on the same Toggl project.
+            IconButton(onClick = { vm.startTogglTimer(e.projectId, e.description, from = e) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_restart)) }
         }
-        trailing()
+    }
+}
+
+/** "Lopende timers": every running entry when more than one runs, as Time Tracker; a tap continues it here. */
+@Composable
+private fun RunningTimers(model: CalendarModel, vm: PlannerViewModel, running: List<TimeEntry>, onDelete: (TimeEntry) -> Unit) {
+    val here = model.data.running?.id
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 8.dp)) {
+            Text(
+                stringResource(R.string.time_running_list),
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+            )
+            running.forEach { e ->
+                val project = model.settings.project(e.projectId)
+                val title = e.description.ifBlank { project?.name.orEmpty() }
+                val subtitle = listOfNotNull(project?.name, Format.shortDate(Dates.dayOf(e.start, model.zone)) + " " + Format.time(e.start), if (e.id == here) stringResource(R.string.timer_this_device) else null).joinToString(" · ")
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.weight(1f).heightIn(min = 56.dp).clickable(onClickLabel = stringResource(R.string.timer_continue_here)) { vm.continueHere(e) }.padding(start = 16.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ColorDot(hexColor(project?.color), size = 12)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (model.settings.showArchiveAction) {
+                        IconButton(onClick = { onDelete(e) }) { Icon(Icons.Outlined.Delete, stringResource(R.string.timer_discard)) }
+                    }
+                    IconButton(onClick = { vm.stopTimer(e) }) { Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop_this, title)) }
+                }
+            }
+        }
     }
 }

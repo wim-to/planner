@@ -87,4 +87,15 @@ class SwipeColumnsTest {
         assertEquals(56, CalendarRange.days(CalView.SCHEDULE, d, 1, 8).size)
         assertEquals(7, CalendarRange.days(CalView.WEEK, d, 1, 8).size)
     }
+
+    @Test
+    fun planningGrowsFourWeeksEarlierUpToItsMost() {
+        val day = LocalDate.of(2026, 12, 3)
+        assertEquals(LocalDate.of(2026, 11, 5) to 8, CalendarRange.earlierSchedule(day, 4))
+        assertEquals(null, CalendarRange.earlierSchedule(day, CalendarRange.SCHEDULE_MAX_WEEKS))
+        // The days shown before stay in the list: the earlier weeks come on top of them.
+        val (anchor, weeks) = CalendarRange.earlierSchedule(day, 4)!!
+        val days = CalendarRange.days(CalView.SCHEDULE, anchor, 1, weeks)
+        assertEquals(CalendarRange.days(CalView.SCHEDULE, day, 1, 4), days.takeLast(28))
+    }
 }

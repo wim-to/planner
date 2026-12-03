@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createToggl, isTogglLimit, mapTogglEntries, normalizeToggl, replaceTogglEntry, shouldLoad, togglEditProblem, togglEntryBody, TOGGL_EDIT_URL } from './toggl.js';
+import { createToggl, isTogglLimit, mapTogglEntries, normalizeToggl, replaceTogglEntry, shouldLoad, startProjectId, togglEditProblem, togglEntryBody, togglStartBody, TOGGL_EDIT_URL } from './toggl.js';
 
 test('normalizeToggl keeps valid scopes and unknown keys, drops the rest', () => {
   assert.deepEqual(normalizeToggl({ workspaceId: 5, workspaceName: 'W', scope: 'workspace', id: 9, extra: 1 }), { workspaceId: 5, workspaceName: 'W', scope: 'workspace', id: null, name: null, extra: 1 });
@@ -99,4 +99,15 @@ test('after an edit the shown entry is replaced from the answer, or removed', ()
   const list = [{ id: 'toggl:1', description: 'a' }, { id: 'toggl:2', description: 'b' }];
   assert.deepEqual(replaceTogglEntry(list, 'toggl:1', { id: 'toggl:1', description: 'A' }), [{ id: 'toggl:1', description: 'A' }, { id: 'toggl:2', description: 'b' }]);
   assert.deepEqual(replaceTogglEntry(list, 'toggl:2', null), [{ id: 'toggl:1', description: 'a' }]);
+});
+
+test('starting a Toggl timer: a running entry, and the Toggl project from the scope', () => {
+  const body = togglStartBody({ workspaceId: 5, description: ' Mail ', projectId: 9, start: new Date('2026-12-03T10:00:00.123Z') });
+  assert.deepEqual(body, { created_with: 'Planner', workspace_id: 5, description: 'Mail', project_id: 9, start: '2026-12-03T10:00:00Z', duration: -1 });
+  assert.equal(togglStartBody({ workspaceId: 5, description: '', projectId: null }).project_id, null);
+  const projects = [{ id: 3, name: 'Zeta', client_id: 7 }, { id: 2, name: 'Alfa', client_id: 7 }, { id: 4, name: 'Aaa', client_id: 7, active: false }, { id: 1, name: 'Ander', client_id: 8 }];
+  assert.equal(startProjectId({ scope: 'project', id: 11 }, projects), 11);
+  assert.equal(startProjectId({ scope: 'client', id: 7 }, projects), 2);
+  assert.equal(startProjectId({ scope: 'client', id: 99 }, projects), null);
+  assert.equal(startProjectId({ scope: 'workspace' }, projects), null);
 });

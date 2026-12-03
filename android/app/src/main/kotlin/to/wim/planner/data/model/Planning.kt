@@ -129,8 +129,12 @@ object TaskGrouping {
         }
     }
 
-    /** Whether Taken lists [t]: open, and its project not left out by Taken's own filter ([hidden]). */
-    fun inPanel(t: Task, hidden: Set<String>): Boolean = !t.done && t.projectId !in hidden
+    /**
+     * Whether Taken lists [t]: open, not calendar-only ([TaskDates]), its project not left out by
+     * Taken's own filter ([hidden]) and passing its property filter ([filter], [Facets]).
+     */
+    fun inPanel(t: Task, hidden: Set<String>, filter: Map<String, List<String>> = emptyMap()): Boolean =
+        !t.done && !t.calendarOnly && t.projectId !in hidden && Facets.passes(t, filter, Facets::taskFacets)
 
     /**
      * The Taken widget: only the groups with tasks still to plan (it has no "N ingepland" row, so

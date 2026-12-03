@@ -24,6 +24,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import to.wim.planner.data.api.ApiException
 import to.wim.planner.data.api.ClickUpClient
 import to.wim.planner.data.api.GoogleScope
+import to.wim.planner.data.api.GoogleContactsClient
 import to.wim.planner.data.api.GoogleTasksClient
 import to.wim.planner.data.api.CuUser
 import to.wim.planner.data.api.EventDraft
@@ -38,6 +39,7 @@ import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.AccountGroups
 import to.wim.planner.data.model.BlockMenu
 import to.wim.planner.data.model.Agenda
+import to.wim.planner.data.model.Contacts
 import to.wim.planner.data.model.LoadedSpan
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.CalendarInfo
@@ -74,6 +76,7 @@ import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.SyncMerge
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TaskSource
+import to.wim.planner.data.model.TaskDates
 import to.wim.planner.data.model.ExtraDef
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.ExtraFields
@@ -81,6 +84,7 @@ import to.wim.planner.data.model.TimeConfig
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimeFields
 import to.wim.planner.data.model.TimeTracking
+import to.wim.planner.data.model.TimePeriods
 import to.wim.planner.data.model.Toggl
 import to.wim.planner.data.model.TogglClientRef
 import to.wim.planner.data.model.TogglEdit
@@ -140,6 +144,9 @@ data class PlannerData(
 /** When a Toggl account was last asked for its entries ([at], 0 = never) and for which range. */
 @Serializable
 data class TogglStamp(val at: Long = 0, val from: Long = 0, val to: Long = 0)
+
+/** The Tijd tab's entries of its period and what could not be loaded (per "time:<project>" / "toggl:<project>"). */
+data class PeriodLoad(val entries: List<TimeEntry>, val errors: Map<String, LoadError>)
 
 /** What connecting Toggl Track with an API key came to. */
 sealed interface TogglConnect {
@@ -207,6 +214,8 @@ class PlannerRepository(
     private val outbox: Outbox? = null,
     /** Demo mode (debug builds, emulator tests): loads come from here instead of the network. */
     private val demo: DemoServer? = null,
+    /** Google Contacts for the guest field (read only). */
+    private val contactsClient: GoogleContactsClient? = null,
 ) {
     private val _settings = MutableStateFlow(PlannerSettings())
     val settings: StateFlow<PlannerSettings> = _settings.asStateFlow()
@@ -216,6 +225,40 @@ class PlannerRepository(
 
     private val _state = MutableStateFlow(PlannerState())
     val state: StateFlow<PlannerState> = _state.asStateFlow()
+
+    // Google Contacts as guest suggestions, every Google account together. Memory only (never in
+    // the cache file); see loadContacts.
+    private val _contacts = MutableStateFlow(Contacts.State())
+    val contacts: StateFlow<Contacts.State> = _contacts.asStateFlow()
+    private val contactsLock = Mutex()
+    private var contactsKey: String? = null
+    private var contactsAt = 0L
+
+    /**
+     * Loads the Google Contacts of every Google account for the guest field, at most every half
+     * hour, sooner after the Google accounts changed or while the main sign-in lacks the scopes.
+     */
+    suspend fun loadContacts() {
+        val client = contactsClient ?: return
+        if (demo != null) return
+        val accts = listOf(Accounts.MAIN) + accounts.connected(Service.GOOGLE).filter { it != Accounts.MAIN }
+        if (!accounts.isConnected(Service.GOOGLE)) return
+        if (!contactsLock.tryLock()) return
+        try {
+            val key = accts.joinToString(",")
+            val now = clock()
+            if (key == contactsKey && !_contacts.value.reauth && now - contactsAt < Contacts.TTL_MS) return
+            val results = coroutineScope { accts.map { acct -> async { acct to runCatching { client.account(acct).load() }.getOrDefault(Contacts.State()) } }.awaitAll() }
+            contactsKey = key
+            contactsAt = now
+            _contacts.value = Contacts.State(
+                list = Contacts.merge(*results.map { it.second.list }.toTypedArray()),
+                reauth = results.any { (acct, r) -> acct == Accounts.MAIN && r.reauth },
+            )
+        } finally {
+            contactsLock.unlock()
+        }
+    }
 
     private val _notices = MutableSharedFlow<Notice>(extraBufferCapacity = 16)
     val notices: SharedFlow<Notice> = _notices.asSharedFlow()
@@ -601,23 +644,6 @@ class PlannerRepository(
         SharedCalendars.withBusyTitles(googleEvents, calendars, busyTitle()) + DeviceCalendars.withoutDuplicates(phoneEvents, googleEvents)
     }
 
-    /** Adds a calendar someone shared with you to your Google list (and so to Planner); true when it worked. */
-    suspend fun addCalendar(address: String): Boolean = try {
-        val cal = google.addCalendar(address)
-        _notices.emit(Notice.CalendarAdded(cal?.name ?: address))
-        true
-    } catch (e: ApiException) {
-        when (e.code) {
-            400, 404 -> _notices.emit(Notice.CalendarNotFound)
-            403 -> _notices.emit(Notice.CalendarSignInAgain)
-            else -> report(e, Service.GOOGLE)
-        }
-        false
-    } catch (e: Exception) {
-        report(e, Service.GOOGLE)
-        false
-    }
-
     private data class TogglLoad(
         val raw: List<TogglRawEntry>,
         val stamps: Map<String, TogglStamp>,
@@ -683,6 +709,15 @@ class PlannerRepository(
 
     private data class TaskLoad(val tasks: List<Task>, val schemas: Map<String, NotionSchema>, val users: Map<String, CuUser>)
 
+    /** The signed-in person of each Notion account (for "assigned to me"), asked once per account and run. */
+    private val notionMeCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private suspend fun notionMe(acct: String?): String? {
+        val key = acct ?: Accounts.FIRST
+        notionMeCache[key]?.let { return it }
+        return runCatching { notion.account(acct).me() }.getOrNull()?.also { notionMeCache[key] = it }
+    }
+
     private suspend fun loadTasks(s: PlannerSettings, old: PlannerData, errors: MutableMap<String, LoadError>): TaskLoad = coroutineScope {
         val schemas = java.util.concurrent.ConcurrentHashMap<String, NotionSchema>()
         // The user of each ClickUp account in use ("mine", its time zone), asked once per load.
@@ -705,8 +740,10 @@ class PlannerRepository(
                                 val client = notion.account(src.acct)
                                 val sc = client.schema(src.db)
                                 schemas[sc.id] = sc
-                                client.query(src.db, NotionClient.openFilter(sc)).mapNotNull { page ->
-                                    NotionClient.parseTask(page, sc, src, p.id)?.takeIf { !it.done }
+                                val meId = if (src.mine) notionMe(src.acct) else null
+                                val model = TaskDates.model(src, sc.fields(src))
+                                client.query(src.db, NotionClient.taskFilter(src, sc, meId)).mapNotNull { page ->
+                                    NotionClient.parseTask(page, sc, src, p.id)?.takeIf { !it.done }?.let { TaskDates.withModel(it, model, plans) }
                                 }
                             }
                             is ClickUpSource -> {
@@ -715,13 +752,13 @@ class PlannerRepository(
                                 val user = cuUsers[src.acct ?: Accounts.FIRST]
                                 val cuZone = zoneOf(user)
                                 clickup.account(src.acct).tasks(src, team, user?.id).mapNotNull { o ->
-                                    ClickUpClient.parseTask(o, src, p.id, plans[o.s("id")], cuZone)
+                                    ClickUpClient.parseTask(o, src, p.id, plans[o.s("id")], cuZone)?.let { TaskDates.withModel(it, TaskDates.model(src), plans) }
                                 }
                             }
                             is GoogleTasksSource -> {
                                 if (!accounts.isConnected(Service.GOOGLE, src.acct)) throw NotSignedInException(Service.GOOGLE)
                                 gtasks.account(src.acct).tasks(src.id).mapNotNull { o ->
-                                    GoogleTasks.parseTask(o, src.id, src, p.id, plans[o.s("id")])
+                                    GoogleTasks.parseTask(o, src.id, src, p.id, plans[o.s("id")])?.let { TaskDates.withModel(it, TaskDates.model(src), plans) }
                                 }
                             }
                         }
@@ -810,6 +847,67 @@ class PlannerRepository(
             }
         }.awaitAll()
         TimeTracking.mergeRecent(lists) to failed
+    }
+
+    /** When the Tijd tab last asked each Toggl account for its period (see [loadPeriod]). */
+    private val togglPeriodStamps = java.util.concurrent.ConcurrentHashMap<String, TogglStamp>()
+
+    /**
+     * The Tijd tab's entries (spec section 6, "Tijd"): every Notion time database queried for
+     * [from, to) on its date property, newest first, and Toggl Track per account for that range
+     * (at most once a minute per account and once in 5 minutes for the same range, unless
+     * [force]). A project that fails keeps what [previous] had for it and reports an error.
+     */
+    suspend fun loadPeriod(from: Long, to: Long, previous: List<TimeEntry>, force: Boolean = false): PeriodLoad = coroutineScope {
+        val s = _settings.value
+        if (demo != null) {
+            val st = _state.value
+            return@coroutineScope PeriodLoad((st.data.entries + st.toggl).filter { it.start in from until to || it.running }, emptyMap())
+        }
+        val z = zone()
+        val errors = java.util.concurrent.ConcurrentHashMap<String, LoadError>()
+        val firstDay = Dates.dayOf(from, z)
+        val endDay = Dates.dayOf(to, z)
+        // Without Notion at all nothing is asked (as the calendar's own load); one account missing is reported.
+        val notionOn = accounts.isConnected(Service.NOTION)
+        val notionJobs = s.projects.filter { notionOn && it.time?.ready == true }.map { p ->
+            async {
+                val cfg = p.time!!
+                try {
+                    if (!accounts.isConnected(Service.NOTION, cfg.acct)) throw NotSignedInException(Service.NOTION)
+                    notion.account(cfg.acct).query(cfg.db, TimePeriods.filter(cfg, firstDay, endDay), TimePeriods.sorts(cfg), maxPages = 10)
+                        .mapNotNull { TimeTracking.parseEntry(it, cfg, p.id, z) }
+                } catch (e: Exception) {
+                    errors["time:${p.id}"] = errorOf(e, Service.NOTION, p.name)
+                    previous.filter { it.projectId == p.id && !it.readOnly }
+                }
+            }
+        }
+        val configs = Toggl.configs(s.projects)
+        val catalog = Toggl.catalog(_state.value.data.togglProjects)
+        val now = clock()
+        val togglJobs = Toggl.accounts(s.projects).map { acct ->
+            async {
+                val mine = configs.filter { (it.second.acct ?: Accounts.FIRST) == acct }.map { it.first }
+                val kept = { previous.filter { e -> e.readOnly && mine.any { it.id == e.projectId } } }
+                val stamp = togglPeriodStamps[acct] ?: TogglStamp()
+                if (!TogglThrottle.shouldLoad(stamp.at, stamp.from, stamp.to, from, to, now, force)) return@async kept()
+                try {
+                    if (!accounts.isConnected(Service.TOGGL, acct)) throw NotSignedInException(Service.TOGGL)
+                    val raw = toggl.account(acct).timeEntries(from, to, acct)
+                    togglPeriodStamps[acct] = TogglStamp(now, from, to)
+                    Toggl.entries(raw, s.projects, catalog).filter { e -> mine.any { it.id == e.projectId } }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // The attempt counts, so a refused call is not repeated at once.
+                    togglPeriodStamps[acct] = TogglStamp(now, from, to)
+                    for (p in mine) errors["toggl:${p.id}"] = errorOf(e, Service.TOGGL, p.name)
+                    kept()
+                }
+            }
+        }
+        PeriodLoad((notionJobs.awaitAll() + togglJobs.awaitAll()).flatten().distinctBy { it.id }, errors.toMap())
     }
 
     /** "Opnieuw proberen" under Recent. */
@@ -907,7 +1005,7 @@ class PlannerRepository(
      */
     suspend fun planTask(task: Task, plan: Plan?, hostKey: String? = null, index: Int? = null, keepHosts: Boolean = false, quiet: Boolean = false): Boolean {
         val z = zone()
-        if (task.planProp == null) {
+        if (task.planIn == TaskDates.NOTION && task.planProp == null) {
             _notices.emit(Notice.NoPlanningProperty)
             return false
         }
@@ -922,11 +1020,17 @@ class PlannerRepository(
         writes++
         replaceTask(updated)
         try {
-            when (task.kind) {
-                SourceKind.NOTION -> notionFor(task).updatePage(task.id, JsonObject(mapOf(task.planProp to NotionClient.dateValue(values.ps, values.pe))))
-                SourceKind.CLICKUP, SourceKind.GTASKS -> updatePlanning { doc ->
-                    val id = task.rawId
-                    doc.copy(plans = if (values.ps == null) doc.plans - id else doc.plans + (id to values))
+            when (task.planIn) {
+                TaskDates.NOTION -> notionFor(task).updatePage(task.id, JsonObject(mapOf(task.planProp!! to NotionClient.dateValue(values.ps, values.pe))))
+                // The service's one date is the planning: a day, or the start moment.
+                TaskDates.SERVICE -> when (task.kind) {
+                    SourceKind.GTASKS -> task.listId?.let { gtasksFor(task).patch(it, task.rawId, JsonObject(mapOf("due" to GoogleTasks.dueFor(values.ps, z)))) }
+                    else -> clickupFor(task).updateTask(task.rawId, ClickUpClient.planFields(values.ps, clickUpZone(task)))
+                }
+                else -> updatePlanning { doc ->
+                    val id = TaskDates.planKey(task)
+                    val rest = doc.plans - id - task.rawId
+                    doc.copy(plans = if (values.ps == null) rest else rest + (id to values))
                 }
             }
             if (!keepHosts) {
@@ -1411,13 +1515,18 @@ class PlannerRepository(
                     } catch (e: ApiException) {
                         if (e.offline) _state.value.data.schemas[NotionClient.dashless(src.db)] ?: throw e else throw e
                     }
-                    val planProp = sc.planning(src.planning)
-                    val dlProp = sc.deadline(src.deadline, planProp)?.takeIf { it.isNotEmpty() }
+                    val dates = sc.fields(src)
+                    val planProp = dates.planning
+                    val dlProp = dates.deadline
                     val props = LinkedHashMap<String, JsonElement>(ExtraFields.properties(fields, fieldValues, z))
                     props[sc.titleProp] = NotionClient.titleValue(title)
                     if (deadline != null && dlProp != null) props[dlProp] = NotionClient.dateValue(deadline.toString(), null)
                     if (plan != null && planProp != null) props[planProp] = NotionClient.dateValue(values.ps, values.pe)
-                    NotionClient.parseTask(client.createPage(src.db, JsonObject(props), link), sc, src, p.id)
+                    val page = client.createPage(src.db, JsonObject(props), link)
+                    // No planning property: the plan goes in Planner's plans document.
+                    val made = NotionClient.parseTask(page, sc, src, p.id)
+                    if (plan != null && planProp == null && made != null) updatePlanning { it.copy(plans = it.plans + (TaskDates.planKey(made) to values)) }
+                    made?.let { TaskDates.withModel(it, TaskDates.model(src, dates), _planning.value.plans) }
                 }
                 is ClickUpSource -> {
                     if (src.level != "list") return null
@@ -1425,15 +1534,26 @@ class PlannerRepository(
                     fields["name"] = JsonPrimitive(title)
                     link?.let { fields["description"] = JsonPrimitive(it) }
                     val cuZone = zoneOf(_state.value.data.clickupUsers[src.acct ?: Accounts.FIRST])
-                    if (deadline != null) fields.putAll(ClickUpClient.dueFields(deadline, cuZone))
+                    // The one date is the planning (calendar only) or the deadline (the plan in Planner).
+                    val asPlanning = src.dateIs == TaskSource.PLANNING
+                    if (asPlanning) {
+                        if (plan != null) fields.putAll(ClickUpClient.planFields(values.ps, cuZone))
+                    } else if (deadline != null) {
+                        fields.putAll(ClickUpClient.dueFields(deadline, cuZone))
+                    }
                     val created = clickup.account(src.acct).createTask(src.id, JsonObject(fields))
-                    if (plan != null) updatePlanning { it.copy(plans = it.plans + (created.s("id").orEmpty() to values)) }
-                    ClickUpClient.parseTask(created, src, p.id, values.takeIf { plan != null }, cuZone)?.let { if (it.listId == null) it.copy(listId = src.id) else it }
+                    if (plan != null && !asPlanning) updatePlanning { it.copy(plans = it.plans + (created.s("id").orEmpty() to values)) }
+                    ClickUpClient.parseTask(created, src, p.id, values.takeIf { plan != null }, cuZone)
+                        ?.let { if (it.listId == null) it.copy(listId = src.id) else it }
+                        ?.let { TaskDates.withModel(it, TaskDates.model(src), _planning.value.plans) }
                 }
                 is GoogleTasksSource -> {
-                    val created = gtasks.account(src.acct).create(src.id, title, link, GoogleTasks.dueFor(deadline))
-                    if (plan != null) updatePlanning { it.copy(plans = it.plans + (created.s("id").orEmpty() to values)) }
+                    val asPlanning = src.dateIs == TaskSource.PLANNING
+                    val due = if (asPlanning) (if (plan != null) GoogleTasks.dueFor(values.ps, z) else JsonNull) else GoogleTasks.dueFor(deadline)
+                    val created = gtasks.account(src.acct).create(src.id, title, link, due)
+                    if (plan != null && !asPlanning) updatePlanning { it.copy(plans = it.plans + (created.s("id").orEmpty() to values)) }
                     GoogleTasks.parseTask(created, src.id, src, p.id, values.takeIf { plan != null })
+                        ?.let { TaskDates.withModel(it, TaskDates.model(src), _planning.value.plans) }
                 }
             }
             if (task != null) {
@@ -1458,8 +1578,8 @@ class PlannerRepository(
     suspend fun newTaskFields(projectId: String, sourceKey: String): List<ExtraDef> {
         val src = _settings.value.project(projectId)?.sources?.firstOrNull { it.key == sourceKey } as? NotionSource ?: return emptyList()
         val sc = _state.value.data.schemas[NotionClient.dashless(src.db)] ?: runCatching { notion.account(src.acct).schema(src.db) }.getOrNull() ?: return emptyList()
-        val planProp = sc.planning(src.planning)
-        return NewKinds.taskFieldDefs(timeProps(sc), setOf(sc.titleProp, planProp, sc.deadline(src.deadline, planProp)))
+        val dates = sc.fields(src)
+        return NewKinds.taskFieldDefs(timeProps(sc), setOf(sc.titleProp, dates.planning, dates.deadline))
     }
 
     // ---------------------------------------------------------------- task properties
@@ -1671,6 +1791,11 @@ class PlannerRepository(
     /** A project's extra fields with their options: select/status from the schema, people and related pages from Notion. */
     suspend fun extraInfo(projectId: String): ExtraInfo {
         val cfg = _settings.value.project(projectId)?.time ?: return ExtraInfo(emptyList(), 0)
+        return extraInfo(cfg)
+    }
+
+    /** The extra fields of [cfg] with their options (also for a time database still being edited in Settings). */
+    suspend fun extraInfo(cfg: TimeConfig): ExtraInfo {
         if (cfg.extraProps.isEmpty()) return ExtraInfo(emptyList(), 0)
         val client = notionOf(cfg)
         val sc = runCatching { client.schema(cfg.db) }.getOrNull() ?: return ExtraInfo(emptyList(), cfg.extraProps.size, failed = true)
@@ -1966,6 +2091,51 @@ class PlannerRepository(
         } catch (e: Exception) {
             report(e, Service.TOGGL)
             false
+        }
+    }
+
+    /**
+     * Starts a Toggl timer for a Planner project with Toggl Track (Toggl itself stops the account's
+     * other running timer): on the Toggl project of [from] (a restart), else the one the project's
+     * scope gives ([Toggl.startProjectId]). Toggl's answer goes into the shown list; nothing is
+     * loaded again. Answers the new entry, or null when it failed.
+     */
+    suspend fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null): TimeEntry? {
+        val project = _settings.value.project(projectId) ?: return null
+        val cfg = project.toggl ?: return null
+        val acct = cfg.acct ?: Accounts.FIRST
+        return try {
+            val wsProjects = runCatching { togglProjects(cfg.workspaceId, acct) }.getOrDefault(emptyList())
+            val pid = if (from != null) from.togglProjectId else Toggl.startProjectId(cfg, wsProjects)
+            val raw = toggl.account(acct).startEntry(cfg.workspaceId, Toggl.startBody(cfg.workspaceId, description, pid, start ?: clock()), acct)
+            _state.update { st ->
+                val d = st.data.copy(togglRaw = Toggl.afterStart(st.data.togglRaw, raw))
+                st.copy(data = d, toggl = togglOf(d))
+            }
+            Toggl.shown(raw, project, _settings.value.projects, Toggl.catalog(_state.value.data.togglProjects))
+        } catch (e: Exception) {
+            report(e, Service.TOGGL)
+            null
+        }
+    }
+
+    /** Stops a running Toggl timer now; answers the stopped entry, or null when it failed. */
+    suspend fun stopTogglTimer(entry: TimeEntry): TimeEntry? {
+        val id = Toggl.togglId(entry.id) ?: return null
+        val workspace = entry.togglWorkspaceId ?: return null
+        val acct = entry.togglAcct ?: Accounts.FIRST
+        return try {
+            val raw = toggl.account(acct).stopEntry(workspace, id, acct)
+            val end = raw?.end ?: clock()
+            _state.update { st ->
+                val list = st.data.togglRaw.map { if (it.id == id && it.acct == acct) raw ?: it.copy(running = false, end = maxOf(it.start, end)) else it }
+                val d = st.data.copy(togglRaw = list)
+                st.copy(data = d, toggl = togglOf(d))
+            }
+            entry.copy(running = false, end = maxOf(entry.start, end))
+        } catch (e: Exception) {
+            report(e, Service.TOGGL)
+            null
         }
     }
 

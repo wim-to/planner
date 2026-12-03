@@ -6,7 +6,10 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import to.wim.planner.data.model.DateFields
+import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.NotionProps
+import to.wim.planner.data.model.TaskDates
 import to.wim.planner.data.model.NotionSource
 import to.wim.planner.data.model.Outbox
 import to.wim.planner.data.model.Person
@@ -40,17 +43,11 @@ data class NotionSchema(
 
     fun prop(name: String?): PropDef? = props.firstOrNull { it.name == name }
 
-    /** Planning property: the chosen one, else guessed from the names (spec section 3). */
-    fun planning(chosen: String?): String? =
-        chosen?.takeIf { it in dates } ?: dates.firstOrNull { PLAN.containsMatchIn(it) } ?: dates.firstOrNull()
+    /** The planning and deadline properties [source] uses ([TaskDates.sourceFields]). */
+    fun fields(source: NotionSource): DateFields = TaskDates.sourceFields(source, dates)
 
-    fun deadline(chosen: String?, planning: String?): String? =
-        if (chosen == "") null else chosen?.takeIf { it in dates } ?: dates.firstOrNull { it != planning && DEADLINE.containsMatchIn(it) }
-
-    companion object {
-        val PLAN = Regex("plan|gepland|inplan|schedul|werkdatum|do date", RegexOption.IGNORE_CASE)
-        val DEADLINE = Regex("deadline|due|vervaldatum|einddatum|uiterlijk", RegexOption.IGNORE_CASE)
-    }
+    /** The people properties, for "Alleen taken die aan mij toegewezen zijn". */
+    val people: List<String> get() = props.filter { it.type == "people" }.map { it.name }
 }
 
 @Serializable
@@ -116,11 +113,15 @@ class NotionClient(private val caller: ServiceCaller, private val base: String =
             ),
         )
 
-    /** Every page of a related database (id to title), for an extra field of type relation. */
+    /** The signed-in Notion person: the owner of this connection (`users/me` → bot.owner.user.id), or null (an internal integration). */
+    suspend fun me(): String? = caller.obj("GET", "$base/users/me").o("bot").o("owner").o("user").s("id")
+
+    /** The pages of a related database that are not complete (id to title), for an extra field of type relation. */
     suspend fun relationPages(databaseId: String): List<Pair<String, String>> {
         val sc = schema(databaseId)
         return query(databaseId, null, maxPages = 5).mapNotNull { pg ->
             if (pg["archived"] == JsonPrimitive(true)) return@mapNotNull null
+            if (isComplete(pg, sc)) return@mapNotNull null
             val id = pg.s("id") ?: return@mapNotNull null
             id to NotionProps.plainText(pg.o("properties").o(sc.titleProp)).ifBlank { "…" }
         }
@@ -193,6 +194,33 @@ class NotionClient(private val caller: ServiceCaller, private val base: String =
             return opts.mapNotNull { (id, name, color) -> name?.let { SelectOption(it, color, groupOf[id] ?: "to_do") } }
         }
 
+        /** Whether a page's status is one of the schema's "complete" options. */
+        fun isComplete(page: JsonObject, schema: NotionSchema): Boolean {
+            val sp = schema.statusProp ?: return false
+            val name = page.o("properties").o(sp).o(schema.statusType ?: "status").s("name") ?: return false
+            return name in schema.doneOptions
+        }
+
+        /** The people property "Alleen taken die aan mij toegewezen zijn" looks at: the chosen one, else the first. */
+        fun assigneeProp(source: NotionSource, schema: NotionSchema): String? =
+            source.assignee?.takeIf { it in schema.people } ?: schema.people.firstOrNull()
+
+        /**
+         * The query filter for a source's tasks: not complete and, with [NotionSource.mine], assigned to
+         * the signed-in person [meId] (left out without it, as for an internal integration).
+         */
+        fun taskFilter(source: NotionSource, schema: NotionSchema, meId: String?): JsonElement? {
+            val parts = mutableListOf<JsonElement>()
+            openFilter(schema)?.let { f -> parts += (f as? JsonObject)?.get("and")?.let { (it as? JsonArray)?.toList() } ?: listOf(f) }
+            val who = if (source.mine && meId != null) assigneeProp(source, schema) else null
+            if (who != null) parts += jsonOf("property" to who, "people" to mapOf("contains" to meId))
+            return when (parts.size) {
+                0 -> null
+                1 -> parts[0]
+                else -> JsonObject(mapOf("and" to JsonArray(parts)))
+            }
+        }
+
         /** Filter for open tasks: status is none of the "complete" options. */
         fun openFilter(schema: NotionSchema): JsonElement? {
             val sp = schema.statusProp ?: return null
@@ -207,8 +235,9 @@ class NotionClient(private val caller: ServiceCaller, private val base: String =
         fun parseTask(page: JsonObject, schema: NotionSchema, source: NotionSource, projectId: String): Task? {
             val id = Slots.notionId(page.s("id").orEmpty()) ?: return null
             val props = page.o("properties")
-            val plan = schema.planning(source.planning)
-            val dl = schema.deadline(source.deadline, plan)
+            val fields = schema.fields(source)
+            val plan = fields.planning
+            val dl = fields.deadline
             val status = schema.statusProp?.let { props.o(it)?.o(schema.statusType ?: "status").s("name") }
             val opt = schema.statusOptions.firstOrNull { it.name == status }
             val planDate = plan?.let { props.o(it)?.o("date") }
@@ -233,6 +262,7 @@ class NotionClient(private val caller: ServiceCaller, private val base: String =
                 deadline = dlDate.s("start")?.take(10),
                 deadlineFull = dlDate.s("start"),
                 people = people,
+                propFacets = Facets.notionFacets(props),
             )
         }
 

@@ -87,6 +87,7 @@ function addError(status, data) {
 export function webBase(service, origin) {
   if (service === 'google') return 'https://www.googleapis.com/calendar/v3/';
   if (service === 'gtasks') return 'https://www.googleapis.com/tasks/v1/';
+  if (service === 'contacts') return 'https://people.googleapis.com/v1/';
   if (service === 'notion') return `${origin}/api/notion/`;
   if (service === 'clickup') return `${origin}/api/clickup/`;
   if (service === 'toggl') return `${origin}/api/toggl/`;
@@ -482,7 +483,9 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
 
   /** request(service, {method, path, query, body, acct}): `acct` as in electron/apiRequest.cjs. */
   async function request(service, req) {
-    const account = ['gtasks', ...SERVER_SERVICES].includes(service) ? 'google' : service;
+    const account = ['gtasks', 'contacts', ...SERVER_SERVICES].includes(service) ? 'google' : service;
+    // Google Contacts: guest suggestions only (same rule as electron/apiRequest.cjs).
+    if (service === 'contacts' && String(req.method || 'GET').toUpperCase() !== 'GET') throw new Error('Method not allowed');
     let acct = req.acct ?? undefined;
     if (acct !== undefined) {
       if (SERVER_SERVICES.includes(service)) {

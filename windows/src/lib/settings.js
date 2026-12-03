@@ -67,22 +67,32 @@ export const acctOf = (x) => (x && isAcct(x.acct) ? x.acct : '0');
 /** The Google account of a Google Tasks source: its extra account, or "main". */
 export const googleAcctOf = (x) => (x && isAcct(x.acct) ? x.acct : 'main');
 
+/** What the one date of a ClickUp or Google Tasks task is: its deadline (default) or its planning. */
+const dateIs = (v) => (v === 'planning' ? 'planning' : 'deadline');
+
 function normalizeSource(s) {
   if (!s || typeof s !== 'object') return null;
   if (s.type === 'notion' && typeof s.db === 'string' && s.db) {
-    return withAcct({ ...s, type: 'notion', db: s.db, title: str(s.title), planning: strOrNull(s.planning), deadline: strOrNull(s.deadline) });
+    // `manual`: the planning and deadline are exactly the ones chosen (no guess; Wim, 2026-12-03).
+    // `mine`: only tasks whose people property `assignee` holds the signed-in Notion user.
+    return withAcct({ ...s, type: 'notion', db: s.db, title: str(s.title), planning: strOrNull(s.planning), deadline: strOrNull(s.deadline), manual: s.manual === true, mine: s.mine === true, assignee: strOrNull(s.assignee) });
   }
   if (s.type === 'clickup' && ['workspace', 'space', 'folder', 'list'].includes(s.level) && s.id != null) {
-    return withAcct({ ...s, type: 'clickup', level: s.level, id: String(s.id), title: str(s.title), mine: s.mine !== false });
+    return withAcct({ ...s, type: 'clickup', level: s.level, id: String(s.id), title: str(s.title), mine: s.mine !== false, dateIs: dateIs(s.dateIs) });
   }
   if (s.type === 'gtasks' && typeof s.id === 'string' && s.id) {
-    return withAcct({ ...s, type: 'gtasks', id: s.id, title: str(s.title) }, true);
+    return withAcct({ ...s, type: 'gtasks', id: s.id, title: str(s.title), dateIs: dateIs(s.dateIs) }, true);
   }
   return null;
 }
 
 function normalizeTime(t) {
   if (!t || typeof t !== 'object' || typeof t.db !== 'string' || !t.db) return null;
+  // "Opdracht" is no longer a field of its own (Wim, 2026-12-03): an old one becomes a required
+  // extra field of type relation, first in the list.
+  let extraProps = normalizeExtraProps(t.extraProps);
+  const opdracht = strOrNull(t.opdracht);
+  if (opdracht && !extraProps.some((ep) => ep.propName === opdracht)) extraProps = normalizeExtraProps([{ propName: opdracht, type: 'relation', required: true, defaultValue: null }, ...extraProps]);
   return withAcct({
     ...t,
     db: t.db,
@@ -92,10 +102,10 @@ function normalizeTime(t) {
     running: str(t.running),
     done: str(t.done),
     taskRelation: strOrNull(t.taskRelation),
-    opdracht: strOrNull(t.opdracht),
+    opdracht: null,
     roundingMinutes: ROUNDING.includes(t.roundingMinutes) ? t.roundingMinutes : 15,
     descriptionRequired: t.descriptionRequired === true,
-    extraProps: normalizeExtraProps(t.extraProps),
+    extraProps,
   });
 }
 
@@ -182,10 +192,14 @@ export function accountConnected(accounts, service, acct) {
 /** True when a source's account is connected. */
 export const sourceConnected = (accounts, src) => (src.type === 'gtasks' ? accountConnected(accounts, 'google', googleAcctOf(src)) : accountConnected(accounts, src.type, acctOf(src)));
 
-/** Sources whose planning Planner keeps in its synced `plans` document (not in the service). */
-export const plansInPlanner = (src) => src === 'clickup' || src === 'gtasks';
 
 export function sourceFields(source, dateProps) {
+  if (source.manual) {
+    const planning = source.planning && dateProps.includes(source.planning) ? source.planning : null;
+    const deadline = source.deadline && dateProps.includes(source.deadline) && source.deadline !== planning ? source.deadline : null;
+    return { planning, deadline };
+  }
+  // A source from before the choice was manual: the stored names, else the guess.
   const guess = guessDateProps(dateProps);
   const planning = source.planning && dateProps.includes(source.planning) ? source.planning : guess.planning;
   let deadline = source.deadline && dateProps.includes(source.deadline) ? source.deadline : guess.deadline;

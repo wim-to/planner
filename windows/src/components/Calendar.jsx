@@ -1,10 +1,10 @@
 // The calendar: Day / 3 days / Week (time grid) and Month. Events, slots with their tasks,
 // every other event with its linked tasks, loose planned tasks, the now line and the time lane.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarLtr16Regular, ChevronLeft20Regular, ChevronRight20Regular, ErrorCircle16Regular, People16Regular, ReOrderDotsVertical16Regular, TaskListLtr20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { addDays, dayStart, minutesOfDay, sameDay, viewRange, weekday, ymd, parseYMD } from '../lib/dates.js';
-import { DEFAULT_TASK_MINUTES, atMinutes, blockMenu, dayBlocks, dropStart, insertIndex, minutesAt, moveItem, scheduleDays, snapTarget, taskMinutes } from '../lib/planning.js';
+import { DEFAULT_TASK_MINUTES, atMinutes, blockMenu, dayBlocks, dropStart, insertIndex, minutesAt, moveItem, scheduleDays, scheduleItemHeight, snapTarget, taskMinutes } from '../lib/planning.js';
 import { totalsByDay } from '../lib/timeTracking.js';
 import { dotColorsByDay } from '../lib/dayDots.js';
 import { startDrag, useDropTarget } from '../dnd.js';
@@ -589,9 +589,9 @@ function MonthCell({ day, other, today, data, onOpenDay, t, locale }) {
 
 
 /**
- * "Planning": the days from the chosen day as one list, as Google Calendar's schedule, without end:
- * four weeks first, and four more each time the end of the list scrolls into view (moreSchedule
- * loads them). Days without anything are left out (today always shows); a month heading starts
+ * "Planning": the days from the chosen day as one list, as Google Calendar's schedule, without end
+ * either way: four weeks first, four more each time the end of the list scrolls into view
+ * (moreSchedule) and four earlier ones when its top does (earlierSchedule; the list keeps its place). Days without anything are left out (today always shows); a month heading starts
  * each new month. A task dropped on a day is planned on it for the whole day, as in the month view.
  */
 function ScheduleList({ start }) {
@@ -602,6 +602,7 @@ function ScheduleList({ start }) {
   const setView = useStore((s) => s.setView);
   const len = useStore((s) => s.scheduleLen);
   const moreSchedule = useStore((s) => s.moreSchedule);
+  const earlierSchedule = useStore((s) => s.earlierSchedule);
   const data = useVisibleData();
   const todayKey = ymd(new Date(now));
   const startKey = ymd(start);
@@ -609,6 +610,29 @@ function ScheduleList({ start }) {
   const list = useMemo(() => scheduleDays({ days, today: parseYMD(todayKey), ...data }), [days, data, todayKey]);
   const scroller = useRef(null);
   const end = useRef(null);
+  // Earlier weeks are added above: the distance to the bottom is kept, so what was in view stays put.
+  const keep = useRef(null);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && keep.current != null) {
+      el.scrollTop = el.scrollHeight - keep.current;
+      keep.current = null;
+    }
+  });
+  const earlier = (el) => {
+    if (keep.current != null || !list.length) return;
+    const from = el.scrollHeight - el.scrollTop;
+    if (earlierSchedule()) keep.current = from;
+  };
+  const onScroll = (e) => e.currentTarget.scrollTop < 200 && earlier(e.currentTarget);
+  // At the very top a scroll gives no scroll event: the wheel (or a finger pulling down) still asks for earlier weeks.
+  const onWheel = (e) => e.deltaY < 0 && e.currentTarget.scrollTop === 0 && earlier(e.currentTarget);
+  const touchY = useRef(null);
+  const onTouchMove = (e) => {
+    const y = e.touches[0].clientY;
+    if (touchY.current != null && y > touchY.current + 24 && e.currentTarget.scrollTop === 0) earlier(e.currentTarget);
+    if (touchY.current == null) touchY.current = y;
+  };
   // A new observer after every load or extension: it reports at once whether the end is still in
   // view (few days with items), so the list keeps growing until it fills the screen.
   useEffect(() => {
@@ -618,7 +642,7 @@ function ScheduleList({ start }) {
     return () => io.disconnect();
   }, [len, data.loadedRange, moreSchedule]);
   return (
-    <div className="schedule" ref={scroller}>
+    <div className="schedule" ref={scroller} onScroll={onScroll} onWheel={onWheel} onTouchMove={onTouchMove} onTouchEnd={() => (touchY.current = null)}>
       {list.map(({ day, items }, i) => (
         <div key={ymd(day)}>
           {(i === 0 || day.getMonth() !== list[i - 1].day.getMonth()) && <h3 className="sched-month">{day.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}</h3>}
@@ -653,12 +677,13 @@ function ScheduleItem({ block, day, t }) {
   const title = isTask ? block.task.title : block.event.title || t('event.untitled');
   const open = () => openPanel(isTask ? { type: 'task', key: block.task.key } : { type: 'event', calId: block.event.calId, id: block.event.id });
   // Timed blocks carry their minutes of the day; all-day ones don't.
-  const when = block.start === undefined ? t('cal.allDay') : `${fmtTime(atMinutes(day, block.start))} – ${fmtTime(atMinutes(day, block.end))}`;
+  const allDay = block.start === undefined;
+  const when = allDay ? t('cal.allDay') : `${fmtTime(atMinutes(day, block.start))} – ${fmtTime(atMinutes(day, block.end))}`;
   return (
     <button
       type="button"
       className="sched-item"
-      style={{ '--c': colors.blockColor(block), borderStyle: isTask ? 'dashed' : 'solid' }}
+      style={{ '--c': colors.blockColor(block), borderStyle: isTask ? 'dashed' : 'solid', minHeight: scheduleItemHeight(allDay ? null : block.end - block.start) }}
       onPointerDown={(e) => (isTask ? startDrag(e, { type: 'task', task: block.task }, { label: title, onClick: open, source: e.currentTarget }) : null)}
       onClick={isTask ? undefined : open}
       onKeyDown={(e) => isTask && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}

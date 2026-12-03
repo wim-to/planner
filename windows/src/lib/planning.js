@@ -359,6 +359,18 @@ export function insertIndex(y, rows) {
 }
 
 /**
+ * The height of an item in the Planning list (Wim, 2026-12-03): it grows with the item's length,
+ * from 44 px for a short one up to 112 px from four hours on, so a long event never takes the
+ * screen. An all-day item (`minutes` null) is medium high: 64 px.
+ */
+export const SCHEDULE_ITEM = { min: 44, max: 112, perHour: 17, allDay: 64 };
+export function scheduleItemHeight(minutes) {
+  if (minutes == null) return SCHEDULE_ITEM.allDay;
+  const h = SCHEDULE_ITEM.min + (Math.max(0, minutes) / 60) * SCHEDULE_ITEM.perHour;
+  return Math.round(Math.min(SCHEDULE_ITEM.max, h));
+}
+
+/**
  * The "Planning" list (as Google Calendar's schedule): for each of `days`, its items in order
  * (all-day first, then by start). A day without items is left out, except today; a day whose
  * events are not loaded yet is left out too. Returns [{day, items}].

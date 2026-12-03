@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkMeetingLink, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
+import { scheduleItemHeight } from './planning.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -329,4 +330,13 @@ test('defaultSlotProject picks the project named like the event, else the first'
   assert.equal(defaultSlotProject(ps, ' beta ').name, 'Beta');
   assert.equal(defaultSlotProject(ps, 'Lunch').name, 'Alpha');
   assert.equal(defaultSlotProject([], 'x'), null);
+});
+
+test('Planning items grow with their length up to a cap; all-day items are medium high', () => {
+  assert.equal(scheduleItemHeight(0), 44);
+  assert.equal(scheduleItemHeight(60), 61);
+  assert.equal(scheduleItemHeight(120), 78);
+  assert.equal(scheduleItemHeight(600), 112);
+  assert.equal(scheduleItemHeight(null), 64);
+  assert.ok(scheduleItemHeight(30) < scheduleItemHeight(90));
 });

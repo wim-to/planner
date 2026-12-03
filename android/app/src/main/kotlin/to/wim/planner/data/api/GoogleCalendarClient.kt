@@ -53,10 +53,6 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
         return out
     }
 
-    /** Adds a calendar someone shared (its address) to your Google calendar list. */
-    suspend fun addCalendar(id: String): CalendarInfo? =
-        parseCalendar(caller.obj("POST", "$base/users/me/calendarList", JsonObject(mapOf("id" to JsonPrimitive(id)))))
-
     suspend fun events(calendarId: String, from: Long, to: Long, zone: ZoneId): List<CalEvent> {
         val out = mutableListOf<CalEvent>()
         var page: String? = null
