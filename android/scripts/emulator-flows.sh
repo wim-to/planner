@@ -81,16 +81,25 @@ check_pref() {
   fi
 }
 
-# check_text STEP TEXT: the text is on screen.
+# check_text STEP TEXT [SECONDS]: the text is on screen, within SECONDS (default 5); says how long it took.
 check_text() {
-  dump
+  local start=$SECONDS limit=${3:-5}
+  while :; do
+    dump
+    if $UI find "$OUT/ui.xml" "$2" --contains > /dev/null; then
+      shot "$FLOW-$1"
+      result OK "$1" "shows $2 after $((SECONDS - start)) s" "$FLOW-$1.png"
+      return
+    fi
+    [ $((SECONDS - start)) -ge "$limit" ] && break
+    sleep 0.5
+  done
   shot "$FLOW-$1"
-  if $UI find "$OUT/ui.xml" "$2" --contains > /dev/null; then
-    result OK "$1" "shows $2" "$FLOW-$1.png"
-  else
-    result FAIL "$1" "doesn't show $2" "$FLOW-$1.png"
-  fi
+  result FAIL "$1" "doesn't show $2 within $limit s" "$FLOW-$1.png"
 }
+
+# The app in front again (a step may have left it), without restarting it.
+front() { adb shell am start -n $ACT > /dev/null; sleep 1.5; }
 
 back() { adb shell input keyevent KEYCODE_BACK; sleep 1.2; }
 
@@ -183,8 +192,10 @@ check_tap menu-3 Menu
 check_tap month Maand
 check_pref month-view view month
 adb shell input swipe 900 1300 200 1300 150
-sleep 2.5
-check_pref month-next anchor 2027-01-29
+sleep 0.5
+# The month view steps to the 1st; the new month must show within a few seconds.
+check_text month-next-shows "31 januari" 8
+check_pref month-next anchor 2027-01-01
 check_tap menu-4 Menu
 check_tap schedule Planning
 check_pref schedule-view view schedule
@@ -210,12 +221,14 @@ sleep 2
 check_text tasks-list "Offerte uitwerken"
 check_tap open-task "Facturen nakijken"
 back
+check_text task-details Status
+back
 check_tap time Tijd
 check_text time-running "Offerte uitwerken"
-back
 
 # ------------------------------------------------------------------ new, search, settings
 FLOW=more
+front
 check_tap new Nieuw
 back
 check_tap search Zoeken
@@ -223,7 +236,7 @@ adb shell input text Offerte
 sleep 2
 check_text search-result "Offerte uitwerken"
 back
-back
+front
 check_tap menu Menu
 check_tap settings Instellingen
 check_text settings-projects "Klant Delta"
@@ -236,7 +249,7 @@ back
 FLOW=dark
 demo_start "anchor=2026-12-28\nview=week\ntheme=dark\nlang=nl\n"
 check_pref week-of-28-december anchor 2026-12-28
-check_text all-day Kerstmis
+check_text all-day Oudejaarsavond
 
 FLOW=empty
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\ndata=empty\n"
@@ -244,6 +257,12 @@ check_pref opens view week
 
 # ------------------------------------------------------------------ crashes
 FLOW=health
+dump
+if $UI find "$OUT/ui.xml" "Offline" --contains > /dev/null; then
+  result FAIL offline "the app says it is offline: demo mode tried the network"
+else
+  result OK offline "no offline notice"
+fi
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION|ANR in $PKG" "$OUT/logcat.txt" > "$OUT/crashes.txt"; then
   result FAIL crashes "the app crashed or froze: see crashes.txt"

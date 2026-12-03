@@ -89,13 +89,18 @@ planner/
     │   ├── release_version.py        Tag parsing, next version, versionCode, "is newer" (also used for the Windows version)
     │   ├── decode_keystore.py        Decodes the keystore secret tolerantly, explains failures
     │   ├── VerifySigningKey.java     Checks the key password before the build
-    │   └── tests/                    unittest suites for both Python scripts
+    │   ├── emulator-flows.sh         Emulator tests: walks through the app in demo mode (testing.md)
+    │   ├── emulator_ui.py            Reads the emulator's screen and the app's DataStore for those tests
+    │   └── tests/                    unittest suites for the Python scripts
     └── app/
         ├── build.gradle.kts          App ID to.wim.planner, versioning, signing, lint, dependencies, printApkBaseName
         ├── proguard-rules.pro        Notes on R8 and the keep rules it needs (Firebase brings its own)
         ├── google-services.json      Firebase project planner-wim (timer notifications); no secrets
         ├── src/debug/res/values*/    Debug build only: the "Planner Dev" name, in every language
+        ├── src/debug/kotlin/…/demo/  Debug build only: demo mode for the emulator tests (made-up data, no network)
+        ├── src/release/kotlin/…/demo/ Release build: a DemoSetup that never turns demo mode on
         ├── src/test/kotlin/…/        JVM unit tests (see testing.md)
+        ├── src/testDebug/kotlin/…/   JVM unit tests of the debug-only demo mode
         └── src/main/
             ├── AndroidManifest.xml   Permissions, sign-in link, share target, receivers, refresh job, widgets
             ├── kotlin/to/wim/planner/

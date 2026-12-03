@@ -1,9 +1,14 @@
 package to.wim.planner.data.repo
 
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import to.wim.planner.data.api.HttpTransport
+import to.wim.planner.data.api.NotionSchema
 import to.wim.planner.data.auth.TokenStore
 import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.Person
 import to.wim.planner.data.model.Task
+import to.wim.planner.data.model.TaskProps
 import to.wim.planner.data.model.TimeEntry
 
 /**
@@ -36,4 +41,22 @@ class DemoServer(val data: PlannerData, val loadMs: Long = 600) {
 
     /** The events of the coming days ([from, to)), for the widgets. */
     fun ahead(from: Long, to: Long): List<CalEvent> = data.events.filter { it.end > from && it.start < to }
+
+    /** The people tasks can be assigned to (Notion users, ClickUp list members). */
+    fun people(): List<Person> = data.tasks.flatMap { it.people }.distinct()
+
+    /** A Notion task's page as Notion would answer it: the properties of [schema] it has a value for. */
+    fun page(task: Task, schema: NotionSchema): JsonObject {
+        val props = schema.props.mapNotNull { p ->
+            val value: Any? = when {
+                p.type == "status" || p.name == schema.statusProp -> task.status
+                p.type == "date" && p.name == task.deadlineProp -> task.deadline
+                p.type == "date" && p.name == task.planProp -> task.ps
+                p.type == "people" -> task.people.map { it.id }
+                else -> null
+            }
+            value?.let { p.name to TaskProps.encode(p.type, it) }
+        }.toMap()
+        return JsonObject(mapOf("id" to JsonPrimitive(task.id), "properties" to JsonObject(props)))
+    }
 }

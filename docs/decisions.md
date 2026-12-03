@@ -848,3 +848,15 @@ to edit in Toggl.
 - **Planning scrolls on:** the list grows by four weeks near its end, up to two years ahead (Android)
   or 364 days (Windows/web), instead of paging by four weeks.
 
+
+## 2026-12-03: Emulator tests with a debug-only demo mode (Android)
+
+The 1.3.1 and 1.3.2 swipe fixes passed every unit test and still failed on the phone; a real
+emulator reproduced the bug at once. Every Android change now runs on an emulator in CI
+(`.github/workflows/emulator.yml`, docs/testing.md). No new dependency: the flows are `adb` and
+`uiautomator` from a shell script, with a small Python helper, instead of instrumented tests
+(which need AndroidX Test and Compose test libraries). The data comes from a demo mode that exists
+only in the debug build (src/debug, checked with `BuildConfig.DEBUG`, switched on by a file only
+`run-as` can create) and never reaches the network, so no account or secret is needed in CI. The
+results are also pushed to a branch `emulator-results/<branch>`, readable on GitHub, because
+artifacts can't always be downloaded where the changes are made.

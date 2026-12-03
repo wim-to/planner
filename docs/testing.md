@@ -24,10 +24,47 @@ Android, inside `android/`:
 ```bash
 ./gradlew testDebugUnitTest                      # JVM unit tests
 ./gradlew lintDebug                              # Android lint; errors fail the build (no baseline)
-python3 -m unittest discover -s scripts/tests    # release scripts (version maths, keystore secret)
+python3 -m unittest discover -s scripts/tests    # scripts (version maths, keystore secret, emulator helper)
 ```
 
 CI runs the script tests, unit tests and lint, then builds the debug and release APKs, so compile and R8 errors fail the check too; the release workflow runs the unit tests and lint again before the signed build. Test and lint reports are attached to every CI run (`android-reports`).
+
+## Emulator tests (Android)
+
+Unit tests run on the JVM; some bugs only show on a real phone (a quick short flick on a slow frame,
+the week of 28 December). So `.github/workflows/emulator.yml` ("Emulator tests") starts an Android 14
+emulator (Pixel 6) on every pull request and push to `main` that touches `android/`, and by hand
+(Actions → Emulator tests → Run workflow). It installs the debug APK and runs
+`android/scripts/emulator-flows.sh`, which taps and swipes through the app with `adb` and checks:
+
+- the week swipe: quick short flicks, slow drags and fast swipes each move exactly one week, from
+  14 December 2026 past the week of 28 December and back (recorded as a video);
+- every view from the menu (Dag, 3 dagen, Week, Maand, Planning), swiping in them, Vandaag;
+- an appointment, Taken (a task opened), Tijd with the running timer, Nieuw, Zoeken, Instellingen;
+- the dark theme on the week of 28 December and an empty calendar;
+- no crash or freeze in the log, and the app still running at the end.
+
+It reads what the app shows with `uiautomator dump` and where it is (date and view) from the app's
+own DataStore (`scripts/emulator_ui.py`, tested in `scripts/tests/`). Every step keeps a
+screenshot. Results: the job summary, the `emulator-results` artifact, and the branch
+`emulator-results/<branch>` (README.md with every check, `shots/`, `video/`, `logcat.txt`), which can
+be read on GitHub without downloading anything. Add a flow there for every Android fix that a
+person can see.
+
+**Demo mode.** The emulator has no accounts, so the debug build has a demo mode
+(`src/debug/kotlin/to/wim/planner/demo/`): made-up sign-ins for every service, no network at all
+(every call fails as "no connection", so a change waits in the offline queue as it would on a
+train), the synced documents kept on the phone, and loads that come from `DemoSeed` (three
+projects, meetings on every working day, a running timer, a holiday period full of all-day items
+around 28 December and another busy all-day week two weeks after today). It is on only while the
+file `files/demo` exists in the app's folder, which only `adb shell run-as to.wim.planner.debug`
+can create; the file may hold options (`theme`, `lang`, `view`, `anchor=YYYY-MM-DD`, `data=empty`,
+`load_ms`). Release builds have none of it: `PlannerApp` asks only when `BuildConfig.DEBUG`, and the
+release source set's `DemoSetup` always answers null. To try it on a local emulator:
+
+```bash
+adb shell "run-as to.wim.planner.debug sh -c 'mkdir -p files && printf \"anchor=2026-12-28\n\" > files/demo'"
+```
 
 ## What is covered
 
@@ -93,9 +130,10 @@ Android: JVM tests in `android/app/src/test/` (177 tests):
 | `FormatTest`, `AppLanguageTest` | Month titles, the widget's "next" text and lengths as "1 u 42" in the app's language; the app language as a locale (nl-BE, en-GB, fr-FR, de-DE, es-ES, it-IT), System following the phone or English |
 | `OutboxTest`, `OfflineCallsTest` | Offline writes as on Windows (`outbox.test.js`): which requests are queued, made-up answers, merging writes for one item, a create and delete made offline cancel out, order kept, conflicts (the other change wins), gone items, refusals, temporary ids replaced; `ServiceCaller` with the outbox, an event's raw round trip and a Notion page made offline read back |
 | `BackupRulesTest` | Only the settings file is backed up; tokens, caches and the outbox never |
+| `DemoServerTest`, `DemoSeedTest` (in `src/testDebug/`) | Demo mode for the emulator tests: a load gets only its window; the made-up data (all-day items on every day of the week of 28 December and two weeks from today, meetings on working days, a running timer, unique events, the offline cache round trip); the demo file's options; no network; every service signed in without real tokens; the synced documents kept on the phone |
 | `RemoteTimerTest`, `PushRegistrarTest`, `PushClientTest` | Timer pushes: reading the message (ids as the app keeps them), following a start only without an own timer (or for the same or the switched-away entry), a stop ends only its entry, unknown projects ignored; registering the push token while signed in with Google and removing it before the sign-out; `/push/devices` with the Google token |
 
-Plus the release-script tests in `android/scripts/tests/` (version parsing and bumping, version codes, keystore-secret decoding).
+Plus the script tests in `android/scripts/tests/` (version parsing and bumping, version codes, keystore-secret decoding, and the emulator tests' screen and DataStore reading).
 
 Worker (`worker/`): 66 tests in `src/index.test.js` (sign-in start, callback and token swap for Google, Notion and ClickUp, the website and its files), `src/sync.test.js` (settings and planning documents per Google account, 409 on an older base), `src/proxy.test.js` (Notion and ClickUp pass-through for the website, nothing else) `src/calsync.test.js` (copies, private and custom modes, buffers, labels, the schedule, clearing copies) and `src/tokens.test.js` (Notion and ClickUp sign-ins per Google account: sealed at rest, refresh tokens never in an answer, renewal by the server with the rotated pair stored, a refused renewal deletes, disconnect, unknown services, at most one renewal per call) and `src/push.test.js` (timer notifications: phones per Google account, at most 10, only the push token stored, unregister, gone tokens forgotten, the FCM access token reused, nothing sent without the secret, refused input, the signed JWT checked with the public key), run with `node --test` in the "Worker" CI job.
 

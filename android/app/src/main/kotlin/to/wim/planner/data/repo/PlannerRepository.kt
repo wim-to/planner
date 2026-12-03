@@ -1245,7 +1245,10 @@ class PlannerRepository(
     /** The Notion client of a project's time database account. */
     private fun notionOf(cfg: TimeConfig): NotionClient = notion.account(cfg.acct)
 
-    suspend fun notionPage(task: Task): JsonObject? = runCatching { notionFor(task).page(task.id) }.getOrNull()
+    suspend fun notionPage(task: Task): JsonObject? {
+        if (demo != null) return schemaFor(task)?.let { demo.page(task, it) }
+        return runCatching { notionFor(task).page(task.id) }.getOrNull()
+    }
 
     suspend fun schemaFor(task: Task): NotionSchema? {
         val db = (task.sourceKey.removePrefix("notion:")).takeIf { task.kind == SourceKind.NOTION } ?: return null
@@ -1370,12 +1373,12 @@ class PlannerRepository(
     /** The lists of one Google account (the list picker in Settings; null = the main account). */
     suspend fun googleTaskLists(acct: String? = null): List<GTaskList> = gtasks.account(acct).lists()
 
-    suspend fun clickUpStatuses(task: Task) = task.listId?.let { runCatching { clickupFor(task).statuses(it) }.getOrNull() }.orEmpty()
+    suspend fun clickUpStatuses(task: Task) = if (demo != null) emptyList() else task.listId?.let { runCatching { clickupFor(task).statuses(it) }.getOrNull() }.orEmpty()
 
-    suspend fun clickUpMembers(task: Task) = task.listId?.let { runCatching { clickupFor(task).listMembers(it) }.getOrNull() }.orEmpty()
+    suspend fun clickUpMembers(task: Task) = if (demo != null) demo.people() else task.listId?.let { runCatching { clickupFor(task).listMembers(it) }.getOrNull() }.orEmpty()
 
     /** The people of the Notion workspace of [task]. */
-    suspend fun notionUsers(task: Task) = runCatching { notionFor(task).users() }.getOrDefault(emptyList())
+    suspend fun notionUsers(task: Task) = if (demo != null) demo.people() else runCatching { notionFor(task).users() }.getOrDefault(emptyList())
 
     /** The zone ClickUp shows date-only values of [task] in (its account's). */
     fun clickUpZone(task: Task): ZoneId = zoneOf(_state.value.data.clickupUsers[sourceOf(task)?.acct ?: Accounts.FIRST])
