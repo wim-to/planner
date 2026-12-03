@@ -235,12 +235,13 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
   const startFor = (pt, el, p, duration) => dropStart(pt.y - el.getBoundingClientRect().top, hourH, p.offset, duration);
   const mergeIntoSlot = useStore((s) => s.mergeIntoSlot);
   const snapIntoSlot = useStore((s) => s.snapIntoSlot);
+  const ownMinutes = useStore((s) => s.ownMinutes);
   // Where a dragged item would land: {start, duration} in minutes, and for a task the block of its
   // own project it would snap into (a planned task or a slot it overlaps or touches), if any.
   const landing = (pt, p, el) => {
     if (p.type === 'event') return { start: startFor(pt, el, p, p.duration), duration: p.duration, target: null };
-    // A task keeps its planned length when it has one (moved on the grid), else an hour.
-    const duration = p.task.ps && p.task.pe && p.task.ps.length > 10 ? taskMinutes(p.task) : DEFAULT_TASK_MINUTES;
+    // A task keeps its own length when it has one (moved on the grid, or out of a slot), else an hour.
+    const duration = p.task.ps && p.task.pe && p.task.ps.length > 10 ? ownMinutes(p.task) : DEFAULT_TASK_MINUTES;
     const start = startFor(pt, el, p, duration);
     const proj = project(p.task.projectId);
     const target = snapTarget(blocks, { projectId: p.task.projectId, projectName: proj && proj.name, start, end: start + duration, selfKey: p.task.key });
@@ -265,7 +266,7 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
       const at = atMinutes(day, start);
       if (p.type === 'event') saveEvent(p.ev, { start: at, end: new Date(at.getTime() + duration * 60000), allDay: false });
       else if (target && target.type === 'task') mergeIntoSlot(p.task, target.task, at, duration);
-      else if (target) snapIntoSlot(p.task, target.event, duration);
+      else if (target) snapIntoSlot(p.task, target.event);
       else planAt(p.task, at, duration);
     },
   });
@@ -340,7 +341,7 @@ function Block({ block, hourH, now, snap }) {
   useLocale();
   const colors = useColors();
   const openPanel = useStore((s) => s.openPanel);
-  const addToSlot = useStore((s) => s.addToSlot);
+  const snapIntoSlot = useStore((s) => s.snapIntoSlot);
   const linkMeeting = useStore((s) => s.linkMeeting);
   const reorderSlot = useStore((s) => s.reorderSlot);
   const slotItems = useStore((s) => s.slotItems);
@@ -369,8 +370,12 @@ function Block({ block, hourH, now, snap }) {
   // A slot's task list is in its description: only a writable slot takes tasks in or lets them go.
   // Other events' links live in the planning document, so even a read-only event can.
   const listOk = !!host && (block.kind !== 'slot' || writable);
+  // A slot only takes tasks of its own project (or any, when it has none): a task of another project
+  // drops through to the day under it and is planned there as a block of its own.
+  const projectOf = colors.project;
+  const fits = (task) => block.kind !== 'slot' || !block.project || (block.tasks || []).some((x) => x.key === task.key) || String((projectOf(task.projectId) || {}).name || '').toLowerCase() === block.project.toLowerCase();
   const ref = useDropTarget({
-    accepts: (p) => p.type === 'task' && listOk,
+    accepts: (p) => p.type === 'task' && listOk && fits(p.task),
     onHover: (pt) => {
       if (!listRef.current) return setIns(block.kind === 'slot' ? 0 : null);
       const rows = [...listRef.current.querySelectorAll('li')].map((li) => {
@@ -383,7 +388,7 @@ function Block({ block, hourH, now, snap }) {
     onDrop: (_pt, p) => {
       const at = ins;
       setIns(null);
-      if (block.kind === 'slot') addToSlot(p.task, ev, at);
+      if (block.kind === 'slot') snapIntoSlot(p.task, ev, at);
       else linkMeeting(p.task, ev, at);
     },
   });

@@ -39,29 +39,36 @@ export function parseSlot(description, title = '') {
     .replace(/&amp;/g, '&');
   let project = null;
   const items = [];
-  let pending = '';
+  let pending = null;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     const m = /^project:\s*(.+)$/i.exec(line);
     if (m && project === null) project = m[1].trim();
     const numbered = /^\d+\.\s+(.*)$/.exec(line);
-    if (numbered) pending = numbered[1];
+    if (numbered) {
+      // "1. Title (45 min)": the task's own length, written since 2026-12 (older slots have none).
+      const len = /^(.*?)\s*\((\d{1,4})\s*min\)$/.exec(numbered[1]);
+      pending = len ? { title: len[1], minutes: Number(len[2]) || null } : { title: numbered[1], minutes: null };
+    }
     for (const part of line.split(/\s+/)) {
       const k = keyFromUrl(part);
       if (k && !items.some((it) => it.key === k)) {
-        items.push({ key: k, title: pending, url: part });
-        pending = '';
+        items.push({ key: k, title: pending ? pending.title : '', url: part, minutes: pending ? pending.minutes : null });
+        pending = null;
       }
     }
   }
   return { project: project || String(title || '').trim() || null, keys: items.map((it) => it.key), items };
 }
 
-/** The description Planner writes into a slot event (fixed Dutch: every app parses it). */
+/**
+ * The description Planner writes into a slot event (fixed Dutch: every app parses it). A task with
+ * its own length (`minutes`) gets it after its title: "1. Offerte (45 min)".
+ */
 export function slotDescription(projectName, tasks) {
   const lines = [SLOT_HEADER, `Project: ${projectName || ''}`, '', 'Taken:'];
   tasks.forEach((t, i) => {
-    lines.push(`${i + 1}. ${t.title || ''}`);
+    lines.push(`${i + 1}. ${t.title || ''}${t.minutes ? ` (${t.minutes} min)` : ''}`);
     if (t.url) lines.push(t.url);
   });
   return lines.join('\n');
@@ -399,6 +406,49 @@ export function snapTarget(blocks, { projectId, projectName, start, end, selfKey
     if (score > bestScore) {
       best = b;
       bestScore = score;
+    }
+  }
+  return best;
+}
+
+/**
+ * A slot after the task `key` leaves it. `slot` = {start, end} (Dates), `items` its tasks as parsed
+ * (with `minutes` when known). The slot shrinks by the task's own length (unknown: an equal share
+ * of the slot), never below 15 minutes. One task left: `dissolve` holds it with its length, as the
+ * slot turns back into that planned task. Returns {items, end, dissolve}.
+ */
+export function slotAfterLeave(slot, items, key) {
+  const leaving = items.find((x) => x.key === key);
+  const rest = items.filter((x) => x.key !== key);
+  const total = Math.round((slot.end - slot.start) / 60000);
+  if (!leaving) return { items, end: slot.end, dissolve: null };
+  const share = (it) => it.minutes || Math.max(15, Math.round(total / Math.max(1, items.length)));
+  const end = new Date(slot.end.getTime() - Math.min(share(leaving), total - 15) * 60000);
+  if (rest.length === 1) return { items: rest, end, dissolve: { ...rest[0], minutes: rest[0].minutes || Math.round((end - slot.start) / 60000) } };
+  return { items: rest, end, dissolve: null };
+}
+
+/** Google Calendar's 11 event colours (colorId to hex). */
+export const GOOGLE_EVENT_COLORS = { 1: '#7986CB', 2: '#33B679', 3: '#8E24AA', 4: '#E67C73', 5: '#F6BF26', 6: '#F4511E', 7: '#039BE5', 8: '#616161', 9: '#3F51B5', 10: '#0B8043', 11: '#D50000' };
+
+/** The Google event colour (colorId) nearest to a project colour `#RRGGBB`, or null. */
+export function nearestEventColor(hex) {
+  const rgb = (h) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(h || ''));
+    return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : null;
+  };
+  const want = rgb(hex);
+  if (!want) return null;
+  let best = null;
+  let bestD = Infinity;
+  for (const [id, c] of Object.entries(GOOGLE_EVENT_COLORS)) {
+    const [r, g, b] = rgb(c);
+    // Weighted distance: closer to how far apart two colours look than plain RGB.
+    const rm = (want[0] + r) / 2;
+    const d = (2 + rm / 256) * (want[0] - r) ** 2 + 4 * (want[1] - g) ** 2 + (2 + (255 - rm) / 256) * (want[2] - b) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = id;
     }
   }
   return best;

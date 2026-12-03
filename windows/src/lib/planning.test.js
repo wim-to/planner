@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkMeetingLink, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
+import { checkMeetingLink, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -14,7 +14,7 @@ test('slot description: written exactly as the spec, read back in order', () => 
   const parsed = parseSlot(text, 'Iets anders');
   assert.equal(parsed.project, 'Werk');
   assert.deepEqual(parsed.keys, [notionTask.key, clickTask.key]);
-  assert.deepEqual(parsed.items[1], { key: clickTask.key, title: 'Bug', url: clickTask.url });
+  assert.deepEqual(parsed.items[1], { key: clickTask.key, title: 'Bug', url: clickTask.url, minutes: null });
 });
 
 test('slot description: project from the title, team ids, dashed ids and HTML from Google', () => {
@@ -266,4 +266,36 @@ test('taskMinutes: own length, or the default hour', () => {
   assert.equal(taskMinutes({ ps: '2026-11-25T09:00:00+01:00', pe: '2026-11-25T10:30:00+01:00' }), 90);
   assert.equal(taskMinutes({ ps: '2026-11-25' }), 60);
   assert.equal(taskMinutes({}), 60);
+});
+
+test('slot description keeps each task\'s own length', () => {
+  const d = slotDescription('Klantwerk', [{ title: 'Offerte', url: 'https://www.notion.so/a-' + '1'.repeat(32), minutes: 45 }, { title: 'Mail', url: 'https://app.clickup.com/t/abc' }]);
+  assert.match(d, /1\. Offerte \(45 min\)/);
+  assert.match(d, /2\. Mail\n/);
+  const p = parseSlot(d);
+  assert.deepEqual(p.items.map((x) => [x.title, x.minutes]), [['Offerte', 45], ['Mail', null]]);
+  // A title that ends in brackets of its own stays whole.
+  assert.equal(parseSlot('1. Plan (fase 2)\nhttps://app.clickup.com/t/x').items[0].title, 'Plan (fase 2)');
+});
+
+test('slotAfterLeave: shrinks by the task\'s length; one task left dissolves the slot', () => {
+  const slot = { start: new Date('2026-12-04T09:00:00'), end: new Date('2026-12-04T11:30:00') };
+  const items = [{ key: 'a', minutes: 60 }, { key: 'b', minutes: 45 }, { key: 'c', minutes: 45 }];
+  const r = slotAfterLeave(slot, items, 'b');
+  assert.equal(r.end.getHours() * 60 + r.end.getMinutes(), 10 * 60 + 45);
+  assert.equal(r.dissolve, null);
+  assert.deepEqual(r.items.map((x) => x.key), ['a', 'c']);
+  const two = slotAfterLeave({ start: slot.start, end: new Date('2026-12-04T10:45:00') }, r.items, 'a');
+  assert.equal(two.dissolve.key, 'c');
+  assert.equal(two.dissolve.minutes, 45);
+  // Unknown lengths: an equal share.
+  const old = slotAfterLeave(slot, [{ key: 'a' }, { key: 'b' }, { key: 'c' }], 'a');
+  assert.equal((old.end - slot.start) / 60000, 100);
+});
+
+test('nearestEventColor', () => {
+  assert.equal(nearestEventColor('#D50000'), '11');
+  assert.equal(nearestEventColor('#2D7FF9'), '7');
+  assert.equal(nearestEventColor('#33B67A'), '2');
+  assert.equal(nearestEventColor('nope'), null);
 });

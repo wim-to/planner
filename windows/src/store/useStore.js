@@ -12,7 +12,7 @@ import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, plansInPlanner, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, loadWindow, offsetISO, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
 import { AHEAD_WEEKS, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
-import { checkMeetingLink, dropIntoList, linkToMeeting, orderMeeting, parseSlot, placeInMeeting, planRange, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, dropIntoList, linkToMeeting, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired } from '../lib/extraFields.js';
@@ -692,10 +692,10 @@ export const useStore = create((set, get) => {
     },
 
     /** A new event; with `guests`, Google emails them an invitation only when `sendUpdates` is 'all'. */
-    async createEvent({ calId, title, start, end, allDay = false, transparency, description, guests, sendUpdates = 'none' }) {
+    async createEvent({ calId, title, start, end, allDay = false, transparency, description, guests, colorId, sendUpdates = 'none' }) {
       return get().eventWrite(async () => {
         const attendees = guests && guests.length ? { attendees: mergeAttendees([], guests) } : {};
-        const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(start, end, allDay), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}), ...attendees }, sendUpdates);
+        const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(start, end, allDay), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}), ...(colorId ? { colorId } : {}), ...attendees }, sendUpdates);
         set((s) => ({ events: [...s.events, ev] }));
         return ev;
       });
@@ -953,28 +953,20 @@ export const useStore = create((set, get) => {
      */
     async planAt(task, start, minutes, allDay = false) {
       const r = allDay ? planRange(start, null, true) : planRange(start, addMinutes(start, minutes));
-      const prev = { ps: task.ps, pe: task.pe };
+      const before = get().captureUndo([task.key]);
       const hosts = get().hostsOf(task);
       const ok = await get().setPlanning(task, r.ps, r.pe);
       if (ok) {
         await get().leaveHosts(task, hosts);
-        get().pushUndo(t('undo.planned'), async () => {
-          await get().setPlanning(findTask(task.key) || task, prev.ps, prev.pe);
-          await get().restoreHosts(findTask(task.key) || task, hosts);
-        });
+        get().pushUndo(t('undo.planned'), () => get().restoreUndo(before));
       }
       return ok;
     },
     /** Off the calendar: no planning, out of its slot and meeting. */
     async unplan(task) {
-      const hosts = get().hostsOf(task);
-      await get().leaveHosts(task, hosts);
-      const prev = { ps: task.ps, pe: task.pe };
-      if (await get().setPlanning(task, null, null))
-        get().pushUndo(t('undo.unplanned'), async () => {
-          await get().setPlanning(findTask(task.key) || task, prev.ps, prev.pe);
-          await get().restoreHosts(findTask(task.key) || task, hosts);
-        });
+      const before = get().captureUndo([task.key]);
+      await get().leaveHosts(task, get().hostsOf(task));
+      if (await get().setPlanning(findTask(task.key) || task, null, null)) get().pushUndo(t('undo.unplanned'), () => get().restoreUndo(before));
     },
     /** The slots (with the task's place in each) and the meeting link a task is in now. */
     hostsOf(task) {
@@ -985,20 +977,8 @@ export const useStore = create((set, get) => {
       return { slots, link: get().planning.meetings[task.key] || null };
     },
     async leaveHosts(task, hosts) {
-      for (const { ev } of hosts.slots) await get().removeFromSlot(task, ev);
+      for (const { ev } of hosts.slots) await get().leaveSlot(task, ev);
       if (hosts.link) get().unlinkMeeting(task.key);
-    },
-    /** Undo of leaveHosts: back into its slot at its old place, or its meeting link back. */
-    async restoreHosts(task, hosts) {
-      for (const { ev, index } of hosts.slots) {
-        const cur = get().events.find((x) => x.calId === ev.calId && x.id === ev.id);
-        if (cur) await get().addToSlot(task, cur, index);
-      }
-      if (hosts.link) {
-        const planning = { ...get().planning, meetings: { ...get().planning.meetings, [task.key]: hosts.link } };
-        set({ planning });
-        docs.planning.change(planning);
-      }
     },
     async updateTask(task, changes) {
       try {
@@ -1138,40 +1118,81 @@ export const useStore = create((set, get) => {
       const parsed = parseSlot(ev.description, ev.title);
       return parsed.items.map((it) => {
         const task = findTask(it.key);
-        return task ? { key: it.key, title: task.title, url: task.url, task } : it;
+        return task ? { key: it.key, title: task.title, url: task.url, minutes: it.minutes, task } : it;
       });
     },
-    async writeSlot(ev, items, projectName) {
+    async writeSlot(ev, items, projectName, times) {
       const name = projectName ?? parseSlot(ev.description, ev.title).project;
       const description = slotDescription(name, items);
+      const project = name ? get().settings.projects.find((p) => p.name.toLowerCase() === String(name).toLowerCase()) : null;
+      const colorId = project ? nearestEventColor(project.color) : null;
       return get().eventWrite(async () => {
-        const saved = await api.google.patch(ev.calId, ev.id, { description, ...(projectName !== undefined ? { summary: projectName } : {}) }, 'none');
+        const body = { description, ...(projectName !== undefined ? { summary: projectName } : {}), ...(colorId && colorId !== ev.colorId ? { colorId } : {}), ...(times ? toGoogleTimes(times.start, times.end, false) : {}) };
+        const saved = await api.google.patch(ev.calId, ev.id, body, 'none');
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
+        if (times) await get().planSlotTasks(saved);
         return saved;
       });
     },
+    /** The slot `ev` as it is now (after earlier writes), or null when it is gone. */
+    currentEvent(ev) {
+      return get().events.find((x) => x.calId === ev.calId && x.id === ev.id) || null;
+    },
+    /** The length a task brings into a slot: its own length in the slot it is in now, else its planned length. */
+    ownMinutes(task) {
+      for (const ev of get().events.filter((x) => x.calId === get().settings.slotCal)) {
+        const it = parseSlot(ev.description).items.find((x) => x.key === task.key);
+        if (it) return it.minutes || taskMinutes(task);
+      }
+      return taskMinutes(task);
+    },
     /**
      * Puts a task into a slot at insertion index `index` (rows as drawn; null = at the end). Already
-     * in this slot: it moves there (reorder). It leaves any other slot and its meeting link.
+     * in this slot: it moves there (reorder). Otherwise it leaves any other slot and its meeting
+     * link, and the slot grows by the task's own length (kept on its line in the description).
      */
     async addToSlot(task, ev, index) {
-      const items = dropIntoList(get().slotItems(ev), { key: task.key, title: task.title, url: task.url }, index);
-      for (const other of get().events.filter((x) => x.calId === get().settings.slotCal && x.id !== ev.id)) {
-        if (parseSlot(other.description).keys.includes(task.key)) await get().writeSlot(other, get().slotItems(other).filter((x) => x.key !== task.key));
+      const already = parseSlot(ev.description).keys.includes(task.key);
+      const minutes = get().ownMinutes(task);
+      if (!already) {
+        for (const other of get().events.filter((x) => x.calId === get().settings.slotCal && x.id !== ev.id)) {
+          if (parseSlot(other.description).keys.includes(task.key)) await get().leaveSlot(task, other);
+        }
+        if (get().planning.meetings[task.key]) get().unlinkMeeting(task.key);
       }
-      if (get().planning.meetings[task.key]) get().unlinkMeeting(task.key);
-      const saved = await get().writeSlot(ev, items);
-      if (saved) await get().setPlanning(task, offsetISO(ev.start), offsetISO(ev.end));
+      const cur = get().currentEvent(ev) || ev;
+      const items = dropIntoList(get().slotItems(cur), { key: task.key, title: task.title, url: task.url, minutes }, index);
+      const saved = await get().writeSlot(cur, items, undefined, already ? null : { start: cur.start, end: addMinutes(cur.end, minutes) });
+      if (saved && already) await get().setPlanning(task, offsetISO(saved.start), offsetISO(saved.end));
     },
     async reorderSlot(ev, items) {
       await get().writeSlot(ev, items);
     },
+    /**
+     * A task leaves a slot (dragged out, planned elsewhere, removed in the panel): the slot shrinks by
+     * the task's own length. With one task left the slot turns back into that planned task: the event
+     * is deleted and the task planned at its start for its own length.
+     */
+    async leaveSlot(task, ev) {
+      const cur = get().currentEvent(ev);
+      if (!cur) return;
+      const r = slotAfterLeave(cur, get().slotItems(cur), task.key);
+      if (r.dissolve) {
+        const rest = findTask(r.dissolve.key);
+        await get().removeEventQuietly(cur);
+        if (rest) await get().setPlanning(rest, offsetISO(cur.start), offsetISO(addMinutes(cur.start, r.dissolve.minutes)));
+        return;
+      }
+      await get().writeSlot(cur, r.items, undefined, r.end.getTime() !== cur.end.getTime() ? { start: cur.start, end: r.end } : null);
+    },
     async removeFromSlot(task, ev) {
-      await get().writeSlot(ev, get().slotItems(ev).filter((x) => x.key !== task.key));
+      const before = get().captureUndo([task.key]);
+      await get().leaveSlot(task, ev);
+      get().pushUndo(t('undo.unplanned'), () => get().restoreUndo(before));
     },
     async removeFromAllSlots(task) {
       for (const ev of get().events.filter((x) => x.calId === get().settings.slotCal)) {
-        if (parseSlot(ev.description).keys.includes(task.key)) await get().removeFromSlot(task, ev);
+        if (parseSlot(ev.description).keys.includes(task.key)) await get().leaveSlot(task, ev);
       }
     },
     /** A slot moved: its tasks follow. */
@@ -1181,71 +1202,105 @@ export const useStore = create((set, get) => {
         if (task) await get().setPlanning(task, offsetISO(ev.start), offsetISO(ev.end));
       }
     },
-    async createSlot({ start, end, projectName }) {
+    async createSlot({ start, end, projectName, tasks = [] }) {
       const calId = get().settings.slotCal;
       if (!calId) {
         toast(t('slot.noCalendar'), 'error');
         return null;
       }
-      return get().createEvent({ calId, title: projectName || t('slot.title'), start, end, description: slotDescription(projectName || '', []) });
+      const project = projectName ? get().settings.projects.find((p) => p.name.toLowerCase() === projectName.toLowerCase()) : null;
+      const ev = await get().createEvent({ calId, title: projectName || t('slot.title'), start, end, description: slotDescription(projectName || '', tasks), colorId: project ? nearestEventColor(project.color) : undefined });
+      if (ev) for (const it of tasks) if (findTask(it.key)) await get().setPlanning(findTask(it.key), offsetISO(ev.start), offsetISO(ev.end));
+      return ev;
+    },
+
+    // ---------- undo of slot changes ----------
+    /**
+     * What an undo needs to put tasks and their slots back: the slots holding any of `keys` (as they
+     * are now), every task in them and those tasks' plannings and meeting links.
+     */
+    captureUndo(keys) {
+      const slots = get().events.filter((x) => x.calId === get().settings.slotCal && parseSlot(x.description).keys.some((k) => keys.includes(k)));
+      const all = new Set(keys);
+      for (const ev of slots) parseSlot(ev.description).keys.forEach((k) => all.add(k));
+      const tasks = [...all].map((k) => findTask(k)).filter(Boolean).map((x) => ({ key: x.key, ps: x.ps, pe: x.pe }));
+      const meetings = Object.fromEntries([...all].map((k) => [k, get().planning.meetings[k] || null]));
+      return { slots, tasks, meetings };
+    },
+    /** Puts back what captureUndo saw; `made`: slots made since, which are deleted. */
+    async restoreUndo(snap, made = []) {
+      for (const ev of made) if (get().currentEvent(ev)) await get().removeEventQuietly(ev);
+      for (const ev of snap.slots) {
+        const cur = get().currentEvent(ev);
+        if (cur) {
+          await get().eventWrite(async () => {
+            const saved = await api.google.patch(ev.calId, ev.id, { description: ev.description, ...toGoogleTimes(ev.start, ev.end, false) }, 'none');
+            set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
+          });
+        } else await get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, description: ev.description, colorId: ev.colorId || undefined });
+      }
+      for (const x of snap.tasks) {
+        const task = findTask(x.key);
+        if (task && (task.ps !== x.ps || task.pe !== x.pe)) await get().setPlanning(task, x.ps, x.pe);
+      }
+      const meetings = { ...get().planning.meetings };
+      let changed = false;
+      for (const [k, link] of Object.entries(snap.meetings)) {
+        if (JSON.stringify(meetings[k] || null) === JSON.stringify(link)) continue;
+        changed = true;
+        if (link) meetings[k] = link;
+        else delete meetings[k];
+      }
+      if (changed) {
+        const planning = { ...get().planning, meetings };
+        set({ planning });
+        docs.planning.change(planning);
+      }
     },
 
     /**
      * A task dropped onto, or right against, a planned task of the same project: the two become one
      * time slot of that project in the slot calendar. It starts at the earlier of the two and lasts
-     * as long as both together; both tasks are planned on it. `start`/`minutes`: where the dragged
-     * task was dropped and how long it takes. Undo deletes the slot and puts both back.
+     * as long as both together; both tasks are planned on it, each with its own length on its line.
+     * `start`/`minutes`: where the dragged task was dropped and how long it takes.
      */
     async mergeIntoSlot(task, other, start, minutes) {
-      const calId = get().settings.slotCal;
-      if (!calId) {
+      if (!get().settings.slotCal) {
         toast(t('slot.noCalendar'), 'error');
         return null;
       }
-      const project = get().settings.projects.find((p) => p.id === task.projectId);
-      const name = project ? project.name : '';
       const otherTimes = taskTimes(other);
       if (!otherTimes) return null;
+      const before = get().captureUndo([task.key, other.key]);
+      const project = get().settings.projects.find((p) => p.id === task.projectId);
+      const name = project ? project.name : '';
       const parts = [
         { task, start, minutes },
         { task: other, start: otherTimes.start, minutes: taskMinutes(other) },
       ].sort((a, b) => a.start - b.start);
       const slotStart = parts[0].start;
       const slotEnd = addMinutes(slotStart, parts[0].minutes + parts[1].minutes);
-      const before = parts.map((x) => ({ task: x.task, ps: x.task.ps, pe: x.task.pe, hosts: get().hostsOf(x.task) }));
-      const ev = await get().createEvent({ calId, title: name || t('slot.title'), start: slotStart, end: slotEnd, description: slotDescription(name, parts.map((x) => ({ title: x.task.title, url: x.task.url }))) });
+      // The dragged task leaves the slot or meeting it was in first, so it stands on its own.
+      const hosts = get().hostsOf(task);
+      for (const { ev } of hosts.slots) await get().leaveSlot(task, ev);
+      if (hosts.link) get().unlinkMeeting(task.key);
+      const ev = await get().createSlot({ start: slotStart, end: slotEnd, projectName: name, tasks: parts.map((x) => ({ key: x.task.key, title: x.task.title, url: x.task.url, minutes: x.minutes })) });
       if (!ev) return null;
-      for (const b of before) await get().leaveHosts(b.task, b.hosts);
-      for (const b of before) await get().setPlanning(findTask(b.task.key) || b.task, offsetISO(ev.start), offsetISO(ev.end));
-      get().pushUndo(t('undo.merged'), async () => {
-        await get().removeEventQuietly(ev);
-        for (const b of before) {
-          await get().setPlanning(findTask(b.task.key) || b.task, b.ps, b.pe);
-          await get().restoreHosts(findTask(b.task.key) || b.task, b.hosts);
-        }
-      });
+      get().pushUndo(t('undo.merged'), () => get().restoreUndo(before, [ev]));
       return ev;
     },
     /**
-     * A task dropped right against a slot of its project (on the slot itself, Block's own drop
-     * takes it): it joins the slot at the end and the slot grows by `minutes`. Undo takes it out
-     * again, shrinks the slot and puts the task back at its old planning.
+     * A task dropped onto or right against a slot of its project: it joins it at `index` (null: at
+     * the end) and the slot grows; a task already in it moves there. Undo puts it all back.
      */
-    async snapIntoSlot(task, ev, minutes) {
-      const before = { ps: task.ps, pe: task.pe, hosts: get().hostsOf(task) };
-      await get().addToSlot(task, ev, null);
-      // The slot grows by the task's length; its tasks follow (saveEvent plans them).
-      const now = () => get().events.find((x) => x.calId === ev.calId && x.id === ev.id);
-      if (now()) await get().saveEvent(now(), { start: ev.start, end: addMinutes(ev.end, minutes), noUndo: true });
-      get().pushUndo(t('undo.merged'), async () => {
-        if (now()) await get().saveEvent(now(), { start: ev.start, end: ev.end, noUndo: true });
-        const cur = now();
-        if (cur) await get().removeFromSlot(task, cur);
-        await get().setPlanning(findTask(task.key) || task, before.ps, before.pe);
-        await get().restoreHosts(findTask(task.key) || task, before.hosts);
-      });
+    async snapIntoSlot(task, ev, index = null) {
+      const before = get().captureUndo([task.key]);
+      const reorder = parseSlot(ev.description).keys.includes(task.key);
+      before.slots.push(...[ev].filter((x) => !before.slots.some((y) => y.id === x.id)));
+      await get().addToSlot(task, ev, index);
+      if (!reorder) get().pushUndo(t('undo.merged'), () => get().restoreUndo(before));
     },
-    /** Deletes an event Planner made itself (undo of a merge), without asking. */
+    /** Deletes an event Planner made itself (undo of a merge, a slot turned back into a task), without asking. */
     async removeEventQuietly(ev) {
       return get().eventWrite(async () => {
         await api.google.remove(ev.calId, ev.id, 'none');
