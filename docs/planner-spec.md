@@ -309,7 +309,7 @@ running entries as stopped (Toggl stops them itself).
   a planned task has a small calendar mark before its planned day and time. Card = title,
   project colour bar + name, deadline, and a drag handle (shown on hover or focus on a PC, always
   on touch screens). Filter "Agenda" (calendars + projects; named "Tonen" until 2026-12-03, no help text) sits in the calendar's toolbar
-  next to the view switch with a dot while something is hidden (Android phone: in the view button's menu); it filters the calendar only (Wim,
+  next to the view switch with a dot while something is hidden (also on an Android phone, next to the view button; Wim, 2026-12-03); it filters the calendar only (Wim,
   2026-12-02). Taken and Tijd each have their own filter button at the end of their tab row: a
   checkbox per project, kept on this device only (not synced), with a dot while a project is left
   out. Next to it Taken has a "Nieuwe taak" button and Tijd a "Timer starten" button.

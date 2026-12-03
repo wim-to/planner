@@ -90,7 +90,7 @@ fun ExtraFieldInputs(
                 "multi_select" -> Column(Modifier.padding(contentPadding)) {
                     Text(label, style = MaterialTheme.typography.bodySmall, color = labelColor)
                     val chosen = ExtraFields.list(value)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         d.options.forEach { (name, _) ->
                             val on = name in chosen
                             FilterChip(

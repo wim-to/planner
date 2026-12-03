@@ -259,8 +259,7 @@ result OK schedule-scroll "scrolled down" views-schedule-scrolled.png
 check_tap view-5 Weergave --contains
 check_tap week Week
 check_pref week-view view week
-# The filter sits in the same menu as the views (one button, Wim 2026-12-03).
-check_tap view-6 Weergave --contains
+# The filter has its own icon in the top bar, next to the view button (Wim, 2026-12-03).
 check_tap filter Agenda
 check_text filter-open "Agenda's"
 back
@@ -475,6 +474,79 @@ check_text kept-again "Verjaardag Lies"
 # Back to the network for the flows below.
 adb shell "run-as $PKG sh -c 'printf \"view=day\ntheme=light\nlang=nl\n\" > files/demo'"
 
+# ------------------------------------------------------------------ a widget on the home screen
+# A real Vandaag widget on the launcher keeps showing today through what a phone does to an app in
+# the background (Wim, 2026-12-03: "the widget keeps losing its data"): the app killed, a refresh
+# without network, Doze, and a restart of the phone.
+FLOW=widget
+demo_start "view=day\ntheme=light\nlang=nl\n"
+JOB=1347177042   # Alarms.REFRESH_JOB
+# widget_check STEP: the widget on the home screen shows today's all-day item within 30 s.
+widget_check() {
+  adb shell input keyevent KEYCODE_HOME
+  sleep 1
+  check_text "$1" "Verjaardag Lies" 30
+}
+# set_network on|off: what the next start of the app (demo mode) gets.
+set_network() {
+  local extra=""
+  [ "$1" = off ] && extra='network=off\n'
+  adb shell "run-as $PKG sh -c 'printf \"view=day\ntheme=light\nlang=nl\n$extra\" > files/demo'"
+}
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+adb shell am start -n $PKG/to.wim.planner.demo.PinWidgetActivity > /dev/null
+sleep 3
+# The launcher asks first ("Add to home screen", or "Add automatically" on some versions).
+tap "Add to home screen" || tap "Add automatically" || tap "Add" || log "no confirmation to tap"
+sleep 4
+widget_check placed
+# The app killed in the background (as Android does to save memory), then its periodic refresh.
+adb shell am kill $PKG
+sleep 3
+widget_check after-kill
+adb shell cmd jobscheduler run -f $PKG $JOB > /dev/null
+sleep 12
+widget_check after-refresh
+# The same without network: what was saved stays on the widget.
+set_network off
+adb shell am kill $PKG
+adb shell cmd jobscheduler run -f $PKG $JOB > /dev/null
+sleep 12
+widget_check offline-refresh
+# Doze (the phone idle for a long time), a refresh in a maintenance window, then awake again.
+adb shell dumpsys deviceidle force-idle > /dev/null
+adb shell am kill $PKG
+adb shell cmd jobscheduler run -f $PKG $JOB > /dev/null
+sleep 12
+adb shell dumpsys deviceidle unforce > /dev/null
+widget_check after-doze
+# A restart of the phone, still without network: the widget shows the saved day again.
+adb logcat -d > "$OUT/logcat-before-reboot.txt"
+adb reboot
+adb wait-for-device
+for i in $(seq 1 90); do
+  [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break
+  sleep 2
+done
+sleep 10
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard > /dev/null 2>&1
+adb shell settings put global hide_error_dialogs 1
+adb shell svc power stayon true
+sleep 20
+widget_check after-reboot
+# A refresh after the restart, still offline, and then with the network back.
+adb shell cmd jobscheduler run -f $PKG $JOB > /dev/null
+sleep 12
+widget_check after-reboot-refresh
+set_network on
+adb shell am kill $PKG
+adb shell cmd jobscheduler run -f $PKG $JOB > /dev/null
+sleep 12
+widget_check online-again
+front
+
 # ------------------------------------------------------------------ dark theme and empty data
 FLOW=dark
 demo_start "anchor=2026-12-28\nview=week\ntheme=dark\nlang=nl\n"
@@ -494,7 +566,7 @@ else
   result OK offline "no offline notice"
 fi
 adb logcat -d > "$OUT/logcat.txt"
-if grep -E "FATAL EXCEPTION|ANR in $PKG" "$OUT/logcat.txt" > "$OUT/crashes.txt"; then
+if cat "$OUT/logcat-before-reboot.txt" "$OUT/logcat.txt" 2> /dev/null | grep -E "FATAL EXCEPTION|ANR in $PKG" > "$OUT/crashes.txt"; then
   result FAIL crashes "the app crashed or froze: see crashes.txt"
 else
   result OK crashes "no crash or freeze in logcat"

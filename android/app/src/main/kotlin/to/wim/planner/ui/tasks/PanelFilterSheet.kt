@@ -127,7 +127,7 @@ fun TaskDatesChoice(dates: TaskDateFilter, onChange: (TaskDateFilter) -> Unit) {
                 )
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TaskDateRange.entries.forEach { r ->
                 val selected = dates.range == r
                 FilterChip(
@@ -171,7 +171,7 @@ fun FacetFilters(choices: List<FacetChoice>, filter: Map<String, List<String>>, 
     choices.forEach { c ->
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SectionLabel(facetName(c.id))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 c.values.forEach { (value, count) ->
                     val selected = value in filter[c.id].orEmpty()
                     FilterChip(
