@@ -143,6 +143,8 @@ export default {
   'undo.unplanned': 'Retiré du planning',
   'undo.status': 'Statut modifié',
   'undo.merged': 'Placé dans un créneau',
+  'menu.more': 'Plus d\'actions',
+  'menu.resize': 'Faites glisser pour changer la fin',
   'menu.label': 'Actions',
   'menu.convert': 'Convertir en créneau',
   'menu.clone': 'Cloner en créneau',

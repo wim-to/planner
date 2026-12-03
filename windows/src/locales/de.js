@@ -143,6 +143,8 @@ export default {
   'undo.unplanned': 'Aus der Planung entfernt',
   'undo.status': 'Status geändert',
   'undo.merged': 'In ein Zeitfenster gelegt',
+  'menu.more': 'Weitere Aktionen',
+  'menu.resize': 'Ziehen, um das Ende zu ändern',
   'menu.label': 'Aktionen',
   'menu.convert': 'In Zeitfenster umwandeln',
   'menu.clone': 'Als Zeitfenster klonen',

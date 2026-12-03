@@ -29,6 +29,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -90,7 +94,6 @@ import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Today
@@ -114,9 +117,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -134,7 +134,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberBottomSheetScaffoldState
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -242,7 +241,7 @@ private val NAV_BAR = 80.dp
 /** How much of the Taken sheet shows on a phone while it is folded down. */
 private val SHEET_PEEK = 128.dp
 
-/** The planner: drawer, top bar, calendar, Taken (sheet on a phone, pane on a tablet), FAB, timer bar. */
+/** The planner: top bar, calendar, Taken (sheet on a phone, pane on a tablet), FAB, timer bar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
@@ -262,7 +261,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val days = CalendarRange.days(view.view, view.anchor, settings.weekStart, view.scheduleWeeks)
     val today = Dates.dayOf(now, zone)
     val scope = rememberCoroutineScope()
-    val drawer = rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
     val snackbar = remember { SnackbarHostState() }
     val drag = remember { DragController() }
     val root = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -289,7 +287,15 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var panelFilter by remember { mutableStateOf<Int?>(null) }
     var fabOpen by remember { mutableStateOf(false) }
     var monthOpen by remember { mutableStateOf(false) }
-    var moveAsk by remember { mutableStateOf<Pair<CalEvent, Long>?>(null) }
+    // The block menu's actions, from a long press in the calendar or the event's own screen.
+    val blockAction = { e: CalEvent, a: BlockMenu.Action ->
+        when (a) {
+            BlockMenu.Action.SPLIT -> vm.splitSlot(e)
+            BlockMenu.Action.FIT -> vm.fitSlot(e)
+            else -> asSlot = e to (a == BlockMenu.Action.CONVERT)
+        }
+    }
+    var moveAsk by remember { mutableStateOf<Triple<CalEvent, Long, Long>?>(null) }
 
     // Notifications, widgets and the share sheet open a panel here.
     LaunchedEffect(target, state.data) {
@@ -370,7 +376,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     else -> null
                 }
                 if (start != null && start != item.event.start) {
-                    if (item.event.guests.isNotEmpty()) moveAsk = item.event to start else vm.moveEvent(item.event, start, false)
+                    if (item.event.guests.isNotEmpty()) moveAsk = Triple(item.event, start, start + (item.event.end - item.event.start)) else vm.moveEvent(item.event, start, false)
                 }
             }
         }
@@ -407,70 +413,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     // Open tasks still waiting in Taken, for the count next to the sheet's title.
     val openCount = model.data.tasks.count { TaskGrouping.inPanel(it, view.tasksHidden, view.tasksFilter) }
 
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        // The drawer opens with the menu button only; a sideways swipe changes the period.
-        gesturesEnabled = drawer.isOpen && !drag.dragging,
-        drawerContent = {
-            ModalDrawerSheet {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
-                    Text(
-                        stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 16.dp),
-                    )
-                    VIEWS.forEach { o ->
-                        val selected = view.view == o.view
-                        NavigationDrawerItem(
-                            label = { Text(stringResource(o.label)) },
-                            icon = { Icon(if (selected) o.selectedIcon else o.icon, null) },
-                            selected = selected,
-                            onClick = { vm.setView(o.view); vm.setMain(MainTab.CALENDAR); scope.launch { drawer.close() } },
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                        )
-                    }
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 28.dp))
-                    DrawerHeading(stringResource(R.string.settings_calendars))
-                    state.data.calendars.forEach { c ->
-                        val pref = settings.cal[c.id] ?: CalendarPref()
-                        CheckRow(
-                            title = c.name,
-                            checked = pref.on,
-                            onChange = { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } },
-                            color = hexColor(pref.color ?: c.color),
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                        )
-                    }
-                    if (settings.projects.isNotEmpty()) DrawerHeading(stringResource(R.string.settings_projects))
-                    settings.projects.forEach { p ->
-                        CheckRow(
-                            title = p.name,
-                            checked = !p.hidden,
-                            onChange = { on -> vm.updateSettings { s -> s.copy(projects = s.projects.map { if (it.id == p.id) it.copy(hidden = !on) else it }) } },
-                            color = hexColor(p.color),
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                        )
-                    }
-                    // The menu filters the calendar only; Taken and Tijd have their own filter button.
-                    Text(
-                        stringResource(R.string.filter_calendar_only),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp),
-                    )
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 28.dp))
-                    NavigationDrawerItem(
-                        label = { Text(stringResource(R.string.settings)) },
-                        icon = { Icon(Icons.Outlined.Settings, null) },
-                        selected = false,
-                        onClick = { showSettings = true; scope.launch { drawer.close() } },
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                    )
-                }
-            }
-        },
-    ) {
+    run {
         val sheet = rememberBottomSheetScaffoldState(rememberStandardBottomSheetState(skipHiddenState = true))
         BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }) {
             val wide = maxWidth >= 840.dp
@@ -484,11 +427,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             if (main == MainTab.TASKS && openCount > 0) CountBadge(openCount)
                         }
                     },
-                    navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Rounded.Menu, stringResource(R.string.menu)) } },
                     actions = {
                         FilterButton(main == MainTab.TIME, view, settings) { panelFilter = if (main == MainTab.TIME) 1 else 0 }
                         if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
                         IconButton(onClick = { search = true }) { Icon(Icons.Rounded.Search, stringResource(R.string.search)) }
+                        SettingsButton { showSettings = true }
                     },
                 )
             }
@@ -506,9 +449,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.graphicsLayer { rotationZ = turn })
                         }
                     },
-                    navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Rounded.Menu, stringResource(R.string.menu)) } },
                     actions = {
-                        if (wide) ViewSwitch(view.view, vm::setView, Modifier.padding(end = 8.dp))
+                        if (wide) ViewSwitch(view.view, vm::setView, Modifier.padding(end = 8.dp)) else ViewButton(view.view, vm::setView)
+                        CalendarFilterButton(state.data.calendars, settings) { panelFilter = 2 }
                         if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
                         IconButton(onClick = vm::today) { Icon(Icons.Rounded.Today, stringResource(R.string.today)) }
                         // On a phone a sideways swipe on the calendar goes to the previous or next period.
@@ -517,6 +460,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             IconButton(onClick = { vm.step(true) }) { Icon(Icons.Rounded.ChevronRight, stringResource(R.string.next)) }
                         }
                         IconButton(onClick = { search = true }) { Icon(Icons.Rounded.Search, stringResource(R.string.search)) }
+                        SettingsButton { showSettings = true }
                     },
                 )
             }
@@ -557,13 +501,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 days, model, drag, openEvent, openTask, openEntry,
                                 onCreate = { start, end -> newAt = start; newEnd = end },
                                 onOpenDay = vm::openDay,
-                                onBlockAction = { e, a ->
-                                    when (a) {
-                                        BlockMenu.Action.SPLIT -> vm.splitSlot(e)
-                                        BlockMenu.Action.FIT -> vm.fitSlot(e)
-                                        else -> asSlot = e to (a == BlockMenu.Action.CONVERT)
-                                    }
-                                },
+                                onBlockAction = blockAction,
+                                onResizeEvent = { e, end -> if (e.guests.isNotEmpty()) moveAsk = Triple(e, e.start, end) else vm.resizeEvent(e, end, false) },
                                 onStep = vm::step,
                                 onShift = vm::shiftDays,
                                 byDay = view.view == CalView.THREE_DAYS,
@@ -620,7 +559,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 }
             }
             // Back on Taken or Tijd goes to Kalender, the first tab.
-            BackHandler(main != MainTab.CALENDAR && !drawer.isOpen) { vm.setMain(MainTab.CALENDAR) }
+            BackHandler(main != MainTab.CALENDAR) { vm.setMain(MainTab.CALENDAR) }
             var sheetAreaHeight by remember { mutableIntStateOf(0) }
 
             if (wide) {
@@ -768,7 +707,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         }
     }
 
-    eventTarget?.let { EventDialog(it, model, vm, onOpenTask = { t -> taskOpen = t }, onDismiss = { eventTarget = null }) }
+    eventTarget?.let { EventDialog(it, model, vm, onOpenTask = { t -> taskOpen = t }, onAction = blockAction, onDismiss = { eventTarget = null }) }
     taskOpen?.let { t ->
         val live = state.data.tasks.firstOrNull { it.id == t.id } ?: t
         TaskDialog(live, model, vm, onOpenEntry = openEntry, onStartTimer = { t -> taskOpen = null; newTimerTask = t; newTimer = true }, onDismiss = { taskOpen = null })
@@ -797,7 +736,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     }
     quickAdd?.let { TaskSheet(it, model, vm, onDismiss = { quickAdd = null }) }
     panelFilter?.let { tab ->
-        if (tab == 1) {
+        if (tab == 2) {
+            CalendarFilterSheet(state.data.calendars, settings, vm, onDismiss = { panelFilter = null })
+        } else if (tab == 1) {
             // Tijd lists the projects that record time (a Notion time database or Toggl Track).
             val board by vm.timeBoard.collectAsState()
             PanelFilterSheet(
@@ -828,13 +769,15 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     }
     if (search) SearchScreen(model, onOpenTask = { taskOpen = it; search = false }, onOpenEvent = { eventTarget = EventTarget.Existing(it); search = false }, onDismiss = { search = false })
     if (showSettings) SettingsScreen(vm, settings, state.data.calendars, accounts, onSignIn, onDismiss = { showSettings = false })
-    moveAsk?.let { (e, start) ->
+    moveAsk?.let { (e, start, end) ->
+        // A move keeps the length; a resize keeps the start.
+        val save = { notify: Boolean -> if (start == e.start) vm.resizeEvent(e, end, notify) else vm.moveEvent(e, start, notify) }
         AlertDialog(
             onDismissRequest = { moveAsk = null },
             title = { Text(stringResource(R.string.notify_guests_title)) },
             text = { Text(stringResource(R.string.notify_guests_body)) },
-            confirmButton = { Button(onClick = { moveAsk = null; vm.moveEvent(e, start, false) }) { Text(stringResource(R.string.notify_guests_no)) } },
-            dismissButton = { TextButton(onClick = { moveAsk = null; vm.moveEvent(e, start, true) }) { Text(stringResource(R.string.notify_guests_yes)) } },
+            confirmButton = { Button(onClick = { moveAsk = null; save(false) }) { Text(stringResource(R.string.notify_guests_no)) } },
+            dismissButton = { TextButton(onClick = { moveAsk = null; save(true) }) { Text(stringResource(R.string.notify_guests_yes)) } },
         )
     }
 }
@@ -890,14 +833,83 @@ private fun CancelZone(drag: DragController, modifier: Modifier = Modifier) {
     }
 }
 
+/** Instellingen, at the end of every tab's top bar (the PC has it in the same place). */
 @Composable
-private fun DrawerHeading(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },
-    )
+private fun SettingsButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) { Icon(Icons.Outlined.Settings, stringResource(R.string.settings)) }
+}
+
+/** The calendar's view on a phone: the current view's icon, a tap lists Dag, 3 dagen, Week, Maand and Planning. */
+@Composable
+private fun ViewButton(current: CalView, onChoose: (CalView) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val now = VIEWS.firstOrNull { it.view == current } ?: VIEWS[2]
+    Box {
+        IconButton(onClick = { open = true }) { Icon(now.icon, stringResource(R.string.view_label) + ", " + stringResource(now.label)) }
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            VIEWS.forEach { o ->
+                val selected = o.view == current
+                DropdownMenuItem(
+                    text = { Text(stringResource(o.label)) },
+                    leadingIcon = { Icon(if (selected) o.selectedIcon else o.icon, null) },
+                    trailingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null) }) else null,
+                    onClick = { open = false; onChoose(o.view) },
+                )
+            }
+        }
+    }
+}
+
+/** Which calendars and projects the calendar shows, with a dot while some are hidden (as Taken's and Tijd's filter). */
+@Composable
+private fun CalendarFilterButton(calendars: List<to.wim.planner.data.model.CalendarInfo>, settings: to.wim.planner.data.model.PlannerSettings, onClick: () -> Unit) {
+    val active = calendars.any { c -> settings.cal[c.id]?.on == false } || settings.projects.any { it.hidden }
+    val label = stringResource(R.string.filter_calendar)
+    val activeLabel = stringResource(R.string.filter_active)
+    IconButton(onClick = onClick) {
+        BadgedBox(badge = { if (active) Badge() }) {
+            Icon(Icons.Outlined.FilterList, if (active) "$label, $activeLabel" else label)
+        }
+    }
+}
+
+/** The calendar's filter: its calendars and projects, each on or off (synced, as before in the menu). */
+@Composable
+private fun CalendarFilterSheet(calendars: List<to.wim.planner.data.model.CalendarInfo>, settings: to.wim.planner.data.model.PlannerSettings, vm: PlannerViewModel, onDismiss: () -> Unit) {
+    InputSheet(
+        title = stringResource(R.string.filter_calendar),
+        onDismiss = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_done)) } },
+        dismissButton = null,
+    ) {
+        FilterHeading(stringResource(R.string.settings_calendars))
+        calendars.forEach { c ->
+            val pref = settings.cal[c.id] ?: CalendarPref()
+            CheckRow(
+                title = c.name,
+                checked = pref.on,
+                onChange = { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } },
+                color = hexColor(pref.color ?: c.color),
+                padding = PaddingValues(),
+            )
+        }
+        if (settings.projects.isNotEmpty()) FilterHeading(stringResource(R.string.settings_projects))
+        settings.projects.forEach { p ->
+            CheckRow(
+                title = p.name,
+                checked = !p.hidden,
+                onChange = { on -> vm.updateSettings { s -> s.copy(projects = s.projects.map { if (it.id == p.id) it.copy(hidden = !on) else it }) } },
+                color = hexColor(p.color),
+                padding = PaddingValues(),
+            )
+        }
+        Text(stringResource(R.string.filter_calendar_only), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun FilterHeading(text: String) {
+    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { heading() })
 }
 
 /** Dag / 3 dagen / Week / Maand as one segmented button, in the app bar of a wide window. */

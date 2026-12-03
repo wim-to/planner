@@ -26,6 +26,9 @@ import to.wim.planner.viewmodel.CalendarRange
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.window.PopupProperties
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -227,6 +230,7 @@ fun TimeGrid(
     onCreate: (Long, Long?) -> Unit,
     onOpenDay: (LocalDate) -> Unit,
     onBlockAction: (CalEvent, BlockMenu.Action) -> Unit,
+    onResizeEvent: (CalEvent, Long) -> Unit,
     onStep: (Boolean) -> Unit,
     onShift: (Int) -> Unit,
     byDay: Boolean,
@@ -256,6 +260,10 @@ fun TimeGrid(
     val swipe = rememberGridSwipe(days.first())
     val shown = (-n until 2 * n).map { swipe.base.plusDays(it.toLong()) }
     val blocksByDay = (shown + days).distinct().associateWith { day -> blocks(day, model) }
+    // The block a long press let go on: it shows its menu and a handle on its bottom edge to drag
+    // its end. A tap elsewhere, Back or a finished resize lets it go.
+    var selectedKey by remember { mutableStateOf<String?>(null) }
+    BackHandler(selectedKey != null) { selectedKey = null }
 
     // Drop target: the hour grid turns a finger position into a time, a slot or a meeting.
     DisposableEffect(drag, days, model) {
@@ -453,6 +461,9 @@ fun TimeGrid(
                                 onOpenEntry = onOpenEntry,
                                 onCreate = onCreate,
                                 onBlockAction = onBlockAction,
+                                selectedKey = selectedKey,
+                                onSelect = { selectedKey = it },
+                                onResizeEvent = onResizeEvent,
                                 modifier = Modifier.width(colW).fillMaxHeight().drawBehind { drawLine(outline, Offset(0f, 0f), Offset(0f, size.height), 1f) },
                             )
                         }
@@ -658,9 +669,14 @@ private fun DayColumn(
     onOpenEntry: (TimeEntry) -> Unit,
     onCreate: (Long, Long?) -> Unit,
     onBlockAction: (CalEvent, BlockMenu.Action) -> Unit,
+    selectedKey: String?,
+    onSelect: (String?) -> Unit,
+    onResizeEvent: (CalEvent, Long) -> Unit,
     modifier: Modifier,
 ) {
     val zone = model.zone
+    // The end a selected block's handle is being dragged to (ms), shown before it is saved.
+    var resizeEnd by remember { mutableStateOf<Long?>(null) }
     val from = 0
     val to = 24
     val density = LocalDensity.current
@@ -688,6 +704,11 @@ private fun DayColumn(
     BoxWithConstraints(
         modifier.pointerInput(day, from) {
             detectTapGestures { o ->
+                // A tap beside a selected block only lets it go.
+                if (selectedKey != null) {
+                    onSelect(null)
+                    return@detectTapGestures
+                }
                 val minute = from * 60 + (o.y / hourPx * 60).toInt()
                 onCreate(Dates.at(day, Planning.snapMinute(minute - 15).coerceIn(0, 24 * 60 - 60), zone), null)
             }
@@ -741,7 +762,8 @@ private fun DayColumn(
             val cols = p?.columns ?: 1
             val col = p?.column ?: 0
             val top = yOf(b.start, day, from, to, zone, hourPx)
-            val bottom = yOf(b.end, day, from, to, zone, hourPx)
+            val selected = b.key == selectedKey
+            val bottom = yOf((if (selected) resizeEnd else null) ?: b.end, day, from, to, zone, hourPx)
             val h = dp(bottom - top).coerceAtLeast(18.dp)
             val x = width * col / cols
             val past = b.end <= model.now
@@ -755,11 +777,56 @@ private fun DayColumn(
                     past = past,
                     compact = h < 36.dp,
                     insertAt = hitHere?.takeIf { it.hostKey == b.key }?.index,
-                    onOpen = { onOpenEvent(b.event) },
+                    onOpen = { onSelect(null); onOpenEvent(b.event) },
                     onOpenTask = onOpenTask,
-                    onAction = { onBlockAction(b.event, it) },
+                    onAction = { onSelect(null); onBlockAction(b.event, it) },
+                    selected = selected,
+                    onSelect = { onSelect(b.key) },
+                    previewEnd = if (selected) resizeEnd else null,
                 )
                 b.task != null -> TaskBlock(b.task, pastColor(model.taskColor(b.task), past), drag, box, grab) { onOpenTask(b.task) }
+            }
+        }
+        // The selected block's handle: drag it up or down to change where the block ends, in
+        // quarter hours (Google Calendar's handle). Only a block Planner may change has one.
+        blocks.firstOrNull { it.key == selectedKey && it.event != null && canResize(it.event, model) }?.let { b ->
+            val e = b.event!!
+            val p = placement[b.key]
+            val cols = p?.columns ?: 1
+            val left = width * (p?.column ?: 0) / cols
+            val bottom = yOf(resizeEnd ?: e.end, day, from, to, zone, hourPx)
+            val startMinute = if (Dates.dayOf(e.start, zone) == day) ((e.start - dayStart) / Dates.MINUTE).toInt() else 0
+            val label = stringResource(R.string.resize_handle)
+            Box(
+                Modifier.offset(x = left + width / cols / 2 - HANDLE / 2, y = dp(bottom) - HANDLE / 2).size(HANDLE)
+                    .semantics { contentDescription = label }
+                    .pointerInput(e.key, day) {
+                        var y = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                y = yOf(e.end, day, from, to, zone, hourPx)
+                                resizeEnd = e.end
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            },
+                            onVerticalDrag = { change, dy ->
+                                change.consume()
+                                y += dy
+                                resizeEnd = Dates.at(day, Planning.resizeMinute(startMinute, from * 60 + y / hourPx * 60.0), zone)
+                            },
+                            onDragEnd = {
+                                resizeEnd?.takeIf { it != e.end }?.let { onResizeEvent(e, it) }
+                                resizeEnd = null
+                                onSelect(null)
+                            },
+                            onDragCancel = { resizeEnd = null },
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier.size(14.dp).background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape),
+                )
             }
         }
         // Logged time: a thin lane on the right, in the project's colour, striped while running.
@@ -848,6 +915,9 @@ private fun EventBlock(
     onOpen: () -> Unit,
     onOpenTask: (Task) -> Unit,
     onAction: (BlockMenu.Action) -> Unit,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    previewEnd: Long?,
 ) {
     val color = pastColor(model.eventColor(e), past)
     val slot = model.isSlot(e)
@@ -859,6 +929,7 @@ private fun EventBlock(
     val primary = MaterialTheme.colorScheme.primary
     val target = drag.item is DragItem.TaskItem && model.takesTasks(e)
     val outline = when {
+        selected -> Modifier.border(2.dp, primary, shape)
         insertAt != null -> Modifier.border(2.dp, primary, shape).background(primary.copy(alpha = 0.16f))
         target -> Modifier.border(1.5.dp, primary.copy(alpha = 0.7f), shape)
         slot || e.free -> Modifier.dashedBorder(color, BLOCK_RADIUS)
@@ -886,10 +957,12 @@ private fun EventBlock(
     }
     val actions = BlockMenu.actions(menuKind, e.allDay, e.recurringEventId != null, writable, kids.size)
     var menuOpen by remember { mutableStateOf(false) }
+    // A long press let go selects the block: its menu opens and its end gets a handle.
+    val resizable = canResize(e, model)
     Column(
         modifier.clip(shape).background(fill).then(outline)
             .clickable(onClick = onOpen)
-            .dragSource(drag, grab, onHold = if (actions.isEmpty()) null else ({ menuOpen = true })) { DragItem.EventItem(e) }
+            .dragSource(drag, grab, onHold = if (actions.isEmpty() && !resizable) null else ({ onSelect(); menuOpen = actions.isNotEmpty() })) { DragItem.EventItem(e) }
             .semantics { contentDescription = "$kind: ${e.title}, ${Format.range(e.start, e.end)}" }
             .padding(horizontal = 4.dp, vertical = if (compact) 0.dp else 2.dp),
         // A short event is one line, centred, so its title is never cut in half.
@@ -908,7 +981,7 @@ private fun EventBlock(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (!compact) Text(Format.range(e.start, e.end), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1)
+        if (!compact) Text(Format.range(e.start, previewEnd ?: e.end), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1)
         kids.forEachIndexed { i, t ->
             if (insertAt == i) InsertionLine(MaterialTheme.colorScheme.primary)
             Row(
@@ -927,21 +1000,11 @@ private fun EventBlock(
             }
         }
         if (insertAt != null && insertAt >= kids.size) InsertionLine(MaterialTheme.colorScheme.primary)
-        DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
+        // Not focusable, so a finger can take the end handle right away (the menu then closes).
+        DropdownMenu(menuOpen && selected, onDismissRequest = { menuOpen = false }, properties = PopupProperties(focusable = false)) {
             actions.forEach { a ->
                 DropdownMenuItem(
-                    text = {
-                        Text(
-                            stringResource(
-                                when (a) {
-                                    BlockMenu.Action.CONVERT -> R.string.menu_convert
-                                    BlockMenu.Action.CLONE -> R.string.menu_clone
-                                    BlockMenu.Action.SPLIT -> R.string.menu_split
-                                    BlockMenu.Action.FIT -> R.string.menu_fit
-                                },
-                            ),
-                        )
-                    },
+                    text = { Text(stringResource(blockActionLabel(a))) },
                     onClick = {
                         menuOpen = false
                         onAction(a)
@@ -951,6 +1014,21 @@ private fun EventBlock(
         }
     }
 }
+
+/** Whether Planner may change [e]'s times: a timed event in a writable calendar it organises. */
+private fun canResize(e: CalEvent, model: CalendarModel): Boolean =
+    !e.allDay && !e.onDevice && model.data.calendars.firstOrNull { it.id == e.calendarId }?.writable == true && e.organizerSelf
+
+/** The text of a block-menu action, in the calendar's menu and the event's own screen. */
+fun blockActionLabel(a: BlockMenu.Action): Int = when (a) {
+    BlockMenu.Action.CONVERT -> R.string.menu_convert
+    BlockMenu.Action.CLONE -> R.string.menu_clone
+    BlockMenu.Action.SPLIT -> R.string.menu_split
+    BlockMenu.Action.FIT -> R.string.menu_fit
+}
+
+/** The touch area of a selected block's end handle. */
+private val HANDLE = 40.dp
 
 @Composable
 private fun InsertionLine(color: Color) {

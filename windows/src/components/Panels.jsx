@@ -2,12 +2,13 @@
 // place to make something new), Tonen, Zoeken and the stop of a timer. Every form is here: pop-ups
 // are only for yes / no / OK. Every drag in the calendar has a keyboard way here too (the Planning fields).
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowDown16Regular, ArrowUp16Regular, Checkmark16Regular, Delete20Regular, Dismiss12Regular, Dismiss20Regular, Open16Regular, People16Regular, Play16Filled, Stop16Filled, Video16Regular } from '@fluentui/react-icons';
+import { ArrowDown16Regular, ArrowUp16Regular, Checkmark16Regular, Delete20Regular, Dismiss12Regular, MoreHorizontal20Regular, Dismiss20Regular, Open16Regular, People16Regular, Play16Filled, Stop16Filled, Video16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { addMinutes, hm, parseAny, ymd } from '../lib/dates.js';
-import { DEFAULT_TASK_MINUTES, defaultSlotProject, hostsTasks, meetingTasks, parseSlot, stepItem, taskTimes } from '../lib/planning.js';
+import { DEFAULT_TASK_MINUTES, blockMenu, defaultSlotProject, hostsTasks, meetingTasks, parseSlot, stepItem, taskTimes } from '../lib/planning.js';
 import { propText } from '../lib/notion.js';
 import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+import { BlockMenu } from './BlockMenu.jsx';
 import { StopPanel, TimerForm, useOpdrachtOptions } from './Time.jsx';
 import { FilterPanel, TabFilterPanel, TaskForm } from './Tasks.jsx';
 import { Settings } from './Settings.jsx';
@@ -21,9 +22,12 @@ import { mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, calendarsByAccount } from '../lib/calendars.js';
 import { togglEditProblem } from '../lib/toggl.js';
 
+// One empty list for selectors: a new [] on every call would make React render again and again.
+const NO_ACCOUNTS = [];
+
 /** The calendars of a calendar select, grouped under each Google account's e-mail when there is more than one. */
 function CalendarOptions({ calendars }) {
-  const accounts = useStore((s) => s.accounts.list?.google || []);
+  const accounts = useStore((s) => s.accounts.list?.google || NO_ACCOUNTS);
   const groups = calendarsByAccount(calendars, accounts);
   const options = (list) =>
     list.map((c) => (
@@ -238,6 +242,8 @@ function EventPanel({ calId, id, onClose }) {
   const tasksMap = useStore((s) => s.tasks);
   const { saveEvent, deleteEvent, respond, slotItems, reorderSlot, removeFromSlot, addToSlot, writeSlot, linkMeeting, unlinkMeeting, reorderMeeting, openPanel, ownAddresses, platform } = useStore.getState();
   const [form, setForm] = useState(null);
+  // The block menu's actions, also here (the calendar opens them with a right-click).
+  const [more, setMore] = useState(null);
   useEffect(() => {
     if (ev) setForm({ title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, calId: ev.calId, transparency: ev.transparency, description: ev.description, guests: guestsOf(ev.rawAttendees) });
   }, [ev]);
@@ -266,6 +272,14 @@ function EventPanel({ calId, id, onClose }) {
     await saveEvent(ev, changes);
   };
   const kind = isSlot ? t('kind.slot') : ev.hasGuests ? t('kind.meeting') : t('kind.event');
+  const { splitSlot, fitSlot } = useStore.getState();
+  const run = {
+    convert: () => openPanel({ type: 'asSlot', mode: 'convert', calId: ev.calId, id: ev.id }),
+    clone: () => openPanel({ type: 'asSlot', mode: 'clone', calId: ev.calId, id: ev.id }),
+    split: () => splitSlot(ev),
+    fit: () => fitSlot(ev),
+  };
+  const menuItems = blockMenu({ kind: isSlot ? 'slot' : ev.hasGuests ? 'meeting' : 'event', allDay: ev.allDay, recurring: !!ev.recurringEventId, writable: canEdit, tasks: items.length }).map((a) => ({ id: a, label: t(`menu.${a}`), run: run[a] }));
   return (
     <SidePanel
       title={kind}
@@ -290,6 +304,15 @@ function EventPanel({ calId, id, onClose }) {
               <Open16Regular /> {t('event.openGoogle')}
             </button>
           )}
+          {menuItems.length > 0 && (
+            <IconButton label={t('menu.more')} aria-haspopup="menu" onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setMore({ x: r.left, y: r.top });
+            }}>
+              <MoreHorizontal20Regular />
+            </IconButton>
+          )}
+          {more && <BlockMenu at={more} items={menuItems} label={kind} onClose={() => setMore(null)} />}
       </PanelActions>
       <Field label={t('event.name')}>
         <input className="input" value={form.title} disabled={!canEdit || isSlot} onChange={(e) => setForm({ ...form, title: e.target.value })} />

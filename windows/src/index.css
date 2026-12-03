@@ -197,6 +197,10 @@ body.dragging-task .grid-head .day-head::after { content: attr(data-allday); mar
 .block.past { background: color-mix(in srgb, var(--c) 4%, var(--surface)); border-color: color-mix(in srgb, var(--c) 12%, var(--surface)); border-left-color: color-mix(in srgb, var(--c) 40%, var(--surface)); }
 .block.past .bt { font-weight: 500; }
 .block { container-type: inline-size; }
+.resize-edge { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; cursor: ns-resize; touch-action: none; }
+.resize-edge::after { content: ''; position: absolute; left: 50%; bottom: 1px; width: 24px; height: 3px; margin-left: -12px; border-radius: 2px; background: var(--c); opacity: 0; transition: opacity .12s; }
+.block:hover .resize-edge::after, .resize-edge.active::after { opacity: .8; }
+@media (prefers-reduced-motion: reduce) { .resize-edge::after { transition: none; } }
 .block .bt { font-weight: 600; display: flex; gap: 4px; align-items: center; min-width: 0; }
 .block .bt svg { flex: none; }
 .block .bm { color: var(--text-2); font-variant-numeric: tabular-nums; }

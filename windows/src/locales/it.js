@@ -143,6 +143,8 @@ export default {
   'undo.unplanned': 'Tolto dalla pianificazione',
   'undo.status': 'Stato modificato',
   'undo.merged': 'Messo in una fascia oraria',
+  'menu.more': 'Altre azioni',
+  'menu.resize': 'Trascina per cambiare la fine',
   'menu.label': 'Azioni',
   'menu.convert': 'Converti in fascia oraria',
   'menu.clone': 'Clona come fascia oraria',

@@ -149,8 +149,8 @@ fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? 
     // This source's token: only the source that lifted the item moves and drops it.
     val token = remember { Any() }
     val hold = rememberUpdatedState(onHold)
-    // How far the finger went since the long press; past the touch slop it is a drag, not a hold.
-    val travel = remember { floatArrayOf(0f) }
+    // A long press let go near where it began is a hold (the menu), not a drag.
+    val travel = remember { HoldTracker() }
     // A source that leaves the screen mid-drag can no longer follow the finger: drop nothing.
     DisposableEffect(controller) { onDispose { controller.cancel(token) } }
     this
@@ -160,23 +160,30 @@ fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? 
                 onDragStart = { local ->
                     val c = coords[0]
                     val i = item()
-                    travel[0] = 0f
-                    if (c != null && i != null && controller.start(i, c.localToWindow(local), token, grab?.invoke(local) ?: 0.0)) {
+                    val at = c?.localToWindow(local) ?: local
+                    travel.start(at.x, at.y)
+                    if (c != null && i != null && controller.start(i, at, token, grab?.invoke(local) ?: 0.0)) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
                 },
                 onDrag = { change, amount ->
                     if (!controller.owns(token)) return@detectDragGesturesAfterLongPress
                     change.consume()
-                    travel[0] += amount.getDistance()
                     // The finger's place on screen, even when the source moves under it (the Taken
                     // sheet folds down as a drag starts); summed deltas would drift by that move.
                     val c = coords[0]
-                    if (c != null && c.isAttached) controller.moveTo(c.localToWindow(change.position), token) else controller.move(amount, token)
+                    if (c != null && c.isAttached) {
+                        val at = c.localToWindow(change.position)
+                        travel.move(at.x, at.y)
+                        controller.moveTo(at, token)
+                    } else {
+                        travel.lost()
+                        controller.move(amount, token)
+                    }
                 },
                 onDragEnd = {
                     val h = hold.value
-                    if (h != null && controller.owns(token) && travel[0] < viewConfiguration.touchSlop) {
+                    if (h != null && controller.owns(token) && travel.isHold(viewConfiguration.touchSlop)) {
                         controller.cancel(token)
                         h()
                     } else {

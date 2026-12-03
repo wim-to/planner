@@ -232,16 +232,16 @@ check_text busy-week Kerstvakantie
 # ------------------------------------------------------------------ views
 FLOW=views
 rec_start views
-check_tap menu Menu
+check_tap view Weergave --contains
 check_tap day Dag
 check_pref day-view view day
 Y=$(swipe_y)
 hswipe 700 400 100
 check_pref day-next anchor 2026-12-29
-check_tap menu-2 Menu
+check_tap view-2 Weergave --contains
 check_tap three-days "3 dagen"
 check_pref three-days-view view 3day
-check_tap menu-3 Menu
+check_tap view-3 Weergave --contains
 check_tap month Maand
 check_pref month-view view month
 adb shell input swipe 900 1300 200 1300 150
@@ -249,16 +249,19 @@ sleep 0.5
 # The month view steps to the 1st; the new month must show within a few seconds.
 check_text month-next-shows "31 januari" 8
 check_pref month-next anchor 2027-01-01
-check_tap menu-4 Menu
+check_tap view-4 Weergave --contains
 check_tap schedule Planning
 check_pref schedule-view view schedule
 adb shell input swipe 540 1700 540 700 400
 sleep 2
 shot views-schedule-scrolled
 result OK schedule-scroll "scrolled down" views-schedule-scrolled.png
-check_tap menu-5 Menu
+check_tap view-5 Weergave --contains
 check_tap week Week
 check_pref week-view view week
+check_tap filter Tonen
+check_text filter-open "Agenda's"
+back
 check_tap today Vandaag
 check_pref today-date anchor "$(adb shell date +%Y-%m-%d | tr -d '\r')"
 rec_stop views
@@ -293,8 +296,8 @@ check_text search-result "Offerte uitwerken"
 back
 back
 front
-check_tap menu Menu
-check_tap_scroll settings Instellingen
+# Settings sit behind the gear at the end of the top bar (there is no side menu).
+check_tap settings Instellingen
 check_text settings-open Accounts
 # The projects are further down the settings page.
 for i in 1 2 3; do
@@ -315,6 +318,36 @@ back
 FLOW=block-menu
 demo_start "anchor=$ANCHOR\nview=day\ntheme=light\nlang=nl\n"
 check_tap today Vandaag
+# The block menu is a popup that doesn't take focus (so the end handle under it can still be
+# dragged), and a plain `uiautomator dump` reads only the window with focus. check_menu reads every
+# window (`--windows`, Android 13 and later) and looks for TEXT there.
+dump_windows() {
+  rm -f "$OUT/ui-all.xml"; adb shell rm -f /sdcard/ui-all.xml
+  adb shell uiautomator dump --windows /sdcard/ui-all.xml > "$OUT/dump-windows.log" 2>&1 \
+    || log "uiautomator dump --windows failed: $(tr '\n' ' ' < "$OUT/dump-windows.log")"
+  adb pull /sdcard/ui-all.xml "$OUT/ui-all.xml" > /dev/null 2>&1
+}
+# check_menu STEP TEXT [absent]: the menu shows TEXT within 5 s (or, with absent, doesn't show it).
+check_menu() {
+  local start=$SECONDS found=
+  while :; do
+    dump_windows
+    if $UI find "$OUT/ui-all.xml" "$2" > /dev/null 2>&1; then found=1; break; fi
+    [ "${3:-}" = absent ] && break
+    [ $((SECONDS - start)) -ge 5 ] && break
+    sleep 0.5
+  done
+  adb exec-out screencap -p > "$OUT/shots/$FLOW-$1.png"
+  cp "$OUT/ui-all.xml" "$OUT/shots/$FLOW-$1.xml" 2> /dev/null
+  if [ "${3:-}" = absent ]; then
+    if [ -n "$found" ]; then result FAIL "$1" "the menu offers $2" "$FLOW-$1.png"
+    else result OK "$1" "the menu doesn't offer $2" "$FLOW-$1.png"; fi
+  elif [ -n "$found" ]; then
+    result OK "$1" "the menu shows $2 after $((SECONDS - start)) s" "$FLOW-$1.png"
+  else
+    result FAIL "$1" "the menu doesn't show $2 within 5 s" "$FLOW-$1.png"
+  fi
+}
 # hold LABEL [--contains]: a long press on the item, let go where it started.
 hold() {
   dump
@@ -324,22 +357,46 @@ hold() {
   sleep 1.5
 }
 if hold "Stand-up" --contains; then
-  check_text meeting-clone "Klonen als tijdslot"
-  dump
-  if $UI find "$OUT/ui.xml" "Omzetten naar tijdslot" > /dev/null; then
-    result FAIL meeting-no-convert "a meeting offers Omzetten naar tijdslot"
-  else
-    result OK meeting-no-convert "a meeting only offers Klonen als tijdslot"
-  fi
+  check_menu meeting-clone "Klonen als tijdslot"
+  check_menu meeting-no-convert "Omzetten naar tijdslot" absent
   back
 else
   shot "$FLOW-meeting-missing"
   result FAIL meeting "not on screen: Stand-up" "$FLOW-meeting-missing.png"
 fi
-if hold "Lunch met Sarah" --contains; then
-  check_text event-convert "Omzetten naar tijdslot"
-  check_text event-clone "Klonen als tijdslot"
-  back
+# A real finger wobbles while it holds: a few pixels back and forth must still open the menu.
+shaky_hold() {
+  dump
+  local at x y
+  at=$($UI find "$OUT/ui.xml" "$@") || return 1
+  x=${at% *}; y=${at#* }
+  adb shell input motionevent DOWN $x $y
+  sleep 0.8
+  for d in "6 3" "-4 5" "5 -4" "-3 -3" "1 1"; do
+    adb shell input motionevent MOVE $((x + ${d% *})) $((y + ${d#* }))
+  done
+  adb shell input motionevent UP $((x + 1)) $((y + 1))
+  sleep 1.5
+}
+if shaky_hold "Lunch met Sarah" --contains; then
+  check_menu event-convert "Omzetten naar tijdslot"
+  check_menu event-clone "Klonen als tijdslot"
+  # The selected block has a handle on its end: dragged down past 14:00, it shows the new end
+  # (how far 140 px reaches depends on the screen's density, so only the hour is checked).
+  dump
+  if at=$($UI find "$OUT/ui.xml" "Sleep om het einde te wijzigen"); then
+    x=${at% *}; y=${at#* }
+    adb shell input motionevent DOWN $x $y
+    for i in 1 2 3 4 5 6 7; do adb shell input motionevent MOVE $x $((y + i * 20)); done
+    sleep 0.5
+    check_text resize-preview "12:30–14:"
+    adb shell input motionevent UP $x $((y + 140))
+    sleep 1
+  else
+    shot "$FLOW-resize-missing"
+    result FAIL resize "no end handle on the selected block" "$FLOW-resize-missing.png"
+    back
+  fi
 else
   shot "$FLOW-event-missing"
   result FAIL event "not on screen: Lunch met Sarah" "$FLOW-event-missing.png"

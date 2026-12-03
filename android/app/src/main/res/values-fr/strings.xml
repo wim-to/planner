@@ -26,7 +26,6 @@
     <string name="action_skip">Passer</string>
     <string name="action_undo">Annuler</string>
     <string name="action_unplan">Retour aux tâches</string>
-    <string name="menu">Menu</string>
     <string name="none">Aucun</string>
     <string name="off">Désactivé</string>
     <string name="no_title">(sans titre)</string>
@@ -492,6 +491,10 @@
     <string name="filter_tasks">Filtrer les tâches</string>
     <string name="filter_time">Filtrer le temps</string>
     <string name="task_planned">Planifiée</string>
+    <string name="resize_handle">Faites glisser pour changer la fin</string>
+    <string name="more_actions">Plus d\'actions</string>
+    <string name="filter_calendar">Afficher</string>
+    <string name="view_label">Affichage</string>
     <string name="filter_calendar_only">Ces filtres s\'appliquent à l\'agenda. Tâches et Temps ont chacun leur propre filtre.</string>
     <string name="filter_active">filtre actif</string>
     <string name="slot_merge_hint">Regrouper dans un créneau</string>

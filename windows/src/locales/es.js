@@ -143,6 +143,8 @@ export default {
   'undo.unplanned': 'Quitado de la planificación',
   'undo.status': 'Estado cambiado',
   'undo.merged': 'Puesto en una franja',
+  'menu.more': 'Más acciones',
+  'menu.resize': 'Arrastra para cambiar el final',
   'menu.label': 'Acciones',
   'menu.convert': 'Convertir en franja',
   'menu.clone': 'Clonar como franja',

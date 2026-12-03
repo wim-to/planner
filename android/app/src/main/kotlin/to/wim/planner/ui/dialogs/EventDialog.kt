@@ -54,6 +54,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import to.wim.planner.data.model.BlockMenu
+import to.wim.planner.ui.calendar.blockActionLabel
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -135,7 +138,7 @@ sealed interface EventTarget {
  * invitation Ja / Nee / Misschien, Deelnemen and the guests.
  */
 @Composable
-fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel, onOpenTask: (Task) -> Unit, onDismiss: () -> Unit) {
+fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel, onOpenTask: (Task) -> Unit, onAction: (CalEvent, BlockMenu.Action) -> Unit, onDismiss: () -> Unit) {
     val zone = model.zone
     val existing = (target as? EventTarget.Existing)?.event
     val isSlot = existing?.let(model::isSlot) ?: (target as EventTarget.New).slot
@@ -255,6 +258,33 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_calendar_app)) }
             }
             if (existing != null && canEdit) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_delete)) }
+            // The same actions as the block's long-press menu in the calendar.
+            if (existing != null) {
+                val kind = when {
+                    isSlot -> BlockMenu.Kind.SLOT
+                    existing.guests.isNotEmpty() -> BlockMenu.Kind.MEETING
+                    else -> BlockMenu.Kind.EVENT
+                }
+                val actions = BlockMenu.actions(kind, existing.allDay, existing.recurringEventId != null, canEdit && !existing.onDevice, model.state.membership.members[existing.key].orEmpty().size)
+                if (actions.isNotEmpty()) {
+                    var more by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.more_actions)) }
+                        DropdownMenu(more, onDismissRequest = { more = false }) {
+                            actions.forEach { a ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(blockActionLabel(a))) },
+                                    onClick = {
+                                        more = false
+                                        onDismiss()
+                                        onAction(existing, a)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         },
     ) {
         val heading = MaterialTheme.typography.headlineSmall

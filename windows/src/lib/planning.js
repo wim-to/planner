@@ -319,6 +319,14 @@ export function dropStart(y, hourHeight, grab, duration, step = 15) {
   return snapStart((y / hourHeight) * 60 - (grab || 0), duration, step);
 }
 
+/**
+ * The end (minutes of the day) of a block whose bottom edge is dragged to `pointerMinutes`: on the
+ * `step` grid, at least one step after its start and not past midnight (Android: Planning.resizeMinute).
+ */
+export function resizeEnd(startMinutes, pointerMinutes, step = 15) {
+  return Math.min(1440, Math.max(startMinutes + step, Math.round(pointerMinutes / step) * step));
+}
+
 /** Start minutes for a dropped block of `duration` minutes, kept inside the day. */
 export function snapStart(minutes, duration, step = 15) {
   const s = Math.round(minutes / step) * step;
