@@ -553,7 +553,7 @@ export default {
   'toggl.keyHint': 'In Toggl: Profil › API Token',
   'toggl.keyRefused': 'Toggl lehnt diesen Schlüssel ab.',
   'toggl.limit': 'Toggl: Abfragelimit erreicht, versuche es später erneut.',
-  'toggl.editable': 'Du kannst Toggl-Einträge in Planner ändern oder löschen. Timer startest du in Toggl.',
+  'toggl.editable': 'Du kannst Toggl-Timer auch in Planner starten und stoppen und Einträge hier ändern oder löschen.',
   'toggl.addAccount': 'Toggl-Konto hinzufügen',
   'toggl.running': 'Laufender Toggl-Eintrag',
   'toggl.open': 'In Toggl öffnen',

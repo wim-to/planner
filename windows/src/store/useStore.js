@@ -25,7 +25,7 @@ import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/cale
 import { endSeriesBefore, followingRecurrence, shiftSeriesTimes } from '../lib/recurring.js';
 import { buildSchedule, createNotifier, normalizeNotify } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
-import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, togglEntryBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
+import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
 import { translate } from '../i18n.js';
 import { normalizePeriod, periodQuery, periodRange } from '../lib/timePeriod.js';
 
@@ -1390,6 +1390,45 @@ export const useStore = create((set, get) => {
         set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, updated || null), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, updated || null) } }));
         // Moved to a Toggl project outside this Planner project's scope: it leaves the list.
         if (!updated) set({ panel: null });
+        return true;
+      } catch (e) {
+        toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
+        return false;
+      }
+    },
+    /**
+     * Starts a Toggl timer for a Planner project with Toggl (a running Toggl timer of that account
+     * is stopped by Toggl itself). The answer goes into the lists; Toggl is not loaded again.
+     */
+    async startTogglTimer({ projectId, description = '', togglProjectId, start }) {
+      const project = get().settings.projects.find((p) => p.id === projectId);
+      const cfg = project && project.toggl;
+      if (!cfg) return false;
+      const acct = acctOf(cfg);
+      try {
+        const wsProjects = await get().togglWorkspaceProjects(cfg.workspaceId, { acct }).catch(() => []);
+        const pid = togglProjectId !== undefined ? togglProjectId : startProjectId(cfg, wsProjects);
+        const raw = await TG(acct).startEntry(cfg.workspaceId, togglStartBody({ workspaceId: cfg.workspaceId, description, projectId: pid, start: start || new Date() }));
+        const list = get().togglProjects().filter((p) => acctOf(p.toggl) === acct);
+        const [entry] = mapTogglEntries([raw], list, { [cfg.workspaceId]: wsProjects }, acct);
+        if (entry) {
+          // Toggl stops this account's other running timer: show that one as stopped.
+          const stopOthers = (l) => l.map((e) => (e.running && e.source === 'toggl' && (e.acct || '0') === acct && e.id !== entry.id ? { ...e, running: false, end: entry.start } : e));
+          set((s) => ({ togglEntries: replaceTogglEntry(stopOthers(s.togglEntries), entry.id, entry), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(stopOthers(s.timeBoard.entries), entry.id, entry) } }));
+        }
+        return true;
+      } catch (e) {
+        toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
+        return false;
+      }
+    },
+    /** Stops a running Toggl timer now. */
+    async stopTogglTimer(entry) {
+      try {
+        const raw = await TG(entry.acct).stopEntry(entry.workspaceId, entry.togglId);
+        const end = raw && raw.stop ? new Date(raw.stop) : new Date();
+        const stopped = { ...entry, running: false, end };
+        set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, stopped), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, stopped) } }));
         return true;
       } catch (e) {
         toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');

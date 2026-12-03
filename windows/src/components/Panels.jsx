@@ -556,6 +556,11 @@ function TogglPanel({ id, onClose }) {
         <button type="button" className="btn primary" disabled={!!problem || busy} onClick={save}>
           {t('common.save')}
         </button>
+        {running && (
+          <button type="button" className="btn" disabled={busy} onClick={() => useStore.getState().stopTogglTimer(entry)}>
+            <Stop16Filled /> {t('timer.stop')}
+          </button>
+        )}
         <IconButton label={t('toggl.open')} onClick={() => platform.openExternal(entry.url)}>
           <Open16Regular />
         </IconButton>

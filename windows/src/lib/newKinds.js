@@ -20,9 +20,13 @@ export function timerMode(start) {
   return start == null ? 'now' : 'range';
 }
 
-/** Whether time tracking can be used: a project with a Notion time database whose Notion account is connected. */
+/**
+ * Whether time tracking can be used: a project with a Notion time database or Toggl Track whose
+ * account is connected.
+ */
 export function canTrackTime(projects, accounts) {
-  return !!(accounts && accounts.notion && accounts.notion.connected) && projects.some((p) => p.time && accountConnected(accounts, 'notion', acctOf(p.time)));
+  if (!accounts) return false;
+  return projects.some((p) => (p.time && accounts.notion?.connected && accountConnected(accounts, 'notion', acctOf(p.time))) || (p.toggl && accounts.toggl?.connected && accountConnected(accounts, 'toggl', acctOf(p.toggl))));
 }
 
 /**

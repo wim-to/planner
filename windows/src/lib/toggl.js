@@ -1,6 +1,6 @@
 // Toggl Track as a time source for a project (docs/planner-spec.md, section 3, "Toggl Track"). The
 // entries are shown beside Planner's own time entries and can be edited or deleted (Wim,
-// 2026-11-30), but Planner starts no Toggl timers. Toggl allows few calls an hour on its free plan,
+// 2026-11-30), and Planner starts and stops Toggl timers (Wim, 2026-12-03). Toggl allows few calls an hour on its free plan,
 // so loads are throttled per Toggl account (shouldLoad) and an edit replaces the entry from the
 // answer instead of loading again.
 
@@ -58,6 +58,8 @@ export function createToggl(request) {
     /** Changes an entry (body from togglEntryBody); answers the entry as Toggl now has it. */
     updateEntry: (wid, id, body) => call(request, 'toggl', { method: 'PUT', path: `workspaces/${wid}/time_entries/${id}`, body }),
     deleteEntry: (wid, id) => call(request, 'toggl', { method: 'DELETE', path: `workspaces/${wid}/time_entries/${id}` }),
+    startEntry: (wid, body) => call(request, 'toggl', { method: 'POST', path: `workspaces/${wid}/time_entries`, body }),
+    stopEntry: (wid, id) => call(request, 'toggl', { method: 'PATCH', path: `workspaces/${wid}/time_entries/${id}/stop` }),
   };
 }
 
@@ -74,6 +76,32 @@ export function togglEntryBody({ description, projectId = null, start, end = nul
   };
   if (running) return { ...body, stop: null, duration: -1 };
   return { ...body, stop: end.toISOString().replace(/\.\d{3}Z$/, 'Z'), duration: Math.max(0, Math.round((end - start) / 1000)) };
+}
+
+/** The POST body that starts a Toggl timer now (a running entry: duration -1, no stop). */
+export function togglStartBody({ workspaceId, description, projectId = null, start = new Date() }) {
+  return {
+    created_with: 'Planner',
+    workspace_id: workspaceId,
+    description: String(description || '').trim(),
+    project_id: Number.isInteger(projectId) && projectId > 0 ? projectId : null,
+    start: start.toISOString().replace(/\.\d{3}Z$/, 'Z'),
+    duration: -1,
+  };
+}
+
+/**
+ * The Toggl project a new timer of a Planner project gets: the chosen Toggl project (project
+ * scope), the first active project of the client by name (client scope), or none (workspace).
+ */
+export function startProjectId(cfg, workspaceProjects = []) {
+  if (!cfg) return null;
+  if (cfg.scope === 'project') return cfg.id;
+  if (cfg.scope === 'client') {
+    const mine = workspaceProjects.filter((p) => p.client_id === cfg.id && p.active !== false).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    return mine.length ? mine[0].id : null;
+  }
+  return null;
 }
 
 /** Why an edit can't be saved: 'end' when a stopped entry ends before it starts, else null. */

@@ -19,9 +19,11 @@ import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
 /** The running timer in the top bar (description, clock, stop). Nothing when no timer runs: "+" starts one. */
 export function TimerChip() {
   const t = useT();
-  const running = useStore((s) => currentRunning(s.entries, s.activeTimerId));
+  // Planner's own running timer, else a running Toggl timer.
+  const running = useStore((s) => currentRunning(s.entries, s.activeTimerId) || s.togglEntries.find((e) => e.running) || null);
   const color = useStore((s) => (running ? (s.settings.projects.find((p) => p.id === running.projectId) || {}).color : undefined));
   const stopTimer = useStore((s) => s.stopTimer);
+  const stopTogglTimer = useStore((s) => s.stopTogglTimer);
   const openPanel = useStore((s) => s.openPanel);
   const [, tick] = useState(0);
   useEffect(() => {
@@ -37,7 +39,7 @@ export function TimerChip() {
         <span className="ellipsis hide-phone chip-desc" style={{ maxWidth: 140 }}>{running.description || t('timer.noDescription')}</span>
         <span>{clock(Date.now() - running.start.getTime())}</span>
       </button>
-      <IconButton label={t('timer.stop')} onClick={() => stopTimer(running)}>
+      <IconButton label={t('timer.stop')} onClick={() => (running.source === 'toggl' ? stopTogglTimer(running) : stopTimer(running))}>
         <Stop16Filled />
       </IconButton>
     </div>
@@ -293,7 +295,7 @@ function TimeCard({ e, color }) {
   const project = useStore((s) => s.settings.projects.find((p) => p.id === e.projectId));
   const showNotionLink = useStore((s) => s.settings.showNotionLink);
   const showArchiveAction = useStore((s) => s.settings.showArchiveAction);
-  const { restartEntry, deleteEntry, deleteTogglEntry, stopTimer, openPanel, platform } = useStore.getState();
+  const { restartEntry, deleteEntry, deleteTogglEntry, stopTimer, stopTogglTimer, startTogglTimer, openPanel, platform } = useStore.getState();
   const isToggl = e.source === 'toggl';
   const title = e.description || t('timer.noDescription');
   const end = e.end || (e.running ? new Date(now) : null);
@@ -330,13 +332,13 @@ function TimeCard({ e, color }) {
             <Delete16Regular />
           </IconButton>
         )}
-        {e.running && !isToggl ? (
-          <IconButton label={t('timer.stopThis', { title })} onClick={() => stopTimer(e)}>
+        {e.running ? (
+          <IconButton label={t('timer.stopThis', { title })} onClick={() => (isToggl ? stopTogglTimer(e) : stopTimer(e))}>
             <Stop16Filled />
           </IconButton>
         ) : (
-          (!isToggl || (project && project.time)) && (
-            <IconButton label={t('timer.restart')} onClick={() => restartEntry(e)}>
+          (!isToggl || (project && project.toggl)) && (
+            <IconButton label={t('timer.restart')} onClick={() => (isToggl ? startTogglTimer({ projectId: e.projectId, description: e.description, togglProjectId: e.togglProjectId }) : restartEntry(e))}>
               <Play16Filled />
             </IconButton>
           )
@@ -505,8 +507,10 @@ export function useOpdrachtOptions(project) {
 export function TimerForm({ onDone, task = null }) {
   const t = useT();
   const allProjects = useStore((s) => s.settings.projects);
-  const projects = allProjects.filter((p) => p.time);
+  // Projects with a Notion time database or Toggl Track.
+  const projects = allProjects.filter((p) => p.time || p.toggl);
   const startTimer = useStore((s) => s.startTimer);
+  const startTogglTimer = useStore((s) => s.startTogglTimer);
   const storage = useStore((s) => s.platform && s.platform.storage);
   // The task's project, else the project of the last timer started on this device, else the first.
   const [projectId, setProjectId] = useState(() => {
@@ -523,8 +527,13 @@ export function TimerForm({ onDone, task = null }) {
   useEffect(() => {
     if (info) setExtra(initialExtraValues(info.defs));
   }, [info]);
+  const toggl = !!(project && !project.time && project.toggl);
   const submit = async (e) => {
     e.preventDefault();
+    if (toggl) {
+      if (await startTogglTimer({ projectId, description, start: since ? startAt(since) : undefined })) onDone();
+      return;
+    }
     if (!info) return;
     if (await startTimer({ projectId, description, task, start: since ? startAt(since) : null, opdrachtId: opdracht || (options && options.length === 1 ? options[0].id : null), extraValues: extra })) onDone();
   };
@@ -557,9 +566,9 @@ export function TimerForm({ onDone, task = null }) {
             </select>
           </Field>
         )}
-        <ExtraFields info={info} values={extra} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />
+        {!toggl && <ExtraFields info={info} values={extra} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />}
         <PanelActions>
-          <button type="submit" form="timer-form" className="btn primary" disabled={!projectId || !info}>
+          <button type="submit" form="timer-form" className="btn primary" disabled={!projectId || (!toggl && !info)}>
             <Play16Filled /> {t('timer.start')}
           </button>
         </PanelActions>

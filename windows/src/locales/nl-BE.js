@@ -553,7 +553,7 @@ export default {
   'toggl.keyHint': 'In Toggl: Profiel › API Token',
   'toggl.keyRefused': 'Toggl weigert deze sleutel.',
   'toggl.limit': 'Toggl: limiet van het aantal opvragingen bereikt, probeer het later opnieuw.',
-  'toggl.editable': 'Toggl-registraties kun je in Planner aanpassen of verwijderen. Een timer starten doe je in Toggl.',
+  'toggl.editable': 'Toggl-timers start en stop je ook in Planner, en registraties kun je hier aanpassen of verwijderen.',
   'toggl.addAccount': 'Toggl-account toevoegen',
   'toggl.running': 'Lopende Toggl-registratie',
   'toggl.open': 'Openen in Toggl',

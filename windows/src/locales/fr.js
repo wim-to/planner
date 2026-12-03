@@ -553,7 +553,7 @@ export default {
   'toggl.keyHint': 'Dans Toggl : Profil › API Token',
   'toggl.keyRefused': 'Toggl refuse cette clé.',
   'toggl.limit': 'Toggl : limite de requêtes atteinte, réessayez plus tard.',
-  'toggl.editable': 'Vous pouvez modifier ou supprimer les entrées Toggl dans Planner. Démarrez les minuteurs dans Toggl.',
+  'toggl.editable': 'Vous pouvez aussi démarrer et arrêter des minuteurs Toggl dans Planner, et modifier ou supprimer des entrées ici.',
   'toggl.addAccount': 'Ajouter un compte Toggl',
   'toggl.running': 'Entrée Toggl en cours',
   'toggl.open': 'Ouvrir dans Toggl',

@@ -26,13 +26,19 @@ const METHODS = {
   gtasks: ['GET', 'POST', 'PATCH', 'DELETE'],
   notion: ['GET', 'POST', 'PATCH'],
   clickup: ['GET', 'PUT', 'POST'],
-  // Toggl Track: reading, and editing or deleting a time entry (Planner starts no Toggl timers).
-  toggl: ['GET', 'PUT', 'DELETE'],
+  // Toggl Track: reading, starting and stopping a timer, and editing or deleting a time entry.
+  toggl: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
   sync: ['GET', 'PUT'],
   calsync: ['GET', 'PUT', 'POST', 'DELETE'],
   push: ['POST'],
 };
 const SYNC_DOCS = ['settings', 'planning'];
+const TOGGL_WRITES = {
+  POST: /^workspaces\/\d+\/time_entries$/,
+  PATCH: /^workspaces\/\d+\/time_entries\/\d+\/stop$/,
+  PUT: /^workspaces\/\d+\/time_entries\/\d+$/,
+  DELETE: /^workspaces\/\d+\/time_entries\/\d+$/,
+};
 // The Planner server's own calls, signed with the Google sign-in.
 const SERVER_SERVICES = ['sync', 'calsync', 'push'];
 // Services that use the Google sign-in.
@@ -63,8 +69,9 @@ function validate(service, req) {
   // Windows only sends timer events; registering phones is the Android app's.
   if (service === 'push' && path !== 'timer') throw new Error('Invalid path');
   if (service === 'calsync' && path === 'token' && req.body !== undefined) throw new Error('Body not allowed');
-  // Toggl: only time entries are edited (PUT/DELETE workspaces/<wid>/time_entries/<id>).
-  if (service === 'toggl' && method !== 'GET' && !/^workspaces\/\d+\/time_entries\/\d+$/.test(path)) throw new Error('Invalid path');
+  // Toggl: only time entries are written: start (POST workspaces/<wid>/time_entries), stop
+  // (PATCH .../time_entries/<id>/stop), edit or delete (PUT/DELETE .../time_entries/<id>).
+  if (service === 'toggl' && method !== 'GET' && !TOGGL_WRITES[method].test(path)) throw new Error('Invalid path');
   let acct;
   if (req.acct !== undefined && req.acct !== null) {
     const googleAccount = service === 'google' || service === 'gtasks';
