@@ -1,0 +1,82 @@
+OK	start	opens	view = week	start-opens.png
+OK	start	date	anchor = 2026-12-14	start-date.png
+OK	start	tasks-sheet	shows Taken after 6 s	start-tasks-sheet.png
+OK	week-swipe	flick-to-2026-12-21	anchor = 2026-12-21	week-swipe-flick-to-2026-12-21.png
+OK	week-swipe	flick-to-2026-12-28	anchor = 2026-12-28	week-swipe-flick-to-2026-12-28.png
+OK	week-swipe	flick-to-2027-01-04	anchor = 2027-01-04	week-swipe-flick-to-2027-01-04.png
+OK	week-swipe	drag-back-to-2026-12-28	anchor = 2026-12-28	week-swipe-drag-back-to-2026-12-28.png
+OK	week-swipe	drag-back-to-2026-12-21	anchor = 2026-12-21	week-swipe-drag-back-to-2026-12-21.png
+OK	week-swipe	drag-back-to-2026-12-14	anchor = 2026-12-14	week-swipe-drag-back-to-2026-12-14.png
+OK	week-swipe	fast-to-2026-12-21	anchor = 2026-12-21	week-swipe-fast-to-2026-12-21.png
+OK	week-swipe	fast-to-2026-12-28	anchor = 2026-12-28	week-swipe-fast-to-2026-12-28.png
+OK	week-swipe	thumb-to-2027-01-04	anchor = 2027-01-04	week-swipe-thumb-to-2027-01-04.png
+OK	week-swipe	thumb-to-2027-01-11-retried	anchor = 2027-01-11	week-swipe-thumb-to-2027-01-11-retried.png
+OK	week-swipe	thumb-back-to-2027-01-04	anchor = 2027-01-04	week-swipe-thumb-back-to-2027-01-04.png
+OK	week-swipe	thumb-back-to-2026-12-28	anchor = 2026-12-28	week-swipe-thumb-back-to-2026-12-28.png
+OK	week-swipe	busy-week	shows Kerstvakantie after 4 s	week-swipe-busy-week.png
+OK	stress	thumb-1-to-2027-01-04	anchor = 2027-01-04	stress-thumb-1-to-2027-01-04.png
+OK	stress	thumb-1-to-2027-01-11	anchor = 2027-01-11	stress-thumb-1-to-2027-01-11.png
+OK	stress	thumb-back-1-to-2027-01-04	anchor = 2027-01-04	stress-thumb-back-1-to-2027-01-04.png
+OK	stress	thumb-back-1-to-2026-12-28	anchor = 2026-12-28	stress-thumb-back-1-to-2026-12-28.png
+OK	stress	thumb-2-to-2027-01-04	anchor = 2027-01-04	stress-thumb-2-to-2027-01-04.png
+OK	stress	thumb-2-to-2027-01-11	anchor = 2027-01-11	stress-thumb-2-to-2027-01-11.png
+OK	stress	thumb-back-2-to-2027-01-04	anchor = 2027-01-04	stress-thumb-back-2-to-2027-01-04.png
+OK	stress	thumb-back-2-to-2026-12-28	anchor = 2026-12-28	stress-thumb-back-2-to-2026-12-28.png
+OK	stress	thumb-3-to-2027-01-04	anchor = 2027-01-04	stress-thumb-3-to-2027-01-04.png
+OK	stress	thumb-3-to-2027-01-11	anchor = 2027-01-11	stress-thumb-3-to-2027-01-11.png
+OK	stress	thumb-back-3-to-2027-01-04	anchor = 2027-01-04	stress-thumb-back-3-to-2027-01-04.png
+OK	stress	thumb-back-3-to-2026-12-28	anchor = 2026-12-28	stress-thumb-back-3-to-2026-12-28.png
+OK	stress	thumb-4-to-2027-01-04	anchor = 2027-01-04	stress-thumb-4-to-2027-01-04.png
+OK	stress	thumb-4-to-2027-01-11	anchor = 2027-01-11	stress-thumb-4-to-2027-01-11.png
+OK	stress	thumb-back-4-to-2027-01-04	anchor = 2027-01-04	stress-thumb-back-4-to-2027-01-04.png
+OK	stress	thumb-back-4-to-2026-12-28	anchor = 2026-12-28	stress-thumb-back-4-to-2026-12-28.png
+OK	stress	thumb-5-to-2027-01-04	anchor = 2027-01-04	stress-thumb-5-to-2027-01-04.png
+OK	stress	thumb-5-to-2027-01-11	anchor = 2027-01-11	stress-thumb-5-to-2027-01-11.png
+OK	stress	thumb-back-5-to-2027-01-04	anchor = 2027-01-04	stress-thumb-back-5-to-2027-01-04.png
+OK	stress	thumb-back-5-to-2026-12-28	anchor = 2026-12-28	stress-thumb-back-5-to-2026-12-28.png
+OK	stress	thumb-6-to-2027-01-04	anchor = 2027-01-04	stress-thumb-6-to-2027-01-04.png
+OK	stress	thumb-6-to-2027-01-11	anchor = 2027-01-11	stress-thumb-6-to-2027-01-11.png
+OK	stress	thumb-back-6-to-2027-01-04	anchor = 2027-01-04	stress-thumb-back-6-to-2027-01-04.png
+OK	stress	thumb-back-6-to-2026-12-28	anchor = 2026-12-28	stress-thumb-back-6-to-2026-12-28.png
+OK	views	menu	tapped Menu	views-menu.png
+OK	views	day	tapped Dag	views-day.png
+OK	views	day-view	view = day	views-day-view.png
+OK	views	day-next	anchor = 2026-12-29	views-day-next.png
+OK	views	menu-2	tapped Menu	views-menu-2.png
+OK	views	three-days	tapped 3 dagen	views-three-days.png
+OK	views	three-days-view	view = 3day	views-three-days-view.png
+OK	views	menu-3	tapped Menu	views-menu-3.png
+OK	views	month	tapped Maand	views-month.png
+OK	views	month-view	view = month	views-month-view.png
+OK	views	month-next-shows	shows 31 januari after 6 s	views-month-next-shows.png
+OK	views	month-next	anchor = 2027-01-01	views-month-next.png
+OK	views	menu-4	tapped Menu	views-menu-4.png
+OK	views	schedule	tapped Planning	views-schedule.png
+OK	views	schedule-view	view = schedule	views-schedule-view.png
+OK	views	schedule-scroll	scrolled down	views-schedule-scrolled.png
+OK	views	menu-5	tapped Menu	views-menu-5.png
+OK	views	week	tapped Week	views-week.png
+OK	views	week-view	view = week	views-week-view.png
+OK	views	today	tapped Vandaag	views-today.png
+OK	views	today-date	anchor = 2026-12-03	views-today-date.png
+OK	items	open-event	tapped Stand-up	items-open-event.png
+OK	items	event-details	shows Stand-up after 4 s	items-event-details.png
+OK	items	tasks	tapped Taken	items-tasks.png
+OK	items	tasks-list	shows Offerte uitwerken after 5 s	items-tasks-list.png
+OK	items	open-task	tapped Facturen nakijken	items-open-task.png
+OK	items	task-details	shows Status after 4 s	items-task-details.png
+OK	items	time	tapped Tijd	items-time.png
+OK	items	time-running	shows Offerte uitwerken after 5 s	items-time-running.png
+OK	more	new	tapped Nieuw	more-new.png
+OK	more	search	tapped Zoeken	more-search.png
+OK	more	search-result	shows Offerte uitwerken after 5 s	more-search-result.png
+OK	more	menu	tapped Menu	more-menu.png
+OK	more	settings	tapped Instellingen	more-settings.png
+OK	more	settings-open	shows Accounts after 5 s	more-settings-open.png
+OK	more	settings-projects	shows Klant Delta after 5 s	more-settings-projects.png
+OK	dark	week-of-28-december	anchor = 2026-12-28	dark-week-of-28-december.png
+OK	dark	all-day	shows Oudejaarsavond after 4 s	dark-all-day.png
+OK	empty	opens	view = week	empty-opens.png
+OK	health	offline	no offline notice	
+OK	health	crashes	no crash or freeze in logcat	
+OK	health	running	the app still runs	
