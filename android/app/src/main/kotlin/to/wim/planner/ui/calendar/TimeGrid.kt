@@ -191,8 +191,16 @@ private val SLOT_ROW = 22.dp
 /** One block in a day column. */
 private data class Block(val key: String, val start: Long, val end: Long, val event: CalEvent? = null, val task: Task? = null)
 
-/** How long a dragged task lands: its planned length when it has a timed one, else an hour. */
-private fun dragLength(t: Task, zone: ZoneId): Long = Planning.planOf(t, zone)?.takeIf { !it.allDay }?.let { it.end - it.start } ?: Dates.HOUR
+/**
+ * How long a dragged task lands: its own length in the slot it is in (kept on its line), else its
+ * planned length when it has a timed one, else an hour.
+ */
+private fun dragLength(t: Task, model: CalendarModel): Long {
+    model.data.events.firstOrNull { model.isSlot(it) && t.id in Slots.parse(it.description, it.title, model.settings).taskIds }?.let { slot ->
+        Slots.parse(slot.description, slot.title, model.settings).minutes[t.id]?.let { return it * Dates.MINUTE }
+    }
+    return Planning.planOf(t, model.zone)?.takeIf { !it.allDay }?.let { it.end - it.start } ?: Dates.HOUR
+}
 
 /** A day's loose tasks and slots, for snapping a dragged task into a slot of its project. */
 private fun snapItems(blocks: List<Block>, model: CalendarModel): List<SlotSnap.Item> = blocks.mapNotNull { b ->
@@ -271,7 +279,11 @@ fun TimeGrid(
                     val cols = p?.columns ?: 1
                     val left = w * (p?.column ?: 0) / cols
                     val top = yOf(b.start, day, from, to, zone, hourPx)
-                    DropTargets.Area(b.key, left, left + w / cols, top, maxOf(yOf(b.end, day, from, to, zone, hourPx), top + minBlockPx), model.takesTasks(e))
+                    // A slot only takes tasks of its own project (or any, without one); a task of
+                    // another project drops through to the time under it as a block of its own.
+                    val slotProject = if (model.isSlot(e)) Slots.parse(e.description, e.title, model.settings).projectId else null
+                    val fits = slotProject == null || slotProject == dragged.task.projectId || m.hostOf[dragged.task.id] == b.key
+                    DropTargets.Area(b.key, left, left + w / cols, top, maxOf(yOf(b.end, day, from, to, zone, hourPx), top + minBlockPx), model.takesTasks(e) && fits)
                 }
                 DropTargets.host(areas, local.x - gutterPx - col * dayW, local.y, slopPx)
             }
@@ -285,7 +297,7 @@ fun TimeGrid(
             // Not over a slot or meeting: a task snaps onto a planned task or slot of its own project
             // that it overlaps or touches, so the two become one time slot.
             val snapKey = if (dragged == null || host != null) null else {
-                val len = dragLength(dragged.task, zone)
+                val len = dragLength(dragged.task, model)
                 SlotSnap.target(snapItems(dayBlocks, model), dragged.task.projectId, start, start + len, dragged.task.id)?.key
             }
             DropHit.Time(start, host?.key, index, snapKey)
@@ -779,13 +791,13 @@ private fun DayColumn(
             val dragged = drag.item
             val len = when (dragged) {
                 is DragItem.EventItem -> dragged.event.end - dragged.event.start
-                is DragItem.TaskItem -> dragLength(dragged.task, zone)
+                is DragItem.TaskItem -> dragLength(dragged.task, model)
                 null -> Dates.HOUR
             }
             val target = hitHere.snapKey?.let { k -> blocks.firstOrNull { it.key == k } }
             val (pStart, pEnd) = when {
                 target == null -> hitHere.start to hitHere.start + len
-                target.task != null -> SlotSnap.merged(hitHere.start to len, target.start to dragLength(target.task, zone))
+                target.task != null -> SlotSnap.merged(hitHere.start to len, target.start to dragLength(target.task, model))
                 else -> target.start to target.end + len
             }
             val tint = if (target != null && dragged is DragItem.TaskItem) model.taskColor(dragged.task) else MaterialTheme.colorScheme.primary

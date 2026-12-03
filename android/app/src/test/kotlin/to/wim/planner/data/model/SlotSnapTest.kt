@@ -40,3 +40,38 @@ class SlotSnapTest {
         assertEquals(540 * m to 690 * m, SlotSnap.merged(630 * m to 60 * m, 540 * m to 90 * m))
     }
 }
+
+class SlotLengthsTest {
+    private val m = Dates.MINUTE
+    private val settings = PlannerSettings()
+
+    @Test
+    fun descriptionKeepsEachTasksOwnLength() {
+        val a = "https://www.notion.so/a-" + "1".repeat(32)
+        val d = Slots.format("Klantwerk", listOf("Offerte" to a, "Mail" to "https://app.clickup.com/t/abc"), listOf(45, null))
+        org.junit.Assert.assertTrue(d.contains("1. Offerte (45 min)\n"))
+        org.junit.Assert.assertTrue(d.contains("2. Mail\n"))
+        val info = Slots.parse(d, "", settings)
+        assertEquals(listOf("1".repeat(32), "cu:abc"), info.taskIds)
+        assertEquals(mapOf("1".repeat(32) to 45), info.minutes)
+    }
+
+    @Test
+    fun leavingShrinksAndOneLeftDissolves() {
+        val start = 540 * m
+        val r = Slots.afterLeave(start, 690 * m, listOf("a", "b", "c"), mapOf("a" to 60, "b" to 45, "c" to 45), "b")
+        assertEquals(645 * m, r.end)
+        assertNull(r.dissolve)
+        val two = Slots.afterLeave(start, r.end, r.ids, mapOf("a" to 60, "c" to 45), "a")
+        assertEquals("c" to 45, two.dissolve)
+        // Unknown lengths: an equal share.
+        assertEquals(640 * m, Slots.afterLeave(start, 690 * m, listOf("a", "b", "c"), emptyMap(), "a").end)
+    }
+
+    @Test
+    fun nearestGoogleColour() {
+        assertEquals("11", to.wim.planner.data.api.GoogleCalendarClient.nearestColor("#D50000"))
+        assertEquals("7", to.wim.planner.data.api.GoogleCalendarClient.nearestColor("#2D7FF9"))
+        assertNull(to.wim.planner.data.api.GoogleCalendarClient.nearestColor("nope"))
+    }
+}

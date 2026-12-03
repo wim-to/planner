@@ -913,6 +913,9 @@ class PlannerRepository(
         val previous = Planning.planOf(task, z)
         val oldHostKey = _state.value.membership.hostOf[task.id]
         val oldMembers = oldHostKey?.let { _state.value.membership.members[it] }.orEmpty()
+        // For undo: the slots it touches as they are now; and the length it brings into a slot.
+        val snapshot = if (quiet || keepHosts) null else capture(listOf(task), listOfNotNull(event(hostKey)))
+        val bring = ownMinutes(task)
         val values = Planning.values(plan, z)
         val updated = task.copy(ps = values.ps, pe = values.pe)
         writes++
@@ -941,15 +944,25 @@ class PlannerRepository(
                     dropLink(task.meetingKey)
                 }
                 if (oldHost != null && isSlot(oldHost) && oldHost.key != newHost?.key) {
-                    writeSlotTasks(oldHost, oldMembers.filter { it.id != task.id })
+                    // Out of its slot: the slot shrinks, or turns back into a task with one left.
+                    leaveSlot(oldHost, task, oldMembers)
                 }
                 if (newHost != null && isSlot(newHost)) {
                     // [index] counts the rows as drawn: in its own slot the dragged row counts too (reorder).
-                    val current = if (oldHost?.key == newHost.key) oldMembers else _state.value.membership.members[newHost.key].orEmpty()
-                    writeSlotTasks(newHost, Slots.dropInto(current.distinctBy { it.id }, updated, index) { it.id })
+                    val joining = oldHost?.key != newHost.key
+                    val current = if (!joining) oldMembers else _state.value.membership.members[newHost.key].orEmpty()
+                    val slotNow = event(newHost.key) ?: newHost
+                    // Into a slot: it grows by the task's own length, which its line keeps.
+                    writeSlotTasks(
+                        slotNow,
+                        Slots.dropInto(current.distinctBy { it.id }, updated, index) { it.id },
+                        extra = if (joining) mapOf(task.id to bring) else emptyMap(),
+                        end = if (joining) slotNow.end + bring * Dates.MINUTE else null,
+                    )
                 }
             }
-            if (!quiet) _notices.emit(if (plan == null) Notice.Unplanned(updated, previous) else Notice.Planned(updated, plan.start, previous))
+            val undo: (suspend () -> Unit)? = snapshot?.let { snap -> { restore(snap) } }
+            if (!quiet) _notices.emit(if (plan == null) Notice.Unplanned(updated, previous, undo) else Notice.Planned(updated, plan.start, previous, undo))
             return true
         } catch (e: Exception) {
             replaceTask(task)
@@ -961,19 +974,105 @@ class PlannerRepository(
         }
     }
 
-    /** Writes a slot's description with [tasks] in this order (only slot events without guests). */
-    private suspend fun writeSlotTasks(slot: CalEvent, tasks: List<Task>) {
+    /**
+     * Writes a slot's description with [tasks] in this order (only slot events without guests), each
+     * with its own length (the slot's own lines, plus [extra] for tasks joining), in the project's
+     * nearest Google colour. With [end] the slot gets that end and its tasks follow.
+     */
+    private suspend fun writeSlotTasks(slot: CalEvent, tasks: List<Task>, extra: Map<String, Int> = emptyMap(), end: Long? = null) {
         if (slot.guests.isNotEmpty()) return
-        val project = Slots.parse(slot.description, slot.title, _settings.value).projectId?.let { _settings.value.project(it) }
-        val desc = Slots.format(project?.name, tasks.map { it.title to it.url })
+        val info = Slots.parse(slot.description, slot.title, _settings.value)
+        val project = info.projectId?.let { _settings.value.project(it) }
+        val minutes = info.minutes + extra
+        val desc = Slots.format(project?.name, tasks.map { it.title to it.url }, tasks.map { minutes[it.id] })
+        val color = GoogleCalendarClient.nearestColor(project?.color)
+        val fields = LinkedHashMap<String, JsonElement>()
+        fields["description"] = JsonPrimitive(desc)
+        if (color != null && color != slot.colorId) fields["colorId"] = JsonPrimitive(color)
+        if (end != null) fields.putAll(GoogleCalendarClient.times(slot.start, end, false, zone()))
         val was = slot
-        replaceEvent(slot.copy(description = desc))
+        replaceEvent(slot.copy(description = desc, end = end ?: slot.end))
         try {
-            cal(slot.calendarId).patch(slot.calendarId, slot.id, JsonObject(mapOf("description" to JsonPrimitive(desc))), zone())?.let(::replaceEvent)
+            cal(slot.calendarId).patch(slot.calendarId, slot.id, JsonObject(fields), zone())?.let(::replaceEvent)
+            if (end != null) for (t in tasks) planTask(currentTask(t), Plan(slot.start, end, false), keepHosts = true, quiet = true)
         } catch (e: Exception) {
             replaceEvent(was)
             report(e, Service.GOOGLE)
         }
+    }
+
+    /**
+     * [task] leaves [slot] ([members]: its tasks as they were): the slot shrinks by the task's own
+     * length; with one task left it turns back into that planned task (the event is deleted).
+     */
+    private suspend fun leaveSlot(slot: CalEvent, task: Task, members: List<Task>) {
+        val cur = event(slot.key) ?: return
+        val info = Slots.parse(cur.description, cur.title, _settings.value)
+        val r = Slots.afterLeave(cur.start, cur.end, members.map { it.id }, info.minutes, task.id)
+        val dissolve = r.dissolve
+        if (dissolve != null) {
+            val rest = members.firstOrNull { it.id == dissolve.first }
+            deleteEvent(cur, notify = false, quiet = true)
+            if (rest != null) planTask(currentTask(rest), Plan(cur.start, cur.start + dissolve.second * Dates.MINUTE, false), keepHosts = true, quiet = true)
+            return
+        }
+        writeSlotTasks(cur, members.filter { it.id != task.id }, end = r.end.takeIf { it != cur.end })
+    }
+
+    /** The length [task] brings into a slot: its own length in the slot it is in now, else its planned length (an hour when none). */
+    fun ownMinutes(task: Task): Int {
+        val slotCal = _settings.value.slotCal
+        for (e in _state.value.data.events) {
+            if (e.calendarId != slotCal) continue
+            val info = Slots.parse(e.description, e.title, _settings.value)
+            if (task.id in info.taskIds) return info.minutes[task.id] ?: plannedMinutes(task)
+        }
+        return plannedMinutes(task)
+    }
+
+    private fun plannedMinutes(task: Task): Int =
+        Planning.planOf(task, zone())?.takeIf { !it.allDay }?.let { ((it.end - it.start) / Dates.MINUTE).toInt().coerceAtLeast(15) } ?: 60
+
+    /** What an undo needs: the slots holding [tasks] (plus [slots]) as they are now, every task in them with its planning, and their meeting links. */
+    class Snapshot(val slots: List<CalEvent>, val plans: List<Pair<Task, Plan?>>, val links: Map<String, MeetingLink?>)
+
+    fun capture(tasks: List<Task>, slots: List<CalEvent> = emptyList()): Snapshot {
+        val m = _state.value.membership
+        val slotCal = _settings.value.slotCal
+        val hosts = (tasks.mapNotNull { m.hostOf[it.id] }.mapNotNull { event(it) } + slots).filter { it.calendarId == slotCal }.distinctBy { it.key }
+        val all = (tasks + hosts.flatMap { m.members[it.key].orEmpty() }).distinctBy { it.id }
+        val z = zone()
+        return Snapshot(hosts, all.map { it to Planning.planOf(it, z) }, all.associate { it.meetingKey to _planning.value.meetings[it.meetingKey] })
+    }
+
+    /** Puts back what [capture] saw; [made]: slots made since, which are deleted. */
+    suspend fun restore(snap: Snapshot, made: List<CalEvent> = emptyList()) {
+        val z = zone()
+        for (e in made) event(e.key)?.let { deleteEvent(it, notify = false, quiet = true) }
+        for (e in snap.slots) {
+            val cur = event(e.key)
+            if (cur != null) {
+                val fields = LinkedHashMap<String, JsonElement>(GoogleCalendarClient.times(e.start, e.end, false, z))
+                fields["description"] = JsonPrimitive(e.description)
+                try {
+                    cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(fields), z)?.let(::replaceEvent)
+                } catch (ex: Exception) {
+                    report(ex, Service.GOOGLE)
+                }
+            } else {
+                createEvent(e.calendarId, EventDraft(e.title, e.start, e.end, false, e.description, colorId = e.colorId), quiet = true)
+            }
+        }
+        for ((t, plan) in snap.plans) {
+            val now = currentTask(t)
+            if (Planning.planOf(now, z) != plan) planTask(now, plan, keepHosts = true, quiet = true)
+        }
+        updatePlanning { doc ->
+            var meetings = doc.meetings
+            for ((k, link) in snap.links) meetings = if (link == null) meetings - k else meetings + (k to link)
+            doc.copy(meetings = meetings)
+        }
+        recompute()
     }
 
     /** Reorders the tasks inside a slot. */
@@ -1038,11 +1137,11 @@ class PlannerRepository(
     }
 
     /** A new time slot in the slot calendar, optionally holding [tasks]. */
-    suspend fun createSlot(projectId: String?, start: Long, end: Long, tasks: List<Task> = emptyList(), quiet: Boolean = false): CalEvent? {
+    suspend fun createSlot(projectId: String?, start: Long, end: Long, tasks: List<Task> = emptyList(), quiet: Boolean = false, minutes: List<Int?> = emptyList()): CalEvent? {
         val cal = _settings.value.slotCal ?: return null.also { _notices.emit(Notice.NoSlotCalendar) }
         val project = _settings.value.project(projectId)
-        val desc = Slots.format(project?.name, tasks.map { it.title to it.url })
-        val ev = createEvent(cal, EventDraft(project?.name ?: "Tijdslot", start, end, false, desc), quiet = quiet) ?: return null
+        val desc = Slots.format(project?.name, tasks.map { it.title to it.url }, minutes)
+        val ev = createEvent(cal, EventDraft(project?.name ?: "Tijdslot", start, end, false, desc, colorId = GoogleCalendarClient.nearestColor(project?.color)), quiet = quiet) ?: return null
         for (t in tasks) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)
         return ev
     }
@@ -1054,37 +1153,27 @@ class PlannerRepository(
      * joins it at the end. Undo puts everything back as it was.
      */
     suspend fun snapIntoSlot(task: Task, start: Long, length: Long, targetKey: String) {
-        val z = zone()
-        val oldHost = _state.value.membership.hostOf[task.id]
-        val oldIndex = oldHost?.let { k -> _state.value.membership.members[k].orEmpty().indexOfFirst { it.id == task.id } }?.takeIf { it >= 0 }
-        val before = Planning.planOf(task, z)
         val slot = event(targetKey)
         if (slot != null) {
-            // The slot grows by the task's length; its tasks (this one too) follow.
+            // Joins the slot at the end; planTask grows it by the task's own length.
+            val snap = capture(listOf(task), listOf(slot))
             if (!planTask(task, Plan(slot.start, slot.end, false), slot.key, null, quiet = true)) return
-            moveEvent(event(slot.key) ?: slot, slot.start, slot.end + length, quiet = true)
-            _notices.emit(
-                Notice.Merged {
-                    event(slot.key)?.let { moveEvent(it, slot.start, slot.end, quiet = true) }
-                    planTask(currentTask(task), before, oldHost, oldIndex, quiet = true)
-                },
-            )
+            _notices.emit(Notice.Merged { restore(snap) })
             return
         }
         val other = _state.value.data.tasks.firstOrNull { "task:${it.id}" == targetKey } ?: return
-        val otherPlan = Planning.planOf(other, z)?.takeIf { !it.allDay } ?: return
+        val otherPlan = Planning.planOf(other, zone())?.takeIf { !it.allDay } ?: return
+        val snap = capture(listOf(task, other))
+        val mine = (length / Dates.MINUTE).toInt()
+        val theirs = ((otherPlan.end - otherPlan.start) / Dates.MINUTE).toInt()
         val (s0, e0) = SlotSnap.merged(start to length, otherPlan.start to (otherPlan.end - otherPlan.start))
         // It leaves the slot or meeting it was in first, so it stands on its own.
-        if (oldHost != null && !planTask(task, Plan(s0, e0, false), null, null, quiet = true)) return
-        val ordered = if (start <= otherPlan.start) listOf(currentTask(task), other) else listOf(other, currentTask(task))
-        val ev = createSlot(task.projectId, s0, e0, ordered, quiet = true) ?: return
-        _notices.emit(
-            Notice.Merged {
-                deleteEvent(ev, notify = false, quiet = true)
-                planTask(currentTask(other), otherPlan, keepHosts = true, quiet = true)
-                planTask(currentTask(task), before, oldHost, oldIndex, quiet = true)
-            },
-        )
+        if (_state.value.membership.hostOf[task.id] != null && !planTask(task, Plan(s0, e0, false), null, null, quiet = true)) return
+        val first = start <= otherPlan.start
+        val ordered = if (first) listOf(currentTask(task), other) else listOf(other, currentTask(task))
+        val lengths = if (first) listOf(mine, theirs) else listOf(theirs, mine)
+        val ev = createSlot(task.projectId, s0, e0, ordered, quiet = true, minutes = lengths) ?: return
+        _notices.emit(Notice.Merged { restore(snap, listOf(ev)) })
     }
 
     private fun currentTask(t: Task): Task = _state.value.data.tasks.firstOrNull { it.id == t.id } ?: t

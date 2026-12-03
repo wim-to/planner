@@ -298,8 +298,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 return@collect
             }
             val undo: (suspend () -> Unit)? = when (n) {
-                is Notice.Planned -> ({ vm.repo.planTask(n.task, n.previous, quiet = true); Unit })
-                is Notice.Unplanned -> ({ vm.repo.planTask(n.task, n.previous, quiet = true); Unit })
+                is Notice.Planned -> n.undo ?: ({ vm.repo.planTask(n.task, n.previous, quiet = true); Unit })
+                is Notice.Unplanned -> n.undo ?: ({ vm.repo.planTask(n.task, n.previous, quiet = true); Unit })
                 is Notice.EventMoved -> n.undo
                 is Notice.Merged -> n.undo
                 is Notice.EventDeleted -> n.undo

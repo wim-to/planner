@@ -6,9 +6,10 @@ import to.wim.planner.data.model.Task
 
 /** Something to tell the user in a snackbar. The screens turn these into translated text. */
 sealed interface Notice {
-    data class Planned(val task: Task, val start: Long, val previous: Plan?) : Notice
+    /** [undo] puts the task and the slots it touched back as they were (null: only its planning). */
+    data class Planned(val task: Task, val start: Long, val previous: Plan?, val undo: (suspend () -> Unit)? = null) : Notice
 
-    data class Unplanned(val task: Task, val previous: Plan?) : Notice
+    data class Unplanned(val task: Task, val previous: Plan?, val undo: (suspend () -> Unit)? = null) : Notice
 
     data class FollowedHost(val count: Int) : Notice
 

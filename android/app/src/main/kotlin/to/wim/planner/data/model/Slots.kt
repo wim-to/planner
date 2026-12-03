@@ -1,7 +1,10 @@
 package to.wim.planner.data.model
 
-/** What a time slot's description says: its project and its tasks in order (spec section 4). */
-data class SlotInfo(val projectId: String?, val taskIds: List<String>)
+/**
+ * What a time slot's description says: its project, its tasks in order (spec section 4) and each
+ * task's own length in minutes where its line has one ("1. Offerte (45 min)", since 2026-12).
+ */
+data class SlotInfo(val projectId: String?, val taskIds: List<String>, val minutes: Map<String, Int> = emptyMap())
 
 object Slots {
     const val HEADER = "Tijdslot van de Planner"
@@ -37,15 +40,48 @@ object Slots {
         val text = plainText(description)
         val projectLine = Regex("(?im)^\\s*Project:\\s*(.+?)\\s*$").find(text)?.groupValues?.get(1)
         val project = settings.projectByName(projectLine) ?: settings.projectByName(title)
-        val ids = TASK_URL.findAll(text).map { m ->
-            val notion = m.groupValues[1]
-            when {
-                notion.isNotEmpty() -> notion.lowercase()
-                m.groupValues[2].isNotEmpty() -> "cu:" + m.groupValues[2]
-                else -> GoogleTasks.key(m.groupValues[3])
+        val ids = ArrayList<String>()
+        val minutes = HashMap<String, Int>()
+        var pending: Int? = null
+        for (line in text.lines()) {
+            LENGTH.find(line)?.let { pending = it.groupValues[1].toIntOrNull()?.takeIf { m -> m > 0 } }
+                ?: run { if (NUMBERED.containsMatchIn(line)) pending = null }
+            TASK_URL.findAll(line).forEach { m ->
+                val notion = m.groupValues[1]
+                val id = when {
+                    notion.isNotEmpty() -> notion.lowercase()
+                    m.groupValues[2].isNotEmpty() -> "cu:" + m.groupValues[2]
+                    else -> GoogleTasks.key(m.groupValues[3])
+                }
+                if (id !in ids) {
+                    ids.add(id)
+                    pending?.let { minutes[id] = it }
+                }
+                pending = null
             }
-        }.distinct().toList()
-        return SlotInfo(project?.id, ids)
+        }
+        return SlotInfo(project?.id, ids, minutes)
+    }
+
+    private val NUMBERED = Regex("^\\s*\\d+\\.\\s+")
+    private val LENGTH = Regex("^\\s*\\d+\\.\\s+.*?\\((\\d{1,4})\\s*min\\)\\s*$")
+
+    /**
+     * A slot after the task [id] leaves it: [start]..[end] in ms, [ids] its tasks in order and
+     * [minutes] their own lengths. It shrinks by the task's length (unknown: an equal share), never
+     * below 15 minutes. One task left: [Leave.dissolve] is that task with its length, as the slot
+     * turns back into that planned task. Same rule as slotAfterLeave on Windows and the web.
+     */
+    data class Leave(val ids: List<String>, val end: Long, val dissolve: Pair<String, Int>?)
+
+    fun afterLeave(start: Long, end: Long, ids: List<String>, minutes: Map<String, Int>, id: String): Leave {
+        if (id !in ids) return Leave(ids, end, null)
+        val rest = ids - id
+        val total = ((end - start) / Dates.MINUTE).toInt()
+        val share = { k: String -> minutes[k] ?: maxOf(15, Math.round(total / maxOf(1, ids.size).toDouble()).toInt()) }
+        val newEnd = end - minOf(share(id), total - 15).coerceAtLeast(0) * Dates.MINUTE
+        val dissolve = if (rest.size == 1) rest[0] to (minutes[rest[0]] ?: ((newEnd - start) / Dates.MINUTE).toInt()) else null
+        return Leave(rest, newEnd, dissolve)
     }
 
     /**
@@ -79,14 +115,22 @@ object Slots {
         return out
     }
 
-    /** The description Planner writes: readable in Google Calendar and the only place the order lives. */
-    fun format(projectName: String?, tasks: List<Pair<String, String>>): String {
+    /**
+     * The description Planner writes: readable in Google Calendar and the only place the order
+     * lives. [minutes]: each task's own length, by position (null or missing: none written).
+     */
+    fun format(projectName: String?, tasks: List<Pair<String, String>>, minutes: List<Int?> = emptyList()): String {
         val sb = StringBuilder(HEADER)
         if (!projectName.isNullOrBlank()) sb.append("\nProject: ").append(projectName)
         sb.append("\n")
         if (tasks.isNotEmpty()) {
             sb.append("\nTaken:\n")
-            sb.append(tasks.mapIndexed { i, (title, url) -> "${i + 1}. $title\n$url" }.joinToString("\n"))
+            sb.append(
+                tasks.mapIndexed { i, (title, url) ->
+                    val len = minutes.getOrNull(i)?.let { " ($it min)" } ?: ""
+                    "${i + 1}. $title$len\n$url"
+                }.joinToString("\n"),
+            )
         }
         return sb.toString()
     }
