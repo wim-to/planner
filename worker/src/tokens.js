@@ -1,11 +1,7 @@
-// Sign-ins that follow the main Google account to every browser and device (Wim, 2026-11-28:
-// "alle koppelingen moeten behouden blijven"; 2026-11-30: several accounts per service). The main
-// Google account is the identity and is signed in on each device; everything else is connected once
-// and kept here.
-//
-// Each service can hold several accounts. Account `0` is the first one and lives where the single
-// sign-in always lived, so apps from before accounts keep working with it; the others get an id
-// from this server (`a` + 10 random characters) and are listed in an index.
+// Sign-ins that follow the main Google account to every browser and device. The main Google account
+// is the identity and is signed in on each device; everything else is connected once and kept here.
+// Each service can hold several accounts. Account `0` lives where the single sign-in always lived, so
+// apps from before accounts keep working; the others get an id from this server, listed in an index.
 //
 //   GET    /tokens                       {notion, clickup, toggl, expired} (account 0, as before) and
 //                                       accounts: {<service>: [{acct, access_token, expires_at,
@@ -14,20 +10,16 @@
 //                                       /auth/<service>/token, plus account_key and workspace_name)
 //                                       -> 200 its public entry with `acct`. An account with the same
 //                                       account_key is replaced instead of added twice.
-//   PUT    /tokens/<service>[/<acct>]    replace account <acct> (default 0) -> 200
+//   PUT    /tokens/<service>[/<acct>]    replace account <acct> (default 0) -> 200 | 404 unknown <acct>
 //   POST   /tokens/<service>[/<acct>]/refresh  {access_token?: the token that got a 401} -> 200 the
 //                                       fresh token | 410 when it can't be renewed (it is removed)
 //   DELETE /tokens/<service>[/<acct>]    disconnect on every device (default account 0)
 //
-// <service> is `google` (extra Google accounts: calendars and Google Tasks only, never the main one),
-// `notion`, `clickup` or `toggl` (Toggl Track's API token, entered by the user, with the Toggl
-// e-mail as workspace_name; it never expires). Auth is the caller's main Google access token, checked
-// like /sync (sync.js). Stored in KV (binding SYNC) under `tk:<googleSub>:<service>` (account 0) and
-// `tk:<googleSub>:<service>:<acct>`, sealed with AES-GCM (key derived from STATE_SECRET with its own
-// label), never in plain text; the index `tki:<googleSub>:<service>` lists the other ids. Refresh
-// tokens never leave the server: Notion rotates them on every renewal, so only the server renews
-// (Notion and the extra Google accounts). A list call renews at most MAX_RENEWALS entries
-// (Workers Free plan subrequest limit).
+// <service> is `google` (extra Google accounts only, never the main one), `notion`, `clickup` or
+// `toggl` (the user's API token, which never expires). Auth is the caller's main Google access token,
+// as /sync. Stored in KV (binding SYNC) under `tk:<googleSub>:<service>[:<acct>]`, sealed with AES-GCM;
+// the index `tki:<googleSub>:<service>` lists the ids other than 0. Refresh tokens never leave the
+// server: Notion rotates them on every renewal, so only the server renews.
 
 import { exchangeToken } from './oauth.js';
 import { googleUser } from './sync.js';
@@ -42,6 +34,9 @@ export const MAX_ACCOUNTS = 10;
 export const MAX_RENEWALS = 8;
 const MAX_TOKEN = 4096;
 const MAX_TEXT = 300;
+/** How long a refused renewal waits for another device's renewal to show up in KV. */
+export const RACE_WAIT_MS = 1500;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const TOKENINFO = 'https://oauth2.googleapis.com/tokeninfo?access_token=';
 
 export const tokenKey = (sub, service, acct = '0') => (acct === '0' ? `tk:${sub}:${service}` : `tk:${sub}:${service}:${acct}`);
@@ -54,8 +49,6 @@ const json = (status, body) =>
     status,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
-
-// ---------- encryption (AES-GCM, as calsync.js, with its own key label) ----------
 
 async function aesKey(secret) {
   const raw = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`planner-tokens:${secret}`));
@@ -79,8 +72,6 @@ export async function unseal(sealed, secret) {
     return null;
   }
 }
-
-// ---------- the stored entry ----------
 
 const text = (value) => (typeof value === 'string' && value.length <= MAX_TEXT ? value : null);
 
@@ -174,9 +165,9 @@ const expiresSoon = (entry, now) => entry.expires_at != null && entry.expires_at
 /**
  * Renews a stored entry with its refresh token. Returns {entry} (renewed or, after a race with
  * another device, the one that device stored), {gone: true} when the service refused (the entry is
- * deleted) or {error} when the service had trouble.
+ * deleted) or {error} when the service had trouble or asked to slow down (the entry is kept).
  */
-async function renew(env, sub, service, acct, entry, fetchImpl, now) {
+async function renew(env, sub, service, acct, entry, fetchImpl, now, wait) {
   if (!RENEWS.includes(service) || !entry.refresh_token) {
     await remove(env, sub, service, acct);
     return { gone: true };
@@ -189,9 +180,15 @@ async function renew(env, sub, service, acct, entry, fetchImpl, now) {
     return { entry: next };
   }
   if (result.status === 400) {
-    // Another device may have renewed (and so rotated the refresh token) just before us.
-    const latest = await load(env, sub, service, acct);
-    if (latest && latest.refresh_token !== entry.refresh_token) return { entry: latest };
+    // Another device may have renewed (and so rotated the refresh token) just before us, and KV
+    // can take a moment to show what it stored: look twice before giving the account up.
+    const renewedElsewhere = (latest) => latest && latest.refresh_token !== entry.refresh_token;
+    let latest = await load(env, sub, service, acct);
+    if (!renewedElsewhere(latest)) {
+      await wait(RACE_WAIT_MS);
+      latest = await load(env, sub, service, acct);
+    }
+    if (renewedElsewhere(latest)) return { entry: latest };
     await remove(env, sub, service, acct);
     return { gone: true };
   }
@@ -218,9 +215,7 @@ async function readBody(request) {
   }
 }
 
-// ---------- HTTP ----------
-
-export async function handleTokens(request, env, fetchImpl = fetch, now = Date.now()) {
+export async function handleTokens(request, env, fetchImpl = fetch, now = Date.now(), wait = sleep) {
   const path = new URL(request.url).pathname;
   const match = /^\/tokens(?:\/([a-z]+)(?:\/([a-z0-9]{1,11}))?(\/refresh)?)?$/.exec(path);
   if (!match) return json(404, { error: 'not_found' });
@@ -249,7 +244,7 @@ export async function handleTokens(request, env, fetchImpl = fetch, now = Date.n
         let entry = item.entry;
         if (RENEWS.includes(name) && expiresSoon(entry, now) && renewals < MAX_RENEWALS) {
           renewals += 1;
-          const result = await renew(env, sub, name, item.acct, entry, fetchImpl, now);
+          const result = await renew(env, sub, name, item.acct, entry, fetchImpl, now, wait);
           if (result.gone) {
             entry = null;
             out.expiredAccounts.push({ service: name, acct: item.acct });
@@ -290,6 +285,8 @@ export async function handleTokens(request, env, fetchImpl = fetch, now = Date.n
       entry = { ...entry, sub: who.sub, account_key: who.sub, workspace_name: who.email || entry.workspace_name };
     }
     let target = id;
+    // Ids other than 0 are handed out by POST; an unknown one would be stored outside the index.
+    if (request.method === 'PUT' && id !== '0' && !(await loadIndex(env, sub, service)).includes(id)) return json(404, { error: 'not_found' });
     if (request.method === 'POST') {
       const all = await loadAll(env, sub, service);
       const same = entry.account_key ? all.find((item) => item.entry.account_key === entry.account_key) : null;
@@ -317,8 +314,8 @@ export async function handleTokens(request, env, fetchImpl = fetch, now = Date.n
   if (!entry) return json(410, { error: 'not_connected' });
   // Another device already renewed it: hand out that token instead of renewing again.
   if (failed && entry.access_token !== failed && !expiresSoon(entry, now)) return json(200, publicEntry(entry, id));
-  const result = await renew(env, sub, service, id, entry, fetchImpl, now);
+  const result = await renew(env, sub, service, id, entry, fetchImpl, now, wait);
   if (result.gone) return json(410, { error: 'expired' });
   if (result.entry) return json(200, publicEntry(result.entry, id));
-  return json(502, { error: result.error });
+  return json(result.error === 'rate_limited' ? 429 : 502, { error: result.error });
 }

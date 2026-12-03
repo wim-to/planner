@@ -65,7 +65,7 @@ export async function handleSync(request, env, fetchImpl = fetch, now = Date.now
   } catch {
     return json(400, { error: 'invalid_request' });
   }
-  if (!body || typeof body !== 'object' || !body.data || typeof body.data !== 'object') return json(400, { error: 'invalid_request' });
+  if (!body || typeof body !== 'object' || !body.data || typeof body.data !== 'object' || Array.isArray(body.data)) return json(400, { error: 'invalid_request' });
   const base = Number(body.baseUpdatedAt) || 0;
   if (stored && stored.updatedAt > base) return json(409, stored);
   const updatedAt = Math.max(now, (stored && stored.updatedAt + 1) || 0);
