@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { indexKey, MAX_ACCOUNTS, seal, tokenKey, unseal } from './tokens.js';
+import { indexKey, MAX_ACCOUNTS, RACE_WAIT_MS, seal, tokenKey, unseal } from './tokens.js';
 import { seal as calsyncSeal } from './calsync.js';
 
 const ORIGIN = 'https://planner.example.dev';
@@ -68,8 +68,14 @@ const req = (path, { method = 'GET', token = 'good-a1', body } = {}) =>
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
 
+/** The pauses a refused renewal asked for; `s.wait` can stand in for one (another device saving meanwhile). */
+const waits = [];
 const call = async (e, s, path, options) => {
-  const response = await handleRequest(req(path, options), e, s.fetchImpl);
+  const wait = async (ms) => {
+    waits.push(ms);
+    if (s.wait) await s.wait();
+  };
+  const response = await handleRequest(req(path, options), e, s.fetchImpl, { wait });
   const text = await response.text();
   return { status: response.status, text, body: text ? JSON.parse(text) : null };
 };
@@ -84,7 +90,7 @@ const notionAnswer = {
   bot_id: 'bot1',
 };
 
-const storedOf = async (e, sub, service) => JSON.parse(await unseal(e.SYNC.map.get(tokenKey(sub, service)), SECRET));
+const storedOf = async (e, sub, service, acct = '0') => JSON.parse(await unseal(e.SYNC.map.get(tokenKey(sub, service, acct)), SECRET));
 
 test('seal and unseal round trip; another key label or a broken value gives null', async () => {
   const sealed = await seal('geheim', SECRET);
@@ -192,6 +198,64 @@ test('a service error keeps the current token', async () => {
   assert.equal((await call(e, s, '/tokens')).body.notion.access_token, 'n-access');
   assert.equal((await call(e, s, '/tokens/notion/refresh', { method: 'POST', body: {} })).status, 502);
   assert.ok(e.SYNC.map.has(tokenKey('a1', 'notion')));
+});
+
+test('only a refused refresh token removes the sign-in: rate limits and other failures keep it', async () => {
+  const e = env();
+  const answers = [[429, {}], [401, { error: 'invalid_client' }], [403, {}], [400, { error: 'invalid_request' }], [200, { token_type: 'bearer' }]];
+  const s = services(answers.map((a) => [...a]));
+  await call(e, s, '/tokens/notion', { method: 'PUT', body: notionAnswer });
+  const statuses = [];
+  for (let i = 0; i < answers.length; i += 1) statuses.push((await call(e, s, '/tokens/notion/refresh', { method: 'POST', body: {} })).status);
+  assert.deepEqual(statuses, [429, 502, 502, 502, 502]);
+  assert.equal((await storedOf(e, 'a1', 'notion')).refresh_token, 'n-refresh');
+  assert.equal((await call(e, s, '/tokens')).body.notion.access_token, 'n-access');
+});
+
+test('a refusal after another device renewed uses that device\'s token, also when it shows up late', async () => {
+  const other = { access_token: 'n-other', refresh_token: 'r-other', expires_at: NOW + 3600 * 1000, updated_at: NOW, workspace_name: 'Werk', workspace_id: 'w1' };
+  for (const acctOf of [() => '0', (second) => second]) {
+    const e = env();
+    const s = services([[400, { error: 'invalid_grant' }], [400, { error: 'invalid_grant' }]]);
+    await call(e, s, '/tokens/notion', { method: 'POST', body: notionAnswer });
+    const second = (await call(e, s, '/tokens/notion', { method: 'POST', body: { ...notionAnswer, access_token: 'n-b', refresh_token: 'r-b', workspace_id: 'w2' } })).body.acct;
+    const acct = acctOf(second);
+    const path = acct === '0' ? '/tokens/notion/refresh' : `/tokens/notion/${acct}/refresh`;
+    const before = await storedOf(e, 'a1', 'notion', acct);
+
+    // The other device's entry only becomes readable during the pause.
+    waits.length = 0;
+    s.wait = async () => e.SYNC.map.set(tokenKey('a1', 'notion', acct), await seal(JSON.stringify(other), SECRET));
+    const late = await call(e, s, path, { method: 'POST', body: { access_token: before.access_token } });
+    assert.equal(late.status, 200);
+    assert.equal(late.body.access_token, 'n-other');
+    assert.deepEqual(waits, [RACE_WAIT_MS]);
+    assert.equal((await storedOf(e, 'a1', 'notion', acct)).refresh_token, 'r-other');
+    if (acct !== '0') assert.deepEqual(JSON.parse(e.SYNC.map.get(indexKey('a1', 'notion'))), [second]);
+
+    // Still the same token after the pause: the service really refused, the account goes.
+    s.wait = null;
+    waits.length = 0;
+    const gone = await call(e, s, path, { method: 'POST', body: { access_token: 'n-other' } });
+    assert.equal(gone.status, 410);
+    assert.deepEqual(waits, [RACE_WAIT_MS]);
+    assert.equal(e.SYNC.map.has(tokenKey('a1', 'notion', acct)), false);
+    if (acct !== '0') assert.equal(e.SYNC.map.has(indexKey('a1', 'notion')), false);
+  }
+});
+
+test('an account id this server never handed out is not stored', async () => {
+  const e = env();
+  const s = services();
+  const first = await call(e, s, '/tokens/clickup', { method: 'POST', body: { access_token: 'cu1', account_key: 'u1' } });
+  assert.equal(first.body.acct, '0');
+  const unknown = await call(e, s, '/tokens/clickup/abcdefghij0', { method: 'PUT', body: { access_token: 'orphan' } });
+  assert.equal(unknown.status, 404);
+  assert.equal(e.SYNC.map.has(tokenKey('a1', 'clickup', 'abcdefghij0')), false);
+  assert.equal(e.SYNC.map.has(indexKey('a1', 'clickup')), false);
+  assert.equal((await call(e, s, '/tokens/clickup/0', { method: 'PUT', body: { access_token: 'cu1b' } })).status, 200);
+  const second = await call(e, s, '/tokens/clickup', { method: 'POST', body: { access_token: 'cu2', account_key: 'u2' } });
+  assert.equal((await call(e, s, `/tokens/clickup/${second.body.acct}`, { method: 'PUT', body: { access_token: 'cu2b' } })).status, 200);
 });
 
 test('a forced renewal after a 401 returns a new token, or 410 when it is refused', async () => {

@@ -1,24 +1,10 @@
 // Sign-in for Planner with Google (Calendar), Notion and ClickUp, for the web, Windows and Android.
-//
-// Each service needs a client secret to swap its one-time sign-in code for a token. A secret can't
-// be kept inside an app or a web page, so this worker holds the secrets and does only that swap (and
-// the token renewal for the services that have one). Sign-in stores nothing: everything it needs
-// travels in a signed `state`.
-//
-// Flow, the same for each service (see docs/sign-in-setup.md):
-//  1. The app makes a random `verifier` and opens /auth/<service>/start?platform=…&challenge=sha256(verifier)
-//     in the browser. The worker signs {service, platform, port, challenge, expiry} into `state` and
-//     sends the browser on to the service's consent page.
-//  2. The service sends the browser back to /auth/<service>/callback?code=…&state=…. The worker checks
-//     the signature and passes code and state on to the app: the web page itself, a local address on
-//     Windows, or the app's own link scheme on Android.
-//  3. The app posts {code, state, verifier} to /auth/<service>/token. Only the app that made the
-//     verifier can do this, so another app that catches the link can't use the code.
+// The worker holds the client secrets and only swaps a sign-in code (or refresh token) for a token.
+// Sign-in stores nothing: everything it needs travels in a signed `state`. Flow: docs/sign-in-setup.md.
+//  1. The app makes a random `verifier` and opens /auth/<service>/start?platform=…&challenge=sha256(verifier).
+//  2. The service sends the browser back to /auth/<service>/callback, which passes code and state on to the app.
+//  3. The app posts {code, state, verifier} to /auth/<service>/token; only the app that made the verifier can.
 //  4. Google and Notion tokens expire: the app posts its refresh token to /auth/<service>/refresh.
-//     ClickUp tokens don't expire.
-//
-// Uses Web APIs only (fetch, crypto.subtle, URL), so the same code runs in Cloudflare Workers and in
-// Node.js for the unit tests.
 
 /** How long a sign-in may take from opening the browser to the app redeeming the code. */
 export const STATE_TTL_MS = 15 * 60 * 1000;
@@ -178,7 +164,18 @@ export function appRedirect(stateData, params, origin) {
   return url.toString();
 }
 
-/** What the apps need from a token answer. The rest (ID tokens, owner details) is left out. */
+/** The e-mail address in a Google ID token, or null. Not verified here: it came straight from Google's token endpoint. */
+export function emailFromIdToken(idToken) {
+  if (typeof idToken !== 'string') return null;
+  try {
+    const payload = JSON.parse(new TextDecoder().decode(fromBase64url(idToken.split('.')[1])));
+    return typeof payload.email === 'string' && payload.email && payload.email.length <= 320 ? payload.email : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What the apps need from a token answer. The rest (the ID token itself, owner details) is left out. */
 export function tokenResult(service, data) {
   const result = {
     service,
@@ -191,7 +188,10 @@ export function tokenResult(service, data) {
     result.workspace_name = data.workspace_name ?? null;
     result.bot_id = data.bot_id ?? null;
   }
-  if (service === 'google') result.scope = data.scope ?? null;
+  if (service === 'google') {
+    result.scope = data.scope ?? null;
+    result.email = emailFromIdToken(data.id_token);
+  }
   return result;
 }
 
@@ -233,7 +233,11 @@ export function tokenRequest(service, env, body) {
   return { url: url.toString(), init: { method: 'POST', headers: { Accept: 'application/json' } } };
 }
 
-/** Calls the service's token endpoint. Returns { status, body } for the app. */
+/**
+ * Calls the service's token endpoint. Returns { status, body } for the app:
+ * 200 the token, 400 `invalid_grant` only when the service refused the code or refresh token (the
+ * app has to sign in again), 429 `rate_limited`, 502 for anything else (try again later).
+ */
 export async function exchangeToken(service, env, body, fetchImpl = fetch) {
   if (!SERVICES[service].clientSecret(env) || !SERVICES[service].clientId(env)) {
     return { status: 503, body: { error: 'not_configured' } };
@@ -242,8 +246,9 @@ export async function exchangeToken(service, env, body, fetchImpl = fetch) {
   const response = await fetchImpl(url, init);
   const data = await response.json().catch(() => ({}));
   if (response.ok && data.access_token) return { status: 200, body: tokenResult(service, data) };
-  // 400 invalid_grant: the code was already used or the refresh token is no longer valid; the app
-  // has to sign in again. 5xx: the service is having trouble.
-  const error = typeof data.error === 'string' ? data.error : typeof data.err === 'string' ? 'invalid_grant' : 'service_error';
-  return { status: response.status >= 500 ? 502 : 400, body: { error } };
+  if (response.status === 429) return { status: 429, body: { error: 'rate_limited' } };
+  // Google and Notion name the refusal; ClickUp answers 400 {err, ECODE} for a code it won't take.
+  const refused = data.error === 'invalid_grant' || (service === 'clickup' && response.status === 400 && typeof data.err === 'string');
+  if (refused) return { status: 400, body: { error: 'invalid_grant' } };
+  return { status: 502, body: { error: 'service_error' } };
 }
