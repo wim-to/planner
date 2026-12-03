@@ -13,6 +13,7 @@ import to.wim.planner.data.auth.MemoryTokenStore
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.auth.StoredAccount
 import to.wim.planner.data.model.ClickUpSource
+import to.wim.planner.data.model.DateFields
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.NotionSource
 import to.wim.planner.data.model.PlanValues
@@ -102,12 +103,35 @@ class ApiClientsTest {
     fun `notion schema guesses planning and deadline and knows done options`() {
         val sc = NotionClient.parseSchema(database)
         assertEquals("Naam", sc.titleProp)
-        assertEquals("Gepland", sc.planning(null))
-        assertEquals("Deadline", sc.deadline(null, "Gepland"))
-        assertNull(sc.deadline("", "Gepland"))
+        // A source from before the explicit choice gets the guess; a chosen one exactly what it chose.
+        assertEquals(DateFields("Gepland", "Deadline"), sc.fields(NotionSource("db", "Taken")))
+        assertEquals(DateFields(null, "Deadline"), sc.fields(NotionSource("db", "Taken", deadline = "Deadline", manual = true)))
+        assertEquals(listOf("Wie"), sc.people)
         assertEquals(setOf("Klaar"), sc.doneOptions)
         assertEquals("""{"property":"Status","status":{"does_not_equal":"Klaar"}}""", NotionClient.openFilter(sc).toString())
         assertEquals("abc", sc.prop("Klant")!!.relationDb)
+    }
+
+    @Test
+    fun `notion task filter adds assigned to me only with mine and a known user`() {
+        val sc = NotionClient.parseSchema(database)
+        val open = """{"property":"Status","status":{"does_not_equal":"Klaar"}}"""
+        assertEquals(open, NotionClient.taskFilter(NotionSource("db", "Taken"), sc, "me1").toString())
+        assertEquals(open, NotionClient.taskFilter(NotionSource("db", "Taken", mine = true), sc, null).toString())
+        assertEquals(
+            """{"and":[$open,{"property":"Wie","people":{"contains":"me1"}}]}""",
+            NotionClient.taskFilter(NotionSource("db", "Taken", mine = true), sc, "me1").toString(),
+        )
+        // A chosen people property that no longer exists falls back to the first one.
+        assertEquals("Wie", NotionClient.assigneeProp(NotionSource("db", "Taken", assignee = "Weg"), sc))
+    }
+
+    @Test
+    fun `a page with a complete status is complete`() {
+        val sc = NotionClient.parseSchema(database)
+        fun page(status: String) = json("""{"id":"p","properties":{"Status":{"type":"status","status":{"name":"$status"}}}}""")
+        assertTrue(NotionClient.isComplete(page("Klaar"), sc))
+        assertEquals(false, NotionClient.isComplete(page("Bezig"), sc))
     }
 
     @Test

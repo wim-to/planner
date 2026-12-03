@@ -383,7 +383,8 @@ private fun timeProjects(model: CalendarModel) = model.settings.projects.filter 
  */
 @Composable
 fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit, task: Task? = null) {
-    val projects = timeProjects(model)
+    // Projects with a Notion time database or Toggl Track.
+    val projects = NewKinds.timerProjects(model.settings.projects)
     // From a task's panel: its title and project, and the timer is linked to the task.
     val fromTask = NewKinds.timerTask(task, projects.map { it.id })
     var description by rememberSaveable { mutableStateOf(fromTask?.title.orEmpty()) }
@@ -416,6 +417,8 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
         opdrachten = if (withOpdracht) vm.opdrachtChoices(p) else emptyList()
     }
     val required = model.settings.project(project)?.time?.descriptionRequired == true
+    // A Toggl Track project: the timer runs in Toggl, without extra fields.
+    val toggl = NewKinds.isToggl(model.settings.project(project))
     InputSheet(
         title = stringResource(R.string.new_timer),
         onDismiss = onDismiss,
@@ -424,10 +427,13 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                 onClick = {
                     val start = since?.let { TimeTracking.startAt(it, System.currentTimeMillis(), model.zone) }
                     val chosen = opdracht.ifEmpty { opdrachten?.singleOrNull()?.first.orEmpty() }.ifEmpty { null }
-                    project?.let { vm.startTimer(it, description.trim(), fromTask?.takeIf { t -> t.projectId == it }, start, extras, chosen) }
+                    project?.let {
+                        if (toggl) vm.startTogglTimer(it, description.trim(), start)
+                        else vm.startTimer(it, description.trim(), fromTask?.takeIf { t -> t.projectId == it }, start, extras, chosen)
+                    }
                     onDismiss()
                 },
-                enabled = project != null && info != null && (!required || description.isNotBlank()),
+                enabled = project != null && (toggl || info != null) && (!required || description.isNotBlank()),
             ) { Text(stringResource(R.string.timer_start)) }
         },
     ) {
@@ -457,7 +463,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
         Row(verticalAlignment = Alignment.CenterVertically) {
             OptionalTime(stringResource(R.string.timer_started_at), stringResource(R.string.timer_started_at_hint), since, Dates.minuteOfDay(model.now, model.zone)) { since = it }
         }
-        if (withOpdracht) {
+        if (withOpdracht && !toggl) {
             val list = opdrachten
             val later = stringResource(if (list == null) R.string.loading else R.string.opdracht_later)
             ChoiceField(
@@ -470,7 +476,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                 contentPadding = PaddingValues(vertical = 4.dp),
             )
         }
-        info?.let { i ->
+        info?.takeIf { !toggl }?.let { i ->
             ExtraFieldInputs(i.defs, extras, { name, v -> extras = extras + (name to v) }, missing = i.missing, optionsFailed = i.optionsFailed, contentPadding = PaddingValues(vertical = 4.dp))
         }
     }

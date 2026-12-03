@@ -6,26 +6,30 @@ import { create } from 'zustand';
 import { createGoogle, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
 import { createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
 import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
-import { createNotion, dateValue, statusInfo, taskFromPage } from '../lib/notion.js';
+import { createNotion, dateProps, dateValue, statusInfo, taskFromPage } from '../lib/notion.js';
+import { sourceDateModel, withDateModel } from '../lib/taskDates.js';
+import { normalizeFilter } from '../lib/facets.js';
 import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
-import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, plansInPlanner, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
+import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, loadWindow, offsetISO, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
 import { AHEAD_WEEKS, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { checkMeetingLink, dropIntoList, linkToMeeting, orderMeeting, parseSlot, placeInMeeting, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
-import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired } from '../lib/extraFields.js';
+import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
+import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
 import { endSeriesBefore, followingRecurrence, shiftSeriesTimes } from '../lib/recurring.js';
 import { buildSchedule, createNotifier, normalizeNotify } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
-import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, togglEntryBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
+import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
 import { translate } from '../i18n.js';
+import { normalizePeriod, periodQuery, periodRange } from '../lib/timePeriod.js';
 
 const POLL_MS = 60000;
 let docs = { settings: null, planning: null };
@@ -41,6 +45,7 @@ const CACHED = ['calendars', 'tasks', 'cu', 'events', 'entries', 'recent', 'togg
 // (by "<acct>:<wid>"), against Toggl's hourly limit (lib/toggl.js shouldLoad).
 const togglLast = new Map();
 const togglProjectsCache = new Map();
+const togglBoardLast = new Map();
 // The Notion, ClickUp, Google Tasks and Toggl clients per account (spec section 3, "Several
 // accounts per connection"): every request of a client carries its account.
 const clientCache = new Map();
@@ -54,7 +59,16 @@ const client = (kind, acct) => {
 const N = (acct) => client('notion', acct || '0');
 const CU = (acct) => client('clickup', acct || '0');
 const GT = (acct) => client('gtasks', acct || 'main');
+// Google Contacts for the guest field: the last load {key, at, busy}; `key` names the Google accounts.
+let contactsLoad = null;
 const TG = (acct) => client('toggl', acct || '0');
+/** The signed-in person of a Notion account (for "assigned to me"), asked once per account and run. */
+const notionMeCache = new Map();
+const notionMe = (acct) => {
+  const key = acct || '0';
+  if (!notionMeCache.has(key)) notionMeCache.set(key, N(key).me().catch(() => (notionMeCache.delete(key), null)));
+  return notionMeCache.get(key);
+};
 /** The ClickUp user and workspaces of an older cache (one account) as the per-account shape. */
 const cuCache = (cu) => (cu && typeof cu === 'object' && !('user' in cu) ? cu : cu && cu.user ? { 0: cu } : {});
 
@@ -63,9 +77,12 @@ export const sourceId = (project, i) => `${project.id}#${i}`;
 const rawErrText = (e) => (e && e.message) || String(e);
 const SERVICE_NAMES = ['google', 'notion', 'clickup', 'toggl'];
 const DEVICE_KEY = 'planner.device';
-// Planning: four weeks at first, four more each time it is scrolled to the end, at most a year.
+/** The tabs of the top bar: Kalender, Taken and Tijd. */
+export const MAIN_TABS = ['calendar', 'tasks', 'time'];
+// Planning: four weeks at first, four more each time it is scrolled to either end (endless in
+// practice: ten years at most, so a stuck observer can't load without end).
 const SCHEDULE_DAYS = 28;
-const SCHEDULE_MAX_DAYS = 364;
+const SCHEDULE_MAX_DAYS = 3650;
 /** The project of the last timer started on this device (device-only, never synced). */
 export const LAST_TIME_PROJECT_KEY = 'planner.lastTimeProject';
 /** The running timer chosen with "Hier verdergaan" when several run (device-only, never synced). */
@@ -91,7 +108,8 @@ function readDevice(storage) {
   const d = storage.get(DEVICE_KEY) || {};
   // tasksHidden / timeHidden: the projects Taken and Tijd leave out (their own filters, this device only).
   const ids = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string') : []);
-  return { view: d.view || null, anchor: d.anchor || ymd(new Date()), tab: d.tab === 'time' ? 'time' : 'tasks', board: false, dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden) };
+  // main: the tab of the top bar (Kalender, Taken, Tijd); timePeriod: the period the Tijd tab shows.
+  return { main: MAIN_TABS.includes(d.main) ? d.main : 'calendar', view: d.view || null, anchor: d.anchor || ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline' };
 }
 
 export const useStore = create((set, get) => {
@@ -140,7 +158,7 @@ export const useStore = create((set, get) => {
   };
   const saveDevice = () => {
     const s = get();
-    s.platform?.storage.set(DEVICE_KEY, { view: s.device.view, anchor: s.device.anchor, tab: s.device.tab, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden });
+    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, view: s.device.view, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, timePeriod: s.device.timePeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup });
   };
   // The offline copy: everything needed to open and work without a connection.
   const saveCache = () => {
@@ -187,6 +205,13 @@ export const useStore = create((set, get) => {
       return { tasks };
     });
   const allTasks = () => Object.values(get().tasks).flatMap((v) => v.list);
+  /** A task's plan in Planner's synced plans document (sources without a planning date of their own). */
+  const planInPlanner = (id, ps, pe) => {
+    const planning = structuredClone(get().planning);
+    planning.plans[id] = { ps, pe: pe || null };
+    set({ planning });
+    docs.planning.change(planning);
+  };
   const findTask = (key) => allTasks().find((x) => x.key === key) || null;
   const shownRange = () => {
     const s = get();
@@ -254,7 +279,7 @@ export const useStore = create((set, get) => {
     settings: defaultSettings(),
     planning: emptyPlanning(),
     syncStatus: 'saved',
-    device: { view: null, anchor: ymd(new Date()), tab: 'tasks', board: false, dockOpen: true, tasksHidden: [], timeHidden: [] },
+    device: { main: 'calendar', view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], timePeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline' },
     accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false }, toggl: { connected: false }, list: { google: [], notion: [], clickup: [], toggl: [] } },
     signingIn: null,
     calendars: [],
@@ -264,6 +289,9 @@ export const useStore = create((set, get) => {
     loadingEvents: false,
     // The range of the last event load; planned tasks of a day wait for it (planning.js eventsLoadedOn).
     loadedRange: null,
+    // Google Contacts as guest suggestions (lib/contacts.js), every Google account together. Kept
+    // in memory only, never in the offline copy. `reauth`: the main sign-in lacks the contacts scopes.
+    contacts: { list: [], reauth: false },
     tasks: {},
     schemas: {},
     // ClickUp's user and workspaces per ClickUp account: {<acct>: {user, teams}}.
@@ -274,6 +302,8 @@ export const useStore = create((set, get) => {
     togglErrors: {},
     // "Recent": the last 15 stopped entries over all time projects.
     recent: { list: [], loading: false, error: null },
+    // The Tijd tab: the Notion and Toggl Track entries of its period (lib/timePeriod.js).
+    timeBoard: { key: null, entries: [], loading: false, errors: {} },
     activeTimerId: null,
     // Windows: the window shows only the mini timer.
     mini: false,
@@ -359,6 +389,7 @@ export const useStore = create((set, get) => {
     // ---------- start ----------
     async init(platform) {
       clientCache.clear();
+      contactsLoad = null;
       const device = readDevice(platform.storage);
       const cache = unpackDates(platform.storage.get(CACHE_KEY) || {});
       set({
@@ -537,6 +568,10 @@ export const useStore = create((set, get) => {
       await get().platform.signOut(service, main ? undefined : acct);
       const accounts = await get().platform.accounts();
       set({ accounts });
+      if (service === 'google') {
+        contactsLoad = null;
+        set({ contacts: { list: [], reauth: false } });
+      }
       if (main || service === 'toggl') {
         togglLast.clear();
         set((s) => ({ togglEntries: main ? [] : s.togglEntries.filter((e) => e.acct !== acct), togglErrors: {} }));
@@ -600,6 +635,14 @@ export const useStore = create((set, get) => {
      * Planning scrolled near its end: four more weeks, loaded through the normal range loading. Only
      * once the days shown so far are loaded, and at most a year ahead.
      */
+    /** Planning scrolled near its top: four weeks earlier, the list keeps its place (Calendar.jsx). */
+    earlierSchedule() {
+      if (get().scheduleLen >= SCHEDULE_MAX_DAYS || !rangeInside(shownRange(), get().loadedRange)) return false;
+      set((s) => ({ device: { ...s.device, anchor: ymd(addDays(parseYMD(s.device.anchor), -SCHEDULE_DAYS)) }, scheduleLen: s.scheduleLen + SCHEDULE_DAYS }));
+      saveDevice();
+      loadShown();
+      return true;
+    },
     moreSchedule() {
       if (get().scheduleLen >= SCHEDULE_MAX_DAYS || !rangeInside(shownRange(), get().loadedRange)) return;
       set((s) => ({ scheduleLen: Math.min(SCHEDULE_MAX_DAYS, s.scheduleLen + SCHEDULE_DAYS) }));
@@ -631,20 +674,6 @@ export const useStore = create((set, get) => {
       const lists = [{ acct: 'main', calendars: mainResult.calendars }, ...extra.map((a, i) => ({ acct: a.acct, calendars: extraResults[i].error ? before.filter((c) => c.acct === a.acct) : extraResults[i].calendars }))];
       set({ calendars: mergeAccountCalendars(lists), calError: null });
       saveCache();
-    },
-    /** Adds a calendar someone shared with you to your Google list (and so to Planner); true when it worked. */
-    async addCalendar(address) {
-      try {
-        const cal = await api.google.addCalendar(address);
-        await get().loadCalendars();
-        get().loadEvents({ quiet: true });
-        toast(t('settings.calAdded', { name: cal.name }));
-        return true;
-      } catch (e) {
-        const key = e.status === 404 || e.status === 400 ? 'settings.calAddNotFound' : e.status === 403 ? 'settings.calAddSignIn' : null;
-        toast(key ? t(key) : t('settings.calAddFailed', { error: errText(e) }), 'error');
-        return false;
-      }
     },
     calOn(id) {
       const c = get().settings.cal[id];
@@ -887,18 +916,25 @@ export const useStore = create((set, get) => {
               set((s) => ({ tasks: { ...s.tasks, [sid]: { list: s.tasks[sid]?.list || [], error: null, loading: true } } }));
               try {
                 let list;
+                const plans = get().planning.plans;
                 if (src.type === 'notion') {
                   const schema = await get().schemaFor(src.db, true, acct);
-                  list = await N(acct).tasks(src, schema, p.id);
+                  const meId = src.mine ? await notionMe(acct) : null;
+                  const model = sourceDateModel(src, sourceFields(src, dateProps(schema)));
+                  list = (await N(acct).tasks(src, schema, p.id, meId)).map((x) => withDateModel(x, model, plans));
                 } else if (src.type === 'gtasks') {
                   const raw = await GT(acct).tasks(src.id);
-                  const plans = get().planning.plans;
-                  list = raw.map((x) => taskFromGoogleTasks(x, { projectId: p.id, listId: src.id, listName: src.title, plans })).filter((x) => !x.done);
+                  list = raw
+                    .map((x) => taskFromGoogleTasks(x, { projectId: p.id, listId: src.id, listName: src.title, plans }))
+                    .filter((x) => !x.done)
+                    .map((x) => withDateModel(x, sourceDateModel(src), plans));
                 } else {
                   const { user, teams } = await get().ensureClickUp(acct);
                   const raw = await CU(acct).tasks(src, { userId: user.id, teams });
-                  const plans = get().planning.plans;
-                  list = raw.map((x) => taskFromClickUp(x, { projectId: p.id, plans, tz: user.timezone })).filter((x) => !x.done);
+                  list = raw
+                    .map((x) => taskFromClickUp(x, { projectId: p.id, plans, tz: user.timezone }))
+                    .filter((x) => !x.done)
+                    .map((x) => withDateModel(x, sourceDateModel(src), plans));
                 }
                 // Every write to a task goes with the account it was read with.
                 list = list.map((x) => ({ ...x, acct }));
@@ -922,7 +958,7 @@ export const useStore = create((set, get) => {
     /** ClickUp and Google Tasks plans come from the synced document: keep the task list in step with it. */
     applyPlans() {
       const plans = get().planning.plans;
-      set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { ...v, list: v.list.map((x) => (plansInPlanner(x.src) ? { ...x, ps: plans[x.id]?.ps || null, pe: plans[x.id]?.pe || null } : x)) }])) }));
+      set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { ...v, list: v.list.map((x) => (x.planWhere === 'planner' ? { ...x, ps: plans[x.id]?.ps || null, pe: plans[x.id]?.pe || null } : x)) }])) }));
     },
 
     /** Writes a task's planning where it lives: Notion's planning property or Planner's plan. */
@@ -930,9 +966,13 @@ export const useStore = create((set, get) => {
       const prev = { ps: task.ps, pe: task.pe };
       patchTask(task.key, { ps, pe });
       try {
-        if (task.src === 'notion') {
+        if (task.planWhere === 'notion' || (!task.planWhere && task.src === 'notion')) {
           if (!task.planningProp) throw new Error(t('task.noPlanningProp'));
           await N(task.acct).update(task.id, { [task.planningProp]: dateValue(ps, pe) });
+        } else if (task.planWhere === 'service') {
+          // The service's one date is the planning: a day, or the start moment.
+          if (task.src === 'gtasks') await GT(task.acct).patch(task.listId, task.id, { due: dueToGoogle(ps || null) });
+          else await CU(task.acct).update(task.id, dueToClickUp(ps || null, get().cu[task.acct || '0']?.user?.timezone));
         } else {
           const planning = structuredClone(get().planning);
           if (ps) planning.plans[task.id] = { ps, pe: pe || null };
@@ -1093,27 +1133,22 @@ export const useStore = create((set, get) => {
           if (deadline && fields.deadline) props[fields.deadline] = dateValue(deadline, null);
           if (ps && fields.planning) props[fields.planning] = dateValue(ps, pe);
           const page = await N(acctOf(src)).create(src.db, props);
-          if (page && isTempId(page.id)) offlineTask = { ...taskFromPage(page, { schema, fields, projectId, status: statusInfo(schema) }), acct: acctOf(src) };
+          // No planning property: the plan goes in Planner's plans document.
+          if (ps && !fields.planning && page && page.id) planInPlanner(page.id, ps, pe);
+          if (page && isTempId(page.id)) offlineTask = { ...withDateModel(taskFromPage(page, { schema, fields, projectId, status: statusInfo(schema) }), sourceDateModel(src, fields), get().planning.plans), acct: acctOf(src) };
         } else if (src.type === 'gtasks') {
-          const created = await GT(googleAcctOf(src)).create(src.id, { title: title.trim(), ...(deadline ? { due: dueToGoogle(deadline) } : {}) });
-          if (ps && created && created.id) {
-            const planning = structuredClone(get().planning);
-            planning.plans[created.id] = { ps, pe: pe || null };
-            set({ planning });
-            docs.planning.change(planning);
-          }
-          if (created && isTempId(created.id)) offlineTask = taskFromGoogleTasks(created, { projectId, listId: src.id, listName: src.title, plans: get().planning.plans });
+          // The one date is the planning (calendar only) or the deadline (the plan in Planner).
+          const due = src.dateIs === 'planning' ? ps : deadline;
+          const created = await GT(googleAcctOf(src)).create(src.id, { title: title.trim(), ...(due ? { due: dueToGoogle(due) } : {}) });
+          if (ps && src.dateIs !== 'planning' && created && created.id) planInPlanner(created.id, ps, pe);
+          if (created && isTempId(created.id)) offlineTask = withDateModel(taskFromGoogleTasks(created, { projectId, listId: src.id, listName: src.title, plans: get().planning.plans }), sourceDateModel(src), get().planning.plans);
         } else {
           if (src.level !== 'list') throw new Error(t('quickAdd.needList'));
           const { user } = await get().ensureClickUp(acctOf(src));
-          const created = await CU(acctOf(src)).create(src.id, { name: title.trim(), ...(deadline ? dueToClickUp(deadline, user.timezone) : {}), ...(src.mine && user.id ? { assignees: [user.id] } : {}) });
-          if (ps && created && created.id) {
-            const planning = structuredClone(get().planning);
-            planning.plans[created.id] = { ps, pe: pe || null };
-            set({ planning });
-            docs.planning.change(planning);
-          }
-          if (created && isTempId(created.id)) offlineTask = taskFromClickUp({ ...created, list: { id: src.id, name: src.title } }, { projectId, plans: get().planning.plans, tz: user.timezone });
+          const due = src.dateIs === 'planning' ? ps : deadline;
+          const created = await CU(acctOf(src)).create(src.id, { name: title.trim(), ...(due ? dueToClickUp(due, user.timezone) : {}), ...(src.mine && user.id ? { assignees: [user.id] } : {}) });
+          if (ps && src.dateIs !== 'planning' && created && created.id) planInPlanner(created.id, ps, pe);
+          if (created && isTempId(created.id)) offlineTask = withDateModel(taskFromClickUp({ ...created, list: { id: src.id, name: src.title } }, { projectId, plans: get().planning.plans, tz: user.timezone }), sourceDateModel(src), get().planning.plans);
         }
         if (offlineTask) set((s) => ({ tasks: { ...s.tasks, [sid]: { ...(s.tasks[sid] || { error: null, loading: false }), list: [...(s.tasks[sid]?.list || []), offlineTask] } } }));
         else await get().loadTasks();
@@ -1131,6 +1166,23 @@ export const useStore = create((set, get) => {
     notionOptions: (db, acct) => lastKnown(`active:${acct || dbAcct(db)}:${db}`, () => N(acct).activeOptions(db)),
     clickupApi: (acct) => CU(acct),
     gtasksLists: (acct) => GT(acct).lists(),
+    /**
+     * Loads the Google Contacts of every Google account for the guest field, at most every half
+     * hour, sooner after the Google accounts changed or while the main sign-in lacks the scopes.
+     */
+    async loadContacts() {
+      const accts = ((get().accounts.list || {}).google || []).filter((a) => !a.expired).map((a) => a.acct);
+      if (!api || !accts.length) return;
+      const key = accts.join(',');
+      const now = Date.now();
+      if (contactsLoad && contactsLoad.key === key && (contactsLoad.busy || (!get().contacts.reauth && now - contactsLoad.at < CONTACTS_TTL_MS))) return;
+      const load = { key, at: now, busy: true };
+      contactsLoad = load;
+      const results = await Promise.all(accts.map((acct) => createContacts(withAccount(api.request, acct)).load().catch(() => ({ list: [], reauth: false }))));
+      load.busy = false;
+      if (contactsLoad !== load) return;
+      set({ contacts: { list: mergeGuestLists(...results.map((r) => r.list)), reauth: results.some((r, i) => r.reauth && accts[i] === 'main') } });
+    },
     googleSearch: (calId, q) => api.google.search(calId, q),
 
     // ---------- slots ----------
@@ -1364,9 +1416,48 @@ export const useStore = create((set, get) => {
         const list = get().togglProjects().filter((p) => acctOf(p.toggl) === (entry.acct || '0'));
         const byWs = { [entry.workspaceId]: await get().togglWorkspaceProjects(entry.workspaceId, { acct: entry.acct || '0' }).catch(() => []) };
         const [updated] = mapTogglEntries([raw], list, byWs, entry.acct || '0');
-        set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, updated || null) }));
+        set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, updated || null), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, updated || null) } }));
         // Moved to a Toggl project outside this Planner project's scope: it leaves the list.
         if (!updated) set({ panel: null });
+        return true;
+      } catch (e) {
+        toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
+        return false;
+      }
+    },
+    /**
+     * Starts a Toggl timer for a Planner project with Toggl (a running Toggl timer of that account
+     * is stopped by Toggl itself). The answer goes into the lists; Toggl is not loaded again.
+     */
+    async startTogglTimer({ projectId, description = '', togglProjectId, start }) {
+      const project = get().settings.projects.find((p) => p.id === projectId);
+      const cfg = project && project.toggl;
+      if (!cfg) return false;
+      const acct = acctOf(cfg);
+      try {
+        const wsProjects = await get().togglWorkspaceProjects(cfg.workspaceId, { acct }).catch(() => []);
+        const pid = togglProjectId !== undefined ? togglProjectId : startProjectId(cfg, wsProjects);
+        const raw = await TG(acct).startEntry(cfg.workspaceId, togglStartBody({ workspaceId: cfg.workspaceId, description, projectId: pid, start: start || new Date() }));
+        const list = get().togglProjects().filter((p) => acctOf(p.toggl) === acct);
+        const [entry] = mapTogglEntries([raw], list, { [cfg.workspaceId]: wsProjects }, acct);
+        if (entry) {
+          // Toggl stops this account's other running timer: show that one as stopped.
+          const stopOthers = (l) => l.map((e) => (e.running && e.source === 'toggl' && (e.acct || '0') === acct && e.id !== entry.id ? { ...e, running: false, end: entry.start } : e));
+          set((s) => ({ togglEntries: replaceTogglEntry(stopOthers(s.togglEntries), entry.id, entry), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(stopOthers(s.timeBoard.entries), entry.id, entry) } }));
+        }
+        return true;
+      } catch (e) {
+        toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
+        return false;
+      }
+    },
+    /** Stops a running Toggl timer now. */
+    async stopTogglTimer(entry) {
+      try {
+        const raw = await TG(entry.acct).stopEntry(entry.workspaceId, entry.togglId);
+        const end = raw && raw.stop ? new Date(raw.stop) : new Date();
+        const stopped = { ...entry, running: false, end };
+        set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, stopped), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, stopped) } }));
         return true;
       } catch (e) {
         toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -1386,7 +1477,7 @@ export const useStore = create((set, get) => {
           return false;
         }
       }
-      set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, null), panel: null }));
+      set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, null), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, null) }, panel: null }));
       return true;
     },
     /** "Hier verdergaan": with several running timers, this device shows and stops this one. */
@@ -1417,6 +1508,64 @@ export const useStore = create((set, get) => {
         }),
       );
       set({ recent: { list: mergeRecent([withQueued('notion', lists.flat(), [...get().recent.list, ...get().entries])]), loading: false, error } });
+    },
+    /**
+     * The Tijd tab's entries: every Notion time database and Toggl Track project, queried for the
+     * chosen period. A failed project keeps what it showed; Toggl's hourly limit is respected.
+     */
+    async loadTimeBoard({ force = false } = {}) {
+      const s = get();
+      const { from, to } = periodRange(s.device.timePeriod, new Date(), s.settings.weekStart);
+      const key = `${from.getTime()}-${to.getTime()}`;
+      const sameKey = s.timeBoard.key === key;
+      set((x) => ({ timeBoard: { ...x.timeBoard, key, loading: true, entries: sameKey ? x.timeBoard.entries : [], errors: sameKey ? x.timeBoard.errors : {} } }));
+      const errors = {};
+      const lists = await Promise.all(
+        get().timeProjects().map(async (p) => {
+          try {
+            const pages = await timeN(p).queryAll(p.time.db, periodQuery(p.time, from, to), 10);
+            return pages.filter((pg) => !pg.archived).map((pg) => entryFromPage(pg, p.time, p.id)).filter((e) => e.start);
+          } catch (e) {
+            errors[p.id] = errText(e);
+            return get().timeBoard.entries.filter((x) => x.projectId === p.id);
+          }
+        }),
+      );
+      const toggl = get().togglProjects();
+      const byAcct = new Map();
+      for (const p of toggl) byAcct.set(acctOf(p.toggl), [...(byAcct.get(acctOf(p.toggl)) || []), p]);
+      const togglLists = await Promise.all(
+        [...byAcct].map(async ([acct, list]) => {
+          const tkey = `board|${key}|${list.map((p) => p.id).join(',')}`;
+          const kept = () => get().timeBoard.entries.filter((x) => x.source === 'toggl' && list.some((p) => p.id === x.projectId));
+          if (!shouldLoad(togglBoardLast.get(acct), tkey, Date.now(), force)) return kept();
+          togglBoardLast.set(acct, { key: tkey, at: Date.now() });
+          try {
+            const raws = await TG(acct).timeEntries(from, to);
+            const byWs = {};
+            for (const wid of new Set(list.map((p) => p.toggl.workspaceId))) {
+              byWs[wid] = await get().togglWorkspaceProjects(wid, { acct }).catch(() => togglProjectsCache.get(`${acct}:${wid}`)?.list || []);
+            }
+            return mapTogglEntries(raws, list, byWs, acct);
+          } catch (e) {
+            for (const p of list) errors[p.id] = isTogglLimit(e) ? t('toggl.limit') : errText(e);
+            return kept();
+          }
+        }),
+      );
+      if (get().timeBoard.key !== key) return;
+      set({ timeBoard: { key, entries: [...withQueued('notion', lists.flat(), get().entries), ...togglLists.flat()], loading: false, errors } });
+    },
+    /** The Tijd tab's period (this week, this month, or two chosen days), then its entries. */
+    setTimePeriod(period) {
+      get().setDevice({ timePeriod: normalizePeriod(period) });
+      get().loadTimeBoard();
+    },
+    /** A tab of the top bar; Tijd loads its period when opened. */
+    setMain(main) {
+      if (!MAIN_TABS.includes(main)) return;
+      get().setDevice({ main });
+      if (main === 'time') get().loadTimeBoard();
     },
     /** ▶ on an entry: a new timer with the same project, description, task, opdracht and extra values. */
     restartEntry(entry) {
@@ -1521,7 +1670,19 @@ export const useStore = create((set, get) => {
         (x) => x.defs,
         () => [],
       );
-      const values = extraValues ?? entry.extraValues ?? {};
+      let values = extraValues ?? entry.extraValues ?? {};
+      // A required relation (an opdracht) with one active page is filled in without asking.
+      if (defs.some((d) => d.type === 'relation' && d.required && missingRequired([d], values).length)) {
+        const full = await get().extraDefs(project).then(
+          (x) => x.defs,
+          () => defs,
+        );
+        const filled = autoFillRelations(full, values);
+        if (Object.keys(filled).some((k) => filled[k] !== values[k])) {
+          values = filled;
+          extraValues = filled;
+        }
+      }
       if (stopBlocker(cfg, { description: desc, opdrachtId: opdracht, missingExtra: missingRequired(defs, values) })) {
         set({ panel: { type: 'stop', entryId: entry.id, end: end ? end.getTime() : null } });
         return false;
@@ -1619,7 +1780,7 @@ export const useStore = create((set, get) => {
         await timeN(entry.projectId).archive(entry.id);
         recentlyStarted.delete(entry.id);
         if (entry.running) timerPush?.stopped(entry.id);
-        set((s) => ({ entries: s.entries.filter((e) => e.id !== entry.id), recent: { ...s.recent, list: s.recent.list.filter((e) => e.id !== entry.id) }, panel: null }));
+        set((s) => ({ entries: s.entries.filter((e) => e.id !== entry.id), recent: { ...s.recent, list: s.recent.list.filter((e) => e.id !== entry.id) }, timeBoard: { ...s.timeBoard, entries: s.timeBoard.entries.filter((e) => e.id !== entry.id) }, panel: null }));
         return true;
       } catch (e) {
         if (isPageGone(e)) {

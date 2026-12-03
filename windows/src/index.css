@@ -90,7 +90,7 @@ textarea.input { min-height: 72px; resize: vertical; }
 .check { display: flex; align-items: center; gap: 8px; min-height: 32px; }
 .check input { width: 16px; height: 16px; accent-color: var(--accent-strong); }
 .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--r-s); overflow: hidden; background: var(--surface); }
-.seg button { border: 0; background: transparent; padding: 4px 12px; min-height: 30px; font-weight: 600; color: var(--text-2); }
+.seg button { border: 0; background: transparent; padding: 4px 12px; min-height: 30px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
 .field > .seg { align-self: flex-start; max-width: 100%; }
 .field > .field-hint { font-size: 12px; color: var(--text-2); font-weight: 400; }
 .seg button + button { border-left: 1px solid var(--border); }
@@ -114,9 +114,16 @@ textarea.input { min-height: 72px; resize: vertical; }
 .topbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--border); min-height: 52px; }
 .brand { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-size: 16px; font-weight: 600; margin-right: 4px; }
 .brand img { width: 24px; height: 24px; }
-.period { font-family: var(--font-display); font-size: 18px; font-weight: 600; margin: 0 4px; white-space: nowrap; }
+.period { font-family: var(--font-display); font-size: 18px; font-weight: 600; margin: 0 4px; white-space: nowrap; min-width: 0; }
 .timer-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px 0 10px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--border); font-variant-numeric: tabular-nums; font-weight: 600; max-width: 280px; }
-.timer-chip .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--now); flex: none; }
+.timer-chip .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--now)); flex: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--c, var(--now)) 25%, transparent); }
+/* Kalender, Taken, Tijd: the app's three tabs next to its name (Fluent's top navigation: text, accent underline). */
+.main-tabs { display: flex; align-items: stretch; gap: 2px; align-self: stretch; margin: -8px 8px -8px 0; }
+.main-tabs [role=tab] { position: relative; display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 0 12px; font-weight: 600; color: var(--text-2); border-radius: var(--r-s); }
+.main-tabs [role=tab]:hover { color: var(--text); background: var(--surface-2); }
+.main-tabs [role=tab][aria-selected='true'] { color: var(--text); }
+.main-tabs [role=tab][aria-selected='true']::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; border-radius: 2px 2px 0 0; background: var(--accent); }
+.main-tabs [role=tab][aria-selected='true'] svg { color: var(--accent-text); }
 .net-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 16px; font-weight: 600; }
 .net-chip.off { color: var(--text-2); }
 .net-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent-strong); color: var(--on-accent); font-size: 12px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
@@ -128,6 +135,26 @@ textarea.input { min-height: 72px; resize: vertical; }
 .tabs [role=tab] { border: 0; background: transparent; padding: 8px 10px; font-weight: 600; color: var(--text-2); border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .tabs [role=tab][aria-selected='true'] { color: var(--text); border-bottom-color: var(--accent); }
 .pane { flex: 1; overflow: auto; padding: 12px; min-height: 0; }
+.side-head { align-items: center; padding: 6px 6px 6px 16px; min-height: 45px; }
+.side-head h2 { font-size: 14px; }
+/* The Taken and Tijd tabs: a bar with the tab's own buttons, then columns that scroll sideways. */
+.main-board { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.board-view { display: flex; flex-direction: column; min-height: 0; flex: 1; background: var(--surface); }
+.board-bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; min-height: 49px; }
+.board-bar h2 { font-size: 16px; margin-right: 8px; }
+.board-body { flex: 1; overflow: auto; padding: 12px; min-height: 0; display: flex; flex-direction: column; }
+.board-body .cols { display: flex; gap: 12px; align-items: flex-start; flex: 1; }
+.board-body .bucket { width: 300px; flex: none; background: var(--surface-2); border-radius: var(--r-l); padding: 8px; margin-bottom: 0; }
+.board-body .bucket h3 { font-size: 13px; color: var(--text); padding: 2px 4px 4px; }
+.col-total { font-variant-numeric: tabular-nums; color: var(--text-2); font-weight: 600; }
+.grand-total { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.grand-total strong { font-family: var(--font-display); font-size: 16px; }
+.time-card .ttl { font-weight: 600; min-width: 0; display: flex; gap: 8px; align-items: baseline; }
+.time-card .ttl .dur { margin-left: auto; font-variant-numeric: tabular-nums; flex: none; font-weight: 600; }
+.time-card .meta { align-items: center; gap: 6px; flex-wrap: nowrap; white-space: nowrap; }
+.time-card .meta .place { flex: none; }
+.time-card.running { border-color: color-mix(in srgb, var(--c, var(--now)) 60%, var(--border)); }
+.time-card.running .bar { background: repeating-linear-gradient(-45deg, var(--c) 0 4px, color-mix(in srgb, var(--c) 55%, transparent) 4px 8px); }
 .dock { border-top: 1px solid var(--border); background: var(--bg); display: flex; flex-direction: column; max-height: 45vh; min-height: 0; }
 .dock.closed .pane, .dock.closed .tabs-body { display: none; }
 
@@ -187,6 +214,12 @@ body.dragging-task .allday.empty { display: grid; }
 .block.short .bm { flex: none; }
 @container (max-width: 150px) { .block.short .bm { display: none; } }
 .topbar-break { display: none; }
+/* The view switch is a segmented control where the top bar has room for it, else a list. */
+.view-sel { display: none; }
+@media (max-width: 1499px) { .view-seg { display: none; } .view-sel { display: block; } }
+@media (max-width: 1299px) { .brand span, .topbar .chip-desc { display: none; } }
+.topbar > .period { flex: none; }
+.topbar > .timer-chip { min-width: 134px; flex-shrink: 1; overflow: hidden; }
 .block .ins { height: 2px; background: var(--accent); margin: 1px 0; }
 .chip-ev { border-radius: var(--r-s); padding: 1px 6px; font-size: 12px; background: color-mix(in srgb, var(--c) 22%, var(--surface)); border: 1px solid color-mix(in srgb, var(--c) 45%, var(--surface)); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; color: var(--text); }
 .time-lane { position: absolute; top: 0; bottom: 0; right: 0; width: 6px; z-index: 1; }
@@ -234,7 +267,7 @@ body.dragging-task .block.takes-tasks.drop-target { outline: 2px solid var(--acc
 .sched-day.today .sched-date .mnum { background: var(--accent-strong); color: var(--on-accent); }
 .sched-items { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
 .sched-none { font-size: 13px; color: var(--text-2); padding: 8px 0; }
-.sched-item { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; text-align: left; padding: 8px 12px; border-radius: var(--r-m); background: color-mix(in srgb, var(--c) 22%, var(--surface)); border: 1px solid color-mix(in srgb, var(--c) 45%, var(--surface)); border-left: 4px solid var(--c); color: var(--text); }
+.sched-item { display: grid; grid-template-columns: 1fr auto; align-content: start; gap: 2px 12px; text-align: left; padding: 8px 12px; border-radius: var(--r-m); background: color-mix(in srgb, var(--c) 22%, var(--surface)); border: 1px solid color-mix(in srgb, var(--c) 45%, var(--surface)); border-left: 4px solid var(--c); color: var(--text); }
 .sched-title { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .sched-when { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .sched-tasks { grid-column: 1 / -1; margin: 2px 0 0; padding-left: 18px; font-size: 12px; color: var(--text-2); }
@@ -260,9 +293,6 @@ body.dragging-task .block.takes-tasks.drop-target { outline: 2px solid var(--acc
 .drag-ghost { position: fixed; z-index: 100; pointer-events: none; padding: 6px 10px; border-radius: var(--r-m); background: var(--surface); border: 1px solid var(--accent); box-shadow: var(--shadow); font-weight: 600; max-width: 260px; }
 .planned-toggle { border: 0; background: transparent; color: var(--text-2); font-size: 12px; font-weight: 600; padding: 4px 0; }
 .tasks-drop.drop-target { outline: 2px dashed var(--accent); outline-offset: -4px; border-radius: var(--r-l); }
-.board { position: fixed; inset: 52px 0 0 0; background: var(--bg); z-index: 20; display: flex; flex-direction: column; }
-.board .cols { display: flex; gap: 12px; padding: 12px; overflow: auto; flex: 1; align-items: flex-start; }
-.board .bucket { width: 280px; flex: none; background: var(--surface-2); border-radius: var(--r-l); padding: 8px; }
 .empty { color: var(--text-2); text-align: center; padding: 24px 12px; }
 
 /* ---- panels (every form) and dialogs (yes / no / OK only) ---- */
@@ -333,7 +363,7 @@ kbd { font: 12px var(--font); border: 1px solid var(--border-strong); border-bot
 @media (max-width: 599px) {
   .topbar { flex-wrap: wrap; padding: 6px 8px; gap: 4px; }
   .topbar > .brand { order: 0; }
-  .topbar > .period { order: 1; }
+  .topbar > .period { order: 4; }
   .topbar > .timer-chip { order: 2; }
   /* Two rows: the period, the timer, search and settings on top; Vandaag (an icon here), the arrows, the view and the rest below.
      The period and the view list start from no width and take the room that is left (up to their own width),
@@ -341,16 +371,25 @@ kbd { font: 12px var(--font); border: 1px solid var(--border-strong); border-bot
   .topbar > .period { flex: 1 1 0; min-width: 0; }
   .topbar > select.input { flex: 1 1 0; min-width: 0; max-width: max-content; }
   .topbar > .topbar-top { order: 2; }
+  .topbar > .top-grow { display: none; }
   .topbar > .brand { display: none; }
   .topbar > .topbar-break { display: block; order: 3; flex-basis: 100%; height: 0; }
   .topbar > * { order: 4; }
   .brand span, .hide-phone { display: none !important; }
   .period { font-size: 15px; }
-  .timer-chip { max-width: 160px; }
+  .period-btn { padding: 2px; }
+  .period-btn > svg { display: none; }
+  .topbar > .period { flex: none; max-width: 45%; }
+  .timer-chip { max-width: none; flex-shrink: 0; gap: 4px; padding: 0 2px 0 8px; font-size: 13px; }
   .topbar .btn { padding: 4px 8px; }
   .topbar select.input { padding: 4px 2px 4px 6px; }
   .dock { max-height: min(55vh, calc(100vh - 280px)); }
-  .board { inset: 0; }
+  .main-tab-label { display: none; }
+  .main-tabs { margin: 0; align-self: center; }
+  .main-tabs [role=tab] { padding: 0 8px; min-height: 40px; }
+  .main-tabs [role=tab][aria-selected='true']::after { left: 8px; right: 8px; }
+  .topbar > .main-tabs { order: 0; }
+  .board-body .bucket { width: min(300px, calc(100vw - 48px)); }
   .month { grid-auto-rows: minmax(64px, 1fr); }
   .mcell .chip-ev { font-size: 11px; }
 }
@@ -373,7 +412,19 @@ kbd { font: 12px var(--font); border: 1px solid var(--border-strong); border-bot
 .mini-time { font: 600 28px/1.2 var(--font-display); font-variant-numeric: tabular-nums; }
 
 /* ---- Windows 11 Mica: the window's base layer shows the desktop tint; cards and bars stay solid ---- */
-:root.mica body, :root.mica .sidebar, :root.mica .dock { background: transparent; }
+/* Fluent: the title bar, the top bar and the Taken sidebar all sit on Mica (transparent), one surface;
+   only the content (calendar grid, Taken and Tijd columns) is a layer on top. With the window inactive
+   Windows shows Mica's solid fallback colour behind the same transparent bars. */
+:root.mica { --layer-border: rgb(0 0 0 / 0.0578); --control: rgb(255 255 255 / 0.7); --control-hover: rgb(0 0 0 / 0.0373); }
+:root.mica[data-theme='dark'] { --layer-border: rgb(0 0 0 / 0.1); --control: rgb(255 255 255 / 0.0605); --control-hover: rgb(255 255 255 / 0.0837); }
+:root.mica body, :root.mica .sidebar, :root.mica .dock, :root.mica .topbar { background: transparent; }
+:root.mica .topbar { border-bottom-color: transparent; }
+:root.mica .topbar .btn, :root.mica .topbar .seg, :root.mica .topbar select.input, :root.mica .topbar .timer-chip { background: var(--control); }
+:root.mica .topbar .btn:hover:not(:disabled), :root.mica .topbar .icon-btn:hover:not(:disabled), :root.mica .main-tabs [role=tab]:hover { background: var(--control-hover); }
+:root.mica .cal-wrap, :root.mica .board-view { border-top: 1px solid var(--layer-border); }
+:root.mica .cal-wrap { border-right: 1px solid var(--layer-border); border-top-right-radius: var(--r-l); }
+:root.mica .board-view { border-top-left-radius: var(--r-l); border-top-right-radius: var(--r-l); margin: 0 8px; border-left: 1px solid var(--layer-border); border-right: 1px solid var(--layer-border); }
+:root.mica .sidebar { border-left: 0; }
 .linked-tasks { margin: 0; padding: 0; list-style: none; }
 /* The order numbers take the same width, so the titles line up. */
 .linked-num { min-width: 2.5ch; text-align: right; font-variant-numeric: tabular-nums; flex: none; }

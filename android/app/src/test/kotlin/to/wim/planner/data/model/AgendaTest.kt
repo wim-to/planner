@@ -131,4 +131,14 @@ class AgendaTest {
         assertEquals(listOf("work|long", "work|b"), both[next]!!.map { it.key })
         assertTrue(Agenda.days(emptyList(), i, m, settings, zone).isEmpty())
     }
+
+    @Test
+    fun planningItemsGrowWithTheirLengthUpToACapAndAllDayItemsAreMediumHigh() {
+        assertEquals(44, ScheduleItemSize.height(0))
+        assertEquals(61, ScheduleItemSize.height(60))
+        assertEquals(78, ScheduleItemSize.height(120))
+        assertEquals(112, ScheduleItemSize.height(600))
+        assertEquals(64, ScheduleItemSize.height(null))
+        assertTrue(ScheduleItemSize.height(30) < ScheduleItemSize.height(90))
+    }
 }

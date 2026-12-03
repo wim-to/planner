@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkMeetingLink, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, moveItem, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
+import { scheduleItemHeight } from './planning.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -229,4 +230,13 @@ test('schedule list: only days with items, today always, nothing for days not lo
   assert.deepEqual(out.map((d) => d.day.getDate()), [29, 30]);
   assert.equal(out[0].items.length, 0);
   assert.deepEqual(out[1].items.map((b) => b.event.title), ['Eerder', 'Later']);
+});
+
+test('Planning items grow with their length up to a cap; all-day items are medium high', () => {
+  assert.equal(scheduleItemHeight(0), 44);
+  assert.equal(scheduleItemHeight(60), 61);
+  assert.equal(scheduleItemHeight(120), 78);
+  assert.equal(scheduleItemHeight(600), 112);
+  assert.equal(scheduleItemHeight(null), 64);
+  assert.ok(scheduleItemHeight(30) < scheduleItemHeight(90));
 });

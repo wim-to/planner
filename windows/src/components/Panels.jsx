@@ -17,6 +17,7 @@ import { DESCRIPTION_AUTOSAVE_DELAY_MS, shouldAutoSaveDescription, stopAt, stopA
 import { EXTRA_AUTOSAVE_DELAY_MS, initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
 import { addGuests, canEditGuests, guestsOf, knownGuests, removeGuest, suggestGuests } from '../lib/guests.js';
+import { mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, calendarsByAccount } from '../lib/calendars.js';
 import { togglEditProblem } from '../lib/toggl.js';
 
@@ -99,12 +100,16 @@ function TimeFields({ value, onChange, allowAllDay = true, open = false, fromLab
 
 /**
  * "Gasten toevoegen": chips for the guests, an address field (Enter, comma or semicolon adds it)
- * and suggestions from the guests of the loaded events.
+ * and suggestions from the guests of the loaded events and your Google Contacts.
  */
 function GuestEditor({ guests, onChange, own }) {
   const t = useT();
   const events = useStore((s) => s.events);
-  const known = useMemo(() => knownGuests(events), [events]);
+  const contacts = useStore((s) => s.contacts);
+  useEffect(() => {
+    useStore.getState().loadContacts();
+  }, []);
+  const known = useMemo(() => mergeGuestLists(knownGuests(events), contacts.list), [events, contacts.list]);
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const listId = useId();
@@ -164,6 +169,14 @@ function GuestEditor({ guests, onChange, own }) {
         ))}
       </datalist>
       {error && <p className="error-line" role="alert" style={{ margin: 0 }}>{error}</p>}
+      {contacts.reauth && (
+        <p className="muted small row" style={{ margin: 0, gap: 6, flexWrap: 'wrap' }}>
+          {t('guests.contactsReauth')}
+          <button type="button" className="btn subtle small" onClick={() => useStore.getState().signIn('google')}>
+            {t('gtasks.signInAgain')}
+          </button>
+        </p>
+      )}
     </div>
   );
 }
@@ -439,7 +452,7 @@ function TaskPanel({ taskKey, onClose }) {
             </select>
           </Field>
         )}
-        {(task.src !== 'notion' || task.deadlineProp) && (
+        {!task.calendarOnly && (task.src !== 'notion' || task.deadlineProp) && (
           <Field label={t('task.deadline')}>
             <input className="input" type="date" value={task.deadline ? ymd(parseAny(task.deadline)) : ''} onChange={(e) => updateTask(task, { deadline: e.target.value || null })} />
           </Field>
@@ -459,7 +472,7 @@ function TaskPanel({ taskKey, onClose }) {
       ))}
       <section className="stack" style={{ gap: 8 }}>
         <h3 className="section-title">
-          {t('task.planning')} <PlaceIcon place={task.src === 'notion' ? 'notion' : 'planner'} />
+          {t('task.planning')} <PlaceIcon place={task.planWhere === 'planner' ? 'planner' : task.src} />
         </h3>
         {plan ? (
           <>
@@ -508,7 +521,7 @@ const fieldsOf = (entry) => ({ description: entry.description, start: entry.star
 function TogglPanel({ id, onClose }) {
   const t = useT();
   const dur = useDuration();
-  const entry = useStore((s) => s.togglEntries.find((e) => e.id === id));
+  const entry = useStore((s) => s.togglEntries.find((e) => e.id === id) || s.timeBoard.entries.find((e) => e.id === id));
   const project = useStore((s) => (entry ? s.settings.projects.find((p) => p.id === entry.projectId) : null));
   const now = useStore((s) => s.now);
   const { saveTogglEntry, deleteTogglEntry, togglWorkspaceProjects, platform } = useStore.getState();
@@ -556,6 +569,11 @@ function TogglPanel({ id, onClose }) {
         <button type="button" className="btn primary" disabled={!!problem || busy} onClick={save}>
           {t('common.save')}
         </button>
+        {running && (
+          <button type="button" className="btn" disabled={busy} onClick={() => useStore.getState().stopTogglTimer(entry)}>
+            <Stop16Filled /> {t('timer.stop')}
+          </button>
+        )}
         <IconButton label={t('toggl.open')} onClick={() => platform.openExternal(entry.url)}>
           <Open16Regular />
         </IconButton>
@@ -594,8 +612,8 @@ function TogglPanel({ id, onClose }) {
 
 function TimePanel({ id, onClose }) {
   const t = useT();
-  // An entry of the loaded weeks, or one from "Recent".
-  const entry = useStore((s) => s.entries.find((e) => e.id === id) || s.recent.list.find((e) => e.id === id));
+  // An entry of the loaded weeks, of "Recent" or of the Tijd tab's period.
+  const entry = useStore((s) => s.entries.find((e) => e.id === id) || s.recent.list.find((e) => e.id === id) || s.timeBoard.entries.find((e) => e.id === id));
   const project = useStore((s) => (entry ? s.settings.projects.find((p) => p.id === entry.projectId) : null));
   const showNotionLink = useStore((s) => s.settings.showNotionLink);
   const showArchiveAction = useStore((s) => s.settings.showArchiveAction);

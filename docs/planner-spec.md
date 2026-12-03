@@ -29,7 +29,7 @@ use the app; Notion and ClickUp are optional and each can be connected/disconnec
 ## 2. APIs
 
 - Google Calendar v3 (`https://www.googleapis.com/calendar/v3`, bearer token): `users/me/calendarList`
-  (list; insert `{id}` to add a calendar someone shared), `calendars/{id}/events` (singleEvents=true, orderBy=startTime, timeMin/timeMax, eventTypes
+  (list), `calendars/{id}/events` (singleEvents=true, orderBy=startTime, timeMin/timeMax, eventTypes
   default/outOfOffice/focusTime/fromGmail), insert/patch/delete events. Allows CORS, so the web
   calls it directly.
 - Notion (`https://api.notion.com/v1`, `Notion-Version: 2022-06-28`): `search` (filter object
@@ -71,12 +71,14 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null} },
   slotCal: <calendarId>|null,            // the "Planner" calendar for time slots
   projects: [ { id, name, color: "#hex", hidden: bool,
-     sources: [ {type: "notion", db: <databaseId>, title, planning: <date prop>|null, deadline: <date prop>|null, acct?},
-                {type: "clickup", level: "workspace"|"space"|"folder"|"list", id, title, mine: bool, acct?},
-                {type: "gtasks", id: <listId>, title, acct?} ],
+     sources: [ {type: "notion", db: <databaseId>, title, planning: <date prop>|null, deadline: <date prop>|null,
+                 manual: bool, mine: bool, assignee: <people prop>|null, acct?},
+                {type: "clickup", level: "workspace"|"space"|"folder"|"list", id, title, mine: bool,
+                 dateIs: "deadline"|"planning", acct?},
+                {type: "gtasks", id: <listId>, title, dateIs: "deadline"|"planning", acct?} ],
      time: null | { db: <time-entries databaseId>, title: <title prop>, date: <date prop>,
                     status: <status/select prop>, running: <option>, done: <option>,
-                    taskRelation: <relation prop>|null, opdracht: <relation prop>|null,
+                    taskRelation: <relation prop>|null, opdracht: null,
                     roundingMinutes: 0|5|10|15|30, descriptionRequired: bool,
                     extraProps: [ {propName: <property>, type: <Notion type>|null,
                                    required: bool, defaultValue: <text>|null} ], acct? },
@@ -99,8 +101,27 @@ ignore them): numeric dates (and the empty-description title) and every clock ti
 follow the language; the two switches show or hide "Openen in Notion" and delete/discard on time
 entries (the panel, Recent and Lopende timers). Device-only, not synced: Android's "Dynamische
 kleuren" and Windows' "Mini-timer altijd bovenop".
-Planning and deadline props are guessed from names when not set (plan|gepland|inplan|schedul|
-werkdatum|do date; deadline|due|vervaldatum|einddatum|uiterlijk), editable in Settings.
+**Task sources, one model** (Wim, 2026-12-03). There is no "Automatisch" any more: a Notion source
+uses exactly the `planning` and `deadline` properties chosen in Settings (`manual: true`; either
+may be "Geen"). A source saved before the choice (`manual` missing) keeps its stored names, else
+the old guess from names (plan|gepland|inplan|schedul|werkdatum|do date; deadline|due|vervaldatum|
+einddatum|uiterlijk), and the apps write it back with `manual: true` the next time Settings shows
+it. A ClickUp or Google Tasks source has one date; `dateIs` says whether it is the deadline
+(default) or the planning. What follows from the choice, the same for every source:
+- both dates: as before, planning and deadline in the service;
+- deadline only: the planning is kept in Planner's `planning` document (`plans`, section 4);
+- planning only: the task is shown in the calendar only (no deadline, not in the Taken deadline
+  buckets) and planning it writes the service's date;
+- neither: the task has no dates in the service; its planning goes in the `planning` document.
+`mine` on a Notion source (Wim, 2026-12-03, "Alleen taken die aan mij toegewezen zijn"): only
+pages whose people property `assignee` (the first people property when null) holds the Notion user
+of the connection (`GET users/me` → `bot.owner.user.id`).
+**Time database** (Wim, 2026-12-03): the description is always the database's title property
+(`title` follows the schema, there is no choice). `opdracht` is no longer a separate field: an
+`opdracht` from before moves into `extraProps` as the first entry, a required `relation`, and is
+set to null. A relation field offers only pages that are not complete, and a required relation
+with exactly one such page is filled in by itself when the timer stops. Extra fields have a
+default value (`defaultValue`, set in Settings), used when a timer starts.
 
 **Connections follow the Google account** (Wim, 2026-11-28: "alle koppelingen moeten behouden
 blijven"). The **main Google account** (hoofdaccount) is the identity: it is signed in on each
@@ -182,10 +203,12 @@ The apps (web, Windows, Android, the same behaviour):
 
 A project's time tracking is either a Notion time database (`time`, above) or **Toggl Track**
 (`toggl`), never both: choosing one clears the other. Toggl entries can be read and **edited**
-(Wim, 2026-11-30: "we kunnen evengoed edit implementeren"), but Planner starts no Toggl timers:
-there is no timer, Stop, ▶ or extra fields for them, and they are not in Recent, Lopende timers,
-the running timer chip, reminders or the phone's timer notification. A Toggl project is not
-offered in the new-timer dialog.
+(Wim, 2026-11-30: "we kunnen evengoed edit implementeren"), and since 2026-12-03 Toggl timers can
+be **started and stopped** from Planner: a Toggl project is offered in the new-timer form (without
+extra fields), a running Toggl entry shows in the timer chip with Stop, and a Toggl entry in Tijd
+has Stop or ▶ (start again). A client scope starts on the client's first active project (by name);
+a workspace scope starts without a Toggl project. Starting a timer marks the account's other
+running entries as stopped (Toggl stops them itself).
 
 - **The key**: Toggl's personal API token (Toggl: Profile settings → API Token). Several Toggl
   accounts can be connected (Settings › Accounts › Toggl Track › + Account toevoegen, or in the
@@ -207,7 +230,9 @@ offered in the new-timer dialog.
   negative while running); edits: `PUT workspaces/{wid}/time_entries/{id}` with
   `{description, project_id, start, stop, duration}` (ISO times in UTC; `duration` in seconds =
   stop − start; a running entry keeps `stop: null` and only its description, project and start
-  change) and `DELETE workspaces/{wid}/time_entries/{id}`.
+  change) and `DELETE workspaces/{wid}/time_entries/{id}`; start: `POST
+  workspaces/{wid}/time_entries` with `{created_with: "Planner", workspace_id, description,
+  project_id, start, duration: -1}`; stop: `PATCH workspaces/{wid}/time_entries/{id}/stop`.
 - **Loading**: one `me/time_entries` call per connected Toggl account used by a project, for the
   loaded calendar range (one day before to one day after, as the Notion query), with the projects
   list per workspace cached for 6 hours. Toggl allows only about 30 calls an hour on its free plan,
@@ -241,9 +266,11 @@ offered in the new-timer dialog.
   with something on it shows its date (weekday and number, today in a filled circle) and its items
   in order (all-day first, then by start), each a card in its colour with the time and the tasks of
   a slot or meeting. Days without items are left out, today always shows ("Niets gepland"); a month
-  heading starts each new month. The list scrolls on without end (Wim, 2026-12-02): near its end
-  the next four weeks load and join it, up to two years ahead; there is no sideways swipe here, and
-  previous/next or a new date starts again from that day. A tap on a date opens that day; a task
+  heading starts each new month. The list scrolls on without end both ways (Wim, 2026-12-02 and
+  2026-12-03): near its end the next four weeks load and join it, and at its top the four weeks
+  before, up to ten years either way, keeping the place on screen; there is no sideways swipe here,
+  and previous/next or a new date starts again from that day. A timed item is as high as its length
+  asks (44 px at least, about 17 px more per hour, 112 px at most), an all-day item 64 px. A tap on a date opens that day; a task
   dropped on a day is planned on it for the whole day.
 - **Fold-out month** (Wim, 2026-11-29, every platform): a tap on the period title folds a month out
   under the top bar, as in Google Calendar (the arrow turns). Its arrows, a sideways swipe (Android),
@@ -279,10 +306,20 @@ offered in the new-timer dialog.
   next to search with a dot while something is hidden; it filters the calendar only (Wim,
   2026-12-02). Taken and Tijd each have their own filter button at the end of their tab row: a
   checkbox per project, kept on this device only (not synced), with a dot while a project is left
-  out. Next to it Taken has a "Nieuwe taak" button and Tijd a "Timer starten" button. Desktop ≥900 px:
-  right sidebar with tabs Taken / Tijd; below that a dock under the calendar; Android: the same two
-  tabs in the bottom sheet (phone) or side pane (tablet), Tijd only with time tracking set up
-  (Wim, 2026-11-29). Task rows show a drag handle. Full-screen Taken board option (Windows/web).
+  out. Next to it Taken has a "Nieuwe taak" button and Tijd a "Timer starten" button.
+  The filter panels of Taken and Tijd also filter on what the service tells (Wim, 2026-12-03, kept
+  on the device only): the service, status, priority, assignee, tags (ClickUp, Toggl), billable
+  (Toggl) and the select, multi-select, status, people and checkbox properties of Notion pages and
+  the extra fields of time entries; a group only shows with at least two values, each value with
+  its count, and "Filters wissen" clears them. Taken can be grouped by deadline (the periods above)
+  or by project (a block per project in the order of Settings, inside it by deadline).
+- **Main tabs** (Wim, 2026-12-03, every platform): **Kalender**, **Taken** and **Tijd**, in the
+  top bar (Windows/web) or a bottom navigation bar (Android phone; navigation rail on a tablet).
+  Date navigation (Vandaag, arrows, the period title) and the view switch show only on Kalender,
+  on the right next to the view switch (Windows/web). Kalender has a side panel (Windows/web ≥900
+  px) or bottom sheet (Android phone) with the tasks only; Taken is the full task board; Tijd is
+  the time board. The running timer chip shows in the top bar (Android: the timer bar) on every tab.
+  The chosen tab is kept on the device. Task rows show a drag handle.
 - **Plan by dragging** a task onto the calendar (creates the planning), into a slot (adds to it),
   onto any other timed event (links it to that event through the `planning` document, as a meeting;
   Wim, 2026-12-02: not only meetings and slots), onto the all-day row or a day's header (planned
@@ -319,8 +356,8 @@ offered in the new-timer dialog.
   to Notion's defaults), the same fields in the same order on every platform (Android also link
   and planning, after them; each row led by an icon as in the event editor);
   adding keeps the form open with empty fields for the next task, and confirms it. Timer: without a
-  chosen time it starts now (omschrijving, project, "Begonnen om", opdracht (optional: "Kiezen bij
-  het stoppen"), extra fields; the same on every platform); with a
+  chosen time it starts now (omschrijving, project (also Toggl projects), "Begonnen om", extra
+  fields (not for Toggl), filled with their default values; the same on every platform); with a
   chosen time it records that range as a stopped entry (omschrijving, project, date, start, end).
   The only other ones are Taken's "Nieuwe taak" and Tijd's "Timer starten" buttons (Wim,
   2026-12-02), which open the same forms; there are none in the top bar; the play button on a task card or in its panel still starts a timer for that task
@@ -336,16 +373,20 @@ offered in the new-timer dialog.
   date and time pickers. Settings is a side panel as well; every side panel has the same design
   (width, header with title and Sluiten, field spacing, actions in the footer: primary first,
   delete on the far right), and every Android bottom sheet the same layout.
-- **Timer**: header chip with running time + stop; start from task card/panel play button or with
-  "+" → Timer. The Tijd tab (every platform) holds Lopende timers (when more than one runs) and
-  Recent (section 5): the last 15 stopped entries from Notion and Toggl Track together, newest
-  first, without the projects Tijd's filter leaves out; a Toggl entry is marked "Toggl", opens on
-  its own screen and has ▶ only when its project has a Notion time database. The shown day's list
-  is gone (Wim, 2026-12-02); the day's entries stay in the calendar.
-  **Per project groeperen** (Wim, 2026-11-29; a switch in Tijd's filter since 2026-12-02, the synced
-  setting `groupByProject`, so it follows you across devices): Recent becomes one block per project, with the project colour and name and the
-  total time of the block, in the order of the projects in Settings; entries without a project
-  ("Geen project") come last, and inside a block the order stays as without grouping.
+- **Timer**: header chip with running time + stop (Notion or Toggl); start from task card/panel
+  play button or with "+" → Timer.
+- **Tijd** (Wim, 2026-12-03, every platform): a board with a column (Android: a block) per project
+  that tracks time, in the order of Settings, entries without a project last. Above it the period:
+  **Week**, **Maand** or **Aangepast** (from and to day; it starts from the days shown before),
+  kept on the device, with the total of the period. Each column shows the project colour, name and
+  total, and its entries (running first, then newest first) with description, a Notion or Toggl
+  mark, date, start–end ("nu" while running), duration and the actions: stop when running, else ▶
+  (start again), open (with "Toon Openen in Notion") and delete (with "Toon verwijderen"). Entries
+  are loaded for the period (Notion: each time database by its date property; Toggl: one call per
+  account, within the 5-minute limit), and what this device just changed wins over the period's
+  copy. The synced `groupByProject` is no longer used (older apps keep it). Windows' mini timer
+  keeps Lopende timers and Recent; on Android a "Lopende timers" card shows on top of Tijd when
+  more than one timer runs.
 - **Vernieuwen** (Windows and web, top bar, as Time Tracker's refresh): loads the calendars, tasks,
   time entries and Recent again at once (the 60 s poll).
 - **Mini-timer** (Windows only, not the website; Wim 2026-11-29, as Time Tracker's mini window): the
@@ -355,8 +396,8 @@ offered in the new-timer dialog.
   size and position are remembered on this PC. On Windows 11 (build 22621+) the window uses Mica.
 - **Settings**: accounts (Google, Notion, ClickUp: connect / disconnect / status), calendars
   (on, colour, slot calendar; see "Shared calendars" below), projects (name, colour, order, task sources, time tracking),
-  display (theme, hours, week start, language, date and time format, "Toon Openen in Notion",
-  "Toon verwijderen"; Android 12+ also "Dynamische kleuren", device-only, off by default), Notion
+  display (theme, hours, week start, language, date and time format, and under "Tijdregistratie"
+  "Toon Openen in Notion" and "Toon verwijderen"; no sync status line; Android 12+ also "Dynamische kleuren", device-only, off by default), Notion
   "Pagina's kiezen" while connected (Notion's page picker again), export/import.
 - **Shared calendars** (Wim, 2026-11-30; Windows, web and Android alike). Every calendar in your
   Google calendar list shows, also the ones others shared with you or you subscribed to. Its
@@ -367,11 +408,8 @@ offered in the new-timer dialog.
   may edit) counts as your own. In Settings › Agenda's, when there are calendars of others, the
   list is split into "Mijn agenda's" (owner) and "Gedeeld en andere"; a read-only calendar shows a
   lock (Windows/web) or "Alleen lezen" / "Alleen vrij/bezet" under its name (Android), a phone
-  calendar keeps "Op deze telefoon". Under the list, **Gedeelde agenda toevoegen** takes an
-  e-mail address, a calendar ID or a Google Calendar link (`cid=` or `src=`) and adds that calendar
-  to your Google calendar list (`calendarList.insert`), so it also appears in Google Calendar; a
-  calendar that doesn't exist or isn't shared with you gives "Geen agenda gevonden…", a sign-in
-  without the `calendar.calendarlist` scope gives "Meld je opnieuw aan bij Google…". Logic:
+  calendar keeps "Op deze telefoon". Adding a shared calendar is done in Google Calendar (the
+  "Gedeelde agenda toevoegen" field was removed, Wim, 2026-12-03). Logic:
   `windows/src/lib/calendars.js`, `android/.../data/model/SharedCalendars.kt`.
 - **Agendasynchronisatie** (calendar sync; Wim, 2026-11-28: advanced, desktop and web only, NOT on
   Android or the phone layout ≤599 px; it must really copy events). A port of Wim's Apps Script
@@ -459,7 +497,11 @@ offered in the new-timer dialog.
     toevoegen"; a slot shows its project there), "Opslaan" filled in the top bar, then rows led by
     an icon and separated by dividers: Hele dag, start date and time, end date and time, calendar
     (dot and name) or the slot's tasks, Bezet/Beschikbaar, Locatie toevoegen, Beschrijving
-    toevoegen, Gasten toevoegen (your own events); for an invitation Deelnemen, Ja/Nee/Misschien
+    toevoegen, Gasten toevoegen (your own events; while typing it suggests the guests of the loaded
+    events and, read through the People API, your Google contacts, "other contacts" and your
+    Workspace directory of every Google account, kept in memory only and loaded again after half an
+    hour; a sign-in without the contacts scopes shows "Sign in to Google again" under the field and
+    the rest keeps working; same on Windows and the website); for an invitation Deelnemen, Ja/Nee/Misschien
     and the guests. The slot's tasks are list rows: a drag handle (drag to reorder; move up and
     down for TalkBack), the title over the project's dot and name, and remove; then "Taak
     toevoegen" (a bottom sheet). Empty, a new slot says only "Nog geen taken." (nothing can be

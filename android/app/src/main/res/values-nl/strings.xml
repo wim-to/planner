@@ -98,6 +98,7 @@
     <string name="notify_guests_yes">Verwittigen</string>
     <string name="notify_guests_no">Niet verwittigen</string>
     <string name="guests_add">Gasten toevoegen</string>
+    <string name="guests_contacts_reauth">Meld je opnieuw aan bij Google om je contacten voor te stellen.</string>
     <string name="guest_remove">%1$s verwijderen</string>
     <string name="guest_invalid">Geen geldig e-mailadres: %1$s</string>
     <string name="invite_guests_title">Gasten mailen?</string>
@@ -207,7 +208,6 @@
 
     <!-- Settings -->
     <string name="settings">Instellingen</string>
-    <string name="settings_synced">Gesynchroniseerd met je andere toestellen</string>
     <string name="settings_accounts">Accounts</string>
     <string name="settings_calendars">Agenda\'s</string>
     <string name="settings_projects">Projecten</string>
@@ -223,12 +223,6 @@
     <string name="calendars_other">Gedeeld en andere</string>
     <string name="calendar_read_only">Alleen lezen</string>
     <string name="calendar_busy_only">Alleen vrij/bezet</string>
-    <string name="calendar_add">Gedeelde agenda toevoegen</string>
-    <string name="calendar_add_hint">E-mailadres of agenda-ID</string>
-    <string name="calendar_add_action">Toevoegen</string>
-    <string name="notice_calendar_added">%1$s toegevoegd</string>
-    <string name="notice_calendar_not_found">Geen agenda gevonden met dat adres, of die is niet met jou gedeeld</string>
-    <string name="notice_calendar_sign_in_again">Meld je opnieuw aan bij Google om agenda\'s toe te voegen</string>
     <string name="device_calendars">Agenda\'s op dit toestel</string>
     <string name="device_calendar_label">Op dit toestel</string>
     <string name="slot_calendar">Agenda voor tijdsloten</string>
@@ -236,8 +230,6 @@
     <string name="project_new">Nieuw project</string>
     <string name="project_edit">Project bewerken</string>
     <string name="project_delete_title">Dit project verwijderen?</string>
-    <string name="project_hidden">Verborgen</string>
-    <string name="project_hidden_help">De taken staan niet in Taken of in de agenda.</string>
     <string name="sources">Takenbronnen</string>
     <string name="sources_none">Nog geen bronnen.</string>
     <string name="sources_connect_first">Verbind eerst Notion of ClickUp.</string>
@@ -263,7 +255,6 @@
     <string name="time_running_option">Status tijdens lopen</string>
     <string name="time_done_option">Status na stoppen</string>
     <string name="time_task_relation">Relatie naar taak</string>
-    <string name="time_opdracht_relation">Relatie naar opdracht</string>
     <string name="time_description_required">Omschrijving verplicht</string>
     <string name="time_rounding">Afronden op</string>
     <string name="time_incomplete">Kies de database, het datumveld en het statusveld.</string>
@@ -388,7 +379,6 @@
     <string name="timer_needs_description">Vul in de app een omschrijving in om deze timer te stoppen.</string>
     <string name="day_no_events">Geen afspraken</string>
     <string name="event_add">Afspraak toevoegen</string>
-    <string name="time_title_prop">Veld voor de omschrijving</string>
     <string name="time_db_change">Andere database</string>
     <string name="time_not_time_db">%1$s heeft geen datum- en statusveld en kan dus geen tijden bevatten.</string>
     <plurals name="month_more">
@@ -439,11 +429,7 @@
     <string name="extra_required_before_stop">Vul de verplichte velden (rood) in voor je stopt.</string>
     <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->
     <string name="time_running_list">Lopende timers</string>
-    <string name="time_recent">Recent</string>
-    <string name="time_group_by_project">Per project groeperen</string>
     <string name="time_no_project">Geen project</string>
-    <string name="time_recent_none">Nog geen gestopte tijdregistraties.</string>
-    <string name="time_recent_error">Recente tijdregistraties konden niet geladen worden.</string>
     <string name="timer_restart">Opnieuw starten met dezelfde gegevens</string>
     <string name="timer_continue_here">Hier verdergaan</string>
     <string name="timer_this_device">Op dit apparaat</string>
@@ -471,7 +457,7 @@
     <string name="toggl_scope">Bereik</string>
     <string name="toggl_client">Klant</string>
     <string name="toggl_project">Project</string>
-    <string name="toggl_read_only">Planner toont en bewerkt Toggl-registraties; timers start je in Toggl.</string>
+    <string name="toggl_read_only">Toggl-timers start en stop je ook in Planner, en registraties kun je hier aanpassen of verwijderen.</string>
     <string name="toggl_remove">Toggl uitzetten voor dit project</string>
     <string name="toggl_no_description">(geen omschrijving)</string>
     <string name="toggl_no_project">(geen project)</string>
@@ -499,4 +485,37 @@
     <string name="task_planned">Ingepland</string>
     <string name="filter_calendar_only">Deze filteren de agenda. Taken en Tijd hebben elk hun eigen filter.</string>
     <string name="filter_active">filter aan</string>
+    <!-- Main tabs and the Tijd tab's period (as the PC) -->
+    <string name="main_calendar">Kalender</string>
+    <string name="period_week">Deze week</string>
+    <string name="period_month">Deze maand</string>
+    <string name="period_custom">Aangepast</string>
+    <string name="period_from">Van</string>
+    <string name="period_to">Tot en met</string>
+    <string name="period_total">Totaal</string>
+    <string name="period_none">Geen registraties in deze periode</string>
+    <string name="time_now">nu</string>
+    <string name="time_not_set_up">Verbind Notion en kies bij een project een database voor de tijdregistratie.</string>
+    <string name="filter_projects">Projecten</string>
+    <string name="filter_group">Groeperen</string>
+    <string name="filter_group_deadline">Op deadline</string>
+    <string name="filter_group_project">Per project</string>
+    <string name="filter_clear">Filters wissen</string>
+    <string name="facet_src">Bron</string>
+    <string name="facet_status">Status</string>
+    <string name="facet_priority">Prioriteit</string>
+    <string name="facet_tags">Tags</string>
+    <string name="facet_assignee">Toegewezen aan</string>
+    <string name="facet_billable">Factureerbaar</string>
+    <string name="facet_yes">Ja</string>
+    <string name="facet_no">Nee</string>
+    <string name="extra_default">Standaardwaarde</string>
+    <string name="extra_default_on">Standaard aangevinkt</string>
+    <string name="source_assignee_prop">Wie (persoon-eigenschap)</string>
+    <string name="source_date_is">De datum is</string>
+    <string name="source_date_is_deadline">De deadline</string>
+    <string name="source_date_is_planning">De planning</string>
+    <string name="source_dates_none">Zonder datum-eigenschap kan Planner deze taken niet plannen of sorteren.</string>
+    <string name="source_dates_deadline_only">Planner bewaart de planning zelf. De taken staan in Taken volgens hun deadline.</string>
+    <string name="source_dates_planning_only">De datum is de planning: deze taken staan alleen in de kalender, niet in Taken of de zijbalk.</string>
 </resources>

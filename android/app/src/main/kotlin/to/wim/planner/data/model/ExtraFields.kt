@@ -115,6 +115,32 @@ object ExtraFields {
     fun missingRequired(defs: List<ExtraDef>, values: Map<String, String>): List<String> =
         defs.filter { it.required && isEmpty(it.type, values[it.name]) }.map { it.name }
 
+    /**
+     * [values] with every required, empty relation field filled in when it has exactly one option
+     * (an active "opdracht", say): the stop then needs no question. [defs] carry their options.
+     */
+    fun autoFillRelations(defs: List<ExtraDef>, values: Map<String, String>): Map<String, String> {
+        val out = LinkedHashMap(values)
+        for (d in defs) {
+            if (d.type != "relation" || !d.required || !isEmpty(d.type, out[d.name])) continue
+            d.options.singleOrNull()?.let { out[d.name] = it.first }
+        }
+        return out
+    }
+
+    /** Types whose default value is typed as text (kept as typed in Settings). */
+    val TEXT_DEFAULT = setOf("rich_text", "number", "url", "email", "phone_number")
+
+    /** The types a field's default value can be set for in Settings (not a date or a file). */
+    fun hasDefault(type: String?): Boolean = type != null && type != "date" && type != "files"
+
+    /** An input value as a stored default value (text), or null when it is empty or a checkbox is off. */
+    fun defaultString(type: String, value: String?): String? = when (type) {
+        "checkbox" -> if (value?.trim()?.lowercase() == "true") "true" else null
+        "multi_select" -> list(value).takeIf { it.isNotEmpty() }?.joinToString(",")
+        else -> value?.trim()?.ifEmpty { null }
+    }
+
     private fun obj(vararg pairs: Pair<String, Any?>): JsonObject = jsonOf(*pairs)
 
     /** The Notion property value of [value], or null when it is empty. */

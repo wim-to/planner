@@ -15,6 +15,20 @@ object NewKinds {
         p.sources.filter { it is NotionSource || it is GoogleTasksSource || (it is ClickUpSource && it.level == "list") }.map { p to it }
     }
 
+    /**
+     * Whether time tracking can be used: a project with a ready Notion time database whose Notion
+     * account is connected, or with Toggl Track whose Toggl account is connected (as Windows'
+     * canTrackTime). The lambdas answer for an account (null = account "0").
+     */
+    fun canTrackTime(projects: List<Project>, notionConnected: (String?) -> Boolean, togglConnected: (String?) -> Boolean): Boolean =
+        projects.any { p -> (p.time?.ready == true && notionConnected(p.time.acct)) || (p.toggl != null && togglConnected(p.toggl.acct)) }
+
+    /** The projects a new timer can go in: a ready Notion time database, or Toggl Track. */
+    fun timerProjects(projects: List<Project>): List<Project> = projects.filter { it.time?.ready == true || it.toggl != null }
+
+    /** A timer of [project] runs in Toggl Track (no Notion time database: no extra fields or opdracht). */
+    fun isToggl(project: Project?): Boolean = project != null && project.time == null && project.toggl != null
+
     /** A timer starts now, unless a time was picked in the calendar: then it records that range. */
     fun timerStartsNow(pickedStart: Long?): Boolean = pickedStart == null
 

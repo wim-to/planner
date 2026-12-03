@@ -98,6 +98,7 @@
     <string name="notify_guests_yes">Avvisa</string>
     <string name="notify_guests_no">Non avvisare</string>
     <string name="guests_add">Aggiungi invitati</string>
+    <string name="guests_contacts_reauth">Accedi di nuovo a Google per suggerire i tuoi contatti.</string>
     <string name="guest_remove">Rimuovi %1$s</string>
     <string name="guest_invalid">Indirizzo email non valido: %1$s</string>
     <string name="invite_guests_title">Inviare un’email agli invitati?</string>
@@ -210,7 +211,6 @@
 
     <!-- Settings -->
     <string name="settings">Impostazioni</string>
-    <string name="settings_synced">Sincronizzate con gli altri tuoi dispositivi</string>
     <string name="settings_accounts">Account</string>
     <string name="settings_calendars">Calendari</string>
     <string name="settings_projects">Progetti</string>
@@ -226,12 +226,6 @@
     <string name="calendars_other">Condivisi e altri</string>
     <string name="calendar_read_only">Sola lettura</string>
     <string name="calendar_busy_only">Solo libero/occupato</string>
-    <string name="calendar_add">Aggiungi un calendario condiviso</string>
-    <string name="calendar_add_hint">Indirizzo e-mail o ID calendario</string>
-    <string name="calendar_add_action">Aggiungi</string>
-    <string name="notice_calendar_added">%1$s aggiunto</string>
-    <string name="notice_calendar_not_found">Nessun calendario con questo indirizzo, o non è condiviso con te</string>
-    <string name="notice_calendar_sign_in_again">Accedi di nuovo a Google per aggiungere calendari</string>
     <string name="device_calendars">Calendari su questo telefono</string>
     <string name="device_calendar_label">Su questo telefono</string>
     <string name="slot_calendar">Calendario per le fasce orarie</string>
@@ -239,8 +233,6 @@
     <string name="project_new">Nuovo progetto</string>
     <string name="project_edit">Modifica progetto</string>
     <string name="project_delete_title">Eliminare questo progetto?</string>
-    <string name="project_hidden">Nascosto</string>
-    <string name="project_hidden_help">Le sue attività non vengono mostrate in Attività né nel calendario.</string>
     <string name="sources">Fonti delle attività</string>
     <string name="sources_none">Ancora nessuna fonte.</string>
     <string name="sources_connect_first">Prima collega Notion o ClickUp.</string>
@@ -266,7 +258,6 @@
     <string name="time_running_option">Stato mentre è in corso</string>
     <string name="time_done_option">Stato quando fermato</string>
     <string name="time_task_relation">Relazione con l’attività</string>
-    <string name="time_opdracht_relation">Relazione con l’incarico</string>
     <string name="time_description_required">Descrizione obbligatoria</string>
     <string name="time_rounding">Arrotonda a</string>
     <string name="time_incomplete">Scegli il database, il campo data e il campo stato.</string>
@@ -391,7 +382,6 @@
     <string name="timer_needs_description">Aggiungi una descrizione nell’app per fermare questo timer.</string>
     <string name="day_no_events">Nessun evento</string>
     <string name="event_add">Aggiungi evento</string>
-    <string name="time_title_prop">Campo descrizione</string>
     <string name="time_db_change">Altro database</string>
     <string name="time_not_time_db">%1$s non ha un campo data e uno stato, quindi non può contenere voci di tempo.</string>
     <plurals name="month_more">
@@ -448,11 +438,7 @@
     <string name="extra_required_before_stop">Compila i campi obbligatori (in rosso) prima di fermare.</string>
     <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->
     <string name="time_running_list">Timer in corso</string>
-    <string name="time_recent">Recenti</string>
-    <string name="time_group_by_project">Raggruppa per progetto</string>
     <string name="time_no_project">Nessun progetto</string>
-    <string name="time_recent_none">Ancora nessuna voce di tempo fermata.</string>
-    <string name="time_recent_error">Impossibile caricare le voci di tempo recenti.</string>
     <string name="timer_restart">Riavvia con gli stessi dati</string>
     <string name="timer_continue_here">Continua qui</string>
     <string name="timer_this_device">Su questo dispositivo</string>
@@ -480,7 +466,7 @@
     <string name="toggl_scope">Ambito</string>
     <string name="toggl_client">Cliente</string>
     <string name="toggl_project">Progetto</string>
-    <string name="toggl_read_only">Planner mostra e modifica le voci di Toggl; i timer si avviano in Toggl.</string>
+    <string name="toggl_read_only">Puoi anche avviare e fermare i timer di Toggl in Planner, e modificare o eliminare le voci qui.</string>
     <string name="toggl_remove">Disattiva Toggl per questo progetto</string>
     <string name="toggl_no_description">(nessuna descrizione)</string>
     <string name="toggl_no_project">(nessun progetto)</string>
@@ -508,4 +494,37 @@
     <string name="task_planned">Pianificata</string>
     <string name="filter_calendar_only">Questi filtrano il calendario. Attività e Tempo hanno ciascuno il proprio filtro.</string>
     <string name="filter_active">filtro attivo</string>
+    <!-- Main tabs and the Tijd tab's period (as the PC) -->
+    <string name="main_calendar">Calendario</string>
+    <string name="period_week">Questa settimana</string>
+    <string name="period_month">Questo mese</string>
+    <string name="period_custom">Personalizzato</string>
+    <string name="period_from">Dal</string>
+    <string name="period_to">Al</string>
+    <string name="period_total">Totale</string>
+    <string name="period_none">Nessuna registrazione in questo periodo</string>
+    <string name="time_now">ora</string>
+    <string name="time_not_set_up">Collega Notion e scegli un database per il monitoraggio del tempo per un progetto.</string>
+    <string name="filter_projects">Progetti</string>
+    <string name="filter_group">Raggruppa</string>
+    <string name="filter_group_deadline">Per scadenza</string>
+    <string name="filter_group_project">Per progetto</string>
+    <string name="filter_clear">Cancella filtri</string>
+    <string name="facet_src">Origine</string>
+    <string name="facet_status">Stato</string>
+    <string name="facet_priority">Priorità</string>
+    <string name="facet_tags">Tag</string>
+    <string name="facet_assignee">Assegnato a</string>
+    <string name="facet_billable">Fatturabile</string>
+    <string name="facet_yes">Sì</string>
+    <string name="facet_no">No</string>
+    <string name="extra_default">Valore predefinito</string>
+    <string name="extra_default_on">Selezionato per impostazione predefinita</string>
+    <string name="source_assignee_prop">Chi (proprietà persona)</string>
+    <string name="source_date_is">La data è</string>
+    <string name="source_date_is_deadline">La scadenza</string>
+    <string name="source_date_is_planning">La pianificazione</string>
+    <string name="source_dates_none">Senza una proprietà data, Planner non può pianificare né ordinare queste attività.</string>
+    <string name="source_dates_deadline_only">Planner conserva la pianificazione da solo. Le attività compaiono in Attività in base alla scadenza.</string>
+    <string name="source_dates_planning_only">La data è la pianificazione: queste attività compaiono solo nel calendario, non in Attività né nella barra laterale.</string>
 </resources>

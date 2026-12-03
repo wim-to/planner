@@ -8,6 +8,7 @@ import to.wim.planner.data.api.ClickUpClient
 import to.wim.planner.data.api.ClickUpIdentity
 import to.wim.planner.data.api.TogglClient
 import to.wim.planner.data.api.GoogleCalendarClient
+import to.wim.planner.data.api.GoogleContactsClient
 import to.wim.planner.data.api.GoogleTasksClient
 import to.wim.planner.data.api.NotionClient
 import to.wim.planner.data.api.OkHttpTransport
@@ -140,6 +141,7 @@ class PlannerApp : Application() {
             busyTitle = { getString(R.string.availability_busy) },
             outbox = outbox,
             demo = demo?.server,
+            contactsClient = GoogleContactsClient(googleCaller),
         )
         pushRegistrar = PushRegistrar(
             wanted = { accounts.isConnected(Service.GOOGLE) },

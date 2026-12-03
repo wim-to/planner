@@ -15,8 +15,9 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 
 ## 2. The calendar
 
+- Three tabs at the top (on a phone, at the bottom): **Kalender**, **Taken** and **Tijd**. The running timer shows on every tab.
 - **Dag**, **3 dagen**, **Week**, **Maand**, **Planning** at the top (on a phone, a list). **Vandaag** and the arrows move through time. Click the period title to fold out a month and pick a day. On a phone, Taken folds down to its tabs while the month is open; tap Taken or Tijd to open it again.
-- **Planning** lists the next four weeks from the chosen day, day by day, like Google Calendar's schedule. Days without anything are left out.
+- **Planning** lists the days from the chosen day, like Google Calendar's schedule; scroll down or up and it keeps going. Longer appointments are taller. Days without anything are left out.
 - Appointments show an icon for their kind: a plain appointment, a meeting with guests, or a time slot with its tasks listed.
 - Click an appointment to open it on the right: change the title, time and calendar, answer an invitation (**Ja**, **Nee**, **Misschien**), or **Deelnemen** to join the video call. Drag it to move it to another time or day.
 - **+** at the top makes a new appointment, time slot or time entry. Dragging with the mouse over an empty part of the calendar does the same for that time.
@@ -26,8 +27,10 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 
 ## 3. Tasks and time slots
 
-- The **Taken** tab on the right (on a phone, the panel at the bottom) lists the open tasks of your projects, grouped by deadline: **Te laat**, **Vandaag**, **Morgen**, **Rest van deze week**, **Volgende week**, **Over twee weken**, **Rest van deze maand**, **Volgende maand**, **Later** and **Zonder deadline**.
-- **Drag a task into the calendar** to plan it (in **Maand** and **Planning**: onto a day, for the whole day). While you drag, the time slots and meetings it can go into are outlined. For Notion the planning date is written to the task; for ClickUp and Google Tasks it is kept in Planner (ClickUp only gets the deadline and status, Google Tasks the deadline).
+- Next to the calendar (on a phone, the panel at the bottom) and in the **Taken** tab you find the open tasks of your projects, grouped by deadline: **Te laat**, **Vandaag**, **Morgen**, **Rest van deze week**, **Volgende week**, **Over twee weken**, **Rest van deze maand**, **Volgende maand**, **Later** and **Zonder deadline**.
+- The filter button of **Taken** also filters on status, priority, tags, people and other properties, and **Groeperen** shows the tasks per deadline or per project. **Filters wissen** clears them.
+- **Drag a task into the calendar** to plan it (in **Maand** and **Planning**: onto a day, for the whole day). While you drag, the time slots and meetings it can go into are outlined. Where the planning goes depends on the task source: if it has a planning date, it is written there; if it only has a deadline, Planner keeps the planning itself.
+- **Task sources** (**Instellingen › Projecten › Bewerken**): for a Notion database choose which date property is the **Planning** and which the **Deadline** (or **Geen**). A ClickUp list or Google Tasks list has one date: choose whether it is the deadline or the planning. A source with only a planning shows its tasks in the calendar only. **Alleen taken die aan mij toegewezen zijn** limits a Notion database or ClickUp source to your own tasks.
 - **Drag a task onto a time slot** to add it to that slot, or onto a meeting to link it. A time slot lists its tasks in order; reorder or remove them in its panel.
 - Click a task to open it: status, deadline, planning, and a link to open it in Notion, ClickUp or Google Tasks. A Google Tasks task also has **Notities**, **Voltooid** (undo opens it again) and delete (it asks first).
 - **Google Tasks**: in **Instellingen**, a project's **Google Tasks-lijst toevoegen** adds one of your Google Tasks lists as a task source; it uses your Google sign-in. A sign-in from before Google Tasks support shows **Opnieuw aanmelden**: sign in to Google once more.
@@ -35,19 +38,19 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 ## 4. Tracking time
 
 - Press ▶ next to a task to start a timer for it at once, ▶ in a task's panel to open the new-timer form with the task filled in, or **+ › Timer** for a new one. Forgot to start it? Fill in **Start** (empty: now; a time later than now is yesterday). It is a row in the project's Notion time-tracking database, the same as Time Tracker for Notion, so a timer started in either app shows in both.
-- The running timer is shown at the top; ■ stops it. Click it to change its description, opdracht or start time, or fill in **Einde** to stop it at an earlier time (empty: now; a time before the start is the next day). The stop is rounded the same way as a normal stop. If the project asks for a description, Planner asks for it at stop. **Timer verwijderen** cancels a running timer, also when required fields are empty.
+- The running timer is shown at the top; ■ stops it. Click it to change its description, start time or extra fields, or fill in **Einde** to stop it at an earlier time (empty: now; a time before the start is the next day). The stop is rounded the same way as a normal stop. If the project asks for a description, Planner asks for it at stop. **Timer verwijderen** cancels a running timer, also when required fields are empty.
 - Changes to a running timer save by themselves: the description shortly after you stop typing (Enter or clicking elsewhere saves at once), the start time and the extra fields a moment after a change. If **Einde** is before the start, Planner asks **Bedoel je de volgende dag?**
 - Without a description, the Notion page is named after the start date (for example 28/11/2026); Planner shows such a timer without a description.
 - A stop rounds the start and the end to the nearest step of the project's rounding (half up), at least one step long.
 - If the timer was stopped on another device, Planner says **Timer is op een ander apparaat gestopt.** If its Notion page was deleted, **Pagina niet gevonden in Notion** explains what to do. If a stop fails for another reason, the message has **Opnieuw proberen**.
 - **Nieuwe timer** picks the project you used last on this device.
-- The **Tijd** tab shows what you tracked per day, and under **Recent** the last 15 stopped entries of all projects. Click one to edit it; ▶ starts a new timer with the same description, task, opdracht and extra fields (also in the panel of a stopped entry); the other buttons open it in Notion or delete it. If Recent can't be loaded, press **Opnieuw proberen**.
-- If more than one timer runs (for example one started on another device), **Lopende timers** lists them all with stop, open in Notion and delete. Click one (**Hier verdergaan**) to make it the timer this device shows and stops.
+- The **Tijd** tab shows a column per project with what you tracked in the chosen period (**Week**, **Maand** or **Aangepast**) and the totals. Click an entry to edit it; ▶ starts a new timer with the same description, task and extra fields; the other buttons stop it, open it in Notion or Toggl, or delete it. The filter button also filters on Toggl tags, billable and the extra fields.
+- If more than one timer runs (for example one started on another device), **Lopende timers** (Windows: in the mini timer; Android: on top of Tijd) lists them all with stop, open in Notion and delete. Click one (**Hier verdergaan**) to make it the timer this device shows and stops.
 - The refresh button in the top bar loads everything again straight away (Planner also does this every minute).
 - **Mini-timer** (Windows only): the button in the top bar or **Mini-timer** in the tray menu shrinks Planner to a small window with only the timer, Lopende timers and Recent. The button at the top goes back to the full window. It stays above other windows unless you turn off **Mini-timer altijd bovenop** under **Instellingen › Windows**.
-- Set up time tracking per project: **Instellingen › Projecten › Bewerken › Tijdregistratie**, then choose the database. Planner fills in its fields (description, date, status, running and stopped value, task link, opdracht); change any of them later in the same box. Also set rounding and whether a description is required.
-- **Toggl Track instead of Notion** (read only): in the same box choose **Toggl Track**, paste your API token (in Toggl: Profile › API Token) and press **Verbinden**. Then pick the **Werkruimte** and the **Bereik**: the whole workspace, one **Klant** or one **Project** (always your own entries). Toggl entries show in the calendar's time lane and the **Tijd** tab like Notion entries, but you can't start, stop or change them in Planner: click one and press **Bewerken in Toggl**. The key works for every project and every device signed in with the same Google account; **Instellingen › Accounts › Toggl Track › Loskoppelen** removes it everywhere. Toggl allows only a few requests an hour on its free plan, so Planner refreshes Toggl entries at most every 5 minutes.
-- **Extra velden** (in the same box, up to five): other properties of the time database to fill in with every timer, such as a tag, a number, a person or a link to another database. **Veld toevoegen** adds one; tick **Verplicht** to make it required. They show on the new-timer form, in the timer panel and, for required ones that are still empty, when you stop. A required field that is empty stops **Stop** until it is filled in (Stop in the tray or the phone's notification opens Planner for it). The same fields show in Time Tracker for Notion.
+- Set up time tracking per project: **Instellingen › Projecten › Bewerken › Tijdregistratie**, then choose the database. Planner fills in its fields (date, status, running and stopped value, and the optional task link; the description is always the database's title); change any of them later in the same box. Also set rounding and whether a description is required.
+- **Toggl Track instead of Notion**: in the same box choose **Toggl Track**, paste your API token (in Toggl: Profile › API Token) and press **Verbinden**. Then pick the **Werkruimte** and the **Bereik**: the whole workspace, one **Klant** or one **Project** (always your own entries). Toggl entries show in the calendar's time lane and the **Tijd** tab like Notion entries. Start a Toggl timer with **+ › Timer** (choose the project), stop it in the top bar, and edit or delete an entry by clicking it. The key works for every project and every device signed in with the same Google account; **Instellingen › Accounts › Toggl Track › Loskoppelen** removes it everywhere. Toggl allows only a few requests an hour on its free plan, so Planner refreshes Toggl entries at most every 5 minutes.
+- **Extra velden** (in the same box, up to five): other properties of the time database to fill in with every timer, such as a tag, a number, a person or a link to another database. **Veld toevoegen** adds one; tick **Verplicht** to make it required, and give it a **Standaardwaarde** to fill it in for every new timer. A required link with only one open page to choose from is filled in by itself. An "opdracht" link from before is now one of these fields. They show on the new-timer form, in the timer panel and, for required ones that are still empty, when you stop. A required field that is empty stops **Stop** until it is filled in (Stop in the tray or the phone's notification opens Planner for it). The same fields show in Time Tracker for Notion.
 
 ## 5. Search and keyboard
 
@@ -78,8 +81,8 @@ Settings are the same on every device you sign in on with the same Google accoun
 
 The Android app works like the website and Windows, with these differences:
 
-- **Tasks** is a sheet at the bottom of the calendar: pull it up, or tap the expand button for a full
-  screen list. On a tablet or a wide phone in landscape it is a pane next to the calendar.
+- **Kalender**, **Taken** and **Tijd** are the tabs in the bar at the bottom. On Kalender, the tasks
+  are a sheet at the bottom of the calendar: pull it up. **Taken** shows every task full screen. On a tablet or a wide phone in landscape it is a pane next to the calendar.
 - **Plan a task:** touch and hold it, then drag it into the calendar, onto a time slot or meeting, or
   back onto Tasks. A task inside a slot or meeting can be dragged out the same way.
 - **Another day or week:** swipe the calendar left or right, or tap the month at the top to fold
@@ -91,13 +94,13 @@ The Android app works like the website and Windows, with these differences:
   makes a new event there. In the month view, a day without events has **Afspraak toevoegen**. The
   timer button at the top starts a new timer. Pull down to refresh.
 - **Timer:** a new timer has an optional **Start** (empty: now). Tap the timer bar to change the
-  description, opdracht, date or **Start**, or to set **Einde** (empty: now) to stop it at that time;
+  description, extra fields, date or **Start**, or to set **Einde** (empty: now) to stop it at that time;
   **Stoppen** saves and stops, **Timer verwijderen** throws the timer away without recording it.
   The project's extra fields show in the same places as on the PC.
-- **Tijd** (the second tab of the Taken panel at the bottom, once a project tracks time): **Lopende
-  timers** when more than one runs (tap one to continue it on this phone) and **Recent**, the last 15
-  stopped entries with ▶ to start one again (**Per project groeperen** groups them). A new timer is
-  made with **+ › Timer**.
+- **Tijd** (the third tab): a block per project with the entries of the chosen period (**Week**,
+  **Maand** or **Aangepast**) and the totals, each with ▶ or stop. **Lopende timers** shows on top
+  when more than one runs (tap one to continue it on this phone). A new timer is made with the +
+  button.
   A stopped entry's dialog has ▶ too.
 - **Dynamische kleuren** (Settings › Weergave, Android 12 and later, this phone only): the app takes
   the colours of your wallpaper. Off by default.

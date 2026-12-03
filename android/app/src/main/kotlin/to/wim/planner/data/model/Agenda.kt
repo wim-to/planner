@@ -143,3 +143,22 @@ object Agenda {
         return tasks to events
     }
 }
+
+/**
+ * The height of an item in the Planning list (Wim, 2026-12-03; the same as the PC's
+ * `scheduleItemHeight`): it grows with the item's length, from 44 dp for a short one up to 112 dp
+ * from four hours on, so a long event never takes the screen. An all-day item (`minutes` null) is
+ * medium high: 64 dp.
+ */
+object ScheduleItemSize {
+    const val MIN = 44
+    const val MAX = 112
+    const val PER_HOUR = 17
+    const val ALL_DAY = 64
+
+    fun height(minutes: Long?): Int {
+        if (minutes == null) return ALL_DAY
+        val h = MIN + minutes.coerceAtLeast(0) / 60.0 * PER_HOUR
+        return Math.round(minOf(MAX.toDouble(), h)).toInt()
+    }
+}

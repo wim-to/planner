@@ -3,7 +3,7 @@
 // Everything except accounts and "Start bij aanmelden" is in the synced settings document.
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown16Regular, ArrowSwap16Regular, ArrowUp16Regular, CalendarClock16Regular, ChevronRight16Regular, Delete16Regular, LockClosed16Regular, Open16Regular } from '@fluentui/react-icons';
-import { busyOnly, calendarAddress, calendarsByAccount, groupCalendars } from '../lib/calendars.js';
+import { busyOnly, calendarsByAccount, groupCalendars } from '../lib/calendars.js';
 import { useStore } from '../store/useStore.js';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
@@ -11,7 +11,8 @@ import { LANGUAGE_CHOICES, LANGUAGE_NAMES } from '../lib/language.js';
 import { LEADS, LONG_RUNNING, normalizeNotify } from '../lib/notify.js';
 import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
 import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
-import { MAX_EXTRA_PROPS, extraPropChoices } from '../lib/extraFields.js';
+import { MAX_EXTRA_PROPS, coerceInputValue, defaultString, extraPropChoices } from '../lib/extraFields.js';
+import { ExtraInput } from './ExtraFields.jsx';
 import { dateProps } from '../lib/notion.js';
 import { TOGGL_SCOPES } from '../lib/toggl.js';
 import { isScopeError } from '../lib/google.js';
@@ -23,13 +24,8 @@ const GOOGLE_REMINDERS = 'https://calendar.google.com/calendar/r/settings';
 export function Settings({ onClose }) {
   const t = useT();
   const phone = useMedia('(max-width: 599px)');
-  const syncStatus = useStore((s) => s.syncStatus);
   return (
     <SidePanel title={t('settings.title')} onClose={onClose}>
-      <div className="row muted small" aria-live="polite">
-        <PlaceIcon place="planner" />
-        {t(`syncStatus.${syncStatus}`)}
-      </div>
       <Accounts />
       <Calendars />
       <Projects />
@@ -303,34 +299,6 @@ export function CalendarRole({ cal }) {
   );
 }
 
-/** A calendar someone shared with you: their e-mail address, the calendar ID or its Google Calendar link. */
-function AddSharedCalendar() {
-  const t = useT();
-  const addCalendar = useStore((s) => s.addCalendar);
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const address = calendarAddress(text);
-  return (
-    <Field label={t('settings.calAdd')} place={<PlaceIcon place="google" />}>
-      <form
-        className="row"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!address || busy) return;
-          setBusy(true);
-          if (await addCalendar(address)) setText('');
-          setBusy(false);
-        }}
-      >
-        <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder={t('settings.calAddPlaceholder')} aria-label={t('settings.calAdd')} inputMode="email" autoComplete="off" spellCheck={false} />
-        <button type="submit" className="btn" disabled={!address || busy}>
-          {t('settings.calAddButton')}
-        </button>
-      </form>
-    </Field>
-  );
-}
-
 export function SlotCalendarField() {
   const t = useT();
   const calendars = useStore((s) => s.calendars);
@@ -339,7 +307,7 @@ export function SlotCalendarField() {
   // The Planner calendar is one of the main account's calendars (spec section 3).
   const writable = calendars.filter((c) => c.writable && (c.acct || 'main') === 'main');
   return (
-    <Field label={t('settings.slotCal')} place={<PlaceIcon place="google" />}>
+    <Field label={t('settings.slotCal')}>
       <Select
         value={slotCal || ''}
         onChange={(v) => {
@@ -360,7 +328,6 @@ function Calendars() {
   return (
     <Section id="s-cals" title={t('settings.calendars')}>
       <CalendarList />
-      <AddSharedCalendar />
       <SlotCalendarField />
       <p className="muted small" style={{ margin: 0 }}>{t('settings.slotCalHelp')}</p>
       <div>
@@ -466,7 +433,6 @@ export function ProjectEditor({ project: p, onDeleted, compact = false }) {
           <ColorPicker value={p.color} label={t('settings.projectColorOf', { name: p.name })} onChange={(color) => updateProject(p.id, (x) => ({ ...x, color }))} />
         </div>
       </div>
-      {!compact && <Check label={t('settings.projectHidden')} checked={p.hidden} onChange={(v) => updateProject(p.id, (x) => ({ ...x, hidden: v }))} />}
 
       <h3>{t('settings.sources')}</h3>
       {p.sources.map((src, i) => (
@@ -527,45 +493,79 @@ function SourceRow({ project, index, src }) {
           <Delete16Regular />
         </IconButton>
       </div>
-      {src.type === 'notion' ? <NotionFields project={project} index={index} src={src} /> : src.type === 'gtasks' ? <GoogleTasksFields /> : <ClickUpFields project={project} index={index} src={src} />}
+      {src.type === 'notion' ? <NotionFields project={project} index={index} src={src} /> : src.type === 'gtasks' ? <GoogleTasksFields project={project} index={index} src={src} /> : <ClickUpFields project={project} index={index} src={src} />}
     </div>
   );
 }
 
+/** Changes one source of a project and reloads the tasks. */
+const updateSource = (projectId, index, patch) => {
+  updateProject(projectId, (x) => ({ ...x, sources: x.sources.map((s, i) => (i === index ? { ...s, ...patch } : s)) }));
+  useStore.getState().loadTasks();
+};
+
+/**
+ * A Notion source: the planning and the deadline property, chosen by the user (no guess), and
+ * "only tasks assigned to me". An older source with guessed properties is made explicit once.
+ */
 function NotionFields({ project, index, src }) {
   const t = useT();
   const schemaFor = useStore((s) => s.schemaFor);
-  const [props, setProps] = useState(null);
+  const [schema, setSchema] = useState(null);
   useEffect(() => {
     let live = true;
     schemaFor(src.db).then(
-      (schema) => {
-        if (live) setProps(dateProps(schema));
-      },
-      () => {
-        if (live) setProps([]);
-      },
+      (x) => live && setSchema(x),
+      () => live && setSchema({ props: [] }),
     );
     return () => {
       live = false;
     };
   }, [src.db, schemaFor]);
-  if (!props) return <p className="muted small" style={{ margin: 0 }}>{t('common.loading')}</p>;
-  const guess = sourceFields({}, props);
-  const set = (key, v) => {
-    updateProject(project.id, (x) => ({ ...x, sources: x.sources.map((s, i) => (i === index ? { ...s, [key]: v || null } : s)) }));
-    useStore.getState().loadTasks();
-  };
-  const opts = (auto) => [['', auto ? t('settings.auto', { name: auto }) : t('settings.none')], ...props.map((n) => [n, n])];
+  const manual = src.manual;
+  const fields = schema ? sourceFields(src, dateProps(schema)) : null;
+  const guessP = fields ? fields.planning : null;
+  const guessD = fields ? fields.deadline : null;
+  useEffect(() => {
+    if (schema && !manual) updateSource(project.id, index, { manual: true, planning: guessP, deadline: guessD });
+  }, [schema, manual, guessP, guessD, project.id, index]);
+  if (!schema) return <p className="muted small" style={{ margin: 0 }}>{t('common.loading')}</p>;
+  const props = dateProps(schema);
+  const people = schema.props.filter((p) => p.type === 'people').map((p) => p.name);
+  const opts = (other) => [['', t('settings.none')], ...props.filter((n) => n !== other).map((n) => [n, n])];
+  const set = (key, v) => updateSource(project.id, index, { manual: true, planning: fields.planning, deadline: fields.deadline, [key]: v || null });
+  const hint = !fields.planning && !fields.deadline ? 'settings.datesNone' : !fields.planning ? 'settings.datesDeadlineOnly' : !fields.deadline ? 'settings.datesPlanningOnly' : null;
   return (
-    <div className="grid2">
-      <Field label={t('settings.planningProp')}>
-        <Select value={src.planning || ''} onChange={(v) => set('planning', v)} options={opts(guess.planning)} />
+    <>
+      <div className="grid2">
+        <Field label={t('settings.planningProp')}>
+          <Select value={fields.planning || ''} onChange={(v) => set('planning', v)} options={opts(fields.deadline)} />
+        </Field>
+        <Field label={t('settings.deadlineProp')}>
+          <Select value={fields.deadline || ''} onChange={(v) => set('deadline', v)} options={opts(fields.planning)} />
+        </Field>
+      </div>
+      {hint && <p className="muted small" style={{ margin: 0 }}>{t(hint)}</p>}
+      {people.length > 0 && <Check label={t('settings.mine')} checked={src.mine} onChange={(v) => updateSource(project.id, index, { mine: v })} />}
+      {src.mine && people.length > 1 && (
+        <Field label={t('settings.assigneeProp')}>
+          <Select value={people.includes(src.assignee) ? src.assignee : people[0]} onChange={(v) => updateSource(project.id, index, { assignee: v })} options={people.map((n) => [n, n])} />
+        </Field>
+      )}
+    </>
+  );
+}
+
+/** ClickUp and Google Tasks have one date: the user says whether it is the deadline or the planning. */
+function DateIsField({ project, index, src }) {
+  const t = useT();
+  return (
+    <>
+      <Field label={t('settings.dateIs')}>
+        <Select value={src.dateIs} onChange={(v) => updateSource(project.id, index, { dateIs: v })} options={[['deadline', t('settings.dateIsDeadline')], ['planning', t('settings.dateIsPlanning')]]} />
       </Field>
-      <Field label={t('settings.deadlineProp')}>
-        <Select value={src.deadline || ''} onChange={(v) => set('deadline', v)} options={opts(guess.deadline)} />
-      </Field>
-    </div>
+      <p className="muted small" style={{ margin: 0 }}>{t(src.dateIs === 'planning' ? 'settings.datesPlanningOnly' : 'settings.datesDeadlineOnly')}</p>
+    </>
   );
 }
 
@@ -573,24 +573,14 @@ function ClickUpFields({ project, index, src }) {
   const t = useT();
   return (
     <>
-      <div className="row wrap small muted">
-        <span className="row">
-          {t('task.planning')} <PlaceIcon place="planner" />
-        </span>
-        <span className="row">
-          {t('task.deadline')} <PlaceIcon place="clickup" />
-        </span>
-      </div>
-      <Check
-        label={t('settings.mine')}
-        checked={src.mine}
-        onChange={(v) => {
-          updateProject(project.id, (x) => ({ ...x, sources: x.sources.map((s, i) => (i === index ? { ...s, mine: v } : s)) }));
-          useStore.getState().loadTasks();
-        }}
-      />
+      <DateIsField project={project} index={index} src={src} />
+      <Check label={t('settings.mine')} checked={src.mine} onChange={(v) => updateSource(project.id, index, { mine: v })} />
     </>
   );
+}
+
+function GoogleTasksFields({ project, index, src }) {
+  return <DateIsField project={project} index={index} src={src} />;
 }
 
 /** Notion databases of every connected Notion account; the chosen one carries its `acct`. */
@@ -641,20 +631,6 @@ export function NotionPicker({ title, onClose, onPick }) {
 }
 
 /** Where a Google Tasks source keeps its data: planning in Planner, deadline in Google Tasks. */
-function GoogleTasksFields() {
-  const t = useT();
-  return (
-    <div className="row wrap small muted">
-      <span className="row">
-        {t('task.planning')} <PlaceIcon place="planner" />
-      </span>
-      <span className="row">
-        {t('task.deadline')} <PlaceIcon place="gtasks" />
-      </span>
-    </div>
-  );
-}
-
 /**
  * The Google Tasks lists of every Google account (the main one first); a main sign-in from before
  * the Tasks scope asks to sign in again. The chosen list carries its `acct`.
@@ -1068,6 +1044,13 @@ function TimeFieldsEditor({ cfg, set }) {
       live = false;
     };
   }, [cfg.db, schemaFor]);
+  const titleProp = schema ? schema.titleProp : null;
+  const setRef = useRef(set);
+  setRef.current = set;
+  useEffect(() => {
+    // The description is always the database's title property (Wim, 2026-12-03).
+    if (titleProp && cfg.title !== titleProp) setRef.current({ title: titleProp });
+  }, [titleProp, cfg.title]);
   if (!schema) return <p className="muted small" style={{ margin: 0 }}>{t('common.loading')}</p>;
   const o = timeFieldOptions(schema);
   // Keep the saved value in the list even when the schema no longer has it.
@@ -1075,9 +1058,6 @@ function TimeFieldsEditor({ cfg, set }) {
   const values = o.statusOptions[cfg.status] || [];
   return (
     <div className="grid2">
-      <Field label={t('settings.timeTitleProp')}>
-        <Select value={cfg.title || ''} onChange={(v) => set({ title: v })} options={opts(o.title, cfg.title)} />
-      </Field>
       <Field label={t('settings.timeDateProp')}>
         <Select value={cfg.date || ''} onChange={(v) => set({ date: v })} options={opts(o.date, cfg.date)} />
       </Field>
@@ -1092,9 +1072,6 @@ function TimeFieldsEditor({ cfg, set }) {
       </Field>
       <Field label={t('settings.timeTaskProp')}>
         <Select value={cfg.taskRelation || ''} onChange={(v) => set({ taskRelation: v || null })} options={opts(o.relation, cfg.taskRelation, true)} />
-      </Field>
-      <Field label={t('time.opdracht')}>
-        <Select value={cfg.opdracht || ''} onChange={(v) => set({ opdracht: v || null })} options={opts(o.relation, cfg.opdracht, true)} />
       </Field>
       <ExtraPropsEditor cfg={cfg} schema={schema} set={set} />
     </div>
@@ -1113,6 +1090,25 @@ function ExtraPropsEditor({ cfg, schema, set }) {
   const typeOf = (name) => (choices.find((c) => c.name === name) || {}).type || null;
   const update = (next) => set({ extraProps: next });
   const free = choices.filter((c) => !list.some((ep) => ep.propName === c.name));
+  // The fields with their options (people, related pages), for the default values. Only a change
+  // of database or fields reloads them.
+  const [defs, setDefs] = useState(null);
+  const cfgRef = useRef(cfg);
+  cfgRef.current = cfg;
+  const key = `${cfg.db}|${list.map((ep) => ep.propName).join('|')}`;
+  useEffect(() => {
+    let live = true;
+    useStore
+      .getState()
+      .extraDefs({ time: { ...cfgRef.current } })
+      .then(
+        (x) => live && setDefs(x.defs),
+        () => live && setDefs([]),
+      );
+    return () => {
+      live = false;
+    };
+  }, [key]);
   return (
     <div className="stack" style={{ gridColumn: '1 / -1', gap: 6 }}>
       <span>{t('extra.title')}</span>
@@ -1128,6 +1124,7 @@ function ExtraPropsEditor({ cfg, schema, set }) {
           <IconButton label={t('extra.remove', { name: ep.propName })} onClick={() => update(list.filter((_, j) => j !== i))}>
             <Delete16Regular />
           </IconButton>
+          <ExtraDefault def={(defs || []).find((d) => d.name === ep.propName)} value={ep.defaultValue} onChange={(v) => update(list.map((x, j) => (j === i ? { ...x, defaultValue: v } : x)))} />
         </div>
       ))}
       {list.length < MAX_EXTRA_PROPS && free.length > 0 && (
@@ -1137,6 +1134,20 @@ function ExtraPropsEditor({ cfg, schema, set }) {
       )}
       {!list.length && !free.length && <p className="muted small" style={{ margin: 0 }}>{t('extra.noneAvailable')}</p>}
     </div>
+  );
+}
+
+/** The value a new time entry gets for an extra field (stored as text, as on Android). */
+function ExtraDefault({ def, value, onChange }) {
+  const t = useT();
+  if (!def || def.type === 'date' || def.type === 'files') return null;
+  const current = coerceInputValue(def.type, value);
+  if (def.type === 'checkbox') return <Check label={t('extra.defaultOn')} checked={current === true} onChange={(v) => onChange(defaultString(def.type, v))} />;
+  return (
+    <label className="field" style={{ flexBasis: '100%' }}>
+      <span>{t('extra.default')}</span>
+      <ExtraInput def={def} id={`xd-${def.name.replace(/\W/g, '')}`} value={current} onChange={(v) => onChange(defaultString(def.type, v))} onCommit={() => {}} />
+    </label>
   );
 }
 
@@ -1185,6 +1196,7 @@ function Display() {
           <Select value={s.timeFormat} onChange={(v) => set({ timeFormat: v })} options={[['24h', t('settings.time24')], ['12h', t('settings.time12')]]} />
         </Field>
       </div>
+      <h3>{t('notifySet.time')}</h3>
       <Check label={t('settings.showNotionLink')} checked={s.showNotionLink} onChange={(v) => set({ showNotionLink: v })} />
       <Check label={t('settings.showArchiveAction')} checked={s.showArchiveAction} onChange={(v) => set({ showArchiveAction: v })} />
     </Section>

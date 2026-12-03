@@ -47,14 +47,6 @@ sealed interface Notice {
 
     data object ReadOnlyCalendar : Notice
 
-    /** A shared calendar was added to the Google calendar list. */
-    data class CalendarAdded(val name: String) : Notice
-
-    /** No calendar with that address, or it isn't shared with you. */
-    data object CalendarNotFound : Notice
-
-    /** The Google sign-in lacks the right to change the calendar list: sign in again. */
-    data object CalendarSignInAgain : Notice
 
     data object OrganizerOnly : Notice
 

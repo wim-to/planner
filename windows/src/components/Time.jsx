@@ -1,21 +1,30 @@
-// Tijd: the running timers, the recent entries (Notion and Toggl Track), the new-timer form (shown
-// by "+" and the tab row) and the stop panel when Notion needs an opdracht or a description first.
+// Tijd: the timer in the top bar, the Tijd tab (a column per project for a chosen period), the
+// mini timer's list (running timers and recent entries), the new-timer form (shown by "+" and the
+// Tijd tab) and the stop panel when Notion needs an opdracht or a description first.
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowClockwise20Regular, Delete16Regular, ErrorCircle16Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled } from '@fluentui/react-icons';
+import { ArrowClockwise20Regular, Delete16Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, sameDay } from '../lib/dates.js';
-import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, fmtShortDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtShortDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
 import { currentRunning, recentList, runningTimers, startAt } from '../lib/timeTracking.js';
 import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime } from '../lib/newKinds.js';
+import { filterActive } from '../lib/projectFilter.js';
+import { entryFacets, filterOn, passes } from '../lib/facets.js';
+import { periodRange, timeColumns } from '../lib/timePeriod.js';
+import { TOGGL_EDIT_URL } from '../lib/toggl.js';
+import { ymd } from '../lib/dates.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
 
 /** The running timer in the top bar (description, clock, stop). Nothing when no timer runs: "+" starts one. */
 export function TimerChip() {
   const t = useT();
-  const running = useStore((s) => currentRunning(s.entries, s.activeTimerId));
+  // Planner's own running timer, else a running Toggl timer.
+  const running = useStore((s) => currentRunning(s.entries, s.activeTimerId) || s.togglEntries.find((e) => e.running) || null);
+  const color = useStore((s) => (running ? (s.settings.projects.find((p) => p.id === running.projectId) || {}).color : undefined));
   const stopTimer = useStore((s) => s.stopTimer);
+  const stopTogglTimer = useStore((s) => s.stopTogglTimer);
   const openPanel = useStore((s) => s.openPanel);
   const [, tick] = useState(0);
   useEffect(() => {
@@ -25,13 +34,13 @@ export function TimerChip() {
   }, [running]);
   if (!running) return null;
   return (
-    <div className="timer-chip" role="timer" aria-label={t('timer.running')}>
+    <div className="timer-chip" role="timer" aria-label={t('timer.running')} style={{ '--c': color }}>
       <span className="pulse" aria-hidden="true" />
       <button type="button" className="btn subtle small ellipsis" style={{ padding: 0, minHeight: 24 }} onClick={() => openPanel({ type: 'time', id: running.id })}>
-        <span className="ellipsis hide-phone" style={{ maxWidth: 140 }}>{running.description || t('timer.noDescription')}</span>
+        <span className="ellipsis hide-phone chip-desc" style={{ maxWidth: 140 }}>{running.description || t('timer.noDescription')}</span>
         <span>{clock(Date.now() - running.start.getTime())}</span>
       </button>
-      <IconButton label={t('timer.stop')} onClick={() => stopTimer(running)}>
+      <IconButton label={t('timer.stop')} onClick={() => (running.source === 'toggl' ? stopTogglTimer(running) : stopTimer(running))}>
         <Stop16Filled />
       </IconButton>
     </div>
@@ -222,6 +231,195 @@ function RecentEntries() {
   );
 }
 
+/** The Tijd tab's bar: the period, its total, start a timer and Tijd's own filter. */
+function TimeBar({ total }) {
+  const t = useT();
+  const dur = useDuration();
+  const period = useStore((s) => s.device.timePeriod);
+  const weekStart = useStore((s) => s.settings.weekStart);
+  const setTimePeriod = useStore((s) => s.setTimePeriod);
+  const openPanel = useStore((s) => s.openPanel);
+  const projects = useStore((s) => s.settings.projects);
+  const hidden = useStore((s) => s.device.timeHidden);
+  const canTrack = useStore((s) => canTrackTime(s.settings.projects, s.accounts));
+  const facetFilter = useStore((s) => s.device.timeFilter);
+  const active = filterActive(hidden, projects) || filterOn(facetFilter);
+  const title = t('filter.time');
+  const pick = (kind) => {
+    if (kind !== 'custom') return setTimePeriod({ kind });
+    // Aangepast starts from the days shown now, so the dates only need a small change.
+    const r = periodRange(period, new Date(), weekStart);
+    return setTimePeriod({ kind: 'custom', from: ymd(r.from), to: ymd(new Date(r.to.getTime() - 86400000)) });
+  };
+  const setDay = (key, value) => value && setTimePeriod({ ...period, [key]: value });
+  return (
+    <div className="board-bar">
+      <h2>{t('main.time')}</h2>
+      <Segmented
+        label={t('period.label')}
+        value={period.kind}
+        options={[
+          ['week', t('period.week')],
+          ['month', t('period.month')],
+          ['custom', t('period.custom')],
+        ]}
+        onChange={pick}
+      />
+      {period.kind === 'custom' && (
+        <span className="row" style={{ gap: 4 }}>
+          <input className="input" type="date" aria-label={t('period.from')} value={period.from} max={period.to} onChange={(e) => setDay('from', e.target.value)} style={{ width: 'auto' }} />
+          <span aria-hidden="true">–</span>
+          <input className="input" type="date" aria-label={t('period.to')} value={period.to} min={period.from} onChange={(e) => setDay('to', e.target.value)} style={{ width: 'auto' }} />
+        </span>
+      )}
+      <span className="grow" />
+      <span className="grand-total">
+        <span className="muted">{t('period.total')}</span> <strong>{dur(total)}</strong>
+      </span>
+      {canTrack && (
+        <IconButton label={t('timer.new')} onClick={() => openPanel({ type: 'new', kind: 'timer' })}>
+          <Play20Regular />
+        </IconButton>
+      )}
+      <IconButton label={active ? t('filter.activeLabel', { title }) : title} className={`icon-btn${active ? ' has-dot' : ''}`} onClick={() => openPanel({ type: 'timeFilter' })}>
+        {active ? <Filter20Filled /> : <Filter20Regular />}
+      </IconButton>
+    </div>
+  );
+}
+
+/** One entry of a Tijd column: description and where it is kept, date and times, duration, actions. */
+function TimeCard({ e, color }) {
+  const t = useT();
+  const locale = useLocale();
+  const dur = useDuration();
+  const now = useStore((s) => s.now);
+  const project = useStore((s) => s.settings.projects.find((p) => p.id === e.projectId));
+  const showNotionLink = useStore((s) => s.settings.showNotionLink);
+  const showArchiveAction = useStore((s) => s.settings.showArchiveAction);
+  const { restartEntry, deleteEntry, deleteTogglEntry, stopTimer, stopTogglTimer, startTogglTimer, openPanel, platform } = useStore.getState();
+  const isToggl = e.source === 'toggl';
+  const title = e.description || t('timer.noDescription');
+  const end = e.end || (e.running ? new Date(now) : null);
+  const minutes = end ? (end - e.start) / 60000 : 0;
+  return (
+    <div className={`card time-card${e.running ? ' running' : ''}`} style={{ '--c': color }}>
+      <span className="bar" aria-hidden="true" />
+      <button type="button" className="body" onClick={() => openPanel({ type: 'time', id: e.id })}>
+        <div className="ttl">
+          <span className="ellipsis">{title}</span>
+          <span className="dur">{dur(minutes)}</span>
+        </div>
+        <div className="meta">
+          <PlaceIcon place={isToggl ? 'toggl' : 'notion'} />
+          <span className="ellipsis">
+            {fmtShortDate(e.start, locale)} {fmtTime(e.start)}–{e.running ? t('time.now') : e.end ? fmtTime(e.end) : ''}
+          </span>
+        </div>
+      </button>
+      <div className="acts">
+        {showNotionLink && (isToggl ? (
+          <IconButton label={t('toggl.open')} onClick={() => platform.openExternal(TOGGL_EDIT_URL)}>
+            <Open16Regular />
+          </IconButton>
+        ) : (
+          e.url && (
+            <IconButton label={t('task.openNotion')} onClick={() => platform.openExternal(e.url)}>
+              <Open16Regular />
+            </IconButton>
+          )
+        ))}
+        {showArchiveAction && (
+          <IconButton label={t('common.delete')} className="icon-btn danger" onClick={() => (isToggl ? deleteTogglEntry(e) : deleteEntry(e))}>
+            <Delete16Regular />
+          </IconButton>
+        )}
+        {e.running ? (
+          <IconButton label={t('timer.stopThis', { title })} onClick={() => (isToggl ? stopTogglTimer(e) : stopTimer(e))}>
+            <Stop16Filled />
+          </IconButton>
+        ) : (
+          (!isToggl || (project && project.toggl)) && (
+            <IconButton label={t('timer.restart')} onClick={() => (isToggl ? startTogglTimer({ projectId: e.projectId, description: e.description, togglProjectId: e.togglProjectId }) : restartEntry(e))}>
+              <Play16Filled />
+            </IconButton>
+          )
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The Tijd tab: a column per project with time tracking (as the Taken tab's columns), each with
+ * its total for the chosen period and its entries, newest first; the grand total in the bar.
+ */
+export function TimeBoard() {
+  const t = useT();
+  const dur = useDuration();
+  const board = useStore((s) => s.timeBoard);
+  const live = useStore((s) => s.entries);
+  const togglLive = useStore((s) => s.togglEntries);
+  const recent = useStore((s) => s.recent.list);
+  const projects = useStore((s) => s.settings.projects);
+  const hidden = useStore((s) => s.device.timeHidden);
+  const facetFilter = useStore((s) => s.device.timeFilter);
+  const period = useStore((s) => s.device.timePeriod);
+  const weekStart = useStore((s) => s.settings.weekStart);
+  const notionErrors = useStore((s) => s.timeErrors);
+  const now = useStore((s) => s.now);
+  const loadTimeBoard = useStore((s) => s.loadTimeBoard);
+  // A start, stop, edit or delete reloads "Recent": the period follows.
+  useEffect(() => {
+    loadTimeBoard();
+  }, [recent, loadTimeBoard]);
+  const { from, to } = periodRange(period, new Date(now), weekStart);
+  // What this device just changed (the calendar's entries, Toggl's list) wins over the period's copy.
+  const merged = useMemo(() => {
+    const byId = new Map(board.entries.map((e) => [e.id, e]));
+    for (const e of [...live, ...togglLive]) if (byId.has(e.id) || e.running || (e.start >= from && e.start < to)) byId.set(e.id, e);
+    return [...byId.values()].filter((e) => passes(e, facetFilter, entryFacets));
+  }, [board.entries, live, togglLive, from, to, facetFilter]);
+  const { columns, total } = timeColumns({ entries: merged, projects, hidden, from, to, now: new Date(now) });
+  const errors = { ...notionErrors, ...board.errors };
+  const tracking = projects.some((p) => p.time || p.toggl);
+  return (
+    <div className="board-view">
+      <TimeBar total={total} />
+      <div className="board-body">
+        {Object.entries(errors).map(([pid, err]) => (
+          <div key={pid} className="error-line" style={{ marginBottom: 10 }}>
+            <ErrorCircle16Regular aria-hidden="true" style={{ flex: 'none', marginTop: 2 }} />
+            {t('time.loadError', { project: (projects.find((p) => p.id === pid) || {}).name || '', error: err })}
+          </div>
+        ))}
+        {!tracking ? (
+          <p className="empty">{t('time.notSetUp')}</p>
+        ) : (
+          <div className="cols">
+            {columns.map((c) => {
+              const name = c.project ? c.project.name : t('slot.noProject');
+              return (
+                <section key={c.projectId || 'none'} className="bucket" aria-label={`${name}, ${dur(c.minutes)}`}>
+                  <h3>
+                    <span className="sq" style={{ '--c': c.project ? c.project.color : undefined }} aria-hidden="true" />
+                    <span className="grow ellipsis">{name}</span>
+                    <span className="col-total">{dur(c.minutes)}</span>
+                  </h3>
+                  {c.entries.map((e) => (
+                    <TimeCard key={e.id} e={e} color={c.project ? c.project.color : undefined} />
+                  ))}
+                  {!c.entries.length && <p className="muted small" style={{ margin: '4px 2px' }}>{board.loading ? t('common.loading') : t('period.none')}</p>}
+                </section>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** The Windows mini timer: a small window (always on top when chosen) with only the timer, as Time Tracker. */
 export function MiniTimer() {
   const t = useT();
@@ -312,8 +510,10 @@ export function useOpdrachtOptions(project) {
 export function TimerForm({ onDone, task = null }) {
   const t = useT();
   const allProjects = useStore((s) => s.settings.projects);
-  const projects = allProjects.filter((p) => p.time);
+  // Projects with a Notion time database or Toggl Track.
+  const projects = allProjects.filter((p) => p.time || p.toggl);
   const startTimer = useStore((s) => s.startTimer);
+  const startTogglTimer = useStore((s) => s.startTogglTimer);
   const storage = useStore((s) => s.platform && s.platform.storage);
   // The task's project, else the project of the last timer started on this device, else the first.
   const [projectId, setProjectId] = useState(() => {
@@ -330,8 +530,13 @@ export function TimerForm({ onDone, task = null }) {
   useEffect(() => {
     if (info) setExtra(initialExtraValues(info.defs));
   }, [info]);
+  const toggl = !!(project && !project.time && project.toggl);
   const submit = async (e) => {
     e.preventDefault();
+    if (toggl) {
+      if (await startTogglTimer({ projectId, description, start: since ? startAt(since) : undefined })) onDone();
+      return;
+    }
     if (!info) return;
     if (await startTimer({ projectId, description, task, start: since ? startAt(since) : null, opdrachtId: opdracht || (options && options.length === 1 ? options[0].id : null), extraValues: extra })) onDone();
   };
@@ -364,9 +569,9 @@ export function TimerForm({ onDone, task = null }) {
             </select>
           </Field>
         )}
-        <ExtraFields info={info} values={extra} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />
+        {!toggl && <ExtraFields info={info} values={extra} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />}
         <PanelActions>
-          <button type="submit" form="timer-form" className="btn primary" disabled={!projectId || !info}>
+          <button type="submit" form="timer-form" className="btn primary" disabled={!projectId || (!toggl && !info)}>
             <Play16Filled /> {t('timer.start')}
           </button>
         </PanelActions>

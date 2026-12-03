@@ -35,6 +35,9 @@ data class PlannerSettings(
 ) {
     fun project(id: String?): Project? = projects.firstOrNull { it.id == id }
 
+    /** The type an extra field of a project's time database was chosen with (for the filters), or null. */
+    fun extraType(projectId: String, name: String): String? = project(projectId)?.time?.extraProps?.firstOrNull { it.propName == name }?.type
+
     fun projectByName(name: String?): Project? {
         val n = name?.trim()?.lowercase() ?: return null
         if (n.isEmpty()) return null
@@ -100,6 +103,14 @@ sealed interface TaskSource {
 
     /** Stable key for errors and caches. */
     val key: String
+
+    companion object {
+        /** `dateIs` of a ClickUp or Google Tasks source: the one date is the deadline, or the planning. */
+        const val DEADLINE = "deadline"
+        const val PLANNING = "planning"
+
+        fun dateIs(value: String?): String = if (value == PLANNING) PLANNING else DEADLINE
+    }
 }
 
 data class NotionSource(
@@ -109,6 +120,15 @@ data class NotionSource(
     val deadline: String? = null,
     override val raw: JsonObject = JsonObject(emptyMap()),
     override val acct: String? = null,
+    /**
+     * The planning and deadline are exactly the ones chosen ("Geen" allowed, no guess; Wim,
+     * 2026-12-03). An older source without it uses the stored names, else the guess
+     * ([TaskDates.sourceFields]), and Settings writes it back as chosen.
+     */
+    val manual: Boolean = false,
+    /** Only pages whose people property [assignee] (the first one when null) holds the signed-in Notion user. */
+    val mine: Boolean = false,
+    val assignee: String? = null,
 ) : TaskSource {
     override val key: String get() = "notion:$db"
 }
@@ -124,6 +144,8 @@ data class ClickUpSource(
     val team: String? = null,
     override val raw: JsonObject = JsonObject(emptyMap()),
     override val acct: String? = null,
+    /** What the task's one date is: [TaskSource.DEADLINE] (default) or [TaskSource.PLANNING]. */
+    val dateIs: String = TaskSource.DEADLINE,
 ) : TaskSource {
     override val key: String get() = "clickup:$level:$id"
 }
@@ -134,6 +156,8 @@ data class GoogleTasksSource(
     override val title: String,
     override val raw: JsonObject = JsonObject(emptyMap()),
     override val acct: String? = null,
+    /** What the task's one date is: [TaskSource.DEADLINE] (default) or [TaskSource.PLANNING]. */
+    val dateIs: String = TaskSource.DEADLINE,
 ) : TaskSource {
     override val key: String get() = "gtasks:$id"
 }
@@ -283,12 +307,17 @@ object SettingsCodec {
     private fun decodeSource(o: JsonObject?): TaskSource? {
         if (o == null) return null
         return when (o.s("type")) {
-            "notion" -> o.s("db")?.let { NotionSource(it, o.s("title").orEmpty(), o.s("planning"), o.s("deadline"), o, acctOf(o)) }
+            "notion" -> o.s("db")?.takeIf { it.isNotEmpty() }?.let {
+                NotionSource(
+                    it, o.s("title").orEmpty(), o.s("planning")?.ifEmpty { null }, o.s("deadline")?.ifEmpty { null }, o, acctOf(o),
+                    manual = o.b("manual") == true, mine = o.b("mine") == true, assignee = o.s("assignee")?.ifEmpty { null },
+                )
+            }
             "clickup" -> {
                 val level = o.s("level")?.takeIf { it in listOf("workspace", "space", "folder", "list") } ?: return null
-                o.s("id")?.let { ClickUpSource(level, it, o.s("title").orEmpty(), o.b("mine") ?: false, o.s("team"), o, acctOf(o)) }
+                o.s("id")?.let { ClickUpSource(level, it, o.s("title").orEmpty(), o.b("mine") ?: true, o.s("team"), o, acctOf(o), TaskSource.dateIs(o.s("dateIs"))) }
             }
-            "gtasks" -> o.s("id")?.let { GoogleTasksSource(it, o.s("title").orEmpty(), o, acctOf(o)) }
+            "gtasks" -> o.s("id")?.let { GoogleTasksSource(it, o.s("title").orEmpty(), o, acctOf(o), TaskSource.dateIs(o.s("dateIs"))) }
             else -> null
         }
     }
@@ -296,6 +325,13 @@ object SettingsCodec {
     private fun decodeTime(o: JsonObject?): TimeConfig? {
         if (o == null) return null
         val db = o.s("db") ?: return null
+        // "Opdracht" is no longer a field of its own (Wim, 2026-12-03): an old one becomes a
+        // required extra field of type relation, first in the list (as Windows' normalizeTime).
+        var extraProps = ExtraFields.decode(o["extraProps"])
+        val opdracht = o.s("opdracht")?.takeIf { it.isNotEmpty() }
+        if (opdracht != null && extraProps.none { it.propName == opdracht }) {
+            extraProps = (listOf(ExtraProp(opdracht, "relation", required = true)) + extraProps).take(ExtraFields.MAX)
+        }
         return TimeConfig(
             db = db,
             title = o.s("title").orEmpty(),
@@ -304,11 +340,11 @@ object SettingsCodec {
             running = o.s("running").orEmpty(),
             done = o.s("done").orEmpty(),
             taskRelation = o.s("taskRelation")?.takeIf { it.isNotBlank() },
-            opdracht = o.s("opdracht")?.takeIf { it.isNotBlank() },
+            opdracht = null,
             roundingMinutes = (o.i("roundingMinutes") ?: 15).takeIf { it in ROUNDING } ?: 15,
             descriptionRequired = o.b("descriptionRequired") ?: false,
             dbTitle = o.s("dbTitle"),
-            extraProps = ExtraFields.decode(o["extraProps"]),
+            extraProps = extraProps,
             raw = o,
             acct = acctOf(o),
         )
@@ -367,6 +403,7 @@ object SettingsCodec {
         is NotionSource -> overlay(
             src.raw,
             mapOf("type" to JsonPrimitive("notion"), "db" to JsonPrimitive(src.db), "title" to JsonPrimitive(src.title), "planning" to str(src.planning), "deadline" to str(src.deadline),
+                "manual" to JsonPrimitive(src.manual), "mine" to JsonPrimitive(src.mine), "assignee" to str(src.assignee),
                 "acct" to src.acct?.let(::JsonPrimitive),
             ),
         )
@@ -375,12 +412,13 @@ object SettingsCodec {
             mapOf(
                 "type" to JsonPrimitive("clickup"), "level" to JsonPrimitive(src.level), "id" to JsonPrimitive(src.id),
                 "title" to JsonPrimitive(src.title), "mine" to JsonPrimitive(src.mine), "team" to src.team?.let(::JsonPrimitive),
+                "dateIs" to JsonPrimitive(src.dateIs),
                 "acct" to src.acct?.let(::JsonPrimitive),
             ),
         )
         is GoogleTasksSource -> overlay(
             src.raw,
-            mapOf("type" to JsonPrimitive("gtasks"), "id" to JsonPrimitive(src.id), "title" to JsonPrimitive(src.title), "acct" to src.acct?.let(::JsonPrimitive)),
+            mapOf("type" to JsonPrimitive("gtasks"), "id" to JsonPrimitive(src.id), "title" to JsonPrimitive(src.title), "dateIs" to JsonPrimitive(src.dateIs), "acct" to src.acct?.let(::JsonPrimitive)),
         )
     }
 

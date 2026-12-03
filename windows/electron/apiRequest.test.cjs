@@ -74,6 +74,19 @@ test('adds the token per service (ClickUp without Bearer, Notion with its versio
   assert.equal(seen[4].init.headers.Authorization, 'Bearer g1', 'Google Tasks uses the Google sign-in');
   await api.request('gtasks', { path: 'users/@me/lists' });
   assert.equal(seen[5].url, 'https://www.googleapis.com/tasks/v1/users/@me/lists');
+  await api.request('contacts', { path: 'otherContacts', query: { readMask: 'names,emailAddresses', pageSize: 1000 } });
+  assert.equal(seen[6].url, 'https://people.googleapis.com/v1/otherContacts?readMask=names%2CemailAddresses&pageSize=1000');
+  assert.equal(seen[6].init.headers.Authorization, 'Bearer g1', 'Google Contacts uses the Google sign-in');
+});
+
+test('Google Contacts: only the three reads, never a change', () => {
+  for (const path of ['people/me/connections', 'people:listDirectoryPeople', 'otherContacts']) assert.equal(validate('contacts', { path }).path, path);
+  assert.equal(validate('contacts', { path: 'otherContacts', acct: 'a1234567890' }).acct, 'a1234567890');
+  assert.equal(validate('contacts', { path: 'otherContacts', acct: 'main' }).acct, 'main');
+  assert.throws(() => validate('contacts', { path: 'people/c123' }), /Invalid path/);
+  assert.throws(() => validate('contacts', { path: 'people:createContact' }), /Invalid path/);
+  assert.throws(() => validate('contacts', { method: 'POST', path: 'otherContacts', body: {} }), /Method not allowed/);
+  assert.throws(() => validate('contacts', { method: 'DELETE', path: 'otherContacts' }), /Method not allowed/);
 });
 
 test('renews once on 401 and retries; without a sign-in it answers 401 without calling out', async () => {
@@ -117,7 +130,13 @@ test('Toggl: only GET, Basic authorization, and a refused key is retried only wi
   assert.equal(used[0].url, 'https://api.track.toggl.com/api/v9/me/time_entries?start_date=2026-11-01T00%3A00%3A00Z');
   assert.equal(used[0].auth, `Basic ${Buffer.from('k1:api_token').toString('base64')}`);
   assert.equal(used.length, 2);
-  for (const method of ['POST', 'PATCH']) assert.throws(() => validate('toggl', { method, path: 'me' }), /Method not allowed/);
+  for (const method of ['POST', 'PATCH']) assert.throws(() => validate('toggl', { method, path: 'me' }), /Invalid path/);
+  assert.throws(() => validate('toggl', { method: 'HEAD', path: 'me' }), /Method not allowed/);
+  assert.equal(validate('toggl', { method: 'POST', path: 'workspaces/5/time_entries', body: { duration: -1 } }).method, 'POST');
+  assert.equal(validate('toggl', { method: 'PATCH', path: 'workspaces/5/time_entries/9/stop' }).method, 'PATCH');
+  assert.throws(() => validate('toggl', { method: 'POST', path: 'workspaces/5/time_entries/9' }), /Invalid path/);
+  assert.throws(() => validate('toggl', { method: 'PATCH', path: 'workspaces/5/time_entries/9' }), /Invalid path/);
+  assert.throws(() => validate('toggl', { method: 'POST', path: 'workspaces/5/projects' }), /Invalid path/);
 });
 
 test('Toggl: only a time entry can be changed or deleted', () => {

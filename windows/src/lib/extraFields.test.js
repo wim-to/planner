@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MAX_EXTRA_PROPS,
+  autoFillRelations,
+  defaultString,
   buildPropertyValue,
   coerceInputValue,
   emptyPropertyValue,
@@ -124,4 +126,24 @@ test('a start without values (from a task) writes only the fields that have a de
     Tags: { multi_select: [{ name: 'a' }, { name: 'b' }] },
     Billable: { checkbox: true },
   });
+});
+
+test('a default value is stored as text, empty as null', () => {
+  assert.equal(defaultString('checkbox', true), 'true');
+  assert.equal(defaultString('checkbox', false), null);
+  assert.equal(defaultString('multi_select', ['A', 'B']), 'A,B');
+  assert.equal(defaultString('multi_select', []), null);
+  assert.equal(defaultString('number', ' 3 '), '3');
+  assert.equal(defaultString('select', ''), null);
+  assert.deepEqual(coerceInputValue('multi_select', defaultString('multi_select', ['A', 'B'])), ['A', 'B']);
+});
+
+test('a required relation with one option is filled in at stop; more options or optional ones are not', () => {
+  const defs = [
+    { name: 'Opdracht', type: 'relation', required: true, options: [{ id: 'o1', name: 'Klant X' }] },
+    { name: 'Ander', type: 'relation', required: true, options: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }] },
+    { name: 'Vrij', type: 'relation', required: false, options: [{ id: 'v', name: 'V' }] },
+  ];
+  assert.deepEqual(autoFillRelations(defs, {}), { Opdracht: 'o1' });
+  assert.deepEqual(autoFillRelations(defs, { Opdracht: 'x' }), { Opdracht: 'x' });
 });

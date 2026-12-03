@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGoogle, fromGoogle, isNetworkError, withAccount } from './google.js';
-import { createNotion, parseSchema, statusInfo, taskFromPage } from './notion.js';
+import { assigneeProp, createNotion, parseSchema, statusInfo, taskFilter, taskFromPage } from './notion.js';
 import { createClickUp, dueFromClickUp, dueToClickUp, taskFromClickUp } from './clickup.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -176,4 +176,16 @@ test('Google: an event organized by the shared calendar itself counts as your ow
   const times = { start: { dateTime: '2026-11-28T09:00:00Z' }, end: { dateTime: '2026-11-28T10:00:00Z' } };
   assert.equal(fromGoogle({ id: 'x', ...times, organizer: { email: 'an@x.be' } }, 'an@x.be').organizerSelf, true);
   assert.equal(fromGoogle({ id: 'x', ...times, organizer: { email: 'baas@x.be' } }, 'an@x.be').organizerSelf, false);
+});
+
+test('Notion tasks: not complete and, with "assigned to me", on the chosen or first people property', () => {
+  const schema = { props: [{ name: 'Status', type: 'status' }, { name: 'Eigenaar', type: 'people' }, { name: 'Wie', type: 'people' }] };
+  const status = { name: 'Status', done: ['Klaar'] };
+  assert.deepEqual(taskFilter({}, schema, status, 'me'), { and: [{ property: 'Status', status: { does_not_equal: 'Klaar' } }] });
+  assert.equal(assigneeProp({}, schema), 'Eigenaar');
+  assert.equal(assigneeProp({ assignee: 'Wie' }, schema), 'Wie');
+  assert.deepEqual(taskFilter({ mine: true, assignee: 'Wie' }, schema, status, 'me').and[1], { property: 'Wie', people: { contains: 'me' } });
+  // Without the person's id (an internal integration) the filter is left out.
+  assert.equal(taskFilter({ mine: true }, schema, null, null), undefined);
+  assert.deepEqual(taskFilter({ mine: true }, schema, null, 'me'), { and: [{ property: 'Eigenaar', people: { contains: 'me' } }] });
 });
