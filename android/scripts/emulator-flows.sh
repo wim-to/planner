@@ -538,19 +538,23 @@ sleep 12
 adb shell dumpsys deviceidle unforce > /dev/null
 widget_check after-doze
 # A restart of the phone, still without network: the widget shows the saved day again.
-adb logcat -d > "$OUT/logcat-before-reboot.txt"
-adb reboot
-adb wait-for-device
-for i in $(seq 1 90); do
-  [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break
-  sleep 2
-done
-sleep 10
-adb shell input keyevent KEYCODE_WAKEUP
-adb shell wm dismiss-keyguard > /dev/null 2>&1
-adb shell settings put global hide_error_dialogs 1
-adb shell svc power stayon true
-sleep 20
+# reboot: restarts the phone and waits until it is unlocked again (the log so far is kept).
+reboot() {
+  adb logcat -d >> "$OUT/logcat-before-reboot.txt"
+  adb reboot
+  adb wait-for-device
+  for i in $(seq 1 90); do
+    [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break
+    sleep 2
+  done
+  sleep 10
+  adb shell input keyevent KEYCODE_WAKEUP
+  adb shell wm dismiss-keyguard > /dev/null 2>&1
+  adb shell settings put global hide_error_dialogs 1
+  adb shell svc power stayon true
+  sleep 20
+}
+reboot
 widget_check after-reboot
 # A refresh after the restart, still offline, and then with the network back.
 adb shell cmd jobscheduler run -f $PKG $JOB > /dev/null
@@ -565,6 +569,21 @@ widget_check online-again
 adb install -r -g "$APK" > /dev/null || log "reinstall failed"
 sleep 5
 widget_check after-update
+# An app the phone thinks is rarely used (standby bucket "rare", or "restricted" by battery
+# saving) gets its background work delayed for hours: the widget must still come back after a
+# restart and after an update.
+for bucket in rare restricted; do
+  adb shell am set-standby-bucket $PKG $bucket
+  reboot
+  log "standby bucket after the restart: $(adb shell am get-standby-bucket $PKG | tr -d '\r')"
+  widget_check after-reboot-$bucket
+  adb shell am set-standby-bucket $PKG $bucket
+  adb install -r -g "$APK" > /dev/null || log "reinstall failed"
+  adb shell am set-standby-bucket $PKG $bucket
+  sleep 5
+  widget_check after-update-$bucket
+done
+adb shell am set-standby-bucket $PKG active
 front
 
 # ------------------------------------------------------------------ dark theme and empty data
