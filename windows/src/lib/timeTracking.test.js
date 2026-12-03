@@ -58,6 +58,13 @@ test('a running page made by any app is read as running', () => {
   assert.equal(e.running, true);
   assert.equal(e.description, 'Mail');
   assert.deepEqual(e.taskIds, ['t']);
+  // The timer's own status is no filter value.
+  assert.equal(e.facets.some(([id]) => id === 'status'), false);
+});
+
+test('a time entry carries its page properties as filter values', () => {
+  const page = { id: 'p', url: 'u', properties: { Naam: { type: 'title', title: [] }, Status: { type: 'status', status: { name: 'Gestopt' } }, Soort: { type: 'select', select: { name: 'Overleg' } }, Tags: { type: 'multi_select', multi_select: [{ name: 'A' }, { name: 'B' }] } } };
+  assert.deepEqual(entryFromPage(page, cfg, 'proj').facets, [['prop:Soort', 'Overleg'], ['prop:Tags', 'A'], ['prop:Tags', 'B']]);
 });
 
 test('opdracht: the only option, else the remembered one, else ask', () => {

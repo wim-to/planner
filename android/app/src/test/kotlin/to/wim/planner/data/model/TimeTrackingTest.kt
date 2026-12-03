@@ -72,6 +72,20 @@ class TimeTrackingTest {
     }
 
     @Test
+    fun `a time entry carries its page properties as filter values, not the timer's own status`() {
+        val page = PlannerJson.parseToJsonElement(
+            """{"id":"12345678-1234-1234-1234-123456789abc","url":"u","properties":{
+              "Naam":{"type":"title","title":[]},
+              "Datum":{"type":"date","date":{"start":"2026-11-28T09:00:00.000+01:00","end":"2026-11-28T10:00:00.000+01:00"}},
+              "Status":{"type":"status","status":{"name":"Klaar"}},
+              "Soort":{"type":"select","select":{"name":"Overleg"}},
+              "Tags":{"type":"multi_select","multi_select":[{"name":"A"},{"name":"B"}]}}}""",
+        ).jsonObject
+        val e = TimeTracking.parseEntry(page, cfg, "p1", zone)!!
+        assertEquals(listOf(Facet("prop:Soort", "Overleg"), Facet("prop:Tags", "A"), Facet("prop:Tags", "B")), e.facets)
+    }
+
+    @Test
     fun `day totals count only the part on that day`() {
         val entries = listOf(
             TimeEntry("1", "p", "", Dates.parse("2026-11-27T23:30:00", zone)!!, at("00:30")),

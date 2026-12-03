@@ -70,7 +70,7 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
             Person(o.s("id") ?: o.l("id")?.toString() ?: return@mapNotNull null, o.s("username") ?: o.s("email").orEmpty(), o.s("email"))
         }
 
-    /** Open tasks of a source (include_closed=false, subtasks=true), all pages. */
+    /** The tasks of a source (subtasks=true): open ones, or with [ClickUpSource.openOnly] off closed ones too; all pages. */
     suspend fun tasks(source: ClickUpSource, team: String, me: String?): List<JsonObject> {
         val out = mutableListOf<JsonObject>()
         var page = 0
@@ -100,7 +100,7 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
             CuUser(u.s("id") ?: u.l("id")?.toString().orEmpty(), u.s("username").orEmpty(), u.s("timezone"), u.s("email"))
 
         fun query(source: ClickUpSource, me: String?): String {
-            val parts = mutableListOf("include_closed=false", "subtasks=true")
+            val parts = mutableListOf("include_closed=${!source.openOnly}", "subtasks=true")
             when (source.level) {
                 "space" -> parts += "space_ids%5B%5D=${enc(source.id)}"
                 "folder" -> parts += "project_ids%5B%5D=${enc(source.id)}"
@@ -145,7 +145,8 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
             val id = o.s("id") ?: return null
             val st = o.o("status")
             val type = st.s("type") ?: "open"
-            if (type == "closed" || type == "done") return null
+            // Closed tasks only from a source that loads them ("Alleen onvoltooide taken" off).
+            if ((type == "closed" || type == "done") && source.openOnly) return null
             val due = o.l("due_date")
             val dueDay = dueDay(due, accountZone)
             // A source whose date is the planning keeps a due moment as a moment (it is placed in the calendar).
@@ -160,6 +161,7 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
                 status = st.s("status"),
                 statusGroup = when (type) {
                     "open" -> "to_do"
+                    "closed", "done" -> type
                     else -> "in_progress"
                 },
                 statusColor = st.s("color"),

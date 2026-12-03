@@ -20,6 +20,7 @@ test('lists and open tasks are paged through the gtasks door', async () => {
     { status: 200, data: { items: [{ id: 'L1', title: 'Werk' }], nextPageToken: 'n' } },
     { status: 200, data: { items: [{ id: 'L2', title: 'Thuis' }] } },
     { status: 200, data: { items: [{ id: 't1', title: 'A' }] } },
+    { status: 200, data: { items: [] } },
   ]);
   const g = createGoogleTasks(request);
   assert.deepEqual(await g.lists(), [{ id: 'L1', name: 'Werk' }, { id: 'L2', name: 'Thuis' }]);
@@ -29,6 +30,9 @@ test('lists and open tasks are paged through the gtasks door', async () => {
   assert.equal((await g.tasks('L 1')).length, 1);
   assert.equal(calls[2].path, 'lists/L%201/tasks');
   assert.equal(calls[2].query.showCompleted, false);
+  await g.tasks('L1', false);
+  assert.equal(calls[3].query.showCompleted, true);
+  assert.equal(calls[3].query.showHidden, true);
   assert.equal(calls[2].query.showHidden, false);
   assert.equal(calls[2].query.maxResults, 100);
 });

@@ -2,6 +2,7 @@ package to.wim.planner.data.model
 
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -26,6 +27,33 @@ class FacetsTest {
         val cu = task("cu:1", SourceKind.CLICKUP, status = "open", priority = "high", tags = listOf("x"), people = listOf(Person("1", "an")))
         assertEquals(f("src" to "clickup", "status" to "open", "priority" to "high", "tags" to "x", "assignee" to "an"), Facets.taskFacets(cu))
         assertEquals(f("src" to "gtasks"), Facets.taskFacets(task("gtasks:1", SourceKind.GTASKS)))
+    }
+
+    @Test
+    fun `complete tasks show only when the status filter picks their status`() {
+        val gt = task("gtasks:1", SourceKind.GTASKS).copy(statusGroup = "complete")
+        assertEquals(f("src" to "gtasks", "status" to Facets.DONE_VALUE), Facets.taskFacets(gt))
+        assertFalse(Facets.doneChosen(gt, emptyMap()))
+        assertFalse(Facets.doneChosen(gt, mapOf("src" to listOf("gtasks"))))
+        assertTrue(Facets.doneChosen(gt, mapOf("status" to listOf(Facets.DONE_VALUE))))
+        val cu = task("cu:1", SourceKind.CLICKUP, status = "closed").copy(statusGroup = "closed")
+        assertTrue(Facets.doneChosen(cu, mapOf("status" to listOf("closed"))))
+        assertFalse(Facets.doneChosen(cu, mapOf("status" to listOf("open"))))
+    }
+
+    @Test
+    fun `a Notion time entry filters on its page properties too`() {
+        val e = TimeEntry("abc", "p", "", 0, facets = f("prop:Soort" to "Overleg", "prop:Factureerbaar" to "yes"))
+        assertEquals(f("src" to "notion", "prop:Soort" to "Overleg", "prop:Factureerbaar" to "yes"), Facets.entryFacets(e))
+        assertTrue(Facets.passes(e, mapOf("prop:Soort" to listOf("Overleg"))) { Facets.entryFacets(it) })
+    }
+
+    @Test
+    fun `notion facets leave out the properties asked to skip`() {
+        val props = PlannerJson.parseToJsonElement(
+            """{"Status":{"type":"status","status":{"name":"Gestopt"}},"Soort":{"type":"select","select":{"name":"Overleg"}}}""",
+        ).jsonObject
+        assertEquals(f("prop:Soort" to "Overleg"), Facets.notionFacets(props, listOf("Status")))
     }
 
     @Test

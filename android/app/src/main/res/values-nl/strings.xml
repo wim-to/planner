@@ -129,6 +129,7 @@
     <string name="group_next_month">Volgende maand</string>
     <string name="group_later">Later</string>
     <string name="group_none">Zonder deadline</string>
+    <string name="group_done">Voltooid</string>
     <string name="not_planned">Niet ingepland</string>
     <string name="planning">Planning</string>
     <string name="task_properties">Eigenschappen</string>
@@ -149,7 +150,6 @@
     <string name="timer_start_for">Timer starten voor %1$s</string>
     <string name="timer_stop">Stoppen</string>
     <string name="timer_started_at">Start</string>
-    <string name="timer_started_at_hint">Leeg: nu.</string>
     <string name="timer_stop_at">Einde</string>
     <string name="timer_stop_at_hint">Leeg: nu.</string>
     <string name="timer_switch_title">Timer wisselen?</string>
@@ -236,6 +236,7 @@
     <string name="source_add_clickup">ClickUp-locatie toevoegen</string>
     <string name="source_remove">Bron verwijderen</string>
     <string name="source_mine">Alleen taken die aan mij toegewezen zijn</string>
+    <string name="source_open_only">Alleen onvoltooide taken</string>
     <string name="field_planning_property">Planningsveld</string>
     <string name="field_deadline_property">Deadlineveld</string>
     <string name="pick_database">Kies een database</string>
@@ -484,9 +485,8 @@
     <string name="task_planned">Ingepland</string>
     <string name="resize_handle">Sleep om het einde te wijzigen</string>
     <string name="more_actions">Meer acties</string>
-    <string name="filter_calendar">Tonen</string>
+    <string name="filter_calendar">Agenda</string>
     <string name="view_label">Weergave</string>
-    <string name="filter_calendar_only">Deze filteren de agenda. Taken en Tijd hebben elk hun eigen filter.</string>
     <string name="filter_active">filter aan</string>
     <string name="slot_merge_hint">Samen in een tijdslot</string>
     <string name="notice_merged">In een tijdslot gezet</string>
@@ -518,6 +518,17 @@
     <string name="filter_group_deadline">Op deadline</string>
     <string name="filter_group_project">Per project</string>
     <string name="filter_clear">Filters wissen</string>
+    <string name="filter_dates">Datum</string>
+    <string name="filter_date_deadline">Deadline</string>
+    <string name="filter_date_planning">Planning</string>
+    <string name="filter_range_any">Alle</string>
+    <string name="filter_range_overdue">Voorbij</string>
+    <string name="filter_range_today">Vandaag</string>
+    <string name="filter_range_this_week">Deze week</string>
+    <string name="filter_range_next_week">Volgende week</string>
+    <string name="filter_range_this_month">Deze maand</string>
+    <string name="filter_range_none">Zonder datum</string>
+    <string name="filter_range_custom">Aangepast</string>
     <string name="facet_src">Bron</string>
     <string name="facet_status">Status</string>
     <string name="facet_priority">Prioriteit</string>

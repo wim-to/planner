@@ -9,6 +9,7 @@ import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtas
 import { createNotion, dateProps, dateValue, statusInfo, taskFromPage } from '../lib/notion.js';
 import { sourceDateModel, withDateModel } from '../lib/taskDates.js';
 import { normalizeFilter } from '../lib/facets.js';
+import { normalizeDates } from '../lib/taskRange.js';
 import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
@@ -109,7 +110,7 @@ function readDevice(storage) {
   // tasksHidden / timeHidden: the projects Taken and Tijd leave out (their own filters, this device only).
   const ids = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string') : []);
   // main: the tab of the top bar (Kalender, Taken, Tijd); timePeriod: the period the Tijd tab shows.
-  return { main: MAIN_TABS.includes(d.main) ? d.main : 'calendar', view: d.view || null, anchor: d.anchor || ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline' };
+  return { main: MAIN_TABS.includes(d.main) ? d.main : 'calendar', view: d.view || null, anchor: d.anchor || ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates) };
 }
 
 export const useStore = create((set, get) => {
@@ -158,7 +159,7 @@ export const useStore = create((set, get) => {
   };
   const saveDevice = () => {
     const s = get();
-    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, view: s.device.view, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, timePeriod: s.device.timePeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup });
+    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, view: s.device.view, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, timePeriod: s.device.timePeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates });
   };
   // The offline copy: everything needed to open and work without a connection.
   const saveCache = () => {
@@ -279,7 +280,7 @@ export const useStore = create((set, get) => {
     settings: defaultSettings(),
     planning: emptyPlanning(),
     syncStatus: 'saved',
-    device: { main: 'calendar', view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], timePeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline' },
+    device: { main: 'calendar', view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], timePeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline', tasksDates: normalizeDates(null) },
     accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false }, toggl: { connected: false }, list: { google: [], notion: [], clickup: [], toggl: [] } },
     signingIn: null,
     calendars: [],
@@ -923,17 +924,17 @@ export const useStore = create((set, get) => {
                   const model = sourceDateModel(src, sourceFields(src, dateProps(schema)));
                   list = (await N(acct).tasks(src, schema, p.id, meId)).map((x) => withDateModel(x, model, plans));
                 } else if (src.type === 'gtasks') {
-                  const raw = await GT(acct).tasks(src.id);
+                  const raw = await GT(acct).tasks(src.id, src.openOnly !== false);
                   list = raw
                     .map((x) => taskFromGoogleTasks(x, { projectId: p.id, listId: src.id, listName: src.title, plans }))
-                    .filter((x) => !x.done)
+                    .filter((x) => !x.done || src.openOnly === false)
                     .map((x) => withDateModel(x, sourceDateModel(src), plans));
                 } else {
                   const { user, teams } = await get().ensureClickUp(acct);
                   const raw = await CU(acct).tasks(src, { userId: user.id, teams });
                   list = raw
                     .map((x) => taskFromClickUp(x, { projectId: p.id, plans, tz: user.timezone }))
-                    .filter((x) => !x.done)
+                    .filter((x) => !x.done || src.openOnly === false)
                     .map((x) => withDateModel(x, sourceDateModel(src), plans));
                 }
                 // Every write to a task goes with the account it was read with.

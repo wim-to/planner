@@ -34,13 +34,17 @@ object Facets {
     const val YES = "yes"
     const val NO = "no"
 
+    /** The status value of a complete task that has no status of its own (Google Tasks); shown as "Voltooid". */
+    const val DONE_VALUE = "__done"
+
     private val UUID = Regex("^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$", RegexOption.IGNORE_CASE)
     private val NOTION_TYPES = setOf("select", "multi_select", "status", "people", "checkbox")
 
-    /** The facets of a Notion page's properties (select, multi-select, status, people, checkbox), in their order. */
-    fun notionFacets(properties: JsonObject?): List<Facet> {
+    /** The facets of a Notion page's properties (select, multi-select, status, people, checkbox), in their order; [skip] names properties that are no filter. */
+    fun notionFacets(properties: JsonObject?, skip: Collection<String> = emptySet()): List<Facet> {
         val out = mutableListOf<Facet>()
         for ((name, v) in properties.orEmpty()) {
+            if (name in skip) continue
             val p = v as? JsonObject ?: continue
             val type = p.s("type") ?: continue
             if (type !in NOTION_TYPES) continue
@@ -66,7 +70,8 @@ object Facets {
     fun taskFacets(task: Task): List<Facet> {
         val out = mutableListOf(Facet(SRC, src(task)))
         if (task.kind == SourceKind.NOTION) return out + task.propFacets
-        task.status?.takeIf { it.isNotEmpty() }?.let { out += Facet(STATUS, it) }
+        val status = task.status?.takeIf { it.isNotEmpty() }
+        if (status != null) out += Facet(STATUS, status) else if (task.done) out += Facet(STATUS, DONE_VALUE)
         task.priority?.takeIf { it.isNotEmpty() }?.let { out += Facet(PRIORITY, it) }
         task.tags.forEach { out += Facet(TAGS, it) }
         task.people.forEach { p -> p.name.takeIf { it.isNotEmpty() }?.let { out += Facet(ASSIGNEE, it) } }
@@ -75,7 +80,8 @@ object Facets {
 
     /**
      * The facets of a time entry: Toggl's tags, billable and project; for Planner's own entries the
-     * text values of the extra fields ([typeOf] gives a field's type: a checkbox reads yes/no, a
+     * page's own select, multi-select, status, people and checkbox values ([TimeEntry.facets], Wim
+     * 2026-12-03) and the text values of the extra fields ([typeOf] gives a field's type: a checkbox reads yes/no, a
      * multi-select each name; numbers, ids of people and related pages and long text are no filter).
      */
     fun entryFacets(entry: TimeEntry, typeOf: (String, String) -> String? = { _, _ -> null }): List<Facet> {
@@ -87,6 +93,7 @@ object Facets {
             return out
         }
         val out = mutableListOf(Facet(SRC, "notion"))
+        out += entry.facets
         for ((name, v) in entry.extraValues) {
             val values = when (typeOf(entry.projectId, name)) {
                 "checkbox" -> listOf(if (v.lowercase() == "true") YES else NO)
@@ -151,6 +158,15 @@ object Facets {
 
     /** True when any value is chosen. */
     fun on(filter: Map<String, List<String>>): Boolean = filter.values.any { it.isNotEmpty() }
+
+    /**
+     * Whether Taken shows complete task [task]: only when the status filter picks its status (Wim,
+     * 2026-12-03: no separate "show completed" switch), so complete tasks stay hidden by default.
+     */
+    fun doneChosen(task: Task, filter: Map<String, List<String>>): Boolean {
+        val chosen = filter[STATUS].orEmpty()
+        return chosen.isNotEmpty() && taskFacets(task).any { it.id == STATUS && it.value in chosen }
+    }
 
     /**
      * Tasks grouped by project (settings order), each group in time order: the first of deadline

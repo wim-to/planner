@@ -106,6 +106,7 @@ test('ClickUp: tasks per level with my assignee filter; planning from the synced
   const { request, calls } = fake([
     { status: 200, data: { tasks: [{ id: 't1', name: 'Bug', status: { status: 'open', type: 'open' }, due_date: null }], last_page: true } },
     { status: 200, data: { tasks: [], last_page: true } },
+    { status: 200, data: { tasks: [], last_page: true } },
     { status: 500, data: { err: 'x' } },
   ]);
   const cu = createClickUp(request);
@@ -113,6 +114,9 @@ test('ClickUp: tasks per level with my assignee filter; planning from the synced
   assert.equal(calls[0].path, 'list/L/task');
   assert.deepEqual(calls[0].query['assignees[]'], [7]);
   assert.equal(calls[0].query.include_closed, false);
+  await cu.tasks({ level: 'list', id: 'L', mine: false, openOnly: false }, { userId: 7, teams: [] });
+  assert.equal(calls[1].query.include_closed, true);
+  calls.splice(1, 1);
   await cu.tasks({ level: 'space', id: 'S', mine: false }, { userId: 7, teams: [{ id: '1' }, { id: '2' }] });
   assert.deepEqual(calls[1].query['space_ids[]'], ['S']);
   assert.equal(calls[1].query['assignees[]'], undefined);
@@ -182,6 +186,11 @@ test('Notion tasks: not complete and, with "assigned to me", on the chosen or fi
   const schema = { props: [{ name: 'Status', type: 'status' }, { name: 'Eigenaar', type: 'people' }, { name: 'Wie', type: 'people' }] };
   const status = { name: 'Status', done: ['Klaar'] };
   assert.deepEqual(taskFilter({}, schema, status, 'me'), { and: [{ property: 'Status', status: { does_not_equal: 'Klaar' } }] });
+  // "Alleen onvoltooide taken" off: complete pages too, only the ones changed in the last 90 days.
+  const now = new Date('2026-12-03T12:00:00Z');
+  assert.deepEqual(taskFilter({ openOnly: false }, schema, status, null, now), {
+    and: [{ or: [{ and: [{ property: 'Status', status: { does_not_equal: 'Klaar' } }] }, { timestamp: 'last_edited_time', last_edited_time: { on_or_after: '2026-09-04T12:00:00.000Z' } }] }],
+  });
   assert.equal(assigneeProp({}, schema), 'Eigenaar');
   assert.equal(assigneeProp({ assignee: 'Wie' }, schema), 'Wie');
   assert.deepEqual(taskFilter({ mine: true, assignee: 'Wie' }, schema, status, 'me').and[1], { property: 'Wie', people: { contains: 'me' } });

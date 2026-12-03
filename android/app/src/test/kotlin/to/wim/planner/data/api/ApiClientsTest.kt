@@ -122,6 +122,12 @@ class ApiClientsTest {
             """{"and":[$open,{"property":"Wie","people":{"contains":"me1"}}]}""",
             NotionClient.taskFilter(NotionSource("db", "Taken", mine = true), sc, "me1").toString(),
         )
+        // "Alleen onvoltooide taken" off: complete pages too, only the ones changed in the last 90 days.
+        val now = java.time.Instant.parse("2026-12-03T12:00:00Z").toEpochMilli()
+        assertEquals(
+            """{"or":[$open,{"timestamp":"last_edited_time","last_edited_time":{"on_or_after":"2026-09-04T12:00:00Z"}}]}""",
+            NotionClient.taskFilter(NotionSource("db", "Taken", openOnly = false), sc, null, now).toString(),
+        )
         // A chosen people property that no longer exists falls back to the first one.
         assertEquals("Wie", NotionClient.assigneeProp(NotionSource("db", "Taken", assignee = "Weg"), sc))
     }
@@ -168,6 +174,11 @@ class ApiClientsTest {
         assertEquals("2026-11-28", t.ps)
         assertEquals("clickup:86x", t.meetingKey)
         assertNull(ClickUpClient.parseTask(json("""{"id":"1","status":{"type":"closed"}}"""), src, "p1", null, ny))
+        // "Alleen onvoltooide taken" off: closed tasks load too, and read as done.
+        val all = src.copy(openOnly = false)
+        assertEquals("include_closed=true&subtasks=true&list_ids%5B%5D=901&assignees%5B%5D=42", ClickUpClient.query(all, "42"))
+        assertTrue(ClickUpClient.parseTask(json("""{"id":"1","status":{"type":"closed"}}"""), all, "p1", null, ny)!!.done)
+        assertTrue(ClickUpClient.parseTask(json("""{"id":"2","status":{"type":"done"}}"""), all, "p1", null, ny)!!.done)
         assertEquals("""{"due_date":$due,"due_date_time":false}""", ClickUpClient.dueFields(LocalDate.parse("2026-11-30"), ny).toString())
     }
 }

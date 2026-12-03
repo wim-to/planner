@@ -38,6 +38,9 @@ import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.Toggl
 import to.wim.planner.data.model.TogglEdit
 import to.wim.planner.data.model.TogglProject
+import to.wim.planner.data.model.PanelTaskFilter
+import to.wim.planner.data.model.TaskDateFilter
+import to.wim.planner.data.model.TaskRange
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.model.TimePeriod
 import to.wim.planner.data.model.TimePeriods
@@ -69,7 +72,13 @@ data class ViewState(
     val timeFilter: Map<String, List<String>> = emptyMap(),
     /** How Taken groups its tasks: by deadline or per project (this device only). */
     val tasksGroup: TasksGroup = TasksGroup.DEADLINE,
-)
+    /** Taken's date filter ([to.wim.planner.data.model.TaskRange], this device only). */
+    val tasksDates: TaskDateFilter = TaskDateFilter(),
+    /** Taken shows complete tasks too (of sources that load them; this device only, off by default). */
+) {
+    /** Every filter of Taken together. */
+    val tasksPanelFilter: PanelTaskFilter get() = PanelTaskFilter(tasksHidden, tasksFilter, tasksDates)
+}
 
 /** Taken's grouping; [id] is what this device stores (as Windows' `tasksGroup`). */
 enum class TasksGroup(val id: String) {
@@ -184,6 +193,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 tasksFilter = Facets.decode(device.get(KEY_TASKS_FILTER)),
                 timeFilter = Facets.decode(device.get(KEY_TIME_FILTER)),
                 tasksGroup = TasksGroup.of(device.get(KEY_TASKS_GROUP)),
+                tasksDates = TaskRange.decode(device.get(KEY_TASKS_DATES)),
             )
             if (accounts.isConnected(Service.GOOGLE)) {
                 repo.syncDocs()
@@ -343,6 +353,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun setTasksGroup(group: TasksGroup) {
         _view.value = _view.value.copy(tasksGroup = group)
         viewModelScope.launch { device.set(KEY_TASKS_GROUP, group.id) }
+    }
+
+    /** Taken's date filter (this device). */
+    fun setTasksDates(dates: TaskDateFilter) {
+        _view.value = _view.value.copy(tasksDates = dates)
+        viewModelScope.launch { device.set(KEY_TASKS_DATES, TaskRange.encode(dates)) }
     }
 
     /** A tab of the bottom bar; the Tijd tab loads its period when it shows ([loadTimeBoard]). */
@@ -891,6 +907,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_TASKS_FILTER = "tasks_filter"
         private const val KEY_TIME_FILTER = "time_filter"
         private const val KEY_TASKS_GROUP = "tasks_group"
+        private const val KEY_TASKS_DATES = "tasks_dates"
         const val KEY_ANCHOR = "anchor"
         const val KEY_ONBOARDED = "onboarded"
         private const val KEY_OPDRACHT = "opdracht_"

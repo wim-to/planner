@@ -176,6 +176,8 @@ const deadlineDay = (t) => (t.deadline ? dayStart(parseAny(t.deadline)) : null);
 
 /** The deadline buckets, in time order. Every bucket is a period relative to today. */
 export const BUCKETS = ['overdue', 'today', 'tomorrow', 'restOfWeek', 'nextWeek', 'weekAfter', 'restOfMonth', 'nextMonth', 'later', 'none'];
+/** Complete tasks (shown only when Taken's filter asks for them) go in a last bucket of their own. */
+const DONE = 'done';
 
 /**
  * Groups the open tasks by deadline into relative periods (spec section 6): Te laat, Vandaag,
@@ -194,9 +196,13 @@ export function deadlineBuckets(tasks, today, weekStart = 1) {
   // Exclusive end of each period, never before the end of the one before.
   const ends = [t0, addDays(t0, 1), addDays(t0, 2), weekEnd, addDays(weekEnd, 7), addDays(weekEnd, 14), monthEnd, nextMonthEnd];
   for (let i = 1; i < ends.length; i++) if (ends[i] < ends[i - 1]) ends[i] = ends[i - 1];
-  const buckets = BUCKETS.map((kind) => ({ id: kind, kind, tasks: [], open: [], planned: [] }));
+  const buckets = [...BUCKETS, DONE].map((kind) => ({ id: kind, kind, tasks: [], open: [], planned: [] }));
   for (const task of tasks) {
-    if (task.done) continue;
+    if (task.done) {
+      buckets[buckets.length - 1].tasks.push(task);
+      buckets[buckets.length - 1].open.push(task);
+      continue;
+    }
     const d = deadlineDay(task);
     let i;
     if (!d || Number.isNaN(d.getTime())) i = BUCKETS.length - 1;

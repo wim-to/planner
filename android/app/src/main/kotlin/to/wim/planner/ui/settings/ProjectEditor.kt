@@ -471,8 +471,15 @@ private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, account: St
                     contentPadding = CardField,
                 )
             }
+            OpenOnlyRow(src.openOnly) { onChange(src.copy(openOnly = it)) }
         }
     }
+}
+
+/** "Alleen onvoltooide taken" (Wim, 2026-12-03): off, complete tasks load too; Taken shows them only when its filter asks. */
+@Composable
+private fun OpenOnlyRow(openOnly: Boolean, onChange: (Boolean) -> Unit) {
+    SwitchRow(title = stringResource(R.string.source_open_only), checked = openOnly, onChange = onChange)
 }
 
 @Composable
@@ -504,6 +511,7 @@ private fun ClickUpSourceRow(src: ClickUpSource, account: String?, onChange: (Cl
     ) {
         DateIsField(src.dateIs) { onChange(src.copy(dateIs = it)) }
         SwitchRow(title = stringResource(R.string.source_mine), checked = src.mine, onChange = { onChange(src.copy(mine = it)) })
+        OpenOnlyRow(src.openOnly) { onChange(src.copy(openOnly = it)) }
     }
 }
 
@@ -516,6 +524,7 @@ private fun GoogleTasksSourceRow(src: GoogleTasksSource, account: String?, onCha
         actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.source_remove)) } },
     ) {
         DateIsField(src.dateIs) { onChange(src.copy(dateIs = it)) }
+        OpenOnlyRow(src.openOnly) { onChange(src.copy(openOnly = it)) }
     }
 }
 

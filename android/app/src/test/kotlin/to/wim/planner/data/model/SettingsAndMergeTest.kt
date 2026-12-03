@@ -85,6 +85,23 @@ class SettingsAndMergeTest {
     }
 
     @Test
+    fun `task sources load only open tasks unless Alleen onvoltooide taken is switched off`() {
+        val s = SettingsCodec.decode(
+            json(
+                """{"projects":[{"id":"p","name":"P","color":"#3949AB","sources":[
+                  {"type":"notion","db":"d"},
+                  {"type":"clickup","level":"list","id":"1","openOnly":false},
+                  {"type":"gtasks","id":"g","openOnly":true}]}]}""",
+            ),
+        )
+        val src = s.projects.single().sources
+        assertEquals(listOf(true, false, true), src.map { it.openOnly })
+        // Written for every source type, under the key Windows uses.
+        val out = (SettingsCodec.encode(s).a("projects")[0] as JsonObject).a("sources").map { (it as JsonObject)["openOnly"] }
+        assertEquals(listOf(JsonPrimitive(true), JsonPrimitive(false), JsonPrimitive(true)), out)
+    }
+
+    @Test
     fun `encoding keeps keys this app does not know, such as calsync`() {
         val s = SettingsCodec.decode(doc)
         val out = SettingsCodec.encode(s.copy(theme = "light"))

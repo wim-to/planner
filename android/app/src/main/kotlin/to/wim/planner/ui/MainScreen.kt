@@ -59,6 +59,7 @@ import to.wim.planner.data.model.Toggl
 import to.wim.planner.data.model.TimePeriods
 import to.wim.planner.data.auth.Accounts
 import to.wim.planner.ui.tasks.FacetFilters
+import to.wim.planner.ui.tasks.TaskDatesChoice
 import to.wim.planner.ui.tasks.TasksGroupChoice
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.outlined.AddTask
@@ -411,7 +412,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         }
     }
     // Open tasks still waiting in Taken, for the count next to the sheet's title.
-    val openCount = model.data.tasks.count { TaskGrouping.inPanel(it, view.tasksHidden, view.tasksFilter) }
+    val openCount = model.data.tasks.count { !it.done && TaskGrouping.inPanel(it, view.tasksPanelFilter, today, settings.weekStart, zone) }
 
     run {
         val sheet = rememberBottomSheetScaffoldState(rememberStandardBottomSheetState(skipHiddenState = true))
@@ -525,19 +526,19 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         Text(stringResource(R.string.tasks), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                         if (openCount > 0) CountBadge(openCount)
                         Spacer(Modifier.weight(1f))
+                        // No new-task button here (Wim, 2026-12-03): the Taken tab and "+" make tasks.
                         FilterButton(false, view, settings) { panelFilter = 0 }
-                        IconButton(onClick = { quickAdd = QuickAdd() }) { Icon(Icons.Outlined.AddTask, stringResource(R.string.task_add), tint = MaterialTheme.colorScheme.primary) }
                     }
                 }
-                TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, hidden = view.tasksHidden, filter = view.tasksFilter, group = view.tasksGroup, modifier = mod, header = header)
+                TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, filter = view.tasksPanelFilter, group = view.tasksGroup, modifier = mod, header = header)
             }
             // The Taken tab: the task list over the whole screen, with its own filter (top bar) and new task ("+").
             val tasksTab: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod) {
                     PullToRefreshBox(isRefreshing = state.loading && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
                         TasksPanel(
-                            model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, hidden = view.tasksHidden,
-                            filter = view.tasksFilter, group = view.tasksGroup,
+                            model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload,
+                            filter = view.tasksPanelFilter, group = view.tasksGroup,
                             modifier = Modifier.fillMaxSize(), containerColor = MaterialTheme.colorScheme.surface,
                         )
                     }
@@ -748,9 +749,12 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         } else {
             PanelFilterSheet(
                 stringResource(R.string.filter_tasks), settings.projects, view.tasksHidden, vm::setTasksHidden, onDismiss = { panelFilter = null },
-                extra = { TasksGroupChoice(view.tasksGroup, vm::setTasksGroup) },
+                extra = {
+                    TasksGroupChoice(view.tasksGroup, vm::setTasksGroup)
+                    TaskDatesChoice(view.tasksDates, vm::setTasksDates)
+                },
                 after = {
-                    val all = state.data.tasks.filter { TaskGrouping.inPanel(it, view.tasksHidden) }
+                    val all = state.data.tasks.filter { !it.calendarOnly && it.projectId !in view.tasksHidden }
                     FacetFilters(Facets.choices(all, Facets::taskFacets, view.tasksFilter), view.tasksFilter, vm::setTasksFilter)
                 },
             )
@@ -782,11 +786,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     }
 }
 
-/** Taken's or Tijd's own project filter ([time]), with a dot while it leaves projects out. */
+/** Taken's or Tijd's own filter ([time]), with a dot while it leaves anything out (or Taken shows complete tasks). */
 @Composable
 private fun FilterButton(time: Boolean, view: ViewState, settings: to.wim.planner.data.model.PlannerSettings, onClick: () -> Unit) {
-    val active = (if (time) view.timeHidden else view.tasksHidden).any { id -> settings.projects.any { it.id == id } } ||
-        Facets.on(if (time) view.timeFilter else view.tasksFilter)
+    val ids = settings.projects.map { it.id }
+    val active = if (time) view.timeHidden.any { it in ids } || Facets.on(view.timeFilter) else view.tasksPanelFilter.active(ids)
     val label = stringResource(if (time) R.string.filter_time else R.string.filter_tasks)
     val activeLabel = stringResource(R.string.filter_active)
     IconButton(onClick = onClick) {
@@ -903,7 +907,6 @@ private fun CalendarFilterSheet(calendars: List<to.wim.planner.data.model.Calend
                 padding = PaddingValues(),
             )
         }
-        Text(stringResource(R.string.filter_calendar_only), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

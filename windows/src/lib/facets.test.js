@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { entryFacets, facetChoices, filterOn, normalizeFilter, passes, taskFacets, tasksByProject, toggleValue } from './facets.js';
+import { DONE_VALUE, doneChosen, entryFacets, facetChoices, filterOn, normalizeFilter, passes, taskFacets, tasksByProject, toggleValue } from './facets.js';
 
 const notionTask = {
   src: 'notion',
@@ -63,4 +63,20 @@ test('tasks by project, in time order, undated last', () => {
   const g = tasksByProject(tasks, projects);
   assert.deepEqual(g.map((x) => x.projectId), ['a', null]);
   assert.deepEqual(g[0].tasks.map((x) => x.key), [3, 2, 1]);
+});
+
+test('a Notion time entry filters on its page properties too', () => {
+  const e = { source: 'notion', facets: [['prop:Soort', 'Overleg'], ['prop:Factureerbaar', 'yes']], extraValues: {} };
+  assert.deepEqual(entryFacets(e), [['src', 'notion'], ['prop:Soort', 'Overleg'], ['prop:Factureerbaar', 'yes']]);
+  assert.equal(passes(e, { 'prop:Soort': ['Overleg'] }, entryFacets), true);
+});
+
+test('a complete task shows only when the status filter picks its status', () => {
+  const notion = { src: 'notion', done: true, properties: { Status: { type: 'status', status: { name: 'Klaar' } } } };
+  const gtask = { src: 'gtasks', done: true, status: null };
+  assert.equal(doneChosen(notion, {}), false);
+  assert.equal(doneChosen(notion, { status: ['Bezig'] }), false);
+  assert.equal(doneChosen(notion, { status: ['Klaar'] }), true);
+  assert.deepEqual(taskFacets(gtask), [['src', 'gtasks'], ['status', DONE_VALUE]]);
+  assert.equal(doneChosen(gtask, { status: [DONE_VALUE] }), true);
 });
