@@ -29,22 +29,29 @@ suspend fun PointerInputScope.detectSidewaysDrag(
     val longPress = viewConfiguration.longPressTimeoutMillis
     var id = down.id
     var dx = 0f
-    var dy = 0f
     // Until the finger has clearly gone sideways, it may still be a tap, a long press or a scroll.
     var first: PointerInputChange
     while (true) {
         val event = awaitPointerEvent(PointerEventPass.Initial)
         val change = event.changes.firstOrNull { it.id == id } ?: return@awaitEachGesture
         if (!change.pressed || change.isConsumed) return@awaitEachGesture
-        val move = change.positionChangeIgnoreConsumed()
-        dx += move.x
-        dy += move.y
-        when (SwipeSlop.owner(dx, dy, slop, change.uptimeMillis - down.uptimeMillis, longPress)) {
+        // Every point of the move with its own time: on a slow frame a move that began in time
+        // arrives late, and must not count as a finger held still (a long press).
+        val samples = change.historical.map { it.position to it.uptimeMillis } + (change.position to change.uptimeMillis)
+        var owner = SwipeSlop.Owner.UNDECIDED
+        for ((position, time) in samples) {
+            val d = position - down.position
+            owner = SwipeSlop.owner(d.x, d.y, slop, time - down.uptimeMillis, longPress)
+            dx = d.x
+            if (owner != SwipeSlop.Owner.UNDECIDED) break
+        }
+        when (owner) {
             SwipeSlop.Owner.UNDECIDED -> continue
             SwipeSlop.Owner.OTHER -> return@awaitEachGesture
             SwipeSlop.Owner.SIDEWAYS -> {
                 change.consume()
                 first = change
+                dx = (change.position - down.position).x
                 break
             }
         }
