@@ -305,8 +305,8 @@ running entries as stopped (Toggl stops them itself).
   every open task shows in its group, planned or not (Wim, 2026-12-02: one list, no "N ingepland");
   a planned task has a small calendar mark before its planned day and time. Card = title,
   project colour bar + name, deadline, and a drag handle (shown on hover or focus on a PC, always
-  on touch screens). Filter "Agenda" (calendars + projects; named "Tonen" until 2026-12-03, no help text) sits in the top bar
-  next to search with a dot while something is hidden; it filters the calendar only (Wim,
+  on touch screens). Filter "Agenda" (calendars + projects; named "Tonen" until 2026-12-03, no help text) sits in the calendar's toolbar
+  next to the view switch with a dot while something is hidden; it filters the calendar only (Wim,
   2026-12-02). Taken and Tijd each have their own filter button at the end of their tab row: a
   checkbox per project, kept on this device only (not synced), with a dot while a project is left
   out. Next to it Taken has a "Nieuwe taak" button and Tijd a "Timer starten" button.
@@ -319,14 +319,15 @@ running entries as stopped (Toggl stops them itself).
   filter also offers the select, multi-select, status, people and checkbox properties of the Notion
   time entry pages (not the timer's own status). Taken's filter has a **date filter** (Wim,
   2026-12-03, device-only): Deadline or Planning, and Alle, Voorbij, Vandaag, Deze week, Volgende
-  week, Deze maand, Zonder datum or Aangepast (from and to day); and **Voltooide taken tonen**
-  (off by default): complete tasks, from sources with "Alleen onvoltooide taken" switched off,
-  show only then, in a last bucket "Voltooid". The calendar and reminders never show complete
+  week, Deze maand, Zonder datum or Aangepast (from and to day). Complete tasks, from sources
+  with "Alleen onvoltooide taken" switched off, show only when Taken's status filter picks their
+  status (Google Tasks: "Voltooid"; no separate switch, Wim 2026-12-03), in a last bucket "Voltooid". The calendar and reminders never show complete
   tasks. The Kalender sidebar has no "+" (Taken's tab keeps its "Nieuwe taak").
 - **Main tabs** (Wim, 2026-12-03, every platform): **Kalender**, **Taken** and **Tijd**, in the
   top bar (Windows/web) or a bottom navigation bar (Android phone; navigation rail on a tablet).
-  Date navigation (Vandaag, arrows, the period title) and the view switch show only on Kalender,
-  on the right next to the view switch (Windows/web). Kalender has a side panel (Windows/web ≥900
+  Date navigation (Vandaag, arrows, the period title), the view switch and the Agenda filter show
+  only on Kalender, in the calendar's own toolbar inside its frame (Windows/web, Wim 2026-12-03; search stays in the top bar).
+  Kalender has a side panel (Windows/web ≥900
   px) or bottom sheet (Android phone) with the tasks only; Taken is the full task board; Tijd is
   the time board. The running timer chip shows in the top bar (Android: the timer bar) on every tab.
   The chosen tab is kept on the device. Task rows show a drag handle.

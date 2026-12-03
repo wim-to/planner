@@ -527,7 +527,6 @@
     <string name="filter_group_deadline">Per scadenza</string>
     <string name="filter_group_project">Per progetto</string>
     <string name="filter_clear">Cancella filtri</string>
-    <string name="filter_show_done">Mostra attività completate</string>
     <string name="filter_dates">Data</string>
     <string name="filter_date_deadline">Scadenza</string>
     <string name="filter_date_planning">Pianificazione</string>

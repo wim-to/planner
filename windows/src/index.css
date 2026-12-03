@@ -129,6 +129,8 @@ textarea.input { min-height: 72px; resize: vertical; }
 .net-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent-strong); color: var(--on-accent); font-size: 12px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
 /* minmax(0, …): the calendar and the dock never grow wider than the window (a long row would scroll the whole page). */
 .main { display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: 0; }
+.cal-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); min-height: 52px; flex: none; }
+.cal-head > .period { flex: 0 1 auto; min-width: 0; }
 .cal-wrap { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
 .sidebar { width: 340px; border-left: 1px solid var(--border); background: var(--bg); display: flex; flex-direction: column; min-height: 0; }
 .tabs { display: flex; align-items: flex-end; gap: 4px; padding: 8px 8px 0 12px; border-bottom: 1px solid var(--border); }
@@ -222,12 +224,10 @@ body.dragging-task .grid-head .day-head::after { content: attr(data-allday); mar
 .block.short .bt { flex: 0 1 auto; min-width: 0; }
 .block.short .bm { flex: none; }
 @container (max-width: 150px) { .block.short .bm { display: none; } }
-.topbar-break { display: none; }
-/* The view switch is a segmented control where the top bar has room for it, else a list. */
+/* The view switch is a segmented control where the calendar has room for it, else a list. */
 .view-sel { display: none; }
 @media (max-width: 1499px) { .view-seg { display: none; } .view-sel { display: block; } }
 @media (max-width: 1299px) { .brand span, .topbar .chip-desc { display: none; } }
-.topbar > .period { flex: none; }
 .topbar > .timer-chip { min-width: 134px; flex-shrink: 1; overflow: hidden; }
 .block .ins { height: 2px; background: var(--accent); margin: 1px 0; }
 .chip-ev { border-radius: var(--r-s); padding: 1px 6px; font-size: 12px; background: color-mix(in srgb, var(--c) 22%, var(--surface)); border: 1px solid color-mix(in srgb, var(--c) 45%, var(--surface)); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; color: var(--text); }
@@ -377,41 +377,32 @@ kbd { font: 12px var(--font); border: 1px solid var(--border-strong); border-bot
   .panel { width: 100vw; top: 0; z-index: 45; }
 }
 @media (max-width: 599px) {
-  .topbar { flex-wrap: wrap; padding: 6px 8px; gap: 4px; }
-  .topbar > .brand { order: 0; }
-  .topbar > .period { order: 4; }
-  .topbar > .timer-chip { order: 2; }
-  /* Two rows: the period, the timer, search and settings on top; Vandaag (an icon here), the arrows, the view and the rest below.
-     The period and the view list start from no width and take the room that is left (up to their own width),
-     so a narrow phone shortens them instead of pushing a button onto a third row. */
-  .topbar > .period { flex: 1 1 0; min-width: 0; }
-  .topbar > select.input { flex: 1 1 0; min-width: 0; max-width: max-content; }
-  .topbar > .topbar-top { order: 2; }
+  .topbar { padding: 6px 8px; gap: 4px; }
   .topbar > .top-grow { display: none; }
   .topbar > .brand { display: none; }
-  .topbar > .topbar-break { display: block; order: 3; flex-basis: 100%; height: 0; }
-  .topbar > * { order: 4; }
+  .topbar > .timer-chip { min-width: 0; }
+  .cal-head { padding: 4px 8px; gap: 4px; min-height: 48px; }
+  /* The period and the view list start from no width and take the room that is left (up to their own width). */
+  .cal-head > select.input { flex: 1 1 0; min-width: 0; max-width: max-content; }
   .brand span, .hide-phone { display: none !important; }
   .period { font-size: 15px; }
   .period-btn { padding: 2px; }
   .period-btn > svg { display: none; }
-  .topbar > .period { flex: none; max-width: 45%; }
   .timer-chip { max-width: none; flex-shrink: 0; gap: 4px; padding: 0 2px 0 8px; font-size: 13px; }
-  .topbar .btn { padding: 4px 8px; }
-  .topbar select.input { padding: 4px 2px 4px 6px; }
+  .cal-head .btn { padding: 4px 8px; }
+  .cal-head select.input { padding: 4px 2px 4px 6px; }
   .dock { max-height: min(55vh, calc(100vh - 280px)); }
   .main-tab-label { display: none; }
   .main-tabs { margin: 0; align-self: center; }
   .main-tabs [role=tab] { padding: 0 8px; min-height: 40px; }
   .main-tabs [role=tab][aria-selected='true']::after { left: 8px; right: 8px; }
-  .topbar > .main-tabs { order: 0; }
   .board-body .bucket { width: min(300px, calc(100vw - 48px)); }
   .month { grid-auto-rows: minmax(64px, 1fr); }
   .mcell .chip-ev { font-size: 11px; }
 }
 @media (pointer: coarse) { .icon-btn { width: 44px; height: 44px; } .color-pick { width: 36px; height: 36px; } }
 /* A phone's top bar: 40 px wide (44 px high) buttons, 2 px apart, so its second row fits from 360 px. */
-@media (pointer: coarse) and (max-width: 599px) { .topbar { column-gap: 2px; } .topbar .icon-btn { width: 40px; } }
+@media (pointer: coarse) and (max-width: 599px) { .topbar, .cal-head { column-gap: 2px; } .topbar .icon-btn, .cal-head .icon-btn { width: 40px; } }
 @media (min-width: 600px) { .only-phone { display: none !important; } }
 @media (min-width: 900px) { .narrow-only { display: none !important; } }
 @media (prefers-reduced-motion: no-preference) {

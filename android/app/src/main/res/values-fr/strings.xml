@@ -527,7 +527,6 @@
     <string name="filter_group_deadline">Par échéance</string>
     <string name="filter_group_project">Par projet</string>
     <string name="filter_clear">Effacer les filtres</string>
-    <string name="filter_show_done">Afficher les tâches terminées</string>
     <string name="filter_dates">Date</string>
     <string name="filter_date_deadline">Échéance</string>
     <string name="filter_date_planning">Planification</string>

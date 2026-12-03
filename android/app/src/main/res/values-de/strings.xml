@@ -518,7 +518,6 @@
     <string name="filter_group_deadline">Nach Frist</string>
     <string name="filter_group_project">Nach Projekt</string>
     <string name="filter_clear">Filter löschen</string>
-    <string name="filter_show_done">Erledigte Aufgaben anzeigen</string>
     <string name="filter_dates">Datum</string>
     <string name="filter_date_deadline">Fälligkeit</string>
     <string name="filter_date_planning">Planung</string>

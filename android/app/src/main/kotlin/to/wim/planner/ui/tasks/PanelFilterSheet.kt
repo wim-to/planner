@@ -210,6 +210,7 @@ private fun facetValue(id: String, value: String): String = when {
         "toggl" -> stringResource(R.string.place_toggl)
         else -> value
     }
+    id == Facets.STATUS && value == Facets.DONE_VALUE -> stringResource(R.string.group_done)
     value == Facets.YES -> stringResource(R.string.facet_yes)
     value == Facets.NO -> stringResource(R.string.facet_no)
     else -> value

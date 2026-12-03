@@ -527,7 +527,6 @@
     <string name="filter_group_deadline">Por fecha límite</string>
     <string name="filter_group_project">Por proyecto</string>
     <string name="filter_clear">Borrar filtros</string>
-    <string name="filter_show_done">Mostrar tareas completadas</string>
     <string name="filter_dates">Fecha</string>
     <string name="filter_date_deadline">Fecha límite</string>
     <string name="filter_date_planning">Planificación</string>

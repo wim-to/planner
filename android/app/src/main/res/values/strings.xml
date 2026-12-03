@@ -518,7 +518,6 @@
     <string name="filter_group_deadline">By deadline</string>
     <string name="filter_group_project">By project</string>
     <string name="filter_clear">Clear filters</string>
-    <string name="filter_show_done">Show completed tasks</string>
     <string name="filter_dates">Date</string>
     <string name="filter_date_deadline">Deadline</string>
     <string name="filter_date_planning">Planned</string>

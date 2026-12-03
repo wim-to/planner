@@ -88,16 +88,15 @@ data class TaskGroup(
     val planned: List<Task>,
 )
 
-/** Every filter of Taken (this device only): left-out projects, property filter, date filter and whether complete tasks show. */
+/** Every filter of Taken (this device only): left-out projects, property filter (its status filter also shows complete tasks) and date filter. */
 data class PanelTaskFilter(
     val hidden: Set<String> = emptySet(),
     val facets: Map<String, List<String>> = emptyMap(),
     val dates: TaskDateFilter = TaskDateFilter(),
-    val showDone: Boolean = false,
 ) {
-    /** True when Taken's filter leaves anything out (or adds complete tasks), for the dot on its button. */
+    /** True when Taken's filter leaves anything out, for the dot on its button. */
     fun active(projectIds: Collection<String>): Boolean =
-        hidden.any { it in projectIds } || Facets.on(facets) || TaskRange.on(dates) || showDone
+        hidden.any { it in projectIds } || Facets.on(facets) || TaskRange.on(dates)
 }
 
 object TaskGrouping {
@@ -155,16 +154,16 @@ object TaskGrouping {
     }
 
     /**
-     * Whether Taken lists [t]: open (or complete with [showDone], for sources that load complete
-     * tasks), not calendar-only ([TaskDates]), its project not left out by Taken's own filter
+     * Whether Taken lists [t]: open (or complete when the status filter picks its status,
+     * [Facets.doneChosen]), not calendar-only ([TaskDates]), its project not left out by Taken's own filter
      * ([hidden]) and passing its property filter ([filter], [Facets]).
      */
-    fun inPanel(t: Task, hidden: Set<String>, filter: Map<String, List<String>> = emptyMap(), showDone: Boolean = false): Boolean =
-        (showDone || !t.done) && !t.calendarOnly && t.projectId !in hidden && Facets.passes(t, filter, Facets::taskFacets)
+    fun inPanel(t: Task, hidden: Set<String>, filter: Map<String, List<String>> = emptyMap()): Boolean =
+        (!t.done || Facets.doneChosen(t, filter)) && !t.calendarOnly && t.projectId !in hidden && Facets.passes(t, filter, Facets::taskFacets)
 
     /** [inPanel] and Taken's date filter ([TaskRange]): every filter of Taken, as on Windows. */
     fun inPanel(t: Task, f: PanelTaskFilter, today: LocalDate, weekStart: Int, zone: ZoneId): Boolean =
-        inPanel(t, f.hidden, f.facets, f.showDone) && TaskRange.passes(t, f.dates, today, weekStart, zone)
+        inPanel(t, f.hidden, f.facets) && TaskRange.passes(t, f.dates, today, weekStart, zone)
 
     /**
      * The Taken widget: only the groups with tasks still to plan (it has no "N ingepland" row, so

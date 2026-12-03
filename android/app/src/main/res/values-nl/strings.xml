@@ -518,7 +518,6 @@
     <string name="filter_group_deadline">Op deadline</string>
     <string name="filter_group_project">Per project</string>
     <string name="filter_clear">Filters wissen</string>
-    <string name="filter_show_done">Voltooide taken tonen</string>
     <string name="filter_dates">Datum</string>
     <string name="filter_date_deadline">Deadline</string>
     <string name="filter_date_planning">Planning</string>

@@ -16,9 +16,9 @@ up past the touch slop.
 
 Wim asked for "Alleen onvoltooide taken" next to "Alleen taken die aan mij toegewezen zijn". A new
 synced source key `openOnly` (default true, so older documents and apps keep loading open tasks
-only). Switched off, complete tasks load too, but Taken shows them only when its filter's
-"Voltooide taken tonen" is on (device-only, off by default), so nothing changes until both are
-chosen. Notion loads only the complete pages edited in the last 90 days, so a database with years
+only). Switched off, complete tasks load too, but Taken shows them only when its status filter
+picks their status (device-only; Wim wanted no separate "Voltooide taken tonen" switch, Google
+Tasks' complete tasks have the status "Voltooid"), so nothing changes until both are chosen. Notion loads only the complete pages edited in the last 90 days, so a database with years
 of finished work does not load thousands of pages (ClickUp and Google Tasks page through their own
 lists as before). The calendar and reminders keep skipping complete tasks. The date filter of
 Taken (deadline or planning in a period, without a date, or between two days) is device-only like

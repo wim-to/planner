@@ -295,13 +295,12 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   `#1A66D9` (white on it is 5.3:1). Light and dark follow the system unless chosen in Settings.
   Every text pair in `src/index.css` is checked for 4.5:1.
 - The icon is d-kalender-taart: a calendar page with a pie-chart slice.
-- Layout: a top bar (brand, Vandaag, arrows, the period as the page title, the running timer,
-  views, search, new, settings), the calendar, and a Taken / Tijd sidebar from 900 px (the
+- Layout: a top bar (brand, main tabs, the running timer, search, new, refresh, settings), the
+  calendar with its own toolbar inside its frame (Vandaag, arrows, the period as the page title,
+  views, the Agenda filter; Wim, 2026-12-03), and a Taken / Tijd sidebar from 900 px (the
   button that opens Taken as a board sits on the tab row); under 900
-  px the sidebar becomes a dock at the bottom that folds away. Under 600 px the top bar has two
-  rows: the period, the running timer, search and settings on top; Vandaag (a calendar icon there, as in Google Calendar), the arrows, the view
-  switch as a list, Tonen, new and refresh below. From 360 px wide it stays two rows: the period and
-  the view list get shorter (ending in …) rather than pushing a button onto a third row.
+  px the sidebar becomes a dock at the bottom that folds away. Under 600 px Vandaag is a calendar icon (as in Google
+  Calendar) and the period and the view list get shorter (ending in …) rather than wrapping.
 - A block takes its calendar's colour, or its project's colour for tasks and time slots. Kinds of
   appointment are told apart by an icon (plain, meeting with guests, time slot with its tasks), not
   by colour alone. Past blocks are faded; the current time is a red line; tracked time shows as a

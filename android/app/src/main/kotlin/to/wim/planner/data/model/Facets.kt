@@ -34,6 +34,9 @@ object Facets {
     const val YES = "yes"
     const val NO = "no"
 
+    /** The status value of a complete task that has no status of its own (Google Tasks); shown as "Voltooid". */
+    const val DONE_VALUE = "__done"
+
     private val UUID = Regex("^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$", RegexOption.IGNORE_CASE)
     private val NOTION_TYPES = setOf("select", "multi_select", "status", "people", "checkbox")
 
@@ -67,7 +70,8 @@ object Facets {
     fun taskFacets(task: Task): List<Facet> {
         val out = mutableListOf(Facet(SRC, src(task)))
         if (task.kind == SourceKind.NOTION) return out + task.propFacets
-        task.status?.takeIf { it.isNotEmpty() }?.let { out += Facet(STATUS, it) }
+        val status = task.status?.takeIf { it.isNotEmpty() }
+        if (status != null) out += Facet(STATUS, status) else if (task.done) out += Facet(STATUS, DONE_VALUE)
         task.priority?.takeIf { it.isNotEmpty() }?.let { out += Facet(PRIORITY, it) }
         task.tags.forEach { out += Facet(TAGS, it) }
         task.people.forEach { p -> p.name.takeIf { it.isNotEmpty() }?.let { out += Facet(ASSIGNEE, it) } }
@@ -154,6 +158,15 @@ object Facets {
 
     /** True when any value is chosen. */
     fun on(filter: Map<String, List<String>>): Boolean = filter.values.any { it.isNotEmpty() }
+
+    /**
+     * Whether Taken shows complete task [task]: only when the status filter picks its status (Wim,
+     * 2026-12-03: no separate "show completed" switch), so complete tasks stay hidden by default.
+     */
+    fun doneChosen(task: Task, filter: Map<String, List<String>>): Boolean {
+        val chosen = filter[STATUS].orEmpty()
+        return chosen.isNotEmpty() && taskFacets(task).any { it.id == STATUS && it.value in chosen }
+    }
 
     /**
      * Tasks grouped by project (settings order), each group in time order: the first of deadline

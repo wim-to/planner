@@ -174,8 +174,10 @@ class PlanningTest {
         assertTrue(TaskGrouping.inPanel(open, emptySet()))
         assertFalse(TaskGrouping.inPanel(open, setOf("p1")))
         assertFalse(TaskGrouping.inPanel(open.copy(statusGroup = "complete"), emptySet()))
-        // Complete tasks only when Taken's filter asks for them.
-        assertTrue(TaskGrouping.inPanel(open.copy(statusGroup = "complete"), emptySet(), showDone = true))
+        // Complete tasks only when Taken's status filter picks their status.
+        val done = open.copy(statusGroup = "complete", propFacets = listOf(Facet("status", "Klaar")))
+        assertTrue(TaskGrouping.inPanel(done, emptySet(), mapOf("status" to listOf("Klaar"))))
+        assertFalse(TaskGrouping.inPanel(done, emptySet(), mapOf("status" to listOf("Bezig"))))
     }
 
     @Test
@@ -183,17 +185,17 @@ class PlanningTest {
         val today = LocalDate.parse("2026-12-03")
         val dueToday = task(deadline = "2026-12-03")
         val dueLater = task(deadline = "2026-12-20", id = "d".repeat(32))
-        val done = dueToday.copy(id = "e".repeat(32), statusGroup = "complete")
+        val done = dueToday.copy(id = "e".repeat(32), statusGroup = "complete", propFacets = listOf(Facet("status", "Klaar")))
         val todayOnly = PanelTaskFilter(dates = TaskDateFilter(range = TaskDateRange.TODAY))
         assertEquals(listOf(dueToday), listOf(dueToday, dueLater, done).filter { TaskGrouping.inPanel(it, todayOnly, today, 1, zone) })
-        assertEquals(listOf(dueToday, done), listOf(dueToday, dueLater, done).filter { TaskGrouping.inPanel(it, todayOnly.copy(showDone = true), today, 1, zone) })
+        // Picking the complete status shows the complete tasks (and, as any status filter, only that status).
+        assertEquals(listOf(done), listOf(dueToday, dueLater, done).filter { TaskGrouping.inPanel(it, todayOnly.copy(facets = mapOf("status" to listOf("Klaar"))), today, 1, zone) })
         assertFalse(TaskGrouping.inPanel(dueToday, PanelTaskFilter(hidden = setOf("p1")), today, 1, zone))
-        // The filter button shows a dot for every filter that is on, complete tasks included.
+        // The filter button shows a dot for every filter that is on, 
         assertFalse(PanelTaskFilter().active(listOf("p1")))
         assertFalse(PanelTaskFilter(hidden = setOf("gone")).active(listOf("p1")))
         assertTrue(PanelTaskFilter(hidden = setOf("p1")).active(listOf("p1")))
         assertTrue(todayOnly.active(listOf("p1")))
-        assertTrue(PanelTaskFilter(showDone = true).active(listOf("p1")))
         assertTrue(PanelTaskFilter(facets = mapOf("src" to listOf("notion"))).active(listOf("p1")))
     }
 

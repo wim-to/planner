@@ -752,10 +752,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 extra = {
                     TasksGroupChoice(view.tasksGroup, vm::setTasksGroup)
                     TaskDatesChoice(view.tasksDates, vm::setTasksDates)
-                    CheckRow(stringResource(R.string.filter_show_done), view.tasksShowDone, vm::setTasksShowDone, padding = PaddingValues())
                 },
                 after = {
-                    val all = state.data.tasks.filter { TaskGrouping.inPanel(it, view.tasksHidden, showDone = view.tasksShowDone) }
+                    val all = state.data.tasks.filter { !it.calendarOnly && it.projectId !in view.tasksHidden }
                     FacetFilters(Facets.choices(all, Facets::taskFacets, view.tasksFilter), view.tasksFilter, vm::setTasksFilter)
                 },
             )
