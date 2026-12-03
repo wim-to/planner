@@ -38,7 +38,8 @@ emulator (Pixel 6) on every pull request and push to `main` that touches `androi
 `android/scripts/emulator-flows.sh`, which taps and swipes through the app with `adb` and checks:
 
 - the week swipe: quick short flicks, slow drags and fast swipes each move exactly one week, from
-  14 December 2026 past the week of 28 December and back (recorded as a video);
+  14 December 2026 past the week of 28 December and back, also slow drags that drift up or down
+  as a thumb does (recorded as a video);
 - every view from the menu (Dag, 3 dagen, Week, Maand, Planning), swiping in them, Vandaag;
 - an appointment, Taken (a task opened), Tijd with the running timer, Nieuw, Zoeken, Instellingen;
 - the dark theme on the week of 28 December and an empty calendar;

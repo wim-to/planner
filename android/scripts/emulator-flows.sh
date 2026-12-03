@@ -119,14 +119,14 @@ swipe_y() {
   $UI free-y "$OUT/ui.xml" 300 900 1000 1700 || echo 1350
 }
 
-# hswipe X1 X2 MS: a sideways swipe at $Y. On a busy emulator `input swipe` can send the press and
+# hswipe X1 X2 MS [DY]: a sideways swipe at $Y, ending DY px lower (a thumb drifts; default 0). On a busy emulator `input swipe` can send the press and
 # the release with no movement between them, which the app rightly reads as a tap on the empty
 # calendar (the "Nieuw" sheet opens); a finger never does that. Then the sheet is closed and the
 # swipe tried again (at most twice), and the retry is noted in the log.
 hswipe() {
   local try
   for try in 1 2 3; do
-    adb shell input swipe "$1" "$Y" "$2" "$Y" "$3"
+    adb shell input swipe "$1" "$Y" "$2" "$((Y + ${4:-0}))" "$3"
     sleep 2.5
     dump
     $UI find "$OUT/ui.xml" Tijdslot > /dev/null || return 0
@@ -135,17 +135,17 @@ hswipe() {
   done
 }
 
-# swipe_to WANT X1 X2 MS: swipes the calendar and checks the anchor is now WANT. On a stalled
+# swipe_to WANT X1 X2 MS [DY]: swipes the calendar and checks the anchor is now WANT. On a stalled
 # emulator `input swipe` can skip the last part of the movement, so the page springs back; when the
 # anchor didn't change at all, the swipe is tried once more and the step is named "...-retried" in
 # the results, so a swipe that sticks for real still fails, and one lost swipe stays visible.
 swipe_to() {
   local before step="$FLOW_STEP"
   before=$(pref anchor)
-  hswipe "$2" "$3" "$4"
+  hswipe "$2" "$3" "$4" "${5:-0}"
   if [ "$(pref anchor)" = "$before" ] && [ "$before" != "$1" ]; then
     log "the swipe didn't move the calendar, trying once more"
-    hswipe "$2" "$3" "$4"
+    hswipe "$2" "$3" "$4" "${5:-0}"
     step="$step-retried"
   fi
   check_pref "$step" anchor "$1"
@@ -209,6 +209,14 @@ for want in 2026-12-28 2026-12-21 2026-12-14; do
 done
 for want in 2026-12-21 2026-12-28; do
   FLOW_STEP="fast-to-$want" swipe_to "$want" 950 300 120
+done
+# A thumb never swipes perfectly level: a slow drag that drifts up or down a little (as in Wim's
+# recording, 2026-12-03) must still move the week, not hand the gesture to the vertical scroll.
+for want in 2027-01-04 2027-01-11; do
+  FLOW_STEP="thumb-to-$want" swipe_to "$want" 900 250 900 90
+done
+for want in 2027-01-04 2026-12-28; do
+  FLOW_STEP="thumb-back-to-$want" swipe_to "$want" 250 900 900 -90
 done
 rec_stop week-swipe
 check_text busy-week Kerstvakantie
