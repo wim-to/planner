@@ -109,6 +109,22 @@ swipe_y() {
   $UI free-y "$OUT/ui.xml" 300 900 1000 1700 || echo 1350
 }
 
+# hswipe X1 X2 MS: a sideways swipe at $Y. On a busy emulator `input swipe` can send the press and
+# the release with no movement between them, which the app rightly reads as a tap on the empty
+# calendar (the "Nieuw" sheet opens); a finger never does that. Then the sheet is closed and the
+# swipe tried again (at most twice), and the retry is noted in the log.
+hswipe() {
+  local try
+  for try in 1 2 3; do
+    adb shell input swipe "$1" "$Y" "$2" "$Y" "$3"
+    sleep 2.5
+    dump
+    $UI find "$OUT/ui.xml" Tijdslot > /dev/null || return 0
+    log "the swipe arrived as a tap (try $try), closing the Nieuw sheet"
+    back
+  done
+}
+
 rec_start() {
   adb shell screenrecord --bit-rate 6000000 --time-limit 170 "/sdcard/$1.mp4" &
   REC_PID=$!
@@ -148,7 +164,9 @@ demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
 adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null
 check_pref opens view week
 check_pref date anchor $ANCHOR
-check_text tasks-sheet Taken
+check_text tasks-sheet Taken 20
+# The first seconds after start the app is still busy loading; a swipe then can get lost.
+sleep 3
 
 # ------------------------------------------------------------------ week swipe
 # The week of 28 December 2026 once made the swipe stick: quick short flicks (as a thumb does
@@ -158,18 +176,15 @@ rec_start week-swipe
 Y=$(swipe_y)
 log "swiping at y=$Y"
 for want in 2026-12-21 2026-12-28 2027-01-04; do
-  adb shell input swipe 700 "$Y" 400 "$Y" 80
-  sleep 2.5
+  hswipe 700 400 80
   check_pref "flick-to-$want" anchor "$want"
 done
 for want in 2026-12-28 2026-12-21 2026-12-14; do
-  adb shell input swipe 250 "$Y" 900 "$Y" 700
-  sleep 2.5
+  hswipe 250 900 700
   check_pref "drag-back-to-$want" anchor "$want"
 done
 for want in 2026-12-21 2026-12-28; do
-  adb shell input swipe 950 "$Y" 300 "$Y" 120
-  sleep 2.5
+  hswipe 950 300 120
   check_pref "fast-to-$want" anchor "$want"
 done
 rec_stop week-swipe
@@ -182,8 +197,7 @@ check_tap menu Menu
 check_tap day Dag
 check_pref day-view view day
 Y=$(swipe_y)
-adb shell input swipe 700 "$Y" 400 "$Y" 100
-sleep 2.5
+hswipe 700 400 100
 check_pref day-next anchor 2026-12-29
 check_tap menu-2 Menu
 check_tap three-days "3 dagen"
