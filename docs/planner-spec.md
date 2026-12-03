@@ -17,11 +17,19 @@ PKCE through the worker, never a client secret in an app:
    (Windows listens on `http://127.0.0.1:<port>/callback`; Android receives `planner://auth` or
    `planner-debug://auth`; web comes back to `/` on the same origin).
 3. The callback carries `service`, `code`, `state`. App POSTs `{code, state, verifier}` as JSON to
-   `/auth/<service>/token` and gets the provider's token JSON back (Google: access_token,
-   refresh_token, expires_in, id_token; Notion: access_token, refresh_token, workspace_name,
-   bot_id, owner; ClickUp: access_token, no expiry).
+   `/auth/<service>/token` and gets what the apps need from the provider's token answer:
+   `service, access_token, refresh_token, expires_in` (null when the service gives none), plus for
+   Google `scope` and `email` (the address read from Google's ID token; the ID token itself is not
+   passed on, and the server neither stores nor logs the address) and for Notion `workspace_id,
+   workspace_name, bot_id`. ClickUp tokens have no expiry.
 4. Renew: POST `{refresh_token}` to `/auth/<google|notion>/refresh`. Renew Google ~5 min before
-   expiry and on any 401; if renewal fails the account shows "Opnieuw aanmelden".
+   expiry and on any 401.
+5. Errors of `/token` and `/refresh` (2026-12-03): `400 {error: "invalid_grant"}` only when the
+   service refused the code or the refresh token; `429 {error: "rate_limited"}` when the service
+   asks to slow down; `502 {error: "service_error"}` for any other trouble at the service (`503
+   not_configured` when the server has no secret for it). **Only a 400 signs an account out** (it
+   shows "Opnieuw aanmelden"); 429 and every 5xx are temporary: the app keeps the sign-in and tries
+   again later. The same on Windows, the website and Android.
 Tokens are stored encrypted per device (Windows: Electron `safeStorage` in the main process;
 Android: EncryptedSharedPreferences, never backed up; web: localStorage). Google is required to
 use the app; Notion and ClickUp are optional and each can be connected/disconnected in Settings.
@@ -52,7 +60,9 @@ Synced through the worker (Cloudflare KV, `worker/src/sync.js`), per Google acco
 `PUT /sync/settings` with JSON `{data, baseUpdatedAt}` → `200 {updatedAt}` or `409 {updatedAt, data}`
 when another device saved since `baseUpdatedAt` (then merge and PUT again with the new base).
 Header `Authorization: Bearer <Google access token>` (renew first if expired; 401 = renew and
-retry once). Same for `/sync/planning`. Max 256 KB per document.
+retry once). Same for `/sync/planning`. Max 256 KB per document. `data` must be a JSON object: an
+array, or anything else, is refused with `400 invalid_request`. An app sends one sync of a document
+at a time (Android: a lock in `DocSyncer`), so two saves never push from the same base.
 Each device keeps a local copy (works offline), saves debounced (~1 s) after a change, pulls on
 start, on window focus/app resume and every 60 s. Merge on 409: take the remote document and
 re-apply the local keys changed since the last successful sync (top-level keys for settings,
@@ -65,7 +75,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
 
 ```
 { v: 1,
-  theme: "system"|"light"|"dark", lang: "system"|"nl"|"en"|"fr"|"de"|"es"|"it", weekStart: 1, hours: {from: 7, to: 20},
+  theme: "system"|"light"|"dark", lang: "system"|"nl"|"en"|"fr"|"de"|"es"|"it", weekStart: 0..6, hours: {from: 7, to: 20},
   dateFormat: "DD/MM/YYYY"|"MM/DD/YYYY"|"YYYY-MM-DD", timeFormat: "24h"|"12h",
   showNotionLink: true, showArchiveAction: true,
   view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null} },
@@ -86,6 +96,10 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
                      scope: "workspace"|"client"|"project", id: <number>|null, name: <text>|null, acct? } } ],
   groupByProject: false }
 ```
+`weekStart` is the first day of the week: 0 = Sunday, 1 = Monday (the default) … 6 = Saturday. Every
+app writes these numbers; a reader takes 7 as Sunday (Android wrote Sunday that way before
+2026-12-03) and anything else as Monday. Settings offers every weekday on Windows, the website and
+Android.
 `acct` (Wim, 2026-11-30, several accounts per connection, see "Connections" below): the account a
 source, time database or Toggl setting is read with; missing means account `"0"` (for `gtasks`:
 the main Google account). Older apps keep the key (they copy unknown keys) but use account 0.
@@ -154,17 +168,23 @@ working with it) or `a` + 10 lowercase letters/digits given by the server (KV ke
   carry a refresh token): its Google id is the `account_key` and its e-mail the `workspace_name`;
   the main account itself → `409 main_account`.
 - `PUT /tokens/<service>[/<acct>]` replaces account `acct` (default `0`); apps from before accounts
-  use `PUT /tokens/<service>` for account 0.
+  use `PUT /tokens/<service>` for account 0. An `acct` other than `0` that the server never gave
+  out → `404 not_found` (new ids only come from `POST`).
 - `GET /tokens` → `{accounts: {google: [...], notion: [...], clickup: [...], toggl: [...]},
   expiredAccounts: [{service, acct}…]}`, each account `{acct, access_token, expires_at,
   workspace_name, workspace_id}`, account 0 first, plus, for older apps, `notion`, `clickup`,
   `toggl` (account 0 without `acct`, or null) and `expired` (services whose account 0 expired).
   Refresh tokens never leave the server. Notion and Google tokens that expire within 5 minutes are
   renewed by the server first (at most 8 renewals per call); a refused renewal deletes the account
-  and lists it in `expiredAccounts`.
+  and lists it in `expiredAccounts`. Refused means the service answered `invalid_grant` and no
+  other device renewed meanwhile: two devices can renew at once, and the one that comes second is
+  refused because the refresh token was already used. So after a refusal the server reads the
+  stored sign-in again, at once and once more after about 1.5 s, and hands out the other device's
+  token when it finds one. A 429 or other trouble at the service keeps the account.
 - `POST /tokens/<service>[/<acct>]/refresh` `{access_token: <the token that got a 401>}` → `200`
   with a fresh token (or the one another device already renewed), `410` when it can't be renewed
-  (deleted; ClickUp and Toggl tokens can't be renewed), `502` when the service has trouble.
+  (deleted; ClickUp and Toggl tokens can't be renewed), `429 rate_limited` when the service asks
+  to slow down and `502` when it has other trouble (the account is kept in both cases).
 - `DELETE /tokens/<service>[/<acct>]` → `200`: that account is disconnected on every device.
 
 Which account a thing uses: sources, time databases and Toggl settings carry an optional `acct`
@@ -173,6 +193,11 @@ shows its load error). Google calendars need no setting: each account's `calenda
 and a calendar uses the first account that lists it (the main account first, then the extra
 accounts in their order); `cal`, `slotCal` and the meeting links keep plain calendar ids. Google
 Tasks sources carry the `acct` of the extra account (`"main"` or no `acct` = the main account).
+A meeting link whose calendar is not in the loaded calendar list (its Google account failed to
+load, or is not connected on this device) is left alone: its event is not looked up and the link
+is not dropped (2026-12-03; asked through the main account, Google would answer "not found" and
+the link would be lost). Windows and the website also skip a link whose calendar failed to load
+its events.
 
 The apps (web, Windows, Android, the same behaviour):
 - Other accounts can only be connected after the main Google sign-in (Settings shows "Meld je eerst
@@ -189,12 +214,19 @@ The apps (web, Windows, Android, the same behaviour):
   and then drops the refresh token. An account that came from the server and is gone there was
   disconnected elsewhere: it is removed, never uploaded back.
 - **Settings › Accounts** lists the main Google account first with the label **Hoofdaccount** and
-  only **Afmelden** (signing out of the main account removes only this device's copies of every
-  account; they come back with the next sign-in). Under it, per service (Google, Notion, ClickUp,
+  only **Afmelden** (signing out of the main account removes this device's copies of every
+  account; they come back with the next sign-in. It also clears, on that device only, the local
+  copy of the two synced documents with their unsent changes, the offline copy of what was loaded
+  and the writes that waited in the offline queue (2026-12-03), so the next account that signs in
+  never sees or uploads anything of this one. Windows and the website first send the changes of
+  the last second, where the server can be reached. Nothing is deleted on the server. Every app asks first; Android: "Afmelden
+  bij Planner?"). Under it, per service (Google, Notion, ClickUp,
   Toggl Track), every connected account with its label and **Loskoppelen** (a yes/no confirmation;
   `DELETE` on the server and locally, sent on the next sync when the server can't be reached), and
   one **+ Account toevoegen** per service (Google and Notion and ClickUp open the sign-in page,
-  Toggl asks for the API key in the side panel / bottom sheet). Adding an account that is already
+  Toggl asks for the API key in the side panel / bottom sheet; on Windows and the website that key
+  form is the only place a Toggl key is typed: a project's time card opens it with
+  "Toggl-account toevoegen"). Adding an account that is already
   connected replaces it. A Google sign-in for an extra account with the main account's e-mail shows
   "Dit is al je hoofdaccount".
 - **Pickers** (Notion databases, ClickUp workspaces/spaces/folders/lists, Google Tasks lists, Toggl
@@ -233,7 +265,9 @@ running entries as stopped (Toggl stops them itself).
   `workspaces/{wid}/clients`, `workspaces/{wid}/projects?per_page=200&page=<n>` (until a page has
   fewer than 200; `client_id` per project), `me/time_entries?start_date=<ISO>&end_date=<ISO>`
   (every workspace; `workspace_id`, `project_id`, `description`, `start`, `stop`, `duration`
-  negative while running); edits: `PUT workspaces/{wid}/time_entries/{id}` with
+  negative while running; an entry with `server_deleted_at` was deleted in Toggl and is skipped; a
+  stopped entry that comes without `stop` ends `duration` seconds after its `start`; archived
+  clients are not offered); edits: `PUT workspaces/{wid}/time_entries/{id}` with
   `{description, project_id, start, stop, duration}` (ISO times in UTC; `duration` in seconds =
   stop − start; a running entry keeps `stop: null` and only its description, project and start
   change) and `DELETE workspaces/{wid}/time_entries/{id}`; start: `POST
@@ -251,8 +285,8 @@ running entries as stopped (Toggl stops them itself).
   that matches several Planner projects shows once, for the first. Entries show in the day columns'
   time lane (project colour muted like a past event, Wim 2026-12-03; full colour on hover, striped while running), in the day totals and the day's list in Tijd.
   Clicking one opens the time entry side panel (on Android full screen, as a Notion time entry):
-  **Omschrijving**, **Toggl-project** (the projects of that workspace, or none), date, start and end
-  (end not shown while running) and the duration, with **Opslaan** and **Verwijderen** (yes/no
+  **Beschrijving**, **Toggl-project** (the projects of that workspace, or none), date, start and end
+  (end not shown while running) and the duration, with **Bewaren**, **Stoppen** while it runs and **Verwijderen** (yes/no
   confirmation) and **Openen in Toggl** (`https://track.toggl.com/timer`; Toggl has no link to a
   single entry). Dragging a Toggl entry in the calendar is not offered.
 
@@ -300,13 +334,24 @@ running entries as stopped (Toggl stops them itself).
   with strongly faded fill and border (their text stays solid, for contrast), kind icon per event
   (afspraak / with guests / tijdslot), slot events in project colour with their task list. Planned
   tasks of a day only show once that day's events are loaded, so a task in a slot or linked to a
-  meeting never shows as a loose block first.
+  meeting never shows as a loose block first. A timed event that runs past midnight is drawn on
+  each of its days, on the last one from 00:00 to its end (at least a quarter high). The logged
+  time in a day header counts an entry that runs past midnight on each day for the part that falls
+  on it. A task planned for whole days with a date-only end (`pe`) spans up to and including that
+  day, on Windows and the website as on Android. Windows/web (2026-12-03): while events load, a
+  small turning ring shows in the calendar's toolbar (its place is always kept, so nothing jumps);
+  a block and each task in it is a button, so Tab reaches it and Enter or Space opens it; an older
+  load never overwrites a newer one or a change made meanwhile (`lib/loadedSpan.js`,
+  `createLoadGuard`: it is dropped, or loaded once more).
 - **Taken** (tasks): grouped by deadline into periods relative to today, in time order: Te laat,
   Vandaag, Morgen, Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende
   maand, Later, Zonder deadline. Each period starts where the one before ends (so at the end of a week
   or month some are empty), the groups don't depend on the calendar view, and empty groups are hidden;
   every open task shows in its group, planned or not (Wim, 2026-12-02: one list, no "N ingepland");
-  a planned task has a small calendar mark before its planned day and time. Card = title,
+  a planned task has a small calendar mark before its planned day and time. A deadline with a
+  time counts on the day it falls on in the device's time zone (a date-only deadline is that
+  date). Inside a group tasks sort by deadline, then by the project's place in Settings, then by
+  title (the same on every platform). Card = title,
   project colour bar + name, deadline, and a drag handle (shown on hover or focus on a PC, always
   on touch screens). Filter "Agenda" (calendars + projects; named "Tonen" until 2026-12-03, no help text) sits in the calendar's toolbar
   next to the view switch with a dot while something is hidden (Android phone: in the view button's menu); it filters the calendar only (Wim,
@@ -326,6 +371,15 @@ running entries as stopped (Toggl stops them itself).
   with "Alleen onvoltooide taken" switched off, show only when Taken's status filter picks their
   status (Google Tasks: "Voltooid"; no separate switch, Wim 2026-12-03), in a last bucket "Voltooid". The calendar and reminders never show complete
   tasks. The Kalender sidebar has no "+" (Taken's tab keeps its "Nieuwe taak").
+  **Nothing to show** (Windows/web, 2026-12-03; `lib/emptyStates.js`): Taken says why. Still
+  loading: "Laden…"; no task source in any project: a line on what to add and the button "Naar
+  instellingen"; everything hidden by the filters: "Geen taken met deze filters." and "Filters
+  wissen"; else "no open tasks". Tijd does the same (no project tracks time: "Naar instellingen";
+  filtered: "Filters wissen"); Android's Tijd shows "Nog geen tijdregistratie" with "Naar
+  instellingen". **Load errors**: when every source failed (offline, a service down) one message
+  shows instead of one per source, always with one "Opnieuw proberen"; a source that needs a new
+  sign-in keeps its own line. Android shows what went wrong with a retry button where a list or
+  form failed to load.
 - **Main tabs** (Wim, 2026-12-03, every platform): **Kalender**, **Taken** and **Tijd**, in the
   top bar (Windows/web) or a bottom navigation bar (Android phone; navigation rail on a tablet).
   Date navigation (Vandaag, arrows, the period title), the view switch and the Agenda filter show
@@ -357,7 +411,9 @@ running entries as stopped (Toggl stops them itself).
   and the insertion line. A finger (or pointer) up to 12 dp outside a slot or meeting still lands
   in it, so a short meeting is easy to hit; side-by-side events count by the one under it.
   **Drops follow the pointer** (Wim, 2026-12-03): a drop lands where the pointer or finger is,
-  snapped to 15 minutes, keeping the spot where a block was picked up. Nothing moves the grid while
+  snapped to 15 minutes, keeping the spot where a block was picked up. A block always stays inside
+  the day: dropped near the end of the day it starts at 24:00 minus its own length at the latest
+  (two hours dropped at 23:30 start at 22:00), never before 00:00. Nothing moves the grid while
   a drag runs: the all-day row is always there (low when empty) and is the only whole-day drop
   target; a day's header takes no drop (Wim, 2026-12-03).
   **Snapping into a time slot** (Wim, 2026-12-03): a task dropped onto, or right against, a planned
@@ -372,15 +428,28 @@ running entries as stopped (Toggl stops them itself).
   **Slot description** (synced, every app reads it): `Tijdslot van de Planner`, `Project: <name>`,
   an empty line, `Taken:`, then per task `N. <title>` with its own length as ` (45 min)` when known
   (2026-12-03; older apps read the line without it) and the task's link on the next line. A task
-  without a length counts for an equal share of the slot.
+  without a length counts for an equal share of the slot. The `Project:` line is left out when
+  there is no project name and the `Taken:` line when there are no tasks (2026-12-03, both apps
+  write it the same). Reading: a Notion link may be on `notion.so`, `notion.site` or `notion.com`,
+  its page id with or without dashes; a ClickUp link `app.clickup.com/t/[<team>/]<id>` may hold a
+  custom task id such as `DEV-123`; a Google Tasks link is `tasks.google.com/task/<id>`.
   **Block menu** (Wim, 2026-12-03): right-click, the menu key or Shift+F10 on a block (PC); a
   long-press let go without moving (Android; long-press and move still drags). It holds only actions
   found nowhere else: an event without guests: "Omzetten naar tijdslot" (it moves to the slot
   calendar at the same time, takes the project's name; its linked tasks become the slot's tasks)
-  and "Klonen als tijdslot" (a new slot at the same time, the event untouched); a read-only or
-  repeating event and an event with guests: only "Klonen als tijdslot"; a slot: "Opsplitsen in
+  and "Kopiëren als tijdslot" (a new slot at the same time, the event untouched; named "Klonen
+  als tijdslot" until 2026-12-03); a read-only or
+  repeating event and an event with guests: only "Kopiëren als tijdslot"; a slot: "Opsplitsen in
   taken" (the slot goes, its tasks follow one another from its start, each for its own length)
-  and "Passend maken op taken" (its length becomes its tasks' total). Converting and cloning ask
+  and "Lengte aanpassen aan de taken" (its length becomes its tasks' total; "Passend maken op
+  taken" until 2026-12-03). "Omzetten naar tijdslot" (2026-12-03): when the event's calendar and
+  the slot calendar belong to the same Google account, Google moves the event (it keeps its id and
+  everything in it), and a move that fails is an error that leaves the event untouched. Only when
+  they belong to different Google accounts is the event made again in the slot calendar with every
+  field that can be written (title, times, description, place, guests, reminders, colour,
+  visibility, free/busy, the meeting link when Google accepts it there) and then removed from its
+  own calendar; if the removal fails the copy is taken away again, so the event is never there
+  twice. Converting and copying ask
   only the project, in the side panel (Android: a bottom sheet); it starts on the project named like
   the event, else the first. Each action can be undone. The same actions are in the event's own
   screen: "Meer acties" (⋯) in the side panel's footer (PC), ⋮ in the top bar (Android). A long press
@@ -423,22 +492,49 @@ running entries as stopped (Toggl stops them itself).
   date and time pickers. Settings is a side panel as well; every side panel has the same design
   (width, header with title and Sluiten, field spacing, actions in the footer: primary first,
   delete on the far right), and every Android bottom sheet the same layout.
+  Windows/web (2026-12-03): a question opens in front of the side panels, never behind them.
+  **Escape closes the top layer only** (`lib/layers.js`): a menu before its panel, a question
+  before the panel under it, a picker before Settings; a drag in progress keeps Escape for
+  itself. A side panel takes the focus when it opens and gives it back to what opened it when it
+  closes; where it covers the page (under 900 px, the mini timer) it is modal and keeps Tab
+  inside. The footer of every panel has one layout on one line: the primary action and the other
+  buttons on the left, then the icon actions (open in the service, ⋯) and delete or discard on the
+  right.
+- **Forms** (2026-12-03). Windows/web: a form keeps what was typed or chosen when the data behind
+  it loads again (the 60 s poll); only untouched fields follow the reload (`lib/formState.js`,
+  `mergeClean`). An end that is not after the start is refused: "Het einde moet na het begin
+  liggen." shows under the fields and the save button stays off. An event over more than one day
+  has an "Einddatum" field. A save or stop button does nothing on a second click while the first
+  is still busy. A required extra field is marked "* verplicht" and shows "Vul dit veld in." once
+  it was left empty, or after a try to stop. Removing a task source, removing an extra field and
+  switching a project's time tracking off ask first (yes/no). The text typed in "+" stays when
+  another kind is chosen. Android: an open form and what was typed in it survive a rotation
+  (`viewmodel/FormStore.kt`, `ui/components/Kept.kt`); closing a form with changes asks
+  "Wijzigingen weggooien?" (Weggooien / Verder bewerken); messages (an error, "Ongedaan maken")
+  show above the open form or sheet; "Bewaren" on a task also saves a planning changed in the same
+  form (`ui/dialogs/PlanEdit.kt`); a required extra field says "(verplicht)" in its label; a guest
+  is removed only with the cross on its chip; each form has one filled button.
 - **Timer**: header chip with running time + stop (Notion or Toggl); start from task card/panel
-  play button or with "+" → Timer.
+  play button or with "+" → Timer. A Notion time entry runs only while its status is the
+  project's running value (`time.running`); an entry with another status, or none, is a stopped
+  entry, also without an end (it then takes no time). The same on every platform (2026-12-03).
 - **Tijd** (Wim, 2026-12-03, every platform): a board with a column (Android: a block) per project
   that tracks time, in the order of Settings, entries without a project last. Above it the period:
   **Week**, **Maand** or **Aangepast** (from and to day; it starts from the days shown before),
   kept on the device, with the total of the period. Each column shows the project colour, name and
   total, and its entries (running first, then newest first) with description, a Notion or Toggl
   mark, date, start–end ("nu" while running), duration and the actions: stop when running, else ▶
-  (start again), open (with "Toon Openen in Notion") and delete (with "Toon verwijderen"). Entries
-  are loaded for the period (Notion: each time database by its date property; Toggl: one call per
+  (start again), open (with the "Openen in Notion" switch) and delete (with the delete switch). Entries
+  are loaded for the period (Notion: each time database by its date property, asked one day wider
+  on each side because Notion compares days in its own time zone, and only the entries inside the
+  period are shown; Toggl: one call per
   account, within the 5-minute limit), and what this device just changed wins over the period's
   copy. The synced `groupByProject` is no longer used (older apps keep it). Windows' mini timer
   keeps Lopende timers and Recent; on Android a "Lopende timers" card shows on top of Tijd when
   more than one timer runs.
-- **Vernieuwen** (Windows and web, top bar, as Time Tracker's refresh): loads the calendars, tasks,
-  time entries and Recent again at once (the 60 s poll).
+- **Vernieuwen** (Windows and web, top bar, as Time Tracker's refresh): takes the sign-ins from the
+  server again and loads the calendar list, events, tasks, time entries, Toggl and Recent at once
+  (the 60 s poll loads events, time entries and Recent only).
 - **Mini-timer** (Windows only, not the website; Wim 2026-11-29, as Time Tracker's mini window): the
   same window shrinks to a small timer (340×620: refresh, back to the full window, the running timer,
   "Nieuwe timer" while none runs (it opens the new-timer form full width), Lopende timers and Recent), from the top-bar button or the tray menu. "Mini-timer altijd
@@ -446,8 +542,8 @@ running entries as stopped (Toggl stops them itself).
   size and position are remembered on this PC. On Windows 11 (build 22621+) the window uses Mica.
 - **Settings**: accounts (Google, Notion, ClickUp: connect / disconnect / status), calendars
   (on, colour, slot calendar; see "Shared calendars" below), projects (name, colour, order, task sources, time tracking),
-  display (theme, hours, week start, language, date and time format, and under "Tijdregistratie"
-  "Toon Openen in Notion" and "Toon verwijderen"; no sync status line; Android 12+ also "Dynamische kleuren", device-only, off by default), Notion
+  display (theme, hours, week start (any weekday), language, date and time format, and under "Tijdregistratie"
+  the switches 'Knop "Openen in Notion" tonen' and "Verwijderknop tonen bij tijdregistraties"; no sync status line; Android 12+ also "Dynamische kleuren", device-only, off by default), Notion
   "Pagina's kiezen" while connected (Notion's page picker again), export/import.
 - **Shared calendars** (Wim, 2026-11-30; Windows, web and Android alike). Every calendar in your
   Google calendar list shows, also the ones others shared with you or you subscribed to. Its
@@ -502,7 +598,8 @@ running entries as stopped (Toggl stops them itself).
     posted plainly and Android's clock counts in the header instead. Stop
     writes the end to Notion itself, so it works with the
     app closed; failed stop → failed state with retry. Improvement over Time Tracker: a reminder
-    "Timer loopt al <n> uur" after 8 hours (setting "Herinner na", Uit / 4 / 8 / 10 uur).
+    "Timer loopt al <n> uur" after 8 hours (setting "Melding als een timer langer loopt dan" on
+    Windows and the website, "Herinnering na" on Android: Uit / 4 / 8 / 10 uur).
     When the project requires a description and the timer has none, Stop opens the timer in the
     app instead (a notification can't ask for text). The notification has the project's colour,
     and follows a timer started, changed or stopped on Windows or the website within seconds
@@ -550,7 +647,7 @@ running entries as stopped (Toggl stops them itself).
   - Month: a chosen day without events shows "Geen afspraken" (adding goes through +), in an area
     of fixed height so the weeks above don't move.
   - Afspraak and Tijdslot form as in Google Calendar: a large title without a box ("Titel
-    toevoegen"; a slot shows its project there), "Opslaan" filled in the top bar, then rows led by
+    toevoegen"; a slot shows its project there), "Bewaren" filled in the top bar, then rows led by
     an icon and separated by dividers: Hele dag, start date and time, end date and time, calendar
     (dot and name) or the slot's tasks, Bezet/Beschikbaar, Locatie toevoegen, Beschrijving
     toevoegen, Gasten toevoegen (your own events; while typing it suggests the guests of the loaded
@@ -569,8 +666,12 @@ running entries as stopped (Toggl stops them itself).
   - Tijd: a running entry is edited like a stopped one (description, opdracht, date, start);
     "Stoppen" saves the edits first, "Bewaren" saves without stopping. Stop asks for a required
     description first, then a missing opdracht (bottom sheets); those prompts and the dialog offer "Timer
-    verwijderen" (the page goes to the trash, nothing is recorded), which is never blocked. Tapping
+    weggooien" (the page goes to the trash, nothing is recorded), which is never blocked. Tapping
     the timer bar edits it.
+  - Also (2026-12-03): on a tablet lists and forms keep a readable column width; the handle on a
+    selected block's end and the items of the Planning list have 48dp touch targets; the calendar
+    and the lists follow a clock that changes once a minute, only a running timer's own time
+    redraws every second.
   - Project editor: task sources and the time database are cards; every time field (description,
     date, status, running and done value, task and opdracht relation) is a drop-down, guessed when
     the database is chosen (another status field guesses its values again) and changeable later.
@@ -612,7 +713,14 @@ running entries as stopped (Toggl stops them itself).
   2. Desktop keyboard shortcuts like Google Calendar: D/X/W/M views, T today, J/K or arrows
      prev/next, N new appointment, / or Ctrl+K search, Esc closes the panel, ? shows the list.
   3. Recurring events: editing or deleting asks "Deze afspraak / Deze en volgende / Alle afspraken"
-     (instance id vs recurringEventId; "this and following" splits the series via RRULE UNTIL).
+     (instance id vs recurringEventId). "This and following" (2026-12-03, every platform): the new
+     series, from the chosen occurrence on, is inserted first; only then is the old series
+     shortened with an RRULE UNTIL just before that occurrence. When shortening fails the new
+     series is removed again, so no occurrence is lost or shown twice. A rule with a COUNT counts
+     the whole old series, so the new series gets COUNT minus the occurrences before the split
+     (counted from Google's list of the series' instances, deleted ones included), or, when that
+     can't be counted, an UNTIL at the old series' last occurrence. The new series keeps the old
+     one's place, guests, colour, reminders, visibility and free/busy.
   4. Undo: after a drag, unplan, delete or status change a snackbar "Ongedaan maken" (6 s) reverts it.
   5. Quick add task: "+" → Taak (choose source Notion DB / ClickUp list of a project, title,
      optional deadline/planning). Android share target "Delen naar Planner": shared text/link →
@@ -625,7 +733,9 @@ running entries as stopped (Toggl stops them itself).
      automatic updates (electron-updater from GitHub releases, as Time Tracker).
   8. (dropped by Wim: no Quick Settings tile, no app-icon shortcuts.)
   9. First run: a short guided setup (sign in to Google → choose calendars → choose or note the
-     time-slot calendar → connect Notion/ClickUp → first project). Skippable, never shown again.
+     time-slot calendar → connect Notion/ClickUp → first project). Skippable ("Instellen overslaan"
+     on Windows and the website; "Overslaan" on Android, not on its welcome step, because the phone
+     app needs the Google sign-in), never shown again.
 - **"Where is this stored" icons** (Wim, 2026-11-28: icon only, no sentences): a small muted
   monochrome icon (16 px) of the place where a setting's data lives, right of the heading. No
   popover, no help text; its accessible label (and desktop hover title) is only the place's name
@@ -651,18 +761,24 @@ running entries as stopped (Toggl stops them itself).
     page or a ClickUp task) that gets no answer waits in a queue on the device (the "outbox",
     `windows/src/lib/outbox.js`, `android/…/data/model/Outbox.kt`) and the app goes on as if it
     was saved: a new item gets a temporary id (`local-…`; a new Google event gets its real id from
-    the app, so it is never made twice). While a service has waiting writes, new writes to it join
-    the queue, so the order is kept. A change of a waiting item is merged into the waiting write;
+    the app, so it is never made twice). The queue waits per service and account (2026-12-03): while
+    an account of a service has waiting writes, new writes with that account join the queue, so
+    their order is kept, and an account that can't be reached never holds up another. A change of a waiting item is merged into the waiting write;
     deleting an item made offline drops it. The synced settings and planning documents already
     work offline (section 3). Things that need a read first (changing "this and following" or all
-    events of a series, a calendar shared by address, sign-ins) still say "no connection".
+    events of a series, sign-ins) still say "no connection".
   - **Sending:** on the next answer from a service, on window focus or app resume, every 60 s and
     with Vernieuwen, the queue is sent first, then everything is loaded again. Before a waiting
     change or delete the item is read: changed elsewhere **after** the change was made here, the
     other change wins and the user is told (“… is intussen elders gewijzigd. Je offline wijziging
     is niet bewaard.”); changed before, the change from here is written (only the fields it
     changes, so other fields stay). A gone item drops the change (and is told); a refused write is
-    dropped and told with the service's reason; no answer, 401, 429 or a server error keeps it.
+    dropped and told with the service's reason; no answer, 401, 429, Google's "rate limit
+    exceeded" (a 403 with reason `rateLimitExceeded` or `userRateLimitExceeded`) or a server error
+    keeps it, and with it the later writes of that service and account. A write whose account is
+    no longer on this device (it was disconnected) can never be sent: it is dropped and reported
+    ("Het account van deze bron is niet meer verbonden."); an expired account keeps its writes,
+    because it can be connected again. Signing out of the main Google account empties the queue.
     A new item's real id replaces the temporary one in the waiting writes and in the app (tasks,
     timers, the timer chosen with "Hier verdergaan", plans and meeting links in the planning
     document). A timer started offline reaches the phones once it has its real id. A load never

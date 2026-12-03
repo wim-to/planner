@@ -304,13 +304,24 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
 - A block takes its calendar's colour, or its project's colour for tasks and time slots. Kinds of
   appointment are told apart by an icon (plain, meeting with guests, time slot with its tasks), not
   by colour alone. Past blocks are faded; the current time is a red line; tracked time shows as a
-  thin bar beside each day.
+  thin bar beside each day. The time line on a block is the text colour mixed 85% into the surface,
+  not the lighter secondary text, so it reads on every tint. While events load, a small ring shows
+  in the calendar toolbar, in a place that is always kept free so the toolbar does not jump.
 - A task card has a drag handle (`ReOrderDotsVertical16Regular`) after its colour bar, shown on
   hover or keyboard focus (always on touch screens); the whole card drags.
   Task rows inside a time slot or meeting in the calendar show the same handle, small, before
   the title.
-- Side panels open on the right and close with Esc; anything that changes other people's
-  calendars (guests) or removes data asks first; most changes offer Ongedaan maken.
+- Side panels open on the right and close with Esc. Esc closes only what is on top (a menu, a
+  colour palette, a question, then the panel under it; `lib/layers.js`), and a question always
+  shows in front of the panel it came from. The focus moves into a panel or pop-up when it opens
+  and back to where it was when it closes; where a panel covers the page (under 900 px, the mini
+  timer) Tab stays inside it. Anything that changes other people's calendars (guests) or removes
+  data asks first; most changes offer Ongedaan maken.
+- On a touch screen every button, field, menu row and day in the small calendar is at least 44 px
+  high (`pointer: coarse` in `src/index.css`).
+- An empty list says why and offers the way out: no task or time source yet (Naar instellingen),
+  nothing with these filters (Filters wissen), or a failed load (one message for all sources).
+- A required extra field carries "* verplicht" after its name; its error shows under the field.
 - One "+" in the top bar makes everything new (Afspraak · Tijdslot · Taak · Timer as a segmented
   choice at the top of its side panel); no other "new" buttons elsewhere. A drag on the empty grid
   opens the same panel for that time. The mini timer, which has no top bar, keeps "Nieuwe timer".
@@ -320,9 +331,10 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   panel has its own layout CSS): 420 px wide on the right under the top bar (full width under
   900 px), a header with the title on the left and Sluiten (×) on the right, a scrolling body with
   14 px between fields (labels above the fields, `Field`; a form is `PanelForm`), and a footer with
-  the actions (`PanelActions`): the primary action first on the left, then the other actions,
-  and delete or discard alone on the far right. A picker opened from a panel (Settings' Notion
-  database or ClickUp list) is the same panel on top of it.
+  the actions (`PanelActions`) on one line: the primary action first on the left, then the other
+  actions, and the icon actions and delete or discard together on the far right. Long labels
+  shorten rather than wrap. A picker opened from a panel (Settings' Notion database or ClickUp
+  list) is the same panel on top of it.
 
 ### Planner on Android
 
@@ -365,4 +377,12 @@ Settings › Weergave offers a Dynamic color switch on Android 12+ (device-only,
   segmented button and Language a dropdown (exposed dropdown field, too many options for a row); the chosen colour in the colour picker carries a check.
 - Search: a rounded search field; results start with a 40dp tile in the item's colour with a task
   or event icon.
+- Closing a form with changes asks first ("Wijzigingen weggooien?": Weggooien or Verder
+  bewerken). A field's error sits under the field in the error colour with an icon
+  (`ErrorText`); a list that failed to load shows the message with Opnieuw proberen.
+- Touch targets are at least 48dp, also the handle that changes a block's length in the day
+  views and the task rows of a time slot in the Planning view.
+- On wide windows the Taken sheet and the Tijd screen keep a readable column of at most 640dp
+  (`readableWidth`, `ui/theme/Layout.kt`), centred.
+- Tijd without a project that keeps time shows the shared empty state with a button to Settings.
 - Widgets use the app's own light and dark colour schemes on a rounded surface.

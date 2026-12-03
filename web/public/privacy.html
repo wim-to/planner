@@ -16,7 +16,7 @@ a{color:#2b5bb5}
 <body>
 <main>
 <h1>Privacy policy</h1>
-<p><em>Last updated: 29 November 2026</em></p>
+<p><em>Last updated: 3 December 2026</em></p>
 <p>Planner (web, Windows and Android) plans your Notion and ClickUp tasks in your Google Calendar and tracks your time in Notion. The apps have no analytics, advertising or crash reporting. Timer notifications on Android go through Google's Firebase Cloud Messaging (see below). The website counts visits with Cloudflare Web Analytics (see below).</p>
 
 <h2>What Planner reads and changes</h2>
@@ -33,7 +33,7 @@ a{color:#2b5bb5}
 <h2>Planner's server (planner.wim.to)</h2>
 <p>A small Cloudflare Worker run for this app.</p>
 <ul>
-<li><em>Signing in:</em> it receives the one-time sign-in code from Google, Notion or ClickUp, or the renewal token when a sign-in needs renewing, passes it on together with the app's own secret, and returns the answer to the app. It does not keep these, except your Notion and ClickUp sign-ins and your Toggl API token (see below).</li>
+<li><em>Signing in:</em> it receives the one-time sign-in code from Google, Notion or ClickUp, or the renewal token when a sign-in needs renewing, passes it on together with the app's own secret, and returns the answer to the app. For Google, that answer also carries your e-mail address, which the server reads from Google's ID token and does not store or log. It does not keep these, except your Notion and ClickUp sign-ins and your Toggl API token (see below).</li>
 <li><em>Web version:</em> a web page may not call Notion's, ClickUp's or Toggl's API directly, so the web version sends those calls through the server (Toggl's only for reading), which forwards them with your own sign-in and passes the answer back. It does not keep or log them.</li>
 <li><em>Your settings across devices:</em> so that every device you sign in on has the same set-up, the server keeps two small documents per Google account: your Planner settings (projects, colours, which calendars, databases and lists to use) the dates you planned ClickUp and Google Tasks tasks on, and which of your tasks you added to which meeting (by task and event id, so nothing is ever written into the meeting itself). They are stored with Cloudflare under your Google account's id, only Planner signed in with that account can read them, and they hold no task contents, events, time entries or sign-in tokens. To remove them, contact the developer.</li>
 <li><em>Your Notion, ClickUp and Toggl connections across devices:</em> so you connect them only once, the server keeps those sign-ins (the tokens Notion and ClickUp gave Planner, and the Toggl API token you entered with your Toggl e-mail address) per Google account, encrypted, and gives them to the other browsers and devices where you sign in with the same Google account. It renews the Notion sign-in itself, so the renewal token never leaves the server. <strong>Loskoppelen</strong> (disconnect) of Notion, ClickUp or Toggl on any device deletes it from the server and so from every device.</li>
@@ -44,7 +44,7 @@ a{color:#2b5bb5}
 </ul>
 
 <h2>What Planner stores on your device</h2>
-<p>Your sign-ins (the tokens Google, Notion and ClickUp gave the app, and your Toggl API token) and your settings (projects, colours, which calendars and databases to use). Signing out in Settings deletes a sign-in; for Notion, ClickUp and Toggl also on the server and every other device. You can also revoke access at any time: Google in your <a href="https://myaccount.google.com/permissions">Google Account</a>, Notion under Settings → Connections, ClickUp under Settings → Apps, Toggl by resetting your API token in Toggl's profile settings.</p>
+<p>Your sign-ins (the tokens Google, Notion and ClickUp gave the app, and your Toggl API token) and your settings (projects, colours, which calendars and databases to use). Signing out in Settings deletes a sign-in; signing out of your main Google account also removes that account's copy of the two synced documents, the copy of what was last loaded and the changes that still waited to be sent from that device (the documents on the server stay, for your other devices and your next sign-in); for Notion, ClickUp and Toggl also on the server and every other device. You can also revoke access at any time: Google in your <a href="https://myaccount.google.com/permissions">Google Account</a>, Notion under Settings → Connections, ClickUp under Settings → Apps, Toggl by resetting your API token in Toggl's profile settings.</p>
 <p>A copy of what Planner last loaded, so it opens quickly and works offline, and the changes you made without a connection until they are sent to Google, Notion or ClickUp. They stay on that device.</p>
 <p>On Android you can turn on <em>Calendars on this phone</em>. Planner then asks to read the calendars stored on the phone (a local calendar or another account's) and shows them next to your Google calendars. It only reads them, never changes them, and sends nothing from them anywhere.</p>
 
