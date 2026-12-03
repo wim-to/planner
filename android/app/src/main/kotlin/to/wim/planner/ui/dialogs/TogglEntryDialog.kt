@@ -1,6 +1,7 @@
 package to.wim.planner.ui.dialogs
 
 import android.content.Intent
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -20,7 +21,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -44,7 +44,6 @@ import to.wim.planner.data.model.TogglEdit
 import to.wim.planner.data.model.TogglProject
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
-import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.DateText
 import to.wim.planner.ui.components.FormIndent
@@ -52,7 +51,6 @@ import to.wim.planner.ui.components.FormRow
 import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.PlainField
 import to.wim.planner.ui.components.TimeText
-import to.wim.planner.ui.components.hexColor
 import to.wim.planner.viewmodel.PlannerViewModel
 import java.time.LocalDate
 
@@ -74,19 +72,19 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
     var startMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(entry.start, zone)) }
     var endMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(entry.end ?: model.now, zone)) }
     var projectId by rememberSaveable { mutableLongStateOf(entry.togglProjectId ?: 0L) }
-    var projects by remember { mutableStateOf<List<TogglProject>?>(null) }
+    var taskId by rememberSaveable { mutableLongStateOf(entry.togglTaskId ?: 0L) }
+    var billable by rememberSaveable { mutableStateOf(entry.billable ?: false) }
     var saving by remember { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     // What the form opened with, to know whether closing would lose a change.
-    val opened = rememberSaveable { listOf(description, day, startMin, endMin, projectId).joinToString("|") }
+    val opened = rememberSaveable { listOf(description, day, startMin, endMin, projectId, taskId, billable).joinToString("|") }
     // A running timer's clock, to the second.
     val tick by vm.now.collectAsState()
-    LaunchedEffect(entry.togglWorkspaceId) { projects = vm.togglEntryProjects(entry) }
 
     val d = LocalDate.parse(day)
     val start = Dates.at(d, startMin, zone)
     val end = if (running) null else Dates.at(d, endMin, zone)
-    val edit = TogglEdit(description, projectId.takeIf { it > 0 }, start, end)
+    val edit = TogglEdit(description, projectId.takeIf { it > 0 }, start, end, taskId.takeIf { it > 0 }, billable)
     val valid = Toggl.validEdit(edit, running) && (!running || start <= tick)
     FullScreenDialog(
         title = "",
@@ -121,22 +119,22 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
             singleLine = false,
         )
         FormDivider()
-        val list = projects
-        val none = stringResource(R.string.toggl_no_project)
-        val chosen = list?.firstOrNull { it.id == projectId }?.name ?: entry.togglProjectName?.takeIf { projectId == entry.togglProjectId }
-        MenuRow(
-            icon = null,
-            label = stringResource(R.string.toggl_entry_project),
-            options = listOf(0L) + list.orEmpty().map { it.id },
-            optionLabel = { id -> if (id == 0L) none else list?.firstOrNull { it.id == id }?.name.orEmpty() },
-            onChoose = { projectId = it },
-            enabled = list != null,
-            leading = { ColorDot(hexColor(project?.color), size = 14) },
-        ) {
-            Text(
-                if (projectId == 0L) none else chosen ?: "…",
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (projectId == 0L) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        val cfg = project?.toggl
+        if (cfg != null) {
+            val own = entry.togglProjectId?.let { TogglProject(it, entry.togglProjectName.orEmpty()) }
+            TogglFields(
+                cfg,
+                vm,
+                projectId,
+                taskId,
+                billable,
+                { p, t, b ->
+                    projectId = p
+                    taskId = t
+                    billable = b
+                },
+                PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 4.dp),
+                own = own,
             )
         }
         FormDivider()

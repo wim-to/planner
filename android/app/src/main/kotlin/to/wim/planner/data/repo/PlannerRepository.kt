@@ -87,12 +87,14 @@ import to.wim.planner.data.model.TimeFields
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.model.TimePeriods
 import to.wim.planner.data.model.Toggl
+import to.wim.planner.data.model.TogglChoice
 import to.wim.planner.data.model.TogglClientRef
 import to.wim.planner.data.model.TogglEdit
 import to.wim.planner.data.model.TogglMe
 import to.wim.planner.data.model.TogglProject
 import to.wim.planner.data.model.TogglProjectsCache
 import to.wim.planner.data.model.TogglRawEntry
+import to.wim.planner.data.model.TogglTask
 import to.wim.planner.data.model.TogglThrottle
 import to.wim.planner.data.model.TogglWorkspace
 import to.wim.planner.data.model.a
@@ -2142,6 +2144,15 @@ class PlannerRepository(
 
     // ---------------------------------------------------------------- Toggl Track (entries)
 
+    /** The active tasks of a Toggl project; none on a free plan or when Toggl refuses. */
+    suspend fun togglTasks(workspace: Long, project: Long, acct: String?): List<TogglTask> = try {
+        toggl.account(acct).tasks(workspace, project)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        emptyList()
+    }
+
     /**
      * Saves an edit of a Toggl entry (description, Toggl project, start and, when stopped, end).
      * Toggl's answer replaces the entry in the shown list: nothing is loaded again.
@@ -2171,14 +2182,16 @@ class PlannerRepository(
      * scope gives ([Toggl.startProjectId]). Toggl's answer goes into the shown list; nothing is
      * loaded again. Answers the new entry, or null when it failed.
      */
-    suspend fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null): TimeEntry? {
+    suspend fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, choice: TogglChoice? = null): TimeEntry? {
         val project = _settings.value.project(projectId) ?: return null
         val cfg = project.toggl ?: return null
         val acct = cfg.acct ?: Accounts.FIRST
         return try {
             val wsProjects = runCatching { togglProjects(cfg.workspaceId, acct) }.getOrDefault(emptyList())
-            val pid = if (from != null) from.togglProjectId else Toggl.startProjectId(cfg, wsProjects)
-            val raw = toggl.account(acct).startEntry(cfg.workspaceId, Toggl.startBody(cfg.workspaceId, description, pid, start ?: clock()), acct)
+            val chosen = choice ?: from?.let { TogglChoice(it.togglProjectId, it.togglTaskId, it.billable) }
+            val pid = if (chosen != null) chosen.projectId else Toggl.startProjectId(cfg, wsProjects)
+            val body = Toggl.startBody(cfg.workspaceId, description, pid, start ?: clock(), chosen?.taskId, chosen?.billable)
+            val raw = toggl.account(acct).startEntry(cfg.workspaceId, body, acct)
             _state.update { st ->
                 val d = st.data.copy(togglRaw = Toggl.afterStart(st.data.togglRaw, raw))
                 st.copy(data = d, toggl = togglOf(d))

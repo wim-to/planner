@@ -1656,6 +1656,8 @@ export const useStore = create((set, get) => {
       togglProjectsCache.set(key, { at: Date.now(), list });
       return list;
     },
+    /** The active tasks of a Toggl project (none on a free plan, or when Toggl refuses). */
+    togglTasks: (wid, pid, acct = '0') => (pid ? TG(acct).tasks(wid, pid).catch(() => []) : Promise.resolve([])),
     togglWorkspaces: (acct) => TG(acct).workspaces(),
     togglClients: (wid, acct) => TG(acct).clients(wid),
     /**
@@ -1714,9 +1716,9 @@ export const useStore = create((set, get) => {
      * Saves an edited Toggl entry (description, Toggl project, start and, when stopped, end). The
      * answer replaces the entry in the list; Toggl is not loaded again (its hourly limit).
      */
-    async saveTogglEntry(entry, { description, togglProjectId, start, end }) {
+    async saveTogglEntry(entry, { description, togglProjectId, taskId = null, billable, start, end }) {
       try {
-        const body = togglEntryBody({ description, projectId: togglProjectId, start, end, running: entry.running });
+        const body = togglEntryBody({ description, projectId: togglProjectId, taskId, billable, start, end, running: entry.running });
         const raw = await TG(entry.acct).updateEntry(entry.workspaceId, entry.togglId, body);
         const list = get().togglProjects().filter((p) => acctOf(p.toggl) === (entry.acct || '0'));
         const byWs = { [entry.workspaceId]: await get().togglWorkspaceProjects(entry.workspaceId, { acct: entry.acct || '0' }).catch(() => []) };
@@ -1734,7 +1736,7 @@ export const useStore = create((set, get) => {
      * Starts a Toggl timer for a Planner project with Toggl (a running Toggl timer of that account
      * is stopped by Toggl itself). The answer goes into the lists; Toggl is not loaded again.
      */
-    async startTogglTimer({ projectId, description = '', togglProjectId, start }) {
+    async startTogglTimer({ projectId, description = '', togglProjectId, taskId = null, billable, start }) {
       const project = get().settings.projects.find((p) => p.id === projectId);
       const cfg = project && project.toggl;
       if (!cfg) return false;
@@ -1742,7 +1744,7 @@ export const useStore = create((set, get) => {
       try {
         const wsProjects = await get().togglWorkspaceProjects(cfg.workspaceId, { acct }).catch(() => []);
         const pid = togglProjectId !== undefined ? togglProjectId : startProjectId(cfg, wsProjects);
-        const raw = await TG(acct).startEntry(cfg.workspaceId, togglStartBody({ workspaceId: cfg.workspaceId, description, projectId: pid, start: start || new Date() }));
+        const raw = await TG(acct).startEntry(cfg.workspaceId, togglStartBody({ workspaceId: cfg.workspaceId, description, projectId: pid, taskId, billable, start: start || new Date() }));
         const list = get().togglProjects().filter((p) => acctOf(p.toggl) === acct);
         const [entry] = mapTogglEntries([raw], list, { [cfg.workspaceId]: wsProjects }, acct);
         if (entry) {

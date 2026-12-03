@@ -53,6 +53,8 @@ export function createToggl(request) {
       }
       return out;
     },
+    /** The active tasks of a Toggl project (Toggl's tasks are a paid feature: none otherwise). */
+    tasks: async (wid, pid) => ((await get(`workspaces/${wid}/projects/${pid}/tasks`)) || []).filter((x) => x && x.active !== false),
     timeEntries: async (start, end) => (await get('me/time_entries', { start_date: start.toISOString(), end_date: end.toISOString() })) || [],
     /** Changes an entry (body from togglEntryBody); answers the entry as Toggl now has it. */
     updateEntry: (wid, id, body) => call(request, 'toggl', { method: 'PUT', path: `workspaces/${wid}/time_entries/${id}`, body }),
@@ -67,10 +69,12 @@ export function createToggl(request) {
  * times in UTC, duration in seconds = stop - start). A running entry keeps `stop: null` (and
  * Toggl's running duration -1): only its description, project and start change.
  */
-export function togglEntryBody({ description, projectId = null, start, end = null, running = false }) {
+export function togglEntryBody({ description, projectId = null, taskId = null, billable, start, end = null, running = false }) {
   const body = {
     description: String(description || '').trim(),
     project_id: Number.isInteger(projectId) && projectId > 0 ? projectId : null,
+    task_id: Number.isInteger(taskId) && taskId > 0 && Number.isInteger(projectId) && projectId > 0 ? taskId : null,
+    ...(typeof billable === 'boolean' ? { billable } : {}),
     start: start.toISOString().replace(/\.\d{3}Z$/, 'Z'),
   };
   if (running) return { ...body, stop: null, duration: -1 };
@@ -78,12 +82,14 @@ export function togglEntryBody({ description, projectId = null, start, end = nul
 }
 
 /** The POST body that starts a Toggl timer now (a running entry: duration -1, no stop). */
-export function togglStartBody({ workspaceId, description, projectId = null, start = new Date() }) {
+export function togglStartBody({ workspaceId, description, projectId = null, taskId = null, billable, start = new Date() }) {
   return {
     created_with: 'Planner',
     workspace_id: workspaceId,
     description: String(description || '').trim(),
     project_id: Number.isInteger(projectId) && projectId > 0 ? projectId : null,
+    task_id: Number.isInteger(taskId) && taskId > 0 && Number.isInteger(projectId) && projectId > 0 ? taskId : null,
+    ...(typeof billable === 'boolean' ? { billable } : {}),
     start: start.toISOString().replace(/\.\d{3}Z$/, 'Z'),
     duration: -1,
   };
@@ -101,6 +107,18 @@ export function startProjectId(cfg, workspaceProjects = []) {
     return mine.length ? mine[0].id : null;
   }
   return null;
+}
+
+/**
+ * The Toggl projects a timer of a Planner project can use, by name: the chosen project (project
+ * scope), the client's active projects (client scope) or every active project of the workspace,
+ * so the entry stays the Planner project's (projectFor).
+ */
+export function scopeProjects(cfg, workspaceProjects = []) {
+  if (!cfg) return [];
+  const active = (workspaceProjects || []).filter((p) => p && p.active !== false);
+  const list = cfg.scope === 'project' ? active.filter((p) => p.id === cfg.id) : cfg.scope === 'client' ? active.filter((p) => p.client_id === cfg.id) : active;
+  return [...list].sort((a, b) => String(a.name).localeCompare(String(b.name)));
 }
 
 /** Why an edit can't be saved: 'end' when a stopped entry ends before it starts, else null. */
@@ -160,6 +178,7 @@ export function entryFromToggl(raw, projectId, projectName = null, acct = '0') {
     acct,
     workspaceId: raw.workspace_id,
     togglProjectId: raw.project_id ?? null,
+    togglTaskId: raw.task_id ?? null,
     projectId,
     togglProject: projectName,
     url: TOGGL_EDIT_URL,

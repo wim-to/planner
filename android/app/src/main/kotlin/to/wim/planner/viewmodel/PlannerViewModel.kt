@@ -36,8 +36,10 @@ import to.wim.planner.data.model.ExtraFields
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.Toggl
+import to.wim.planner.data.model.TogglChoice
 import to.wim.planner.data.model.TogglEdit
 import to.wim.planner.data.model.TogglProject
+import to.wim.planner.data.model.TogglTask
 import to.wim.planner.data.model.PanelTaskFilter
 import to.wim.planner.data.model.TaskDateFilter
 import to.wim.planner.data.model.TaskRange
@@ -866,9 +868,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      * Starts a Toggl timer for [projectId] (a project with Toggl Track), now or at [start]; [from]
      * is the entry restarted (its Toggl project). The Tijd tab shows it at once.
      */
-    fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, onDone: (Boolean) -> Unit = {}) {
+    fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, choice: TogglChoice? = null, onDone: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
-            val started = repo.startTogglTimer(projectId, description, start, from)
+            val started = repo.startTogglTimer(projectId, description, start, from, choice)
             if (started != null) {
                 _timeBoard.value = _timeBoard.value.let { b -> b.copy(entries = Toggl.shownAfterStart(b.entries, started)) }
                 device.set(KEY_LAST_PROJECT, projectId)
@@ -886,11 +888,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The Toggl projects of a Toggl entry's workspace (its project picker), or null when Toggl can't be reached. */
-    suspend fun togglEntryProjects(entry: TimeEntry): List<TogglProject>? {
-        val workspace = entry.togglWorkspaceId ?: return null
-        return runCatching { repo.togglProjects(workspace, entry.togglAcct) }.getOrNull()?.sortedBy { it.name.lowercase() }
-    }
+    /** The active tasks of a Toggl project (none when the plan has no tasks or Toggl can't be reached). */
+    suspend fun togglTasks(workspace: Long, project: Long, acct: String?): List<TogglTask> = repo.togglTasks(workspace, project, acct)
+
+    /** The Toggl projects of a workspace, or null when Toggl can't be reached. */
+    suspend fun togglWorkspaceProjects(workspace: Long, acct: String?): List<TogglProject>? =
+        try { repo.togglProjects(workspace, acct) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
 
     fun emit(n: Notice) {
         viewModelScope.launch { _notices.emit(n) }

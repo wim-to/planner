@@ -9,7 +9,7 @@ import { DEFAULT_TASK_MINUTES, blockMenu, defaultSlotProject, hostsTasks, meetin
 import { propText } from '../lib/notion.js';
 import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
 import { BlockMenu } from './BlockMenu.jsx';
-import { StopPanel, TimerForm, useOpdrachtOptions } from './Time.jsx';
+import { StopPanel, TimerForm, TogglFields, useOpdrachtOptions } from './Time.jsx';
 import { FilterPanel, TabFilterPanel, TaskForm } from './Tasks.jsx';
 import { Settings } from './Settings.jsx';
 import { canTrackTime, initialKind, offeredKinds, timerMode } from '../lib/newKinds.js';
@@ -654,36 +654,41 @@ function TogglPanel({ id, onClose }) {
   const entry = useStore((s) => s.togglEntries.find((e) => e.id === id) || s.timeBoard.entries.find((e) => e.id === id));
   const project = useStore((s) => (entry ? s.settings.projects.find((p) => p.id === entry.projectId) : null));
   const now = useStore((s) => s.now);
-  const { saveTogglEntry, deleteTogglEntry, togglWorkspaceProjects, platform } = useStore.getState();
+  const { saveTogglEntry, deleteTogglEntry, platform } = useStore.getState();
   const [form, setForm] = useState(null);
-  const [choices, setChoices] = useState(null);
   const [busy, setBusy] = useState(false);
-  const wid = entry ? entry.workspaceId : null;
   const acct = entry ? entry.acct || '0' : '0';
   useEffect(() => {
-    if (entry) setForm((f) => f || { description: entry.description, togglProjectId: entry.togglProjectId == null ? '' : String(entry.togglProjectId), start: entry.start, end: entry.end || new Date() });
+    if (entry)
+      setForm(
+        (f) =>
+          f || {
+            description: entry.description,
+            togglProjectId: entry.togglProjectId == null ? '' : String(entry.togglProjectId),
+            taskId: entry.togglTaskId == null ? '' : String(entry.togglTaskId),
+            billable: !!entry.billable,
+            start: entry.start,
+            end: entry.end || new Date(),
+          },
+      );
   }, [entry]);
-  useEffect(() => {
-    if (!wid) return undefined;
-    let live = true;
-    togglWorkspaceProjects(wid, { acct }).then(
-      (list) => live && setChoices(list.filter((x) => x.active !== false).sort((a, b) => String(a.name).localeCompare(String(b.name)))),
-      () => live && setChoices([]),
-    );
-    return () => {
-      live = false;
-    };
-  }, [wid, acct, togglWorkspaceProjects]);
   if (!entry || !form) return <SidePanel title={t('toggl.entry')} onClose={onClose}><p className="muted">{t('time.gone')}</p></SidePanel>;
   const running = entry.running;
   const problem = togglEditProblem({ start: form.start, end: form.end, running });
   // The entry's own Toggl project stays choosable while the list loads, or when it is archived.
-  const known = choices || [];
-  const own = entry.togglProjectId != null && !known.some((x) => x.id === entry.togglProjectId) ? [{ id: entry.togglProjectId, name: entry.togglProject || String(entry.togglProjectId) }] : [];
+  const own = entry.togglProjectId != null ? { id: entry.togglProjectId, name: entry.togglProject || String(entry.togglProjectId) } : null;
+  const cfg = (project && project.toggl) || { workspaceId: entry.workspaceId, scope: 'workspace' };
   const save = async () => {
     if (problem || busy) return;
     setBusy(true);
-    await saveTogglEntry(entry, { description: form.description, togglProjectId: form.togglProjectId ? Number(form.togglProjectId) : null, start: form.start, end: running ? null : form.end });
+    await saveTogglEntry(entry, {
+      description: form.description,
+      togglProjectId: form.togglProjectId ? Number(form.togglProjectId) : null,
+      taskId: form.taskId ? Number(form.taskId) : null,
+      billable: form.billable,
+      start: form.start,
+      end: running ? null : form.end,
+    });
     setBusy(false);
   };
   const end = running ? new Date(now) : form.end;
@@ -719,16 +724,7 @@ function TogglPanel({ id, onClose }) {
       <Field label={t('time.description')}>
         <input className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && save()} />
       </Field>
-      <Field label={t('toggl.togglProject')}>
-        <select className="input" value={form.togglProjectId} onChange={(e) => setForm({ ...form, togglProjectId: e.target.value })}>
-          <option value="">{t('toggl.noProject')}</option>
-          {[...own, ...known].map((x) => (
-            <option key={x.id} value={String(x.id)}>
-              {x.name}
-            </option>
-          ))}
-        </select>
-      </Field>
+      <TogglFields cfg={cfg} acct={acct} own={own} value={form} onChange={(v) => setForm({ ...form, ...v })} />
       <TimeFields value={{ ...form, allDay: false }} onChange={(v) => setForm({ ...form, start: v.start, end: v.end })} allowAllDay={false} open={running} fromLabel={running ? t('timer.startedAt') : undefined} />
       <p className="muted small" style={{ margin: 0 }}>
         {t('toggl.duration', { duration: dur(Math.max(0, (end - form.start) / 60000)) })}

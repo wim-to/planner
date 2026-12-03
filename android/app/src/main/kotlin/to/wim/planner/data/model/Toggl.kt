@@ -5,7 +5,13 @@ import kotlinx.serialization.json.JsonObject
 
 /** A Toggl Track project of a workspace (for the project and client scopes and the entry's label). */
 @Serializable
-data class TogglProject(val id: Long, val name: String, val clientId: Long? = null, val active: Boolean = true)
+data class TogglProject(val id: Long, val name: String, val clientId: Long? = null, val active: Boolean = true, val billable: Boolean = false)
+
+/** What a new Toggl timer is started with: the Toggl project (null: none), its task and billable (null: Toggl's default). */
+data class TogglChoice(val projectId: Long?, val taskId: Long? = null, val billable: Boolean? = null)
+
+/** An active task of a Toggl project (a paid Toggl feature). */
+data class TogglTask(val id: Long, val name: String)
 
 /** A Toggl client, for the "Klant" choice in Settings. */
 data class TogglClientRef(val id: Long, val name: String)
@@ -37,10 +43,15 @@ data class TogglRawEntry(
     val tags: List<String> = emptyList(),
     /** Null when Toggl does not say. */
     val billable: Boolean? = null,
+    /** The Toggl task of the entry (null: none). */
+    val taskId: Long? = null,
 )
 
-/** What the Toggl entry screen saves: [stop] is ignored for a running entry. */
-data class TogglEdit(val description: String, val projectId: Long?, val start: Long, val stop: Long?)
+/**
+ * What the Toggl entry screen saves: [stop] is ignored for a running entry. The task only goes
+ * with a project; [billable] null leaves Toggl's value alone.
+ */
+data class TogglEdit(val description: String, val projectId: Long?, val start: Long, val stop: Long?, val taskId: Long? = null, val billable: Boolean? = null)
 
 /**
  * Toggl Track (spec "Toggl Track"): turning Toggl's entries into Planner's time entries, the body
@@ -80,6 +91,7 @@ object Toggl {
             acct = acct,
             tags = o.a("tags").mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content },
             billable = o.b("billable"),
+            taskId = o.l("task_id")?.takeIf { it > 0 },
         )
     }
 
@@ -87,14 +99,43 @@ object Toggl {
      * The body of `POST workspaces/{wid}/time_entries` that starts a timer at [start]: a running
      * entry (duration -1, no stop), as Windows' togglStartBody.
      */
-    fun startBody(workspaceId: Long, description: String, projectId: Long?, start: Long): JsonObject = jsonOf(
+    fun startBody(workspaceId: Long, description: String, projectId: Long?, start: Long, taskId: Long? = null, billable: Boolean? = null): JsonObject = jsonOf(
         "created_with" to "Planner",
         "workspace_id" to workspaceId,
         "description" to description.trim(),
         "project_id" to projectId?.takeIf { it > 0 },
+        "task_id" to taskIdFor(projectId, taskId),
+        *billablePair(billable),
         "start" to iso(start / 1000 * 1000),
         "duration" to -1L,
     )
+
+    /** A task only belongs to a project: null without one. */
+    private fun taskIdFor(projectId: Long?, taskId: Long?): Long? = taskId?.takeIf { it > 0 && projectId != null && projectId > 0 }
+
+    /** `billable` is only sent when it was chosen. */
+    private fun billablePair(billable: Boolean?): Array<Pair<String, Any?>> = if (billable == null) emptyArray() else arrayOf("billable" to billable)
+
+    /**
+     * The Toggl projects a timer of a Planner project can use, by name: the chosen project
+     * (project scope), the client's active projects (client scope) or every active project of the
+     * workspace.
+     */
+    fun scopeProjects(cfg: TogglConfig?, workspaceProjects: List<TogglProject>): List<TogglProject> {
+        if (cfg == null) return emptyList()
+        val active = workspaceProjects.filter { it.active }
+        val list = when (cfg.scope) {
+            TogglConfig.PROJECT -> active.filter { it.id == cfg.id }
+            TogglConfig.CLIENT -> active.filter { it.clientId != null && it.clientId == cfg.id }
+            else -> active
+        }
+        return list.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+    }
+
+    fun parseTask(o: JsonObject): TogglTask? {
+        if (o.b("active") == false) return null
+        return TogglTask(o.l("id") ?: return null, o.s("name").orEmpty())
+    }
 
     /**
      * The Toggl project a new timer of a Planner project gets: the chosen Toggl project (project
@@ -126,6 +167,8 @@ object Toggl {
         return jsonOf(
             "description" to edit.description.trim(),
             "project_id" to edit.projectId?.takeIf { it > 0 },
+            "task_id" to taskIdFor(edit.projectId, edit.taskId),
+            *billablePair(edit.billable),
             "start" to iso(start),
             "stop" to stop?.let(::iso),
             "duration" to if (stop == null) -1L else (stop - start) / 1000,
@@ -148,7 +191,7 @@ object Toggl {
 
     fun parseProject(o: JsonObject): TogglProject? {
         val id = o.l("id") ?: return null
-        return TogglProject(id, o.s("name").orEmpty(), (o.l("client_id") ?: o.l("cid"))?.takeIf { it > 0 }, o.b("active") != false)
+        return TogglProject(id, o.s("name").orEmpty(), (o.l("client_id") ?: o.l("cid"))?.takeIf { it > 0 }, o.b("active") != false, o.b("billable") == true)
     }
 
     fun parseWorkspace(o: JsonObject): TogglWorkspace? = o.l("id")?.let { TogglWorkspace(it, o.s("name").orEmpty()) }
@@ -211,6 +254,7 @@ object Toggl {
                 readOnly = true,
                 togglProjectName = e.projectId?.let { ws[it]?.name },
                 togglProjectId = e.projectId,
+                togglTaskId = e.taskId,
                 togglWorkspaceId = e.workspaceId,
                 togglAcct = e.acct,
                 tags = e.tags,
@@ -226,7 +270,7 @@ object Toggl {
     fun shown(raw: TogglRawEntry, project: Project, projects: List<Project>, catalog: Map<Long, List<TogglProject>>): TimeEntry =
         entries(listOf(raw), projects, catalog).firstOrNull()
             ?: entries(listOf(raw), listOf(project.copy(toggl = project.toggl?.copy(scope = TogglConfig.WORKSPACE, id = null))), catalog).firstOrNull()
-            ?: TimeEntry(entryId(raw.id), project.id, raw.description, raw.start, raw.end, raw.running, readOnly = true, togglProjectId = raw.projectId, togglWorkspaceId = raw.workspaceId, togglAcct = raw.acct)
+            ?: TimeEntry(entryId(raw.id), project.id, raw.description, raw.start, raw.end, raw.running, readOnly = true, togglProjectId = raw.projectId, togglTaskId = raw.taskId, togglWorkspaceId = raw.workspaceId, togglAcct = raw.acct)
 
     /**
      * A shown list (the Tijd tab's) after [started] began: the other running entries of its Toggl

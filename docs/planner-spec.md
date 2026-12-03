@@ -244,7 +244,11 @@ A project's time tracking is either a Notion time database (`time`, above) or **
 (Wim, 2026-11-30: "we kunnen evengoed edit implementeren"), and since 2026-12-03 Toggl timers can
 be **started and stopped** from Planner: a Toggl project is offered in the new-timer form (without
 extra fields), a running Toggl entry shows in the timer chip with Stop, and a Toggl entry in Tijd
-has Stop or ▶ (start again). A client scope starts on the client's first active project (by name);
+has Stop or ▶ (start again). The new-timer form and the entry panel offer
+Toggl's own fields (Wim, 2026-12-03): the **Toggl project** (only those of the scope, so the entry
+stays the Planner project's), its **task** when the Toggl project has active tasks
+(`workspaces/{wid}/projects/{pid}/tasks`, a paid Toggl feature) and **Factureerbaar** (default: the
+Toggl project's own billable). By default a client scope starts on the client's first active project (by name);
 a workspace scope starts without a Toggl project. Starting a timer marks the account's other
 running entries as stopped (Toggl stops them itself).
 
