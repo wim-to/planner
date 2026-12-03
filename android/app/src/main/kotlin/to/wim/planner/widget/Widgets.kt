@@ -1,5 +1,7 @@
 package to.wim.planner.widget
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
@@ -14,6 +16,7 @@ import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.ColorFilter
+import androidx.glance.ExperimentalGlanceApi
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
@@ -37,7 +40,8 @@ import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.updateAppWidgetState
-import androidx.glance.appwidget.updateAll
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.runComposition
 import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
@@ -59,6 +63,8 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import to.wim.planner.MainActivity
 import to.wim.planner.PlannerApp
 import to.wim.planner.R
@@ -90,17 +96,48 @@ import java.time.ZoneId
 
 /** Refreshes every Planner widget (after a refresh in the background or a change in the app). */
 object Widgets {
+    /**
+     * Draws every placed widget right here, in this process, and hands it to the launcher.
+     *
+     * Glance's own update runs as a WorkManager job. Android postpones that job for an app it
+     * ranks as rarely used, for hours after a restart or an update, and until then the launcher
+     * shows the empty start layout: the widget looked as if it had lost its data. Drawing here
+     * does not wait for that job.
+     */
     suspend fun updateAll(ctx: Context) {
-        runCatching {
-            TodayWidget().updateAll(ctx)
-            NextWidget().updateAll(ctx)
-            TasksWidget().updateAll(ctx)
-            TimerWidget().updateAll(ctx)
-            WeekWidget().updateAll(ctx)
-            PlanningWidget().updateAll(ctx)
-            OverviewWidget().updateAll(ctx)
-        }
+        for ((widget, receiver) in all()) draw(ctx, widget, receiver)
     }
+
+    private fun all(): List<Pair<GlanceAppWidget, Class<*>>> = listOf(
+        TodayWidget() to TodayWidgetReceiver::class.java,
+        NextWidget() to NextWidgetReceiver::class.java,
+        TasksWidget() to TasksWidgetReceiver::class.java,
+        TimerWidget() to TimerWidgetReceiver::class.java,
+        WeekWidget() to WeekWidgetReceiver::class.java,
+        PlanningWidget() to PlanningWidgetReceiver::class.java,
+        OverviewWidget() to OverviewWidgetReceiver::class.java,
+    )
+
+    private suspend fun draw(ctx: Context, widget: GlanceAppWidget, receiver: Class<*>) {
+        val ids = runCatching { AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, receiver)) }.getOrNull() ?: return
+        val glance = GlanceAppWidgetManager(ctx)
+        for (id in ids) draw(ctx, widget, glance.getGlanceIdBy(id))
+    }
+
+    /** Draws one placed widget now; Glance's own (postponable) update only if that fails. */
+    @OptIn(ExperimentalGlanceApi::class)
+    suspend fun draw(ctx: Context, widget: GlanceAppWidget, glanceId: GlanceId) {
+        val drawn = runCatching {
+            val id = GlanceAppWidgetManager(ctx).getAppWidgetId(glanceId)
+            val manager = AppWidgetManager.getInstance(ctx)
+            withTimeoutOrNull(DRAW_TIMEOUT_MS) {
+                widget.runComposition(ctx, glanceId, manager.getAppWidgetOptions(id)).first()
+            }?.let { manager.updateAppWidget(id, it) }
+        }.getOrNull()
+        if (drawn == null) runCatching { widget.update(ctx, glanceId) }
+    }
+
+    private const val DRAW_TIMEOUT_MS = 20_000L
 
     /** A header tap: just opens the app, as it was left. */
     fun openApp(ctx: Context) = actionStartActivity(
@@ -417,7 +454,7 @@ class CycleProjectAction : ActionCallback {
             val next = if (cur == null) ids.firstOrNull() else ids.getOrNull(ids.indexOf(cur) + 1)
             if (next == null) prefs.remove(FILTER) else prefs[FILTER] = next
         }
-        TasksWidget().update(context, glanceId)
+        Widgets.draw(context, TasksWidget(), glanceId)
     }
 }
 
