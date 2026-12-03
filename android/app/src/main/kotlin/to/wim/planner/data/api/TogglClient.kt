@@ -10,6 +10,7 @@ import to.wim.planner.data.model.TogglEdit
 import to.wim.planner.data.model.TogglMe
 import to.wim.planner.data.model.TogglProject
 import to.wim.planner.data.model.TogglRawEntry
+import to.wim.planner.data.model.TogglTask
 import to.wim.planner.data.model.TogglWorkspace
 import to.wim.planner.data.model.l
 import to.wim.planner.data.model.s
@@ -62,6 +63,10 @@ class TogglClient(
         }
         return out
     }
+
+    /** The active tasks of a Toggl project (a paid Toggl feature: the call may be refused). */
+    suspend fun tasks(workspace: Long, project: Long): List<TogglTask> =
+        array("${base}workspaces/$workspace/projects/$project/tasks").mapNotNull(Toggl::parseTask)
 
     /** My time entries of every workspace that start in [from, to) (epoch ms), marked as read with [acct]. */
     suspend fun timeEntries(from: Long, to: Long, acct: String = "0"): List<TogglRawEntry> {

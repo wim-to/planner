@@ -482,6 +482,8 @@
     <string name="toggl_add_title">Añadir una cuenta de Toggl Track</string>
     <string name="toggl_not_kept">El servidor de Planner no pudo guardar esta clave. Inténtalo más tarde.</string>
     <string name="toggl_entry_project">Proyecto de Toggl</string>
+    <string name="toggl_task">Tarea</string>
+    <string name="toggl_no_task">Sin tarea</string>
     <string name="toggl_delete_title">¿Eliminar este registro de Toggl?</string>
     <string name="toggl_delete_text">También se elimina en Toggl Track.</string>
     <string name="error_sync">No se pudieron sincronizar tus ajustes con el servidor de Planner (%1$s). Planner lo volverá a intentar en breve.</string>

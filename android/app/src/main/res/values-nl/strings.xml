@@ -473,6 +473,8 @@
     <string name="toggl_add_title">Toggl Track-account toevoegen</string>
     <string name="toggl_not_kept">De Planner-server kon deze sleutel niet bewaren. Probeer het later opnieuw.</string>
     <string name="toggl_entry_project">Toggl-project</string>
+    <string name="toggl_task">Taak</string>
+    <string name="toggl_no_task">Geen taak</string>
     <string name="toggl_delete_title">Deze Toggl-registratie verwijderen?</string>
     <string name="toggl_delete_text">Ze wordt ook in Toggl Track verwijderd.</string>
     <string name="error_sync">Je instellingen konden niet gesynchroniseerd worden met de Planner-server (%1$s). Planner probeert het zo opnieuw.</string>

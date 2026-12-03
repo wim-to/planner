@@ -56,11 +56,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import to.wim.planner.ui.components.DateText
 import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
+import to.wim.planner.data.model.Toggl
+import to.wim.planner.data.model.TogglChoice
 import to.wim.planner.ui.components.PlainField
 import to.wim.planner.ui.components.TimeText
 import to.wim.planner.ui.components.OptionalTime
@@ -419,6 +422,13 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
     val required = model.settings.project(project)?.time?.descriptionRequired == true
     // A Toggl Track project: the timer runs in Toggl, without extra fields.
     val toggl = NewKinds.isToggl(model.settings.project(project))
+    val togglCfg = model.settings.project(project)?.toggl?.takeIf { toggl }
+    // Toggl's own choices, reset per Planner project: its project (first the one the scope gives), task and billable.
+    var togglProject by rememberSaveable(project) { mutableLongStateOf(Toggl.startProjectId(togglCfg, emptyList()) ?: 0L) }
+    var togglTask by rememberSaveable(project) { mutableLongStateOf(0L) }
+    var togglBillable by rememberSaveable(project) { mutableStateOf(false) }
+    var togglTouched by rememberSaveable(project) { mutableStateOf(false) }
+    var togglLoaded by remember(project) { mutableStateOf(false) }
     InputSheet(
         title = stringResource(R.string.new_timer),
         onDismiss = onDismiss,
@@ -428,7 +438,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                     val start = since?.let { TimeTracking.startAt(it, System.currentTimeMillis(), model.zone) }
                     val chosen = opdracht.ifEmpty { opdrachten?.singleOrNull()?.first.orEmpty() }.ifEmpty { null }
                     project?.let {
-                        if (toggl) vm.startTogglTimer(it, description.trim(), start)
+                        if (toggl) vm.startTogglTimer(it, description.trim(), start, choice = TogglChoice(togglProject.takeIf { p -> p > 0 }, togglTask.takeIf { t -> t > 0 }, togglBillable.takeIf { togglTouched || togglLoaded }))
                         else vm.startTimer(it, description.trim(), fromTask?.takeIf { t -> t.projectId == it }, start, extras, chosen)
                     }
                     onDismiss()
@@ -460,6 +470,30 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
             leading = { ColorDot(hexColor(it.color)) },
             contentPadding = PaddingValues(vertical = 4.dp),
         )
+        if (togglCfg != null) {
+            TogglFields(
+                togglCfg,
+                vm,
+                togglProject,
+                togglTask,
+                togglBillable,
+                { p, t, b ->
+                    togglProject = p
+                    togglTask = t
+                    togglBillable = b
+                    togglTouched = true
+                },
+                PaddingValues(vertical = 4.dp),
+                onProjects = { list ->
+                    togglLoaded = true
+                    if (!togglTouched) {
+                        val pid = Toggl.startProjectId(togglCfg, list)
+                        togglProject = pid ?: 0L
+                        togglBillable = list.firstOrNull { it.id == pid }?.billable ?: false
+                    }
+                },
+            )
+        }
         // "Begonnen om" shows the current time until it is changed (Wim, 2026-12-03); untouched, the timer starts now.
         Row(verticalAlignment = Alignment.CenterVertically) {
             val label = stringResource(R.string.timer_started_at)

@@ -473,6 +473,8 @@
     <string name="toggl_add_title">Toggl-Track-Konto hinzufügen</string>
     <string name="toggl_not_kept">Der Planner-Server konnte diesen Schlüssel nicht speichern. Versuche es später erneut.</string>
     <string name="toggl_entry_project">Toggl-Projekt</string>
+    <string name="toggl_task">Aufgabe</string>
+    <string name="toggl_no_task">Keine Aufgabe</string>
     <string name="toggl_delete_title">Diesen Toggl-Eintrag löschen?</string>
     <string name="toggl_delete_text">Er wird auch in Toggl Track gelöscht.</string>
     <string name="error_sync">Deine Einstellungen konnten nicht mit dem Planner-Server synchronisiert werden (%1$s). Planner versucht es gleich erneut.</string>
