@@ -22,6 +22,9 @@
     <string name="action_plan">Plan</string>
     <string name="action_retry">Try again</string>
     <string name="action_save">Save</string>
+    <string name="discard_title">Discard changes?</string>
+    <string name="discard_confirm">Discard</string>
+    <string name="discard_keep">Keep editing</string>
     <string name="action_sign_in_again">Sign in again</string>
     <string name="action_skip">Skip</string>
     <string name="action_undo">Undo</string>
@@ -29,6 +32,7 @@
     <string name="none">None</string>
     <string name="off">Off</string>
     <string name="no_title">(no title)</string>
+    <string name="time_empty">--:--</string>
     <string name="load_failed">Could not load this. Check the connection and try again.</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
@@ -62,6 +66,8 @@
     <string name="search">Search</string>
     <string name="search_hint">Search tasks and events</string>
     <string name="search_none">Nothing found for \"%1$s\".</string>
+    <string name="search_start">Type to search your tasks and events.</string>
+    <string name="search_no_results">No results</string>
 
     <!-- Event dialog -->
     <string name="field_title">Title</string>
@@ -252,8 +258,8 @@
     <string name="time_database">Time entries database</string>
     <string name="time_date_prop">Date field</string>
     <string name="time_status_prop">Status field</string>
-    <string name="time_running_option">Status while running</string>
-    <string name="time_done_option">Status when stopped</string>
+    <string name="time_running_option">Status while the timer runs</string>
+    <string name="time_done_option">Status after stopping</string>
     <string name="time_task_relation">Task relation</string>
     <string name="time_description_required">Description required</string>
     <string name="time_rounding">Round to</string>
@@ -293,7 +299,7 @@
     <string name="notify_planning">Notify at planned time</string>
     <string name="notify_deadline">Notify at deadline</string>
     <string name="notify_lead">Before</string>
-    <string name="notify_all_day_at">All-day items at</string>
+    <string name="notify_all_day_at">Notify for all-day items at</string>
     <string name="notify_long_running">Remind after</string>
     <string name="lead_at_time">At the time</string>
     <string name="lead_minutes">%1$d min</string>
@@ -411,7 +417,7 @@
     <string name="page_gone_title">Page not found in Notion</string>
     <string name="page_gone_body">The time entry could not be saved: the page was deleted or is no longer accessible.</string>
     <string name="page_gone_hint">Restore the page from the Notion trash, or create it again if you need the entry.</string>
-    <string name="timer_next_day_title">End is before the start</string>
+    <string name="timer_next_day_title">The end is before the start</string>
     <string name="timer_next_day_body">Did you mean the next day?</string>
     <string name="timer_next_day">Next day</string>
     <string name="timer_edit_end">Edit</string>
@@ -419,13 +425,14 @@
     <string name="extra_title">Extra fields</string>
     <string name="extra_property">Property</string>
     <string name="extra_required">Required</string>
+    <string name="extra_required_label">%1$s (required)</string>
     <string name="extra_remove">Remove %1$s</string>
     <string name="extra_add">Add field</string>
     <string name="extra_none_available">This database has no other properties Planner can fill in.</string>
     <string name="extra_choose">Choose…</string>
     <string name="extra_missing">Some fields of this project cannot be shown: they were renamed or deleted in Notion, or they point to a database that is not shared with Planner.</string>
     <string name="extra_options_failed">The choices of some fields could not be loaded.</string>
-    <string name="extra_required_before_stop">Fill in the required fields (red) before you stop.</string>
+    <string name="extra_required_before_stop">Fill in the required fields (marked *) before you stop.</string>
     <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->
     <string name="time_running_list">Running timers</string>
     <string name="time_no_project">No project</string>
@@ -437,16 +444,16 @@
     <string name="time_format">Time format</string>
     <string name="time_24h">24-hour</string>
     <string name="time_12h">12-hour</string>
-    <string name="show_notion_link">Show \"Open in Notion\"</string>
-    <string name="show_archive_action">Show delete</string>
-    <string name="dynamic_color">Dynamic color</string>
-    <string name="dynamic_color_help">Use colors from your wallpaper (this device only)</string>
+    <string name="show_notion_link">Show \"Open in Notion\" on time entries</string>
+    <string name="show_archive_action">Show the delete button on time entries</string>
+    <string name="dynamic_color">Dynamic colour</string>
+    <string name="dynamic_color_help">Use colours from your wallpaper (this device only)</string>
     <string name="action_choose_pages">Choose pages</string>
     <string name="opdracht_later">Choose when stopping</string>
     <string name="slot_no_tasks_saved">No tasks yet. Add one below, or drag a task onto this time slot in the calendar.</string>
     <string name="drag_to_reorder">Drag to reorder</string>
     <string name="place_toggl">Toggl Track</string>
-    <string name="error_toggl_rate_limited">Toggl: request limit reached, try again later.</string>
+    <string name="error_toggl_rate_limited">Toggl is not taking new requests for a moment. Try again in a few minutes.</string>
     <string name="time_tracking_notion">Notion database</string>
     <string name="toggl_key">API key</string>
     <string name="toggl_key_help">In Toggl: Profile › API Token</string>
@@ -465,6 +472,8 @@
     <string name="toggl_entry_duration">Duration</string>
     <string name="account_main">Main account</string>
     <string name="action_sign_out">Sign out</string>
+    <string name="sign_out_title">Sign out of Planner?</string>
+    <string name="sign_out_body">You go back to the start screen. Your tasks and events stay in Google, Notion and ClickUp.</string>
     <string name="account_add">Add account</string>
     <string name="account_disconnect_title">Disconnect %1$s?</string>
     <string name="account_disconnect_text">This account is disconnected on all your devices. Projects that use it no longer load it.</string>
@@ -490,9 +499,9 @@
     <string name="slot_merge_hint">Combine in a time slot</string>
     <string name="notice_merged">Put in a time slot</string>
     <string name="menu_convert">Convert to time slot</string>
-    <string name="menu_clone">Clone as time slot</string>
+    <string name="menu_clone">Copy as time slot</string>
     <string name="menu_split">Split into tasks</string>
-    <string name="menu_fit">Fit to tasks</string>
+    <string name="menu_fit">Fit length to the tasks</string>
     <string name="menu_convert_hint">The event moves to your time slot calendar at the same time. It takes the project\'s name, and the tasks linked to it go into the time slot.</string>
     <string name="menu_clone_hint">A new time slot is made at the same time. The event itself stays as it is.</string>
     <string name="menu_convert_do">Convert</string>
@@ -500,7 +509,7 @@
     <string name="notice_converted">Converted to a time slot</string>
     <string name="notice_cloned">Time slot made</string>
     <string name="notice_split">Time slot split</string>
-    <string name="notice_fitted">Time slot fitted</string>
+    <string name="notice_fitted">Time slot length changed</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->
     <string name="main_calendar">Calendar</string>
     <string name="period_week">This week</string>
@@ -512,6 +521,8 @@
     <string name="period_none">No entries in this period</string>
     <string name="time_now">now</string>
     <string name="time_not_set_up">Connect Notion and choose a time-tracking database for a project.</string>
+    <string name="time_not_set_up_title">No time tracking yet</string>
+    <string name="time_open_settings">Go to settings</string>
     <string name="filter_projects">Projects</string>
     <string name="filter_group">Group</string>
     <string name="filter_group_deadline">By deadline</string>

@@ -159,8 +159,16 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     private val _view = MutableStateFlow(ViewState())
     val view: StateFlow<ViewState> = _view.asStateFlow()
 
+    /** The clock of a running timer: every second while one runs. Everything else reads [minute]. */
     private val _now = MutableStateFlow(System.currentTimeMillis())
     val now: StateFlow<Long> = _now.asStateFlow()
+
+    /** The clock for the calendar and the lists: it only changes when the minute does. */
+    private val _minute = MutableStateFlow(minuteOf(_now.value))
+    val minute: StateFlow<Long> = _minute.asStateFlow()
+
+    /** What the open forms hold, so a rotation keeps them (see [FormStore]). */
+    val forms = FormStore()
 
     private val _prompt = MutableStateFlow<TimerPrompt?>(null)
     val prompt: StateFlow<TimerPrompt?> = _prompt.asStateFlow()
@@ -221,12 +229,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             while (isActive) {
                 _now.value = System.currentTimeMillis()
+                _minute.value = minuteOf(_now.value)
                 delay(if (repo.runningEntry() != null) 1000 else 30_000)
             }
         }
     }
 
-    // ------------------------------------------------------------ lifecycle and loading
 
     /** Poll every 60 s while the app is in front (spec section 3 and 5). */
     fun setForeground(foreground: Boolean) {
@@ -310,7 +318,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ------------------------------------------------------------ view and date
 
     fun setView(v: CalView) {
         _view.value = _view.value.copy(view = v, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
@@ -431,7 +438,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         if (visibleDays() != before) reloadIfNeeded()
     }
 
-    // ------------------------------------------------------------ outside entry points
 
     fun open(target: String?) {
         if (target != null) _openTarget.value = target
@@ -540,8 +546,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val after = settings.value
         if (before.projects != after.projects || before.cal != after.cal || before.slotCal != after.slotCal) reload(fresh = true)
     }
-
-    // ------------------------------------------------------------ planning
 
     fun planTask(task: Task, plan: Plan?, hostKey: String? = null, index: Int? = null) {
         viewModelScope.launch { repo.planTask(task, plan, hostKey, index) }
@@ -654,8 +658,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteGoogleTask(task: Task, onDone: (Boolean) -> Unit) {
         viewModelScope.launch { onDone(repo.deleteGoogleTask(task)) }
     }
-
-    // ------------------------------------------------------------ time tracking
 
     fun running(): TimeEntry? = state.value.data.running
 

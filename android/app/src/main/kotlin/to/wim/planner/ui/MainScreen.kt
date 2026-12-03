@@ -124,7 +124,6 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -193,6 +192,14 @@ import to.wim.planner.ui.dialogs.QuickAdd
 import to.wim.planner.ui.dialogs.TaskSheet
 import to.wim.planner.ui.dialogs.TimerRangeSheet
 import to.wim.planner.ui.components.InputSheet
+import to.wim.planner.ui.components.BaseSnackbarHost
+import to.wim.planner.ui.components.LocalSnackbars
+import to.wim.planner.ui.components.rememberKept
+import to.wim.planner.ui.theme.readableWidth
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.material3.ButtonDefaults
 import to.wim.planner.data.model.NewKind
 import to.wim.planner.data.model.NewKinds
 import androidx.compose.material.icons.outlined.TaskAlt
@@ -239,6 +246,9 @@ private val MAIN_TABS = listOf(
 /** The height of the M3 navigation bar (above the system's own navigation bar). */
 private val NAV_BAR = 80.dp
 
+/** Room under a list's last row for "+" (56dp and its 16dp margins). */
+private val FAB_SPACE = 88.dp
+
 /** How much of the Taken sheet shows on a phone while it is folded down. */
 private val SHEET_PEEK = 128.dp
 
@@ -250,7 +260,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val settings by vm.settings.collectAsState()
     val state by vm.state.collectAsState()
     val view by vm.view.collectAsState()
-    val now by vm.now.collectAsState()
+    // The minute, not the running timer's seconds: only the timer's own clock redraws every second.
+    val now by vm.minute.collectAsState()
     val accounts by vm.accountStates.collectAsState()
     val offline by vm.offline.collectAsState()
     val waiting by vm.waiting.collectAsState()
@@ -258,36 +269,37 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val target by vm.openTarget.collectAsState()
     val shared by vm.shared.collectAsState()
     val zone = ZoneId.systemDefault()
-    val model = CalendarModel(state, settings, now, zone)
+    val model = remember(state, settings, now, zone) { CalendarModel(state, settings, now, zone) }
     val days = CalendarRange.days(view.view, view.anchor, settings.weekStart, view.scheduleWeeks)
     val today = Dates.dayOf(now, zone)
     val scope = rememberCoroutineScope()
-    val snackbar = remember { SnackbarHostState() }
+    val snackbar = LocalSnackbars.current?.state ?: remember { SnackbarHostState() }
     val drag = remember { DragController() }
     val root = remember { arrayOfNulls<LayoutCoordinates>(1) }
 
-    var eventTarget by remember { mutableStateOf<EventTarget?>(null) }
-    var taskOpen by remember { mutableStateOf<Task?>(null) }
-    var entryOpen by remember { mutableStateOf<TimeEntry?>(null) }
+    // Which panel is open is kept through a rotation (rememberKept), so an open form stays open.
+    var eventTarget by rememberKept { mutableStateOf<EventTarget?>(null) }
+    var taskOpen by rememberKept { mutableStateOf<Task?>(null) }
+    var entryOpen by rememberKept { mutableStateOf<TimeEntry?>(null) }
     // "+" → Timer (start now), a time picked in the calendar (the "+" choice at that time) and Timer at that time.
-    var newTimer by remember { mutableStateOf(false) }
+    var newTimer by rememberSaveable { mutableStateOf(false) }
     // The task the new-timer form is filled in with (the play button in a task's panel).
-    var newTimerTask by remember { mutableStateOf<Task?>(null) }
-    var newAt by remember { mutableStateOf<Long?>(null) }
+    var newTimerTask by rememberKept { mutableStateOf<Task?>(null) }
+    var newAt by rememberSaveable { mutableStateOf<Long?>(null) }
     // From the block menu: the event to make a time slot of, and whether it is converted (else cloned).
-    var asSlot by remember { mutableStateOf<Pair<CalEvent, Boolean>?>(null) }
+    var asSlot by rememberKept { mutableStateOf<Pair<CalEvent, Boolean>?>(null) }
     // The end of a stretch marked in the calendar (long press and drag); null after a tap.
-    var newEnd by remember { mutableStateOf<Long?>(null) }
-    var timerAt by remember { mutableStateOf<Long?>(null) }
-    var pageGone by remember { mutableStateOf(false) }
-    var quickAdd by remember { mutableStateOf<QuickAdd?>(null) }
-    var showSettings by remember { mutableStateOf(false) }
-    var search by remember { mutableStateOf(false) }
+    var newEnd by rememberSaveable { mutableStateOf<Long?>(null) }
+    var timerAt by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pageGone by rememberSaveable { mutableStateOf(false) }
+    var quickAdd by rememberKept { mutableStateOf<QuickAdd?>(null) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var search by rememberSaveable { mutableStateOf(false) }
     val main = view.main
     // The filter sheet open for Taken (0) or Tijd (1), or none.
-    var panelFilter by remember { mutableStateOf<Int?>(null) }
-    var fabOpen by remember { mutableStateOf(false) }
-    var monthOpen by remember { mutableStateOf(false) }
+    var panelFilter by rememberSaveable { mutableStateOf<Int?>(null) }
+    var fabOpen by rememberSaveable { mutableStateOf(false) }
+    var monthOpen by rememberSaveable { mutableStateOf(false) }
     // The block menu's actions, from a long press in the calendar or the event's own screen.
     val blockAction = { e: CalEvent, a: BlockMenu.Action ->
         when (a) {
@@ -296,7 +308,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             else -> asSlot = e to (a == BlockMenu.Action.CONVERT)
         }
     }
-    var moveAsk by remember { mutableStateOf<Triple<CalEvent, Long, Long>?>(null) }
+    var moveAsk by rememberKept { mutableStateOf<Triple<CalEvent, Long, Long>?>(null) }
 
     // Notifications, widgets and the share sheet open a panel here.
     LaunchedEffect(target, state.data) {
@@ -321,19 +333,32 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         vm.consumeShared()
     }
     LaunchedEffect(Unit) {
+        // Counts the messages, so one that was replaced knows a newer one took its place.
+        var shown = 0
+        // A stop that failed: the timer keeps running, so its message stays until Retry or it is
+        // dismissed. Another message shows over it; it comes back after that one.
+        var failedStop: Notice.StopFailed? = null
+        fun showFailedStop(n: Notice.StopFailed, text: String) {
+            failedStop = n
+            val mine = shown
+            scope.launch {
+                val r = snackbar.showSnackbar(text, res.getString(R.string.action_retry), withDismissAction = true, duration = SnackbarDuration.Indefinite)
+                if (shown != mine) return@launch
+                failedStop = null
+                if (r == SnackbarResult.ActionPerformed) n.retry()
+            }
+        }
         vm.notices.collect { n ->
             if (n is Notice.PageGone) {
                 pageGone = true
                 return@collect
             }
             val text = Format.notice(res, n) ?: return@collect
+            shown++
+            val mine = shown
             if (n is Notice.StopFailed) {
-                // The timer keeps running; the message stays until Retry or it is dismissed.
                 snackbar.currentSnackbarData?.dismiss()
-                scope.launch {
-                    val r = snackbar.showSnackbar(text, res.getString(R.string.action_retry), withDismissAction = true, duration = SnackbarDuration.Indefinite)
-                    if (r == SnackbarResult.ActionPerformed) n.retry()
-                }
+                showFailedStop(n, text)
                 return@collect
             }
             val undo: (suspend () -> Unit)? = when (n) {
@@ -354,9 +379,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 } else {
                     // "Ongedaan maken" stays 6 seconds.
                     val r = withTimeoutOrNull(6000) { snackbar.showSnackbar(text, res.getString(R.string.action_undo), duration = SnackbarDuration.Indefinite) }
-                    if (r == null) snackbar.currentSnackbarData?.dismiss()
+                    if (r == null && shown == mine) snackbar.currentSnackbarData?.dismiss()
                     if (r == SnackbarResult.ActionPerformed) vm.undo(undo)
                 }
+                if (shown == mine) failedStop?.let { showFailedStop(it, Format.notice(res, it) ?: return@let) }
             }
         }
     }
@@ -487,7 +513,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             dots = { d -> DayDots.colors(Dates.startOfDay(d, zone), Dates.startOfDay(d.plusDays(1), zone), dotItems, { it.first }, { it.second }, { it.third }) },
                         )
                     }
-                    Errors(model, onSignIn)
+                    Errors(model, onSignIn, onRetry = vm::pullToRefresh)
                     PullToRefreshBox(isRefreshing = state.loading && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
                         when (view.view) {
                             CalView.MONTH -> PeriodSwipe(enabled = !drag.dragging, onStep = vm::step, modifier = Modifier.fillMaxSize()) {
@@ -531,7 +557,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         Text(stringResource(R.string.tasks), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                         if (openCount > 0) CountBadge(openCount)
                         Spacer(Modifier.weight(1f))
-                        // No new-task button here (Wim, 2026-12-03): the Taken tab and "+" make tasks.
+                        // No new-task button here: the Taken tab and "+" make tasks.
                         FilterButton(false, view, settings) { panelFilter = 0 }
                     }
                 }
@@ -544,7 +570,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         TasksPanel(
                             model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload,
                             filter = view.tasksPanelFilter, group = view.tasksGroup,
-                            modifier = Modifier.fillMaxSize(), containerColor = MaterialTheme.colorScheme.surface, draggable = false,
+                            // A readable column on a tablet; the last rows scroll clear of "+".
+                            modifier = Modifier.fillMaxHeight().readableWidth(), containerColor = MaterialTheme.colorScheme.surface, draggable = false,
+                            bottomSpace = FAB_SPACE,
                         )
                     }
                     TimerBar(model, vm, onOpen = openEntry)
@@ -559,7 +587,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         onRefresh = { vm.pullToRefresh(); vm.loadTimeBoard(force = true) },
                         modifier = Modifier.weight(1f),
                     ) {
-                        TimeBoard(model, vm, view, onOpenEntry = openEntry, modifier = Modifier.fillMaxSize())
+                        TimeBoard(model, vm, view, onOpenEntry = openEntry, onSetup = { showSettings = true }, modifier = Modifier.fillMaxHeight().readableWidth())
                     }
                     TimerBar(model, vm, onOpen = openEntry)
                 }
@@ -583,7 +611,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             )
                         }
                     }
-                    Scaffold(topBar = topBar, snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 80.dp)) }, modifier = Modifier.weight(1f)) { pad ->
+                    Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = 80.dp)) }, modifier = Modifier.weight(1f)) { pad ->
                         when (main) {
                             MainTab.CALENDAR -> Row(Modifier.padding(pad).fillMaxSize()) {
                                 calendar(Modifier.weight(1f).fillMaxHeight(), Dp.Unspecified)
@@ -631,7 +659,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 BottomSheetScaffold(
                                     scaffoldState = sheet,
                                     topBar = topBar,
-                                    snackbarHost = { SnackbarHost(snackbar) },
+                                    snackbarHost = { BaseSnackbarHost() },
                                     sheetPeekHeight = SHEET_PEEK,
                                     sheetContent = { tasks(Modifier.fillMaxWidth().heightIn(min = 300.dp).fillMaxHeight(0.85f)) },
                                     modifier = Modifier.onSizeChanged { sheetAreaHeight = it.height },
@@ -641,10 +669,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                     }
                                 }
                             }
-                            MainTab.TASKS -> Scaffold(topBar = topBar, snackbarHost = { SnackbarHost(snackbar) }, contentWindowInsets = WindowInsets.statusBars) { pad ->
+                            MainTab.TASKS -> Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost() }, contentWindowInsets = WindowInsets.statusBars) { pad ->
                                 tasksTab(Modifier.padding(pad).fillMaxSize())
                             }
-                            MainTab.TIME -> Scaffold(topBar = topBar, snackbarHost = { SnackbarHost(snackbar) }, contentWindowInsets = WindowInsets.statusBars) { pad ->
+                            MainTab.TIME -> Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost() }, contentWindowInsets = WindowInsets.statusBars) { pad ->
                                 timeTab(Modifier.padding(pad).fillMaxSize())
                             }
                         }
@@ -690,7 +718,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // While something is dragged, a cancel zone over the top bar: drop it there to change nothing.
             if (drag.dragging) CancelZone(drag, Modifier.align(Alignment.TopCenter))
 
-            // The lifted item follows the finger.
+            // The lifted item follows the finger, a little above and beside it so the finger does not cover it.
+            val lift = with(LocalDensity.current) { IntOffset(16.dp.roundToPx(), 32.dp.roundToPx()) }
             drag.item?.let { item ->
                 val local = root[0]?.takeIf { it.isAttached }?.windowToLocal(drag.position) ?: drag.position
                 val color = when (item) {
@@ -701,7 +730,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     shadowElevation = 6.dp,
-                    modifier = Modifier.offset { IntOffset(local.x.toInt() - 40, local.y.toInt() - 80) }.widthIn(max = 220.dp),
+                    modifier = Modifier.offset { IntOffset(local.x.toInt() - lift.x, local.y.toInt() - lift.y) }.widthIn(max = 220.dp),
                 ) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         ColorDot(color, size = 10)
@@ -1041,6 +1070,7 @@ private fun TimerBar(model: CalendarModel, vm: PlannerViewModel, onOpen: (TimeEn
     // Planner's own running timer, else a running Toggl timer (from the Tijd tab's entries).
     val board by vm.timeBoard.collectAsState()
     val run = model.data.running ?: board.entries.firstOrNull { it.running && Toggl.togglId(it.id) != null } ?: return
+    val tick by vm.now.collectAsState()
     val project = model.settings.project(run.projectId)
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -1053,7 +1083,7 @@ private fun TimerBar(model: CalendarModel, vm: PlannerViewModel, onOpen: (TimeEn
                 Text(run.description.ifBlank { project?.name.orEmpty() }, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // Tabular figures, so the running clock does not jitter.
                 Text(
-                    TimeTracking.clock(model.now - run.start),
+                    TimeTracking.clock(tick - run.start),
                     style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 )
             }
@@ -1064,7 +1094,7 @@ private fun TimerBar(model: CalendarModel, vm: PlannerViewModel, onOpen: (TimeEn
 
 /** One line per source that failed to load; the rest keeps working. */
 @Composable
-private fun Errors(model: CalendarModel, onSignIn: (Service) -> Unit) {
+private fun Errors(model: CalendarModel, onSignIn: (Service) -> Unit, onRetry: () -> Unit) {
     val res = LocalResources.current
     val list = model.state.errors.values.toList() + listOfNotNull(model.state.syncError)
     if (list.isEmpty()) return
@@ -1076,11 +1106,15 @@ private fun Errors(model: CalendarModel, onSignIn: (Service) -> Unit) {
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(Icons.Rounded.ErrorOutline, null, Modifier.size(20.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 list.take(3).forEach { Text(Format.loadError(res, it), style = MaterialTheme.typography.bodySmall) }
                 if (list.size > 3) Text(pluralStringResource(R.plurals.errors_more, list.size - 3, list.size - 3), style = MaterialTheme.typography.bodySmall)
+                // Signing in again mends a missing permission; anything else is worth another try.
+                val colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)
                 if (list.any { it.detail == PlannerRepository.GOOGLE_SCOPE }) {
-                    TextButton(onClick = { onSignIn(Service.GOOGLE) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_sign_in_again)) }
+                    TextButton(onClick = { onSignIn(Service.GOOGLE) }, colors = colors, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_sign_in_again)) }
+                } else {
+                    TextButton(onClick = onRetry, colors = colors, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_retry)) }
                 }
             }
         }

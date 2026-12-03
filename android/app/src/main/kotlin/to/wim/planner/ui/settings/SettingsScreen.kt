@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -20,13 +19,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Smartphone
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,11 +45,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import to.wim.planner.ui.components.rememberKept
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -115,8 +112,8 @@ fun SettingsScreen(
     val accountLists by vm.accountLists.collectAsState()
     val context = LocalContext.current
     val view by vm.view.collectAsState()
-    var editing by remember { mutableStateOf<Project?>(null) }
-    var colorFor by remember { mutableStateOf<String?>(null) }
+    var editing by rememberKept { mutableStateOf<Project?>(null) }
+    var colorFor by rememberSaveable { mutableStateOf<String?>(null) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(vm.repo.exportSettings().toByteArray()) } }
@@ -394,7 +391,7 @@ private fun NotifySection(n: NotifySettings, vm: PlannerViewModel) {
         })
     }
     SwitchRow(title = stringResource(R.string.notify_events), checked = n.events, onChange = { v -> set { it.copy(events = v) } }, subtitle = stringResource(R.string.notify_events_help))
-    SettingRow(title = stringResource(R.string.notify_google_link), icon = Icons.Outlined.OpenInNew, onClick = {
+    SettingRow(title = stringResource(R.string.notify_google_link), icon = Icons.AutoMirrored.Outlined.OpenInNew, onClick = {
         context.startActivity(Intent(Intent.ACTION_VIEW, "https://calendar.google.com/calendar/r/settings".toUri()))
     })
     HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
@@ -447,8 +444,9 @@ private fun AccountsSection(
     val res = LocalResources.current
     val main = states[Service.GOOGLE] ?: AccountState()
     val signedIn = main.status == AccountStatus.CONNECTED
-    var unlink by remember { mutableStateOf<Pair<Service, AccountInfo>?>(null) }
-    var addToggl by remember { mutableStateOf(false) }
+    var unlink by rememberKept { mutableStateOf<Pair<Service, AccountInfo>?>(null) }
+    var addToggl by rememberSaveable { mutableStateOf(false) }
+    var signOut by rememberSaveable { mutableStateOf(false) }
     val extraGoogle = { context.startActivity(Intent(Intent.ACTION_VIEW, vm.signInUrl(Service.GOOGLE, extra = true).toUri())) }
 
     SettingRow(
@@ -461,7 +459,7 @@ private fun AccountsSection(
         leading = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { PlaceIcon(Place.GOOGLE) } },
     ) {
         when (main.status) {
-            AccountStatus.CONNECTED -> TextButton(onClick = { vm.disconnect(Service.GOOGLE, Accounts.MAIN) }) { Text(stringResource(R.string.action_sign_out)) }
+            AccountStatus.CONNECTED -> TextButton(onClick = { signOut = true }) { Text(stringResource(R.string.action_sign_out)) }
             AccountStatus.EXPIRED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }) { Text(stringResource(R.string.action_sign_in_again)) }
             AccountStatus.DISCONNECTED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }) { Text(stringResource(R.string.action_connect)) }
         }
@@ -520,6 +518,18 @@ private fun AccountsSection(
             destructive = true,
         )
     }
+    if (signOut) {
+        ConfirmDialog(
+            title = stringResource(R.string.sign_out_title),
+            text = stringResource(R.string.sign_out_body),
+            confirm = stringResource(R.string.action_sign_out),
+            onConfirm = {
+                signOut = false
+                vm.disconnect(Service.GOOGLE, Accounts.MAIN)
+            },
+            onDismiss = { signOut = false },
+        )
+    }
     if (addToggl) TogglKeySheet(vm, onDismiss = { addToggl = false })
 }
 
@@ -529,13 +539,15 @@ private fun AccountsSection(
  */
 @Composable
 internal fun TogglKeySheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
-    var key by remember { mutableStateOf("") }
+    // Kept in memory only: an API key does not belong in the saved state.
+    var key by rememberKept { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
     InputSheet(
         title = stringResource(R.string.toggl_add_title),
         onDismiss = onDismiss,
+        dirty = key.isNotBlank(),
         confirmButton = {
             Button(
                 onClick = {

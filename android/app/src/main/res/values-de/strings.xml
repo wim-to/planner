@@ -22,6 +22,9 @@
     <string name="action_plan">Einplanen</string>
     <string name="action_retry">Erneut versuchen</string>
     <string name="action_save">Speichern</string>
+    <string name="discard_title">Änderungen verwerfen?</string>
+    <string name="discard_confirm">Verwerfen</string>
+    <string name="discard_keep">Weiter bearbeiten</string>
     <string name="action_sign_in_again">Erneut anmelden</string>
     <string name="action_skip">Überspringen</string>
     <string name="action_undo">Rückgängig</string>
@@ -29,6 +32,7 @@
     <string name="none">Keine</string>
     <string name="off">Aus</string>
     <string name="no_title">(kein Titel)</string>
+    <string name="time_empty">--:--</string>
     <string name="load_failed">Konnte nicht geladen werden. Prüfe die Verbindung und versuche es erneut.</string>
     <string name="move_up">Nach oben</string>
     <string name="move_down">Nach unten</string>
@@ -62,6 +66,8 @@
     <string name="search">Suchen</string>
     <string name="search_hint">Aufgaben und Termine durchsuchen</string>
     <string name="search_none">Nichts gefunden für „%1$s“.</string>
+    <string name="search_start">Tippe, um deine Aufgaben und Termine zu durchsuchen.</string>
+    <string name="search_no_results">Keine Ergebnisse</string>
 
     <!-- Event dialog -->
     <string name="field_title">Titel</string>
@@ -274,7 +280,7 @@
     <string name="gtasks_pick_list">Liste wählen</string>
     <string name="gtasks_no_lists">Keine Listen</string>
     <string name="field_notes">Notizen</string>
-    <string name="action_complete">Erledigt</string>
+    <string name="action_complete">Erledigen</string>
     <string name="notice_task_completed">Aufgabe erledigt</string>
     <string name="task_delete_title">Aufgabe löschen?</string>
     <string name="notice_task_deleted">Aufgabe gelöscht</string>
@@ -293,7 +299,7 @@
     <string name="notify_planning">Zur geplanten Zeit benachrichtigen</string>
     <string name="notify_deadline">Bei Fälligkeit benachrichtigen</string>
     <string name="notify_lead">Vorher</string>
-    <string name="notify_all_day_at">Ganztägige Einträge um</string>
+    <string name="notify_all_day_at">Ganztägige Einträge melden um</string>
     <string name="notify_long_running">Erinnern nach</string>
     <string name="lead_at_time">Zum Zeitpunkt</string>
     <string name="lead_minutes">%1$d Min.</string>
@@ -366,7 +372,7 @@
     <string name="availability_busy">Beschäftigt</string>
     <string name="availability_free">Verfügbar</string>
     <string name="field_availability">Verfügbarkeit</string>
-    <string name="field_start_date">Startdatum</string>
+    <string name="field_start_date">Beginndatum</string>
     <string name="field_end_date">Enddatum</string>
     <string name="slot_no_tasks_new">Noch keine Aufgaben.</string>
     <string name="opdracht">Auftrag</string>
@@ -419,13 +425,14 @@
     <string name="extra_title">Zusätzliche Felder</string>
     <string name="extra_property">Eigenschaft</string>
     <string name="extra_required">Erforderlich</string>
+    <string name="extra_required_label">%1$s (erforderlich)</string>
     <string name="extra_remove">%1$s entfernen</string>
     <string name="extra_add">Feld hinzufügen</string>
     <string name="extra_none_available">Diese Datenbank hat keine weiteren Eigenschaften, die Planner ausfüllen kann.</string>
     <string name="extra_choose">Wählen…</string>
     <string name="extra_missing">Einige Felder dieses Projekts können nicht angezeigt werden: Sie wurden in Notion umbenannt oder gelöscht, oder sie verweisen auf eine Datenbank, die nicht mit Planner geteilt ist.</string>
     <string name="extra_options_failed">Die Auswahlmöglichkeiten einiger Felder konnten nicht geladen werden.</string>
-    <string name="extra_required_before_stop">Fülle die Pflichtfelder (rot) aus, bevor du stoppst.</string>
+    <string name="extra_required_before_stop">Fülle die Pflichtfelder (mit *) aus, bevor du stoppst.</string>
     <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->
     <string name="time_running_list">Laufende Timer</string>
     <string name="time_no_project">Kein Projekt</string>
@@ -437,8 +444,8 @@
     <string name="time_format">Zeitformat</string>
     <string name="time_24h">24 Stunden</string>
     <string name="time_12h">12 Stunden</string>
-    <string name="show_notion_link">„In Notion öffnen“ anzeigen</string>
-    <string name="show_archive_action">Löschen anzeigen</string>
+    <string name="show_notion_link">„In Notion öffnen“ bei Zeiteinträgen anzeigen</string>
+    <string name="show_archive_action">Löschen-Schaltfläche bei Zeiteinträgen anzeigen</string>
     <string name="dynamic_color">Dynamische Farben</string>
     <string name="dynamic_color_help">Farben deines Hintergrundbilds verwenden (nur dieses Gerät)</string>
     <string name="action_choose_pages">Seiten wählen</string>
@@ -446,7 +453,7 @@
     <string name="slot_no_tasks_saved">Noch keine Aufgaben. Füge unten eine hinzu oder ziehe eine Aufgabe im Kalender auf dieses Zeitfenster.</string>
     <string name="drag_to_reorder">Ziehen zum Neuordnen</string>
     <string name="place_toggl">Toggl Track</string>
-    <string name="error_toggl_rate_limited">Toggl: Anfragelimit erreicht, bitte später erneut versuchen.</string>
+    <string name="error_toggl_rate_limited">Toggl nimmt gerade keine neuen Anfragen an. Versuche es in ein paar Minuten erneut.</string>
     <string name="time_tracking_notion">Notion-Datenbank</string>
     <string name="toggl_key">API-Schlüssel</string>
     <string name="toggl_key_help">In Toggl: Profil › API-Token</string>
@@ -465,6 +472,8 @@
     <string name="toggl_entry_duration">Dauer</string>
     <string name="account_main">Hauptkonto</string>
     <string name="action_sign_out">Abmelden</string>
+    <string name="sign_out_title">Von Planner abmelden?</string>
+    <string name="sign_out_body">Du kommst zurück zum Startbildschirm. Deine Aufgaben und Termine bleiben in Google, Notion und ClickUp.</string>
     <string name="account_add">Konto hinzufügen</string>
     <string name="account_disconnect_title">%1$s trennen?</string>
     <string name="account_disconnect_text">Dieses Konto wird auf allen deinen Geräten getrennt. Projekte, die es nutzen, laden es nicht mehr.</string>
@@ -490,9 +499,9 @@
     <string name="slot_merge_hint">Zusammen in ein Zeitfenster</string>
     <string name="notice_merged">In ein Zeitfenster gelegt</string>
     <string name="menu_convert">In Zeitfenster umwandeln</string>
-    <string name="menu_clone">Als Zeitfenster klonen</string>
+    <string name="menu_clone">Als Zeitfenster kopieren</string>
     <string name="menu_split">In Aufgaben aufteilen</string>
-    <string name="menu_fit">An Aufgaben anpassen</string>
+    <string name="menu_fit">Länge an die Aufgaben anpassen</string>
     <string name="menu_convert_hint">Der Termin wandert zur selben Zeit in deinen Kalender für Zeitfenster. Er bekommt den Namen des Projekts, und die verknüpften Aufgaben kommen ins Zeitfenster.</string>
     <string name="menu_clone_hint">Zur selben Zeit entsteht ein neues Zeitfenster. Der Termin selbst bleibt, wie er ist.</string>
     <string name="menu_convert_do">Umwandeln</string>
@@ -500,7 +509,7 @@
     <string name="notice_converted">In Zeitfenster umgewandelt</string>
     <string name="notice_cloned">Zeitfenster erstellt</string>
     <string name="notice_split">Zeitfenster aufgeteilt</string>
-    <string name="notice_fitted">Zeitfenster angepasst</string>
+    <string name="notice_fitted">Länge des Zeitfensters angepasst</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->
     <string name="main_calendar">Kalender</string>
     <string name="period_week">Diese Woche</string>
@@ -512,6 +521,8 @@
     <string name="period_none">Keine Einträge in diesem Zeitraum</string>
     <string name="time_now">jetzt</string>
     <string name="time_not_set_up">Verbinde Notion und wähle für ein Projekt eine Datenbank für die Zeiterfassung.</string>
+    <string name="time_not_set_up_title">Noch keine Zeiterfassung</string>
+    <string name="time_open_settings">Zu den Einstellungen</string>
     <string name="filter_projects">Projekte</string>
     <string name="filter_group">Gruppieren</string>
     <string name="filter_group_deadline">Nach Frist</string>

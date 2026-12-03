@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,18 +19,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.TaskAlt
-import androidx.compose.material.icons.outlined.KeyboardReturn
+import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +46,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
 import to.wim.planner.data.model.Dates
@@ -72,8 +72,8 @@ import java.time.LocalDate
 
 /**
  * Taken: every open task in one list, grouped by deadline (Te laat, per day, Volgende week, Later,
- * Zonder deadline); a planned task stays in its group with a small calendar mark (Wim,
- * 2026-12-02), or per project ([group]). [filter] holds Taken's own filters: projects, properties,
+ * Zonder deadline); a planned task stays in its group with a small calendar mark, or per project
+ * ([group]). [filter] holds Taken's own filters: projects, properties,
  * dates and complete tasks (these last, in Voltooid). While a task is dragged, this panel is the
  * "back to Taken" drop zone.
  */
@@ -91,8 +91,10 @@ fun TasksPanel(
     group: TasksGroup = TasksGroup.DEADLINE,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     header: @Composable () -> Unit = {},
-    /** False on the Taken tab: there is no calendar to drag a task to (Wim, 2026-12-03). */
+    /** False on the Taken tab: there is no calendar to drag a task to. */
     draggable: Boolean = true,
+    /** Room under the last row, for a "+" button that floats over the list. */
+    bottomSpace: Dp = 0.dp,
 ) {
     val res = LocalResources.current
     val zone = model.zone
@@ -120,7 +122,7 @@ fun TasksPanel(
             when {
                 model.state.initial && model.state.loading -> LoadingRows()
                 groups.isEmpty() -> EmptyTasks(model, onSetup, onRetry)
-                byProject != null -> LazyColumn(Modifier.fillMaxSize()) {
+                byProject != null -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace)) {
                     byProject.forEach { g ->
                         stickyHeader(key = "p:${g.projectId}") {
                             GroupHeader(g.project?.name ?: noProject, g.tasks.size, late = false, color = containerColor, dot = hexColor(g.project?.color))
@@ -128,7 +130,7 @@ fun TasksPanel(
                         items(g.tasks, key = { "t:${it.id}" }) { t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable) }
                     }
                 }
-                else -> LazyColumn(Modifier.fillMaxSize()) {
+                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace)) {
                     groups.forEach { g ->
                         val key = g.group.toString()
                         stickyHeader(key = "h:$key") {
@@ -148,7 +150,7 @@ fun TasksPanel(
                 contentAlignment = Alignment.Center,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.KeyboardReturn, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Icon(Icons.AutoMirrored.Outlined.KeyboardReturn, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.drop_to_tasks), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }

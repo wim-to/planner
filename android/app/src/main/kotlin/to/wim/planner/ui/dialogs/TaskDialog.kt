@@ -24,11 +24,21 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.style.TextOverflow
+import to.wim.planner.ui.components.LoadFailed
+import to.wim.planner.ui.components.rememberKept
+import java.time.LocalDate
+import java.time.ZoneId
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -82,31 +92,66 @@ import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.TimePickerButton
 import to.wim.planner.viewmodel.PlannerViewModel
 
+/** What the task screen holds while it is open: the loaded choices and what was changed. Kept over a rotation. */
+private class TaskForm(task: Task) {
+    // Notion: the page's own properties. ClickUp: statuses and members of the list.
+    var schema by mutableStateOf<NotionSchema?>(null)
+    var loaded by mutableStateOf(false)
+    var failed by mutableStateOf(false)
+    val before = mutableStateMapOf<String, Any?>()
+    val values = mutableStateMapOf<String, Any?>()
+    var users by mutableStateOf<List<Person>>(emptyList())
+    var statuses by mutableStateOf<List<CuStatus>>(emptyList())
+    var cuStatus by mutableStateOf(task.status)
+    var cuDue by mutableStateOf(Dates.parseDay(task.deadline))
+    var cuPeople by mutableStateOf(task.people.map { it.id }.toSet())
+    var gtTitle by mutableStateOf(task.title)
+    var gtNotes by mutableStateOf(task.notes.orEmpty())
+    var gtDue by mutableStateOf(Dates.parseDay(task.deadline))
+}
+
+/** The planning fields of the task screen; [touched] once the person changed one. */
+private class PlanDraft(plan: Plan?, today: LocalDate, zone: ZoneId) {
+    var day by mutableStateOf(plan?.let { Dates.dayOf(it.start, zone) } ?: today)
+    var allDay by mutableStateOf(plan?.allDay ?: false)
+    var startMin by mutableIntStateOf(plan?.takeIf { !it.allDay }?.let { Dates.minuteOfDay(it.start, zone) } ?: 9 * 60)
+    var endMin by mutableIntStateOf(plan?.takeIf { !it.allDay }?.let { Dates.minuteOfDay(it.end, zone).let { m -> if (m == 0) 24 * 60 else m } } ?: 10 * 60)
+    var touched by mutableStateOf(false)
+
+    fun picked(zone: ZoneId): Plan =
+        if (allDay) Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), true) else Plan(Dates.at(day, startMin, zone), Dates.at(day, endMin, zone), false)
+}
+
 /** Taak: status, deadline, people and other simple properties, then Planning, then Tijd. */
 @Composable
 fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry) -> Unit, onStartTimer: (Task) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val zone = model.zone
-    // Notion: the page's own properties. ClickUp: statuses and members of the list.
-    var schema by remember { mutableStateOf<NotionSchema?>(null) }
-    var loaded by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    val before = remember { mutableStateMapOf<String, Any?>() }
-    val values = remember { mutableStateMapOf<String, Any?>() }
-    var users by remember { mutableStateOf<List<Person>>(emptyList()) }
-    var statuses by remember { mutableStateOf<List<CuStatus>>(emptyList()) }
-    var cuStatus by remember { mutableStateOf(task.status) }
-    var cuDue by remember { mutableStateOf(Dates.parseDay(task.deadline)) }
-    var cuPeople by remember { mutableStateOf(task.people.map { it.id }.toSet()) }
+    val form = rememberKept(task.id) { TaskForm(task) }
+    var schema by form::schema
+    var loaded by form::loaded
+    var failed by form::failed
+    val before = form.before
+    val values = form.values
+    var users by form::users
+    var statuses by form::statuses
+    var cuStatus by form::cuStatus
+    var cuDue by form::cuDue
+    var cuPeople by form::cuPeople
+    var gtTitle by form::gtTitle
+    var gtNotes by form::gtNotes
+    var gtDue by form::gtDue
     var saving by remember { mutableStateOf(false) }
-    var pickPeople by remember { mutableStateOf<String?>(null) }
-    // Google Tasks: title, notes and deadline are edited here and saved with Opslaan.
-    var gtTitle by remember(task.id) { mutableStateOf(task.title) }
-    var gtNotes by remember(task.id) { mutableStateOf(task.notes.orEmpty()) }
-    var gtDue by remember(task.id) { mutableStateOf(Dates.parseDay(task.deadline)) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    var pickPeople by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
+    val planDraft = rememberKept(task.id, task.ps) { PlanDraft(Planning.planOf(task, zone), Dates.dayOf(model.now, zone), zone) }
 
-    LaunchedEffect(task.id) {
+    LaunchedEffect(task.id, attempt) {
+        // After a rotation the loaded choices are still here, and so is what was typed.
+        if (loaded && !failed) return@LaunchedEffect
+        loaded = false
+        failed = false
         if (task.kind == SourceKind.NOTION) {
             val sc = vm.repo.schemaFor(task)
             val page = vm.repo.notionPage(task)
@@ -130,6 +175,19 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
 
     val types = schema?.props?.filter { it.name in values.keys }?.associate { it.name to it.type }.orEmpty()
 
+    val pendingPlan = PlanEdit.pending(Planning.planOf(task, zone), planDraft.picked(zone), planDraft.touched)
+    val dirty = pendingPlan != null || when (task.kind) {
+        SourceKind.NOTION -> before.toMap() != values.toMap()
+        SourceKind.GTASKS -> gtTitle != task.title || gtNotes != task.notes.orEmpty() || gtDue != Dates.parseDay(task.deadline)
+        SourceKind.CLICKUP -> cuStatus != task.status || cuDue != Dates.parseDay(task.deadline) || cuPeople != task.people.map { it.id }.toSet()
+    }
+
+    // "Bewaren" saves the whole form: a planning changed here goes along, on the task as just saved.
+    fun done(updated: Task) {
+        pendingPlan?.let { vm.planTask(updated, it) }
+        onDismiss()
+    }
+
     fun save() {
         saving = true
         if (task.kind == SourceKind.GTASKS) {
@@ -149,12 +207,12 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 fwd["due"] = GoogleTasks.dueFor(gtDue)
                 back["due"] = GoogleTasks.dueFor(oldDue)
             }
-            if (fwd.isEmpty()) return onDismiss()
+            if (fwd.isEmpty()) return done(task)
             val updated = task.copy(title = title, notes = gtNotes, deadline = gtDue?.toString(), deadlineFull = gtDue?.toString())
-            vm.saveGoogleTask(task, JsonObject(fwd), updated, JsonObject(back)) { ok -> saving = false; if (ok) onDismiss() }
+            vm.saveGoogleTask(task, JsonObject(fwd), updated, JsonObject(back)) { ok -> saving = false; if (ok) done(updated) }
         } else if (task.kind == SourceKind.NOTION) {
             val (fwd, back) = TaskProps.diff(types, before.toMap(), values.toMap())
-            if (fwd.isEmpty()) return onDismiss()
+            if (fwd.isEmpty()) return done(task)
             val st = schema?.statusProp?.let { values[it] as? String } ?: task.status
             val opt = schema?.statusOptions?.firstOrNull { it.name == st }
             val dl = task.deadlineProp?.let { values[it] as? String }
@@ -165,7 +223,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 deadline = dl?.take(10),
                 deadlineFull = dl,
             )
-            vm.saveNotionTask(task, fwd, updated, back) { ok -> saving = false; if (ok) onDismiss() }
+            vm.saveNotionTask(task, fwd, updated, back) { ok -> saving = false; if (ok) done(updated) }
         } else {
             val fwd = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
             val back = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
@@ -184,7 +242,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 fwd["assignees"] = JsonObject(mapOf("add" to ids(cuPeople - oldPeople), "rem" to ids(oldPeople - cuPeople)))
                 back["assignees"] = JsonObject(mapOf("add" to ids(oldPeople - cuPeople), "rem" to ids(cuPeople - oldPeople)))
             }
-            if (fwd.isEmpty()) return onDismiss()
+            if (fwd.isEmpty()) return done(task)
             val st = statuses.firstOrNull { it.name == cuStatus }
             val updated = task.copy(
                 status = cuStatus,
@@ -194,15 +252,17 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 deadlineFull = cuDue?.toString(),
                 people = users.filter { it.id in cuPeople }.ifEmpty { task.people.filter { it.id in cuPeople } },
             )
-            vm.saveClickUpTask(task, JsonObject(fwd), updated, JsonObject(back)) { ok -> saving = false; if (ok) onDismiss() }
+            vm.saveClickUpTask(task, JsonObject(fwd), updated, JsonObject(back)) { ok -> saving = false; if (ok) done(updated) }
         }
     }
 
     FullScreenDialog(
         title = "",
         confirm = stringResource(R.string.action_save),
-        confirmEnabled = loaded && !saving && !failed,
+        confirmEnabled = loaded && !failed,
         filledConfirm = true,
+        dirty = dirty,
+        saving = saving,
         onDismiss = onDismiss,
         onConfirm = ::save,
         actions = { IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, task.url.toUri())) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(
@@ -227,7 +287,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         }
         when {
             !loaded -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            failed -> Text(stringResource(R.string.task_load_failed), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
+            failed -> LoadFailed(stringResource(R.string.task_load_failed), onRetry = { attempt++ }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             task.kind == SourceKind.NOTION -> schema?.let { sc ->
                 SectionTitle(stringResource(R.string.task_properties))
                 // Status and deadline first, then the rest in schema order.
@@ -252,7 +312,12 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 val chosen = (values[p.name] as? List<*>).orEmpty().map { it.toString() }
                                 p.options.forEach { o ->
-                                    FilterChip(o.name in chosen, { values[p.name] = if (o.name in chosen) chosen - o.name else chosen + o.name }, label = { Text(o.name) })
+                                    FilterChip(
+                                        o.name in chosen,
+                                        { values[p.name] = if (o.name in chosen) chosen - o.name else chosen + o.name },
+                                        label = { Text(o.name) },
+                                        leadingIcon = if (o.name in chosen) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                                    )
                                 }
                             }
                         }
@@ -305,7 +370,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 }
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Completing closes the task screen: the task leaves the lists and "Ongedaan maken" brings it back.
-                    Button(onClick = { saving = true; vm.completeGoogleTask(task) { ok -> saving = false; if (ok) onDismiss() } }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+                    FilledTonalButton(onClick = { saving = true; vm.completeGoogleTask(task) { ok -> saving = false; if (ok) onDismiss() } }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.action_complete))
                     }
                     OutlinedButton(onClick = { confirmDelete = true }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -330,7 +395,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 PeopleRow(stringResource(R.string.field_people), cuPeople.toList(), users.ifEmpty { task.people }) { pickPeople = "" }
             }
         }
-        PlanningSection(task, model, vm)
+        PlanningSection(task, model, vm, planDraft)
         TimeSection(task, model, onOpenEntry, onStartTimer)
     }
 
@@ -366,16 +431,16 @@ private fun PeopleRow(label: String, ids: List<String>, users: List<Person>, onE
 
 @Composable
 private fun PeoplePicker(users: List<Person>, chosen: Set<String>, onDone: (Set<String>) -> Unit, onDismiss: () -> Unit) {
-    var picked by remember { mutableStateOf(chosen) }
+    var picked by rememberSaveable { mutableStateOf(chosen.toList()) }
     InputSheet(
         title = stringResource(R.string.field_people),
         onDismiss = onDismiss,
-        confirmButton = { Button(onClick = { onDone(picked) }) { Text(stringResource(R.string.action_ok)) } },
+        dirty = picked.toSet() != chosen,
+        confirmButton = { Button(onClick = { onDone(picked.toSet()) }) { Text(stringResource(R.string.action_ok)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     ) {
         androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 400.dp)) {
-            items(users.size) { i ->
-                val u = users[i]
+            items(users, key = { it.id }) { u ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(u.id in picked, role = Role.Checkbox) { picked = if (it) picked + u.id else picked - u.id }, verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(u.id in picked, null)
                     Text(u.name, Modifier.padding(start = 12.dp))
@@ -387,13 +452,13 @@ private fun PeoplePicker(users: List<Person>, chosen: Set<String>, onDone: (Set<
 
 /** Planning: day, start and end (or all day); "Inplannen" writes it, "Terug naar Taken" clears it. */
 @Composable
-private fun PlanningSection(task: Task, model: CalendarModel, vm: PlannerViewModel) {
+private fun PlanningSection(task: Task, model: CalendarModel, vm: PlannerViewModel, draft: PlanDraft) {
     val zone = model.zone
     val plan = Planning.planOf(task, zone)
-    var day by remember(task.ps) { mutableStateOf(plan?.let { Dates.dayOf(it.start, zone) } ?: Dates.dayOf(model.now, zone)) }
-    var allDay by remember(task.ps) { mutableStateOf(plan?.allDay ?: false) }
-    var startMin by remember(task.ps) { mutableIntStateOf(plan?.takeIf { !it.allDay }?.let { Dates.minuteOfDay(it.start, zone) } ?: 9 * 60) }
-    var endMin by remember(task.ps) { mutableIntStateOf(plan?.takeIf { !it.allDay }?.let { Dates.minuteOfDay(it.end, zone).let { m -> if (m == 0) 24 * 60 else m } } ?: 10 * 60) }
+    var day by draft::day
+    var allDay by draft::allDay
+    var startMin by draft::startMin
+    var endMin by draft::endMin
     // Where the planning is kept: Planner itself, or the task's service (its one date).
     val place = when (task.planIn) {
         TaskDates.PLANNER -> Place.PLANNER
@@ -409,22 +474,22 @@ private fun PlanningSection(task: Task, model: CalendarModel, vm: PlannerViewMod
         // The buttons below show the planning; only say so when there is none yet.
         if (plan == null) Text(stringResource(R.string.not_planned), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            DatePickerButton(stringResource(R.string.field_date), day, Format.dayMedium(day), { day = it })
+            DatePickerButton(stringResource(R.string.field_date), day, Format.dayMedium(day), { day = it; draft.touched = true })
             if (!allDay) {
-                TimePickerButton(stringResource(R.string.field_start), startMin, { m -> val len = endMin - startMin; startMin = m; endMin = (m + len).coerceAtMost(24 * 60) })
-                TimePickerButton(stringResource(R.string.field_end), endMin.coerceAtMost(24 * 60 - 1), { endMin = it })
+                TimePickerButton(stringResource(R.string.field_start), startMin, { m -> val len = endMin - startMin; startMin = m; endMin = (m + len).coerceAtMost(24 * 60); draft.touched = true })
+                TimePickerButton(stringResource(R.string.field_end), endMin.coerceAtMost(24 * 60 - 1), { endMin = it; draft.touched = true })
             }
         }
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(allDay, role = Role.Switch) { allDay = it }, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(allDay, role = Role.Switch) { allDay = it; draft.touched = true }, verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.all_day), Modifier.weight(1f))
             Switch(allDay, onCheckedChange = null)
         }
-        val picked = if (allDay) Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), true) else Plan(Dates.at(day, startMin, zone), Dates.at(day, endMin, zone), false)
+        val picked = draft.picked(zone)
         // A planned task only offers "Inplannen" once its planning is changed here.
         val changed = plan == null || picked.start != plan.start || picked.end != plan.end || picked.allDay != plan.allDay
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (changed) {
-                Button(
+                FilledTonalButton(
                     onClick = { vm.planTask(task, picked) },
                     enabled = allDay || endMin > startMin,
                     modifier = Modifier.heightIn(min = 48.dp),
@@ -451,9 +516,9 @@ private fun TimeSection(task: Task, model: CalendarModel, onOpenEntry: (TimeEntr
         )
         IconButton(onClick = { onStartTimer(task) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start_for, task.title)) }
     }
-    entries.take(10).forEach { e ->
+    entries.forEach { e ->
         ListItem(
-            headlineContent = { Text(e.description.ifBlank { task.title }) },
+            headlineContent = { Text(e.description.ifBlank { task.title }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             supportingContent = { Text(Format.dayMedium(Dates.dayOf(e.start, model.zone)) + ", " + Format.range(e.start, e.end ?: model.now)) },
             // Tapping the row edits the entry.
             modifier = Modifier.heightIn(min = 56.dp).clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpenEntry(e) },
