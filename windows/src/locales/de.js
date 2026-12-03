@@ -496,8 +496,6 @@ export default {
   'settings.langSystem': 'System',
   'settings.language': 'Sprache',
   'settings.weekStart': 'Woche beginnt am',
-  'settings.monday': 'Montag',
-  'settings.sunday': 'Sonntag',
   'settings.defaultView': 'Standardansicht',
   'settings.hoursFrom': 'Tag beginnt um',
   'settings.hoursTo': 'Tag endet um',

@@ -496,8 +496,6 @@ export default {
   'settings.langSystem': 'Systeem',
   'settings.language': 'Taal',
   'settings.weekStart': 'Week begint op',
-  'settings.monday': 'Maandag',
-  'settings.sunday': 'Zondag',
   'settings.defaultView': 'Standaardweergave',
   'settings.hoursFrom': 'Dag begint om',
   'settings.hoursTo': 'Dag eindigt om',

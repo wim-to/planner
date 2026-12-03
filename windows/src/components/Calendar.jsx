@@ -28,7 +28,7 @@ export function useVisibleData() {
       .filter((t) => !hiddenProjects.has(t.projectId));
     const seen = new Set();
     const unique = tasks.filter((t) => !seen.has(t.key) && seen.add(t.key));
-    return { events: events.filter((e) => calOn(e.calId) && e.status !== 'cancelled'), tasks: unique, meetings: planning.meetings, slotCal: settings.slotCal, loadedRange };
+    return { events: events.filter((e) => calOn(e.calId) && e.status !== 'cancelled'), tasks: unique, meetings: planning.meetings, slotCal: settings.slotCal, loadedRange, projects: settings.projects };
     // calOn reads settings.cal
   }, [events, tasksMap, settings, calOn, planning, loadedRange]);
 }

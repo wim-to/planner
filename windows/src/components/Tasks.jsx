@@ -44,7 +44,7 @@ function useBuckets() {
       .filter((x) => passesDates(x, dates, now, weekStart));
     // Per project: a column per project, its tasks in time order.
     if (group === 'project') return tasksByProject(tasks, projects).map((g) => ({ id: g.projectId || 'none', kind: 'project', project: g.project, tasks: g.tasks }));
-    return deadlineBuckets(tasks, now, weekStart);
+    return deadlineBuckets(tasks, now, weekStart, projects.map((p) => p.id));
   }, [tasksMap, hidden, filter, dates, group, projects, weekStart, hour]);
 }
 

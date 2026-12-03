@@ -496,8 +496,6 @@ export default {
   'settings.langSystem': 'Système',
   'settings.language': 'Langue',
   'settings.weekStart': 'La semaine commence le',
-  'settings.monday': 'Lundi',
-  'settings.sunday': 'Dimanche',
   'settings.defaultView': 'Affichage par défaut',
   'settings.hoursFrom': 'La journée commence à',
   'settings.hoursTo': 'La journée finit à',

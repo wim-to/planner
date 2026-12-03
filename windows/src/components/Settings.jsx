@@ -38,6 +38,13 @@ export function Settings({ onClose }) {
   );
 }
 
+// Monday first, then the other days; 0 is Sunday (the synced value, spec section 3).
+const WEEK_STARTS = [1, 2, 3, 4, 5, 6, 0];
+function weekdayName(day, locale) {
+  const name = new Date(2024, 0, 7 + day).toLocaleDateString(locale, { weekday: 'long' });
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 function Section({ id, title, place, children }) {
   return (
     <section className="card-s" id={id} aria-labelledby={`${id}-t`}>
@@ -1174,6 +1181,7 @@ function ExtraDefault({ def, value, onChange }) {
 }
 
 function Display() {
+  const locale = useLocale();
   const t = useT();
   const s = useStore((x) => x.settings);
   const { updateSettings, setView } = useStore.getState();
@@ -1192,7 +1200,7 @@ function Display() {
           <Select value={s.lang} onChange={(v) => set({ lang: v })} options={LANGUAGE_CHOICES.map((l) => [l, l === 'system' ? t('settings.langSystem') : LANGUAGE_NAMES[l]])} />
         </Field>
         <Field label={t('settings.weekStart')}>
-          <Select value={String(s.weekStart)} onChange={(v) => set({ weekStart: Number(v) })} options={[['1', t('settings.monday')], ['0', t('settings.sunday')]]} />
+          <Select value={String(s.weekStart)} onChange={(v) => set({ weekStart: Number(v) })} options={WEEK_STARTS.map((d) => [String(d), weekdayName(d, locale)])} />
         </Field>
         <Field label={t('settings.defaultView')}>
           <Select
