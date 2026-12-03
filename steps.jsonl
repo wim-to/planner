@@ -1,0 +1,23 @@
+{"status":"OK","flow":"Dutch, light","step":"First-run setup","detail":"Shows \"Welkom bij Planner\" and \"Stap 1 van 5\"","shot":"01-dutch-light-first-run-setup.png"}
+{"status":"OK","flow":"Dutch, light","step":"Skip the setup","detail":"Shows the sign-in card \"Meld je aan bij Google\" and the top bar","shot":"02-dutch-light-skip-the-setup.png"}
+{"status":"OK","flow":"Dutch, light","step":"Search","detail":"Search opens; a search without results says \"Niets gevonden.\"","shot":"03-dutch-light-search.png"}
+{"status":"OK","flow":"Dutch, light","step":"Close search","detail":"The panel closes again","shot":"04-dutch-light-close-search.png"}
+{"status":"OK","flow":"Dutch, light","step":"Keyboard shortcuts","detail":"The \"?\" key opens the list \"Sneltoetsen\"","shot":"05-dutch-light-keyboard-shortcuts.png"}
+{"status":"OK","flow":"Dutch, light","step":"Close the shortcuts","detail":"The list closes again","shot":"06-dutch-light-close-the-shortcuts.png"}
+{"status":"OK","flow":"Dutch, light","step":"Settings","detail":"Settings open with the sections Accounts to Back-up (Calendars appear after Google sign-in)","shot":"07-dutch-light-settings.png"}
+{"status":"OK","flow":"Dutch, light","step":"Settings: Projects","detail":"The section is on screen","shot":"08-dutch-light-settings-projects.png"}
+{"status":"OK","flow":"Dutch, light","step":"Settings: Display","detail":"The section is on screen","shot":"09-dutch-light-settings-display.png"}
+{"status":"OK","flow":"Dutch, light","step":"Settings: Notifications","detail":"The section is on screen","shot":"10-dutch-light-settings-notifications.png"}
+{"status":"OK","flow":"Dutch, light","step":"Settings: Windows start-up","detail":"The section is on screen","shot":"11-dutch-light-settings-windows-start-up.png"}
+{"status":"OK","flow":"Dutch, light","step":"Settings: Back-up","detail":"The section is on screen","shot":"12-dutch-light-settings-back-up.png"}
+{"status":"OK","flow":"Dutch, light","step":"Add a project","detail":"A project \"Demo\" appears in the list","shot":"13-dutch-light-add-a-project.png"}
+{"status":"OK","flow":"Dutch, dark","step":"Dark theme","detail":"The whole app turns dark","shot":"14-dutch-dark-dark-theme.png"}
+{"status":"OK","flow":"Dutch, dark","step":"Sign-in card in dark","detail":"The sign-in card is readable in dark","shot":"15-dutch-dark-sign-in-card-in-dark.png"}
+{"status":"OK","flow":"Dutch, dark","step":"Mini timer","detail":"The mini timer shows its own small screen","shot":"16-dutch-dark-mini-timer.png"}
+{"status":"OK","flow":"Dutch, dark","step":"Back to the full window","detail":"The sign-in card is back","shot":"17-dutch-dark-back-to-the-full-window.png"}
+{"status":"OK","flow":"English, dark","step":"Switch the language to English","detail":"The settings are now in English","shot":"18-english-dark-switch-the-language-to-english.png"}
+{"status":"OK","flow":"English, light","step":"Light theme","detail":"The whole app turns light","shot":"19-english-light-light-theme.png"}
+{"status":"OK","flow":"English, light","step":"Sign-in card","detail":"Shows \"Sign in with Google\"","shot":"20-english-light-sign-in-card.png"}
+{"status":"OK","flow":"English, light","step":"Keyboard shortcuts","detail":"The list is in English: \"Keyboard shortcuts\"","shot":"21-english-light-keyboard-shortcuts.png"}
+{"status":"OK","flow":"Narrow window (English, light)","step":"Sign-in card","detail":"Nothing is cut off in a narrow window","shot":"22-narrow-window-english-light-sign-in-card.png"}
+{"status":"OK","flow":"Narrow window (English, light)","step":"Settings","detail":"Settings fill the narrow window","shot":"23-narrow-window-english-light-settings.png"}
