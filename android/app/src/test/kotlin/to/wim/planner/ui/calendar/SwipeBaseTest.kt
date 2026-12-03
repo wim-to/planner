@@ -42,4 +42,29 @@ class SwipeBaseTest {
         }
         assertEquals(LocalDate.of(2027, 2, 22), base)
     }
+
+    @Test
+    fun `a swipe counts at once and the columns stay where they are on screen`() {
+        val col = 100f
+        // A week swipe ended at -650 px (the columns still gliding to -700): the base moves a week
+        // and the offset becomes +50, the same place measured from the new first day.
+        assertEquals(50f, SwipeBase.offsetAfterCommit(-650f, 7, col), 0.001f)
+        assertEquals(-30f, SwipeBase.offsetAfterCommit(670f, -7, col), 0.001f)
+    }
+
+    @Test
+    fun `ten quick swipes in a row move ten weeks`() {
+        // Wim's Pixel 9a, 1.3.4: swipes 0.4 s apart came while the last one still glided, and each
+        // one undid the one before. Committing each swipe at once keeps every one of them.
+        val col = 100f
+        var base = LocalDate.of(2026, 12, 28)
+        var offset = 0f
+        repeat(10) {
+            offset -= 650f // the finger moves the columns most of a week to the left
+            base = SwipeBase.afterSettle(base, 7)
+            offset = SwipeBase.offsetAfterCommit(offset, 7, col)
+            offset *= 0.3f // the next swipe starts while the columns still glide back to 0
+        }
+        assertEquals(LocalDate.of(2027, 3, 8), base)
+    }
 }

@@ -941,18 +941,23 @@ private fun PeriodSwipe(
                         val v = CalendarRange.flickVelocity(tracker.calculateVelocity().x, moved, endMs - startMs)
                         val go = abs(total) > width * 0.25f || (abs(v) > fling && sign(v) == sign(total))
                         scope.launch {
-                            if (!go) {
-                                offset.animateTo(0f)
-                                return@launch
-                            }
-                            val next = offset.value < 0
-                            if (!reduced) offset.animateTo(if (next) -width else width, Motion.exit())
-                            onStep(next)
-                            if (reduced) {
-                                offset.snapTo(0f)
-                            } else {
-                                offset.snapTo(if (next) width else -width)
-                                offset.animateTo(0f, Motion.enter())
+                            try {
+                                if (!go) {
+                                    offset.animateTo(0f)
+                                    return@launch
+                                }
+                                // The new month counts at once and slides in from the side the finger
+                                // pushed it to: a next swipe while it slides builds on it, none is lost.
+                                val next = total < 0
+                                onStep(next)
+                                if (reduced) {
+                                    offset.snapTo(0f)
+                                } else {
+                                    offset.snapTo(offset.value + if (next) width else -width)
+                                    offset.animateTo(0f, Motion.enter())
+                                }
+                            } catch (_: kotlinx.coroutines.CancellationException) {
+                                // A new swipe took the month over where it was.
                             }
                         }
                     },

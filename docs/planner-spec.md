@@ -439,7 +439,10 @@ offered in the new-timer dialog.
     back from the week of 28 December on). Which way a finger goes is decided by the
     direction it moved most, also when one slow frame delivers a move past the touch slop both
     ways at once; once sideways, the swipe keeps the finger even when it drifts up or down (before,
-    the hour grid's vertical scroll took such a swipe and the week stayed put). The month view swipes a month at a time; the
+    the hour grid's vertical scroll took such a swipe and the week stayed put). A swipe counts the
+    moment the finger lets go, while the days still glide into place: quick swipes in a row each
+    move a step (up to 1.3.4 a swipe during that glide undid the one before, so only the first
+    of a burst counted). The month view swipes a month at a time; the
     Planning list does not swipe (it scrolls on without end).
   - Press and hold an empty spot in the day, 3-day or week grid, then drag up or down, to mark a
     time range in quarter hours (the range shows with its times); letting go opens the same choice

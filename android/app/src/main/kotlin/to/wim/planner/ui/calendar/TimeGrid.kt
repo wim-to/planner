@@ -320,16 +320,18 @@ fun TimeGrid(
                     total = (total + amount).coerceIn(-n * columnPx, n * columnPx)
                     scope.launch { swipe.dragBy(amount, n * columnPx) }
                 },
-                onDragCancel = { scope.launch { swipe.settle(0, columnPx, 0f, reduced) } },
+                onDragCancel = { scope.launch { swipe.glideHome(0f, reduced) } },
                 onDragEnd = {
                     val v = CalendarRange.flickVelocity(tracker.calculateVelocity().x, moved, endMs - startMs)
                     val cols = CalendarRange.swipeColumns(total, v, columnPx, if (byDay) 1 else n, n, flingPx)
                     scope.launch {
-                        // The columns land on the new days, which become the grid's own at once
-                        // (the offset back to 0 in the same frame); then the view model follows.
-                        if (swipe.settle(cols, columnPx, v, reduced) && cols != 0) {
+                        // The new days count at once, before the columns glide into place: a next
+                        // swipe while they still glide builds on them instead of undoing this one.
+                        swipe.commit(cols, columnPx)
+                        if (cols != 0) {
                             if (byDay) shiftDays(cols) else step(cols > 0)
                         }
+                        swipe.glideHome(v, reduced)
                     }
                 },
             )
@@ -433,10 +435,11 @@ private fun RowScope.SlidingDays(shift: () -> Float, width: Dp, modifier: Modifi
 
 /**
  * The sideways swipe of the day columns. The grid draws from its own first day ([base]) plus the
- * finger's [offset]. When a swipe settles on other days, [base] moves by those columns and the
- * offset goes back to 0 in the same frame, before the view model is told: nothing waits for the
- * new days to come back, so the offset can never stay behind (1.3.0 and 1.3.1 kept it pushed
- * aside after a reload and swiping on stopped). See [SwipeBase] for the rules.
+ * finger's [offset]. When a swipe ends on other days, [base] moves by those columns and the
+ * offset by as many columns back in the same frame, before the view model is told and before the
+ * columns glide into place. A next swipe during that glide builds on it: up to 1.3.4 a swipe only
+ * counted once the glide had fully stopped (about a second), so quick swipes in a row cancelled
+ * each other and only the first one moved the week (Wim's Pixel 9a, 2026-12-03). See [SwipeBase].
  */
 @Stable
 private class GridSwipe(first: LocalDate) {
@@ -448,17 +451,23 @@ private class GridSwipe(first: LocalDate) {
         offset.snapTo((offset.value + amount).coerceIn(-max, max))
     }
 
-    /** Springs to [columns] columns over; true when it got there (not taken over by a new swipe). */
-    suspend fun settle(columns: Int, columnPx: Float, velocity: Float, reduced: Boolean): Boolean {
-        val target = -columns * columnPx
-        try {
-            if (reduced) offset.snapTo(target) else offset.animateTo(target, spring(stiffness = Spring.StiffnessMediumLow), initialVelocity = velocity)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            return false
-        }
+    /**
+     * Makes the swipe of [columns] columns count at once: [base] moves by them and the offset by
+     * as many columns back, in the same frame, so nothing jumps on screen.
+     */
+    suspend fun commit(columns: Int, columnPx: Float) {
+        if (columns == 0) return
         base = SwipeBase.afterSettle(base, columns)
-        offset.snapTo(0f)
-        return true
+        offset.snapTo(SwipeBase.offsetAfterCommit(offset.value, columns, columnPx))
+    }
+
+    /** Glides the columns back into place; a new swipe may take over halfway, nothing is lost. */
+    suspend fun glideHome(velocity: Float, reduced: Boolean) {
+        try {
+            if (reduced) offset.snapTo(0f) else offset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow), initialVelocity = velocity)
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            // A new swipe took the columns over where they were.
+        }
     }
 
     /** The view model's first day: taken over when it differs and no swipe is settling. */
