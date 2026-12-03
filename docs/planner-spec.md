@@ -292,8 +292,7 @@ running entries as stopped (Toggl stops them itself).
   planned for the whole day.
 
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
-  overlapping events side by side, an all-day row only when a shown day has an all-day item (or
-  while a task is dragged), day headers on one line (weekday, date, logged time with a timer icon as "1 u 42"), past items
+  overlapping events side by side, an all-day row that is always there (low when empty), day headers on one line (weekday, date, logged time with a timer icon as "1 u 42"), past items
   with strongly faded fill and border (their text stays solid, for contrast), kind icon per event
   (afspraak / with guests / tijdslot), slot events in project colour with their task list. Planned
   tasks of a day only show once that day's events are loaded, so a task in a slot or linked to a
@@ -333,7 +332,7 @@ running entries as stopped (Toggl stops them itself).
   The chosen tab is kept on the device. Task rows show a drag handle.
 - **Plan by dragging** a task onto the calendar (creates the planning), into a slot (adds to it),
   onto any other timed event (links it to that event through the `planning` document, as a meeting;
-  Wim, 2026-12-02: not only meetings and slots), onto the all-day row or a day's header (planned
+  Wim, 2026-12-02: not only meetings and slots), onto the all-day row (planned
   for that whole day; also with the hours scrolled down, the hidden hours never take it), onto Taken (unplans), reorder inside a slot with an insertion line. Android:
   long-press lifts; while something is dragged a "Laat hier los om te annuleren" bar covers the top
   bar, and letting go there puts everything back (Windows/web: Escape). Only one drag runs at a
@@ -355,7 +354,8 @@ running entries as stopped (Toggl stops them itself).
   in it, so a short meeting is easy to hit; side-by-side events count by the one under it.
   **Drops follow the pointer** (Wim, 2026-12-03): a drop lands where the pointer or finger is,
   snapped to 15 minutes, keeping the spot where a block was picked up. Nothing moves the grid while
-  a drag runs: the all-day row no longer pops in; a day's header takes a whole-day drop instead.
+  a drag runs: the all-day row is always there (low when empty) and is the only whole-day drop
+  target; a day's header takes no drop (Wim, 2026-12-03).
   **Snapping into a time slot** (Wim, 2026-12-03): a task dropped onto, or right against, a planned
   task of the same project on the same day becomes a time slot of that project with it, in the
   slot calendar; dropped on or against a slot of its project it joins that slot. The preview shows
@@ -511,8 +511,8 @@ running entries as stopped (Toggl stops them itself).
 - **Android main screen and forms** (Wim, 2026-11-28: "fewer words, more icons, like Google
   Calendar"):
   - Day header: weekday and date on one line (today's date in a filled circle), logged time beside
-    it or, in a narrow column, small below it. The all-day row only shows when a shown day has an
-    all-day item, or while a task is dragged (so it can still be dropped there); no label.
+    it or, in a narrow column, small below it. The all-day row is always there, low when no shown
+    day has an all-day item, and outlined while a task is dragged; no label.
   - Swipe sideways on the day, 3-day and week grid as in Google Calendar (Wim, 2026-12-02): the
     days follow the finger with the neighbouring days already drawn beside them while the hour
     column stays put, and on release they settle with a spring. The 3-day view settles on the
