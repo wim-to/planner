@@ -224,4 +224,14 @@ class SettingsAndMergeTest {
         val s = SettingsCodec.decode(PlannerJson.parseToJsonElement("""{"projects":[{"id":"p","name":"x","color":"blue"}]}""").jsonObject)
         assertEquals("#039BE5", s.projects[0].color)
     }
+
+    @Test
+    fun `the week start is stored as 0 for Sunday and read back from 0 or 7`() {
+        assertEquals(JsonPrimitive(0), SettingsCodec.encode(PlannerSettings(weekStart = 7))["weekStart"])
+        assertEquals(JsonPrimitive(1), SettingsCodec.encode(PlannerSettings(weekStart = 1))["weekStart"])
+        assertEquals(JsonPrimitive(6), SettingsCodec.encode(PlannerSettings(weekStart = 6))["weekStart"])
+        assertEquals(7, SettingsCodec.decode(json("""{"weekStart":0}""")).weekStart)
+        assertEquals(7, SettingsCodec.decode(json("""{"weekStart":7}""")).weekStart)
+        assertEquals(7, SettingsCodec.decode(SettingsCodec.encode(PlannerSettings(weekStart = 7))).weekStart)
+    }
 }

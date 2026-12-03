@@ -22,21 +22,11 @@ import java.time.format.DateTimeFormatter
 import kotlin.random.Random
 
 /*
- * Offline writes (spec section 6, "Offline"): a write to Google Calendar, Google Tasks, Notion or
- * ClickUp that gets no answer is kept in a queue on this phone and sent again later, in order.
- * The app goes on with an answer made up from the request (a new item gets a temporary id), so it
- * works the same offline. The same rules as windows/src/lib/outbox.js:
- * - Only writes to items are queued: create, change and delete of events, tasks and pages. Reads,
- *   searches, queries and everything else go straight to the service.
- * - While a service has queued writes, new writes to it join the queue, so the order is kept.
- * - A change to an item that waits in the queue is merged into the waiting write (a change of an
- *   item created offline goes into its create; deleting it drops both).
- * - Sending again: before a queued change or delete, the item is read. When it was changed
- *   elsewhere after the change was made here, the other change wins (last change wins) and the
- *   user is told; a gone item drops the change. A new item's real id replaces its temporary id in
- *   the writes behind it and in the app (onRemap).
- * - No answer, 401, 429 or a server error keeps the write for the next try (that service waits);
- *   any other refusal drops it and the user is told.
+ * Offline writes (spec section 6, "Offline"): a write to an event, task or page that gets no
+ * answer is kept in a queue on this phone and sent again later, in order; the app goes on with an
+ * answer made up from the request. The same rules as windows/src/lib/outbox.js. A write that can't
+ * be sent now (no answer, 401, 429, a server error, Google's rate limit) waits, and with it the
+ * later writes of the same service and account; any other refusal drops it and the user is told.
  */
 
 /** One request as the outbox keeps it: [path] relative to the service's base, without the query. */
@@ -102,7 +92,8 @@ interface OutboxStorage {
  * The queue. [send] is the platform door (status 0 = no answer); [current] gives the item as the
  * app has it (raw, for the made-up answer) and [label] a name for messages. [onChange] after every
  * change of the queue, [onRemap] when an item made offline got its real id. [bases] maps each
- * service ("google", "gtasks", "notion", "clickup") to its base URL ([route]).
+ * service ("google", "gtasks", "notion", "clickup") to its base URL ([route]). [accountExists]
+ * tells whether the account a write was made with is still on this phone.
  */
 class Outbox(
     private val storage: OutboxStorage,
@@ -111,6 +102,7 @@ class Outbox(
     var label: (service: String, req: OutboxRequest, d: OutboxWrite) -> String = { _, _, _ -> "" },
     var onChange: (count: Int) -> Unit = {},
     var onRemap: (tempId: String, realId: String, service: String, data: JsonElement?) -> Unit = { _, _, _, _ -> },
+    var accountExists: (service: String, acct: String?) -> Boolean = { _, _ -> true },
     private val now: () -> Long = System::currentTimeMillis,
     private val random: Random = Random.Default,
     private val bases: Map<String, String> = emptyMap(),
@@ -216,6 +208,16 @@ class Outbox(
         if (service == null) state.ops.size else state.ops.count { it.service == service }
     }
 
+    private fun pendingFor(service: String, acct: String?): Boolean = synchronized(lock) {
+        state.ops.any { it.service == service && it.req.acct == acct }
+    }
+
+    /** Empties the queue (sign-out): nothing made with this account is sent later. */
+    fun clear() = synchronized(lock) {
+        state = OutboxState()
+        save()
+    }
+
     fun count(): Int = pending()
 
     fun list(): List<OutboxOp> = synchronized(lock) { state.ops.toList() }
@@ -232,7 +234,8 @@ class Outbox(
             r = r.copy(body = JsonObject((r.body as? JsonObject).orEmpty() + ("id" to JsonPrimitive(id))))
             d = d.copy(target = id)
         }
-        if (pending(service) > 0) return enqueue(service, r, d)
+        // Behind the writes of the same account that wait, so their order is kept.
+        if (pendingFor(service, r.acct)) return enqueue(service, r, d)
         val res = send(service, r)
         if (res.status == 0) return enqueue(service, r, d)
         return res
@@ -263,7 +266,7 @@ class Outbox(
         val done = HashSet<Int>()
         // Writes queued while this runs are sent in the same run.
         while (true) {
-            val op = synchronized(lock) { state.ops.firstOrNull { it.n !in done && it.service !in blocked } } ?: break
+            val op = synchronized(lock) { state.ops.firstOrNull { it.n !in done && blockKey(it) !in blocked } } ?: break
             done += op.n
             inflight = op.n
             try {
@@ -282,12 +285,22 @@ class Outbox(
         val failed = mutableListOf<OutboxFailure>()
     }
 
+    /** What waits together: the writes of one account of one service. */
+    private fun blockKey(op: OutboxOp) = "${op.service}:${op.req.acct.orEmpty()}"
+
     private suspend fun replayOne(op: OutboxOp, report: Report, blocked: MutableSet<String>) {
         val d = op.d
+        if (!accountExists(op.service, op.req.acct)) {
+            // Its account was disconnected: it can never be sent.
+            drop(op, true)
+            synchronized(lock) { save() }
+            report.failed += OutboxFailure(op.service, op.label, NO_ACCOUNT)
+            return
+        }
         if (d.check != null && !isTempId(d.target)) {
             val res = trySend(op.service, OutboxRequest("GET", d.check, acct = op.req.acct))
-            if (isTransient(res.status)) {
-                blocked += op.service
+            if (isTransient(op.service, res)) {
+                blocked += blockKey(op)
                 return
             }
             if (res.status == 404 || res.status == 410) {
@@ -309,8 +322,8 @@ class Outbox(
             }
         }
         val res = trySend(op.service, op.req)
-        if (isTransient(res.status)) {
-            blocked += op.service
+        if (isTransient(op.service, res)) {
+            blocked += blockKey(op)
             return
         }
         val ok = res.status in 200..299 ||
@@ -375,6 +388,9 @@ class Outbox(
 
     companion object {
         const val TEMP = "local-"
+
+        /** [OutboxFailure.error] of a write whose account is no longer connected. */
+        const val NO_ACCOUNT = "account_disconnected"
 
         fun isTempId(id: String?): Boolean = id != null && id.startsWith(TEMP)
 
@@ -559,6 +575,15 @@ class Outbox(
 
         /** No answer, a refused sign-in, too many calls or a server error: try again later. */
         fun isTransient(status: Int): Boolean = status == 0 || status == 401 || status == 408 || status == 429 || status >= 500
+
+        private val GOOGLE_RATE_REASONS = setOf("rateLimitExceeded", "userRateLimitExceeded")
+
+        /** [isTransient], and Google's 403 for too many calls (reason rateLimitExceeded or userRateLimitExceeded). */
+        fun isTransient(service: String, res: OutboxResponse): Boolean {
+            if (isTransient(res.status)) return true
+            if (res.status != 403 || (service != "google" && service != "gtasks")) return false
+            return (res.data as? JsonObject).o("error").a("errors").any { (it as? JsonObject).s("reason") in GOOGLE_RATE_REASONS }
+        }
 
         private fun encode(req: OutboxRequest) = PlannerJson.encodeToString(OutboxRequest.serializer(), req)
 

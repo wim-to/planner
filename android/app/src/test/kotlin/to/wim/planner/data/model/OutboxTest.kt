@@ -481,4 +481,81 @@ class OutboxTest {
         assertEquals("d", Outbox.errorOf(json("""{"error":"d"}""")))
         assertNull(Outbox.errorOf(null as JsonElement?))
     }
+
+    @Test
+    fun `flush - one account that can't send does not hold up another account of the service`() = runBlocking {
+        var online = false
+        val f = FakeSend { _, req, _ -> if (!online || req.acct == "a0000000001") offline else ok("""{"id":"x"}""") }
+        val ob = Outbox(MemStorage(), f.send)
+        ob.request("notion", req("PATCH", "pages/p1", """{"properties":{}}""").copy(acct = "a0000000001"))
+        ob.request("notion", req("PATCH", "pages/p2", """{"properties":{}}""").copy(acct = "a0000000002"))
+        ob.request("notion", req("PATCH", "pages/p3", """{"properties":{}}""").copy(acct = "a0000000001"))
+        assertEquals(3, ob.count())
+        online = true
+        val r = ob.flush()
+        assertEquals(1, r.sent)
+        assertEquals(listOf("pages/p1", "pages/p3"), ob.list().map { it.req.path })
+    }
+
+    @Test
+    fun `a write only queues behind waiting writes of its own account`() = runBlocking {
+        val f = FakeSend { _, req, _ -> if (req.acct == "a0000000001") offline else ok("""{"id":"x"}""") }
+        val ob = Outbox(MemStorage(), f.send)
+        ob.request("notion", req("PATCH", "pages/p1", """{"properties":{}}""").copy(acct = "a0000000001"))
+        val other = ob.request("notion", req("PATCH", "pages/p2", """{"properties":{}}""").copy(acct = "a0000000002"))
+        assertFalse(other.queued)
+        assertEquals(1, ob.count())
+    }
+
+    @Test
+    fun `flush - a write of an account that is gone is dropped and reported`() = runBlocking {
+        var online = false
+        val f = FakeSend { _, _, _ -> if (online) ok("""{"id":"x"}""") else offline }
+        val ob = Outbox(MemStorage(), f.send, label = { _, _, _ -> "Taak" })
+        ob.request("clickup", req("PUT", "task/t1", """{"name":"a"}""").copy(acct = "a0000000001"))
+        ob.request("clickup", req("PUT", "task/t2", """{"name":"b"}""").copy(acct = "a0000000002"))
+        online = true
+        ob.accountExists = { _, acct -> acct != "a0000000001" }
+        val sentBefore = f.calls.size
+        val r = ob.flush()
+        assertEquals(listOf(OutboxFailure("clickup", "Taak", Outbox.NO_ACCOUNT)), r.failed)
+        assertEquals(1, r.sent)
+        assertEquals(0, r.remaining)
+        assertTrue(f.calls.drop(sentBefore).none { it.req.acct == "a0000000001" })
+    }
+
+    @Test
+    fun `Google's 403 for too many calls waits, another 403 is a refusal`() = runBlocking {
+        val rate = OutboxResponse(403, json("""{"error":{"code":403,"message":"Rate Limit Exceeded","errors":[{"domain":"usageLimits","reason":"rateLimitExceeded"}]}}"""))
+        val user = OutboxResponse(403, json("""{"error":{"errors":[{"reason":"userRateLimitExceeded"}]}}"""))
+        val forbidden = OutboxResponse(403, json("""{"error":{"message":"Forbidden","errors":[{"reason":"forbidden"}]}}"""))
+        assertTrue(Outbox.isTransient("google", rate))
+        assertTrue(Outbox.isTransient("gtasks", user))
+        assertFalse(Outbox.isTransient("google", forbidden))
+        assertFalse(Outbox.isTransient("notion", rate))
+        assertTrue(Outbox.isTransient("notion", OutboxResponse(429)))
+
+        var answer = offline
+        val f = FakeSend { _, _, _ -> answer }
+        val ob = Outbox(MemStorage(), f.send)
+        ob.request("google", req("PATCH", "calendars/c/events/e", """{"summary":"x"}"""))
+        answer = rate
+        assertEquals(1, ob.flush().remaining)
+        answer = forbidden
+        val r = ob.flush()
+        assertEquals("Forbidden", r.failed.single().error)
+        assertEquals(0, r.remaining)
+    }
+
+    @Test
+    fun `clear empties the queue and its file`() = runBlocking {
+        val storage = MemStorage()
+        val ob = Outbox(storage, FakeSend { _, _, _ -> offline }.send)
+        ob.request("notion", req("PATCH", "pages/p", """{"properties":{}}"""))
+        assertEquals(1, storage.ops())
+        ob.clear()
+        assertEquals(0, ob.count())
+        assertEquals(0, ob.waiting.value)
+        assertNull(storage.text)
+    }
 }

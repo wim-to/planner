@@ -51,6 +51,16 @@ object Dates {
     fun parseDay(value: String?): LocalDate? =
         value?.takeIf { it.length >= 10 }?.let { runCatching { LocalDate.parse(it.substring(0, 10)) }.getOrNull() }
 
+    /**
+     * The day a deadline falls on: a date-only value is that date; a value with a time is the day
+     * of that moment in [zone] (23:30 in New York is the next day in Brussels).
+     */
+    fun localDay(value: String?, zone: ZoneId): LocalDate? {
+        val text = value?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        return if (isDateOnly(text)) parseDay(text) else parse(text, zone)?.let { dayOf(it, zone) } ?: parseDay(text)
+    }
+
     fun dayOf(ms: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
 
     fun startOfDay(day: LocalDate, zone: ZoneId): Long = day.atStartOfDay(zone).toInstant().toEpochMilli()

@@ -105,7 +105,7 @@ sealed interface TaskSource {
     val key: String
 
     /**
-     * "Alleen onvoltooide taken" (Wim, 2026-12-03, Windows' `openOnly`): load only open tasks; on
+     * "Alleen onvoltooide taken" (Windows' `openOnly`): load only open tasks; on
      * unless switched off. Off, complete tasks load too and Taken shows them only when its filter asks.
      */
     val openOnly: Boolean
@@ -127,8 +127,8 @@ data class NotionSource(
     override val raw: JsonObject = JsonObject(emptyMap()),
     override val acct: String? = null,
     /**
-     * The planning and deadline are exactly the ones chosen ("Geen" allowed, no guess; Wim,
-     * 2026-12-03). An older source without it uses the stored names, else the guess
+     * The planning and deadline are exactly the ones chosen ("Geen" allowed, no guess).
+     * An older source without it uses the stored names, else the guess
      * ([TaskDates.sourceFields]), and Settings writes it back as chosen.
      */
     val manual: Boolean = false,
@@ -335,7 +335,7 @@ object SettingsCodec {
     private fun decodeTime(o: JsonObject?): TimeConfig? {
         if (o == null) return null
         val db = o.s("db") ?: return null
-        // "Opdracht" is no longer a field of its own (Wim, 2026-12-03): an old one becomes a
+        // "Opdracht" is no longer a field of its own: an old one becomes a
         // required extra field of type relation, first in the list (as Windows' normalizeTime).
         var extraProps = ExtraFields.decode(o["extraProps"])
         val opdracht = o.s("opdracht")?.takeIf { it.isNotEmpty() }
@@ -366,7 +366,8 @@ object SettingsCodec {
             "v" to JsonPrimitive(1),
             "theme" to JsonPrimitive(s.theme),
             "lang" to JsonPrimitive(s.lang),
-            "weekStart" to JsonPrimitive(s.weekStart),
+            // Stored as 0 = Sunday, 1 = Monday ... 6 = Saturday, as Windows writes it.
+            "weekStart" to JsonPrimitive(if (s.weekStart == 7) 0 else s.weekStart),
             "hours" to overlay(s.raw.o("hours") ?: JsonObject(emptyMap()), mapOf("from" to JsonPrimitive(s.hoursFrom), "to" to JsonPrimitive(s.hoursTo))),
             "view" to JsonPrimitive(s.view),
             "cal" to JsonObject(s.cal.mapValues { (_, c) -> overlay(c.raw, mapOf("on" to JsonPrimitive(c.on), "color" to (c.color?.let(::JsonPrimitive) ?: JsonNull))) }),

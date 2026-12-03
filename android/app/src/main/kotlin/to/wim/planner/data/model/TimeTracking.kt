@@ -144,7 +144,7 @@ object TimeTracking {
         lists.flatten().filter { !it.running }.distinctBy { it.id }.sortedByDescending { it.start }.take(limit)
 
     /**
-     * "Recent" in Tijd (Wim, 2026-12-02): the Notion entries and the stopped Toggl Track ones
+     * "Recent" in Tijd: the Notion entries and the stopped Toggl Track ones
      * together, newest first, without the projects Tijd's filter leaves out ([hidden]).
      */
     fun recentWithToggl(recent: List<TimeEntry>, toggl: List<TimeEntry>, hidden: Set<String>, limit: Int = RECENT_LIMIT): List<TimeEntry> =
@@ -312,7 +312,10 @@ object TimeTracking {
         return JsonObject(props)
     }
 
-    /** Reads a page of the time-entries database (Notion API page object). */
+    /**
+     * Reads a page of the time-entries database (Notion API page object). It runs only while its
+     * status is the running one, as on Windows: a page without a status is a stopped entry.
+     */
     fun parseEntry(page: JsonObject, cfg: TimeConfig, projectId: String, zone: ZoneId): TimeEntry? {
         val id = page.s("id") ?: return null
         val props = page.o("properties") ?: return null
@@ -321,14 +324,15 @@ object TimeTracking {
         val end = Dates.parse(date.s("end"), zone)
         val statusProp = props.o(cfg.status)
         val status = statusProp?.o("status")?.s("name") ?: statusProp?.o("select")?.s("name")
-        val running = status == cfg.running || (end == null && status != cfg.done && status == null)
+        val running = status == cfg.running
         val title = NotionProps.plainText(props.o(cfg.title))
         return TimeEntry(
             id = Slots.notionId(id) ?: id,
             projectId = projectId,
             description = if (isFallbackTitle(title, start, zone)) "" else title,
             start = start,
-            end = if (running) null else end,
+            // A stopped entry without an end takes no time, as on Windows.
+            end = if (running) null else end ?: start,
             running = running,
             taskIds = cfg.taskRelation?.let { NotionProps.relationIds(props.o(it)) }.orEmpty(),
             opdrachtIds = cfg.opdracht?.let { NotionProps.relationIds(props.o(it)) }.orEmpty(),

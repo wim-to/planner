@@ -44,11 +44,11 @@ class TimePeriodTest {
     }
 
     @Test
-    fun theNotionQueryCoversThePeriodOnTheDatePropertyNewestFirst() {
+    fun theNotionQueryCoversThePeriodWithADayOnEachSideNewestFirst() {
         val f = TimePeriods.filter(time, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 8))
         val and = f["and"]!!.jsonArray
-        assertEquals(jsonOf("property" to "Datum", "date" to mapOf("on_or_after" to "2026-12-01")), and[0])
-        assertEquals(jsonOf("property" to "Datum", "date" to mapOf("before" to "2026-12-08")), and[1])
+        assertEquals(jsonOf("property" to "Datum", "date" to mapOf("on_or_after" to "2026-11-30")), and[0])
+        assertEquals(jsonOf("property" to "Datum", "date" to mapOf("before" to "2026-12-09")), and[1])
         assertEquals(jsonOf("property" to "Datum", "direction" to "descending"), TimePeriods.sorts(time)[0].jsonObject)
     }
 

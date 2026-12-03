@@ -95,4 +95,28 @@ class SlotsTest {
         val list = listOf("a" to 1, "b" to 1)
         assertEquals(listOf("b" to 1, "a" to 2), Slots.dropInto(list, "a" to 2, 2) { it.first })
     }
+
+    @Test
+    fun `parse reads a dashed Notion id, every Notion host and a ClickUp custom id`() {
+        val dashed = "01234567-89ab-cdef-0123-456789abcdef"
+        val text = listOf(
+            "1. A", "https://www.notion.so/$dashed",
+            "2. B", "https://team.notion.site/Een-pagina-$n2?pvs=4",
+            "3. C", "https://app.clickup.com/t/9012/DEV-123",
+            "4. D", "https://app.clickup.com/t/86a_b",
+        ).joinToString("\n")
+        assertEquals(listOf(n1, n2, "cu:DEV-123", "cu:86a_b"), Slots.parse(text, "x", settings).taskIds)
+        val third = "aaaaaaaabbbbccccddddeeeeeeeeeeee"
+        assertEquals(listOf(third), Slots.parse("https://www.notion.com/Titel-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "x", settings).taskIds)
+        // The view of a database is not the page.
+        assertEquals(listOf(n1), Slots.parse("https://www.notion.so/werk/$n1?v=$n2", "x", settings).taskIds)
+        // A Notion link without a page id is no task.
+        assertEquals(emptyList<String>(), Slots.parse("https://www.notion.so/help", "x", settings).taskIds)
+    }
+
+    @Test
+    fun `format leaves out an empty project line and an empty task list`() {
+        assertEquals("Tijdslot van de Planner\n", Slots.format(null, emptyList()))
+        assertEquals("Tijdslot van de Planner\n", Slots.format(" ", emptyList()))
+    }
 }

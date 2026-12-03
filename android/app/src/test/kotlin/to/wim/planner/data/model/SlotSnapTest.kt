@@ -74,4 +74,16 @@ class SlotLengthsTest {
         assertEquals("7", to.wim.planner.data.api.GoogleCalendarClient.nearestColor("#2D7FF9"))
         assertNull(to.wim.planner.data.api.GoogleCalendarClient.nearestColor("nope"))
     }
+
+    @Test
+    fun aSlotIsMatchedByItsProjectIdNotByAName() {
+        // Two projects may share a name: only the slot of the task's own project takes it.
+        val slots = listOf(
+            SlotSnap.Item("other", 600 * m, 660 * m, "p2", slot = true),
+            SlotSnap.Item("mine", 600 * m, 660 * m, "p1", slot = true),
+            SlotSnap.Item("unknown", 600 * m, 660 * m, null, slot = true),
+        )
+        assertEquals("mine", SlotSnap.target(slots, "p1", 610 * m, 670 * m, null)?.key)
+        assertNull(SlotSnap.target(slots.filter { it.key != "mine" }, "p1", 610 * m, 670 * m, null))
+    }
 }

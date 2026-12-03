@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import to.wim.planner.data.model.runSuspendCatching
 import java.util.concurrent.ConcurrentHashMap
 
 /** A sign-in as stored on this device (encrypted, never backed up). */
@@ -80,17 +81,10 @@ sealed interface AddResult {
 class NotSignedInException(val service: Service) : Exception("Not signed in to ${service.id}")
 
 /**
- * Sign-in and keeping tokens fresh (spec sections 1 and 3, "Connections"). Plain Kotlin: the
- * browser is opened by the screen and storage and the servers are passed in, so it is tested on
- * the JVM.
- *
- * The main Google account ([MAIN]) is signed in on this device and renewed here, 5 minutes before
- * it expires and after any 401. Every other account (extra Google accounts and every Notion,
- * ClickUp and Toggl account, each with an id from the server) follows the main account: a new one
- * is added on the Planner [server]; on start, on resume and after a 401 this device takes them from
- * there. Only their access tokens stay on the phone; the server renews Google and Notion. A Notion,
- * ClickUp or Toggl sign-in from before that is uploaded once. Without a [server] (tests) Notion,
- * ClickUp and Toggl are plain local sign-ins of account "0".
+ * Sign-in and keeping tokens fresh (spec sections 1 and 3, "Connections"). The main Google account
+ * ([MAIN]) is signed in and renewed on this device; every other account is kept and renewed by the
+ * Planner [server], and this device only holds its access token. Without a [server] (tests)
+ * Notion, ClickUp and Toggl are plain local sign-ins of account "0".
  */
 class Accounts(
     private val store: TokenStore,
@@ -230,7 +224,7 @@ class Accounts(
                 for (a in store.accts(s)) if (a != MAIN && store.load(s, a)?.server == true) remove(s, a)
             }
         } else if (srv != null && onServer(service, acct)) {
-            val done = runCatching { withGoogle { srv.delete(it, service, acct) } }.getOrNull() is ServerResult.Ok
+            val done = runSuspendCatching { withGoogle { srv.delete(it, service, acct) } }.getOrNull() is ServerResult.Ok
             val pending = store.loadUnlinks(service)
             store.saveUnlinks(service, if (done) pending - acct else pending + acct)
         }
@@ -256,7 +250,7 @@ class Accounts(
         val soon = exp != null && exp - clock() < RENEW_BEFORE_MS
         if (soon && server != null && onServer(service, id)) {
             // The server renews Google and Notion when it hands them out.
-            runCatching { syncServer() }
+            runSuspendCatching { syncServer() }
             val now = store.load(service, id)
             if (now == null || now.expired) throw NotSignedInException(service)
             return now.accessToken
@@ -363,10 +357,10 @@ class Accounts(
 
     /** A server call with the main Google token, renewed and retried once when the server refuses it. */
     private suspend fun <T> withGoogle(call: suspend (String) -> ServerResult<T>): ServerResult<T> {
-        val google = runCatching { token(Service.GOOGLE, MAIN) }.getOrNull() ?: return ServerResult.Unauthorized
+        val google = runSuspendCatching { token(Service.GOOGLE, MAIN) }.getOrNull() ?: return ServerResult.Unauthorized
         val first = call(google)
         if (first !is ServerResult.Unauthorized) return first
-        val fresh = runCatching { refresh(Service.GOOGLE, google, MAIN) }.getOrNull() ?: return first
+        val fresh = runSuspendCatching { refresh(Service.GOOGLE, google, MAIN) }.getOrNull() ?: return first
         return call(fresh)
     }
 
