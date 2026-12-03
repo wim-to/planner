@@ -34,7 +34,7 @@ suspend fun PointerInputScope.detectSidewaysDrag(
     while (true) {
         val event = awaitPointerEvent(PointerEventPass.Initial)
         val change = event.changes.firstOrNull { it.id == id } ?: return@awaitEachGesture
-        if (!change.pressed || change.isConsumed) return@awaitEachGesture
+        if (change.isConsumed) return@awaitEachGesture
         // Every point of the move with its own time: on a slow frame a move that began in time
         // arrives late, and must not count as a finger held still (a long press).
         val samples = change.historical.map { it.position to it.uptimeMillis } + (change.position to change.uptimeMillis)
@@ -46,7 +46,8 @@ suspend fun PointerInputScope.detectSidewaysDrag(
             if (owner != SwipeSlop.Owner.UNDECIDED) break
         }
         when (owner) {
-            SwipeSlop.Owner.UNDECIDED -> continue
+            // Lifted before it went anywhere: a tap, not a swipe.
+            SwipeSlop.Owner.UNDECIDED -> if (change.pressed) continue else return@awaitEachGesture
             SwipeSlop.Owner.OTHER -> return@awaitEachGesture
             SwipeSlop.Owner.SIDEWAYS -> {
                 change.consume()
@@ -58,6 +59,11 @@ suspend fun PointerInputScope.detectSidewaysDrag(
     }
     onDragStart(first.position)
     onDrag(first, dx - sign(dx) * slop)
+    // A whole quick flick can arrive at once with the lift (a very busy frame): it still counts.
+    if (!first.pressed) {
+        onDragEnd()
+        return@awaitEachGesture
+    }
     while (true) {
         val event = awaitPointerEvent(PointerEventPass.Initial)
         val change = event.changes.firstOrNull { it.id == id }
