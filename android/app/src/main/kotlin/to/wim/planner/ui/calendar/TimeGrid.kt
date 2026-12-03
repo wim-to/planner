@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.launch
 import to.wim.planner.ui.theme.rememberReducedMotion
@@ -181,6 +182,9 @@ internal val BLOCK_RADIUS = 6.dp
 private val HOUR = 52.dp
 private val GUTTER = 44.dp
 private val LANE = 7.dp
+
+/** A sideways flick at least this fast always moves on (as Compose's own pager). */
+private val FLING = 400.dp
 private val SLOT_HEADER = 34.dp
 private val SLOT_ROW = 22.dp
 
@@ -291,20 +295,29 @@ fun TimeGrid(
         val columnPx by rememberUpdatedState(colPx)
         val step by rememberUpdatedState(onStep)
         val shiftDays by rememberUpdatedState(onShift)
+        val flingPx = with(density) { FLING.toPx() }
         val swipeInput = Modifier.pointerInput(n, byDay, drag.dragging) {
             if (drag.dragging) return@pointerInput
             val tracker = VelocityTracker()
+            // The finger's own total, kept here: the offset is moved a frame later, so on a slow
+            // frame it still lagged behind a quick flick when the finger came up.
+            var total = 0f
             detectHorizontalDragGestures(
-                onDragStart = { tracker.resetTracking() },
+                onDragStart = {
+                    tracker.resetTracking()
+                    total = swipe.offset.value
+                },
                 onHorizontalDrag = { change, amount ->
                     change.consume()
-                    tracker.addPosition(change.uptimeMillis, change.position)
+                    // Every point of the move, also the ones a slow frame gathered into one event.
+                    tracker.addPointerInputChange(change)
+                    total = (total + amount).coerceIn(-n * columnPx, n * columnPx)
                     scope.launch { swipe.dragBy(amount, n * columnPx) }
                 },
                 onDragCancel = { scope.launch { swipe.settle(0, columnPx, 0f, reduced) } },
                 onDragEnd = {
                     val v = tracker.calculateVelocity().x
-                    val cols = CalendarRange.swipeColumns(swipe.offset.value, v, columnPx, if (byDay) 1 else n, n)
+                    val cols = CalendarRange.swipeColumns(total, v, columnPx, if (byDay) 1 else n, n, flingPx)
                     scope.launch {
                         // The columns land on the new days, which become the grid's own at once
                         // (the offset back to 0 in the same frame); then the view model follows.

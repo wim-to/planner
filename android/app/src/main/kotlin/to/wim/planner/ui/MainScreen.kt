@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalDensity
 import to.wim.planner.data.auth.AccountStatus
 import kotlin.math.abs
@@ -914,18 +915,24 @@ private fun PeriodSwipe(
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 val tracker = VelocityTracker()
+                // The finger's own total: the offset moves a frame later (see the time grid's swipe).
+                var total = 0f
                 detectHorizontalDragGestures(
-                    onDragStart = { tracker.resetTracking() },
+                    onDragStart = {
+                        tracker.resetTracking()
+                        total = offset.value
+                    },
                     onHorizontalDrag = { change, amount ->
                         change.consume()
-                        tracker.addPosition(change.uptimeMillis, change.position)
+                        tracker.addPointerInputChange(change)
+                        total += amount
                         scope.launch { offset.snapTo(offset.value + amount) }
                     },
                     onDragCancel = { scope.launch { offset.animateTo(0f) } },
                     onDragEnd = {
                         val width = size.width.toFloat()
                         val v = tracker.calculateVelocity().x
-                        val go = abs(offset.value) > width * 0.25f || (abs(v) > fling && sign(v) == sign(offset.value))
+                        val go = abs(total) > width * 0.25f || (abs(v) > fling && sign(v) == sign(total))
                         scope.launch {
                             if (!go) {
                                 offset.animateTo(0f)

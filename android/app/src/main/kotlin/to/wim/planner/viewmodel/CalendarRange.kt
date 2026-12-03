@@ -2,6 +2,7 @@ package to.wim.planner.viewmodel
 
 import to.wim.planner.data.model.Dates
 import java.time.LocalDate
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** The calendar views (spec section 6). [id] is the value in the settings document. */
@@ -58,12 +59,15 @@ object CalendarRange {
      * The columns a sideways swipe of the time grid moves (positive = forward, later days): the
      * drag ([offsetPx], positive = to the right) plus a short glide of the fling ([velocity] px/s),
      * rounded to the nearest whole [step] (1 day in the 3-day view, the whole period in day and
-     * week), and never more than the [max] columns drawn on either side.
+     * week), and never more than the [max] columns drawn on either side. A flick faster than
+     * [flingPx] px/s always moves at least one step its way, however short it was: a quick short
+     * swipe in the week view stayed put before (2026-12-03, the week of 28 December).
      */
-    fun swipeColumns(offsetPx: Float, velocity: Float, columnPx: Float, step: Int, max: Int): Int {
+    fun swipeColumns(offsetPx: Float, velocity: Float, columnPx: Float, step: Int, max: Int, flingPx: Float = Float.MAX_VALUE): Int {
         if (columnPx <= 0f || step <= 0) return 0
         val columns = -(offsetPx + velocity * GLIDE_SECONDS) / columnPx
-        val steps = (columns / step).roundToInt()
+        var steps = (columns / step).roundToInt()
+        if (steps == 0 && abs(velocity) >= flingPx && offsetPx * velocity >= 0f) steps = if (velocity < 0f) 1 else -1
         return (steps * step).coerceIn(-max, max)
     }
 

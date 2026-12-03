@@ -57,6 +57,19 @@ class SwipeColumnsTest {
     }
 
     @Test
+    fun `a quick short flick always moves one step its way`() {
+        // Week of 140 px columns: a 150 px flick at 2000 px/s is far below half a week, yet goes on.
+        assertEquals(7, CalendarRange.swipeColumns(-150f, -2000f, 140f, 7, 7, flingPx = 1000f))
+        assertEquals(-7, CalendarRange.swipeColumns(150f, 2000f, 140f, 7, 7, flingPx = 1000f))
+        // Before the finger moved the grid at all, the flick alone decides.
+        assertEquals(1, CalendarRange.swipeColumns(0f, -1200f, 1000f, 1, 3, flingPx = 1000f))
+        // Too slow: it springs back.
+        assertEquals(0, CalendarRange.swipeColumns(-150f, -500f, 140f, 7, 7, flingPx = 1000f))
+        // A flick back against the drag (changed mind) does not move.
+        assertEquals(0, CalendarRange.swipeColumns(-150f, 2000f, 140f, 7, 7, flingPx = 1000f))
+    }
+
+    @Test
     fun `the Planning list grows by four weeks`() {
         val d = java.time.LocalDate.of(2026, 12, 2)
         assertEquals(28, CalendarRange.days(CalView.SCHEDULE, d, 1).size)
