@@ -545,6 +545,10 @@ adb shell am kill $PKG
 adb shell cmd jobscheduler run -f $PKG $JOB > /dev/null
 sleep 12
 widget_check online-again
+# An update of the app (Wim installs every release): the widget shows today again right after it.
+adb install -r -g "$APK" > /dev/null || log "reinstall failed"
+sleep 5
+widget_check after-update
 front
 
 # ------------------------------------------------------------------ dark theme and empty data
