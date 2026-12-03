@@ -4,11 +4,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarLtr16Regular, ChevronLeft20Regular, ChevronRight20Regular, ErrorCircle16Regular, People16Regular, ReOrderDotsVertical16Regular, TaskListLtr20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { addDays, dayStart, minutesOfDay, sameDay, viewRange, weekday, ymd, parseYMD } from '../lib/dates.js';
-import { DEFAULT_TASK_MINUTES, atMinutes, dayBlocks, dropStart, insertIndex, minutesAt, moveItem, scheduleDays, snapTarget, taskMinutes } from '../lib/planning.js';
+import { DEFAULT_TASK_MINUTES, atMinutes, blockMenu, dayBlocks, dropStart, insertIndex, minutesAt, moveItem, scheduleDays, snapTarget, taskMinutes } from '../lib/planning.js';
 import { totalsByDay } from '../lib/timeTracking.js';
 import { dotColorsByDay } from '../lib/dayDots.js';
 import { startDrag, useDropTarget } from '../dnd.js';
 import { fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+import { BlockMenu } from './BlockMenu.jsx';
 import { hourLabel } from '../lib/format.js';
 import { defaultView } from '../lib/settings.js';
 
@@ -434,9 +435,43 @@ function Block({ block, hourH, now, snap }) {
   };
   const past = end < now;
   const tasks = block.tasks || [];
+  // The block's menu: only actions found nowhere else (see blockMenu).
+  const [menu, setMenu] = useState(null);
+  const blockRef = useRef(null);
+  const splitSlot = useStore((s) => s.splitSlot);
+  const fitSlot = useStore((s) => s.fitSlot);
+  const actions = isEvent ? blockMenu({ kind: block.kind, allDay: ev.allDay, recurring: !!ev.recurringEventId, writable, tasks: tasks.length }) : [];
+  const run = {
+    convert: () => openPanel({ type: 'asSlot', mode: 'convert', calId: ev.calId, id: ev.id }),
+    clone: () => openPanel({ type: 'asSlot', mode: 'clone', calId: ev.calId, id: ev.id }),
+    split: () => splitSlot(ev),
+    fit: () => fitSlot(ev),
+  };
+  const menuItems = actions.map((id) => ({ id, label: t(`menu.${id}`), run: run[id] }));
+  const openMenu = (x, y) => menuItems.length && setMenu({ x, y });
+  const onContextMenu = (e) => {
+    if (!menuItems.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openMenu(e.clientX, e.clientY);
+  };
+  const onKey = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      open();
+    } else if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && menuItems.length) {
+      e.preventDefault();
+      const r = e.currentTarget.getBoundingClientRect();
+      openMenu(r.left + 8, r.top + 8);
+    }
+  };
+  const setRefs = (el) => {
+    blockRef.current = el;
+    ref.current = el;
+  };
   return (
     <div
-      ref={ref}
+      ref={setRefs}
       className={`block ${block.type === 'task' ? 'task' : ''} ${isEvent ? 'takes-tasks' : ''} ${past ? 'past' : ''} ${short ? 'short' : ''} ${snap ? 'snap-target' : ''}`}
       style={style}
       role="button"
@@ -444,8 +479,22 @@ function Block({ block, hourH, now, snap }) {
       aria-label={`${title}, ${fmtTime(start)} – ${fmtTime(end)}${block.kind === 'slot' ? `, ${t('kind.slot')}` : block.kind === 'meeting' ? `, ${t('kind.meeting')}` : ''}`}
       onPointerDown={onPointerDown}
       onClick={dragOk ? undefined : open}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}
+      onContextMenu={onContextMenu}
+      onKeyDown={onKey}
+      aria-haspopup={menuItems.length ? 'menu' : undefined}
+      aria-keyshortcuts={menuItems.length ? 'Shift+F10' : undefined}
     >
+      {menu && (
+        <BlockMenu
+          at={menu}
+          items={menuItems}
+          label={title}
+          onClose={(back) => {
+            setMenu(null);
+            if (back) blockRef.current?.focus();
+          }}
+        />
+      )}
       <div className="bt">
         {isEvent && kindIcon(block.kind)}
         <span className="ellipsis">{title}</span>

@@ -453,3 +453,37 @@ export function nearestEventColor(hex) {
   }
   return best;
 }
+
+/**
+ * The actions in a calendar block's menu (right-click on the PC, long-press on the phone). Only
+ * actions found nowhere else: an event without guests can be converted into a time slot or cloned
+ * as one, an event with guests only cloned, a time slot split into its tasks or fitted to them.
+ * `b`: {kind: 'event'|'meeting'|'slot', allDay, recurring, writable, tasks (count)}.
+ */
+export function blockMenu(b) {
+  if (!b || b.allDay) return [];
+  if (b.kind === 'slot') return b.writable && b.tasks > 0 ? ['split', 'fit'] : [];
+  if (b.kind === 'meeting') return ['clone'];
+  if (b.kind === 'event') return b.writable && !b.recurring ? ['convert', 'clone'] : ['clone'];
+  return [];
+}
+
+/**
+ * The tasks of a slot one after another from `start`, each for its own length (`minutes` per item;
+ * unknown: an equal share of `slotMinutes`, at least 15). Returns [{key, start, end}].
+ */
+export function slotSequence(start, items, slotMinutes) {
+  const share = Math.max(15, Math.round(slotMinutes / Math.max(1, items.length)));
+  let at = start.getTime();
+  return items.map((it) => {
+    const s = new Date(at);
+    at += (it.minutes || share) * 60000;
+    return { key: it.key, start: s, end: new Date(at) };
+  });
+}
+
+/** The project a time slot made from an event gets by default: the one named like the event, else the first. */
+export function defaultSlotProject(projects, title) {
+  const want = String(title || '').trim().toLowerCase();
+  return projects.find((p) => p.name.trim().toLowerCase() === want) || projects[0] || null;
+}

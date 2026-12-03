@@ -299,3 +299,34 @@ test('nearestEventColor', () => {
   assert.equal(nearestEventColor('#33B67A'), '2');
   assert.equal(nearestEventColor('nope'), null);
 });
+
+test('blockMenu offers only actions found nowhere else', async () => {
+  const { blockMenu } = await import('./planning.js');
+  assert.deepEqual(blockMenu({ kind: 'event', writable: true }), ['convert', 'clone']);
+  assert.deepEqual(blockMenu({ kind: 'event', writable: false }), ['clone']);
+  assert.deepEqual(blockMenu({ kind: 'event', writable: true, recurring: true }), ['clone']);
+  assert.deepEqual(blockMenu({ kind: 'meeting', writable: true }), ['clone']);
+  assert.deepEqual(blockMenu({ kind: 'slot', writable: true, tasks: 2 }), ['split', 'fit']);
+  assert.deepEqual(blockMenu({ kind: 'slot', writable: true, tasks: 0 }), []);
+  assert.deepEqual(blockMenu({ kind: 'slot', writable: false, tasks: 2 }), []);
+  assert.deepEqual(blockMenu({ kind: 'event', allDay: true, writable: true }), []);
+});
+
+test('slotSequence plans a slot\'s tasks one after another', async () => {
+  const { slotSequence } = await import('./planning.js');
+  const start = new Date('2026-12-03T09:00:00');
+  const out = slotSequence(start, [{ key: 'a', minutes: 30 }, { key: 'b' }, { key: 'c', minutes: 45 }], 120);
+  assert.deepEqual(out.map((x) => [x.key, x.start.toTimeString().slice(0, 5), x.end.toTimeString().slice(0, 5)]), [
+    ['a', '09:00', '09:30'],
+    ['b', '09:30', '10:10'],
+    ['c', '10:10', '10:55'],
+  ]);
+});
+
+test('defaultSlotProject picks the project named like the event, else the first', async () => {
+  const { defaultSlotProject } = await import('./planning.js');
+  const ps = [{ name: 'Alpha' }, { name: 'Beta' }];
+  assert.equal(defaultSlotProject(ps, ' beta ').name, 'Beta');
+  assert.equal(defaultSlotProject(ps, 'Lunch').name, 'Alpha');
+  assert.equal(defaultSlotProject([], 'x'), null);
+});

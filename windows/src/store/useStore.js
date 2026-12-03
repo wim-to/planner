@@ -12,7 +12,7 @@ import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, plansInPlanner, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, loadWindow, offsetISO, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
 import { AHEAD_WEEKS, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
-import { checkMeetingLink, dropIntoList, linkToMeeting, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, dropIntoList, linkToMeeting, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired } from '../lib/extraFields.js';
@@ -1307,6 +1307,82 @@ export const useStore = create((set, get) => {
         set((s) => ({ events: s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)) }));
         return true;
       });
+    },
+
+    // ---------- the block menu: events into time slots, slots split or fitted ----------
+    /**
+     * An event becomes a time slot of `projectName`: it moves to the slot calendar and keeps its time;
+     * its title becomes the project name and the tasks linked to it become the slot's tasks.
+     */
+    async convertToSlot(ev, projectName) {
+      const slotCal = get().settings.slotCal;
+      if (!slotCal) return toast(t('slot.noCalendar'), 'error');
+      const byKey = Object.fromEntries(allTasks().map((x) => [x.key, x]));
+      const linked = meetingTasks(get().planning.meetings, ev, byKey);
+      const before = get().captureUndo(linked.map((x) => x.key));
+      const project = get().settings.projects.find((p) => p.name.toLowerCase() === String(projectName).toLowerCase());
+      const colorId = project ? nearestEventColor(project.color) : null;
+      const body = { summary: projectName, description: slotDescription(projectName, linked.map((x) => ({ key: x.key, title: x.title, url: x.url, minutes: null }))), ...(colorId ? { colorId } : {}) };
+      const saved = await get().eventWrite(async () => {
+        let moved;
+        try {
+          moved = await api.google.move(ev.calId, ev.id, slotCal);
+        } catch {
+          // Another Google account than the slot calendar's: Google can't move it, so it is copied there and removed here.
+          moved = await api.google.insert(slotCal, { summary: ev.title, ...toGoogleTimes(ev.start, ev.end, false) }, 'none');
+          await api.google.remove(ev.calId, ev.id, 'none');
+        }
+        const out = await api.google.patch(slotCal, moved.id, body, 'none');
+        set((s) => ({ events: [...s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)), out] }));
+        return out;
+      });
+      if (!saved) return null;
+      for (const task of linked) get().unlinkMeeting(task.key);
+      get().pushUndo(t('undo.converted'), async () => {
+        await get().eventWrite(async () => {
+          let back;
+          try {
+            back = await api.google.move(slotCal, saved.id, ev.calId);
+          } catch {
+            back = await api.google.insert(ev.calId, { summary: ev.title, ...toGoogleTimes(ev.start, ev.end, false) }, 'none');
+            await api.google.remove(slotCal, saved.id, 'none');
+          }
+          const out = await api.google.patch(ev.calId, back.id, { summary: ev.title, description: ev.description || '', colorId: ev.colorId || null }, 'none');
+          set((s) => ({ events: [...s.events.filter((x) => !(x.calId === slotCal && x.id === saved.id)), out] }));
+          // The old links point at the event's id; it is kept by a move, a copy has a new one.
+          if (out.id !== ev.id) for (const k of Object.keys(before.meetings)) if (before.meetings[k]) before.meetings[k] = { ...before.meetings[k], ev: out.id };
+        });
+        await get().restoreUndo({ ...before, slots: [] });
+      });
+      return saved;
+    },
+    /** A new time slot of `projectName` at the event's time; the event itself stays as it is. */
+    async cloneAsSlot(ev, projectName) {
+      const made = await get().createSlot({ start: ev.start, end: ev.end, projectName });
+      if (made) get().pushUndo(t('undo.cloned'), () => get().removeEventQuietly(made));
+      return made;
+    },
+    /** A slot goes away; its tasks are planned one after another from its start, each for its own length. */
+    async splitSlot(ev) {
+      const items = get().slotItems(ev);
+      const before = get().captureUndo(items.map((x) => x.key));
+      const plan = slotSequence(ev.start, items, Math.round((ev.end - ev.start) / 60000));
+      if (!(await get().removeEventQuietly(ev))) return;
+      for (const p of plan) {
+        const task = findTask(p.key);
+        if (task) await get().setPlanning(task, offsetISO(p.start), offsetISO(p.end));
+      }
+      get().pushUndo(t('undo.split'), () => get().restoreUndo(before));
+    },
+    /** A slot's length becomes the total of its tasks' own lengths (a task without one keeps its equal share). */
+    async fitSlot(ev) {
+      const items = get().slotItems(ev);
+      const plan = slotSequence(ev.start, items, Math.round((ev.end - ev.start) / 60000));
+      const end = plan.length ? plan[plan.length - 1].end : ev.end;
+      if (end.getTime() === ev.end.getTime()) return;
+      const before = get().captureUndo(items.map((x) => x.key));
+      await get().writeSlot(ev, items, undefined, { start: ev.start, end });
+      get().pushUndo(t('undo.fitted'), () => get().restoreUndo(before));
     },
 
     // ---------- meetings (explicit links in the planning document) ----------
