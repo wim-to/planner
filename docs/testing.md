@@ -38,7 +38,8 @@ emulator (Pixel 6) on every pull request and push to `main` that touches `androi
 `android/scripts/emulator-flows.sh`, which taps and swipes through the app with `adb` and checks:
 
 - the week swipe: quick short flicks, slow drags and fast swipes each move exactly one week, from
-  14 December 2026 past the week of 28 December and back (recorded as a video);
+  14 December 2026 past the week of 28 December and back, also slow drags that drift up or down
+  as a thumb does (recorded as a video);
 - every view from the menu (Dag, 3 dagen, Week, Maand, Planning), swiping in them, Vandaag;
 - an appointment, Taken (a task opened), Tijd with the running timer, Nieuw, Zoeken, Instellingen;
 - the dark theme on the week of 28 December and an empty calendar;
@@ -126,7 +127,7 @@ Android: JVM tests in `android/app/src/test/` (177 tests):
 | `NewKindsTest` | What + offers (the same kinds and order as Windows' `newKinds.js`), a timer now or for a picked time (one hour), the new-task form's other properties (same rule as `taskFieldDefs`) |
 | `ListReorderTest` | Where a dragged row of a slot's tasks lands |
 | `DragControllerTest` | One drag at a time (a second source can't start, move or end it), no drop target left after a cancel, the cancel zone drops nothing |
-| `TimeMarkTest`, `DayDotsTest`, `PanelFilterTest`, `SwipeBaseTest`, `SwipeColumnsTest`, `LoadedSpanTest` | The grid swipe moves its own first day at once and only follows another first day from outside (endless swiping, also across the new year); how far a swipe goes (a quick short flick always moves one step its way); The time range marked by press and drag (quarter hours, at least one, within the day); the mini month's dots (up to three colours per day); Taken's and Tijd's own project filters as stored on the device; the weeks kept loaded (joined, cut at 120 days, never an old running timer) and when the next weeks load ahead |
+| `TimeMarkTest`, `DayDotsTest`, `PanelFilterTest`, `SwipeBaseTest`, `SwipeColumnsTest`, `SwipeSlopTest`, `LoadedSpanTest` | The grid swipe moves its own first day at once and only follows another first day from outside (endless swiping, also across the new year); whether a finger is a sideways swipe (the direction moved most, also after one big move on a slow frame; held still it is a long press); how far a swipe goes (a quick short flick always moves one step its way); The time range marked by press and drag (quarter hours, at least one, within the day); the mini month's dots (up to three colours per day); Taken's and Tijd's own project filters as stored on the device; the weeks kept loaded (joined, cut at 120 days, never an old running timer) and when the next weeks load ahead |
 | `FabPlacementTest` | + rides up with the Taken sheet, never below its place |
 | `DisplayFormatTest` | Date formats, clock times in 24h and 12h and the hour labels, the same output as Windows' `format.js` |
 | `ExtraFieldsTest` | Extra fields as on Windows: the stored list, the Notion value per type written, cleared and read back, default values, required fields |

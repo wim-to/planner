@@ -2,7 +2,6 @@ package to.wim.planner.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
@@ -134,6 +133,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.DisposableEffect
+import to.wim.planner.ui.calendar.detectSidewaysDrag
 import to.wim.planner.ui.calendar.DayDots
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalResources
@@ -920,15 +920,14 @@ private fun PeriodSwipe(
                 var moved = 0f
                 var startMs = -1L
                 var endMs = 0L
-                detectHorizontalDragGestures(
+                detectSidewaysDrag(
                     onDragStart = {
                         tracker.resetTracking()
                         total = offset.value
                         moved = 0f
                         startMs = -1L
                     },
-                    onHorizontalDrag = { change, amount ->
-                        change.consume()
+                    onDrag = { change, amount ->
                         tracker.addPointerInputChange(change)
                         if (startMs < 0L) startMs = change.previousUptimeMillis
                         endMs = change.uptimeMillis
