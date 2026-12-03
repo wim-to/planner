@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Stable
@@ -305,15 +304,14 @@ fun TimeGrid(
             var moved = 0f
             var startMs = -1L
             var endMs = 0L
-            detectHorizontalDragGestures(
+            detectSidewaysDrag(
                 onDragStart = {
                     tracker.resetTracking()
                     total = swipe.offset.value
                     moved = 0f
                     startMs = -1L
                 },
-                onHorizontalDrag = { change, amount ->
-                    change.consume()
+                onDrag = { change, amount ->
                     // Every point of the move, also the ones a slow frame gathered into one event.
                     tracker.addPointerInputChange(change)
                     if (startMs < 0L) startMs = change.previousUptimeMillis
