@@ -230,7 +230,12 @@ offered in the new-timer dialog.
 - **Loading window** (Wim, 2026-11-29, every platform): events, time entries and Toggl are loaded
   for the whole month(s) around the shown days, from the week before to the week after. A view or
   date change inside that window shows at once without loading; outside it the new window loads.
-  The 60 s poll and Vernieuwen reload the current window.
+  The 60 s poll and Vernieuwen reload the current window. What was loaded before stays next to
+  the new window (Wim, 2026-12-03, every platform): up to 120 days in all, cut on the side away
+  from the new window, so going back to a week seen before shows it at once. When the shown days
+  come within a week of the edge of what is loaded, the window two weeks further either way is
+  loaded meanwhile, so the next swipe or step never lands on days that still have to load. Start,
+  sign-in, Vernieuwen and a change of calendars or projects keep only the new window.
 - **Planning view** (Wim, 2026-11-29, every platform; settings `view` value `schedule`, "Planning"
   in Dutch): four weeks from the chosen day as one list, as Google Calendar's schedule. Each day
   with something on it shows its date (weekday and number, today in a filled circle) and its items

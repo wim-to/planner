@@ -37,6 +37,7 @@ All tests are unit tests. Windows and website: 186 tests across 29 files:
 |---|---|
 | `src/i18n.test.js` | every language (nl, en, fr, de, es, it) has exactly the same keys and placeholders; no em dashes or empty strings; every key the code uses exists; placeholders and the Dutch fallback |
 | `src/lib/dates.test.js` | Local-time ISO with offset, date-only days, week and month ranges, the period title |
+| `src/lib/loadedSpan.test.js` | The weeks kept loaded next to a new load (joined, cut at 120 days, never an old running timer) and when the next weeks load ahead |
 | `src/lib/planning.test.js` | Time-slot descriptions written and read exactly as the spec; meeting links; deadline buckets; day layout and drag snapping; planned tasks wait for their day's events; a task dropped into, out of or within a slot or meeting (`dropIntoList`); meeting order numbers (`meetingTasks`, `orderMeeting`, `placeInMeeting`) |
 | `src/lib/settings.test.js` | The synced settings document: defaults, cleaning, unknown keys kept, projects and guessed properties, the date and time formats, the two display switches and every language value |
 | `src/lib/language.test.js` | The language setting: System, Nederlands, English, Français, Deutsch, Español, Italiano; System follows the first supported system language, else English; dates per language (nl-BE, en-GB, fr-FR, de-DE, es-ES, it-IT) |
@@ -82,7 +83,7 @@ Android: JVM tests in `android/app/src/test/` (177 tests):
 | `NewKindsTest` | What + offers (the same kinds and order as Windows' `newKinds.js`), a timer now or for a picked time (one hour), the new-task form's other properties (same rule as `taskFieldDefs`) |
 | `ListReorderTest` | Where a dragged row of a slot's tasks lands |
 | `DragControllerTest` | One drag at a time (a second source can't start, move or end it), no drop target left after a cancel, the cancel zone drops nothing |
-| `TimeMarkTest`, `DayDotsTest`, `PanelFilterTest`, `SwipeBaseTest` | The grid swipe moves its own first day at once and only follows another first day from outside (endless swiping, also across the new year); The time range marked by press and drag (quarter hours, at least one, within the day); the mini month's dots (up to three colours per day); Taken's and Tijd's own project filters as stored on the device |
+| `TimeMarkTest`, `DayDotsTest`, `PanelFilterTest`, `SwipeBaseTest`, `LoadedSpanTest` | The grid swipe moves its own first day at once and only follows another first day from outside (endless swiping, also across the new year); The time range marked by press and drag (quarter hours, at least one, within the day); the mini month's dots (up to three colours per day); Taken's and Tijd's own project filters as stored on the device; the weeks kept loaded (joined, cut at 120 days, never an old running timer) and when the next weeks load ahead |
 | `FabPlacementTest` | + rides up with the Taken sheet, never below its place |
 | `DisplayFormatTest` | Date formats, clock times in 24h and 12h and the hour labels, the same output as Windows' `format.js` |
 | `ExtraFieldsTest` | Extra fields as on Windows: the stored list, the Notion value per type written, cleared and read back, default values, required fields |

@@ -262,7 +262,7 @@ function CalendarRows({ calendars }) {
   const { updateSettings, loadEvents } = useStore.getState();
   const setCal = (id, patch) => {
     updateSettings((s) => ({ ...s, cal: { ...s.cal, [id]: { ...(s.cal[id] || {}), ...patch } } }));
-    loadEvents({ quiet: true });
+    loadEvents({ quiet: true, fresh: true });
   };
   const { mine, other } = groupCalendars(calendars);
   const rows = (list) => (
@@ -344,7 +344,7 @@ export function SlotCalendarField() {
         value={slotCal || ''}
         onChange={(v) => {
           updateSettings((s) => ({ ...s, slotCal: v || null }));
-          useStore.getState().loadEvents({ quiet: true });
+          useStore.getState().loadEvents({ quiet: true, fresh: true });
         }}
         options={[['', t('settings.slotCalNone')], ...writable.map((c) => [c.id, c.name])]}
       />
@@ -1562,7 +1562,7 @@ function Backup() {
     if (!ok) return;
     updateSettings(() => data);
     loadTasks();
-    loadEvents({ quiet: true });
+    loadEvents({ quiet: true, fresh: true });
     toast(t('backup.done'));
   };
   return (

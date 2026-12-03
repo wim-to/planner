@@ -11,6 +11,7 @@ import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js'
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, plansInPlanner, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, loadWindow, offsetISO, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
+import { AHEAD_WEEKS, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { checkMeetingLink, dropIntoList, linkToMeeting, orderMeeting, parseSlot, placeInMeeting, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
@@ -223,11 +224,26 @@ export const useStore = create((set, get) => {
   // Loaded items keep the local version while a write for them waits in the outbox.
   const withQueued = (service, loaded, local) => (outbox ? overlay(loaded, local, outbox.targets(service)) : loaded);
 
-  // Everything loads for the whole month(s) around what is shown (see loadWindow).
-  const range = () => loadWindow(shownRange(), get().settings.weekStart);
-  // A view or date change loads only when the shown days are not loaded yet.
+  // Everything loads for the whole month(s) around what is shown (see loadWindow); `ahead` reaches
+  // a few weeks further either way, for the weeks the next steps go to.
+  const range = (ahead = false) => {
+    const r = shownRange();
+    const days = 7 * AHEAD_WEEKS;
+    return loadWindow(ahead ? { start: addDays(r.start, -days), end: addDays(r.end, days) } : r, get().settings.weekStart);
+  };
+  // What a load keeps from before next to the stretch it loaded (lib/loadedSpan.js); `fresh` keeps nothing.
+  const spanAfter = (from, to, fresh) => (fresh ? { from, to } : loadedSpan(get().loadedRange, from, to));
+  let prefetching = false;
+  // A view or date change loads only when the shown days are not loaded yet; close to the edge of
+  // what is loaded, the weeks beyond are loaded meanwhile.
   const loadShown = () => {
-    if (rangeInside(shownRange(), get().loadedRange)) return;
+    if (rangeInside(shownRange(), get().loadedRange)) {
+      if (!prefetching && nearEdge(shownRange(), get().loadedRange)) {
+        prefetching = true;
+        Promise.all([get().loadEvents({ quiet: true, ahead: true }), get().loadTime({ ahead: true })]).finally(() => (prefetching = false));
+      }
+      return;
+    }
     get().loadEvents();
     get().loadTime();
   };
@@ -450,25 +466,25 @@ export const useStore = create((set, get) => {
       await get().refreshAll();
     },
 
-    async poll() {
+    async poll({ fresh = false } = {}) {
       if (!get().accounts.google.connected) return;
       await get().flushOutbox();
       await Promise.all([docs.settings.pull(), docs.planning.pull()]);
-      await Promise.all([get().loadTime(), get().loadRecent(), get().loadEvents({ quiet: true })]);
+      await Promise.all([get().loadTime({ fresh }), get().loadRecent(), get().loadEvents({ quiet: true, fresh })]);
       get().scheduleNotifications();
     },
     /** The refresh button: the same as the 60 s poll, with the sign-ins taken from the server again. */
     async refreshNow() {
       if (!get().accounts.google.connected) return;
       await get().syncAccounts();
-      await Promise.all([get().poll(), get().loadToggl({ force: true })]);
+      await Promise.all([get().poll({ fresh: true }), get().loadToggl({ force: true })]);
     },
 
     async refreshAll({ quiet = false } = {}) {
       if (!get().accounts.google.connected) return;
       await get().flushOutbox();
       if (quiet) await Promise.all([docs.settings.pull(), docs.planning.pull(), get().syncAccounts()]);
-      await Promise.all([get().loadEvents({ quiet }), get().loadTasks(), get().loadTime(), get().loadRecent()]);
+      await Promise.all([get().loadEvents({ quiet, fresh: true }), get().loadTasks(), get().loadTime({ fresh: true }), get().loadRecent()]);
       await get().reconcileMeetings();
       get().scheduleNotifications();
     },
@@ -638,14 +654,15 @@ export const useStore = create((set, get) => {
       const c = get().settings.cal[id];
       return (c && c.color) || (get().calendars.find((x) => x.id === id) || {}).color || '#2D7FF9';
     },
-    async loadEvents({ quiet = false } = {}) {
+    /** Events of the stretch around what is shown; the weeks loaded before stay next to it unless `fresh`. */
+    async loadEvents({ quiet = false, ahead = false, fresh = false } = {}) {
       const { calendars, settings } = get();
       // No calendars to wait for (the list failed to load): show the planned tasks anyway.
       if (!calendars.length) {
         if (get().calError) set({ loadedRange: { from: new Date(-8.64e15), to: new Date(8.64e15) } });
         return;
       }
-      const r = range();
+      const r = range(ahead);
       const from = addDays(r.start, -1);
       const to = addDays(r.end, 1);
       if (!quiet) set({ loadingEvents: true });
@@ -659,7 +676,9 @@ export const useStore = create((set, get) => {
           events.push(...get().events.filter((ev) => ev.calId === res.id));
         } else events.push(...res.list);
       }
-      set({ events: withQueued('google', withBusyTitles(events, calendars, t('event.busy')), get().events), eventErrors, loadingEvents: false, loadedRange: { from, to } });
+      const span = spanAfter(from, to, fresh);
+      const all = mergeLoaded(get().events, withBusyTitles(events, calendars, t('event.busy')), from, to, span, { key: (e) => `${e.calId}|${e.id}` });
+      set({ events: withQueued('google', all, get().events), eventErrors, loadingEvents: false, loadedRange: span });
     },
 
     eventWrite: async (fn) => {
@@ -1221,18 +1240,18 @@ export const useStore = create((set, get) => {
 
     // ---------- time tracking ----------
     timeProjects: () => get().settings.projects.filter((p) => p.time && accountConnected(get().accounts, 'notion', acctOf(p.time))),
-    async loadTime() {
-      const toggl = get().loadToggl();
-      await get().loadNotionTime();
+    async loadTime({ ahead = false, fresh = false } = {}) {
+      const toggl = get().loadToggl({ ahead, fresh });
+      await get().loadNotionTime({ ahead, fresh });
       await toggl;
     },
-    async loadNotionTime() {
+    async loadNotionTime({ ahead = false, fresh = false } = {}) {
       const projects = get().timeProjects();
       if (!projects.length) {
         set({ entries: [], timeErrors: {} });
         return;
       }
-      const r = range();
+      const r = range(ahead);
       const loaded = [];
       const timeErrors = {};
       await Promise.all(
@@ -1258,8 +1277,12 @@ export const useStore = create((set, get) => {
       );
       // A failed query never clears entries (or the running timer); Notion's lag after a start or
       // stop on this device is covered for a minute.
-      const { entries, stoppedElsewhere } = reconcileEntries({ loaded: withQueued('notion', loaded, get().entries), previous: get().entries, failed: Object.keys(timeErrors), recentlyStarted, recentlyStopped, now: Date.now(), preferredId: get().activeTimerId });
-      set({ entries, timeErrors });
+      const previous = get().entries;
+      const { entries, stoppedElsewhere } = reconcileEntries({ loaded: withQueued('notion', loaded, previous), previous, failed: Object.keys(timeErrors), recentlyStarted, recentlyStopped, now: Date.now(), preferredId: get().activeTimerId });
+      // The entries of the weeks loaded before stay (never an old running timer).
+      const from = dayStart(addDays(r.start, -1));
+      const to = dayStart(addDays(r.end, 1));
+      set({ entries: mergeLoaded(previous, entries, from, to, spanAfter(from, to, fresh), { keep: (e) => !e.running }), timeErrors });
       if (stoppedElsewhere && projects.some((p) => p.id === stoppedElsewhere.projectId)) toast(t('timer.stoppedElsewhere'));
     },
     running: () => currentRunning(get().entries, get().activeTimerId),
@@ -1282,13 +1305,13 @@ export const useStore = create((set, get) => {
      * Toggl's entries for the loaded range: one call per Toggl account that a project uses,
      * each throttled for Toggl's hourly limit. An account that isn't loaded now keeps its entries.
      */
-    async loadToggl({ force = false } = {}) {
+    async loadToggl({ force = false, ahead = false, fresh = false } = {}) {
       const projects = get().togglProjects();
       if (!projects.length) {
         if (get().togglEntries.length || Object.keys(get().togglErrors).length) set({ togglEntries: [], togglErrors: {} });
         return;
       }
-      const r = range();
+      const r = range(ahead);
       const from = dayStart(addDays(r.start, -1));
       const to = dayStart(addDays(r.end, 2));
       const byAcct = new Map();
@@ -1319,7 +1342,12 @@ export const useStore = create((set, get) => {
           for (const p of res.list) delete errors[p.id];
           // A refused call keeps what is shown.
           if (res.error) for (const p of res.list) errors[p.id] = res.error;
-          else entries = [...entries.filter((e) => (e.acct || '0') !== res.acct), ...res.entries];
+          else {
+            // This account's entries of the weeks loaded before stay next to the new ones.
+            const mine = entries.filter((e) => (e.acct || '0') === res.acct);
+            const kept = mergeLoaded(mine, res.entries, from, to, spanAfter(from, to, fresh), { keep: (e) => !e.running });
+            entries = [...entries.filter((e) => (e.acct || '0') !== res.acct), ...kept];
+          }
         }
         for (const id of Object.keys(errors)) if (!ids.has(id)) delete errors[id];
         return { togglEntries: entries, togglErrors: errors };

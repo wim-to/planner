@@ -1,0 +1,56 @@
+package to.wim.planner.data.model
+
+/**
+ * The weeks the app keeps loaded (plain, so it is unit tested). Each load asks for the month(s)
+ * around what is shown; what was loaded before stays when it touches the new stretch, up to
+ * [MAX_DAYS] in all, so going back to a week seen a moment ago shows it at once instead of
+ * loading it again (2026-12-03). Within [PREFETCH_DAYS] of the edge the next stretch is loaded
+ * already, so a sideways swipe never lands on days that still have to come.
+ */
+object LoadedSpan {
+    const val MAX_DAYS = 120
+    const val PREFETCH_DAYS = 7L
+
+    /**
+     * The stretch that is loaded after loading [from, to) on top of [oldFrom, oldTo) (0, 0 = none):
+     * both together when they overlap or touch, else only the new one; never more than [maxMs],
+     * cut on the side away from the new stretch.
+     */
+    fun span(oldFrom: Long, oldTo: Long, from: Long, to: Long, maxMs: Long = MAX_DAYS * Dates.DAY): Pair<Long, Long> {
+        if (oldTo <= oldFrom || oldTo < from || oldFrom > to) return from to to
+        val start = minOf(oldFrom, from)
+        val end = maxOf(oldTo, to)
+        if (end - start <= maxMs) return start to end
+        // The new stretch always stays whole; the old one gives way.
+        return if (oldFrom < from) maxOf(start, to - maxMs) to to else from to minOf(end, from + maxMs)
+    }
+
+    /**
+     * [loaded] (what [from, to) gave now) plus what [old] had outside it and still inside [span]:
+     * an old item that overlaps [from, to) or that was loaded again ([key]) gives way to the new
+     * load; [keep] leaves out old items that must come from the new load only (a running timer).
+     */
+    fun <T> merge(
+        old: List<T>,
+        loaded: List<T>,
+        from: Long,
+        to: Long,
+        span: Pair<Long, Long>,
+        start: (T) -> Long,
+        end: (T) -> Long,
+        key: (T) -> String,
+        keep: (T) -> Boolean = { true },
+    ): List<T> {
+        val keys = loaded.mapTo(HashSet(), key)
+        val kept = old.filter { o ->
+            val s = start(o)
+            val e = maxOf(end(o), s + 1)
+            keep(o) && key(o) !in keys && (e <= from || s >= to) && e > span.first && s < span.second
+        }
+        return kept + loaded
+    }
+
+    /** True when the days [dayFrom, dayTo) are loaded but come within [marginMs] of an edge of what is loaded. */
+    fun nearEdge(dayFrom: Long, dayTo: Long, spanFrom: Long, spanTo: Long, marginMs: Long = PREFETCH_DAYS * Dates.DAY): Boolean =
+        spanTo > spanFrom && dayFrom >= spanFrom && dayTo <= spanTo && (dayFrom - spanFrom < marginMs || spanTo - dayTo < marginMs)
+}

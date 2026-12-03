@@ -37,6 +37,7 @@ import to.wim.planner.data.auth.NotSignedInException
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.AccountGroups
 import to.wim.planner.data.model.Agenda
+import to.wim.planner.data.model.LoadedSpan
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.ClickUpSource
@@ -403,9 +404,14 @@ class PlannerRepository(
     /**
      * Loads calendars, events of [from, to), tasks and time entries; each source fails on its own.
      * [manual] (pull to refresh) loads Toggl at once instead of waiting for its 5 minutes.
+     * [keepRest]: what was loaded before next to [from, to) stays (see [LoadedSpan]); false keeps only the new load.
      */
-    suspend fun refresh(from: Long, to: Long, manual: Boolean = false) = loadMutex.withLock {
+    /** The stretch the last [refresh] asked for (the rest of what is loaded was kept from before). */
+    @Volatile private var lastWindow: Pair<Long, Long>? = null
+
+    suspend fun refresh(from: Long, to: Long, manual: Boolean = false, keepRest: Boolean = true) = loadMutex.withLock {
         if (!accounts.isConnected(Service.GOOGLE)) return@withLock
+        lastWindow = from to to
         _state.update { it.copy(loading = true) }
         // Changes made offline first, so what is loaded has them.
         flushOutbox()
@@ -425,19 +431,27 @@ class PlannerRepository(
             val togglJob = async { loadToggl(s, from, to, old, errors, manual) }
             val (events, tasks, entries) = keepQueued(evJob.await(), taskJob.await().tasks, timeJob.await().first)
             val (_, schemas, cuUsers) = taskJob.await()
+            // What was loaded before stays next to the new stretch (LoadedSpan), up to a few months.
+            val span = if (keepRest) LoadedSpan.span(old.rangeFrom, old.rangeTo, from, to) else from to to
+            val allEvents = LoadedSpan.merge(old.events, events, from, to, span, { it.start }, { it.end }, { it.key })
+            val allEntries = LoadedSpan.merge(old.entries, entries, from, to, span, { it.start }, { it.start }, { it.id }, keep = { !it.running })
             val (_, timeSchemas) = timeJob.await()
             // A load that covers the coming days also renews them for the widgets.
             val (aFrom, aTo) = aheadWindow()
             val covers = from <= aFrom && to >= aTo
             val (recent, recentFailed) = recentJob.await()
             val togglLoad = togglJob.await()
+            val togglRaw = LoadedSpan.merge(
+                old.togglRaw, togglLoad.raw, from - Dates.DAY, to + Dates.DAY, span, { it.start }, { it.start }, { "${it.acct}:${it.id}" },
+                keep = { !it.running && it.acct in togglLoad.stamps },
+            )
             val data = PlannerData(
                 calendars = calendars,
-                events = events,
-                rangeFrom = from,
-                rangeTo = to,
+                events = allEvents,
+                rangeFrom = span.first,
+                rangeTo = span.second,
                 tasks = tasks,
-                entries = entries,
+                entries = allEntries,
                 schemas = schemas + timeSchemas,
                 email = email,
                 clickupUsers = cuUsers,
@@ -446,7 +460,7 @@ class PlannerRepository(
                 aheadAt = if (covers) clock() else old.aheadAt,
                 recent = recent,
                 activeTimerId = old.activeTimerId,
-                togglRaw = togglLoad.raw,
+                togglRaw = togglRaw,
                 togglStamps = togglLoad.stamps,
                 togglProjects = togglLoad.projects,
                 onlineAt = if (errors.values.none { it.offline }) clock() else old.onlineAt,
@@ -1290,8 +1304,8 @@ class PlannerRepository(
                 st.copy(data = d, membership = membershipOf(d))
             }
         }
-        val d = _state.value.data
-        refresh(d.rangeFrom, d.rangeTo, manual = true)
+        val (from, to) = lastWindow ?: _state.value.data.let { it.rangeFrom to it.rangeTo }
+        refresh(from, to, manual = true)
     }
 
     /** Deletes a Google Tasks task (and its planning). */

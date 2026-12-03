@@ -25,6 +25,7 @@ import to.wim.planner.data.auth.AuthServer
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.LoadedSpan
 import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.PlanningDoc
@@ -138,7 +139,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             if (accounts.isConnected(Service.GOOGLE)) {
                 repo.syncDocs()
                 if (repo.settings.value.projects.isNotEmpty()) markOnboarded()
-                reload()
+                reload(fresh = true)
             }
         }
         viewModelScope.launch { repo.notices.collect { _notices.emit(it) } }
@@ -151,7 +152,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                             repo.syncDocs()
                             if (repo.settings.value.projects.isNotEmpty()) markOnboarded()
                         }
-                        reload()
+                        reload(fresh = true)
                     }
                     is AccountEvent.SignInFailed -> _notices.emit(Notice.SignInFailed(e.service, e.message))
                     is AccountEvent.Expired -> _notices.emit(Notice.SignInExpired(e.service))
@@ -190,15 +191,23 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         return CalendarRange.days(v.view, v.anchor, settings.value.weekStart, v.scheduleWeeks)
     }
 
-    /** Reloads the visible range (pull to refresh, view or date change). */
-    fun reload() {
+    /**
+     * Reloads the visible range; [ahead]: also the weeks around it; [fresh]: drops the other weeks
+     * kept from before (start, sign-in, other calendars or projects), so none shows old data.
+     */
+    fun reload(ahead: Boolean = false, fresh: Boolean = false) {
         refreshJob?.cancel()
-        refreshJob = viewModelScope.launch { reloadNow() }
+        refreshJob = viewModelScope.launch { reloadNow(ahead = ahead, fresh = fresh) }
     }
 
-    /** The loaded stretch around what is shown (see [CalendarRange.loadWindow]), as times. */
-    private fun window(): Pair<Long, Long> {
-        val (first, end) = CalendarRange.loadWindow(visibleDays(), settings.value.weekStart)
+    /**
+     * The stretch to load around what is shown (see [CalendarRange.loadWindow]), as times; [ahead]
+     * reaches [AHEAD_WEEKS] further either way, for the weeks the next swipes go to.
+     */
+    private fun window(ahead: Boolean = false): Pair<Long, Long> {
+        val days = visibleDays()
+        val around = if (ahead) listOf(days.first().minusWeeks(AHEAD_WEEKS), days.last().plusWeeks(AHEAD_WEEKS)) else days
+        val (first, end) = CalendarRange.loadWindow(around, settings.value.weekStart)
         return Dates.startOfDay(first, zone) to Dates.startOfDay(end, zone)
     }
 
@@ -213,15 +222,20 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val data = state.value.data
         val inside = { a: Long, b: Long -> b > a && from >= a && to <= b }
         val busy = loading
-        if (inside(data.rangeFrom, data.rangeTo) || (busy != null && inside(busy.first, busy.second))) return
+        if (busy != null && inside(busy.first, busy.second)) return
+        // Loaded already: shown at once; close to the edge the weeks beyond are loaded meanwhile.
+        if (inside(data.rangeFrom, data.rangeTo)) {
+            if (LoadedSpan.nearEdge(from, to, data.rangeFrom, data.rangeTo)) reload(ahead = true)
+            return
+        }
         reload()
     }
 
-    private suspend fun reloadNow(manual: Boolean = false) {
-        val (from, to) = window()
+    private suspend fun reloadNow(manual: Boolean = false, ahead: Boolean = false, fresh: Boolean = manual) {
+        val (from, to) = window(ahead)
         loading = from to to
         try {
-            repo.refresh(from, to, manual)
+            repo.refresh(from, to, manual, keepRest = !fresh)
         } finally {
             if (loading == from to to) loading = null
         }
@@ -374,7 +388,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             // Google sign-in still works.
             if (main) runCatching { container.pushRegistrar.remove() }
             accounts.disconnect(service, acct ?: Accounts.defaultAcct(service))
-            if (main) repo.clear() else reload()
+            if (main) repo.clear() else reload(fresh = true)
         }
     }
 
@@ -382,7 +396,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun addCalendar(address: String, done: (Boolean) -> Unit) {
         viewModelScope.launch {
             val ok = repo.addCalendar(address)
-            if (ok) reload()
+            if (ok) reload(fresh = true)
             done(ok)
         }
     }
@@ -396,7 +410,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val before = settings.value
         repo.updateSettings(transform)
         val after = settings.value
-        if (before.projects != after.projects || before.cal != after.cal || before.slotCal != after.slotCal) reload()
+        if (before.projects != after.projects || before.cal != after.cal || before.slotCal != after.slotCal) reload(fresh = true)
     }
 
     // ------------------------------------------------------------ planning
@@ -701,6 +715,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_LAST_PROJECT = "last_time_project"
         private const val KEY_NOTIFY_ASKED = "notify_asked"
         private const val AHEAD_MAX_AGE_MS = 10 * 60_000L
+
+        /** Weeks loaded beyond what is shown when a swipe comes close to the edge of what is loaded. */
+        private const val AHEAD_WEEKS = 2L
         private const val KEY_DYNAMIC_COLOR = "dynamic_color"
     }
 }

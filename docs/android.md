@@ -31,6 +31,8 @@ Google account, and the two synced documents.
 - **Loading:** the whole month around what is shown (from the week before to the week after) is
   loaded from Google Calendar, Notion and ClickUp in parallel, so switching between day, 3 days,
   week and month, or moving inside that stretch, shows what is loaded at once without a new load.
+  Weeks loaded before stay next to it (up to 120 days) and the weeks beyond load before a swipe
+  reaches them (`LoadedSpan`, spec section 6).
   A source that fails keeps its last good data and shows its own error above the calendar. The
   screen refreshes every 60 seconds while it is open, and on pull to refresh. The last loaded data
   is kept on the phone, so the app opens offline with what it last saw. Changes made without a
