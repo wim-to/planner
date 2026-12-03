@@ -334,6 +334,7 @@ class PlannerRepository(
     // ---------------------------------------------------------------- start, cache, sync
 
     suspend fun start() {
+        if (to.wim.planner.DemoMode.on) { _settings.value = to.wim.planner.DemoMode.settings(); setData(to.wim.planner.DemoMode.data(), false); return }
         _settings.value = SettingsCodec.decode(settingsSync.current())
         _planning.value = PlanningDoc.decode(planningSync.current())
         cache?.read()?.let { text ->
@@ -348,6 +349,7 @@ class PlannerRepository(
      * the server (on start, after the Google sign-in, on resume and every 60 s).
      */
     suspend fun syncDocs() {
+        if (to.wim.planner.DemoMode.on) return
         if (!accounts.isConnected(Service.GOOGLE)) return
         runCatching { accounts.syncServer() }
         try {
@@ -410,6 +412,14 @@ class PlannerRepository(
     @Volatile private var lastWindow: Pair<Long, Long>? = null
 
     suspend fun refresh(from: Long, to: Long, manual: Boolean = false, keepRest: Boolean = true) = loadMutex.withLock {
+        if (demoOn()) {
+            System.err.println("REPRO refresh " + java.time.Instant.ofEpochMilli(from) + " .. " + java.time.Instant.ofEpochMilli(to))
+            _state.update { it.copy(loading = true) }
+            kotlinx.coroutines.delay(DEMO_LOAD_MS)
+            setData(demoData().copy(rangeFrom = from, rangeTo = to), initial = false)
+            _state.update { it.copy(loading = false) }
+            return@withLock
+        }
         if (!accounts.isConnected(Service.GOOGLE)) return@withLock
         lastWindow = from to to
         _state.update { it.copy(loading = true) }
@@ -484,6 +494,7 @@ class PlannerRepository(
      * they are older than [maxAgeMs]. The widgets then show the coming days whatever the app shows.
      */
     suspend fun refreshAhead(maxAgeMs: Long = 0) = loadMutex.withLock {
+        if (demoOn()) return@withLock
         if (!accounts.isConnected(Service.GOOGLE)) return@withLock
         flushOutbox()
         val old = _state.value.data
@@ -1770,3 +1781,7 @@ class PlannerRepository(
         fun planningNormalize(doc: JsonObject): JsonObject = PlanningDoc.encode(PlanningDoc.decode(doc))
     }
 }
+
+private fun demoOn() = to.wim.planner.DemoMode.on
+private fun demoData() = to.wim.planner.DemoMode.data()
+private val DEMO_LOAD_MS get() = to.wim.planner.DemoMode.loadMs
