@@ -193,6 +193,7 @@
     <string name="notice_offline_conflict">“%1$s” is intussen elders gewijzigd. Je offline wijziging is niet bewaard.</string>
     <string name="notice_offline_gone">“%1$s” bestaat niet meer. Je offline wijziging is niet bewaard.</string>
     <string name="notice_offline_refused">Je offline wijziging aan “%1$s” is geweigerd: %2$s</string>
+    <string name="account_gone">Het account van deze bron is niet meer verbonden.</string>
     <string name="offline_status">Offline. Laatst bijgewerkt om %1$s.</string>
     <string name="offline_status_never">Offline.</string>
     <plurals name="notice_offline_sent">

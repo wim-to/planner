@@ -193,6 +193,7 @@
     <string name="notice_offline_conflict">“%1$s” was changed elsewhere meanwhile. Your offline change was not saved.</string>
     <string name="notice_offline_gone">“%1$s” no longer exists. Your offline change was not saved.</string>
     <string name="notice_offline_refused">Your offline change to “%1$s” was refused: %2$s</string>
+    <string name="account_gone">The account of this source is no longer connected.</string>
     <string name="offline_status">Offline. Last updated at %1$s.</string>
     <string name="offline_status_never">Offline.</string>
     <plurals name="notice_offline_sent">

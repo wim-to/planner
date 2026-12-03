@@ -193,6 +193,7 @@
     <string name="notice_offline_conflict">« %1$s » a été modifié ailleurs entre-temps. Votre modification hors ligne n’a pas été enregistrée.</string>
     <string name="notice_offline_gone">« %1$s » n’existe plus. Votre modification hors ligne n’a pas été enregistrée.</string>
     <string name="notice_offline_refused">Votre modification hors ligne de « %1$s » a été refusée : %2$s</string>
+    <string name="account_gone">Le compte de cette source n’est plus connecté.</string>
     <string name="offline_status">Hors ligne. Dernière mise à jour à %1$s.</string>
     <string name="offline_status_never">Hors ligne.</string>
     <plurals name="notice_offline_sent">

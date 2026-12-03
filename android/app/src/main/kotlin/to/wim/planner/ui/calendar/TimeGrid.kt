@@ -285,8 +285,14 @@ fun TimeGrid(
             // Unrounded, minus the spot where the block was picked up, then rounded once: the
             // block lands exactly where the preview shows it.
             val minute = from * 60 + local.y / hourPx * 60.0
-            val start = Dates.at(day, Planning.dropMinute(minute, drag.grabMinutes), zone)
             val dragged = (drag.item as? DragItem.TaskItem)
+            val lengthMs = when (val d = drag.item) {
+                is DragItem.TaskItem -> dragLength(d.task, model)
+                is DragItem.EventItem -> if (d.event.allDay) Dates.HOUR else d.event.end - d.event.start
+                null -> Dates.HOUR
+            }
+            val length = (lengthMs / Dates.MINUTE).toInt().coerceAtLeast(Planning.SNAP_MINUTES)
+            val start = Dates.at(day, Planning.dropMinute(minute, drag.grabMinutes, duration = length), zone)
             // The event under the finger (or just next to it) takes the task, as drawn side by
             // side with the events it overlaps.
             val dayBlocks = blocksByDay[day].orEmpty()

@@ -193,6 +193,7 @@
     <string name="notice_offline_conflict">“%1$s” se ha cambiado en otro lugar mientras tanto. Tu cambio sin conexión no se ha guardado.</string>
     <string name="notice_offline_gone">“%1$s” ya no existe. Tu cambio sin conexión no se ha guardado.</string>
     <string name="notice_offline_refused">Se ha rechazado tu cambio sin conexión en “%1$s”: %2$s</string>
+    <string name="account_gone">La cuenta de esta fuente ya no está conectada.</string>
     <string name="offline_status">Sin conexión. Última actualización a las %1$s.</string>
     <string name="offline_status_never">Sin conexión.</string>
     <plurals name="notice_offline_sent">
