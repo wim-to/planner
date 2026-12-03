@@ -1,0 +1,63 @@
+// The date filter of Taken (Wim, 2026-12-03): tasks by deadline or planning in a period relative to
+// today, without that date, or between two chosen days. Kept on this device only, like the other
+// filters of Taken: device.tasksDates = {field: 'deadline'|'planning', range, from, to}.
+import { addDays, dayStart, parseAny } from './dates.js';
+
+export const DATE_FIELDS = ['deadline', 'planning'];
+export const DATE_RANGES = ['any', 'overdue', 'today', 'thisWeek', 'nextWeek', 'thisMonth', 'none', 'custom'];
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A stored date filter -> a valid one; anything unknown means "every date". */
+export function normalizeDates(x) {
+  const o = x && typeof x === 'object' && !Array.isArray(x) ? x : {};
+  return {
+    field: DATE_FIELDS.includes(o.field) ? o.field : 'deadline',
+    range: DATE_RANGES.includes(o.range) ? o.range : 'any',
+    from: typeof o.from === 'string' && DAY_RE.test(o.from) ? o.from : '',
+    to: typeof o.to === 'string' && DAY_RE.test(o.to) ? o.to : '',
+  };
+}
+
+/** True when the date filter leaves tasks out. */
+export const datesOn = (df) => !!df && df.range !== 'any' && !(df.range === 'custom' && !df.from && !df.to);
+
+const dayOf = (v) => {
+  if (!v) return null;
+  const d = parseAny(v);
+  return d && !Number.isNaN(d.getTime()) ? dayStart(d) : null;
+};
+const fromYmd = (s) => {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+
+/** The [start, end) days of a range relative to `today`, or null for any/none/custom. */
+export function rangeDays(range, today, weekStart = 1) {
+  const t0 = dayStart(today);
+  const weekFrom = addDays(t0, -((t0.getDay() - weekStart + 7) % 7));
+  switch (range) {
+    case 'overdue':
+      return [new Date(0), t0];
+    case 'today':
+      return [t0, addDays(t0, 1)];
+    case 'thisWeek':
+      return [weekFrom, addDays(weekFrom, 7)];
+    case 'nextWeek':
+      return [addDays(weekFrom, 7), addDays(weekFrom, 14)];
+    case 'thisMonth':
+      return [new Date(t0.getFullYear(), t0.getMonth(), 1), new Date(t0.getFullYear(), t0.getMonth() + 1, 1)];
+    default:
+      return null;
+  }
+}
+
+/** True when a task passes the date filter: its deadline or planning (`ps`) day in the range. */
+export function passesDates(task, df, today = new Date(), weekStart = 1) {
+  if (!datesOn(df)) return true;
+  const day = dayOf(df.field === 'planning' ? task.ps : task.deadline);
+  if (df.range === 'none') return !day;
+  if (!day) return false;
+  if (df.range === 'custom') return (!df.from || day >= fromYmd(df.from)) && (!df.to || day <= fromYmd(df.to));
+  const [a, b] = rangeDays(df.range, today, weekStart);
+  return day >= a && day < b;
+}

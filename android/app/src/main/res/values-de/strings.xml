@@ -129,6 +129,7 @@
     <string name="group_next_month">Nächster Monat</string>
     <string name="group_later">Später</string>
     <string name="group_none">Ohne Fälligkeit</string>
+    <string name="group_done">Erledigt</string>
     <string name="not_planned">Nicht eingeplant</string>
     <string name="planning">Planung</string>
     <string name="task_properties">Eigenschaften</string>
@@ -149,7 +150,6 @@
     <string name="timer_start_for">Timer für %1$s starten</string>
     <string name="timer_stop">Stoppen</string>
     <string name="timer_started_at">Beginn</string>
-    <string name="timer_started_at_hint">Leer: jetzt.</string>
     <string name="timer_stop_at">Ende</string>
     <string name="timer_stop_at_hint">Leer: jetzt.</string>
     <string name="timer_switch_title">Timer wechseln?</string>
@@ -236,6 +236,7 @@
     <string name="source_add_clickup">ClickUp-Ort hinzufügen</string>
     <string name="source_remove">Quelle entfernen</string>
     <string name="source_mine">Nur mir zugewiesene Aufgaben</string>
+    <string name="source_open_only">Nur unerledigte Aufgaben</string>
     <string name="field_planning_property">Planungsfeld</string>
     <string name="field_deadline_property">Fälligkeitsfeld</string>
     <string name="pick_database">Datenbank wählen</string>
@@ -483,9 +484,8 @@
     <string name="task_planned">Eingeplant</string>
     <string name="resize_handle">Ziehen, um das Ende zu ändern</string>
     <string name="more_actions">Weitere Aktionen</string>
-    <string name="filter_calendar">Anzeigen</string>
+    <string name="filter_calendar">Kalender</string>
     <string name="view_label">Ansicht</string>
-    <string name="filter_calendar_only">Diese filtern den Kalender. Aufgaben und Zeit haben jeweils einen eigenen Filter.</string>
     <string name="filter_active">Filter an</string>
     <string name="slot_merge_hint">Zusammen in ein Zeitfenster</string>
     <string name="notice_merged">In ein Zeitfenster gelegt</string>
@@ -517,6 +517,17 @@
     <string name="filter_group_deadline">Nach Frist</string>
     <string name="filter_group_project">Nach Projekt</string>
     <string name="filter_clear">Filter löschen</string>
+    <string name="filter_dates">Datum</string>
+    <string name="filter_date_deadline">Fälligkeit</string>
+    <string name="filter_date_planning">Planung</string>
+    <string name="filter_range_any">Alle</string>
+    <string name="filter_range_overdue">Vergangen</string>
+    <string name="filter_range_today">Heute</string>
+    <string name="filter_range_this_week">Diese Woche</string>
+    <string name="filter_range_next_week">Nächste Woche</string>
+    <string name="filter_range_this_month">Dieser Monat</string>
+    <string name="filter_range_none">Ohne Datum</string>
+    <string name="filter_range_custom">Benutzerdefiniert</string>
     <string name="facet_src">Quelle</string>
     <string name="facet_status">Status</string>
     <string name="facet_priority">Priorität</string>

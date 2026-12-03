@@ -226,9 +226,32 @@ function ViewSwitch() {
   );
 }
 
+/**
+ * The calendar's own toolbar, inside its frame (Wim, 2026-12-03: these buttons belong to the
+ * calendar): Vandaag, the arrows, the period, the view switch and the Agenda filter.
+ */
+function CalendarHead() {
+  const t = useT();
+  const google = useStore((s) => s.accounts.google.connected);
+  const { openPanel } = useStore.getState();
+  // A dot on "Agenda" when a calendar or project is hidden.
+  const filtered = useStore((s) => s.calendars.some((c) => !s.calOn(c.id)) || s.settings.projects.some((p) => p.hidden));
+  return (
+    <div className="cal-head">
+      <CalendarNav />
+      <span className="grow" />
+      <ViewSwitch />
+      {google && (
+        <IconButton label={filtered ? t('filter.titleActive') : t('filter.title')} className={`icon-btn${filtered ? ' has-dot' : ''}`} onClick={() => openPanel({ type: 'filter' })}>
+          {filtered ? <Filter20Filled /> : <Filter20Regular />}
+        </IconButton>
+      )}
+    </div>
+  );
+}
+
 function TopBar() {
   const t = useT();
-  const main = useStore((s) => s.device.main);
   const { openPanel, refreshNow, platform } = useStore.getState();
   const google = useStore((s) => s.accounts.google.connected);
   const [refreshing, setRefreshing] = useState(false);
@@ -240,9 +263,6 @@ function TopBar() {
       setRefreshing(false);
     }
   };
-  // A dot on "Tonen" when a calendar or project is hidden.
-  const filtered = useStore((s) => s.calendars.some((c) => !s.calOn(c.id)) || s.settings.projects.some((p) => p.hidden));
-  const calendar = main === 'calendar' || !google;
   return (
     <header className="topbar">
       <div className="brand">
@@ -252,19 +272,11 @@ function TopBar() {
       {google && <MainTabs />}
       <span className="grow top-grow" />
       <TimerChip />
-      {calendar && <CalendarNav />}
-      <span className="topbar-break" aria-hidden="true" />
-      {calendar && <ViewSwitch />}
-      <IconButton label={t('search.open')} className="icon-btn topbar-top" onClick={() => openPanel({ type: 'search' })}>
+      <IconButton label={t('search.open')} className="icon-btn" onClick={() => openPanel({ type: 'search' })}>
         <Search20Regular />
       </IconButton>
-      {google && calendar && (
-        <IconButton label={filtered ? t('filter.titleActive') : t('filter.title')} className={`icon-btn${filtered ? ' has-dot' : ''}`} onClick={() => openPanel({ type: 'filter' })}>
-          {filtered ? <Filter20Filled /> : <Filter20Regular />}
-        </IconButton>
-      )}
       {google && (
-        <IconButton label={t('new.title')} className="icon-btn topbar-top" onClick={() => openPanel({ type: 'new' })}>
+        <IconButton label={t('new.title')} className="icon-btn" onClick={() => openPanel({ type: 'new' })}>
           <Add20Regular />
         </IconButton>
       )}
@@ -274,7 +286,7 @@ function TopBar() {
           <PictureInPicture20Regular />
         </IconButton>
       )}
-      <IconButton label={t('settings.title')} className="icon-btn topbar-top" onClick={() => openPanel({ type: 'settings' })}>
+      <IconButton label={t('settings.title')} className="icon-btn" onClick={() => openPanel({ type: 'settings' })}>
         <Settings20Regular />
       </IconButton>
     </header>
@@ -352,6 +364,7 @@ function Main() {
   return (
     <div className="main" id="main-pane" role="tabpanel" aria-labelledby="main-calendar">
       <main className="cal-wrap" aria-label={t('cal.label')}>
+        <CalendarHead />
         <Calendar />
       </main>
       {wide ? <Sidebar /> : <Dock />}

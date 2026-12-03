@@ -55,6 +55,7 @@ import to.wim.planner.viewmodel.TasksGroup
 import to.wim.planner.data.model.DeadlineGroup
 import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.Task
+import to.wim.planner.data.model.PanelTaskFilter
 import to.wim.planner.data.model.TaskGrouping
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
@@ -72,8 +73,8 @@ import java.time.LocalDate
 /**
  * Taken: every open task in one list, grouped by deadline (Te laat, per day, Volgende week, Later,
  * Zonder deadline); a planned task stays in its group with a small calendar mark (Wim,
- * 2026-12-02), or per project ([group]). [hidden] and [filter] are Taken's own project and property
- * filters. While a task is dragged, this panel is the
+ * 2026-12-02), or per project ([group]). [filter] holds Taken's own filters: projects, properties,
+ * dates and complete tasks (these last, in Voltooid). While a task is dragged, this panel is the
  * "back to Taken" drop zone.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -85,9 +86,8 @@ fun TasksPanel(
     onPlay: (Task) -> Unit,
     onSetup: () -> Unit,
     onRetry: () -> Unit,
-    hidden: Set<String>,
+    filter: PanelTaskFilter,
     modifier: Modifier = Modifier,
-    filter: Map<String, List<String>> = emptyMap(),
     group: TasksGroup = TasksGroup.DEADLINE,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     header: @Composable () -> Unit = {},
@@ -98,7 +98,7 @@ fun TasksPanel(
     val zone = model.zone
     val today = Dates.dayOf(model.now, zone)
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val tasks = model.data.tasks.filter { TaskGrouping.inPanel(it, hidden, filter) }
+    val tasks = model.data.tasks.filter { TaskGrouping.inPanel(it, filter, today, model.settings.weekStart, zone) }
     val groups = TaskGrouping.group(tasks, today, model.settings.weekStart, model.settings.projects.map { it.id }) { false }
     // Per project: a block per project, its tasks in time order (Taken's own grouping, this device).
     val byProject = if (group == TasksGroup.PROJECT) Facets.tasksByProject(tasks, model.settings.projects) else null
@@ -247,7 +247,7 @@ fun TaskRow(t: Task, model: CalendarModel, drag: DragController, onOpenTask: (Ta
     val color = hexColor(project?.color)
     val plan = Planning.planOf(t, model.zone)
     val today = Dates.dayOf(model.now, model.zone)
-    val late = t.deadline?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }?.isBefore(today) == true
+    val late = !t.done && t.deadline?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }?.isBefore(today) == true
     val playable = project?.time?.ready == true
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp)

@@ -74,8 +74,11 @@ object Planning {
         (Math.round(minute / step.toDouble()) * step).toInt().coerceIn(0, 24 * 60 - step)
 }
 
-/** Deadline groups of the Taken list, in time order (spec section 6). Every group is a period relative to today. */
-enum class DeadlineGroup { Late, Today, Tomorrow, RestOfWeek, NextWeek, WeekAfter, RestOfMonth, NextMonth, Later, NoDeadline }
+/**
+ * Deadline groups of the Taken list, in time order (spec section 6). Every group is a period
+ * relative to today; [Done] holds complete tasks, shown only when Taken's filter asks for them.
+ */
+enum class DeadlineGroup { Late, Today, Tomorrow, RestOfWeek, NextWeek, WeekAfter, RestOfMonth, NextMonth, Later, NoDeadline, Done }
 
 data class TaskGroup(
     val group: DeadlineGroup,
@@ -84,6 +87,17 @@ data class TaskGroup(
     /** Tasks with this deadline that are already planned (collapsed behind "N ingepland"). */
     val planned: List<Task>,
 )
+
+/** Every filter of Taken (this device only): left-out projects, property filter (its status filter also shows complete tasks) and date filter. */
+data class PanelTaskFilter(
+    val hidden: Set<String> = emptySet(),
+    val facets: Map<String, List<String>> = emptyMap(),
+    val dates: TaskDateFilter = TaskDateFilter(),
+) {
+    /** True when Taken's filter leaves anything out, for the dot on its button. */
+    fun active(projectIds: Collection<String>): Boolean =
+        hidden.any { it in projectIds } || Facets.on(facets) || TaskRange.on(dates)
+}
 
 object TaskGrouping {
     /** Why the Taken list is empty; each case gets one action. */
@@ -104,7 +118,8 @@ object TaskGrouping {
      * Groups [tasks] by deadline, the same rule as Windows and the website: Te laat, Vandaag, Morgen,
      * Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende maand, Later,
      * Zonder deadline. Each period starts where the one before ends, so a deadline lands in exactly
-     * one. Empty groups are left out. Within a group: deadline, project order, title.
+     * one. Complete tasks go in a last group of their own, Voltooid. Empty groups are left out.
+     * Within a group: deadline, project order, title.
      */
     fun group(
         tasks: List<Task>,
@@ -124,7 +139,9 @@ object TaskGrouping {
         )
         val keyed = sorted.groupBy { t ->
             val d = Dates.parseDay(t.deadline)
-            if (d == null) {
+            if (t.done) {
+                DeadlineGroup.Done
+            } else if (d == null) {
                 DeadlineGroup.NoDeadline
             } else {
                 val i = ends.indexOfFirst { d < it }
@@ -137,11 +154,16 @@ object TaskGrouping {
     }
 
     /**
-     * Whether Taken lists [t]: open, not calendar-only ([TaskDates]), its project not left out by
-     * Taken's own filter ([hidden]) and passing its property filter ([filter], [Facets]).
+     * Whether Taken lists [t]: open (or complete when the status filter picks its status,
+     * [Facets.doneChosen]), not calendar-only ([TaskDates]), its project not left out by Taken's own filter
+     * ([hidden]) and passing its property filter ([filter], [Facets]).
      */
     fun inPanel(t: Task, hidden: Set<String>, filter: Map<String, List<String>> = emptyMap()): Boolean =
-        !t.done && !t.calendarOnly && t.projectId !in hidden && Facets.passes(t, filter, Facets::taskFacets)
+        (!t.done || Facets.doneChosen(t, filter)) && !t.calendarOnly && t.projectId !in hidden && Facets.passes(t, filter, Facets::taskFacets)
+
+    /** [inPanel] and Taken's date filter ([TaskRange]): every filter of Taken, as on Windows. */
+    fun inPanel(t: Task, f: PanelTaskFilter, today: LocalDate, weekStart: Int, zone: ZoneId): Boolean =
+        inPanel(t, f.hidden, f.facets) && TaskRange.passes(t, f.dates, today, weekStart, zone)
 
     /**
      * The Taken widget: only the groups with tasks still to plan (it has no "N ingepland" row, so

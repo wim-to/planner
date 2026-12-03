@@ -60,8 +60,8 @@ export function createGoogleTasks(request) {
   }
   return {
     lists: async () => (await paged('users/@me/lists', {})).map((l) => ({ id: l.id, name: l.title || '' })),
-    /** Open tasks of a list (completed and hidden ones are left out). */
-    tasks: (listId) => paged(`lists/${enc(listId)}/tasks`, { showCompleted: false, showHidden: false }),
+    /** The tasks of a list: open ones only, or (`openOnly` false) completed ones too. */
+    tasks: (listId, openOnly = true) => paged(`lists/${enc(listId)}/tasks`, openOnly ? { showCompleted: false, showHidden: false } : { showCompleted: true, showHidden: true }),
     create: (listId, body) => c({ method: 'POST', path: `lists/${enc(listId)}/tasks`, body }),
     patch: (listId, id, body) => c({ method: 'PATCH', path: `lists/${enc(listId)}/tasks/${enc(id)}`, body }),
     remove: (listId, id) => c({ method: 'DELETE', path: `lists/${enc(listId)}/tasks/${enc(id)}` }),

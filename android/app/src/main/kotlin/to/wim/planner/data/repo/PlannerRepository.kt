@@ -751,7 +751,7 @@ class PlannerRepository(
                                 val meId = if (src.mine) notionMe(src.acct) else null
                                 val model = TaskDates.model(src, sc.fields(src))
                                 client.query(src.db, NotionClient.taskFilter(src, sc, meId)).mapNotNull { page ->
-                                    NotionClient.parseTask(page, sc, src, p.id)?.takeIf { !it.done }?.let { TaskDates.withModel(it, model, plans) }
+                                    NotionClient.parseTask(page, sc, src, p.id)?.takeIf { !it.done || !src.openOnly }?.let { TaskDates.withModel(it, model, plans) }
                                 }
                             }
                             is ClickUpSource -> {
@@ -765,7 +765,7 @@ class PlannerRepository(
                             }
                             is GoogleTasksSource -> {
                                 if (!accounts.isConnected(Service.GOOGLE, src.acct)) throw NotSignedInException(Service.GOOGLE)
-                                gtasks.account(src.acct).tasks(src.id).mapNotNull { o ->
+                                gtasks.account(src.acct).tasks(src.id, src.openOnly).mapNotNull { o ->
                                     GoogleTasks.parseTask(o, src.id, src, p.id, plans[o.s("id")])?.let { TaskDates.withModel(it, TaskDates.model(src), plans) }
                                 }
                             }

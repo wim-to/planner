@@ -79,6 +79,13 @@ class GoogleTasksTest {
     }
 
     @Test
+    fun `completed tasks are kept, as done, when the source loads them`() {
+        val all = source.copy(openOnly = false)
+        assertTrue(GoogleTasks.parseTask(json("""{"id":"T3","title":"Klaar","status":"completed"}"""), "L1", all, "p1", null)!!.done)
+        assertFalse(GoogleTasks.parseTask(json("""{"id":"T4","title":"Open","status":"needsAction"}"""), "L1", all, "p1", null)!!.done)
+    }
+
+    @Test
     fun `due is written as midnight UTC of the day and null clears it`() {
         assertEquals(JsonPrimitive("2026-12-24T00:00:00.000Z"), GoogleTasks.dueFor(LocalDate.of(2026, 12, 24)))
         assertEquals(JsonNull, GoogleTasks.dueFor(null as LocalDate?))
@@ -136,12 +143,15 @@ class GoogleTasksTest {
         }
         val c = GoogleTasksClient(ServiceCaller(http, Accounts(store, FakeAuthApi()), Service.GOOGLE))
         assertEquals(listOf("a", "b"), c.tasks("L1").map { (it["id"] as JsonPrimitive).content })
+        c.tasks("L1", openOnly = false)
         c.patch("L1", "a", JsonObject(mapOf("status" to JsonPrimitive("completed"))))
         c.delete("L1", "a")
         assertEquals(
             listOf(
                 "GET https://www.googleapis.com/tasks/v1/lists/L1/tasks?showCompleted=false&showHidden=false&maxResults=100 Bearer g",
                 "GET https://www.googleapis.com/tasks/v1/lists/L1/tasks?showCompleted=false&showHidden=false&maxResults=100&pageToken=P2 Bearer g",
+                "GET https://www.googleapis.com/tasks/v1/lists/L1/tasks?showCompleted=true&showHidden=true&maxResults=100 Bearer g",
+                "GET https://www.googleapis.com/tasks/v1/lists/L1/tasks?showCompleted=true&showHidden=true&maxResults=100&pageToken=P2 Bearer g",
                 "PATCH https://www.googleapis.com/tasks/v1/lists/L1/tasks/a Bearer g",
                 "DELETE https://www.googleapis.com/tasks/v1/lists/L1/tasks/a Bearer g",
             ),

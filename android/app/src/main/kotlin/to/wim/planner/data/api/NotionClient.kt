@@ -146,6 +146,9 @@ class NotionClient(private val caller: ServiceCaller, private val base: String =
         const val BASE = "https://api.notion.com/v1"
         const val VERSION = "2022-06-28"
 
+        /** Complete tasks of a source that loads them: only the ones edited in this many days. */
+        private const val RECENT_DONE_DAYS = 90L
+
         /** An id without dashes; a page made offline keeps its temporary id. */
         fun dashless(id: String) = if (Outbox.isTempId(id)) id else id.replace("-", "")
 
@@ -207,11 +210,19 @@ class NotionClient(private val caller: ServiceCaller, private val base: String =
 
         /**
          * The query filter for a source's tasks: not complete and, with [NotionSource.mine], assigned to
-         * the signed-in person [meId] (left out without it, as for an internal integration).
+         * the signed-in person [meId] (left out without it, as for an internal integration). With
+         * [NotionSource.openOnly] off, complete pages too, but only the ones edited in the 90 days
+         * before [now], so years of done work don't load (as Windows).
          */
-        fun taskFilter(source: NotionSource, schema: NotionSchema, meId: String?): JsonElement? {
+        fun taskFilter(source: NotionSource, schema: NotionSchema, meId: String?, now: Long = System.currentTimeMillis()): JsonElement? {
             val parts = mutableListOf<JsonElement>()
-            openFilter(schema)?.let { f -> parts += (f as? JsonObject)?.get("and")?.let { (it as? JsonArray)?.toList() } ?: listOf(f) }
+            val open = openFilter(schema)
+            if (open != null && source.openOnly) {
+                parts += (open as? JsonObject)?.get("and")?.let { (it as? JsonArray)?.toList() } ?: listOf(open)
+            } else if (open != null) {
+                val since = java.time.Instant.ofEpochMilli(now - RECENT_DONE_DAYS * 86_400_000L).toString()
+                parts += jsonOf("or" to listOf(open, jsonOf("timestamp" to "last_edited_time", "last_edited_time" to mapOf("on_or_after" to since))))
+            }
             val who = if (source.mine && meId != null) assigneeProp(source, schema) else null
             if (who != null) parts += jsonOf("property" to who, "people" to mapOf("contains" to meId))
             return when (parts.size) {

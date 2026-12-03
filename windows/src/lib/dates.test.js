@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, clock, isoWeek, offsetISO, parseAny, loadWindow, periodTitle, rangeInside, shiftAnchor, snapMinutes, viewRange, weekday, ymd } from './dates.js';
+import { addDays, clock, hhmm, isoWeek, offsetISO, parseAny, loadWindow, periodTitle, rangeInside, shiftAnchor, snapMinutes, viewRange, weekday, ymd } from './dates.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -88,4 +88,9 @@ test('schedule view: four weeks from the chosen day, a step moves four weeks', (
   assert.equal(r.days.length, 28);
   assert.equal(ymd(shiftAnchor('schedule', sat, 1)), '2026-12-26');
   assert.equal(ymd(shiftAnchor('schedule', sat, -1)), '2026-10-31');
+});
+
+test('hhmm gives the 24-hour time of a moment for a time field', () => {
+  assert.equal(hhmm(new Date(2026, 11, 3, 9, 5)), '09:05');
+  assert.equal(hhmm(new Date(2026, 11, 3, 21, 47)), '21:47');
 });

@@ -1,0 +1,87 @@
+package to.wim.planner.data.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** Taken's date filter: the same cases as Windows' taskRange.test.js. */
+class TaskRangeTest {
+    private val zone = ZoneId.of("Europe/Brussels")
+
+    /** Thursday 3 December 2026; the week starts on Monday (1). */
+    private val today = LocalDate.of(2026, 12, 3)
+
+    private fun t(deadline: String?, ps: String? = null) =
+        Task(id = "a".repeat(32), kind = SourceKind.NOTION, url = "", projectId = "p", sourceKey = "k", title = "T", deadline = deadline, ps = ps)
+
+    private fun passes(task: Task, f: TaskDateFilter) = TaskRange.passes(task, f, today, 1, zone)
+
+    private fun f(range: TaskDateRange) = TaskDateFilter(range = range)
+
+    @Test
+    fun `a stored date filter is made valid`() {
+        assertEquals(TaskDateFilter(), TaskRange.decode(null))
+        assertEquals(TaskDateFilter(), TaskRange.decode("not json"))
+        assertEquals(
+            TaskDateFilter(TaskDateField.PLANNING, TaskDateRange.CUSTOM, LocalDate.of(2026, 12, 1), null),
+            TaskRange.decode("""{"field":"planning","range":"custom","from":"2026-12-01","to":"x"}"""),
+        )
+        assertEquals(TaskDateRange.ANY, TaskRange.decode("""{"range":"nope"}""").range)
+    }
+
+    @Test
+    fun `a date filter is stored in the shape Windows uses and read back`() {
+        val df = TaskDateFilter(TaskDateField.PLANNING, TaskDateRange.CUSTOM, LocalDate.of(2026, 12, 10), null)
+        assertEquals("""{"field":"planning","range":"custom","from":"2026-12-10","to":""}""", TaskRange.encode(df))
+        assertEquals(df, TaskRange.decode(TaskRange.encode(df)))
+    }
+
+    @Test
+    fun `the date filter is on only when it leaves tasks out`() {
+        assertFalse(TaskRange.on(TaskDateFilter()))
+        assertFalse(TaskRange.on(f(TaskDateRange.CUSTOM)))
+        assertTrue(TaskRange.on(TaskDateFilter(range = TaskDateRange.CUSTOM, to = LocalDate.of(2026, 12, 31))))
+        assertTrue(TaskRange.on(f(TaskDateRange.TODAY)))
+    }
+
+    @Test
+    fun `ranges relative to today, by deadline`() {
+        assertTrue(passes(t("2026-12-02"), f(TaskDateRange.OVERDUE)))
+        assertFalse(passes(t("2026-12-03"), f(TaskDateRange.OVERDUE)))
+        assertTrue(passes(t("2026-12-03"), f(TaskDateRange.TODAY)))
+        // The week starts on Monday 30 November.
+        assertTrue(passes(t("2026-11-30"), f(TaskDateRange.THIS_WEEK)))
+        assertTrue(passes(t("2026-12-06"), f(TaskDateRange.THIS_WEEK)))
+        assertFalse(passes(t("2026-12-07"), f(TaskDateRange.THIS_WEEK)))
+        assertTrue(passes(t("2026-12-07"), f(TaskDateRange.NEXT_WEEK)))
+        assertTrue(passes(t("2026-12-31"), f(TaskDateRange.THIS_MONTH)))
+        assertFalse(passes(t("2027-01-01"), f(TaskDateRange.THIS_MONTH)))
+        assertTrue(passes(t(null), f(TaskDateRange.NONE)))
+        assertFalse(passes(t("2026-12-03"), f(TaskDateRange.NONE)))
+        assertFalse(passes(t(null), f(TaskDateRange.TODAY)))
+        assertTrue(passes(t(null), f(TaskDateRange.ANY)))
+    }
+
+    @Test
+    fun `the week follows the week start of the settings`() {
+        // Week from Sunday 29 November: Sunday 6 December is next week.
+        assertFalse(TaskRange.passes(t("2026-12-06"), f(TaskDateRange.THIS_WEEK), today, 7, zone))
+        assertTrue(TaskRange.passes(t("2026-11-29"), f(TaskDateRange.THIS_WEEK), today, 7, zone))
+    }
+
+    @Test
+    fun `by planning, and between two chosen days`() {
+        val plan = TaskDateFilter(TaskDateField.PLANNING, TaskDateRange.TODAY)
+        assertTrue(passes(t(null, "2026-12-03T10:00:00+01:00"), plan))
+        assertTrue(passes(t(null, "2026-12-03"), plan))
+        assertFalse(passes(t("2026-12-03", null), plan))
+        val custom = TaskDateFilter(range = TaskDateRange.CUSTOM, from = LocalDate.of(2026, 12, 10), to = LocalDate.of(2026, 12, 12))
+        assertTrue(passes(t("2026-12-10"), custom))
+        assertTrue(passes(t("2026-12-12"), custom))
+        assertFalse(passes(t("2026-12-13"), custom))
+        assertTrue(passes(t("2026-12-01"), TaskDateFilter(range = TaskDateRange.CUSTOM, to = LocalDate.of(2026, 12, 2))))
+    }
+}

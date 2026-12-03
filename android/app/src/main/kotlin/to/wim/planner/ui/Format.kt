@@ -108,6 +108,7 @@ object Format {
             DeadlineGroup.NextMonth -> R.string.group_next_month
             DeadlineGroup.Later -> R.string.group_later
             DeadlineGroup.NoDeadline -> R.string.group_none
+            DeadlineGroup.Done -> R.string.group_done
         },
     )
 

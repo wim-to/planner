@@ -11,7 +11,7 @@ and the widgets' coming days alike: stale beats empty. The saved copy (`CacheFil
 one write at a time; two writes at once shared one temporary file and could leave half a file. The
 debug build's demo mode got `network=off`, so the emulator run checks two offline restarts.
 Also from Wim: widget titles are today's day and date; on a phone the view button's menu holds
-Tonen (one icon less); the Taken sheet has no new-task button; the Taken tab doesn't drag tasks.
+the calendar filter Agenda (one icon less); the Taken sheet has no new-task button; the Taken tab doesn't drag tasks.
 
 ## 2026-12-03: No side menu on Android, ends dragged, block actions in the event screen
 
@@ -24,6 +24,18 @@ would swallow that touch). The PC drags the block's bottom edge. Both use the sa
 (`resizeEnd` / `Planning.resizeMinute`). A long press counts as a hold by the farthest the finger
 got from where it pressed (`HoldTracker`), not the path it travelled: a real finger's jitter adds
 up past the touch slop.
+
+## 2026-12-03: Complete tasks on request, date filter in Taken
+
+Wim asked for "Alleen onvoltooide taken" next to "Alleen taken die aan mij toegewezen zijn". A new
+synced source key `openOnly` (default true, so older documents and apps keep loading open tasks
+only). Switched off, complete tasks load too, but Taken shows them only when its status filter
+picks their status (device-only; Wim wanted no separate "Voltooide taken tonen" switch, Google
+Tasks' complete tasks have the status "Voltooid"), so nothing changes until both are chosen. Notion loads only the complete pages edited in the last 90 days, so a database with years
+of finished work does not load thousands of pages (ClickUp and Google Tasks page through their own
+lists as before). The calendar and reminders keep skipping complete tasks. The date filter of
+Taken (deadline or planning in a period, without a date, or between two days) is device-only like
+the other filters.
 
 ## 2026-12-03: Kalender, Taken and Tijd tabs, one task-source model, Toggl timers, property filters
 

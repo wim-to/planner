@@ -261,7 +261,7 @@ check_tap week Week
 check_pref week-view view week
 # The filter sits in the same menu as the views (one button, Wim 2026-12-03).
 check_tap view-6 Weergave --contains
-check_tap filter Tonen
+check_tap filter Agenda
 check_text filter-open "Agenda's"
 back
 check_tap today Vandaag

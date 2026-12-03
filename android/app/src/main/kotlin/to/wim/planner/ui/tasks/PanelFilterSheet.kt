@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -21,6 +22,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -30,6 +32,11 @@ import to.wim.planner.R
 import to.wim.planner.data.model.FacetChoice
 import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.Project
+import to.wim.planner.data.model.TaskDateField
+import to.wim.planner.data.model.TaskDateFilter
+import to.wim.planner.data.model.TaskDateRange
+import to.wim.planner.ui.Format
+import to.wim.planner.ui.components.DatePickerButton
 import to.wim.planner.ui.components.CheckRow
 import to.wim.planner.ui.components.InputSheet
 import to.wim.planner.ui.components.hexColor
@@ -101,6 +108,60 @@ fun TasksGroupChoice(group: TasksGroup, onChoose: (TasksGroup) -> Unit) {
 }
 
 /**
+ * Taken's date filter (this device): deadline or planning, then a period relative to today, no
+ * date, or (Aangepast) between two chosen days, either of which may stay open.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TaskDatesChoice(dates: TaskDateFilter, onChange: (TaskDateFilter) -> Unit) {
+    val fields = listOf(TaskDateField.DEADLINE to R.string.filter_date_deadline, TaskDateField.PLANNING to R.string.filter_date_planning)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel(stringResource(R.string.filter_dates))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            fields.forEachIndexed { i, (f, label) ->
+                SegmentedButton(
+                    selected = dates.field == f,
+                    onClick = { onChange(dates.copy(field = f)) },
+                    shape = SegmentedButtonDefaults.itemShape(i, fields.size),
+                    label = { Text(stringResource(label), maxLines = 1) },
+                )
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TaskDateRange.entries.forEach { r ->
+                val selected = dates.range == r
+                FilterChip(
+                    selected = selected,
+                    onClick = { onChange(dates.copy(range = r)) },
+                    label = { Text(stringResource(rangeLabel(r))) },
+                    leadingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+            }
+        }
+        if (dates.range == TaskDateRange.CUSTOM) {
+            val fromLabel = stringResource(R.string.period_from)
+            val toLabel = stringResource(R.string.period_to)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                DatePickerButton(fromLabel, dates.from ?: dates.to, dates.from?.let(Format::dayMedium) ?: fromLabel, { d -> onChange(dates.copy(from = d)) })
+                DatePickerButton(toLabel, dates.to ?: dates.from, dates.to?.let(Format::dayMedium) ?: toLabel, { d -> onChange(dates.copy(to = d)) })
+            }
+        }
+    }
+}
+
+private fun rangeLabel(r: TaskDateRange): Int = when (r) {
+    TaskDateRange.ANY -> R.string.filter_range_any
+    TaskDateRange.OVERDUE -> R.string.filter_range_overdue
+    TaskDateRange.TODAY -> R.string.filter_range_today
+    TaskDateRange.THIS_WEEK -> R.string.filter_range_this_week
+    TaskDateRange.NEXT_WEEK -> R.string.filter_range_next_week
+    TaskDateRange.THIS_MONTH -> R.string.filter_range_this_month
+    TaskDateRange.NONE -> R.string.filter_range_none
+    TaskDateRange.CUSTOM -> R.string.filter_range_custom
+}
+
+/**
  * The property filters of Taken or Tijd ([Facets]): per facet with two or more values a row of
  * chips with how many items have each value, and "Filters wissen" while one is on.
  */
@@ -149,6 +210,7 @@ private fun facetValue(id: String, value: String): String = when {
         "toggl" -> stringResource(R.string.place_toggl)
         else -> value
     }
+    id == Facets.STATUS && value == Facets.DONE_VALUE -> stringResource(R.string.group_done)
     value == Facets.YES -> stringResource(R.string.facet_yes)
     value == Facets.NO -> stringResource(R.string.facet_no)
     else -> value
