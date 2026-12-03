@@ -830,6 +830,7 @@ private fun DayColumn(
         // Logged time: a thin lane on the right, in the project's colour, striped while running.
         // Toggl entries (read only) share the lane with the Notion ones.
         val noDescription = stringResource(R.string.toggl_no_description)
+        val surface = MaterialTheme.colorScheme.surface
         (model.data.entries + model.state.toggl).forEach { e ->
             val end = e.end ?: model.now
             if (e.start >= dayEnd || end <= dayStart) return@forEach
@@ -850,7 +851,8 @@ private fun DayColumn(
                                 }
                             }
                         } else {
-                            drawRect(color, size = Size(size.width, size.height))
+                            // Muted like a past event (Wim, 2026-12-03), as on Windows.
+                            drawRect(lerp(color, surface, 0.6f), size = Size(size.width, size.height))
                         }
                     }
                     .clickable { onOpenEntry(e) }

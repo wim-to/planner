@@ -1032,7 +1032,15 @@ class PlannerRepository(
                 TaskDates.NOTION -> notionFor(task).updatePage(task.id, JsonObject(mapOf(task.planProp!! to NotionClient.dateValue(values.ps, values.pe))))
                 // The service's one date is the planning: a day, or the start moment.
                 TaskDates.SERVICE -> when (task.kind) {
-                    SourceKind.GTASKS -> task.listId?.let { gtasksFor(task).patch(it, task.rawId, JsonObject(mapOf("due" to GoogleTasks.dueFor(values.ps, z)))) }
+                    SourceKind.GTASKS -> {
+                        task.listId?.let { gtasksFor(task).patch(it, task.rawId, JsonObject(mapOf("due" to GoogleTasks.dueFor(values.ps, z)))) }
+                        // Google keeps the day only: the time stays in Planner's plans document (TaskDates.withPlannerTime).
+                        val id = TaskDates.planKey(task)
+                        val timed = values.ps != null && values.ps.length > 10
+                        if (timed || _planning.value.plans.containsKey(id)) {
+                            updatePlanning { doc -> doc.copy(plans = if (timed) doc.plans + (id to values) else doc.plans - id) }
+                        }
+                    }
                     else -> clickupFor(task).updateTask(task.rawId, ClickUpClient.planFields(values.ps, clickUpZone(task)))
                 }
                 else -> updatePlanning { doc ->
@@ -1559,7 +1567,8 @@ class PlannerRepository(
                     val asPlanning = src.dateIs == TaskSource.PLANNING
                     val due = if (asPlanning) (if (plan != null) GoogleTasks.dueFor(values.ps, z) else JsonNull) else GoogleTasks.dueFor(deadline)
                     val created = gtasks.account(src.acct).create(src.id, title, link, due)
-                    if (plan != null && !asPlanning) updatePlanning { it.copy(plans = it.plans + (created.s("id").orEmpty() to values)) }
+                    // A time is kept in Planner also when the date is the planning: Google keeps the day only.
+                    if (plan != null && (!asPlanning || (values.ps?.length ?: 0) > 10)) updatePlanning { it.copy(plans = it.plans + (created.s("id").orEmpty() to values)) }
                     GoogleTasks.parseTask(created, src.id, src, p.id, values.takeIf { plan != null })
                         ?.let { TaskDates.withModel(it, TaskDates.model(src), _planning.value.plans) }
                 }
