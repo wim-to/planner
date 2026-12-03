@@ -315,7 +315,7 @@ fun TimeGrid(
             var moved = 0f
             var startMs = -1L
             var endMs = 0L
-            detectHorizontalDragGestures(
+            detectSidewaysDrag(
                 onDragStart = {
                     System.err.println("SWDBG dragStart base=${swipe.base} offset=${swipe.offset.value}")
                     tracker.resetTracking()
@@ -323,8 +323,7 @@ fun TimeGrid(
                     moved = 0f
                     startMs = -1L
                 },
-                onHorizontalDrag = { change, amount ->
-                    change.consume()
+                onDrag = { change, amount ->
                     // Every point of the move, also the ones a slow frame gathered into one event.
                     tracker.addPointerInputChange(change)
                     if (startMs < 0L) startMs = change.previousUptimeMillis
