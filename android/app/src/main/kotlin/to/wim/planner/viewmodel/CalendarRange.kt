@@ -32,8 +32,18 @@ object CalendarRange {
     /** Weeks the Planning list starts with, and adds each time it is scrolled to its end. */
     const val SCHEDULE_WEEKS = 4
 
-    /** The most the Planning list grows to (two years), so one long scroll can't load without end. */
-    const val SCHEDULE_MAX_WEEKS = 104
+    /**
+     * The most the Planning list grows to, either way together (ten years, as the PC): endless in
+     * practice, but one stuck scroll can't load without end.
+     */
+    const val SCHEDULE_MAX_WEEKS = 520
+
+    /**
+     * Planning scrolled to its top: the first day and the weeks of the list with
+     * [SCHEDULE_WEEKS] earlier weeks added above, or null when it holds the most already.
+     */
+    fun earlierSchedule(anchor: LocalDate, weeks: Int): Pair<LocalDate, Int>? =
+        if (weeks >= SCHEDULE_MAX_WEEKS) null else anchor.minusWeeks(SCHEDULE_WEEKS.toLong()) to weeks + SCHEDULE_WEEKS
 
     fun days(view: CalView, anchor: LocalDate, weekStart: Int, scheduleWeeks: Int = SCHEDULE_WEEKS): List<LocalDate> {
         val first = firstDay(view, anchor, weekStart)

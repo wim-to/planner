@@ -117,7 +117,6 @@ fun ProjectEditor(
 ) {
     var name by remember { mutableStateOf(project.name) }
     var color by remember { mutableStateOf(project.color) }
-    var hidden by remember { mutableStateOf(project.hidden) }
     val sources = remember { mutableStateListOf<TaskSource>().apply { addAll(project.sources) } }
     // The time tracking is a Notion database or Toggl, never both ([Project.withTime], [Project.withToggl]).
     var tracking by remember { mutableStateOf(project) }
@@ -144,14 +143,13 @@ fun ProjectEditor(
         confirmEnabled = name.isNotBlank(),
         filledConfirm = true,
         onDismiss = onDismiss,
-        onConfirm = { onSave(project.copy(name = name.trim(), color = color, hidden = hidden, sources = sources.toList(), time = tracking.time, toggl = tracking.toggl)) },
+        onConfirm = { onSave(project.copy(name = name.trim(), color = color, sources = sources.toList(), time = tracking.time, toggl = tracking.toggl)) },
         actions = { if (!isNew) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_delete)) } },
     ) {
         Column(Modifier.padding(horizontal = 16.dp)) {
             OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.field_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         }
         SettingRow(title = stringResource(R.string.color), onClick = { pickColor = true }) { ColorDot(hexColor(color), size = 24) }
-        SwitchRow(title = stringResource(R.string.project_hidden), checked = hidden, onChange = { hidden = it }, subtitle = stringResource(R.string.project_hidden_help))
 
         SectionTitle(stringResource(R.string.sources))
         if (sources.isEmpty()) Text(stringResource(R.string.sources_none), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)

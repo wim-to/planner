@@ -79,6 +79,7 @@ import to.wim.planner.data.model.TimeConfig
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimeFields
 import to.wim.planner.data.model.TimeTracking
+import to.wim.planner.data.model.TimePeriods
 import to.wim.planner.data.model.Toggl
 import to.wim.planner.data.model.TogglClientRef
 import to.wim.planner.data.model.TogglEdit
@@ -138,6 +139,9 @@ data class PlannerData(
 /** When a Toggl account was last asked for its entries ([at], 0 = never) and for which range. */
 @Serializable
 data class TogglStamp(val at: Long = 0, val from: Long = 0, val to: Long = 0)
+
+/** The Tijd tab's entries of its period and what could not be loaded (per "time:<project>" / "toggl:<project>"). */
+data class PeriodLoad(val entries: List<TimeEntry>, val errors: Map<String, LoadError>)
 
 /** What connecting Toggl Track with an API key came to. */
 sealed interface TogglConnect {
@@ -599,23 +603,6 @@ class PlannerRepository(
         SharedCalendars.withBusyTitles(googleEvents, calendars, busyTitle()) + DeviceCalendars.withoutDuplicates(phoneEvents, googleEvents)
     }
 
-    /** Adds a calendar someone shared with you to your Google list (and so to Planner); true when it worked. */
-    suspend fun addCalendar(address: String): Boolean = try {
-        val cal = google.addCalendar(address)
-        _notices.emit(Notice.CalendarAdded(cal?.name ?: address))
-        true
-    } catch (e: ApiException) {
-        when (e.code) {
-            400, 404 -> _notices.emit(Notice.CalendarNotFound)
-            403 -> _notices.emit(Notice.CalendarSignInAgain)
-            else -> report(e, Service.GOOGLE)
-        }
-        false
-    } catch (e: Exception) {
-        report(e, Service.GOOGLE)
-        false
-    }
-
     private data class TogglLoad(
         val raw: List<TogglRawEntry>,
         val stamps: Map<String, TogglStamp>,
@@ -808,6 +795,67 @@ class PlannerRepository(
             }
         }.awaitAll()
         TimeTracking.mergeRecent(lists) to failed
+    }
+
+    /** When the Tijd tab last asked each Toggl account for its period (see [loadPeriod]). */
+    private val togglPeriodStamps = java.util.concurrent.ConcurrentHashMap<String, TogglStamp>()
+
+    /**
+     * The Tijd tab's entries (spec section 6, "Tijd"): every Notion time database queried for
+     * [from, to) on its date property, newest first, and Toggl Track per account for that range
+     * (at most once a minute per account and once in 5 minutes for the same range, unless
+     * [force]). A project that fails keeps what [previous] had for it and reports an error.
+     */
+    suspend fun loadPeriod(from: Long, to: Long, previous: List<TimeEntry>, force: Boolean = false): PeriodLoad = coroutineScope {
+        val s = _settings.value
+        if (demo != null) {
+            val st = _state.value
+            return@coroutineScope PeriodLoad((st.data.entries + st.toggl).filter { it.start in from until to || it.running }, emptyMap())
+        }
+        val z = zone()
+        val errors = java.util.concurrent.ConcurrentHashMap<String, LoadError>()
+        val firstDay = Dates.dayOf(from, z)
+        val endDay = Dates.dayOf(to, z)
+        // Without Notion at all nothing is asked (as the calendar's own load); one account missing is reported.
+        val notionOn = accounts.isConnected(Service.NOTION)
+        val notionJobs = s.projects.filter { notionOn && it.time?.ready == true }.map { p ->
+            async {
+                val cfg = p.time!!
+                try {
+                    if (!accounts.isConnected(Service.NOTION, cfg.acct)) throw NotSignedInException(Service.NOTION)
+                    notion.account(cfg.acct).query(cfg.db, TimePeriods.filter(cfg, firstDay, endDay), TimePeriods.sorts(cfg), maxPages = 10)
+                        .mapNotNull { TimeTracking.parseEntry(it, cfg, p.id, z) }
+                } catch (e: Exception) {
+                    errors["time:${p.id}"] = errorOf(e, Service.NOTION, p.name)
+                    previous.filter { it.projectId == p.id && !it.readOnly }
+                }
+            }
+        }
+        val configs = Toggl.configs(s.projects)
+        val catalog = Toggl.catalog(_state.value.data.togglProjects)
+        val now = clock()
+        val togglJobs = Toggl.accounts(s.projects).map { acct ->
+            async {
+                val mine = configs.filter { (it.second.acct ?: Accounts.FIRST) == acct }.map { it.first }
+                val kept = { previous.filter { e -> e.readOnly && mine.any { it.id == e.projectId } } }
+                val stamp = togglPeriodStamps[acct] ?: TogglStamp()
+                if (!TogglThrottle.shouldLoad(stamp.at, stamp.from, stamp.to, from, to, now, force)) return@async kept()
+                try {
+                    if (!accounts.isConnected(Service.TOGGL, acct)) throw NotSignedInException(Service.TOGGL)
+                    val raw = toggl.account(acct).timeEntries(from, to, acct)
+                    togglPeriodStamps[acct] = TogglStamp(now, from, to)
+                    Toggl.entries(raw, s.projects, catalog).filter { e -> mine.any { it.id == e.projectId } }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // The attempt counts, so a refused call is not repeated at once.
+                    togglPeriodStamps[acct] = TogglStamp(now, from, to)
+                    for (p in mine) errors["toggl:${p.id}"] = errorOf(e, Service.TOGGL, p.name)
+                    kept()
+                }
+            }
+        }
+        PeriodLoad((notionJobs.awaitAll() + togglJobs.awaitAll()).flatten().distinctBy { it.id }, errors.toMap())
     }
 
     /** "Opnieuw proberen" under Recent. */

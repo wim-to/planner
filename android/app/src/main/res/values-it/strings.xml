@@ -210,7 +210,6 @@
 
     <!-- Settings -->
     <string name="settings">Impostazioni</string>
-    <string name="settings_synced">Sincronizzate con gli altri tuoi dispositivi</string>
     <string name="settings_accounts">Account</string>
     <string name="settings_calendars">Calendari</string>
     <string name="settings_projects">Progetti</string>
@@ -226,12 +225,6 @@
     <string name="calendars_other">Condivisi e altri</string>
     <string name="calendar_read_only">Sola lettura</string>
     <string name="calendar_busy_only">Solo libero/occupato</string>
-    <string name="calendar_add">Aggiungi un calendario condiviso</string>
-    <string name="calendar_add_hint">Indirizzo e-mail o ID calendario</string>
-    <string name="calendar_add_action">Aggiungi</string>
-    <string name="notice_calendar_added">%1$s aggiunto</string>
-    <string name="notice_calendar_not_found">Nessun calendario con questo indirizzo, o non è condiviso con te</string>
-    <string name="notice_calendar_sign_in_again">Accedi di nuovo a Google per aggiungere calendari</string>
     <string name="device_calendars">Calendari su questo telefono</string>
     <string name="device_calendar_label">Su questo telefono</string>
     <string name="slot_calendar">Calendario per le fasce orarie</string>
@@ -239,8 +232,6 @@
     <string name="project_new">Nuovo progetto</string>
     <string name="project_edit">Modifica progetto</string>
     <string name="project_delete_title">Eliminare questo progetto?</string>
-    <string name="project_hidden">Nascosto</string>
-    <string name="project_hidden_help">Le sue attività non vengono mostrate in Attività né nel calendario.</string>
     <string name="sources">Fonti delle attività</string>
     <string name="sources_none">Ancora nessuna fonte.</string>
     <string name="sources_connect_first">Prima collega Notion o ClickUp.</string>
@@ -448,11 +439,7 @@
     <string name="extra_required_before_stop">Compila i campi obbligatori (in rosso) prima di fermare.</string>
     <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->
     <string name="time_running_list">Timer in corso</string>
-    <string name="time_recent">Recenti</string>
-    <string name="time_group_by_project">Raggruppa per progetto</string>
     <string name="time_no_project">Nessun progetto</string>
-    <string name="time_recent_none">Ancora nessuna voce di tempo fermata.</string>
-    <string name="time_recent_error">Impossibile caricare le voci di tempo recenti.</string>
     <string name="timer_restart">Riavvia con gli stessi dati</string>
     <string name="timer_continue_here">Continua qui</string>
     <string name="timer_this_device">Su questo dispositivo</string>
@@ -508,4 +495,15 @@
     <string name="task_planned">Pianificata</string>
     <string name="filter_calendar_only">Questi filtrano il calendario. Attività e Tempo hanno ciascuno il proprio filtro.</string>
     <string name="filter_active">filtro attivo</string>
+    <!-- Main tabs and the Tijd tab's period (as the PC) -->
+    <string name="main_calendar">Calendario</string>
+    <string name="period_week">Questa settimana</string>
+    <string name="period_month">Questo mese</string>
+    <string name="period_custom">Personalizzato</string>
+    <string name="period_from">Dal</string>
+    <string name="period_to">Al</string>
+    <string name="period_total">Totale</string>
+    <string name="period_none">Nessuna registrazione in questo periodo</string>
+    <string name="time_now">ora</string>
+    <string name="time_not_set_up">Collega Notion e scegli un database per il monitoraggio del tempo per un progetto.</string>
 </resources>

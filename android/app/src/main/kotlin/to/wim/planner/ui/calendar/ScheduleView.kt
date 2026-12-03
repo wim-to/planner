@@ -5,6 +5,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import to.wim.planner.data.model.ScheduleItemSize
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -54,8 +62,10 @@ import to.wim.planner.ui.components.hexColor
 import java.time.LocalDate
 
 /**
- * "Planning" (Wim, 2026-11-29): from the chosen day on as one endless list (2026-12-02), as Google Calendar's
- * schedule. A day with nothing on it is left out (today always shows); a month heading starts
+ * "Planning" (Wim, 2026-11-29): one list without end either way (2026-12-02, earlier weeks
+ * 2026-12-03), as Google Calendar's schedule: near its end four more weeks are added, at its top
+ * four earlier ones ([onStartReached], false when it can't yet) and the list keeps its place.
+ * Each item is as high as its length asks ([ScheduleItemSize]). A day with nothing on it is left out (today always shows); a month heading starts
  * each new month. A tap on a date opens that day, a tap on an item opens it.
  */
 @Composable
@@ -66,6 +76,7 @@ fun ScheduleView(
     onOpenEvent: (CalEvent) -> Unit,
     onOpenTask: (Task) -> Unit,
     onEndReached: () -> Unit,
+    onStartReached: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -75,19 +86,45 @@ fun ScheduleView(
     val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
     val today = Dates.dayOf(model.now, model.zone)
     val list = Agenda.schedule(days, today, input, model.state.membership, model.settings, model.zone) { model.eventsLoaded(it) }
-    LazyColumn(modifier, state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp)) {
+    // Earlier weeks come in above; every row is keyed by its day, so the day at the top stays in
+    // place. Asked at most once a second (a pull reports many scroll steps).
+    var askedAt by remember { mutableLongStateOf(0L) }
+    val earlier = {
+        val now = System.currentTimeMillis()
+        if (list.isNotEmpty() && now - askedAt > 1000) {
+            askedAt = now
+            onStartReached()
+        }
+    }
+    val askEarlier by rememberUpdatedState(earlier)
+    // Scrolled up to the top, or pulled down while there (a scroll with nothing left to move).
+    val nearTop by remember { derivedStateOf { listState.isScrollInProgress && listState.lastScrolledBackward && listState.firstVisibleItemIndex <= 1 } }
+    LaunchedEffect(nearTop) { if (nearTop) earlier() }
+    val pull = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0f && source == NestedScrollSource.UserInput && !listState.canScrollBackward) askEarlier()
+                return Offset.Zero
+            }
+        }
+    }
+    LazyColumn(modifier.nestedScroll(pull), state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp)) {
         list.forEachIndexed { i, (d, items) ->
-            if (i == 0 || d.month != list[i - 1].first.month) {
-                item(key = "m:$d") {
-                    Text(
-                        Format.monthYear(d),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = if (i == 0) 4.dp else 16.dp, bottom = 8.dp),
-                    )
+            // A month heading starts each new month, inside the day's row so every row keeps its day as key.
+            val month = i == 0 || d.month != list[i - 1].first.month
+            item(key = "d:$d") {
+                Column {
+                    if (month) {
+                        Text(
+                            Format.monthYear(d),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = if (i == 0) 4.dp else 16.dp, bottom = 8.dp),
+                        )
+                    }
+                    ScheduleDay(d, d == today, items, model, onOpenDay, onOpenEvent, onOpenTask)
                 }
             }
-            item(key = "d:$d") { ScheduleDay(d, d == today, items, model, onOpenDay, onOpenEvent, onOpenTask) }
         }
     }
 }
@@ -147,7 +184,7 @@ private fun ScheduleItem(a: AgendaItem, model: CalendarModel, onOpenEvent: (CalE
         else -> Icons.Outlined.Event
     }
     Column(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(blockFill(color, if (a.slot) 0.45f else 1f))
+        Modifier.fillMaxWidth().heightIn(min = ScheduleItemSize.height(if (a.allDay) null else (a.end - a.start) / Dates.MINUTE).dp).clip(shape).background(blockFill(color, if (a.slot) 0.45f else 1f))
             .clickable { a.event?.let(onOpenEvent) ?: a.task?.let(onOpenTask) }
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.Center,
@@ -180,3 +217,4 @@ private fun ScheduleItem(a: AgendaItem, model: CalendarModel, onOpenEvent: (CalE
         }
     }
 }
+

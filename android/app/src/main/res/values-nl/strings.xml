@@ -207,7 +207,6 @@
 
     <!-- Settings -->
     <string name="settings">Instellingen</string>
-    <string name="settings_synced">Gesynchroniseerd met je andere toestellen</string>
     <string name="settings_accounts">Accounts</string>
     <string name="settings_calendars">Agenda\'s</string>
     <string name="settings_projects">Projecten</string>
@@ -223,12 +222,6 @@
     <string name="calendars_other">Gedeeld en andere</string>
     <string name="calendar_read_only">Alleen lezen</string>
     <string name="calendar_busy_only">Alleen vrij/bezet</string>
-    <string name="calendar_add">Gedeelde agenda toevoegen</string>
-    <string name="calendar_add_hint">E-mailadres of agenda-ID</string>
-    <string name="calendar_add_action">Toevoegen</string>
-    <string name="notice_calendar_added">%1$s toegevoegd</string>
-    <string name="notice_calendar_not_found">Geen agenda gevonden met dat adres, of die is niet met jou gedeeld</string>
-    <string name="notice_calendar_sign_in_again">Meld je opnieuw aan bij Google om agenda\'s toe te voegen</string>
     <string name="device_calendars">Agenda\'s op dit toestel</string>
     <string name="device_calendar_label">Op dit toestel</string>
     <string name="slot_calendar">Agenda voor tijdsloten</string>
@@ -236,8 +229,6 @@
     <string name="project_new">Nieuw project</string>
     <string name="project_edit">Project bewerken</string>
     <string name="project_delete_title">Dit project verwijderen?</string>
-    <string name="project_hidden">Verborgen</string>
-    <string name="project_hidden_help">De taken staan niet in Taken of in de agenda.</string>
     <string name="sources">Takenbronnen</string>
     <string name="sources_none">Nog geen bronnen.</string>
     <string name="sources_connect_first">Verbind eerst Notion of ClickUp.</string>
@@ -439,11 +430,7 @@
     <string name="extra_required_before_stop">Vul de verplichte velden (rood) in voor je stopt.</string>
     <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->
     <string name="time_running_list">Lopende timers</string>
-    <string name="time_recent">Recent</string>
-    <string name="time_group_by_project">Per project groeperen</string>
     <string name="time_no_project">Geen project</string>
-    <string name="time_recent_none">Nog geen gestopte tijdregistraties.</string>
-    <string name="time_recent_error">Recente tijdregistraties konden niet geladen worden.</string>
     <string name="timer_restart">Opnieuw starten met dezelfde gegevens</string>
     <string name="timer_continue_here">Hier verdergaan</string>
     <string name="timer_this_device">Op dit apparaat</string>
@@ -499,4 +486,15 @@
     <string name="task_planned">Ingepland</string>
     <string name="filter_calendar_only">Deze filteren de agenda. Taken en Tijd hebben elk hun eigen filter.</string>
     <string name="filter_active">filter aan</string>
+    <!-- Main tabs and the Tijd tab's period (as the PC) -->
+    <string name="main_calendar">Kalender</string>
+    <string name="period_week">Deze week</string>
+    <string name="period_month">Deze maand</string>
+    <string name="period_custom">Aangepast</string>
+    <string name="period_from">Van</string>
+    <string name="period_to">Tot en met</string>
+    <string name="period_total">Totaal</string>
+    <string name="period_none">Geen registraties in deze periode</string>
+    <string name="time_now">nu</string>
+    <string name="time_not_set_up">Verbind Notion en kies bij een project een database voor de tijdregistratie.</string>
 </resources>

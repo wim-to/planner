@@ -37,6 +37,9 @@ import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TogglEdit
 import to.wim.planner.data.model.TogglProject
 import to.wim.planner.data.model.TimeTracking
+import to.wim.planner.data.model.TimePeriod
+import to.wim.planner.data.model.TimePeriods
+import to.wim.planner.data.repo.LoadError
 import to.wim.planner.data.repo.Notice
 import to.wim.planner.data.repo.PlannerState
 import java.time.LocalDate
@@ -55,6 +58,30 @@ data class ViewState(
     /** Projects left out of Taken and of Tijd by their own filters (this device only; the menu filters the calendar). */
     val tasksHidden: Set<String> = emptySet(),
     val timeHidden: Set<String> = emptySet(),
+    /** The main tab: Kalender, Taken or Tijd (this device only, remembered across restarts). */
+    val main: MainTab = MainTab.CALENDAR,
+    /** The period the Tijd tab shows (this device only). */
+    val timePeriod: TimePeriod = TimePeriod(),
+)
+
+/** The tabs of the bottom bar, as the PC's top bar; [id] is what this device stores. */
+enum class MainTab(val id: String) {
+    CALENDAR("calendar"),
+    TASKS("tasks"),
+    TIME("time");
+
+    companion object {
+        fun of(id: String?): MainTab = entries.firstOrNull { it.id == id } ?: CALENDAR
+    }
+}
+
+/** The Tijd tab's entries of its period ([from], [to]), loaded apart from the calendar's range. */
+data class TimeBoard(
+    val from: Long = 0,
+    val to: Long = 0,
+    val entries: List<TimeEntry> = emptyList(),
+    val loading: Boolean = false,
+    val errors: Map<String, LoadError> = emptyMap(),
 )
 
 /** A timer that waits for the user: switch from the running one, or a description or opdracht at Stop. */
@@ -135,6 +162,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 v, anchor, device.get(KEY_ONBOARDED) == "1", ready = true, dynamicColor = device.get(KEY_DYNAMIC_COLOR) == "1",
                 tasksHidden = PanelFilter.decode(device.get(KEY_TASKS_HIDDEN)),
                 timeHidden = PanelFilter.decode(device.get(KEY_TIME_HIDDEN)),
+                main = MainTab.of(device.get(KEY_MAIN)),
+                timePeriod = TimePeriods.decode(device.get(KEY_TIME_PERIOD)),
             )
             if (accounts.isConnected(Service.GOOGLE)) {
                 repo.syncDocs()
@@ -278,6 +307,60 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { device.set(KEY_TIME_HIDDEN, PanelFilter.encode(ids)) }
     }
 
+    /** A tab of the bottom bar; the Tijd tab loads its period when it shows ([loadTimeBoard]). */
+    fun setMain(tab: MainTab) {
+        _view.value = _view.value.copy(main = tab)
+        viewModelScope.launch { device.set(KEY_MAIN, tab.id) }
+    }
+
+    /** The Tijd tab's period (this week, this month, or two chosen days); the tab loads it. */
+    fun setTimePeriod(period: TimePeriod) {
+        val p = TimePeriods.normalize(period)
+        _view.value = _view.value.copy(timePeriod = p)
+        viewModelScope.launch { device.set(KEY_TIME_PERIOD, TimePeriods.encode(p)) }
+    }
+
+    private val _timeBoard = MutableStateFlow(TimeBoard())
+    val timeBoard: StateFlow<TimeBoard> = _timeBoard.asStateFlow()
+    private var timeBoardJob: Job? = null
+
+    /** The Tijd tab's period as times: its first day and the day after its last. */
+    fun timeRange(now: Long = System.currentTimeMillis()): Pair<Long, Long> {
+        val (first, end) = TimePeriods.range(_view.value.timePeriod, Dates.dayOf(now, zone), settings.value.weekStart)
+        return Dates.startOfDay(first, zone) to Dates.startOfDay(end, zone)
+    }
+
+    /**
+     * Loads the Tijd tab's entries: every Notion time database and Toggl Track account, for the
+     * chosen period. A failed project keeps what it showed; Toggl's limits are respected.
+     */
+    fun loadTimeBoard(force: Boolean = false) {
+        val (from, to) = timeRange()
+        val old = _timeBoard.value
+        val same = old.from == from && old.to == to
+        _timeBoard.value = if (same) old.copy(loading = true) else TimeBoard(from, to, loading = true)
+        timeBoardJob?.cancel()
+        timeBoardJob = viewModelScope.launch {
+            val r = repo.loadPeriod(from, to, if (same) old.entries else emptyList(), force)
+            _timeBoard.value = TimeBoard(from, to, r.entries, false, r.errors)
+        }
+    }
+
+    private fun dropFromBoard(entry: TimeEntry) {
+        _timeBoard.value = _timeBoard.value.let { b -> b.copy(entries = b.entries.filter { it.id != entry.id }) }
+    }
+
+    /** Planning scrolled to its top: four weeks earlier above it; false when it can't (yet). */
+    fun earlierSchedule(): Boolean {
+        val v = _view.value
+        if (v.view != CalView.SCHEDULE || state.value.loading) return false
+        val (anchor, weeks) = CalendarRange.earlierSchedule(v.anchor, v.scheduleWeeks) ?: return false
+        _view.value = v.copy(anchor = anchor, scheduleWeeks = weeks)
+        viewModelScope.launch { device.set(KEY_ANCHOR, anchor.toString()) }
+        reloadIfNeeded()
+        return true
+    }
+
     /** The Planning list reached its end: four more weeks, loaded as any other range. */
     fun extendSchedule() {
         val v = _view.value
@@ -389,15 +472,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             if (main) runCatching { container.pushRegistrar.remove() }
             accounts.disconnect(service, acct ?: Accounts.defaultAcct(service))
             if (main) repo.clear() else reload(fresh = true)
-        }
-    }
-
-    /** Adds a calendar someone shared with you; [done] gets whether it worked. */
-    fun addCalendar(address: String, done: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            val ok = repo.addCalendar(address)
-            if (ok) reload(fresh = true)
-            done(ok)
         }
     }
 
@@ -549,11 +623,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** "Hier verder": this device follows [entry] when more than one timer runs. */
     fun continueHere(entry: TimeEntry) = repo.continueHere(entry)
 
-    /** Loads "Recent" again (its Retry). */
-    fun loadRecent() {
-        viewModelScope.launch { repo.loadRecent() }
-    }
-
     private suspend fun startNow(projectId: String, description: String, task: Task?, start: Long? = null, extraValues: Map<String, String> = emptyMap(), opdrachtId: String? = null) {
         val cfg = settings.value.project(projectId)?.time
         if (cfg?.descriptionRequired == true && description.isBlank()) {
@@ -679,7 +748,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteEntry(entry: TimeEntry, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.deleteEntry(entry)) }
+        viewModelScope.launch {
+            val ok = repo.deleteEntry(entry)
+            if (ok) dropFromBoard(entry)
+            onDone(ok)
+        }
     }
 
     /** Opslaan on a Toggl entry: written to Toggl, the answer replaces the shown entry. */
@@ -688,7 +761,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteTogglEntry(entry: TimeEntry, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.deleteTogglEntry(entry)) }
+        viewModelScope.launch {
+            val ok = repo.deleteTogglEntry(entry)
+            if (ok) dropFromBoard(entry)
+            onDone(ok)
+        }
     }
 
     /** The Toggl projects of a Toggl entry's workspace (its project picker), or null when Toggl can't be reached. */
@@ -709,6 +786,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_VIEW = "view"
         private const val KEY_TASKS_HIDDEN = "tasks_hidden"
         private const val KEY_TIME_HIDDEN = "time_hidden"
+        private const val KEY_MAIN = "main_tab"
+        private const val KEY_TIME_PERIOD = "time_period"
         const val KEY_ANCHOR = "anchor"
         const val KEY_ONBOARDED = "onboarded"
         private const val KEY_OPDRACHT = "opdracht_"

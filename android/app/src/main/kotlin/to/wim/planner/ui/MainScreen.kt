@@ -31,7 +31,21 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import to.wim.planner.ui.time.GroupSwitch
+import to.wim.planner.ui.time.TimeBoard
+import to.wim.planner.viewmodel.MainTab
+import to.wim.planner.viewmodel.ViewState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import to.wim.planner.ui.tasks.PanelFilterSheet
 import to.wim.planner.data.model.TaskGrouping
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -107,9 +121,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.material3.Tab
-import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
@@ -183,7 +194,6 @@ import androidx.compose.ui.graphics.Color
 import to.wim.planner.ui.dialogs.TaskDialog
 import to.wim.planner.ui.dialogs.TimeEntryDialog
 import to.wim.planner.ui.dialogs.TogglEntryDialog
-import to.wim.planner.ui.time.TimeList
 import to.wim.planner.ui.dialogs.TimerPromptDialog
 import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragItem
@@ -208,6 +218,18 @@ private val VIEWS = listOf(
     ViewOption(CalView.MONTH, R.string.view_month, Icons.Outlined.CalendarViewMonth, Icons.Rounded.CalendarViewMonth),
     ViewOption(CalView.SCHEDULE, R.string.view_schedule, Icons.Outlined.ViewAgenda, Icons.Rounded.ViewAgenda),
 )
+
+/** The tabs of the bottom bar (navigation rail on a wide screen), as the PC's Kalender, Taken and Tijd. */
+private data class TabOption(val tab: MainTab, val label: Int, val icon: ImageVector, val selectedIcon: ImageVector)
+
+private val MAIN_TABS = listOf(
+    TabOption(MainTab.CALENDAR, R.string.main_calendar, Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
+    TabOption(MainTab.TASKS, R.string.tasks, Icons.Outlined.TaskAlt, Icons.Filled.TaskAlt),
+    TabOption(MainTab.TIME, R.string.time, Icons.Outlined.Timer, Icons.Filled.Timer),
+)
+
+/** The height of the M3 navigation bar (above the system's own navigation bar). */
+private val NAV_BAR = 80.dp
 
 /** How much of the Taken sheet shows on a phone while it is folded down. */
 private val SHEET_PEEK = 128.dp
@@ -252,7 +274,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var quickAdd by remember { mutableStateOf<QuickAdd?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf(false) }
-    var sideTab by rememberSaveable { mutableIntStateOf(0) }
+    val main = view.main
     // The filter sheet open for Taken (0) or Tijd (1), or none.
     var panelFilter by remember { mutableStateOf<Int?>(null) }
     var fabOpen by remember { mutableStateOf(false) }
@@ -387,7 +409,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             label = { Text(stringResource(o.label)) },
                             icon = { Icon(if (selected) o.selectedIcon else o.icon, null) },
                             selected = selected,
-                            onClick = { vm.setView(o.view); scope.launch { drawer.close() } },
+                            onClick = { vm.setView(o.view); vm.setMain(MainTab.CALENDAR); scope.launch { drawer.close() } },
                             modifier = Modifier.padding(horizontal = 12.dp),
                         )
                     }
@@ -436,7 +458,24 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }) {
             val wide = maxWidth >= 840.dp
             val narrow = maxWidth < 400.dp
-            val topBar: @Composable () -> Unit = {
+            // Taken and Tijd: their title, their own filter, offline and search (date and view only on Kalender).
+            val tabBar: @Composable () -> Unit = {
+                TopAppBar(
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(stringResource(if (main == MainTab.TIME) R.string.time else R.string.tasks), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (main == MainTab.TASKS && openCount > 0) CountBadge(openCount)
+                        }
+                    },
+                    navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Rounded.Menu, stringResource(R.string.menu)) } },
+                    actions = {
+                        FilterButton(main == MainTab.TIME, view, settings) { panelFilter = if (main == MainTab.TIME) 1 else 0 }
+                        if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
+                        IconButton(onClick = { search = true }) { Icon(Icons.Rounded.Search, stringResource(R.string.search)) }
+                    },
+                )
+            }
+            val calendarBar: @Composable () -> Unit = {
                 TopAppBar(
                     title = {
                         // The period is the title; tapping it folds a month out below, as in Google Calendar.
@@ -464,6 +503,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     },
                 )
             }
+            val topBar: @Composable () -> Unit = { if (main == MainTab.CALENDAR) calendarBar() else tabBar() }
             // monthMax: the room the folded-out month may take. On a phone that is the space above the
             // Taken sheet's peek, so the sheet never covers its last week; on a very short screen it scrolls.
             val calendar: @Composable (Modifier, Dp) -> Unit = { mod, monthMax ->
@@ -493,7 +533,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             // Planning scrolls on and on downwards, as Google Calendar's schedule: no sideways steps.
                             CalView.SCHEDULE -> ScheduleView(
                                 days, model, onOpenDay = vm::openDay, onOpenEvent = openEvent, onOpenTask = openTask,
-                                onEndReached = vm::extendSchedule, modifier = Modifier.fillMaxSize(),
+                                onEndReached = vm::extendSchedule, onStartReached = vm::earlierSchedule, modifier = Modifier.fillMaxSize(),
                             )
                             // Day, 3 days and week slide their day columns themselves, the hours stay put.
                             else -> TimeGrid(
@@ -510,111 +550,152 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     TimerBar(model, vm, onOpen = openEntry)
                 }
             }
-            // Taken and Tijd side by side as tabs, as in the PC's sidebar. While a task is dragged,
-            // Taken shows again: it is the "back to Taken" drop zone.
-            LaunchedEffect(drag.dragging) { if (drag.dragging) sideTab = 0 }
-            val tasks: @Composable (Modifier, Boolean) -> Unit = { mod, _ ->
-                // Each tab's own actions at the end of the header: its filter, then a new task or a timer.
-                val actions: @Composable () -> Unit = {
-                    val onTime = canTime && sideTab == 1
-                    val active = (if (onTime) view.timeHidden else view.tasksHidden).any { id -> settings.projects.any { it.id == id } }
-                    val label = stringResource(if (onTime) R.string.filter_time else R.string.filter_tasks)
-                    val activeLabel = stringResource(R.string.filter_active)
-                    IconButton(onClick = { panelFilter = if (onTime) 1 else 0 }) {
-                        BadgedBox(badge = { if (active) Badge() }) {
-                            Icon(Icons.Outlined.FilterList, if (active) "$label, $activeLabel" else label)
-                        }
-                    }
-                    if (onTime) {
-                        IconButton(onClick = { newTimer = true }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start), tint = MaterialTheme.colorScheme.primary) }
-                    } else {
+            // Kalender's sheet (phone) or side panel (wide): only the tasks, to drag into the calendar.
+            // While a task is dragged it is the "back to Taken" drop zone.
+            val tasks: @Composable (Modifier) -> Unit = { mod ->
+                val header: @Composable () -> Unit = {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(stringResource(R.string.tasks), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                        if (openCount > 0) CountBadge(openCount)
+                        Spacer(Modifier.weight(1f))
+                        FilterButton(false, view, settings) { panelFilter = 0 }
                         IconButton(onClick = { quickAdd = QuickAdd() }) { Icon(Icons.Outlined.AddTask, stringResource(R.string.task_add), tint = MaterialTheme.colorScheme.primary) }
                     }
                 }
-                val header: @Composable () -> Unit = {
-                    if (canTime) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 4.dp)) {
-                        SecondaryTabRow(selectedTabIndex = sideTab, containerColor = Color.Transparent, divider = {}, modifier = Modifier.weight(1f)) {
-                            Tab(selected = sideTab == 0, onClick = { sideTab = 0 }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(stringResource(R.string.tasks), style = MaterialTheme.typography.titleSmall)
-                                    if (openCount > 0) Badge(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurfaceVariant) { Text(openCount.toString()) }
-                                }
-                            }
-                            Tab(selected = sideTab == 1, onClick = { sideTab = 1 }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                Text(stringResource(R.string.time), style = MaterialTheme.typography.titleSmall)
-                            }
-                        }
-                        actions()
-                    } else {
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(stringResource(R.string.tasks), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                            if (openCount > 0) Badge(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurfaceVariant) { Text(openCount.toString()) }
-                            Spacer(Modifier.weight(1f))
-                            Row(verticalAlignment = Alignment.CenterVertically) { actions() }
-                        }
+                TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, hidden = view.tasksHidden, modifier = mod, header = header)
+            }
+            // The Taken tab: the task list over the whole screen, with its own filter (top bar) and new task ("+").
+            val tasksTab: @Composable (Modifier) -> Unit = { mod ->
+                Column(mod) {
+                    PullToRefreshBox(isRefreshing = state.loading && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
+                        TasksPanel(
+                            model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, hidden = view.tasksHidden,
+                            modifier = Modifier.fillMaxSize(), containerColor = MaterialTheme.colorScheme.surface,
+                        )
                     }
-                }
-                if (canTime && sideTab == 1) {
-                    Column(mod) {
-                        header()
-                        TimeList(model, vm, hidden = view.timeHidden, onOpenEntry = openEntry, modifier = Modifier.fillMaxSize())
-                    }
-                } else {
-                    TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, hidden = view.tasksHidden, modifier = mod, header = header)
+                    TimerBar(model, vm, onOpen = openEntry)
                 }
             }
+            // The Tijd tab: the chosen period per project, with its own filter (top bar) and a new timer ("+").
+            val timeTab: @Composable (Modifier) -> Unit = { mod ->
+                Column(mod) {
+                    val board by vm.timeBoard.collectAsState()
+                    PullToRefreshBox(
+                        isRefreshing = board.loading && board.entries.isNotEmpty(),
+                        onRefresh = { vm.pullToRefresh(); vm.loadTimeBoard(force = true) },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        TimeBoard(model, vm, view, onOpenEntry = openEntry, modifier = Modifier.fillMaxSize())
+                    }
+                    TimerBar(model, vm, onOpen = openEntry)
+                }
+            }
+            // Back on Taken or Tijd goes to Kalender, the first tab.
+            BackHandler(main != MainTab.CALENDAR && !drawer.isOpen) { vm.setMain(MainTab.CALENDAR) }
+            var sheetAreaHeight by remember { mutableIntStateOf(0) }
 
             if (wide) {
-                Scaffold(topBar = topBar, snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 80.dp)) }) { pad ->
-                    Row(Modifier.padding(pad).fillMaxSize()) {
-                        calendar(Modifier.weight(1f).fillMaxHeight(), Dp.Unspecified)
-                        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        tasks(Modifier.width(360.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow), false)
+                // A navigation rail on the side; Kalender keeps its tasks panel next to the calendar.
+                Row(Modifier.fillMaxSize()) {
+                    NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                        Spacer(Modifier.height(8.dp))
+                        MAIN_TABS.forEach { o ->
+                            val selected = main == o.tab
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { vm.setMain(o.tab) },
+                                icon = { Icon(if (selected) o.selectedIcon else o.icon, null) },
+                                label = { Text(stringResource(o.label)) },
+                            )
+                        }
+                    }
+                    Scaffold(topBar = topBar, snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 80.dp)) }, modifier = Modifier.weight(1f)) { pad ->
+                        when (main) {
+                            MainTab.CALENDAR -> Row(Modifier.padding(pad).fillMaxSize()) {
+                                calendar(Modifier.weight(1f).fillMaxHeight(), Dp.Unspecified)
+                                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                tasks(Modifier.width(360.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow))
+                            }
+                            MainTab.TASKS -> tasksTab(Modifier.padding(pad).fillMaxSize())
+                            MainTab.TIME -> timeTab(Modifier.padding(pad).fillMaxSize())
+                        }
                     }
                 }
             } else {
-                LaunchedEffect(drag.dragging) {
-                    // While dragging from the sheet, fold it down so the calendar is free; it is the drop zone again.
-                    if (drag.dragging && sheet.bottomSheetState.currentValue == SheetValue.Expanded) sheet.bottomSheetState.partialExpand()
-                }
-                // The month folded out under the title and the pulled-up Taken sheet don't fit together:
-                // opening the month folds the sheet down to its peek, pulling the sheet up folds the month back.
-                LaunchedEffect(monthOpen) {
-                    if (monthOpen && sheet.bottomSheetState.currentValue == SheetValue.Expanded) sheet.bottomSheetState.partialExpand()
-                }
-                LaunchedEffect(sheet.bottomSheetState.targetValue) {
-                    if (sheet.bottomSheetState.targetValue == SheetValue.Expanded) monthOpen = false
-                }
-                BottomSheetScaffold(
-                    scaffoldState = sheet,
-                    topBar = topBar,
-                    snackbarHost = { SnackbarHost(snackbar) },
-                    sheetPeekHeight = SHEET_PEEK,
-                    sheetContent = { tasks(Modifier.fillMaxWidth().heightIn(min = 300.dp).fillMaxHeight(0.85f), true) },
-                ) { pad ->
-                    BoxWithConstraints(Modifier.padding(pad).fillMaxSize()) {
-                        calendar(Modifier.fillMaxSize(), (maxHeight - SHEET_PEEK).coerceAtLeast(96.dp))
+                // The tabs at the bottom; above them the screen of the chosen tab.
+                Scaffold(
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    bottomBar = {
+                        NavigationBar {
+                            MAIN_TABS.forEach { o ->
+                                val selected = main == o.tab
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { vm.setMain(o.tab) },
+                                    icon = { Icon(if (selected) o.selectedIcon else o.icon, null) },
+                                    label = { Text(stringResource(o.label)) },
+                                )
+                            }
+                        }
+                    },
+                ) { outer ->
+                    Box(Modifier.padding(outer).fillMaxSize()) {
+                        when (main) {
+                            MainTab.CALENDAR -> {
+                                LaunchedEffect(drag.dragging) {
+                                    // While dragging from the sheet, fold it down so the calendar is free; it is the drop zone again.
+                                    if (drag.dragging && sheet.bottomSheetState.currentValue == SheetValue.Expanded) sheet.bottomSheetState.partialExpand()
+                                }
+                                // The month folded out under the title and the pulled-up Taken sheet don't fit together:
+                                // opening the month folds the sheet down to its peek, pulling the sheet up folds the month back.
+                                LaunchedEffect(monthOpen) {
+                                    if (monthOpen && sheet.bottomSheetState.currentValue == SheetValue.Expanded) sheet.bottomSheetState.partialExpand()
+                                }
+                                LaunchedEffect(sheet.bottomSheetState.targetValue) {
+                                    if (sheet.bottomSheetState.targetValue == SheetValue.Expanded) monthOpen = false
+                                }
+                                BottomSheetScaffold(
+                                    scaffoldState = sheet,
+                                    topBar = topBar,
+                                    snackbarHost = { SnackbarHost(snackbar) },
+                                    sheetPeekHeight = SHEET_PEEK,
+                                    sheetContent = { tasks(Modifier.fillMaxWidth().heightIn(min = 300.dp).fillMaxHeight(0.85f)) },
+                                    modifier = Modifier.onSizeChanged { sheetAreaHeight = it.height },
+                                ) { pad ->
+                                    BoxWithConstraints(Modifier.padding(pad).fillMaxSize()) {
+                                        calendar(Modifier.fillMaxSize(), (maxHeight - SHEET_PEEK).coerceAtLeast(96.dp))
+                                    }
+                                }
+                            }
+                            MainTab.TASKS -> Scaffold(topBar = topBar, snackbarHost = { SnackbarHost(snackbar) }, contentWindowInsets = WindowInsets.statusBars) { pad ->
+                                tasksTab(Modifier.padding(pad).fillMaxSize())
+                            }
+                            MainTab.TIME -> Scaffold(topBar = topBar, snackbarHost = { SnackbarHost(snackbar) }, contentWindowInsets = WindowInsets.statusBars) { pad ->
+                                timeTab(Modifier.padding(pad).fillMaxSize())
+                            }
+                        }
                     }
                 }
             }
 
-            // "+" and its menu, over a scrim while open.
+            // "+" and its menu, over a scrim while open: on Kalender the choice of what to make, on
+            // Taken a new task, on Tijd a new timer (as the PC's tabs).
             // Hidden while dragging, while Taken is pulled up and while a panel covers the screen.
-            val sheetUp = !wide && (sheet.bottomSheetState.targetValue == SheetValue.Expanded || sheet.bottomSheetState.currentValue == SheetValue.Expanded)
+            val onCalendar = main == MainTab.CALENDAR
+            val sheetUp = !wide && onCalendar && (sheet.bottomSheetState.targetValue == SheetValue.Expanded || sheet.bottomSheetState.currentValue == SheetValue.Expanded)
             val panelOpen = eventTarget != null || taskOpen != null || entryOpen != null || newTimer || newAt != null || timerAt != null || quickAdd != null || showSettings || search
-            val fabVisible = !drag.dragging && !sheetUp && !panelOpen
-            LaunchedEffect(fabVisible) { if (!fabVisible) fabOpen = false }
-            // Above the Taken sheet's peek on a phone, and above the timer bar while a timer runs.
+            val fabVisible = !drag.dragging && !sheetUp && !panelOpen && (main != MainTab.TIME || canTime)
+            LaunchedEffect(fabVisible, main) { if (!fabVisible || !onCalendar) fabOpen = false }
+            // Above the bottom bar and the Taken sheet's peek on a phone, and above the timer bar while a timer runs.
             val timerShown = running != null
-            val fabBottom = (if (wide) 16.dp else SHEET_PEEK + 16.dp) + (if (timerShown) 64.dp else 0.dp)
+            val fabBottom = (if (wide) 16.dp else NAV_BAR + 16.dp + (if (onCalendar) SHEET_PEEK else 0.dp)) + (if (timerShown) 64.dp else 0.dp)
             FabScrim(fabOpen && fabVisible) { fabOpen = false }
             // On a phone "+" rides on the Taken sheet's top edge while the sheet is pulled up, so the
             // sheet never slides under it (its shadow drawn over the sheet looked broken).
-            val boxHeight = constraints.maxHeight
             val peekPx = with(LocalDensity.current) { SHEET_PEEK.roundToPx() }
             AnimatedVisibility(
                 fabVisible,
@@ -623,13 +704,17 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .offset {
-                        val top = if (wide) null else runCatching { sheet.bottomSheetState.requireOffset() }.getOrNull()
-                        IntOffset(0, if (top == null) 0 else FabPlacement.rise(boxHeight, peekPx, top))
+                        val top = if (wide || !onCalendar) null else runCatching { sheet.bottomSheetState.requireOffset() }.getOrNull()
+                        IntOffset(0, if (top == null) 0 else FabPlacement.rise(sheetAreaHeight, peekPx, top))
                     }
                     .navigationBarsPadding()
                     .padding(end = 16.dp, bottom = fabBottom),
             ) {
-                FabMenu(fabOpen, { fabOpen = it }, kinds) { onNew(it, null) }
+                when (main) {
+                    MainTab.CALENDAR -> FabMenu(fabOpen, { fabOpen = it }, kinds) { onNew(it, null) }
+                    MainTab.TASKS -> FloatingActionButton(onClick = { quickAdd = QuickAdd() }) { Icon(Icons.Outlined.AddTask, stringResource(R.string.task_add)) }
+                    MainTab.TIME -> FloatingActionButton(onClick = { newTimer = true }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start)) }
+                }
             }
 
             // While something is dragged, a cancel zone over the top bar: drop it there to change nothing.
@@ -688,9 +773,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     quickAdd?.let { TaskSheet(it, model, vm, onDismiss = { quickAdd = null }) }
     panelFilter?.let { tab ->
         if (tab == 1) {
-            PanelFilterSheet(stringResource(R.string.filter_time), settings, view.timeHidden, vm::setTimeHidden, onDismiss = { panelFilter = null }) {
-                GroupSwitch(settings.groupByProject) { on -> vm.updateSettings { it.copy(groupByProject = on) } }
-            }
+            PanelFilterSheet(stringResource(R.string.filter_time), settings, view.timeHidden, vm::setTimeHidden, onDismiss = { panelFilter = null })
         } else {
             PanelFilterSheet(stringResource(R.string.filter_tasks), settings, view.tasksHidden, vm::setTasksHidden, onDismiss = { panelFilter = null })
         }
@@ -707,6 +790,25 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             dismissButton = { TextButton(onClick = { moveAsk = null; vm.moveEvent(e, start, true) }) { Text(stringResource(R.string.notify_guests_yes)) } },
         )
     }
+}
+
+/** Taken's or Tijd's own project filter ([time]), with a dot while it leaves projects out. */
+@Composable
+private fun FilterButton(time: Boolean, view: ViewState, settings: to.wim.planner.data.model.PlannerSettings, onClick: () -> Unit) {
+    val active = (if (time) view.timeHidden else view.tasksHidden).any { id -> settings.projects.any { it.id == id } }
+    val label = stringResource(if (time) R.string.filter_time else R.string.filter_tasks)
+    val activeLabel = stringResource(R.string.filter_active)
+    IconButton(onClick = onClick) {
+        BadgedBox(badge = { if (active) Badge() }) {
+            Icon(Icons.Outlined.FilterList, if (active) "$label, $activeLabel" else label)
+        }
+    }
+}
+
+/** The number of open tasks next to "Taken". */
+@Composable
+private fun CountBadge(count: Int) {
+    Badge(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurfaceVariant) { Text(count.toString()) }
 }
 
 /** Drop here to cancel the drag: a band over the top bar while something is dragged. */
