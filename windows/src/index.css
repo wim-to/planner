@@ -174,14 +174,13 @@ textarea.input { min-height: 72px; resize: vertical; }
 .day-head.today .dnum { color: var(--accent-text); }
 .day-head { position: relative; }
 /* While a task is dragged the dates take it for a whole day: a dashed frame and "Hele dag" show it. */
-body.dragging-task .grid-head .day-head { outline: 1px dashed var(--border-strong); outline-offset: -3px; border-radius: var(--r-s); }
-body.dragging-task .grid-head .day-head .total { display: none; }
-body.dragging-task .grid-head .day-head::after { content: attr(data-allday); margin-left: auto; font-size: 11px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .grid-head .day-head.drop-target { background-color: color-mix(in srgb, var(--accent) 12%, transparent); }
 .day-head .total { margin-left: auto; font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @container (max-width: 72px) { .day-head .total { display: none; } .day-head { padding-left: 2px; padding-right: 2px; } .day-head button { flex-direction: column; gap: 0; } }
 .allday { display: grid; border-bottom: 1px solid var(--border); background: var(--surface); }
-.allday.empty { display: none; }
+.allday.empty .cell { min-height: 20px; }
+/* While a task is dragged, the all-day row shows where a whole-day drop goes. */
+body.dragging-task .allday .cell { outline: 1px dashed var(--border-strong); outline-offset: -3px; border-radius: var(--r-s); }
 .allday .cell { border-left: 1px solid var(--border); padding: 2px; min-height: 28px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .gutter-label { font-size: 11px; color: var(--text-2); padding: 4px 6px; text-align: right; }
 .scroller { flex: 1; overflow: auto; position: relative; min-height: 0; scrollbar-gutter: stable; }
@@ -232,7 +231,9 @@ body.dragging-task .grid-head .day-head::after { content: attr(data-allday); mar
 .block .ins { height: 2px; background: var(--accent); margin: 1px 0; }
 .chip-ev { border-radius: var(--r-s); padding: 1px 6px; font-size: 12px; background: color-mix(in srgb, var(--c) 22%, var(--surface)); border: 1px solid color-mix(in srgb, var(--c) 45%, var(--surface)); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; color: var(--text); }
 .time-lane { position: absolute; top: 0; bottom: 0; right: 0; width: 6px; z-index: 1; }
-.time-bar { position: absolute; left: 0; right: 0; border-radius: 2px; background: var(--c, var(--text-2)); opacity: 0.75; border: 0; padding: 0; }
+/* Time entries are muted like past events (Wim, 2026-12-03); full colour on hover and while running. */
+.time-bar { position: absolute; left: 0; right: 0; border-radius: 2px; background: color-mix(in srgb, var(--c, var(--text-2)) 40%, var(--surface)); border: 0; padding: 0; }
+.time-bar:hover, .time-bar:focus-visible { background: var(--c, var(--text-2)); }
 .time-bar.running { background: repeating-linear-gradient(45deg, var(--c, var(--text-2)) 0 3px, transparent 3px 6px); opacity: 1; }
 .ghost-sel { position: absolute; left: 2px; right: 8px; background: color-mix(in srgb, var(--accent) 25%, transparent); border: 1px solid var(--accent); border-radius: var(--r-s); z-index: 4; pointer-events: none; font-size: 12px; padding: 2px 6px; }
 .drop-hint { position: absolute; left: 2px; right: 8px; border: 2px dashed var(--accent); border-radius: var(--r-s); z-index: 4; pointer-events: none; }

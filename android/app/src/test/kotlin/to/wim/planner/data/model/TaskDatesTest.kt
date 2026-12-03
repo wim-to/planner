@@ -68,4 +68,16 @@ class TaskDatesTest {
         assertEquals(listOf("a"), TaskDates.bucketTasks(listOf(a, b)).map { it.id })
         assertEquals(false, TaskGrouping.inPanel(b, emptySet()))
     }
+
+    @Test
+    fun `a Google Tasks task keeps the time planned in Planner on Google's day`() {
+        val plan = PlanValues("2026-12-10T14:30:00+01:00", "2026-12-10T16:00:00+01:00")
+        assertEquals("2026-12-10T14:30:00+01:00" to "2026-12-10T16:00:00+01:00", TaskDates.withPlannerTime("2026-12-10", plan, zone))
+        // Moved to another day in Google: the time comes along.
+        assertEquals("2026-12-12T14:30:00+01:00" to "2026-12-12T16:00:00+01:00", TaskDates.withPlannerTime("2026-12-12", plan, zone))
+        // No plan, or a whole-day plan: a whole day.
+        assertEquals("2026-12-12" to null, TaskDates.withPlannerTime("2026-12-12", null, zone))
+        assertEquals("2026-12-12" to null, TaskDates.withPlannerTime("2026-12-12", PlanValues("2026-12-10", null), zone))
+        assertEquals(null to null, TaskDates.withPlannerTime(null, plan, zone))
+    }
 }

@@ -1,5 +1,13 @@
 # Technical decisions
 
+## 2026-12-03: The time of a Google Tasks task lives in Planner
+
+Wim noticed that the time of a Google Tasks task does not come through. The Google Tasks API keeps
+only the day of `due` and documents that a task's time can't be read or written; no other Google
+API exposes it. So a time set in Google's own app can't reach Planner. A time planned in Planner
+(dragging the task to an hour) is kept in the synced `plans` document next to Google's day, and
+goes onto that day when the day changes in Google. No new data or network access.
+
 ## 2026-12-03: No side menu on Android, ends dragged, block actions in the event screen
 
 Wim asked to drop the hamburger menu and chose icons in the top bar, as the PC has them: a view
