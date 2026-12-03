@@ -1,5 +1,13 @@
 # Technical decisions
 
+## 2026-12-03: Emulator tests run only when started
+
+Wim chose to run the emulator tests by hand (Actions → Run workflow, or a session starts them),
+not on every pull request and push that touches `android/`: a run takes 10 to 15 minutes and most
+changes don't need a device. They are used for gestures, rotation and lifecycle, and bugs that
+passed unit tests but failed on the phone. The same holds for the Android template and the apps
+built from it.
+
 ## 2026-11-30: Several accounts per connection; Toggl entries can be edited
 
 Wim approved connecting more than one account per service: extra Google accounts (for their
@@ -852,7 +860,7 @@ to edit in Toggl.
 ## 2026-12-03: Emulator tests with a debug-only demo mode (Android)
 
 The 1.3.1 and 1.3.2 swipe fixes passed every unit test and still failed on the phone; a real
-emulator reproduced the bug at once. Every Android change now runs on an emulator in CI
+emulator reproduced the bug at once. Android changes can now run on an emulator in CI (by hand only since the 2026-12-03 entry above)
 (`.github/workflows/emulator.yml`, docs/testing.md). No new dependency: the flows are `adb` and
 `uiautomator` from a shell script, with a small Python helper, instead of instrumented tests
 (which need AndroidX Test and Compose test libraries). The data comes from a demo mode that exists

@@ -32,9 +32,10 @@ CI runs the script tests, unit tests and lint, then builds the debug and release
 ## Emulator tests (Android)
 
 Unit tests run on the JVM; some bugs only show on a real phone (a quick short flick on a slow frame,
-the week of 28 December). So `.github/workflows/emulator.yml` ("Emulator tests") starts an Android 14
-emulator (Pixel 6) on every pull request and push to `main` that touches `android/`, and by hand
-(Actions → Emulator tests → Run workflow). It installs the debug APK and runs
+the week of 28 December). For those, `.github/workflows/emulator.yml` ("Emulator tests") starts an
+Android 14 emulator (Pixel 6). It runs **only when started**: Actions → Emulator tests → Run
+workflow on a branch, or a Claude Code session starts it when a change needs a device (see
+`CLAUDE.md`). A run takes 10 to 15 minutes. It installs the debug APK and runs
 `android/scripts/emulator-flows.sh`, which taps and swipes through the app with `adb` and checks:
 
 - the week swipe: quick short flicks, slow drags and fast swipes each move exactly one week, from
