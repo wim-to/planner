@@ -305,6 +305,46 @@ done
 check_text settings-projects "Klant Delta"
 back
 
+# ------------------------------------------------------------------ block menu
+# Long-press a block and let go without moving: its menu opens (Wim, 2026-12-03), with only the
+# actions found nowhere else. A meeting can only be cloned as a time slot; a slot can be split
+# into its tasks or fitted to them. Long-press and move still drags (the week-swipe and items
+# flows would catch a block that no longer opens or drags).
+FLOW=block-menu
+demo_start "anchor=$ANCHOR\nview=day\ntheme=light\nlang=nl\n"
+check_tap today Vandaag
+# hold LABEL [--contains]: a long press on the item, let go where it started.
+hold() {
+  dump
+  local at
+  at=$($UI find "$OUT/ui.xml" "$@") || return 1
+  adb shell input swipe $at $at 1000
+  sleep 1.5
+}
+if hold "Stand-up" --contains; then
+  check_text meeting-clone "Klonen als tijdslot"
+  dump
+  if $UI find "$OUT/ui.xml" "Omzetten naar tijdslot" > /dev/null; then
+    result FAIL meeting-no-convert "a meeting offers Omzetten naar tijdslot"
+  else
+    result OK meeting-no-convert "a meeting only offers Klonen als tijdslot"
+  fi
+  back
+else
+  shot "$FLOW-meeting-missing"
+  result FAIL meeting "not on screen: Stand-up" "$FLOW-meeting-missing.png"
+fi
+if hold "Tijdslot: Klant Delta" --contains; then
+  check_text slot-split "Opsplitsen in taken"
+  check_text slot-fit "Passend maken op taken"
+  back
+else
+  shot "$FLOW-slot-missing"
+  result FAIL slot "not on screen: the Klant Delta time slot" "$FLOW-slot-missing.png"
+fi
+# The menu is gone after Back, and the day view is still there.
+check_pref still-day view day
+
 # ------------------------------------------------------------------ dark theme and empty data
 FLOW=dark
 demo_start "anchor=2026-12-28\nview=week\ntheme=dark\nlang=nl\n"
