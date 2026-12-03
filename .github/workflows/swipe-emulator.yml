@@ -5,7 +5,7 @@ on:
     branches: [claude/swipe-emulator]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   swipe:
     runs-on: ubuntu-latest
@@ -36,6 +36,19 @@ jobs:
           profile: pixel_6
           disable-animations: false
           script: bash .github/swipe-test.sh
+      - name: Publish the results to a branch
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          grep -v "REPRO drag amount" out/repro.txt | head -400 || true
+          cd out
+          git init -q
+          git checkout -q -b claude/swipe-emulator-out
+          git add .
+          git -c user.name=ci -c user.email=ci@example.com commit -qm "swipe run $GITHUB_RUN_ID"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}" claude/swipe-emulator-out
       - uses: actions/upload-artifact@v7
         if: always()
         with:
