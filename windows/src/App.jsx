@@ -8,7 +8,7 @@ import { parseYMD, periodTitle, shiftAnchor, viewRange } from './lib/dates.js';
 import { SHORTCUTS, shortcutFor } from './lib/commands.js';
 import { ONBOARDING_KEY, currentStep } from './lib/onboarding.js';
 import { intlLocale, resolveLang } from './i18n.js';
-import { BrandMark, Confirm, Dialog, IconButton, Segmented, Toasts, useLocale, useMedia, useT } from './components/ui.jsx';
+import { BrandMark, Confirm, Dialog, IconButton, Segmented, Spinner, Toasts, useLocale, useMedia, useT } from './components/ui.jsx';
 import { Calendar } from './components/Calendar.jsx';
 import { TaskActions, TaskList, TasksBoard } from './components/Tasks.jsx';
 import { MiniTimer, TimeBoard, TimerChip } from './components/Time.jsx';
@@ -17,6 +17,9 @@ import { Onboarding } from './components/Onboarding.jsx';
 import { defaultView } from './lib/settings.js';
 import { formatDate, formatTime } from './lib/format.js';
 import { ymd } from './lib/dates.js';
+import { closeTopLayer } from './lib/layers.js';
+import { arrowsMoveCalendar } from './lib/uiHelpers.js';
+import { isDragging } from './dnd.js';
 
 function useTheme() {
   const theme = useStore((s) => s.settings.theme);
@@ -92,18 +95,30 @@ function useShortcuts({ blocked, openHelp }) {
   useEffect(() => {
     ref.current = { blocked, openHelp };
   });
+  // Escape closes the topmost open layer (a menu before its panel, a pop-up before the panel under
+  // it) and nothing else. A drag in progress keeps Escape for itself (dnd.js).
+  useEffect(() => {
+    const onEscape = (e) => {
+      if (e.key !== 'Escape' || isDragging() || !closeTopLayer()) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener('keydown', onEscape, true);
+    return () => window.removeEventListener('keydown', onEscape, true);
+  }, []);
   useEffect(() => {
     const onKey = (e) => {
       const action = shortcutFor(e);
-      if (!action) return;
+      if (!action || action === 'escape') return;
       const s = useStore.getState();
       const { blocked: isBlocked, openHelp: helpOpen } = ref.current;
-      if (action === 'escape') {
-        if (s.confirm || isBlocked) return;
-        if (s.panel) s.closePanel();
-        return;
-      }
       if (isBlocked || s.confirm) return;
+      // An arrow key on a tab, a choice or a button outside the calendar belongs to that control.
+      if (e.key.startsWith('Arrow')) {
+        const el = e.target instanceof Element ? e.target : null;
+        const where = { tagName: el ? el.tagName : '', role: (el && el.getAttribute('role')) || '', inCalendar: !!(el && el.closest('.cal-wrap')), isBody: !el || el === document.body || el === document.documentElement };
+        if (!arrowsMoveCalendar(where)) return;
+      }
       if (action === 'search') {
         e.preventDefault();
         s.openPanel({ type: 'search' });
@@ -215,7 +230,7 @@ function ViewSwitch() {
       <span className="view-seg">
         <Segmented label={t('view.label')} value={view} options={views} onChange={setView} />
       </span>
-      <select className="input view-sel" aria-label={t('view.label')} value={view} onChange={(e) => setView(e.target.value)} style={{ width: 'auto' }}>
+      <select className="input view-sel" aria-label={t('view.label')} value={view} onChange={(e) => setView(e.target.value)}>
         {views.map(([v, l]) => (
           <option key={v} value={v}>
             {l}
@@ -226,20 +241,27 @@ function ViewSwitch() {
   );
 }
 
-/**
- * The calendar's own toolbar, inside its frame (Wim, 2026-12-03: these buttons belong to the
- * calendar): Vandaag, the arrows, the period, the view switch and the Agenda filter.
- */
+/** The calendar's own toolbar, inside its frame: Vandaag, the arrows, the period, the view switch and the Agenda filter. */
 function CalendarHead() {
   const t = useT();
   const google = useStore((s) => s.accounts.google.connected);
   const { openPanel } = useStore.getState();
   // A dot on "Agenda" when a calendar or project is hidden.
   const filtered = useStore((s) => s.calendars.some((c) => !s.calOn(c.id)) || s.settings.projects.some((p) => p.hidden));
+  const loading = useStore((s) => s.loadingEvents);
   return (
     <div className="cal-head">
       <CalendarNav />
       <span className="grow" />
+      {/* Always there (a fixed width), so the toolbar does not jump when loading starts or ends. */}
+      <span className="cal-loading" role="status" aria-live="polite">
+        {loading && (
+          <>
+            <Spinner />
+            <span className="sr-only">{t('cal.loading')}</span>
+          </>
+        )}
+      </span>
       <ViewSwitch />
       {google && (
         <IconButton label={filtered ? t('filter.titleActive') : t('filter.title')} className={`icon-btn${filtered ? ' has-dot' : ''}`} onClick={() => openPanel({ type: 'filter' })}>
@@ -426,19 +448,28 @@ function Dock() {
   );
 }
 
+// The keys that work on one part of the calendar (handled there, not in lib/commands.js).
+const LOCAL_SHORTCUTS = [
+  ['Enter', 'shortcuts.open'],
+  ['Shift+F10', 'shortcuts.blockMenu'],
+  ['Alt+↑ / Alt+↓', 'shortcuts.moveTask'],
+  ['PgUp / PgDn', 'shortcuts.month'],
+];
+
 /** "?": the keyboard shortcuts. Information with OK only, so a pop-up. */
 function HelpDialog({ onClose }) {
   const t = useT();
+  const rows = [...SHORTCUTS.map(([keys, action]) => [keys, `shortcuts.${action}`]), ...LOCAL_SHORTCUTS];
   return (
     <Dialog title={t('shortcuts.title')} onClose={onClose} labelledBy="help-title">
       <h2 id="help-title">{t('shortcuts.title')}</h2>
       <dl className="shortcut-list">
-        {SHORTCUTS.map(([keys, action]) => (
-          <div key={action} className="row">
+        {rows.map(([keys, label]) => (
+          <div key={label} className="row">
             <dt>
               <kbd>{keys}</kbd>
             </dt>
-            <dd className="grow">{t(`shortcuts.${action}`)}</dd>
+            <dd className="grow">{t(label)}</dd>
           </div>
         ))}
       </dl>

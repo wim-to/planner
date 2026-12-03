@@ -8,7 +8,8 @@ import { DEFAULT_TASK_MINUTES, atMinutes, blockMenu, resizeEnd, dayBlocks, dropS
 import { totalsByDay } from '../lib/timeTracking.js';
 import { dotColorsByDay } from '../lib/dayDots.js';
 import { startDrag, useDropTarget } from '../dnd.js';
-import { fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+import { IconButton, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+import { isKeyboardClick } from '../lib/uiHelpers.js';
 import { BlockMenu } from './BlockMenu.jsx';
 import { hourLabel } from '../lib/format.js';
 import { defaultView } from '../lib/settings.js';
@@ -141,8 +142,7 @@ function TimeGrid({ days }) {
           <DayHead key={ymd(d)} day={d} today={sameDay(d, today)} total={totals[ymd(d)]} onOpen={() => (setAnchor(d), setView('day'))} />
         ))}
       </div>
-      {/* Always there, low when empty: the one place to drop a task for a whole day (Wim, 2026-12-03:
-          the date and the all-day row did the same, so the date is no drop target any more). */}
+      {/* Always there, low when empty: the one place to drop a task for a whole day (the date above is no drop target). */}
       <div className={`allday ${blocks.some((b) => b.allDay.length) ? '' : 'empty'}`} style={{ gridTemplateColumns: cols }}>
         <div className="gutter-label">{t('cal.allDay')}</div>
         {days.map((d, i) => (
@@ -210,8 +210,8 @@ function BlockChip({ block }) {
       className="chip-ev"
       style={{ '--c': colors.blockColor(block), borderStyle: block.type === 'task' ? 'dashed' : 'solid' }}
       onPointerDown={(e) => (block.type === 'task' ? startDrag(e, { type: 'task', task: block.task }, { label: title, onClick: open, source: e.currentTarget }) : null)}
-      onClick={block.type === 'task' ? undefined : open}
-      onKeyDown={(e) => block.type === 'task' && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}
+      // A task opens on pointer release (the drag code); the keyboard and assistive technology click.
+      onClick={(e) => (block.type !== 'task' || isKeyboardClick(e)) && open()}
     >
       {title}
     </button>
@@ -286,14 +286,20 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
       endMin = Math.max(m, startMin + 15);
       setSel({ start: startMin, end: endMin });
     };
-    const up = () => {
+    const done = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', done);
       setSel(null);
+    };
+    const up = () => {
+      done();
       openPanel({ type: 'new', start: atMinutes(day, startMin).getTime(), end: atMinutes(day, endMin).getTime() });
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    // A cancelled pointer (the system took it over) drops the selection and opens nothing.
+    window.addEventListener('pointercancel', done);
   };
 
   const dayEntries = entries.filter((en) => en.start && sameDay(en.start, day));
@@ -403,18 +409,12 @@ function Block({ block, hourH, now, snap }) {
     e.stopPropagation();
     if (listOk) startDrag(e, { type: 'task', task, from: host }, { label: task.title, onClick: () => openTask(task), source: e.currentTarget });
   };
+  // A movable task opens on pointer release (the drag code); the keyboard click and a fixed task open here.
   const taskClick = (e, task) => {
-    if (task.missing) return;
     e.stopPropagation();
-    if (!listOk) openTask(task);
+    if (isKeyboardClick(e) || !listOk) openTask(task);
   };
   const onTaskKey = (e, task, i) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      e.stopPropagation();
-      if (!task.missing) openTask(task);
-      return;
-    }
     if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !listOk) return;
     e.preventDefault();
     e.stopPropagation();
@@ -447,17 +447,21 @@ function Block({ block, hourH, now, snap }) {
       to = resizeEnd(block.start, block.start + ((m.clientY - top) / hourH) * 60);
       setResizeTo(to);
     };
-    const up = () => {
+    const done = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('pointercancel', done);
       setResizeTo(null);
+    };
+    const up = () => {
+      done();
       if (to !== block.end) saveEvent(ev, { start: ev.start, end: new Date(ev.end.getTime() + (to - block.end) * 60000), allDay: false });
     };
     setResizeTo(to);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
+    // A cancelled pointer changes nothing.
+    window.addEventListener('pointercancel', done);
   };
   const past = end < now;
   const tasks = block.tasks || [];
@@ -482,33 +486,29 @@ function Block({ block, hourH, now, snap }) {
     openMenu(e.clientX, e.clientY);
   };
   const onKey = (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
+    if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && menuItems.length) {
       e.preventDefault();
-      open();
-    } else if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && menuItems.length) {
-      e.preventDefault();
-      const r = e.currentTarget.getBoundingClientRect();
+      const r = blockRef.current.getBoundingClientRect();
       openMenu(r.left + 8, r.top + 8);
     }
   };
+  const openRef = useRef(null);
   const setRefs = (el) => {
     blockRef.current = el;
     ref.current = el;
   };
+  const kindName = block.kind === 'slot' ? t('kind.slot') : block.kind === 'meeting' ? t('kind.meeting') : '';
+  // The block is a group: one button that opens it, then a button per task. The whole block drags.
   return (
     <div
       ref={setRefs}
       className={`block ${block.type === 'task' ? 'task' : ''} ${isEvent ? 'takes-tasks' : ''} ${past ? 'past' : ''} ${short ? 'short' : ''} ${snap ? 'snap-target' : ''}`}
       style={style}
-      role="button"
-      tabIndex={0}
-      aria-label={`${title}, ${fmtTime(start)} – ${fmtTime(end)}${block.kind === 'slot' ? `, ${t('kind.slot')}` : block.kind === 'meeting' ? `, ${t('kind.meeting')}` : ''}`}
+      role="group"
+      aria-label={title}
       onPointerDown={onPointerDown}
-      onClick={dragOk ? undefined : open}
+      onClick={(e) => !dragOk && !isKeyboardClick(e) && open()}
       onContextMenu={onContextMenu}
-      onKeyDown={onKey}
-      aria-haspopup={menuItems.length ? 'menu' : undefined}
-      aria-keyshortcuts={menuItems.length ? 'Shift+F10' : undefined}
     >
       {menu && (
         <BlockMenu
@@ -517,42 +517,51 @@ function Block({ block, hourH, now, snap }) {
           label={title}
           onClose={(back) => {
             setMenu(null);
-            if (back) blockRef.current?.focus();
+            if (back) openRef.current?.focus();
           }}
         />
       )}
-      <div className="bt">
-        {isEvent && kindIcon(block.kind)}
-        <span className="ellipsis">{title}</span>
-      </div>
-      <div className="bm">
-        {fmtTime(start)}
-        {!short && (
-          <>
-            {' '}
-            <span className="bm-end">– {fmtTime(end)}</span>
-          </>
-        )}
-      </div>
+      <button
+        type="button"
+        ref={openRef}
+        className="block-open"
+        aria-label={`${title}, ${fmtTime(start)} – ${fmtTime(end)}${kindName ? `, ${kindName}` : ''}`}
+        onClick={(e) => isKeyboardClick(e) && open()}
+        onKeyDown={onKey}
+        aria-haspopup={menuItems.length ? 'menu' : undefined}
+        aria-keyshortcuts={menuItems.length ? 'Shift+F10' : undefined}
+      >
+        <span className="bt">
+          {isEvent && kindIcon(block.kind)}
+          <span className="ellipsis">{title}</span>
+        </span>
+        <span className="bm">
+          {fmtTime(start)}
+          {!short && (
+            <>
+              {' '}
+              <span className="bm-end">– {fmtTime(end)}</span>
+            </>
+          )}
+        </span>
+      </button>
       {tasks.length > 0 && (
         <ol ref={listRef}>
           {tasks.map((task, i) => (
-            <li
-              key={task.key}
-              className={!task.missing && listOk ? 'movable' : undefined}
-              tabIndex={task.missing ? undefined : 0}
-              aria-keyshortcuts={listOk ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
-              onPointerDown={(e) => taskDown(e, task)}
-              onClick={(e) => taskClick(e, task)}
-              onKeyDown={(e) => onTaskKey(e, task, i)}
-            >
+            <li key={task.key} className={!task.missing && listOk ? 'movable' : undefined} onPointerDown={(e) => taskDown(e, task)}>
               {ins === i && <div className="ins" />}
-              {!task.missing && listOk && (
-                <span className="grip" aria-hidden="true">
-                  <ReOrderDotsVertical16Regular />
-                </span>
+              {task.missing ? (
+                <span className="block-task">{task.title || t('slot.unknownTask')}</span>
+              ) : (
+                <button type="button" className="block-task" aria-keyshortcuts={listOk ? 'Alt+ArrowUp Alt+ArrowDown' : undefined} onClick={(e) => taskClick(e, task)} onKeyDown={(e) => onTaskKey(e, task, i)}>
+                  {listOk && (
+                    <span className="grip" aria-hidden="true">
+                      <ReOrderDotsVertical16Regular />
+                    </span>
+                  )}
+                  {task.title}
+                </button>
               )}
-              {task.missing ? task.title || t('slot.unknownTask') : task.title}
             </li>
           ))}
           {ins === tasks.length && <div className="ins" />}
@@ -614,12 +623,12 @@ function MonthCell({ day, other, today, data, onOpenDay, t, locale }) {
   );
 }
 
-
 /**
  * "Planning": the days from the chosen day as one list, as Google Calendar's schedule, without end
  * either way: four weeks first, four more each time the end of the list scrolls into view
- * (moreSchedule) and four earlier ones when its top does (earlierSchedule; the list keeps its place). Days without anything are left out (today always shows); a month heading starts
- * each new month. A task dropped on a day is planned on it for the whole day, as in the month view.
+ * (moreSchedule) and four earlier ones when its top does (earlierSchedule; the list keeps its
+ * place). Days without anything are left out (today always shows); a month heading starts each new
+ * month. A task dropped on a day is planned on it for the whole day, as in the month view.
  */
 function ScheduleList({ start }) {
   const locale = useLocale();
@@ -712,8 +721,7 @@ function ScheduleItem({ block, day, t }) {
       className="sched-item"
       style={{ '--c': colors.blockColor(block), borderStyle: isTask ? 'dashed' : 'solid', minHeight: scheduleItemHeight(allDay ? null : block.end - block.start) }}
       onPointerDown={(e) => (isTask ? startDrag(e, { type: 'task', task: block.task }, { label: title, onClick: open, source: e.currentTarget }) : null)}
-      onClick={isTask ? undefined : open}
-      onKeyDown={(e) => isTask && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}
+      onClick={(e) => (!isTask || isKeyboardClick(e)) && open()}
     >
       <span className="sched-title">{title}</span>
       <span className="sched-when">{when}</span>
@@ -780,12 +788,12 @@ function MiniMonthBody({ anchor }) {
     <div className="mini-month" role="group" aria-label={t('view.chooseDate')} aria-keyshortcuts="PageUp PageDown" onWheel={onWheel} onKeyDown={onKeyDown}>
       <div className="mini-head">
         <span className="mini-title">{month.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}</span>
-        <button type="button" className="icon-btn" aria-label={t('view.prev')} onClick={() => step(-1)}>
+        <IconButton label={t('view.prevMonth')} onClick={() => step(-1)}>
           <ChevronLeft20Regular />
-        </button>
-        <button type="button" className="icon-btn" aria-label={t('view.next')} onClick={() => step(1)}>
+        </IconButton>
+        <IconButton label={t('view.nextMonth')} onClick={() => step(1)}>
           <ChevronRight20Regular />
-        </button>
+        </IconButton>
       </div>
       <div className="mini-grid">
         {days.slice(0, 7).map((d) => (
