@@ -69,6 +69,16 @@ check_tap() {
   fi
 }
 
+# check_tap_scroll STEP LABEL: as check_tap, scrolling the side menu up first when LABEL is below it.
+check_tap_scroll() {
+  dump
+  if ! $UI find "$OUT/ui.xml" "$2" > /dev/null; then
+    adb shell input swipe 300 1900 300 600 400
+    sleep 1.5
+  fi
+  check_tap "$1" "$2"
+}
+
 # check_pref STEP KEY EXPECTED
 check_pref() {
   local got
@@ -241,7 +251,8 @@ check_text time-running "Offerte uitwerken"
 
 # ------------------------------------------------------------------ new, search, settings
 FLOW=more
-front
+# A fresh start, so these steps don't depend on where the ones before left the app.
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
 check_tap new Nieuw
 back
 check_tap search Zoeken
@@ -253,7 +264,8 @@ back
 back
 front
 check_tap menu Menu
-check_tap settings Instellingen
+check_tap_scroll settings Instellingen
+check_text settings-open Accounts
 check_text settings-projects "Klant Delta"
 adb shell input swipe 540 1800 540 600 400
 sleep 1.5
