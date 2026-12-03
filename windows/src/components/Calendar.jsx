@@ -143,7 +143,7 @@ function TimeGrid({ days }) {
         ))}
       </div>
       {/* Always there, low when empty: the one place to drop a task for a whole day (the date above is no drop target). */}
-      <div className={`allday ${blocks.some((b) => b.allDay.length) ? '' : 'empty'}`} style={{ gridTemplateColumns: cols }}>
+      <div className={`allday ${blocks.some((b) => b.allDay.length) ? '' : 'is-empty'}`} style={{ gridTemplateColumns: cols }}>
         <div className="gutter-label">{t('cal.allDay')}</div>
         {days.map((d, i) => (
           <AllDayCell key={ymd(d)} day={d} items={blocks[i].allDay} />

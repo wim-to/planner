@@ -187,7 +187,7 @@ textarea.input { min-height: 72px; resize: vertical; }
 .day-head .total { margin-left: auto; font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @container (max-width: 72px) { .day-head .total { display: none; } .day-head { padding-left: 2px; padding-right: 2px; } .day-head button { flex-direction: column; gap: 0; } }
 .allday { display: grid; border-bottom: 1px solid var(--border); background: var(--surface); }
-.allday.empty .cell { min-height: 20px; }
+.allday.is-empty .cell { min-height: 20px; }
 /* While a task is dragged, the all-day row shows where a whole-day drop goes. */
 body.dragging-task .allday .cell { outline: 1px dashed var(--border-strong); outline-offset: -3px; border-radius: var(--r-s); }
 .allday .cell { border-left: 1px solid var(--border); padding: 2px; min-height: 28px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
