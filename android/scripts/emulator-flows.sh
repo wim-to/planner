@@ -481,11 +481,27 @@ adb shell "run-as $PKG sh -c 'printf \"view=day\ntheme=light\nlang=nl\n\" > file
 FLOW=widget
 demo_start "view=day\ntheme=light\nlang=nl\n"
 JOB=1347177042   # Alarms.REFRESH_JOB
-# widget_check STEP: the widget on the home screen shows today's all-day item within 30 s.
+# widget_check STEP: the widget on the home screen shows today's all-day item within 30 s. The
+# launcher may have put it on its second page (Home goes back to the first), so both are looked at.
 widget_check() {
+  local start=$SECONDS page=0
   adb shell input keyevent KEYCODE_HOME
   sleep 1
-  check_text "$1" "Verjaardag Lies" 30
+  while :; do
+    dump
+    if $UI find "$OUT/ui.xml" "Verjaardag Lies" --contains > /dev/null; then
+      shot "$FLOW-$1"
+      result OK "$1" "the widget shows Verjaardag Lies after $((SECONDS - start)) s" "$FLOW-$1.png"
+      return
+    fi
+    [ $((SECONDS - start)) -ge 30 ] && break
+    # The other page: to the right from the first, back to the first from the second.
+    if [ $page = 0 ]; then adb shell input swipe 950 1300 150 1300 250; page=1
+    else adb shell input swipe 150 1300 950 1300 250; page=0; fi
+    sleep 2
+  done
+  shot "$FLOW-$1"
+  result FAIL "$1" "the widget doesn't show Verjaardag Lies within 30 s" "$FLOW-$1.png"
 }
 # set_network on|off: what the next start of the app (demo mode) gets.
 set_network() {
