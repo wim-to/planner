@@ -69,19 +69,21 @@ export const googleAcctOf = (x) => (x && isAcct(x.acct) ? x.acct : 'main');
 
 /** What the one date of a ClickUp or Google Tasks task is: its deadline (default) or its planning. */
 const dateIs = (v) => (v === 'planning' ? 'planning' : 'deadline');
+/** `openOnly` (Wim, 2026-12-03, "Alleen onvoltooide taken"): load only open tasks; on unless switched off. */
+const openOnly = (s) => s.openOnly !== false;
 
 function normalizeSource(s) {
   if (!s || typeof s !== 'object') return null;
   if (s.type === 'notion' && typeof s.db === 'string' && s.db) {
     // `manual`: the planning and deadline are exactly the ones chosen (no guess; Wim, 2026-12-03).
     // `mine`: only tasks whose people property `assignee` holds the signed-in Notion user.
-    return withAcct({ ...s, type: 'notion', db: s.db, title: str(s.title), planning: strOrNull(s.planning), deadline: strOrNull(s.deadline), manual: s.manual === true, mine: s.mine === true, assignee: strOrNull(s.assignee) });
+    return withAcct({ ...s, type: 'notion', db: s.db, title: str(s.title), planning: strOrNull(s.planning), deadline: strOrNull(s.deadline), manual: s.manual === true, mine: s.mine === true, assignee: strOrNull(s.assignee), openOnly: openOnly(s) });
   }
   if (s.type === 'clickup' && ['workspace', 'space', 'folder', 'list'].includes(s.level) && s.id != null) {
-    return withAcct({ ...s, type: 'clickup', level: s.level, id: String(s.id), title: str(s.title), mine: s.mine !== false, dateIs: dateIs(s.dateIs) });
+    return withAcct({ ...s, type: 'clickup', level: s.level, id: String(s.id), title: str(s.title), mine: s.mine !== false, dateIs: dateIs(s.dateIs), openOnly: openOnly(s) });
   }
   if (s.type === 'gtasks' && typeof s.id === 'string' && s.id) {
-    return withAcct({ ...s, type: 'gtasks', id: s.id, title: str(s.title), dateIs: dateIs(s.dateIs) }, true);
+    return withAcct({ ...s, type: 'gtasks', id: s.id, title: str(s.title), dateIs: dateIs(s.dateIs), openOnly: openOnly(s) }, true);
   }
   return null;
 }

@@ -9,7 +9,7 @@ const UUID_RE = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{1
 const NOTION_TYPES = ['select', 'multi_select', 'status', 'people', 'checkbox'];
 
 /** The facets of a Notion page's properties (select, multi-select, status, people, checkbox). */
-function notionFacets(properties = {}, skip = []) {
+export function notionFacets(properties = {}, skip = []) {
   const out = [];
   for (const [name, p] of Object.entries(properties)) {
     if (!p || !NOTION_TYPES.includes(p.type) || skip.includes(name)) continue;
@@ -43,7 +43,8 @@ export function entryFacets(entry) {
     if (entry.togglProject) out.push(['prop:Toggl', entry.togglProject]);
     return out;
   }
-  const out = [['src', 'notion']];
+  // The Notion page's own select, multi-select, status, people and checkbox properties (Wim, 2026-12-03).
+  const out = [['src', 'notion'], ...(entry.facets || [])];
   // Extra fields: their text values; ids (people, related pages) and long text are no filter.
   for (const [name, v] of Object.entries(entry.extraValues || {})) {
     const values = Array.isArray(v) ? v : typeof v === 'boolean' ? [v ? 'yes' : 'no'] : [v];

@@ -85,6 +85,11 @@ export function splitDuration(ms) {
   return { h: Math.floor(total / 60), m: total % 60 };
 }
 
+/** "HH:MM" of a moment, for a time field (24-hour, as <input type="time"> wants). */
+export function hhmm(d) {
+  return `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+}
+
 export function clock(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${p2(Math.floor(s / 3600))}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}`;

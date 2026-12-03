@@ -433,14 +433,18 @@ kbd { font: 12px var(--font); border: 1px solid var(--border-strong); border-bot
    Windows shows Mica's solid fallback colour behind the same transparent bars. */
 :root.mica { --layer-border: rgb(0 0 0 / 0.0578); --control: rgb(255 255 255 / 0.7); --control-hover: rgb(0 0 0 / 0.0373); }
 :root.mica[data-theme='dark'] { --layer-border: rgb(0 0 0 / 0.1); --control: rgb(255 255 255 / 0.0605); --control-hover: rgb(255 255 255 / 0.0837); }
-:root.mica body, :root.mica .sidebar, :root.mica .dock, :root.mica .topbar { background: transparent; }
+:root.mica body, :root.mica .dock, :root.mica .topbar { background: transparent; }
+:root.mica .sidebar { background: var(--surface); }
 :root.mica .topbar { border-bottom-color: transparent; }
 :root.mica .topbar .btn, :root.mica .topbar .seg, :root.mica .topbar select.input, :root.mica .topbar .timer-chip { background: var(--control); }
 :root.mica .topbar .btn:hover:not(:disabled), :root.mica .topbar .icon-btn:hover:not(:disabled), :root.mica .main-tabs [role=tab]:hover { background: var(--control-hover); }
 :root.mica .cal-wrap, :root.mica .board-view { border-top: 1px solid var(--layer-border); }
-:root.mica .cal-wrap { border-right: 1px solid var(--layer-border); border-top-right-radius: var(--r-l); }
+/* Kalender and its Taken sidebar are rounded layers too, like the Taken and Tijd boards (Wim, 2026-12-03). */
+:root.mica .cal-wrap, :root.mica .sidebar { border-left: 1px solid var(--layer-border); border-right: 1px solid var(--layer-border); border-top-left-radius: var(--r-l); border-top-right-radius: var(--r-l); overflow: hidden; }
+:root.mica .cal-wrap { margin-left: 8px; }
+:root.mica .sidebar { margin: 0 8px; border-top: 1px solid var(--layer-border); }
+:root.mica .cal-wrap:has(+ .dock) { margin-right: 8px; }
 :root.mica .board-view { border-top-left-radius: var(--r-l); border-top-right-radius: var(--r-l); margin: 0 8px; border-left: 1px solid var(--layer-border); border-right: 1px solid var(--layer-border); }
-:root.mica .sidebar { border-left: 0; }
 .linked-tasks { margin: 0; padding: 0; list-style: none; }
 /* The order numbers take the same width, so the titles line up. */
 .linked-num { min-width: 2.5ch; text-align: right; font-variant-numeric: tabular-nums; flex: none; }

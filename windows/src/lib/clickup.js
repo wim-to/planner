@@ -93,7 +93,7 @@ export function createClickUp(request) {
     statuses: async (listId) => ((await c({ path: `list/${listId}` })).statuses || []).map((s) => ({ name: s.status, color: s.color, type: s.type })),
     /** Open tasks of a source; workspace/space/folder levels go through every team. */
     async tasks(source, { userId, teams }) {
-      const base = { include_closed: false, subtasks: true, ...(source.mine && userId ? { 'assignees[]': [userId] } : {}) };
+      const base = { include_closed: source.openOnly === false, subtasks: true, ...(source.mine && userId ? { 'assignees[]': [userId] } : {}) };
       if (source.level === 'list') return pagedTasks(`list/${source.id}/task`, base);
       if (source.level === 'workspace') return pagedTasks(`team/${source.id}/task`, base);
       const key = source.level === 'space' ? 'space_ids[]' : 'project_ids[]';

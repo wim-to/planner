@@ -96,7 +96,7 @@ test('planned tasks wait for the events of their day, so a task in a slot never 
   assert.equal(dayBlocks({ day, events: [], tasks: [task], meetings: {}, slotCal: 'planner', loadedRange: loaded }).timed.length, 1);
 });
 
-test('deadline buckets: relative periods in time order; planned tasks in the same list; done tasks hidden', () => {
+test('deadline buckets: relative periods in time order; planned tasks in the same list; done tasks in a last bucket', () => {
   const today = new Date(2026, 10, 4); // Wednesday 4 November
   const tasks = [
     { key: 'late', title: 'Te laat', deadline: '2026-11-01' },
@@ -124,6 +124,7 @@ test('deadline buckets: relative periods in time order; planned tasks in the sam
     ['nextMonth', ['dec']],
     ['later', ['jan']],
     ['none', ['none']],
+    ['done', ['done']],
   ]);
   assert.deepEqual(b[1].planned.map((t) => t.key), ['todayPlanned']);
   // One list per bucket: planned tasks sit between the open ones, sorted the same way.

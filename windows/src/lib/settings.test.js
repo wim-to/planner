@@ -29,9 +29,9 @@ test('projects: bad sources dropped, duplicates dropped, time config cleaned', (
   const p = s.projects[0];
   assert.equal(p.name, 'Werk');
   assert.equal(p.color, '#039BE5');
-  assert.deepEqual(p.sources[0], { type: 'notion', db: 'd1', title: '', planning: null, deadline: null, manual: false, mine: false, assignee: null });
-  assert.deepEqual(p.sources[1], { type: 'clickup', level: 'list', id: '5', title: '', mine: true, dateIs: 'deadline' });
-  assert.deepEqual(p.sources[2], { type: 'gtasks', id: 'L1', title: 'Werk', dateIs: 'deadline' });
+  assert.deepEqual(p.sources[0], { type: 'notion', db: 'd1', title: '', planning: null, deadline: null, manual: false, mine: false, assignee: null, openOnly: true });
+  assert.deepEqual(p.sources[1], { type: 'clickup', level: 'list', id: '5', title: '', mine: true, dateIs: 'deadline', openOnly: true });
+  assert.deepEqual(p.sources[2], { type: 'gtasks', id: 'L1', title: 'Werk', dateIs: 'deadline', openOnly: true });
   assert.equal(p.sources.length, 3, 'a Google Tasks source without a list id is dropped');
   assert.equal(p.time.roundingMinutes, 15);
   assert.equal(p.time.descriptionRequired, false);
@@ -164,4 +164,9 @@ test('a manual source uses exactly the chosen dates; an old one still guesses', 
   assert.deepEqual(sourceFields({ planning: null, deadline: null }, props), { planning: 'Gepland', deadline: 'Deadline' });
   const s = normalizeSettings({ projects: [{ id: 'p', sources: [{ type: 'gtasks', id: 'L', dateIs: 'planning' }, { type: 'clickup', level: 'list', id: '1', dateIs: 'x' }] }] });
   assert.deepEqual(s.projects[0].sources.map((x) => x.dateIs), ['planning', 'deadline']);
+});
+
+test('task sources load only open tasks unless "Alleen onvoltooide taken" is switched off', () => {
+  const s = normalizeSettings({ projects: [{ id: 'p', name: 'P', sources: [{ type: 'notion', db: 'd' }, { type: 'clickup', level: 'list', id: '1', openOnly: false }, { type: 'gtasks', id: 'g', openOnly: true }] }] });
+  assert.deepEqual(s.projects[0].sources.map((x) => x.openOnly), [true, false, true]);
 });

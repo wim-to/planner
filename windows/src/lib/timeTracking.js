@@ -3,6 +3,7 @@
 
 import { offsetISO } from './dates.js';
 import { extraValuesFromPage } from './extraFields.js';
+import { notionFacets } from './facets.js';
 import { DATE_FORMATS, formatDate } from './format.js';
 import { withoutHidden } from './projectFilter.js';
 
@@ -154,6 +155,8 @@ export function entryFromPage(page, cfg, projectId) {
     taskIds: ids(cfg.taskRelation),
     opdrachtIds: ids(cfg.opdracht),
     extraValues: extraValuesFromPage(page, cfg.extraProps),
+    // Filter values of the page's other properties (Tijd's filter); the timer's own status is no filter.
+    facets: notionFacets(p, [cfg.status, cfg.running, cfg.done].filter(Boolean)),
   };
 }
 

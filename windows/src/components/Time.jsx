@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowClockwise20Regular, Delete16Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
-import { clock, sameDay } from '../lib/dates.js';
+import { clock, hhmm, sameDay } from '../lib/dates.js';
 import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtShortDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
 import { currentRunning, recentList, runningTimers, startAt } from '../lib/timeTracking.js';
 import { groupByProject } from '../lib/timeGroups.js';
@@ -522,7 +522,10 @@ export function TimerForm({ onDone, task = null }) {
   });
   const [description, setDescription] = useState(task ? task.title : '');
   const [opdracht, setOpdracht] = useState('');
+  // "Begonnen om" shows the current time until it is changed (Wim, 2026-12-03); untouched, the timer starts now.
   const [since, setSince] = useState('');
+  const now = useStore((s) => s.now);
+  const clockNow = hhmm(new Date(now));
   const project = projects.find((p) => p.id === projectId);
   const options = useOpdrachtOptions(project);
   const info = useExtraDefs(projectId);
@@ -554,10 +557,10 @@ export function TimerForm({ onDone, task = null }) {
             ))}
           </select>
         </Field>
-        <Field label={t('timer.startedAt')} hint={t('timer.startedAtHint')}>
-          <input className="input" style={{ width: 'auto', alignSelf: 'flex-start' }} type="time" step="300" value={since} onChange={(e) => setSince(e.target.value)} />
+        <Field label={t('timer.startedAt')}>
+          <input className="input" style={{ width: 'auto', alignSelf: 'flex-start' }} type="time" step="60" value={since || clockNow} onChange={(e) => setSince(e.target.value)} />
         </Field>
-        {project && project.time.opdracht && (
+        {project && project.time && project.time.opdracht && (
           <Field label={t('time.opdracht')}>
             <select className="input" value={opdracht} onChange={(e) => setOpdracht(e.target.value)} disabled={!options}>
               <option value="">{options ? t('time.opdrachtLater') : t('common.loading')}</option>

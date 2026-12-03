@@ -64,3 +64,9 @@ test('tasks by project, in time order, undated last', () => {
   assert.deepEqual(g.map((x) => x.projectId), ['a', null]);
   assert.deepEqual(g[0].tasks.map((x) => x.key), [3, 2, 1]);
 });
+
+test('a Notion time entry filters on its page properties too', () => {
+  const e = { source: 'notion', facets: [['prop:Soort', 'Overleg'], ['prop:Factureerbaar', 'yes']], extraValues: {} };
+  assert.deepEqual(entryFacets(e), [['src', 'notion'], ['prop:Soort', 'Overleg'], ['prop:Factureerbaar', 'yes']]);
+  assert.equal(passes(e, { 'prop:Soort': ['Overleg'] }, entryFacets), true);
+});

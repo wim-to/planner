@@ -552,8 +552,15 @@ function NotionFields({ project, index, src }) {
           <Select value={people.includes(src.assignee) ? src.assignee : people[0]} onChange={(v) => updateSource(project.id, index, { assignee: v })} options={people.map((n) => [n, n])} />
         </Field>
       )}
+      <OpenOnlyCheck project={project} index={index} src={src} />
     </>
   );
+}
+
+/** "Alleen onvoltooide taken" (Wim, 2026-12-03): off, complete tasks load too; Taken shows them only when its filter asks. */
+function OpenOnlyCheck({ project, index, src }) {
+  const t = useT();
+  return <Check label={t('settings.openOnly')} checked={src.openOnly !== false} onChange={(v) => updateSource(project.id, index, { openOnly: v })} />;
 }
 
 /** ClickUp and Google Tasks have one date: the user says whether it is the deadline or the planning. */
@@ -575,12 +582,18 @@ function ClickUpFields({ project, index, src }) {
     <>
       <DateIsField project={project} index={index} src={src} />
       <Check label={t('settings.mine')} checked={src.mine} onChange={(v) => updateSource(project.id, index, { mine: v })} />
+      <OpenOnlyCheck project={project} index={index} src={src} />
     </>
   );
 }
 
 function GoogleTasksFields({ project, index, src }) {
-  return <DateIsField project={project} index={index} src={src} />;
+  return (
+    <>
+      <DateIsField project={project} index={index} src={src} />
+      <OpenOnlyCheck project={project} index={index} src={src} />
+    </>
+  );
 }
 
 /** Notion databases of every connected Notion account; the chosen one carries its `acct`. */
