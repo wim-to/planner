@@ -69,9 +69,13 @@ object Toggl {
 
     fun entryId(togglId: Long) = "toggl:$togglId"
 
-    /** An entry as the `me/time_entries` answer (or an edit's answer) has it; null when it has no usable id or start. */
+    /**
+     * An entry as the `me/time_entries` answer (or an edit's answer) has it; null when it has no
+     * usable id or start, or was deleted in Toggl (`server_deleted_at`).
+     */
     fun parseEntry(o: JsonObject, acct: String = "0"): TogglRawEntry? {
         val id = o.l("id") ?: return null
+        if (!o.s("server_deleted_at").isNullOrBlank()) return null
         val start = Dates.parse(o.s("start"), java.time.ZoneOffset.UTC) ?: return null
         val duration = o.l("duration") ?: 0
         val running = duration < 0
@@ -192,7 +196,9 @@ object Toggl {
 
     fun parseWorkspace(o: JsonObject): TogglWorkspace? = o.l("id")?.let { TogglWorkspace(it, o.s("name").orEmpty()) }
 
-    fun parseClient(o: JsonObject): TogglClientRef? = o.l("id")?.let { TogglClientRef(it, o.s("name").orEmpty()) }
+    /** A client for the "Klant" choice; null for an archived one, which Toggl no longer offers either. */
+    fun parseClient(o: JsonObject): TogglClientRef? =
+        if (o.b("archived") == true) null else o.l("id")?.let { TogglClientRef(it, o.s("name").orEmpty()) }
 
     /** The projects that track time in Toggl, in the order of the settings (the first match wins). */
     fun configs(projects: List<Project>): List<Pair<Project, TogglConfig>> = projects.mapNotNull { p -> p.toggl?.let { p to it } }

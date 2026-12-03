@@ -35,6 +35,28 @@ test('refuses anything outside the allowed shape', () => {
   assert.equal(validate('sync', { method: 'put', path: 'settings', body: { data: {} } }).method, 'PUT');
 });
 
+test('a path can never leave the service base (the sign-in token goes nowhere else)', () => {
+  const escapes = ['http:evil.com/x', 'ftp:evil.com/a', 'calendars/%2e%2e/%2e%2e/oauth2/v3/userinfo', 'calendars/%2E%2E/x', 'calendars/a%2fb', 'calendars/a%2Fb', 'calendars/a%5cb', 'calendars/a%5Cb', 'calendars\\x', 'javascript:alert(1)', 'calendars/./x', 'calendars//x'];
+  for (const path of escapes) {
+    assert.throws(() => validate('google', { path }), /Invalid path/, path);
+    assert.throws(() => buildUrl('google', path, {}), /Invalid path/, path);
+    assert.throws(() => validate('notion', { path }), /Invalid path/, path);
+  }
+  // A colon after the first part is an ordinary character (Google's "calendars/x/events:watch" style).
+  assert.equal(buildUrl('google', 'calendars/a%40b.com/events/abc_20261203T100000Z', {}), 'https://www.googleapis.com/calendar/v3/calendars/a%40b.com/events/abc_20261203T100000Z');
+  // Google Contacts' directory read keeps working: its colon is not read as a scheme.
+  assert.equal(validate('contacts', { path: 'people:listDirectoryPeople' }).path, 'people:listDirectoryPeople');
+  assert.equal(buildUrl('contacts', 'people:listDirectoryPeople', { pageSize: 5 }), 'https://people.googleapis.com/v1/people:listDirectoryPeople?pageSize=5');
+  assert.throws(() => validate('google', { path: 'people:listDirectoryPeople' }), /Invalid path/);
+});
+
+test('a refused path never reaches the network', async () => {
+  const seen = [];
+  const api = createApi({ auth: fakeAuth({ google: 'g1' }), fetchImpl: async (url) => (seen.push(url), { status: 200, text: async () => '{}' }) });
+  for (const path of ['http:evil.com/x', 'ftp:evil.com/a', 'calendars/%2e%2e/%2e%2e/oauth2/v3/userinfo']) await assert.rejects(api.request('google', { path }), /Invalid path/);
+  assert.deepEqual(seen, []);
+});
+
 /** Tokens by service, or by "service:acct" for another account than the default. */
 function fakeAuth(tokens) {
   const key = (s, acct) => (acct && acct !== 'main' ? `${s}:${acct}` : s);

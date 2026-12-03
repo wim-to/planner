@@ -26,6 +26,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
+import to.wim.planner.ui.components.ErrorText
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -73,18 +75,24 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
     var taskId by rememberSaveable { mutableLongStateOf(entry.togglTaskId ?: 0L) }
     var billable by rememberSaveable { mutableStateOf(entry.billable ?: false) }
     var saving by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    // What the form opened with, to know whether closing would lose a change.
+    val opened = rememberSaveable { listOf(description, day, startMin, endMin, projectId, taskId, billable).joinToString("|") }
+    // A running timer's clock, to the second.
+    val tick by vm.now.collectAsState()
 
     val d = LocalDate.parse(day)
     val start = Dates.at(d, startMin, zone)
     val end = if (running) null else Dates.at(d, endMin, zone)
     val edit = TogglEdit(description, projectId.takeIf { it > 0 }, start, end, taskId.takeIf { it > 0 }, billable)
-    val valid = Toggl.validEdit(edit, running) && (!running || start <= model.now)
+    val valid = Toggl.validEdit(edit, running) && (!running || start <= tick)
     FullScreenDialog(
         title = "",
         confirm = stringResource(R.string.action_save),
-        confirmEnabled = valid && !saving,
+        confirmEnabled = valid,
         filledConfirm = true,
+        saving = saving,
+        dirty = listOf(description, day, startMin, endMin, projectId).joinToString("|") != opened,
         onDismiss = onDismiss,
         onConfirm = {
             saving = true
@@ -144,14 +152,14 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
             }
         }
         FormRow(Icons.Outlined.Timer) {
-            val minutes = (((end ?: model.now) - start).coerceAtLeast(0)) / Dates.MINUTE
+            val minutes = (((end ?: tick) - start).coerceAtLeast(0)) / Dates.MINUTE
             val length = Format.duration(minutes, stringResource(R.string.hour_short))
             Text(
                 stringResource(R.string.toggl_entry_duration) + ": " + length +
-                    if (running) " · " + stringResource(R.string.toggl_entry_running) + " " + TimeTracking.clock(model.now - start) else "",
+                    if (running) " · " + stringResource(R.string.toggl_entry_running) + " " + TimeTracking.clock(tick - start) else "",
             )
         }
-        if (!valid) Text(stringResource(R.string.error_end_before_start), Modifier.padding(start = FormIndent, end = 16.dp), color = MaterialTheme.colorScheme.error)
+        if (!valid) ErrorText(stringResource(R.string.error_end_before_start), Modifier.padding(start = FormIndent, end = 16.dp))
         FormDivider()
         FilledTonalButton(
             onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Toggl.TIMER_URL.toUri())) },

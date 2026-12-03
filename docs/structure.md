@@ -43,7 +43,7 @@ planner/
 │   ├── electron/                     Main process; every file but main.cjs/preload.cjs is Electron-free and unit tested
 │   │   ├── main.cjs                  Window, tray, notifications, start with Windows, IPC handlers (sender-checked), app:// protocol
 │   │   ├── preload.cjs               contextBridge → window.plannerAPI
-│   │   ├── apiRequest.cjs            The one network door: fixed host per service, adds the token, renews on 401
+│   │   ├── apiRequest.cjs            The one network door: fixed base address per service (the path is checked so a request can't leave it), adds the token, renews on 401
 │   │   ├── auth.cjs                  Sign-in with Google, Notion and ClickUp (browser + local callback), token renewal
 │   │   ├── tokens.cjs                The sign-ins encrypted at rest with safeStorage (DPAPI)
 │   │   ├── tray.cjs                  Tray menu and tooltip (with the running timer)
@@ -63,7 +63,7 @@ planner/
 │       ├── lib/                      Plain modules, each with a *.test.js where it has logic
 │       │   ├── google.js, notion.js, clickup.js   The Calendar, Notion and ClickUp clients (through the platform's request door)
 │       │   ├── gtasks.js             Google Tasks client and task mapping (with the Google sign-in)
-│       │   ├── toggl.js              Toggl Track: client (GET, edit, delete), scope matching, load throttle
+│       │   ├── toggl.js              Toggl Track: client (GET, start, stop, edit, delete), scope matching, load throttle
 │       │   ├── planning.js           Time-slot descriptions, meeting links, deadline buckets, day layout
 │       │   ├── timeTracking.js       Timer rules shared with Time Tracker for Notion (also Recent, running timers, start again)
 │       │   ├── format.js             Date and time formats of Settings (as Time Tracker)
@@ -75,11 +75,17 @@ planner/
 │       │   ├── notify.js             Which reminders to show when
 │       │   ├── commands.js           Search, keyboard shortcuts, undo
 │       │   ├── newKinds.js           What "+" offers (Afspraak, Tijdslot, Taak, Timer), timer now or for a chosen range, where a task can go
-│       │   ├── recurring.js          "This event / this and following / all" edits
+│       │   ├── recurring.js          "This event / this and following / all" edits; the new series of a split (its COUNT or UNTIL)
+│       │   ├── layers.js             The open layers (panels, pop-ups, menus): Escape closes the top one only
+│       │   ├── formState.js          Form rules: what a reload may overwrite, end after start, when a range needs an end date
+│       │   ├── emptyStates.js        Why Taken or Tijd shows nothing (loading, not set up, filtered, empty); one combined load error
+│       │   ├── uiHelpers.js          Interface rules without a window: keyboard clicks, arrow keys, Tab inside a modal layer
 │       │   ├── guests.js             Guest chips, suggestions and the attendees written to Google
-│       │   ├── calendars.js          Calendars of others: grouping, busy-only events, the address to add one by
+│       │   ├── calendars.js          Calendars of others: grouping, busy-only events; a calendar's Google account, moving or copying an event between calendars
 │       │   ├── onboarding.js         First-run steps
-│       │   ├── dates.js, loadedSpan.js, pkce.js, webSession.js
+│       │   ├── loadedSpan.js         The weeks kept loaded; the load guard (an older load never overwrites newer state)
+│       │   ├── webSession.js         The website's sign-ins and request door (same path check as apiRequest.cjs)
+│       │   ├── dates.js, pkce.js
 │       └── locales/                  nl-BE (default), en-GB, fr, de, es, it
 └── android/                          Android app (Gradle project root)
     ├── build.gradle.kts              Plugin declarations (versions come from the catalog)
@@ -112,22 +118,22 @@ planner/
             │   ├── data/
             │   │   ├── api/          GoogleCalendarClient, GoogleTasksClient, GoogleScope, NotionClient, ClickUpClient, SyncClient, PushClient, Http (retries)
             │   │   ├── auth/         Accounts and Auth: PKCE sign-in through the server, token renewal
-            │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Guests, Agenda, LoadedSpan (weeks kept loaded), TaskProps, SyncMerge, Outbox (offline writes)
+            │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Guests, Agenda, LoadedSpan (weeks kept loaded), TaskProps, SyncMerge, Outbox (offline writes), EventCopy (an event copied to a calendar of another Google account)
             │   │   └── repo/         PlannerRepository, DocSyncer (synced documents), PushRegistrar (push token), AndroidStores (DataStore, tokens, offline copy, outbox file), Notices
             │   ├── notify/           Notifications, Alarms, Background (reschedule, timer notification), Receivers (reminder, Stop, boot, refresh job), TimerPushService (timer pushes)
             │   ├── widget/           Widgets.kt: the five Glance widgets and their receivers
             │   ├── ui/
             │   │   ├── calendar/     TimeGrid (day, 3 days, week; sideways swipe, marking a range), MonthView, MiniMonth, ScheduleView, DayDots, TimeMark
             │   │   ├── tasks/        TasksPanel (the Tasks sheet or pane), PanelFilterSheet (Taken's and Tijd's own filter)
-            │   │   ├── dialogs/      EventDialog, TaskDialog, TimeDialogs (time entry; the new timer, timer-for-a-time, stop and new task sheets), AsSlotSheet (an event into a time slot, from the block menu)
+            │   │   ├── dialogs/      EventDialog, TaskDialog, PlanEdit (when saving a task also writes its planning), TimeDialogs (time entry; the new timer, timer-for-a-time, stop and new task sheets), AsSlotSheet (an event into a time slot, from the block menu)
             │   │   ├── settings/     SettingsScreen, ProjectEditor, ColorPicker
             │   │   ├── time/         TimeScreen (the menu's Tijd: Lopende timers, Recent)
             │   │   ├── onboarding/   First-run steps
             │   │   ├── drag/         Drag and drop between Tasks and the calendar
-            │   │   ├── components/   Shared rows, pickers, InputSheet (bottom-sheet forms), confirmation dialogs, place hints
+            │   │   ├── components/   Shared rows, pickers, InputSheet (bottom-sheet forms), confirmation dialogs, place hints, Kept (form state that survives a rotation; messages above an open form)
             │   │   ├── theme/        Material 3 theme
             │   │   └── MainScreen.kt, PlannerRoot.kt, SearchScreen.kt, Format.kt
-            │   └── viewmodel/        PlannerViewModel, CalendarRange, PanelFilter
+            │   └── viewmodel/        PlannerViewModel, CalendarRange, PanelFilter, FormStore (what open forms hold over a rotation)
             └── res/
                 ├── drawable/, mipmap-anydpi-v26/   Launcher icon layers, place and widget icons
                 ├── layout/                         The widget timer (a ticking Chronometer)

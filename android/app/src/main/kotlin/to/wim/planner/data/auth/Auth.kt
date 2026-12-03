@@ -87,10 +87,10 @@ data class Tokens(
 sealed interface AuthResult {
     data class Success(val tokens: Tokens) : AuthResult
 
-    /** The service refused (code used, refresh token revoked): sign in again. */
+    /** The service refused (code used, refresh token revoked; the server answers 400): sign in again. */
     data class Refused(val error: String) : AuthResult
 
-    /** The server or the network had trouble: keep what we have and try later. */
+    /** The server, the service's rate limit (429) or the network had trouble: keep what we have and try later. */
     data class Failed(val message: String) : AuthResult
 }
 
@@ -115,7 +115,7 @@ class AuthClient(private val http: HttpTransport, private val baseUrl: String = 
     }
 
     companion object {
-        /** Turns the server's answer into an [AuthResult]. */
+        /** Turns the server's answer into an [AuthResult]: only a 400 is a refusal, every other error is temporary. */
         fun parse(status: Int, body: String, now: Long): AuthResult {
             val data = runCatching { PlannerJson.parseToJsonElement(body).jsonObject }.getOrNull()
             val access = data.s("access_token")
@@ -133,7 +133,7 @@ class AuthClient(private val http: HttpTransport, private val baseUrl: String = 
                 )
             }
             val error = data.s("error_description") ?: data.s("error") ?: "HTTP $status"
-            return if (status in 400..499) AuthResult.Refused(error) else AuthResult.Failed(error)
+            return if (status == 400) AuthResult.Refused(error) else AuthResult.Failed(error)
         }
     }
 }

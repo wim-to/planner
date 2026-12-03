@@ -21,7 +21,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Delete
@@ -38,6 +37,14 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.ui.draw.clip
+import to.wim.planner.ui.components.ErrorText
+import to.wim.planner.ui.components.rememberKept
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -66,7 +73,6 @@ import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -166,9 +172,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var location by rememberSaveable { mutableStateOf(existing?.location.orEmpty()) }
     var description by rememberSaveable { mutableStateOf(existing?.description.orEmpty()) }
     var project by rememberSaveable { mutableStateOf(slotInfo?.projectId ?: model.settings.projects.firstOrNull { !it.hidden }?.id) }
-    val slotTasks = remember { mutableStateListOf<Task>().apply { existing?.let { addAll(model.state.membership.members[it.key].orEmpty()) } } }
-    var picking by remember { mutableStateOf(false) }
-    var pickingMeeting by remember { mutableStateOf(false) }
+    val slotTasks = rememberKept { mutableStateListOf<Task>().apply { existing?.let { addAll(model.state.membership.members[it.key].orEmpty()) } } }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    var pickingMeeting by rememberSaveable { mutableStateOf(false) }
     var guests by rememberSaveable(stateSaver = GuestListSaver) { mutableStateOf(existing?.let { Guests.of(it.attendees) }.orEmpty()) }
     var guestText by rememberSaveable { mutableStateOf("") }
     val contacts by vm.repo.contacts.collectAsState()
@@ -178,8 +184,11 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var askNotify by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
     var askInvite by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
     var askScope by remember { mutableStateOf<((SeriesScope) -> Unit)?>(null) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    // What the form held when it opened: closing it with something else in it asks first.
+    val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }).joinToString("\u0001")
+    val opened = rememberSaveable { filled }
 
     val d = LocalDate.parse(day)
     val ed = LocalDate.parse(endDay)
@@ -236,8 +245,10 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     FullScreenDialog(
         title = "",
         confirm = if (!canEdit) null else stringResource(if (existing == null) R.string.action_create else R.string.action_save),
-        confirmEnabled = valid && !saving,
+        confirmEnabled = valid,
         filledConfirm = true,
+        dirty = canEdit && filled != opened,
+        saving = saving,
         onDismiss = onDismiss,
         onConfirm = ::save,
         actions = {
@@ -325,7 +336,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             if (!allDay) TimeText(stringResource(R.string.field_end), endMin, { endMin = it }, enabled = canEdit)
         }
         if (!valid && cal.isNotEmpty()) {
-            Text(stringResource(R.string.error_end_before_start), Modifier.padding(start = FormIndent, end = 16.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            ErrorText(stringResource(R.string.error_end_before_start), Modifier.padding(start = FormIndent, end = 16.dp, bottom = 8.dp))
         }
         FormDivider()
         if (isSlot) {
@@ -622,7 +633,13 @@ private fun Invitation(e: CalEvent, vm: PlannerViewModel, context: android.conte
             val label = stringResource(R.string.invitation)
             FlowRow(Modifier.weight(1f).semantics { contentDescription = label }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("accepted" to R.string.rsvp_yes, "declined" to R.string.rsvp_no, "tentative" to R.string.rsvp_maybe).forEach { (value, l) ->
-                    FilterChip(selected = me.response == value, onClick = { vm.respond(e, value) }, label = { Text(stringResource(l)) }, modifier = Modifier.heightIn(min = 48.dp))
+                    FilterChip(
+                        selected = me.response == value,
+                        onClick = { vm.respond(e, value) },
+                        label = { Text(stringResource(l)) },
+                        leadingIcon = if (me.response == value) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    )
                 }
             }
         }
@@ -642,7 +659,7 @@ private val GuestListSaver = listSaver<List<Guest>, String>(
 )
 
 /**
- * "Gasten toevoegen": the guests as chips (tap one to remove it), an address field (Done, comma or
+ * "Gasten toevoegen": the guests as chips (the cross removes one), an address field (Done, comma or
  * semicolon adds it) and suggestions from the guests of the loaded events and your Google Contacts.
  * [reauth]: the Google sign-in lacks the contacts scopes; [onSignIn] signs in to Google again.
  */
@@ -662,12 +679,17 @@ private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, te
                 FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     guests.forEach { g ->
                         val remove = stringResource(R.string.guest_remove, g.name.ifEmpty { g.email })
+                        // Only the cross removes a guest: a tap on the name must not lose one by accident.
                         InputChip(
                             selected = false,
-                            onClick = { onChange(Guests.remove(guests, g.email)) },
+                            onClick = {},
                             label = { Text(g.name.ifEmpty { g.email }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            trailingIcon = { Icon(Icons.Rounded.Close, null, Modifier.size(InputChipDefaults.IconSize)) },
-                            modifier = Modifier.semantics { contentDescription = remove },
+                            trailingIcon = {
+                                Box(
+                                    Modifier.size(24.dp).clip(CircleShape).clickable(onClickLabel = remove, role = Role.Button) { onChange(Guests.remove(guests, g.email)) }.semantics { contentDescription = remove },
+                                    contentAlignment = Alignment.Center,
+                                ) { Icon(Icons.Rounded.Close, null, Modifier.size(InputChipDefaults.IconSize)) }
+                            },
                         )
                     }
                 }
@@ -686,7 +708,7 @@ private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, te
         }
     }
     if (invalid.isNotEmpty()) {
-        Text(stringResource(R.string.guest_invalid, invalid), Modifier.padding(start = FormIndent, end = 16.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        ErrorText(stringResource(R.string.guest_invalid, invalid), Modifier.padding(start = FormIndent, end = 16.dp, bottom = 8.dp))
     }
     if (reauth) {
         Row(Modifier.padding(start = FormIndent, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -726,20 +748,19 @@ fun ScopeDialog(onPick: (SeriesScope) -> Unit, onDismiss: () -> Unit) {
 /** Choose a task (for a slot): open tasks first, by title. */
 @Composable
 fun TaskPicker(tasks: List<Task>, onPick: (Task) -> Unit, onDismiss: () -> Unit) {
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     InputSheet(
         title = stringResource(R.string.slot_add_task),
         onDismiss = onDismiss,
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     ) {
         OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.search)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        val list = tasks.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }.sortedBy { it.title.lowercase() }.take(40)
-        if (list.isEmpty()) Text(stringResource(R.string.tasks_empty), Modifier.padding(top = 12.dp))
-        androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 360.dp)) {
-            items(list.size) { i ->
-                val t = list[i]
+        val list = remember(tasks, query) { tasks.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }.sortedBy { it.title.lowercase() } }
+        if (list.isEmpty()) Text(stringResource(if (query.isBlank()) R.string.tasks_empty else R.string.search_no_results), Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyColumn(Modifier.heightIn(max = 360.dp)) {
+            items(list, key = { it.id }) { t ->
                 ListItem(
-                    headlineContent = { Text(t.title) },
+                    headlineContent = { Text(t.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(Format.value(t.ps).ifEmpty { stringResource(R.string.not_planned) }) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier.selectable(false, onClick = { onPick(t) }, role = Role.Button),

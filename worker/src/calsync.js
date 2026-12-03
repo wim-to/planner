@@ -1,8 +1,7 @@
 // Calendar sync for Planner ("Agendasynchronisatie"): copies events from source calendars into a
 // destination calendar, on a schedule, without any app being open. A port of the owner's Apps
-// Script "Calendar Sync" with the same settings (settings key `calsync`, same field names) and the
-// same label in the copies' description (`<SYNC_TAG> <iCalUID>`), so copies made by the Apps Script
-// are taken over instead of duplicated.
+// Script "Calendar Sync" with the same settings (settings key `calsync`) and the same label in the
+// copies' description (`<SYNC_TAG> <iCalUID>`), so copies made by the Apps Script are taken over.
 //
 //   PUT    /calsync/token  {refresh_token}  turn automatic sync on: keeps the Google refresh token,
 //                                          encrypted, so the scheduled run can sign in by itself
@@ -11,11 +10,9 @@
 //   POST   /calsync/run                     run now with the caller's own access token
 //   POST   /calsync/clear {calendarId}      delete the copies made by the sync in a saved destination
 //
-// All of them take `Authorization: Bearer <Google access token>` like /sync. The scheduled handler
-// (cron, every 15 minutes) runs every account whose frequency is due. A run is limited to a budget
-// of Google API calls (the Workers Free plan allows 50 per run). It is idempotent, so a run that
-// stops at the budget simply continues on the next tick; leftovers are only removed after a run
-// that read every source completely, as in the Apps Script.
+// All of them take `Authorization: Bearer <Google access token>` like /sync. The cron (every 15
+// minutes) runs every account whose frequency is due, within a budget of Google API calls (the
+// Workers Free plan allows 50 per run). A run that stops at the budget continues on the next tick.
 
 import { exchangeToken } from './oauth.js';
 import { googleUser, storageKey } from './sync.js';
@@ -32,8 +29,6 @@ const json = (status, body) =>
     status,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
-
-// ---------- encryption of the stored refresh token (AES-GCM, key derived from STATE_SECRET) ----------
 
 async function aesKey(secret) {
   const raw = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`planner-calsync:${secret}`));
@@ -58,8 +53,6 @@ export async function unseal(sealed, secret) {
   }
 }
 
-// ---------- pure sync logic (no network), tested on its own ----------
-
 const toInt = (value) => Math.max(0, parseInt(value, 10) || 0);
 export const bufferMs = (hours, minutes) => (toInt(hours) * 60 + toInt(minutes)) * 60 * 1000;
 const escapeRegExp = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -67,7 +60,7 @@ const isAllDay = (event) => Boolean(event.start && event.start.date);
 /** Start of an event in ms; all-day dates count from midnight UTC (only used for matching). */
 export const startMs = (event) => (isAllDay(event) ? Date.parse(`${event.start.date}T00:00:00Z`) : Date.parse(event.start.dateTime));
 
-/** The destination event (Calendar API body) for one source event, as prepareEventData did. */
+/** The destination event (Calendar API body) for one source event. */
 export function copyOf(source, config, tag) {
   let summary = source.summary || '';
   let description = source.description || '';
@@ -108,6 +101,29 @@ export function copyOf(source, config, tag) {
   return body;
 }
 
+/** The calendar date (YYYY-MM-DD) of a moment in a time zone; UTC when the zone is unknown. */
+function localDate(ms, timeZone) {
+  const format = (zone) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+  try {
+    return format(timeZone || 'UTC');
+  } catch {
+    return format('UTC');
+  }
+}
+
+/**
+ * Whether the copy of a source event falls in [min, max), the part of the destination a run reads.
+ * A timed copy is wider than its source by the buffers, so a source that just ended can still have
+ * a running copy. All-day events get no buffer and count in the source calendar's time zone.
+ */
+export function copyInWindow(source, config, min, max, timeZone) {
+  if (!source.start || !source.end) return true;
+  if (isAllDay(source)) return localDate(min, timeZone) < source.end.date && source.start.date <= localDate(max, timeZone);
+  const start = Date.parse(source.start.dateTime) - bufferMs(config.bufferBeforeH, config.bufferBeforeM);
+  const end = Date.parse(source.end.dateTime) + bufferMs(config.bufferAfterH, config.bufferAfterM);
+  return end > min && start < max;
+}
+
 const sameTime = (a, b) => (a.date || null) === (b.date || null) && (a.date ? true : Date.parse(a.dateTime) === Date.parse(b.dateTime));
 
 /** The fields of `existing` that differ from `wanted`, or null when nothing changed. */
@@ -131,7 +147,8 @@ export function patchFor(existing, wanted) {
  */
 export function planJob(job, destEvents, sources) {
   const tag = job.SYNC_TAG;
-  const regex = new RegExp(`${escapeRegExp(tag)}\\s*([\\w.@-]+)`);
+  // The copy's description is `<tag> <iCalUID>`, then a blank line and the source's own description.
+  const regex = new RegExp(`${escapeRegExp(tag)}\\s*(\\S+)`);
   const managed = new Map();
   const remove = [];
   for (const event of destEvents) {
@@ -185,8 +202,6 @@ export function isDue(calsync, state, now) {
   return !state.lastRun || now - state.lastRun >= frequency * 60 * 1000 - 60 * 1000;
 }
 
-// ---------- running against the Calendar API ----------
-
 class BudgetSpent extends Error {}
 
 /** fetch with a counter: throws BudgetSpent instead of going over the budget. */
@@ -198,15 +213,17 @@ function budgeted(fetchImpl, accessToken, budget) {
     counter.used += 1;
     const headers = { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' };
     if (init.body) headers['Content-Type'] = 'application/json';
-    const response = await fetchImpl(`${API}${path}`, { ...init, headers });
-    return response;
+    return fetchImpl(`${API}${path}`, { ...init, headers });
   };
   return { call, counter };
 }
 
 const calPath = (id) => `/calendars/${encodeURIComponent(id)}/events`;
 
-/** All events of a calendar in [min, max) (single instances); null when the calendar can't be read. */
+/**
+ * All events of a calendar in [min, max) (single instances), with the calendar's time zone as
+ * `events.timeZone`; null when the calendar can't be read.
+ */
 async function listEvents(call, calendarId, min, max) {
   const events = [];
   let pageToken = '';
@@ -217,6 +234,7 @@ async function listEvents(call, calendarId, min, max) {
     if (!response.ok) return null;
     const page = await response.json();
     events.push(...(page.items || []));
+    if (typeof page.timeZone === 'string') events.timeZone = page.timeZone;
     pageToken = page.nextPageToken || '';
   } while (pageToken);
   return events;
@@ -245,8 +263,12 @@ export async function runAccount(calsync, accessToken, fetchImpl, { now = Date.n
       const sources = [];
       for (const config of Array.isArray(job.SOURCES) ? job.SOURCES : []) {
         if (!config || typeof config.id !== 'string' || config.id === dest) continue;
-        const events = await listEvents(call, config.id, min, max);
-        sources.push({ config, events: events || [], ok: Boolean(events) });
+        // Read wider by this source's buffers, then keep the events whose copy is in the window.
+        const from = new Date(now - bufferMs(config.bufferAfterH, config.bufferAfterM));
+        const until = new Date(max.getTime() + bufferMs(config.bufferBeforeH, config.bufferBeforeM));
+        const events = await listEvents(call, config.id, from, until);
+        const inWindow = events ? events.filter((event) => copyInWindow(event, config, now, max.getTime(), events.timeZone)) : [];
+        sources.push({ config, events: inWindow, ok: Boolean(events) });
         if (!events) result.ok = false;
       }
       const plan = planJob(job, destEvents, sources);
@@ -274,7 +296,7 @@ export async function clearCopies(calsync, calendarId, accessToken, fetchImpl, {
   try {
     const events = await listEvents(call, calendarId, new Date('2000-01-01T00:00:00Z'), new Date('2100-01-01T00:00:00Z'));
     if (!events) return { status: 502, body: { error: 'calendar_unreachable' } };
-    const regex = new RegExp(`${escapeRegExp(job.SYNC_TAG)}\\s*[\\w.@-]+`);
+    const regex = new RegExp(`${escapeRegExp(job.SYNC_TAG)}\\s*\\S+`);
     for (const event of events) {
       if (!regex.test(event.description || '')) continue;
       const response = await call(`${calPath(calendarId)}/${encodeURIComponent(event.id)}?sendUpdates=none`, { method: 'DELETE' });
@@ -287,13 +309,22 @@ export async function clearCopies(calsync, calendarId, accessToken, fetchImpl, {
   return { status: 200, body: { deleted, more } };
 }
 
-// ---------- HTTP endpoints and the scheduled handler ----------
-
 const budgetOf = (env) => Math.max(5, parseInt(env.CALSYNC_BUDGET, 10) || DEFAULT_BUDGET);
 
 async function readSettings(env, sub) {
   const doc = await env.SYNC.get(storageKey(sub, 'settings'), 'json');
   return (doc && doc.data && doc.data.calsync) || null;
+}
+
+/**
+ * Saves the outcome of a run on top of the state as it is now, not as it was read before the run:
+ * turning the sync off during a run must not bring the token back. `dropToken` is the sealed token
+ * Google refused; it is only removed while it is still the stored one.
+ */
+async function saveRun(env, sub, lastRun, result, dropToken = null) {
+  const latest = (await env.SYNC.get(stateKey(sub), 'json')) || {};
+  if (dropToken && latest.rt === dropToken) delete latest.rt;
+  await env.SYNC.put(stateKey(sub), JSON.stringify({ ...latest, lastRun, result }));
 }
 
 /** A short-lived lock so a manual run and a scheduled run of the same account don't overlap. */
@@ -334,7 +365,7 @@ export async function handleCalsync(request, env, fetchImpl = fetch, now = Date.
     if (typeof refreshToken !== 'string' || !refreshToken || refreshToken.length > 2048) return json(400, { error: 'invalid_request' });
     // The refresh token must work and belong to the same Google account as the caller.
     const renewed = await exchangeToken('google', env, { grant_type: 'refresh_token', refresh_token: refreshToken }, fetchImpl);
-    if (renewed.status !== 200) return json(400, { error: 'invalid_grant' });
+    if (renewed.status !== 200) return json(renewed.status, { error: renewed.body.error });
     const owner = await googleUser(new Request(request.url, { headers: { Authorization: `Bearer ${renewed.body.access_token}` } }), env, fetchImpl, now);
     if (owner !== sub) return json(400, { error: 'wrong_account' });
     await env.SYNC.put(stateKey(sub), JSON.stringify({ ...state, rt: await seal(refreshToken, env.STATE_SECRET) }));
@@ -346,7 +377,7 @@ export async function handleCalsync(request, env, fetchImpl = fetch, now = Date.
   if (route === 'POST /calsync/run') {
     const result = await withLock(env, sub, now, () => runAccount(calsync, accessToken, fetchImpl, { now, budget: budgetOf(env) }));
     if (!result) return json(409, { error: 'busy' });
-    await env.SYNC.put(stateKey(sub), JSON.stringify({ ...state, lastRun: now, result }));
+    await saveRun(env, sub, now, result);
     return json(200, result);
   }
 
@@ -379,15 +410,14 @@ export async function scheduledCalsync(env, fetchImpl = fetch, now = Date.now())
       budget -= 1;
       if (renewed.status !== 200) {
         // A revoked or expired sign-in: stop and let the app ask to turn the sync on again.
-        const result = { ok: false, error: renewed.body.error === 'invalid_grant' ? 'reauth' : 'service_error' };
-        const next = renewed.body.error === 'invalid_grant' ? { lastRun: now, result } : { ...state, lastRun: now, result };
-        await env.SYNC.put(name, JSON.stringify(next));
+        const refused = renewed.body.error === 'invalid_grant';
+        await saveRun(env, sub, now, { ok: false, error: refused ? 'reauth' : 'service_error' }, refused ? state.rt : null);
         continue;
       }
       const result = await withLock(env, sub, now, () => runAccount(calsync, renewed.body.access_token, fetchImpl, { now, budget }));
       if (!result) continue;
       budget -= result.calls;
-      await env.SYNC.put(name, JSON.stringify({ ...state, lastRun: now, result }));
+      await saveRun(env, sub, now, result);
       ran += 1;
     }
     cursor = page.list_complete ? undefined : page.cursor;

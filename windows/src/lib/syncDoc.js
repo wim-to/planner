@@ -56,13 +56,26 @@ export function mergeDoc(kind, remote, local, dirty) {
 
 export const emptyPlanning = () => ({ plans: {}, meetings: {} });
 
+export const SYNC_DOCS = ['settings', 'planning'];
+/** Where a synced document keeps its local copy ({data, base, dirty}). */
+export const syncKey = (name) => `planner.sync.${name}`;
+
+/**
+ * Forgets the local copy of every synced document (data, base and unsent changes). For signing
+ * out of the main Google account: the documents belong to that account, and the next account
+ * must not get them, or upload them as its own.
+ */
+export function clearSyncState(storage, names = SYNC_DOCS) {
+  for (const name of names) storage.set(syncKey(name), null);
+}
+
 /**
  * request(method, body) -> {status, data}: GET/PUT /sync/<name>.
  * storage: {get(key), set(key, value)}. onData(data, {remote}) after a pull or merge changed it.
  * onStatus('saved'|'saving'|'offline'|'error').
  */
 export function createSyncDoc({ name, kind, request, storage, initial, normalize = (x) => x, onData = () => {}, onStatus = () => {}, debounceMs = 1000, setTimer = setTimeout, clearTimer = clearTimeout }) {
-  const key = `planner.sync.${name}`;
+  const key = syncKey(name);
   const saved = storage.get(key);
   const state = {
     data: normalize(saved && saved.data ? saved.data : initial),
@@ -72,6 +85,8 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
   let rev = Object.values(state.dirty).reduce((m, r) => Math.max(m, r), 0);
   let timer = null;
   let busy = null;
+  // Goes up with every reset: an answer for the account before it is not taken.
+  let generation = 0;
 
   const persist = () => storage.set(key, { data: state.data, base: state.base, dirty: state.dirty });
   const dirtyKeys = () => Object.keys(state.dirty);
@@ -116,8 +131,10 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
   async function pushOnce() {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const sentRev = rev;
+      const gen = generation;
       onStatus('saving');
       const res = await request('PUT', { data: state.data, baseUpdatedAt: state.base });
+      if (gen !== generation) return false;
       if (res.status === 200 && res.data && res.data.updatedAt) {
         state.base = res.data.updatedAt;
         for (const [k, r] of Object.entries(state.dirty)) if (r <= sentRev) delete state.dirty[k];
@@ -146,7 +163,9 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
 
   function pull() {
     return run(async () => {
+      const gen = generation;
       const res = await request('GET');
+      if (gen !== generation) return false;
       if (res.status === 200 && res.data) {
         if (res.data.updatedAt !== state.base) adopt(res.data.data, res.data.updatedAt);
       } else if (res.status !== 404) {
@@ -173,5 +192,17 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
       return push();
     },
     isDirty: () => dirtyKeys().length > 0,
+    /** Back to the empty document with nothing to send (main sign-out); the stored copy is removed. */
+    reset() {
+      if (timer) clearTimer(timer);
+      timer = null;
+      generation += 1;
+      state.data = normalize(structuredClone(initial));
+      state.base = 0;
+      state.dirty = {};
+      storage.set(key, null);
+      onStatus('saved');
+      return state.data;
+    },
   };
 }

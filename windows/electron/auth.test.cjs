@@ -40,6 +40,9 @@ test('sessionFrom keeps the refresh token, computes the expiry and reads the Goo
   assert.equal(sessionFrom('google', { access_token: 'a', id_token: idToken({ email: 'wim@example.com' }) }).email, 'wim@example.com');
   assert.equal(sessionFrom('google', { access_token: 'b' }, { email: 'wim@example.com' }).email, 'wim@example.com', 'kept on renewal');
   assert.equal(emailFromIdToken('garbage'), '');
+  assert.equal(sessionFrom('google', { access_token: 'a', email: 'plain@example.com' }).email, 'plain@example.com', 'the server sends a plain e-mail field');
+  assert.equal(sessionFrom('google', { access_token: 'a', email: 'plain@example.com', id_token: idToken({ email: 'wim@example.com' }) }).email, 'plain@example.com');
+  assert.equal(sessionFrom('google', { access_token: 'a', email: 42 }, { email: 'wim@example.com' }).email, 'wim@example.com', 'a value that is no address is ignored');
 });
 
 test('expired accounts stay listed until connected again under the same name', () => {
@@ -104,6 +107,18 @@ test('renews Google five minutes before expiry; a refused refresh asks to sign i
   answer = reply(400, { error: 'invalid_grant' });
   assert.equal(await auth.refresh('google', 'b'), null);
   assert.deepEqual(auth.accounts().google, { connected: false, expired: true });
+});
+
+test('a rate limit or server error on renewal keeps the Google sign-in (only 400 asks to sign in again)', async () => {
+  for (const [status, error] of [[429, 'rate_limited'], [502, 'bad_gateway'], [500, 'error'], [503, 'unavailable']]) {
+    const tokens = memTokens();
+    tokens.set('google', { accessToken: 'a', refreshToken: 'r', expiresAt: null });
+    const auth = createAuth({ tokens, flags: memFlags(), openBrowser: () => {}, fetchImpl: async () => reply(status, { error }) });
+    await assert.rejects(auth.refresh('google', 'a'), /Could not renew/);
+    assert.equal(auth.accounts().google.connected, true, `HTTP ${status} is temporary`);
+    assert.equal(tokens.get('google').refreshToken, 'r');
+    assert.equal(await auth.token('google'), 'a');
+  }
 });
 
 /**
@@ -332,6 +347,19 @@ test('a Notion 401 asks the server to renew that account; 410 marks only that on
   server.expiredAccounts = [{ service: 'notion', acct: '0' }];
   await auth.sync();
   assert.deepEqual(auth.accounts().notion, { connected: false, expired: true });
+});
+
+test('a rate limit or server error while renewing a Notion account keeps that account', async () => {
+  for (const [status, error] of [[429, 'rate_limited'], [502, 'bad_gateway']]) {
+    const tokens = withGoogle();
+    const server = tokenServer({ notion: [{ acct: '0', access_token: 'n1', expires_at: null, workspace_name: 'Werk' }] });
+    server.refreshAnswer = reply(status, { error });
+    const auth = createAuth({ tokens, flags: memFlags(), openBrowser: () => {}, fetchImpl: server.fetchImpl });
+    await auth.sync();
+    await assert.rejects(auth.refresh('notion', 'n1', '0'), /Could not renew/);
+    assert.equal(auth.accounts().notion.connected, true, `HTTP ${status} is temporary`);
+    assert.equal(auth.accounts().list.notion[0].expired, undefined);
+  }
 });
 
 test('ClickUp is not renewed: a 401 only picks up a newer token from the server', async () => {

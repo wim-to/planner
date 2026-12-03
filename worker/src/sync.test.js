@@ -77,6 +77,8 @@ test('missing, foreign and invalid tokens, unknown documents and bad bodies are 
     [req('/sync/settings', { method: 'DELETE', token: 'good-a1' }), 405],
     [req('/sync/settings', { method: 'PUT', token: 'good-a1', body: 'not json' }), 400],
     [req('/sync/settings', { method: 'PUT', token: 'good-a1', body: { nothing: true } }), 400],
+    [req('/sync/settings', { method: 'PUT', token: 'good-a1', body: { data: [{ a: 1 }] } }), 400],
+    [req('/sync/settings', { method: 'PUT', token: 'good-a1', body: { data: 'text' } }), 400],
     [req('/sync/settings', { method: 'PUT', token: 'good-a1', body: { data: { big: 'x'.repeat(300 * 1024) } } }), 413],
   ];
   for (const [r, status] of cases) assert.equal((await handleRequest(r, env, g.fetchImpl)).status, status, `${r.method} ${r.url}`);

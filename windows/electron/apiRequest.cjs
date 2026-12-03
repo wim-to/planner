@@ -55,6 +55,18 @@ const MAX_BODY = 512 * 1024;
 const ACCT_RE = /^(0|a[a-z0-9]{10})$/;
 // Percent-encoded path characters; no "?", "#", backslash or spaces.
 const PATH_RE = /^[A-Za-z0-9\-._~%@:+!$&'()*,;=/]+$/;
+// An encoded dot, slash or backslash: a server may decode it into "../" and leave the service's base.
+const ENCODED_STEP_RE = /%(2e|2f|5c)/i;
+
+/** Throws unless `path` stays under the service's base once it is made into a URL. */
+function checkPath(service, path) {
+  if (typeof path !== 'string' || !path || path.length > 600 || !PATH_RE.test(path)) throw new Error('Invalid path');
+  if (path.startsWith('/') || path.includes('\\') || ENCODED_STEP_RE.test(path)) throw new Error('Invalid path');
+  const parts = path.split('/');
+  if (parts.some((part) => part === '..' || part === '.' || part === '')) throw new Error('Invalid path');
+  // "http:evil.com/x" would be read as an address of its own; Google Contacts' fixed paths are the one exception.
+  if (parts[0].includes(':') && !(service === 'contacts' && CONTACTS_PATHS.includes(path))) throw new Error('Invalid path');
+}
 
 function isScalar(v) {
   return typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v));
@@ -67,8 +79,7 @@ function validate(service, req) {
   const method = String(req.method || 'GET').toUpperCase();
   if (!METHODS[service].includes(method)) throw new Error('Method not allowed');
   const path = req.path;
-  if (typeof path !== 'string' || !path || path.length > 600 || !PATH_RE.test(path)) throw new Error('Invalid path');
-  if (path.startsWith('/') || path.split('/').some((part) => part === '..' || part === '.' || part === '')) throw new Error('Invalid path');
+  checkPath(service, path);
   if (service === 'sync' && !SYNC_DOCS.includes(path)) throw new Error('Invalid path');
   if (service === 'contacts' && !CONTACTS_PATHS.includes(path)) throw new Error('Invalid path');
   if (service === 'calsync' && !CALSYNC.includes(`${method} ${path}`)) throw new Error('Invalid path');
@@ -108,8 +119,13 @@ function validate(service, req) {
   return { method, path, query, body, acct };
 }
 
+/** The address of a request; throws when it would leave the service's base (the token never goes elsewhere). */
 function buildUrl(service, path, query) {
-  const url = new URL(path, BASES[service]);
+  if (!Object.hasOwn(BASES, service)) throw new Error('Unknown service');
+  checkPath(service, path);
+  const base = BASES[service];
+  const url = new URL(base + path);
+  if (url.origin !== new URL(base).origin || !url.href.startsWith(base)) throw new Error('Invalid path');
   for (const [key, value] of Object.entries(query || {})) {
     for (const v of Array.isArray(value) ? value : [value]) url.searchParams.append(key, String(v));
   }

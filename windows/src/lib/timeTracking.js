@@ -268,17 +268,26 @@ export function pickOpdracht(options, remembered) {
   return null;
 }
 
-/** Minutes logged per day key (YYYY-MM-DD) for the day totals; running entries count until now. */
+/**
+ * Minutes logged per day key (YYYY-MM-DD) for the day totals; running entries count until now. An
+ * entry that crosses midnight counts on each day for the part that falls on it.
+ */
 export function totalsByDay(entries, now, dayKey) {
-  const out = {};
+  const ms = {};
   for (const e of entries) {
     if (!e.start) continue;
     const end = e.end || (e.running ? now : null);
-    if (!end) continue;
-    const k = dayKey(e.start);
-    out[k] = (out[k] || 0) + Math.max(0, Math.round((end - e.start) / MIN));
+    if (!end || end <= e.start) continue;
+    let from = e.start;
+    while (from < end) {
+      const midnight = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1);
+      const to = midnight < end ? midnight : end;
+      const k = dayKey(from);
+      ms[k] = (ms[k] || 0) + (to - from);
+      from = to;
+    }
   }
-  return out;
+  return Object.fromEntries(Object.entries(ms).map(([k, v]) => [k, Math.round(v / MIN)]));
 }
 
 /** The confirmation for deleting an entry, as translation keys. Deleting a running timer cancels
@@ -299,8 +308,6 @@ export function startAt(hhmm, now = new Date()) {
   return d;
 }
 
-/** "HH:MM" as the first such moment after `start`: the chosen end of a running timer. Empty
- *  means now. A time before the start is the next day. */
 /** True when an "Einde" `hhmm` falls on the day after the start (it is before the start time): "Bedoel je de volgende dag?". */
 export function stopAtNextDay(start, hhmm) {
   if (!/^(\d{1,2}):(\d{2})$/.test(hhmm || '')) return false;
@@ -308,6 +315,8 @@ export function stopAtNextDay(start, hhmm) {
   return end.getDate() !== start.getDate() || end.getMonth() !== start.getMonth() || end.getFullYear() !== start.getFullYear();
 }
 
+/** "HH:MM" as the first such moment after `start`: the chosen end of a running timer. Empty
+ *  means now. A time before the start is the next day. */
 export function stopAt(start, hhmm, now = new Date()) {
   const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || '');
   if (!m) return now;

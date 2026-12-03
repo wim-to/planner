@@ -1,5 +1,5 @@
 // The extra fields of a project's time database on the timer forms (new timer, the Tijd panel,
-// the stop dialog): one input per Notion type. The label is the property's own name.
+// the stop form): one input per Notion type. The label is the property's own name.
 import { useEffect, useState } from 'react';
 import { ErrorCircle16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
@@ -33,9 +33,9 @@ export function useExtraDefs(projectId) {
   return info;
 }
 
-export function ExtraInput({ def, value, onChange, onCommit, invalid, id }) {
+export function ExtraInput({ def, value, onChange, onCommit, invalid, id, describedBy, required }) {
   const t = useT();
-  const common = { id, className: 'input', 'aria-invalid': invalid || undefined, onBlur: onCommit, style: invalid ? { borderColor: 'var(--danger)' } : undefined };
+  const common = { id, className: 'input', 'aria-invalid': invalid || undefined, 'aria-describedby': describedBy, 'aria-required': required || undefined, onBlur: onCommit };
   const text = (type, extra = {}) => <input {...common} {...extra} type={type} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
   switch (def.type) {
     case 'number':
@@ -70,7 +70,7 @@ export function ExtraInput({ def, value, onChange, onCommit, invalid, id }) {
     case 'multi_select': {
       const list = Array.isArray(value) ? value : [];
       return (
-        <div className="row" style={{ flexWrap: 'wrap', gap: 4, ...(invalid ? { outline: '1px solid var(--danger)', borderRadius: 4, padding: 2 } : {}) }} role="group" aria-labelledby={`${id}-l`}>
+        <div className="row wrap" style={{ gap: 4 }} role="group" aria-labelledby={`${id}-l`} aria-describedby={describedBy} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && onCommit && onCommit()}>
           {(def.options || []).map((o) => {
             const on = list.includes(o.name);
             return (
@@ -89,36 +89,63 @@ export function ExtraInput({ def, value, onChange, onCommit, invalid, id }) {
 
 /**
  * The inputs of `info.defs` with their `values`. `onChange(name, value)` on every change,
- * `onCommit(name)` when a text-like field is left. `invalid`: names to mark red (required, empty).
- * `only`: show just these fields (the stop dialog asks for the missing required ones).
+ * `onCommit(name)` when a field is left. A required field is marked "* verplicht". `invalid`: the
+ * required fields that are empty; each shows its error once it was left empty, or all of them with
+ * `showAll` (after a try to stop or save). `only`: show just these fields (the stop form asks for
+ * the missing required ones).
  */
-export function ExtraFields({ info, values, onChange, onCommit = () => {}, invalid = [], only = null }) {
+export function ExtraFields({ info, values, onChange, onCommit = () => {}, invalid = [], only = null, showAll = false }) {
   const t = useT();
+  const [touched, setTouched] = useState(() => new Set());
   if (!info) return <p className="muted small" style={{ margin: 0 }}>{t('common.loading')}</p>;
   const defs = only ? info.defs.filter((d) => only.includes(d.name)) : info.defs;
+  const leave = (name) => {
+    setTouched((x) => (x.has(name) ? x : new Set(x).add(name)));
+    onCommit(name);
+  };
   return (
     <>
       {defs.map((d, i) => {
         const id = `xf-${i}-${d.name.replace(/\W/g, '')}`;
-        const label = d.required ? `${d.name} *` : d.name;
-        const bad = invalid.includes(d.name);
+        const bad = invalid.includes(d.name) && (showAll || touched.has(d.name));
+        const errorId = bad ? `${id}-e` : undefined;
+        const label = (
+          <>
+            {d.name}
+            {d.required && (
+              <span className="req">
+                <span aria-hidden="true">*</span> {t('extra.requiredMark')}
+              </span>
+            )}
+          </>
+        );
+        const error = bad && (
+          <span id={errorId} className="error-line" role="alert">
+            <ErrorCircle16Regular aria-hidden="true" style={{ flex: 'none', marginTop: 2 }} />
+            {t('extra.requiredError')}
+          </span>
+        );
         if (d.type === 'checkbox') {
           return (
-            <label key={d.name} className="check" style={bad ? { color: 'var(--danger)' } : undefined}>
-              <input type="checkbox" checked={!!values[d.name]} onChange={(e) => onChange(d.name, e.target.checked)} />
-              {label}
-            </label>
+            <div key={d.name} className="field">
+              <label className="check">
+                <input type="checkbox" checked={!!values[d.name]} aria-invalid={bad || undefined} aria-describedby={errorId} onChange={(e) => onChange(d.name, e.target.checked)} onBlur={() => leave(d.name)} />
+                <span>{label}</span>
+              </label>
+              {error}
+            </div>
           );
         }
         // Multi-select is a group of buttons, so its name is a heading, not a <label>.
-        const Wrap = d.type === 'multi_select' ? 'div' : 'label';
+        const Name = d.type === 'multi_select' ? 'span' : 'label';
         return (
-          <Wrap key={d.name} className="field">
-            <span id={`${id}-l`} className="row" style={bad ? { color: 'var(--danger)' } : undefined}>
+          <div key={d.name} className="field">
+            <Name id={`${id}-l`} htmlFor={d.type === 'multi_select' ? undefined : id} className="field-label row">
               {label}
-            </span>
-            <ExtraInput def={d} id={id} value={values[d.name]} invalid={bad} onChange={(v) => onChange(d.name, v)} onCommit={() => onCommit(d.name)} />
-          </Wrap>
+            </Name>
+            <ExtraInput def={d} id={id} value={values[d.name]} invalid={bad} required={d.required} describedBy={errorId} onChange={(v) => onChange(d.name, v)} onCommit={() => leave(d.name)} />
+            {error}
+          </div>
         );
       })}
       {info.missing > 0 && (

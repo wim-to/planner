@@ -42,6 +42,24 @@ test('entries go to the first matching project per scope, with their account, ru
   assert.equal(out[2].description, '');
 });
 
+test('a stopped entry without a stop time ends its duration after its start', () => {
+  const projects = [{ id: 'p', toggl: { workspaceId: 1, scope: 'workspace', id: null } }];
+  const [noStop, withStop, running, broken] = mapTogglEntries(
+    [
+      { id: 1, workspace_id: 1, start: '2026-11-29T08:00:00Z', duration: 5400 },
+      { id: 2, workspace_id: 1, start: '2026-11-29T08:00:00Z', stop: '2026-11-29T08:20:00Z', duration: 5400 },
+      { id: 3, workspace_id: 1, start: '2026-11-29T08:00:00Z', duration: -1 },
+      { id: 4, workspace_id: 1, start: '2026-11-29T08:00:00Z', stop: 'nonsense', duration: 600 },
+    ],
+    projects,
+  );
+  assert.equal(noStop.end.toISOString(), '2026-11-29T09:30:00.000Z');
+  assert.equal(noStop.running, false);
+  assert.equal(withStop.end.toISOString(), '2026-11-29T08:20:00.000Z', 'a stop time wins');
+  assert.equal(running.end, null);
+  assert.equal(broken.end.toISOString(), '2026-11-29T08:10:00.000Z');
+});
+
 test('shouldLoad: at most every 5 minutes for the same range, at once for a new range or Vernieuwen, never within 60 s', () => {
   const at = 1_000_000;
   assert.equal(shouldLoad(null, 'a', at), true);

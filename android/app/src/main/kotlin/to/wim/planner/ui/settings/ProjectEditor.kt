@@ -32,14 +32,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.RemoveCircleOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -50,6 +47,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import to.wim.planner.ui.components.rememberKept
+import to.wim.planner.ui.components.LoadFailed
+import to.wim.planner.ui.components.ErrorText
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -118,19 +119,19 @@ fun ProjectEditor(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var name by remember { mutableStateOf(project.name) }
-    var color by remember { mutableStateOf(project.color) }
-    val sources = remember { mutableStateListOf<TaskSource>().apply { addAll(project.sources) } }
+    var name by rememberSaveable { mutableStateOf(project.name) }
+    var color by rememberSaveable { mutableStateOf(project.color) }
+    val sources = rememberKept { mutableStateListOf<TaskSource>().apply { addAll(project.sources) } }
     // The time tracking is a Notion database or Toggl, never both ([Project.withTime], [Project.withToggl]).
-    var tracking by remember { mutableStateOf(project) }
-    var choosingToggl by remember { mutableStateOf(false) }
-    var pickColor by remember { mutableStateOf(false) }
-    var addNotion by remember { mutableStateOf(false) }
-    var addClickUp by remember { mutableStateOf(false) }
-    var addGoogleTasks by remember { mutableStateOf(false) }
-    var pickTimeDb by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var notTimeDb by remember { mutableStateOf<String?>(null) }
+    var tracking by rememberKept { mutableStateOf(project) }
+    var choosingToggl by rememberSaveable { mutableStateOf(false) }
+    var pickColor by rememberSaveable { mutableStateOf(false) }
+    var addNotion by rememberSaveable { mutableStateOf(false) }
+    var addClickUp by rememberSaveable { mutableStateOf(false) }
+    var addGoogleTasks by rememberSaveable { mutableStateOf(false) }
+    var pickTimeDb by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var notTimeDb by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val lists by vm.accountLists.collectAsState()
     // The account a source is read with, shown when its service has several.
@@ -145,6 +146,7 @@ fun ProjectEditor(
         confirm = stringResource(R.string.action_save),
         confirmEnabled = name.isNotBlank(),
         filledConfirm = true,
+        dirty = name != project.name || color != project.color || sources.toList() != project.sources || tracking.time != project.time || tracking.toggl != project.toggl,
         onDismiss = onDismiss,
         onConfirm = { onSave(project.copy(name = name.trim(), color = color, sources = sources.toList(), time = tracking.time, toggl = tracking.toggl)) },
         actions = { if (!isNew) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_delete)) } },
@@ -273,8 +275,7 @@ private fun TogglSetUp(vm: PlannerViewModel, googleConnected: Boolean, togglConn
                 if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             }
         } else if (loadFailed) {
-            Text(stringResource(R.string.load_failed), Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = { attempt++ }, modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.action_retry)) }
+            LoadFailed(stringResource(R.string.load_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 12.dp, end = 4.dp))
         } else {
             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         }
@@ -418,7 +419,13 @@ private fun AddButton(label: String, enabled: Boolean, onClick: () -> Unit) {
 @Composable
 private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, account: String?, onChange: (NotionSource) -> Unit, onRemove: () -> Unit) {
     var schema by remember(src.db) { mutableStateOf<NotionSchema?>(null) }
-    LaunchedEffect(src.db) { schema = runCatching { vm.repo.schema(src.db, src.acct) }.getOrNull() }
+    var failed by remember(src.db) { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(src.db, attempt) {
+        failed = false
+        schema = runCatching { vm.repo.schema(src.db, src.acct) }.getOrNull()
+        failed = schema == null
+    }
     val current by rememberUpdatedState(src)
     val change by rememberUpdatedState(onChange)
     val sc = schema
@@ -472,11 +479,15 @@ private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, account: St
                 )
             }
             OpenOnlyRow(src.openOnly) { onChange(src.copy(openOnly = it)) }
+        } else if (failed) {
+            LoadFailed(stringResource(R.string.schema_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 12.dp, end = 4.dp))
+        } else {
+            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         }
     }
 }
 
-/** "Alleen onvoltooide taken" (Wim, 2026-12-03): off, complete tasks load too; Taken shows them only when its filter asks. */
+/** "Alleen onvoltooide taken": off, complete tasks load too; Taken shows them only when its filter asks. */
 @Composable
 private fun OpenOnlyRow(openOnly: Boolean, onChange: (Boolean) -> Unit) {
     SwitchRow(title = stringResource(R.string.source_open_only), checked = openOnly, onChange = onChange)
@@ -546,9 +557,11 @@ private fun NotionSchema.timeProps() = props.map { TimeFields.Prop(it.name, it.t
 private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnected: Boolean, onChange: (TimeConfig) -> Unit, onPickDb: () -> Unit, onRemove: () -> Unit) {
     var schema by remember(t.db) { mutableStateOf<NotionSchema?>(null) }
     var failed by remember(t.db) { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
     val current by rememberUpdatedState(t)
     val change by rememberUpdatedState(onChange)
-    LaunchedEffect(t.db) {
+    LaunchedEffect(t.db, attempt) {
+        failed = false
         val sc = runCatching { vm.repo.schema(t.db, t.acct) }.getOrNull()
         failed = sc == null
         schema = sc
@@ -581,7 +594,7 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
     ) {
         val sc = schema
         when {
-            failed -> Text(stringResource(R.string.schema_failed), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
+            failed -> LoadFailed(stringResource(R.string.schema_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 12.dp, end = 4.dp))
             sc == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             else -> {
                 val props = sc.timeProps()
@@ -716,7 +729,8 @@ fun DatabasePicker(vm: PlannerViewModel, onPick: (DatabaseHit, String) -> Unit, 
     var query by remember { mutableStateOf("") }
     var hits by remember { mutableStateOf<List<Pair<AccountInfo, List<DatabaseHit>>>?>(null) }
     var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(query, accounts) {
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(query, accounts, attempt) {
         kotlinx.coroutines.delay(300)
         runCatching { accounts.map { a -> a to vm.repo.searchDatabases(query, a.acct) } }
             .onSuccess { hits = it; failed = false }.onFailure { failed = true }
@@ -729,7 +743,7 @@ fun DatabasePicker(vm: PlannerViewModel, onPick: (DatabaseHit, String) -> Unit, 
         OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.search)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         val groups = hits
         when {
-            failed -> Text(stringResource(R.string.load_failed), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
+            failed -> LoadFailed(stringResource(R.string.load_failed), onRetry = { failed = false; attempt++ })
             groups == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             groups.all { it.second.isEmpty() } -> Text(stringResource(R.string.databases_none), Modifier.padding(top = 12.dp))
             else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
@@ -792,7 +806,7 @@ private fun ClickUpPicker(vm: PlannerViewModel, onPick: (CuNode, String) -> Unit
     ) {
         val list = nodes
         when {
-            failed -> Text(stringResource(R.string.load_failed), color = MaterialTheme.colorScheme.error)
+            failed -> LoadFailed(stringResource(R.string.load_failed), onRetry = ::load)
             list == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             list.isEmpty() -> Text(stringResource(R.string.clickup_empty))
             else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
@@ -828,7 +842,9 @@ private fun GoogleTasksPicker(vm: PlannerViewModel, onPick: (GTaskList, String) 
     var lists by remember { mutableStateOf<List<Pair<AccountInfo, List<GTaskList>>>?>(null) }
     var failed by remember { mutableStateOf(false) }
     var scopeMissing by remember { mutableStateOf(false) }
-    LaunchedEffect(accounts) {
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(accounts, attempt) {
+        failed = false
         runCatching { accounts.map { a -> a to vm.repo.googleTaskLists(a.acct) } }
             .onSuccess { lists = it }
             .onFailure { scopeMissing = GoogleScope.isScopeError(it); failed = true }
@@ -844,8 +860,8 @@ private fun GoogleTasksPicker(vm: PlannerViewModel, onPick: (GTaskList, String) 
     ) {
         val groups = lists
         when {
-            scopeMissing -> Text(stringResource(R.string.error_google_scope), color = MaterialTheme.colorScheme.error)
-            failed -> Text(stringResource(R.string.load_failed), color = MaterialTheme.colorScheme.error)
+            scopeMissing -> ErrorText(stringResource(R.string.error_google_scope))
+            failed -> LoadFailed(stringResource(R.string.load_failed), onRetry = { attempt++ })
             groups == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             groups.all { it.second.isEmpty() } -> Text(stringResource(R.string.gtasks_no_lists))
             else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {

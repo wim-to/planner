@@ -1,7 +1,6 @@
 // PKCE helpers for the web version's sign-in (the Windows app does this in electron/auth.cjs).
 // Web Crypto only, so it runs in the browser and in Node.js tests.
 
-export const AUTH_SERVER = 'https://planner.wim.to';
 export const SERVICES = ['google', 'notion', 'clickup'];
 
 function base64url(bytes) {
@@ -38,6 +37,8 @@ export function readCallback(search) {
   return code && state ? { service, code, state } : null;
 }
 
+const plainEmail = (value) => (typeof value === 'string' && value.includes('@') ? value.trim().slice(0, 300) : '');
+
 /** The stored session for a token answer (same shape as electron/auth.cjs). */
 export function sessionFrom(service, data, previous = {}, now = Date.now()) {
   const session = {
@@ -50,7 +51,8 @@ export function sessionFrom(service, data, previous = {}, now = Date.now()) {
     session.workspaceId = data.workspace_id || previous.workspaceId || null;
   }
   if (service === 'google') {
-    const email = emailFromIdToken(data.id_token) || previous.email || '';
+    // The Planner server sends the address as `email`; an id_token is read for older answers.
+    const email = plainEmail(data.email) || emailFromIdToken(data.id_token) || previous.email || '';
     if (email) session.email = email;
   }
   return session;

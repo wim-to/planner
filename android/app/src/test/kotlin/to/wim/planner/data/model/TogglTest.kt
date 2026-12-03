@@ -246,6 +246,16 @@ class TogglThrottleTest {
     }
 
     @Test
+    fun `entries deleted in Toggl are skipped and archived clients hidden`() {
+        fun obj(text: String) = PlannerJson.parseToJsonElement(text).jsonObject
+        assertNull(Toggl.parseEntry(obj("""{"id":1,"workspace_id":7,"start":"2026-12-03T09:00:00Z","duration":60,"server_deleted_at":"2026-12-03T10:00:00Z"}""")))
+        assertNotNull(Toggl.parseEntry(obj("""{"id":1,"workspace_id":7,"start":"2026-12-03T09:00:00Z","duration":60,"server_deleted_at":null}""")))
+        assertNull(Toggl.parseClient(obj("""{"id":3,"name":"Oud","archived":true}""")))
+        assertEquals(TogglClientRef(3, "Klant"), Toggl.parseClient(obj("""{"id":3,"name":"Klant","archived":false}""")))
+        assertEquals(TogglClientRef(4, "Klant"), Toggl.parseClient(obj("""{"id":4,"name":"Klant"}""")))
+    }
+
+    @Test
     fun `a start body carries the task only with a project and billable only when chosen`() {
         val body = Toggl.startBody(7, "x", 42, 0, taskId = 5, billable = true)
         assertEquals("5", body["task_id"].toString())

@@ -220,4 +220,30 @@ class PlanningTest {
         assertEquals(555, Planning.resizeMinute(540, 500.0))
         assertEquals(24 * 60, Planning.resizeMinute(1380, 1500.0))
     }
+
+    @Test
+    fun aBlockDroppedLateStartsItsOwnLengthBeforeMidnight() {
+        // 2 hours dropped at 23:30 start at 22:00.
+        assertEquals(22 * 60, Planning.dropMinute(23.5 * 60, 0.0, duration = 120))
+        assertEquals(22 * 60, Planning.snapMinute(23 * 60 + 30, duration = 120))
+        // Earlier in the day the length changes nothing; longer than a day starts at 00:00.
+        assertEquals(780, Planning.dropMinute(780.0, 0.0, duration = 120))
+        assertEquals(0, Planning.dropMinute(600.0, 0.0, duration = 25 * 60))
+        assertEquals(0, Planning.snapMinute(600, duration = 25 * 60))
+    }
+
+    @Test
+    fun aDeadlineWithATimeCountsOnItsLocalDay() {
+        val brussels = ZoneId.of("Europe/Brussels")
+        val today = LocalDate.parse("2026-11-04")
+        // 23:30 on the 4th in New York is 05:30 on the 5th in Brussels: tomorrow, not today.
+        val moment = task(deadline = "2026-11-04", id = "1".repeat(32), title = "moment").copy(deadlineFull = "2026-11-04T23:30:00-05:00")
+        val day = task(deadline = "2026-11-04", id = "2".repeat(32), title = "day").copy(deadlineFull = "2026-11-04")
+        val groups = TaskGrouping.group(listOf(moment, day), today, 1, listOf("p1"), brussels) { false }
+        assertEquals(listOf(DeadlineGroup.Today to listOf("day"), DeadlineGroup.Tomorrow to listOf("moment")), groups.map { g -> g.group to g.open.map { it.title } })
+        assertEquals(listOf("day"), TaskGrouping.dueToday(listOf(moment, day), today, 1, listOf("p1"), brussels).flatMap { g -> g.open.map { it.title } })
+        assertEquals(LocalDate.parse("2026-11-05"), Dates.localDay("2026-11-04T23:30:00-05:00", brussels))
+        assertEquals(LocalDate.parse("2026-11-04"), Dates.localDay("2026-11-04", brussels))
+        assertNull(Dates.localDay(null, brussels))
+    }
 }

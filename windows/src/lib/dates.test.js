@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, clock, hhmm, isoWeek, offsetISO, parseAny, loadWindow, periodTitle, rangeInside, shiftAnchor, snapMinutes, viewRange, weekday, ymd } from './dates.js';
+import { addDays, clock, hhmm, offsetISO, parseAny, loadWindow, periodTitle, rangeInside, shiftAnchor, viewRange, weekday, ymd } from './dates.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -37,10 +37,24 @@ test('prev/next moves by the view length', () => {
   assert.equal(ymd(shiftAnchor('month', d, 1)), '2026-12-01');
 });
 
-test('helpers: snap, iso week, clock, addDays over DST', () => {
-  assert.equal(snapMinutes(52), 45);
-  assert.equal(snapMinutes(53), 60);
-  assert.equal(isoWeek(new Date(2026, 10, 28)), 48);
+test('a week can start on any day (0 = Sunday … 6 = Saturday)', () => {
+  const wed = new Date(2026, 11, 2);
+  const starts = ['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-11-26', '2026-11-27', '2026-11-28'];
+  for (let ws = 0; ws <= 6; ws += 1) {
+    const r = viewRange('week', wed, ws);
+    assert.equal(ymd(r.start), starts[ws], `week start ${ws}`);
+    assert.equal(r.start.getDay(), ws);
+    assert.equal(r.days.length, 7);
+    assert.equal(weekday(r.start, ws), 0);
+    const month = viewRange('month', wed, ws);
+    assert.equal(month.start.getDay(), ws);
+    assert.equal(month.days.length % 7, 0);
+    assert.ok(month.start <= new Date(2026, 11, 1) && month.end > new Date(2026, 11, 31));
+    assert.equal(loadWindow(r, ws).start.getDay(), ws);
+  }
+});
+
+test('helpers: clock, addDays over DST', () => {
   assert.equal(clock(3723000), '01:02:03');
   assert.equal(addDays(new Date(2026, 9, 24, 10), 1).getHours(), 10);
 });

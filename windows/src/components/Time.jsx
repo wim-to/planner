@@ -2,10 +2,10 @@
 // mini timer's list (running timers and recent entries), the new-timer form (shown by "+" and the
 // Tijd tab) and the stop panel when Notion needs an opdracht or a description first.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowClockwise20Regular, Delete16Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled } from '@fluentui/react-icons';
+import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, hhmm, sameDay } from '../lib/dates.js';
-import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtShortDate, fmtTime, useDuration, useLocale, useT } from './ui.jsx';
+import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtShortDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
 import { currentRunning, recentList, runningTimers, startAt } from '../lib/timeTracking.js';
 import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime } from '../lib/newKinds.js';
@@ -16,6 +16,8 @@ import { TOGGL_EDIT_URL, scopeProjects, startProjectId } from '../lib/toggl.js';
 import { ymd } from '../lib/dates.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
+import { mergeLoadErrors, timeBoardState } from '../lib/emptyStates.js';
+import { joinParts } from '../lib/uiHelpers.js';
 
 /** The running timer in the top bar (description, clock, stop). Nothing when no timer runs: "+" starts one. */
 export function TimerChip() {
@@ -72,8 +74,39 @@ function EntryGroups({ entries, grouped, render }) {
   );
 }
 
-export function TimePane() {
+/** Time tracking is not set up: say how, with the way to Instellingen. */
+function TimeSetupHint() {
   const t = useT();
+  return (
+    <div className="empty">
+      <p>{t('time.notSetUp')}</p>
+      <button type="button" className="btn" onClick={() => useStore.getState().openPanel({ type: 'settings' })}>
+        {t('settings.go')}
+      </button>
+    </div>
+  );
+}
+
+/** The projects whose time could not be loaded; when every one failed, one message. Always one "Opnieuw proberen". */
+function TimeErrors({ errors, total, onRetry }) {
+  const t = useT();
+  const projects = useStore((s) => s.settings.projects);
+  const [busy, run] = useBusy();
+  const list = Object.entries(errors).map(([pid, err]) => ({ text: t('time.loadError', { project: (projects.find((p) => p.id === pid) || {}).name || '', error: err }) }));
+  if (!list.length) return null;
+  const merged = mergeLoadErrors(list, total);
+  return (
+    <div className="error-line load-errors" role="alert">
+      <ErrorCircle16Regular aria-hidden="true" style={{ flex: 'none', marginTop: 2 }} />
+      <span className="grow stack" style={{ gap: 2 }}>{merged.all ? t('time.allFailed') : merged.errors.map((e) => <span key={e.text}>{e.text}</span>)}</span>
+      <button type="button" className="btn small" disabled={busy} aria-busy={busy || undefined} onClick={() => run(onRetry)}>
+        {t('common.retry')}
+      </button>
+    </div>
+  );
+}
+
+export function TimePane() {
   const notionErrors = useStore((s) => s.timeErrors);
   const togglErrors = useStore((s) => s.togglErrors);
   const projects = useStore((s) => s.settings.projects);
@@ -83,15 +116,10 @@ export function TimePane() {
   const timers = notion && projects.some((p) => p.time);
   const togglOn = toggl && projects.some((p) => p.toggl);
   const timeErrors = { ...notionErrors, ...togglErrors };
-  if (!timers && !togglOn) return <p className="empty">{t('time.notSetUp')}</p>;
+  if (!timers && !togglOn) return <TimeSetupHint />;
   return (
     <div className="stack">
-      {Object.entries(timeErrors).map(([pid, err]) => (
-        <div key={pid} className="error-line">
-          <ErrorCircle16Regular aria-hidden="true" style={{ flex: 'none', marginTop: 2 }} />
-          {t('time.loadError', { project: (projects.find((p) => p.id === pid) || {}).name || '', error: err })}
-        </div>
-      ))}
+      <TimeErrors errors={timeErrors} total={projects.filter((p) => p.time || p.toggl).length} onRetry={() => useStore.getState().loadTime({ fresh: true })} />
       <RunningTimers />
       <RecentEntries />
     </div>
@@ -126,9 +154,7 @@ function RunningTimers() {
                 <span className="stack grow" style={{ gap: 0, minWidth: 0 }}>
                   <span className="ellipsis">{title}</span>
                   <span className="muted small ellipsis">
-                    {p ? p.name : ''} · {sameDay(e.start, new Date()) ? '' : `${fmtShortDate(e.start, locale)} `}
-                    {fmtTime(e.start)}
-                    {here ? ` · ${t('timer.thisDevice')}` : ''}
+                    {joinParts([p ? p.name : '', `${sameDay(e.start, new Date()) ? '' : `${fmtShortDate(e.start, locale)} `}${fmtTime(e.start)}`, here ? t('timer.thisDevice') : ''])}
                   </span>
                 </span>
               </button>
@@ -200,8 +226,7 @@ function RecentEntries() {
                     </span>
                     <span className="muted small ellipsis">
                       {/* Grouped, the project is the group's heading: the row keeps the room for the date and times. */}
-                      {p && !grouped ? `${p.name} · ` : ''}
-                      {fmtShortDate(e.start, locale)} {fmtTime(e.start)}–{e.end ? fmtTime(e.end) : ''}
+                      {joinParts([p && !grouped ? p.name : '', `${fmtShortDate(e.start, locale)} ${fmtTime(e.start)}–${e.end ? fmtTime(e.end) : ''}`])}
                     </span>
                   </span>
                 </button>
@@ -253,7 +278,7 @@ function TimeBar({ total }) {
   };
   const setDay = (key, value) => value && setTimePeriod({ ...period, [key]: value });
   return (
-    <div className="board-bar">
+    <div className="board-bar time-head">
       <h2>{t('main.time')}</h2>
       <Segmented
         label={t('period.label')}
@@ -266,13 +291,13 @@ function TimeBar({ total }) {
         onChange={pick}
       />
       {period.kind === 'custom' && (
-        <span className="row" style={{ gap: 4 }}>
+        <span className="row period-dates" style={{ gap: 4 }}>
           <input className="input" type="date" aria-label={t('period.from')} value={period.from} max={period.to} onChange={(e) => setDay('from', e.target.value)} style={{ width: 'auto' }} />
           <span aria-hidden="true">–</span>
           <input className="input" type="date" aria-label={t('period.to')} value={period.to} min={period.from} onChange={(e) => setDay('to', e.target.value)} style={{ width: 'auto' }} />
         </span>
       )}
-      <span className="grow" />
+      <span className="grow bar-gap" />
       <span className="grand-total">
         <span className="muted">{t('period.total')}</span> <strong>{dur(total)}</strong>
       </span>
@@ -382,19 +407,24 @@ export function TimeBoard() {
   }, [board.entries, live, togglLive, from, to, facetFilter]);
   const { columns, total } = timeColumns({ entries: merged, projects, hidden, from, to, now: new Date(now) });
   const errors = { ...notionErrors, ...board.errors };
-  const tracking = projects.some((p) => p.time || p.toggl);
+  const tracked = projects.filter((p) => p.time || p.toggl);
+  const filtersOn = filterActive(hidden, projects) || filterOn(facetFilter);
+  // Only when no column has an entry: why there is nothing to see.
+  const state = columns.some((c) => c.entries.length) ? null : timeBoardState({ tracking: tracked.length > 0, loading: board.loading, filtersOn });
   return (
     <div className="board-view">
       <TimeBar total={total} />
       <div className="board-body">
-        {Object.entries(errors).map(([pid, err]) => (
-          <div key={pid} className="error-line" style={{ marginBottom: 10 }}>
-            <ErrorCircle16Regular aria-hidden="true" style={{ flex: 'none', marginTop: 2 }} />
-            {t('time.loadError', { project: (projects.find((p) => p.id === pid) || {}).name || '', error: err })}
+        <TimeErrors errors={errors} total={tracked.length} onRetry={() => Promise.all([useStore.getState().loadTime({ fresh: true }), loadTimeBoard({ force: true })])} />
+        {state === 'setup' ? (
+          <TimeSetupHint />
+        ) : state === 'filtered' ? (
+          <div className="empty">
+            <p>{t('time.filtered')}</p>
+            <button type="button" className="btn" onClick={() => useStore.getState().setDevice({ timeHidden: [], timeFilter: {} })}>
+              {t('filter.clear')}
+            </button>
           </div>
-        ))}
-        {!tracking ? (
-          <p className="empty">{t('time.notSetUp')}</p>
         ) : (
           <div className="cols">
             {columns.map((c) => {
@@ -587,7 +617,7 @@ export function TogglFields({ cfg, acct = '0', value, onChange, own = null, onPr
  * "Nu starten": description, project, optional "Begonnen om", opdracht and extra fields. Used by
  * "+" (Timer, no time chosen) and by a task's "Timer starten" (the task filled in).
  */
-export function TimerForm({ onDone, task = null }) {
+export function TimerForm({ onDone, task = null, description, onDescription: setDescription }) {
   const t = useT();
   const allProjects = useStore((s) => s.settings.projects);
   // Projects with a Notion time database or Toggl Track.
@@ -600,9 +630,9 @@ export function TimerForm({ onDone, task = null }) {
     const last = storage && storage.get(LAST_TIME_PROJECT_KEY);
     return (task && projects.some((p) => p.id === task.projectId) && task.projectId) || (projects.some((p) => p.id === last) && last) || (projects[0] || {}).id || '';
   });
-  const [description, setDescription] = useState(task ? task.title : '');
   const [opdracht, setOpdracht] = useState('');
-  // "Begonnen om" shows the current time until it is changed (Wim, 2026-12-03); untouched, the timer starts now.
+  const [busy, run] = useBusy();
+  // "Begonnen om" shows the current time until it is changed; untouched, the timer starts now.
   const [since, setSince] = useState('');
   const now = useStore((s) => s.now);
   const clockNow = hhmm(new Date(now));
@@ -629,15 +659,16 @@ export function TimerForm({ onDone, task = null }) {
       const proj = list.find((x) => x.id === pid);
       return { ...v, togglProjectId: pid ? String(pid) : '', billable: !!(proj && proj.billable) };
     });
-  const submit = async (e) => {
+  const submit = (e) => {
     e.preventDefault();
-    if (toggl) {
-      const togglProjectId = tg.togglProjectId ? Number(tg.togglProjectId) : null;
-      if (await startTogglTimer({ projectId, description, togglProjectId, taskId: tg.taskId ? Number(tg.taskId) : null, billable: tg.billable, start: since ? startAt(since) : undefined })) onDone();
-      return;
-    }
-    if (!info) return;
-    if (await startTimer({ projectId, description, task, start: since ? startAt(since) : null, opdrachtId: opdracht || (options && options.length === 1 ? options[0].id : null), extraValues: extra })) onDone();
+    run(async () => {
+      if (toggl) {
+        if (await startTogglTimer({ projectId, description, togglProjectId: tg.togglProjectId ? Number(tg.togglProjectId) : null, taskId: tg.taskId ? Number(tg.taskId) : null, billable: tg.billable, start: since ? startAt(since) : undefined })) onDone();
+        return;
+      }
+      if (!info) return;
+      if (await startTimer({ projectId, description, task, start: since ? startAt(since) : null, opdrachtId: opdracht || (options && options.length === 1 ? options[0].id : null), extraValues: extra })) onDone();
+    });
   };
   return (
     <PanelForm id="timer-form" onSubmit={submit}>
@@ -671,7 +702,7 @@ export function TimerForm({ onDone, task = null }) {
         )}
         {!toggl && <ExtraFields info={info} values={extra} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />}
         <PanelActions>
-          <button type="submit" form="timer-form" className="btn primary" disabled={!projectId || (!toggl && !info)}>
+          <button type="submit" form="timer-form" className="btn primary" disabled={busy || !projectId || (!toggl && !info)} aria-busy={busy || undefined}>
             <Play16Filled /> {t('timer.start')}
           </button>
         </PanelActions>
@@ -692,6 +723,8 @@ export function StopPanel({ entry, end = null, onClose }) {
   const [extra, setExtra] = useState(() => ({ ...(entry.extraValues || {}) }));
   // The required extra fields that were empty when the stop was asked: they stay shown while filled in.
   const [asked, setAsked] = useState(null);
+  const [busy, run] = useBusy();
+  const [tried, setTried] = useState(false);
   useEffect(() => {
     if (info && asked === null) {
       setExtra((x) => initialExtraValues(info.defs, x));
@@ -700,10 +733,11 @@ export function StopPanel({ entry, end = null, onClose }) {
   }, [info, asked, entry.extraValues]);
   const missing = info ? missingRequired(info.defs, extra) : [];
   const needDesc = project && project.time.descriptionRequired;
-  const submit = async (e) => {
+  const submit = (e) => {
     e.preventDefault();
+    setTried(true);
     if (!info || missing.length) return;
-    if (await stopTimer(entry, { description, opdrachtId: opdracht || null, end, extraValues: extra })) onClose();
+    run(async () => (await stopTimer(entry, { description, opdrachtId: opdracht || null, end, extraValues: extra })) && onClose());
   };
   return (
     <SidePanel title={t('timer.stopTitle')} onClose={onClose} autoFocus>
@@ -724,16 +758,16 @@ export function StopPanel({ entry, end = null, onClose }) {
             </select>
           </Field>
         )}
-        {asked && asked.length > 0 && <ExtraFields info={info} values={extra} only={asked} invalid={missing} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />}
+        {asked && asked.length > 0 && <ExtraFields info={info} values={extra} only={asked} invalid={missing} showAll={tried} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />}
         {missing.length > 0 && <p className="muted small" style={{ margin: 0 }}>{t('extra.requiredBeforeStop')}</p>}
         <PanelActions
           danger={
-            <button type="button" className="btn subtle danger" onClick={async () => (await deleteEntry(entry)) && onClose()}>
-              <Delete16Regular /> {t('timer.discard')}
-            </button>
+            <IconButton label={t('timer.discard')} className="icon-btn danger" disabled={busy} onClick={async () => (await deleteEntry(entry)) && onClose()}>
+              <Delete20Regular />
+            </IconButton>
           }
         >
-          <button type="submit" form="stop-form" className="btn primary" disabled={!info || missing.length > 0}>
+          <button type="submit" form="stop-form" className="btn primary" disabled={busy || !info} aria-busy={busy || undefined}>
             <Stop16Filled /> {t('timer.stop')}
           </button>
         </PanelActions>

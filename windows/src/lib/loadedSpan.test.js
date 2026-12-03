@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadedSpan, mergeLoaded, nearEdge } from './loadedSpan.js';
+import { createLoadGuard, loadVerdict, loadedSpan, mergeLoaded, nearEdge } from './loadedSpan.js';
 
 const DAY = 86400000;
 const d = (n) => new Date(n * DAY);
@@ -45,4 +45,24 @@ test('prefetch only near the edge of what is loaded', () => {
   assert.equal(nearEdge({ start: d(20), end: d(27) }, loaded), false);
   assert.equal(nearEdge({ start: d(50), end: d(57) }, loaded), false);
   assert.equal(nearEdge({ start: d(20), end: d(27) }, null), false);
+});
+
+test('an older load never overwrites what a newer one or a local write put there', () => {
+  assert.equal(loadVerdict({ n: 2, epoch: 0 }, { started: 2, epoch: 0 }), 'use');
+  assert.equal(loadVerdict({ n: 1, epoch: 0 }, { started: 2, epoch: 0 }), 'superseded');
+  assert.equal(loadVerdict({ n: 2, epoch: 0 }, { started: 2, epoch: 1 }), 'outdated');
+  assert.equal(loadVerdict({ n: 1, epoch: 0 }, { started: 2, epoch: 1 }), 'superseded', 'the newer load deals with the write');
+  assert.equal(loadVerdict(null, { started: 0, epoch: 0 }), 'superseded');
+
+  const guard = createLoadGuard();
+  const first = guard.begin();
+  assert.equal(guard.verdict(first), 'use');
+  const second = guard.begin();
+  assert.equal(guard.verdict(first), 'superseded');
+  assert.equal(guard.verdict(second), 'use');
+  guard.wrote();
+  assert.equal(guard.verdict(second), 'outdated');
+  const third = guard.begin();
+  assert.equal(guard.verdict(third), 'use', 'a load started after the write sees it');
+  assert.equal(guard.verdict(second), 'superseded');
 });

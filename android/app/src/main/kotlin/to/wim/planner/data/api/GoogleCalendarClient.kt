@@ -92,9 +92,34 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
     suspend fun raw(calendarId: String, eventId: String): JsonObject =
         caller.obj("GET", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}")
 
-    /** Inserts a raw event body (the second half of a split series). */
-    suspend fun insertRaw(calendarId: String, body: JsonObject, zone: ZoneId, sendUpdates: String = "none"): CalEvent? =
-        parseEvent(calendarId, caller.obj("POST", "$base/calendars/${enc(calendarId)}/events?sendUpdates=${enc(sendUpdates)}", body), zone)
+    /**
+     * Inserts a raw event body (the second half of a split series, a copy in another account).
+     * [conference]: the body carries a meeting link (`conferenceData`), which Google only keeps when asked.
+     */
+    suspend fun insertRaw(calendarId: String, body: JsonObject, zone: ZoneId, sendUpdates: String = "none", conference: Boolean = false): CalEvent? =
+        parseEvent(
+            calendarId,
+            caller.obj("POST", "$base/calendars/${enc(calendarId)}/events?sendUpdates=${enc(sendUpdates)}" + (if (conference) "&conferenceDataVersion=1" else ""), body),
+            zone,
+        )
+
+    /**
+     * When every occurrence of the series [eventId] starts as the series has it (deleted ones
+     * included, a moved one at its own place), or null when there are more than could be read.
+     */
+    suspend fun instanceStarts(calendarId: String, eventId: String, zone: ZoneId): List<Long>? {
+        val out = mutableListOf<Long>()
+        var page: String? = null
+        var n = 0
+        do {
+            val url = "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}/instances?showDeleted=true&maxResults=250" +
+                (page?.let { "&pageToken=${enc(it)}" } ?: "")
+            val r = caller.obj("GET", url)
+            r.a("items").forEach { item -> (item as? JsonObject)?.let { originalStart(it, zone) }?.let(out::add) }
+            page = r.s("nextPageToken")
+        } while (page != null && ++n < 8)
+        return if (page == null) out else null
+    }
 
     /** Answers an invitation: only your own responseStatus changes; Google tells the organizer (sendUpdates=all). */
     suspend fun respond(calendarId: String, eventId: String, response: String, zone: ZoneId): CalEvent? {
@@ -132,6 +157,12 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
                     "end" to jsonOf("dateTime" to Dates.offsetIso(end, zone), "timeZone" to zone.id),
                 )
             }
+
+        /** The start of an occurrence as its series has it (`originalStartTime`, else its own start). */
+        fun originalStart(o: JsonObject, zone: ZoneId): Long? {
+            val t = o.o("originalStartTime") ?: o.o("start")
+            return Dates.parse(t.s("dateTime") ?: t.s("date"), zone)
+        }
 
         fun body(d: EventDraft, zone: ZoneId): JsonObject {
             val m = LinkedHashMap<String, JsonElement>()

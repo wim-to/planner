@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -62,8 +63,8 @@ import to.wim.planner.ui.components.hexColor
 import java.time.LocalDate
 
 /**
- * "Planning" (Wim, 2026-11-29): one list without end either way (2026-12-02, earlier weeks
- * 2026-12-03), as Google Calendar's schedule: near its end four more weeks are added, at its top
+ * "Planning": one list without end either way, as Google Calendar's schedule: near its end four
+ * more weeks are added, at its top
  * four earlier ones ([onStartReached], false when it can't yet) and the list keeps its place.
  * Each item is as high as its length asks ([ScheduleItemSize]). A day with nothing on it is left out (today always shows); a month heading starts
  * each new month. A tap on a date opens that day, a tap on an item opens it.
@@ -184,7 +185,7 @@ private fun ScheduleItem(a: AgendaItem, model: CalendarModel, onOpenEvent: (CalE
         else -> Icons.Outlined.Event
     }
     Column(
-        Modifier.fillMaxWidth().heightIn(min = ScheduleItemSize.height(if (a.allDay) null else (a.end - a.start) / Dates.MINUTE).dp).clip(shape).background(blockFill(color, if (a.slot) 0.45f else 1f))
+        Modifier.fillMaxWidth().heightIn(min = maxOf(48, ScheduleItemSize.height(if (a.allDay) null else (a.end - a.start) / Dates.MINUTE)).dp).clip(shape).background(blockFill(color, if (a.slot) 0.45f else 1f))
             .clickable { a.event?.let(onOpenEvent) ?: a.task?.let(onOpenTask) }
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.Center,
@@ -207,13 +208,13 @@ private fun ScheduleItem(a: AgendaItem, model: CalendarModel, onOpenEvent: (CalE
             modifier = Modifier.padding(start = 24.dp),
         )
         a.tasks.forEach { t ->
-            Text(
-                "· " + t.title,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 24.dp).clickable { onOpenTask(t) },
-            )
+            // A whole row of 48dp opens the task, not only its small text.
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onOpenTask(t) }.padding(start = 24.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text("· " + t.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

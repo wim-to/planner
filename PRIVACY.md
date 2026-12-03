@@ -1,6 +1,6 @@
 # Privacy policy
 
-_Last updated: 2026-11-29_
+_Last updated: 2026-12-03_
 
 Planner (web, Windows and Android) plans your Notion and ClickUp tasks in your Google Calendar and tracks your time in Notion. The apps have no analytics, advertising or crash reporting. Timer notifications on Android go through Google's Firebase Cloud Messaging (see below). The website counts visits with Cloudflare Web Analytics (see below). The same text is on the website: `web/public/privacy.html` (https://planner.wim.to/privacy.html).
 
@@ -20,7 +20,7 @@ Planner's use of information received from Google APIs adheres to the Google API
 
 A small Cloudflare Worker run for this app (`worker/`).
 
-- *Signing in:* it receives the one-time sign-in code from Google, Notion or ClickUp, or the renewal token when a sign-in needs renewing, passes it on together with the app's own secret, and returns the answer to the app. It does not keep these, except the sign-ins of extra Google accounts, your Notion and ClickUp sign-ins and your Toggl API tokens (see below).
+- *Signing in:* it receives the one-time sign-in code from Google, Notion or ClickUp, or the renewal token when a sign-in needs renewing, passes it on together with the app's own secret, and returns the answer to the app. For Google, that answer also carries your e-mail address (`email`), which the server reads from Google's ID token and does not store or log. It does not keep these, except the sign-ins of extra Google accounts, your Notion and ClickUp sign-ins and your Toggl API tokens (see below).
 - *Web version:* a web page may not call Notion's, ClickUp's or Toggl's API directly, so the web version sends those calls through the server (`/api/notion/`, `/api/clickup/`, `/api/toggl/`, the last one only for reading, starting and stopping timers, and changing or deleting your Toggl entries), which forwards them with your own sign-in and passes the answer back. It does not keep or log them. The Windows app calls Notion, ClickUp and Toggl directly.
 - *Your settings across devices:* the server keeps two small documents per Google account: your Planner settings (projects, colours, which calendars, databases and lists to use, display choices such as the date and time format, notification and calendar sync choices) and your planning (the dates you planned ClickUp and Google Tasks tasks on, and which tasks you added to which meeting, by task and event id). They hold no task contents, events, time entries or sign-in tokens.
 - *Your extra Google, Notion, ClickUp and Toggl connections across devices:* so you connect them only once, the server keeps those sign-ins (the tokens Google, Notion and ClickUp gave Planner for each extra account with its e-mail address or workspace name, and each Toggl API token you entered with its Toggl e-mail address) under your main Google account, encrypted, and gives them to the other browsers and devices where you sign in with the same main Google account. You can connect several accounts per service. It renews the extra Google and the Notion sign-ins itself, so their renewal tokens never leave the server. **Loskoppelen** (disconnect) of one of these accounts on any device deletes it from the server and so from every device. Your main Google sign-in stays on each device.
@@ -37,6 +37,7 @@ A small Cloudflare Worker run for this app (`worker/`).
   - **Loskoppelen** (disconnect) in Settings deletes a sign-in; for extra Google accounts, Notion, ClickUp and Toggl also on the server and every other device. You can also revoke access at any time: Google in your Google Account, Notion under Settings > Connections, ClickUp under Settings > Apps, Toggl by resetting your API token in Toggl's profile settings.
 - **Your settings and a copy of what was last loaded**, so the app opens quickly and works offline: in the same place. This includes the project you last started a timer for, your recent time entries and which running timer you chose to continue here, which stay on this device.
 - **Changes made without a connection**, until they are sent to Google, Notion or ClickUp (then they are removed): in the same place, on this device only.
+- **Signing out of your main Google account** on a device removes that account's copy of the two synced documents, the copy of what was last loaded and the changes that still waited to be sent from that device. The documents on the server stay, for your other devices and your next sign-in.
 - **Reminders** (Meldingen) are worked out and shown on your own device. They send nothing.
 
 The Windows uninstaller keeps your settings folder, so a reinstall picks up where you left off; delete the folder above to remove them.
@@ -54,6 +55,8 @@ pass-through.
   with Google, the push address the server has for the phone. Your sign-ins, the copy, the waiting changes, the push
   address and the reminders are never included in Android's backup or phone-to-phone transfer. Your
   settings can be, if you turned Android's backup on. Uninstalling the app deletes everything.
+  Signing out of your main Google account removes the synced documents' copy, the copy of what
+  was last loaded and the waiting changes from the phone, as on the other devices.
 - **Reminders and widgets** are worked out on the phone from that copy. Every 30 minutes, when there
   is a network, the app loads the coming two weeks in the background to keep them up to date.
 - **Calendars on this phone** (off unless you turn it on in Settings): Planner then reads the
