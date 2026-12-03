@@ -83,6 +83,11 @@ function normalizeSource(s) {
 
 function normalizeTime(t) {
   if (!t || typeof t !== 'object' || typeof t.db !== 'string' || !t.db) return null;
+  // "Opdracht" is no longer a field of its own (Wim, 2026-12-03): an old one becomes a required
+  // extra field of type relation, first in the list.
+  let extraProps = normalizeExtraProps(t.extraProps);
+  const opdracht = strOrNull(t.opdracht);
+  if (opdracht && !extraProps.some((ep) => ep.propName === opdracht)) extraProps = normalizeExtraProps([{ propName: opdracht, type: 'relation', required: true, defaultValue: null }, ...extraProps]);
   return withAcct({
     ...t,
     db: t.db,
@@ -92,10 +97,10 @@ function normalizeTime(t) {
     running: str(t.running),
     done: str(t.done),
     taskRelation: strOrNull(t.taskRelation),
-    opdracht: strOrNull(t.opdracht),
+    opdracht: null,
     roundingMinutes: ROUNDING.includes(t.roundingMinutes) ? t.roundingMinutes : 15,
     descriptionRequired: t.descriptionRequired === true,
-    extraProps: normalizeExtraProps(t.extraProps),
+    extraProps,
   });
 }
 

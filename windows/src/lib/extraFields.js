@@ -83,6 +83,14 @@ export function coerceInputValue(type, value) {
   }
 }
 
+/** An input value as a stored default value (text, as Android stores it), or null when empty. */
+export function defaultString(type, value) {
+  if (type === 'checkbox') return value === true ? 'true' : null;
+  if (type === 'multi_select') return Array.isArray(value) && value.length ? value.join(',') : null;
+  const s = String(value ?? '').trim();
+  return s || null;
+}
+
 /** True when a value counts as "not filled in" (a required field blocks Stop). A checkbox is never empty. */
 export function isEmptyValue(type, value) {
   if (type === 'checkbox') return false;
@@ -247,6 +255,19 @@ export function extraProperties(defs, values, { clear = false } = {}) {
 /** The names of required fields that are empty (they block Stop). */
 export function missingRequired(defs, values) {
   return defs.filter((d) => d.required && isEmptyValue(d.type, (values || {})[d.name])).map((d) => d.name);
+}
+
+/**
+ * Values with every required, empty relation field filled in when it has exactly one option (an
+ * active "opdracht", say): the stop then needs no question. `defs` carry their options.
+ */
+export function autoFillRelations(defs, values) {
+  const out = { ...(values || {}) };
+  for (const d of defs) {
+    if (d.type !== 'relation' || !d.required || !isEmptyValue(d.type, out[d.name])) continue;
+    if (Array.isArray(d.options) && d.options.length === 1) out[d.name] = d.options[0].id;
+  }
+  return out;
 }
 
 /** Pause after the last change of an extra field before it is saved to Notion. */

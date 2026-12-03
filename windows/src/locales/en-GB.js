@@ -512,6 +512,8 @@ export default {
   'extra.title': 'Extra fields',
   'extra.property': 'Property',
   'extra.required': 'Required',
+  'extra.default': 'Default value',
+  'extra.defaultOn': 'On by default',
   'extra.remove': 'Remove {name}',
   'extra.add': 'Add field',
   'extra.noneAvailable': 'This database has no other properties Planner can fill in.',

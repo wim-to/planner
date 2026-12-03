@@ -512,6 +512,8 @@ export default {
   'extra.title': 'Extra velden',
   'extra.property': 'Eigenschap',
   'extra.required': 'Verplicht',
+  'extra.default': 'Standaardwaarde',
+  'extra.defaultOn': 'Standaard aangevinkt',
   'extra.remove': '{name} verwijderen',
   'extra.add': 'Veld toevoegen',
   'extra.noneAvailable': 'Deze database heeft geen andere eigenschappen die Planner kan invullen.',

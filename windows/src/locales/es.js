@@ -512,6 +512,8 @@ export default {
   'extra.title': 'Campos adicionales',
   'extra.property': 'Propiedad',
   'extra.required': 'Obligatorio',
+  'extra.default': 'Valor predeterminado',
+  'extra.defaultOn': 'Marcado por defecto',
   'extra.remove': 'Quitar {name}',
   'extra.add': 'Añadir campo',
   'extra.noneAvailable': 'Esta base de datos no tiene otras propiedades que Planner pueda rellenar.',

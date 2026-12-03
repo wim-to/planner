@@ -512,6 +512,8 @@ export default {
   'extra.title': 'Campi aggiuntivi',
   'extra.property': 'Proprietà',
   'extra.required': 'Obbligatorio',
+  'extra.default': 'Valore predefinito',
+  'extra.defaultOn': 'Selezionato per impostazione predefinita',
   'extra.remove': 'Rimuovi {name}',
   'extra.add': 'Aggiungi campo',
   'extra.noneAvailable': 'Questo database non ha altre proprietà che Planner può compilare.',

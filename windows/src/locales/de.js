@@ -512,6 +512,8 @@ export default {
   'extra.title': 'Zusätzliche Felder',
   'extra.property': 'Eigenschaft',
   'extra.required': 'Erforderlich',
+  'extra.default': 'Standardwert',
+  'extra.defaultOn': 'Standardmäßig an',
   'extra.remove': '{name} entfernen',
   'extra.add': 'Feld hinzufügen',
   'extra.noneAvailable': 'Diese Datenbank hat keine weiteren Eigenschaften, die Planner ausfüllen kann.',

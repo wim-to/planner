@@ -11,7 +11,8 @@ import { LANGUAGE_CHOICES, LANGUAGE_NAMES } from '../lib/language.js';
 import { LEADS, LONG_RUNNING, normalizeNotify } from '../lib/notify.js';
 import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
 import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
-import { MAX_EXTRA_PROPS, extraPropChoices } from '../lib/extraFields.js';
+import { MAX_EXTRA_PROPS, coerceInputValue, defaultString, extraPropChoices } from '../lib/extraFields.js';
+import { ExtraInput } from './ExtraFields.jsx';
 import { dateProps } from '../lib/notion.js';
 import { TOGGL_SCOPES } from '../lib/toggl.js';
 import { isScopeError } from '../lib/google.js';
@@ -1033,6 +1034,13 @@ function TimeFieldsEditor({ cfg, set }) {
       live = false;
     };
   }, [cfg.db, schemaFor]);
+  const titleProp = schema ? schema.titleProp : null;
+  const setRef = useRef(set);
+  setRef.current = set;
+  useEffect(() => {
+    // The description is always the database's title property (Wim, 2026-12-03).
+    if (titleProp && cfg.title !== titleProp) setRef.current({ title: titleProp });
+  }, [titleProp, cfg.title]);
   if (!schema) return <p className="muted small" style={{ margin: 0 }}>{t('common.loading')}</p>;
   const o = timeFieldOptions(schema);
   // Keep the saved value in the list even when the schema no longer has it.
@@ -1040,9 +1048,6 @@ function TimeFieldsEditor({ cfg, set }) {
   const values = o.statusOptions[cfg.status] || [];
   return (
     <div className="grid2">
-      <Field label={t('settings.timeTitleProp')}>
-        <Select value={cfg.title || ''} onChange={(v) => set({ title: v })} options={opts(o.title, cfg.title)} />
-      </Field>
       <Field label={t('settings.timeDateProp')}>
         <Select value={cfg.date || ''} onChange={(v) => set({ date: v })} options={opts(o.date, cfg.date)} />
       </Field>
@@ -1057,9 +1062,6 @@ function TimeFieldsEditor({ cfg, set }) {
       </Field>
       <Field label={t('settings.timeTaskProp')}>
         <Select value={cfg.taskRelation || ''} onChange={(v) => set({ taskRelation: v || null })} options={opts(o.relation, cfg.taskRelation, true)} />
-      </Field>
-      <Field label={t('time.opdracht')}>
-        <Select value={cfg.opdracht || ''} onChange={(v) => set({ opdracht: v || null })} options={opts(o.relation, cfg.opdracht, true)} />
       </Field>
       <ExtraPropsEditor cfg={cfg} schema={schema} set={set} />
     </div>
@@ -1078,6 +1080,25 @@ function ExtraPropsEditor({ cfg, schema, set }) {
   const typeOf = (name) => (choices.find((c) => c.name === name) || {}).type || null;
   const update = (next) => set({ extraProps: next });
   const free = choices.filter((c) => !list.some((ep) => ep.propName === c.name));
+  // The fields with their options (people, related pages), for the default values. Only a change
+  // of database or fields reloads them.
+  const [defs, setDefs] = useState(null);
+  const cfgRef = useRef(cfg);
+  cfgRef.current = cfg;
+  const key = `${cfg.db}|${list.map((ep) => ep.propName).join('|')}`;
+  useEffect(() => {
+    let live = true;
+    useStore
+      .getState()
+      .extraDefs({ time: { ...cfgRef.current } })
+      .then(
+        (x) => live && setDefs(x.defs),
+        () => live && setDefs([]),
+      );
+    return () => {
+      live = false;
+    };
+  }, [key]);
   return (
     <div className="stack" style={{ gridColumn: '1 / -1', gap: 6 }}>
       <span>{t('extra.title')}</span>
@@ -1093,6 +1114,7 @@ function ExtraPropsEditor({ cfg, schema, set }) {
           <IconButton label={t('extra.remove', { name: ep.propName })} onClick={() => update(list.filter((_, j) => j !== i))}>
             <Delete16Regular />
           </IconButton>
+          <ExtraDefault def={(defs || []).find((d) => d.name === ep.propName)} value={ep.defaultValue} onChange={(v) => update(list.map((x, j) => (j === i ? { ...x, defaultValue: v } : x)))} />
         </div>
       ))}
       {list.length < MAX_EXTRA_PROPS && free.length > 0 && (
@@ -1102,6 +1124,20 @@ function ExtraPropsEditor({ cfg, schema, set }) {
       )}
       {!list.length && !free.length && <p className="muted small" style={{ margin: 0 }}>{t('extra.noneAvailable')}</p>}
     </div>
+  );
+}
+
+/** The value a new time entry gets for an extra field (stored as text, as on Android). */
+function ExtraDefault({ def, value, onChange }) {
+  const t = useT();
+  if (!def || def.type === 'date' || def.type === 'files') return null;
+  const current = coerceInputValue(def.type, value);
+  if (def.type === 'checkbox') return <Check label={t('extra.defaultOn')} checked={current === true} onChange={(v) => onChange(defaultString(def.type, v))} />;
+  return (
+    <label className="field" style={{ flexBasis: '100%' }}>
+      <span>{t('extra.default')}</span>
+      <ExtraInput def={def} id={`xd-${def.name.replace(/\W/g, '')}`} value={current} onChange={(v) => onChange(defaultString(def.type, v))} onCommit={() => {}} />
+    </label>
   );
 }
 

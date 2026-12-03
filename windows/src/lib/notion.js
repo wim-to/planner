@@ -139,11 +139,15 @@ export function createNotion(request) {
         .filter((pg) => !status || !status.done.includes(pg.properties?.[status.name]?.status?.name))
         .map((pg) => ({ id: pg.id, title: plain(pg.properties?.[schema.titleProp]?.title) || 'Untitled' }));
     },
-    /** Every page of a related database, for an extra field of type relation. */
+    /** The pages of a related database that are not complete, for an extra field of type relation. */
     async relationPages(dbId) {
       const schema = parseSchema(await n({ path: `databases/${dbId}` }));
+      const status = statusInfo(schema);
       const pages = await queryAll(dbId, {}, 5);
-      return pages.filter((pg) => !pg.archived).map((pg) => ({ id: pg.id, name: plain(pg.properties?.[schema.titleProp]?.title) || 'Untitled' }));
+      return pages
+        .filter((pg) => !pg.archived)
+        .filter((pg) => !status || !status.done.includes(pg.properties?.[status.name]?.status?.name))
+        .map((pg) => ({ id: pg.id, name: plain(pg.properties?.[schema.titleProp]?.title) || 'Untitled' }));
     },
     /** The workspace's people (not bots), for an extra field of type people. */
     async users() {

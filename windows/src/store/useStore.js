@@ -15,7 +15,7 @@ import { AHEAD_WEEKS, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpa
 import { checkMeetingLink, dropIntoList, linkToMeeting, orderMeeting, parseSlot, placeInMeeting, planRange, slotDescription, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
-import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired } from '../lib/extraFields.js';
+import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
@@ -1581,7 +1581,19 @@ export const useStore = create((set, get) => {
         (x) => x.defs,
         () => [],
       );
-      const values = extraValues ?? entry.extraValues ?? {};
+      let values = extraValues ?? entry.extraValues ?? {};
+      // A required relation (an opdracht) with one active page is filled in without asking.
+      if (defs.some((d) => d.type === 'relation' && d.required && missingRequired([d], values).length)) {
+        const full = await get().extraDefs(project).then(
+          (x) => x.defs,
+          () => defs,
+        );
+        const filled = autoFillRelations(full, values);
+        if (Object.keys(filled).some((k) => filled[k] !== values[k])) {
+          values = filled;
+          extraValues = filled;
+        }
+      }
       if (stopBlocker(cfg, { description: desc, opdrachtId: opdracht, missingExtra: missingRequired(defs, values) })) {
         set({ panel: { type: 'stop', entryId: entry.id, end: end ? end.getTime() : null } });
         return false;

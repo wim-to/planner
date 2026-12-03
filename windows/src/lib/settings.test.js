@@ -144,3 +144,15 @@ test('whether the account a thing uses is connected', () => {
   assert.equal(sourceConnected({ ...accounts, google: { connected: false } }, { type: 'gtasks', id: 'L' }), false);
   assert.equal(accountConnected({ notion: { connected: true } }, 'notion', '0'), true, 'an answer without lists');
 });
+
+test('an old opdracht becomes a required extra field of type relation, first in the list', () => {
+  const s = normalizeSettings({ projects: [{ id: 'p', time: { db: 'd', opdracht: 'Opdracht', extraProps: [{ propName: 'Uren', type: 'number' }] } }] });
+  const t = s.projects[0].time;
+  assert.equal(t.opdracht, null);
+  assert.deepEqual(t.extraProps.map((ep) => [ep.propName, ep.type, ep.required]), [['Opdracht', 'relation', true], ['Uren', 'number', false]]);
+  // Already an extra field: not added twice, and saving again changes nothing.
+  const again = normalizeSettings(s);
+  assert.deepEqual(again.projects[0].time.extraProps, t.extraProps);
+  const both = normalizeSettings({ projects: [{ id: 'p', time: { db: 'd', opdracht: 'Opdracht', extraProps: [{ propName: 'Opdracht', type: 'relation' }] } }] });
+  assert.equal(both.projects[0].time.extraProps.length, 1);
+});
