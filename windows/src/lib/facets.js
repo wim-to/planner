@@ -23,11 +23,15 @@ export function notionFacets(properties = {}, skip = []) {
   return out;
 }
 
+/** The status value of a complete task that has no status of its own (Google Tasks); shown as "Voltooid". */
+export const DONE_VALUE = '__done';
+
 /** The facets of a task (Notion, ClickUp or Google Tasks). */
 export function taskFacets(task) {
   const out = [['src', task.src]];
   if (task.src === 'notion') return [...out, ...notionFacets(task.properties)];
   if (task.status && task.status.name) out.push(['status', task.status.name]);
+  else if (task.done) out.push(['status', DONE_VALUE]);
   if (task.priority) out.push(['priority', task.priority]);
   for (const tag of task.tags || []) out.push(['tags', tag]);
   for (const a of task.assignees || []) out.push(['assignee', a]);
@@ -83,6 +87,15 @@ export function passes(item, filter, facetsOf) {
   if (!active.length) return true;
   const facets = facetsOf(item);
   return active.every(([id, values]) => facets.some(([f, v]) => f === id && values.includes(v)));
+}
+
+/**
+ * A complete task shows only when the status filter picks its status (Wim, 2026-12-03: no separate
+ * "show completed" switch, the status filter does it), so complete tasks stay hidden by default.
+ */
+export function doneChosen(task, filter) {
+  const chosen = (filter && filter.status) || [];
+  return chosen.length > 0 && taskFacets(task).some(([id, v]) => id === 'status' && chosen.includes(v));
 }
 
 /** A stored filter -> a valid one (string lists only). */

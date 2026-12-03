@@ -335,7 +335,6 @@ export default {
   'bucket.later': 'Later',
   'bucket.none': 'Zonder deadline',
   'bucket.done': 'Voltooid',
-  'filter.showDone': 'Voltooide taken tonen',
   'filter.dates': 'Datum',
   'filter.dateDeadline': 'Deadline',
   'filter.datePlanning': 'Planning',

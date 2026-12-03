@@ -335,7 +335,6 @@ export default {
   'bucket.later': 'Plus tard',
   'bucket.none': 'Sans échéance',
   'bucket.done': 'Terminées',
-  'filter.showDone': 'Afficher les tâches terminées',
   'filter.dates': 'Date',
   'filter.dateDeadline': 'Échéance',
   'filter.datePlanning': 'Planification',

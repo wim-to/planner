@@ -18,7 +18,7 @@ import { useColors } from './Calendar.jsx';
 import { ExtraFields } from './ExtraFields.jsx';
 import { bucketTasks } from '../lib/taskDates.js';
 import { DATE_RANGES, datesOn, passesDates } from '../lib/taskRange.js';
-import { entryFacets, facetChoices, filterOn, passes, taskFacets, tasksByProject, toggleValue } from '../lib/facets.js';
+import { DONE_VALUE, doneChosen, entryFacets, facetChoices, filterOn, passes, taskFacets, tasksByProject, toggleValue } from '../lib/facets.js';
 
 function useBuckets() {
   const tasksMap = useStore((s) => s.tasks);
@@ -27,7 +27,6 @@ function useBuckets() {
   const filter = useStore((s) => s.device.tasksFilter);
   const group = useStore((s) => s.device.tasksGroup);
   const dates = useStore((s) => s.device.tasksDates);
-  const showDone = useStore((s) => s.device.tasksShowDone);
   const projects = useStore((s) => s.settings.projects);
   const weekStart = useStore((s) => s.settings.weekStart);
   // Re-bucket once an hour (today moves on), not on every clock tick.
@@ -35,16 +34,16 @@ function useBuckets() {
   return useMemo(() => {
     const seen = new Set();
     const now = new Date(hour * 3600000);
-    // Complete tasks (from sources that load them) only when the filter asks for them.
+    // Complete tasks (from sources that load them) only when the status filter picks their status (Wim, 2026-12-03).
     const tasks = withoutHidden(bucketTasks(Object.values(tasksMap).flatMap((v) => v.list)), hidden)
       .filter((x) => !seen.has(x.key) && seen.add(x.key))
-      .filter((x) => showDone || !x.done)
+      .filter((x) => !x.done || doneChosen(x, filter))
       .filter((x) => passes(x, filter, taskFacets))
       .filter((x) => passesDates(x, dates, now, weekStart));
     // Per project: a column per project, its tasks in time order.
     if (group === 'project') return tasksByProject(tasks, projects).map((g) => ({ id: g.projectId || 'none', kind: 'project', project: g.project, tasks: g.tasks }));
     return deadlineBuckets(tasks, now, weekStart);
-  }, [tasksMap, hidden, filter, dates, showDone, group, projects, weekStart, hour]);
+  }, [tasksMap, hidden, filter, dates, group, projects, weekStart, hour]);
 }
 
 /** The loaded tasks Taken can filter on (before its own filters). */
@@ -193,8 +192,7 @@ export function TaskActions({ add = false }) {
   const hidden = useStore((s) => s.device.tasksHidden);
   const facetFilter = useStore((s) => s.device.tasksFilter);
   const dates = useStore((s) => s.device.tasksDates);
-  const showDone = useStore((s) => s.device.tasksShowDone);
-  const active = filterActive(hidden, projects) || filterOn(facetFilter) || datesOn(dates) || showDone;
+  const active = filterActive(hidden, projects) || filterOn(facetFilter) || datesOn(dates);
   const title = t('filter.tasks');
   return (
     <>
@@ -240,7 +238,6 @@ export function TabFilterPanel({ tab, onClose }) {
   // Tijd lists the projects that record time (a Notion time database or Toggl Track).
   const list = tab === 'time' ? projects.filter((p) => p.time || p.toggl) : projects;
   const group = useStore((s) => s.device.tasksGroup);
-  const showDone = useStore((s) => s.device.tasksShowDone);
   return (
     <SidePanel title={t(tab === 'time' ? 'filter.time' : 'filter.tasks')} onClose={onClose}>
       {tab !== 'time' && (
@@ -252,12 +249,6 @@ export function TabFilterPanel({ tab, onClose }) {
         </div>
       )}
       {tab !== 'time' && <DateFilter />}
-      {tab !== 'time' && (
-        <label className="check">
-          <input type="checkbox" checked={showDone} onChange={(e) => setDevice({ tasksShowDone: e.target.checked })} />
-          {t('filter.showDone')}
-        </label>
-      )}
       {list.length > 0 && (
         <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 0 }}>
           <legend className="section-title">{t('filter.projects')}</legend>
@@ -318,7 +309,7 @@ function FacetFilters({ tab }) {
   if (!choices.length) return null;
   const key = time ? 'timeFilter' : 'tasksFilter';
   const name = (id) => (id.startsWith('prop:') ? id.slice(5) : t(`facet.${id}`));
-  const show = (id, v) => (id === 'src' ? t(`service.${v}`) : v === 'yes' ? t('facet.yes') : v === 'no' ? t('facet.no') : v);
+  const show = (id, v) => (id === 'src' ? t(`service.${v}`) : v === 'yes' ? t('facet.yes') : v === 'no' ? t('facet.no') : v === DONE_VALUE ? t('bucket.done') : v);
   return (
     <>
       {choices.map((c) => (
