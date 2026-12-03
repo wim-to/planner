@@ -34,6 +34,8 @@ import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.ExtraDef
 import to.wim.planner.data.model.ExtraFields
 import to.wim.planner.data.model.TimeEntry
+import to.wim.planner.data.model.Facets
+import to.wim.planner.data.model.Toggl
 import to.wim.planner.data.model.TogglEdit
 import to.wim.planner.data.model.TogglProject
 import to.wim.planner.data.model.TimeTracking
@@ -62,7 +64,22 @@ data class ViewState(
     val main: MainTab = MainTab.CALENDAR,
     /** The period the Tijd tab shows (this device only). */
     val timePeriod: TimePeriod = TimePeriod(),
+    /** Taken's and Tijd's property filters ([to.wim.planner.data.model.Facets], this device only). */
+    val tasksFilter: Map<String, List<String>> = emptyMap(),
+    val timeFilter: Map<String, List<String>> = emptyMap(),
+    /** How Taken groups its tasks: by deadline or per project (this device only). */
+    val tasksGroup: TasksGroup = TasksGroup.DEADLINE,
 )
+
+/** Taken's grouping; [id] is what this device stores (as Windows' `tasksGroup`). */
+enum class TasksGroup(val id: String) {
+    DEADLINE("deadline"),
+    PROJECT("project");
+
+    companion object {
+        fun of(id: String?): TasksGroup = if (id == PROJECT.id) PROJECT else DEADLINE
+    }
+}
 
 /** The tabs of the bottom bar, as the PC's top bar; [id] is what this device stores. */
 enum class MainTab(val id: String) {
@@ -164,6 +181,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 timeHidden = PanelFilter.decode(device.get(KEY_TIME_HIDDEN)),
                 main = MainTab.of(device.get(KEY_MAIN)),
                 timePeriod = TimePeriods.decode(device.get(KEY_TIME_PERIOD)),
+                tasksFilter = Facets.decode(device.get(KEY_TASKS_FILTER)),
+                timeFilter = Facets.decode(device.get(KEY_TIME_FILTER)),
+                tasksGroup = TasksGroup.of(device.get(KEY_TASKS_GROUP)),
             )
             if (accounts.isConnected(Service.GOOGLE)) {
                 repo.syncDocs()
@@ -305,6 +325,24 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun setTimeHidden(ids: Set<String>) {
         _view.value = _view.value.copy(timeHidden = ids)
         viewModelScope.launch { device.set(KEY_TIME_HIDDEN, PanelFilter.encode(ids)) }
+    }
+
+    /** Taken's property filter (this device). */
+    fun setTasksFilter(filter: Map<String, List<String>>) {
+        _view.value = _view.value.copy(tasksFilter = filter)
+        viewModelScope.launch { device.set(KEY_TASKS_FILTER, Facets.encode(filter)) }
+    }
+
+    /** Tijd's property filter (this device). */
+    fun setTimeFilter(filter: Map<String, List<String>>) {
+        _view.value = _view.value.copy(timeFilter = filter)
+        viewModelScope.launch { device.set(KEY_TIME_FILTER, Facets.encode(filter)) }
+    }
+
+    /** Taken by deadline or per project (this device). */
+    fun setTasksGroup(group: TasksGroup) {
+        _view.value = _view.value.copy(tasksGroup = group)
+        viewModelScope.launch { device.set(KEY_TASKS_GROUP, group.id) }
     }
 
     /** A tab of the bottom bar; the Tijd tab loads its period when it shows ([loadTimeBoard]). */
@@ -679,12 +717,23 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             opdracht = TimeTracking.pickOpdracht(options.map { it.first }, task?.let { device.get(KEY_OPDRACHT + it.id) })
         }
         val defs = if (cfg?.extraProps.isNullOrEmpty()) emptyList() else repo.extraDefs(entry.projectId)
-        val missing = ExtraFields.missingRequired(defs, entry.extraValues + extraValues.orEmpty())
+        var extras = extraValues
+        var values = entry.extraValues + extraValues.orEmpty()
+        // A required relation (an opdracht) with one active page is filled in without asking.
+        if (defs.any { it.type == "relation" && it.required && ExtraFields.isEmpty(it.type, values[it.name]) }) {
+            val filled = ExtraFields.autoFillRelations(repo.extraInfo(entry.projectId).defs, values)
+            val added = filled.filter { (k, v) -> values[k] != v }
+            if (added.isNotEmpty()) {
+                extras = extras.orEmpty() + added
+                values = filled
+            }
+        }
+        val missing = ExtraFields.missingRequired(defs, values)
         when (TimeTracking.stopBlocker(cfg, desc, opdracht, options.isNotEmpty(), missing)) {
             TimeTracking.StopBlocker.DESCRIPTION -> _prompt.value = TimerPrompt.NeedDescription(entry, then, end)
             TimeTracking.StopBlocker.OPDRACHT -> _prompt.value = TimerPrompt.PickOpdracht(entry, options, then, description, end)
             TimeTracking.StopBlocker.EXTRA -> _prompt.value = TimerPrompt.NeedExtras(entry, repo.extraInfo(entry.projectId).defs, missing, then, description, opdracht, end)
-            null -> if (repo.stopTimer(entry, opdracht, description, end, extraValues)) then?.invoke()
+            null -> if (repo.stopTimer(entry, opdracht, description, end, extras)) then?.invoke()
         }
     }
 
@@ -768,6 +817,30 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Starts a Toggl timer for [projectId] (a project with Toggl Track), now or at [start]; [from]
+     * is the entry restarted (its Toggl project). The Tijd tab shows it at once.
+     */
+    fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val started = repo.startTogglTimer(projectId, description, start, from)
+            if (started != null) {
+                _timeBoard.value = _timeBoard.value.let { b -> b.copy(entries = Toggl.shownAfterStart(b.entries, started)) }
+                device.set(KEY_LAST_PROJECT, projectId)
+            }
+            onDone(started != null)
+        }
+    }
+
+    /** Stops a running Toggl timer now. */
+    fun stopTogglTimer(entry: TimeEntry, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val stopped = repo.stopTogglTimer(entry)
+            if (stopped != null) _timeBoard.value = _timeBoard.value.let { b -> b.copy(entries = b.entries.map { if (it.id == stopped.id) stopped else it }) }
+            onDone(stopped != null)
+        }
+    }
+
     /** The Toggl projects of a Toggl entry's workspace (its project picker), or null when Toggl can't be reached. */
     suspend fun togglEntryProjects(entry: TimeEntry): List<TogglProject>? {
         val workspace = entry.togglWorkspaceId ?: return null
@@ -788,6 +861,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_TIME_HIDDEN = "time_hidden"
         private const val KEY_MAIN = "main_tab"
         private const val KEY_TIME_PERIOD = "time_period"
+        private const val KEY_TASKS_FILTER = "tasks_filter"
+        private const val KEY_TIME_FILTER = "time_filter"
+        private const val KEY_TASKS_GROUP = "tasks_group"
         const val KEY_ANCHOR = "anchor"
         const val KEY_ONBOARDED = "onboarded"
         private const val KEY_OPDRACHT = "opdracht_"

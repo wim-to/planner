@@ -106,7 +106,23 @@ data class Task(
     val listId: String? = null,
     /** Google Tasks: the task's notes. */
     val notes: String? = null,
+    /**
+     * Where its planning lives ([TaskDates]): "notion" (the planning property), "planner" (the
+     * synced plans document) or "service" (ClickUp's or Google's one date); null = as before the
+     * model (Notion in Notion, the others in Planner).
+     */
+    val planWhere: String? = null,
+    /** Only in the calendar: a planning but no deadline, so not in Taken or the sidebar. */
+    val calendarOnly: Boolean = false,
+    /** ClickUp: the priority and the tags (for the filters). */
+    val priority: String? = null,
+    val tags: List<String> = emptyList(),
+    /** Notion: the page's select, multi-select, status, people and checkbox values (for the filters). */
+    val propFacets: List<Facet> = emptyList(),
 ) {
+    /** [planWhere], or what it was before the model for a task from an older cache. */
+    val planIn: String get() = planWhere ?: if (kind == SourceKind.NOTION) TaskDates.NOTION else TaskDates.PLANNER
+
     val rawId: String get() = when (kind) {
         SourceKind.CLICKUP -> id.removePrefix("cu:")
         SourceKind.GTASKS -> id.removePrefix("gtasks:")
@@ -139,11 +155,14 @@ data class TimeEntry(
     val url: String? = null,
     /** Extra field values read from the page (strings, see ExtraFields). */
     val extraValues: Map<String, String> = emptyMap(),
-    /** A Toggl Track entry: no timer, Stop or extra fields; edited only on its own screen. */
+    /** A Toggl Track entry: no extra fields, edited on its own screen; started and stopped in Toggl through Planner. */
     val readOnly: Boolean = false,
     /** Toggl: the name and id of the entry's Toggl project, its workspace and the Toggl account it was read with. */
     val togglProjectName: String? = null,
     val togglProjectId: Long? = null,
     val togglWorkspaceId: Long? = null,
     val togglAcct: String? = null,
+    /** Toggl: the entry's tags and whether it is billable (null: not known), for the filters. */
+    val tags: List<String> = emptyList(),
+    val billable: Boolean? = null,
 )

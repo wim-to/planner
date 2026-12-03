@@ -1,0 +1,88 @@
+package to.wim.planner.data.model
+
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Property filters of Taken and Tijd: the same cases as Windows' facets.test.js. */
+class FacetsTest {
+    private fun task(id: String, kind: SourceKind, projectId: String = "p", status: String? = null, priority: String? = null, tags: List<String> = emptyList(), people: List<Person> = emptyList(), deadline: String? = null, ps: String? = null, title: String = "T", propFacets: List<Facet> = emptyList()) =
+        Task(id = id, kind = kind, url = "", projectId = projectId, sourceKey = "k", title = title, status = status, priority = priority, tags = tags, people = people, deadline = deadline, ps = ps, propFacets = propFacets)
+
+    private fun f(vararg pairs: Pair<String, String>) = pairs.map { Facet(it.first, it.second) }
+
+    @Test
+    fun `facets of Notion, ClickUp and Google Tasks tasks`() {
+        val props = PlannerJson.parseToJsonElement(
+            """{"Naam":{"type":"title","title":[]},"Status":{"type":"status","status":{"name":"Bezig"}},"Type":{"type":"select","select":{"name":"Bug"}},
+              "Labels":{"type":"multi_select","multi_select":[{"name":"A"},{"name":"B"}]},"Wie":{"type":"people","people":[{"name":"Wim"}]},"Dringend":{"type":"checkbox","checkbox":true}}""",
+        ).jsonObject
+        val notion = task("n", SourceKind.NOTION, propFacets = Facets.notionFacets(props))
+        assertEquals(
+            f("src" to "notion", "status" to "Bezig", "prop:Type" to "Bug", "prop:Labels" to "A", "prop:Labels" to "B", "prop:Wie" to "Wim", "prop:Dringend" to "yes"),
+            Facets.taskFacets(notion),
+        )
+        val cu = task("cu:1", SourceKind.CLICKUP, status = "open", priority = "high", tags = listOf("x"), people = listOf(Person("1", "an")))
+        assertEquals(f("src" to "clickup", "status" to "open", "priority" to "high", "tags" to "x", "assignee" to "an"), Facets.taskFacets(cu))
+        assertEquals(f("src" to "gtasks"), Facets.taskFacets(task("gtasks:1", SourceKind.GTASKS)))
+    }
+
+    @Test
+    fun `facets of time entries, Toggl tags billable and project, Notion extra fields without ids`() {
+        val toggl = TimeEntry("toggl:5", "p", "", 0, readOnly = true, tags = listOf("klant"), billable = true, togglProjectName = "Site")
+        assertEquals(f("src" to "toggl", "tags" to "klant", "billable" to "yes", "prop:Toggl" to "Site"), Facets.entryFacets(toggl))
+        val types = mapOf("Soort" to "select", "Opdracht" to "relation", "Fact" to "checkbox", "Tags" to "multi_select", "Uren" to "number")
+        val notion = TimeEntry(
+            "abc", "p", "", 0,
+            extraValues = linkedMapOf("Soort" to "Overleg", "Opdracht" to "0d5b0a6e-8a3c-4e0f-9b1c-2a3b4c5d6e7f", "Fact" to "true", "Tags" to "a", "Uren" to "3"),
+        )
+        assertEquals(f("src" to "notion", "prop:Soort" to "Overleg", "prop:Fact" to "yes", "prop:Tags" to "a"), Facets.entryFacets(notion) { _, n -> types[n] })
+    }
+
+    @Test
+    fun `choices list facets with two or more values, and a filter keeps matching items`() {
+        val items = listOf(
+            task("cu:1", SourceKind.CLICKUP, status = "open", priority = "high"),
+            task("cu:2", SourceKind.CLICKUP, status = "done", priority = "high"),
+            task("gtasks:1", SourceKind.GTASKS),
+        )
+        val choices = Facets.choices(items, Facets::taskFacets)
+        assertEquals(listOf("src", "status"), choices.map { it.id })
+        assertEquals(listOf("clickup" to 2, "gtasks" to 1), choices[0].values)
+        // A chosen facet stays even when only one value is left.
+        assertEquals(listOf("src", "status", "priority"), Facets.choices(items, Facets::taskFacets, mapOf("priority" to listOf("high"))).map { it.id })
+        assertTrue(Facets.passes(items[0], mapOf("status" to listOf("open")), Facets::taskFacets))
+        assertEquals(false, Facets.passes(items[1], mapOf("status" to listOf("open")), Facets::taskFacets))
+        assertEquals(false, Facets.passes(items[2], mapOf("status" to listOf("open"), "src" to listOf("gtasks")), Facets::taskFacets))
+        assertTrue(Facets.passes(items[2], emptyMap(), Facets::taskFacets))
+        assertEquals(false, TaskGrouping.inPanel(items[1], emptySet(), mapOf("status" to listOf("open"))))
+    }
+
+    @Test
+    fun `the stored filter is cleaned, and values switch on and off`() {
+        assertEquals(mapOf("a" to listOf("x")), Facets.normalize(PlannerJson.parseToJsonElement("""{"a":["x",1],"b":[],"c":"y"}""")))
+        assertEquals(emptyMap<String, List<String>>(), Facets.normalize(null))
+        assertEquals(emptyMap<String, List<String>>(), Facets.decode("not json"))
+        val on = Facets.toggle(emptyMap(), "status", "open", true)
+        assertEquals(mapOf("status" to listOf("open")), on)
+        assertTrue(Facets.on(on))
+        assertEquals(on, Facets.decode(Facets.encode(on)))
+        assertEquals(emptyMap<String, List<String>>(), Facets.toggle(on, "status", "open", false))
+        assertEquals(null, Facets.encode(emptyMap()))
+    }
+
+    @Test
+    fun `tasks by project, in time order, undated last`() {
+        val projects = listOf(Project("a", "A", "#000000"), Project("b", "B", "#000000"))
+        val tasks = listOf(
+            task("1", SourceKind.NOTION, projectId = "a", title = "Z"),
+            task("2", SourceKind.NOTION, projectId = "a", title = "Y", deadline = "2026-12-10"),
+            task("3", SourceKind.NOTION, projectId = "a", title = "X", ps = "2026-12-05T09:00:00.000Z"),
+            task("4", SourceKind.NOTION, projectId = "gone", title = "W"),
+        )
+        val g = Facets.tasksByProject(tasks, projects)
+        assertEquals(listOf("a", null), g.map { it.projectId })
+        assertEquals(listOf("3", "2", "1"), g[0].tasks.map { it.id })
+    }
+}

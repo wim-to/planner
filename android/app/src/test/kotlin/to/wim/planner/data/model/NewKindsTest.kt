@@ -50,4 +50,20 @@ class NewKindsTest {
         assertEquals(listOf("Hoog" to "Hoog", "Laag" to "Laag"), defs[1].options)
         assertFalse(defs[0].required)
     }
+
+    @Test
+    fun `time can be tracked with a ready Notion time database or Toggl, when its account is connected`() {
+        val time = TimeConfig(db = "t", title = "Naam", date = "Datum", status = "Status", running = "Bezig", done = "Klaar")
+        val notion = Project("n", "N", "#000000", time = time)
+        val toggl = Project("g", "G", "#000000", toggl = TogglConfig(1, "W", TogglConfig.WORKSPACE, acct = "1"))
+        val none = Project("x", "X", "#000000")
+        assertTrue(NewKinds.canTrackTime(listOf(notion), { true }, { false }))
+        assertFalse(NewKinds.canTrackTime(listOf(notion), { false }, { true }))
+        assertTrue(NewKinds.canTrackTime(listOf(toggl), { false }, { it == "1" }))
+        assertFalse(NewKinds.canTrackTime(listOf(toggl, none), { true }, { false }))
+        assertEquals(listOf("n", "g"), NewKinds.timerProjects(listOf(notion, none, toggl)).map { it.id })
+        assertTrue(NewKinds.isToggl(toggl))
+        assertFalse(NewKinds.isToggl(notion))
+        assertFalse(NewKinds.isToggl(null))
+    }
 }

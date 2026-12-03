@@ -94,4 +94,31 @@ class ExtraFieldsTest {
         assertEquals(listOf("B"), ExtraFields.missingRequired(defs, ExtraFields.initialValues(defs)))
         assertEquals(listOf("A", "B"), ExtraFields.missingRequired(defs, mapOf("A" to " , ")))
     }
+
+    @Test
+    fun `a required empty relation with one option is filled in at stop`() {
+        val defs = listOf(
+            ExtraDef("Opdracht", "relation", required = true, options = listOf("o1" to "Site")),
+            ExtraDef("Klant", "relation", required = true, options = listOf("k1" to "A", "k2" to "B")),
+            ExtraDef("Vrij", "relation", options = listOf("v1" to "V")),
+        )
+        val out = ExtraFields.autoFillRelations(defs, mapOf("Opdracht" to "", "Klant" to "", "Vrij" to ""))
+        assertEquals(mapOf("Opdracht" to "o1", "Klant" to "", "Vrij" to ""), out)
+        // A value already chosen stays.
+        assertEquals("o9", ExtraFields.autoFillRelations(defs, mapOf("Opdracht" to "o9"))["Opdracht"])
+    }
+
+    @Test
+    fun `default values are stored as text, and dates and files have none`() {
+        assertEquals("true", ExtraFields.defaultString("checkbox", "true"))
+        assertNull(ExtraFields.defaultString("checkbox", "false"))
+        assertEquals("a,b", ExtraFields.defaultString("multi_select", " a , b "))
+        assertNull(ExtraFields.defaultString("multi_select", ""))
+        assertEquals("x", ExtraFields.defaultString("rich_text", " x "))
+        assertNull(ExtraFields.defaultString("select", ""))
+        assertTrue(ExtraFields.hasDefault("relation"))
+        assertEquals(false, ExtraFields.hasDefault("date"))
+        assertEquals(false, ExtraFields.hasDefault("files"))
+        assertEquals(mapOf("Soort" to "Overleg", "Fact" to "false"), ExtraFields.initialValues(listOf(ExtraDef("Soort", "select", defaultValue = "Overleg"), ExtraDef("Fact", "checkbox"))))
+    }
 }

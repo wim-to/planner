@@ -19,6 +19,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import to.wim.planner.data.model.TimeFields
 import to.wim.planner.data.model.ExtraFields
 import to.wim.planner.data.model.ExtraProp
+import to.wim.planner.data.model.ExtraDef
+import to.wim.planner.ui.components.ExtraFieldInputs
 import to.wim.planner.ui.theme.AppShapes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,6 +74,7 @@ import to.wim.planner.data.model.NotionSource
 import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.model.TaskSource
+import to.wim.planner.data.model.TaskDates
 import to.wim.planner.data.model.TimeConfig
 import to.wim.planner.data.model.TogglClientRef
 import to.wim.planner.data.model.TogglConfig
@@ -157,7 +160,7 @@ fun ProjectEditor(
             when (src) {
                 is NotionSource -> NotionSourceRow(src, vm, accountLabel(Service.NOTION, src.acct), onChange = { sources[i] = it }, onRemove = { sources.removeAt(i) })
                 is ClickUpSource -> ClickUpSourceRow(src, accountLabel(Service.CLICKUP, src.acct), onChange = { sources[i] = it }, onRemove = { sources.removeAt(i) })
-                is GoogleTasksSource -> GoogleTasksSourceRow(src, accountLabel(Service.GOOGLE, src.acct), onRemove = { sources.removeAt(i) })
+                is GoogleTasksSource -> GoogleTasksSourceRow(src, accountLabel(Service.GOOGLE, src.acct), onChange = { sources[i] = it }, onRemove = { sources.removeAt(i) })
             }
         }
         FlowRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -408,37 +411,87 @@ private fun AddButton(label: String, enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
+/**
+ * A Notion source: the planning and the deadline property, chosen by the user (no guess), and
+ * "only tasks assigned to me". An older source with guessed properties is made explicit once.
+ */
 @Composable
 private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, account: String?, onChange: (NotionSource) -> Unit, onRemove: () -> Unit) {
     var schema by remember(src.db) { mutableStateOf<NotionSchema?>(null) }
     LaunchedEffect(src.db) { schema = runCatching { vm.repo.schema(src.db, src.acct) }.getOrNull() }
+    val current by rememberUpdatedState(src)
+    val change by rememberUpdatedState(onChange)
+    val sc = schema
+    val fields = sc?.let { TaskDates.sourceFields(src, it.dates) }
+    LaunchedEffect(sc, src.manual) {
+        val f = fields
+        if (f != null && !current.manual) change(current.copy(manual = true, planning = f.planning, deadline = f.deadline))
+    }
     SourceCard(
         Place.NOTION,
         src.title.ifBlank { src.db },
         account,
         actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.source_remove)) } },
     ) {
-        val sc = schema
-        if (sc != null) {
-            val plan = sc.planning(src.planning)
+        if (sc != null && fields != null) {
+            val none = stringResource(R.string.none)
+            fun set(planning: String?, deadline: String?) = onChange(src.copy(manual = true, planning = planning, deadline = deadline))
             ChoiceField(
                 label = stringResource(R.string.field_planning_property),
-                value = plan ?: stringResource(R.string.none),
-                options = sc.dates,
-                optionLabel = { it },
-                onChoose = { onChange(src.copy(planning = it)) },
+                value = fields.planning ?: none,
+                options = listOf("") + sc.dates.filter { it != fields.deadline },
+                optionLabel = { it.ifEmpty { none } },
+                onChoose = { set(it.ifEmpty { null }, fields.deadline) },
                 contentPadding = CardField,
             )
             ChoiceField(
                 label = stringResource(R.string.field_deadline_property),
-                value = sc.deadline(src.deadline, plan)?.ifEmpty { null } ?: stringResource(R.string.none),
-                options = listOf("") + sc.dates.filter { it != plan },
-                optionLabel = { it.ifEmpty { stringResource(R.string.none) } },
-                onChoose = { onChange(src.copy(deadline = it)) },
+                value = fields.deadline ?: none,
+                options = listOf("") + sc.dates.filter { it != fields.planning },
+                optionLabel = { it.ifEmpty { none } },
+                onChoose = { set(fields.planning, it.ifEmpty { null }) },
                 contentPadding = CardField,
             )
+            val hint = when {
+                fields.planning == null && fields.deadline == null -> R.string.source_dates_none
+                fields.planning == null -> R.string.source_dates_deadline_only
+                fields.deadline == null -> R.string.source_dates_planning_only
+                else -> null
+            }
+            hint?.let { SourceHint(it) }
+            val people = sc.people
+            if (people.isNotEmpty()) SwitchRow(title = stringResource(R.string.source_mine), checked = src.mine, onChange = { onChange(src.copy(mine = it)) })
+            if (src.mine && people.size > 1) {
+                ChoiceField(
+                    label = stringResource(R.string.source_assignee_prop),
+                    value = src.assignee?.takeIf { it in people } ?: people.first(),
+                    options = people,
+                    optionLabel = { it },
+                    onChoose = { onChange(src.copy(assignee = it)) },
+                    contentPadding = CardField,
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun SourceHint(text: Int) {
+    Text(stringResource(text), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** ClickUp and Google Tasks have one date: the user says whether it is the deadline or the planning. */
+@Composable
+private fun DateIsField(dateIs: String, onChange: (String) -> Unit) {
+    ChoiceField(
+        label = stringResource(R.string.source_date_is),
+        value = stringResource(if (dateIs == TaskSource.PLANNING) R.string.source_date_is_planning else R.string.source_date_is_deadline),
+        options = listOf(TaskSource.DEADLINE, TaskSource.PLANNING),
+        optionLabel = { stringResource(if (it == TaskSource.PLANNING) R.string.source_date_is_planning else R.string.source_date_is_deadline) },
+        onChoose = onChange,
+        contentPadding = CardField,
+    )
+    SourceHint(if (dateIs == TaskSource.PLANNING) R.string.source_dates_planning_only else R.string.source_dates_deadline_only)
 }
 
 @Composable
@@ -449,34 +502,20 @@ private fun ClickUpSourceRow(src: ClickUpSource, account: String?, onChange: (Cl
         listOfNotNull(stringResource(levelLabel(src.level)), account).joinToString(" · "),
         actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.source_remove)) } },
     ) {
+        DateIsField(src.dateIs) { onChange(src.copy(dateIs = it)) }
         SwitchRow(title = stringResource(R.string.source_mine), checked = src.mine, onChange = { onChange(src.copy(mine = it)) })
-        // The planning of ClickUp tasks is kept by Planner; the deadline is ClickUp's due date.
-        Row(Modifier.padding(horizontal = 16.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.planning), style = MaterialTheme.typography.bodyMedium)
-            PlaceIcon(Place.PLANNER)
-            Spacer(Modifier.width(16.dp))
-            Text(stringResource(R.string.field_deadline), style = MaterialTheme.typography.bodyMedium)
-            PlaceIcon(Place.CLICKUP)
-        }
     }
 }
 
 @Composable
-private fun GoogleTasksSourceRow(src: GoogleTasksSource, account: String?, onRemove: () -> Unit) {
+private fun GoogleTasksSourceRow(src: GoogleTasksSource, account: String?, onChange: (GoogleTasksSource) -> Unit, onRemove: () -> Unit) {
     SourceCard(
         Place.GTASKS,
         src.title,
         account,
         actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.source_remove)) } },
     ) {
-        // The planning of Google Tasks tasks is kept by Planner; the deadline is the task's due date.
-        Row(Modifier.padding(horizontal = 16.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.planning), style = MaterialTheme.typography.bodyMedium)
-            PlaceIcon(Place.PLANNER)
-            Spacer(Modifier.width(16.dp))
-            Text(stringResource(R.string.field_deadline), style = MaterialTheme.typography.bodyMedium)
-            PlaceIcon(Place.GTASKS)
-        }
+        DateIsField(src.dateIs) { onChange(src.copy(dateIs = it)) }
     }
 }
 
@@ -511,7 +550,8 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
             val status = c.status.ifBlank { guess?.status.orEmpty() }
             val values = sc.timeProps().firstOrNull { it.name == status }?.let { TimeFields.guessValues(it.options) } ?: ("" to "")
             val filled = c.copy(
-                title = c.title.ifBlank { sc.titleProp },
+                // The description is always the database's title property.
+                title = sc.titleProp,
                 date = c.date.ifBlank { guess?.date.orEmpty() },
                 status = status,
                 running = c.running.ifBlank { values.first },
@@ -547,15 +587,13 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
                     onChoose = set,
                     contentPadding = CardField,
                 )
-                field(R.string.time_title_prop, t.title, o.title) { onChange(t.copy(title = it)) }
                 field(R.string.time_date_prop, t.date, o.date) { onChange(t.copy(date = it)) }
                 field(R.string.time_status_prop, t.status, o.status) { onChange(TimeFields.withStatus(t, props, it)) }
                 val values = o.statusOptions[t.status].orEmpty()
                 field(R.string.time_running_option, t.running, values) { onChange(t.copy(running = it)) }
                 field(R.string.time_done_option, t.done, values) { onChange(t.copy(done = it)) }
                 field(R.string.time_task_relation, t.taskRelation, o.relation, optional = true) { onChange(t.copy(taskRelation = it.ifEmpty { null })) }
-                field(R.string.time_opdracht_relation, t.opdracht, o.relation, optional = true) { onChange(t.copy(opdracht = it.ifEmpty { null })) }
-                ExtraPropsEditor(t, props, onChange)
+                ExtraPropsEditor(t, props, vm, onChange)
             }
         }
         ChoiceField(
@@ -573,12 +611,20 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
 
 /**
  * "Extra velden": up to five more properties of the time database, shown on the timer forms; a
- * required one blocks Stop while it is empty. Other keys of a field (a default value) are kept.
+ * required one blocks Stop while it is empty, and each can have a value a new timer starts with.
+ * Other keys of a field are kept.
  */
 @Composable
-private fun ExtraPropsEditor(t: TimeConfig, props: List<TimeFields.Prop>, onChange: (TimeConfig) -> Unit) {
+private fun ExtraPropsEditor(t: TimeConfig, props: List<TimeFields.Prop>, vm: PlannerViewModel, onChange: (TimeConfig) -> Unit) {
     val choices = ExtraFields.choices(props, t)
     val list = t.extraProps
+    // The fields with their options (people, related pages), for the default values. Only a change
+    // of database or fields reloads them.
+    var defs by remember { mutableStateOf<List<ExtraDef>>(emptyList()) }
+    val current by rememberUpdatedState(t)
+    LaunchedEffect(t.db, list.map { it.propName }) {
+        defs = runCatching { vm.repo.extraInfo(current).defs }.getOrDefault(emptyList())
+    }
     fun update(next: List<ExtraProp>) = onChange(t.copy(extraProps = next))
     Text(stringResource(R.string.extra_title), Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp), style = MaterialTheme.typography.titleSmall)
     list.forEachIndexed { i, ep ->
@@ -599,6 +645,9 @@ private fun ExtraPropsEditor(t: TimeConfig, props: List<TimeFields.Prop>, onChan
             }
             IconButton(onClick = { update(list.filterIndexed { j, _ -> j != i }) }) { Icon(Icons.Outlined.Delete, stringResource(R.string.extra_remove, ep.propName)) }
         }
+        defs.firstOrNull { it.name == ep.propName }?.let { d ->
+            ExtraDefault(d, ep.defaultValue) { v -> update(list.mapIndexed { j, x -> if (j == i) x.copy(defaultValue = v) else x }) }
+        }
     }
     val free = choices.filter { c -> list.none { it.propName == c.name } }
     if (list.size < ExtraFields.MAX && free.isNotEmpty()) {
@@ -607,6 +656,24 @@ private fun ExtraPropsEditor(t: TimeConfig, props: List<TimeFields.Prop>, onChan
         }
     }
     if (list.isEmpty() && free.isEmpty()) Text(stringResource(R.string.extra_none_available), Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** The value a new time entry gets for an extra field (stored as text, as on Windows). */
+@Composable
+private fun ExtraDefault(def: ExtraDef, value: String?, onChange: (String?) -> Unit) {
+    if (!ExtraFields.hasDefault(def.type)) return
+    if (def.type == "checkbox") {
+        SwitchRow(title = stringResource(R.string.extra_default_on), checked = value == "true", onChange = { onChange(ExtraFields.defaultString(def.type, it.toString())) })
+        return
+    }
+    val label = stringResource(R.string.extra_default)
+    ExtraFieldInputs(
+        defs = listOf(def.copy(name = label, required = false)),
+        values = mapOf(label to value.orEmpty()),
+        // Text is kept as typed (a trailing space while typing); a choice is stored as defaultString makes it.
+        onChange = { _, v -> onChange(if (def.type in ExtraFields.TEXT_DEFAULT) v.ifBlank { null } else ExtraFields.defaultString(def.type, v)) },
+        contentPadding = CardField,
+    )
 }
 
 /** How a picked item stores its account: account "0" needs no `acct` (spec section 3). */

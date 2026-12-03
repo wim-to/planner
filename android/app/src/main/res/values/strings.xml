@@ -254,7 +254,6 @@
     <string name="time_running_option">Status while running</string>
     <string name="time_done_option">Status when stopped</string>
     <string name="time_task_relation">Task relation</string>
-    <string name="time_opdracht_relation">Assignment relation</string>
     <string name="time_description_required">Description required</string>
     <string name="time_rounding">Round to</string>
     <string name="time_incomplete">Choose the database, the date field and the status field.</string>
@@ -379,7 +378,6 @@
     <string name="timer_needs_description">Add a description in the app to stop this timer.</string>
     <string name="day_no_events">No events</string>
     <string name="event_add">Add event</string>
-    <string name="time_title_prop">Description field</string>
     <string name="time_db_change">Other database</string>
     <string name="time_not_time_db">%1$s has no date and status field, so it cannot hold time entries.</string>
     <plurals name="month_more">
@@ -458,7 +456,7 @@
     <string name="toggl_scope">Scope</string>
     <string name="toggl_client">Client</string>
     <string name="toggl_project">Project</string>
-    <string name="toggl_read_only">Planner shows and edits Toggl entries; timers are started in Toggl.</string>
+    <string name="toggl_read_only">You can also start and stop Toggl timers in Planner, and change or delete entries here.</string>
     <string name="toggl_remove">Turn off Toggl for this project</string>
     <string name="toggl_no_description">(no description)</string>
     <string name="toggl_no_project">(no project)</string>
@@ -497,4 +495,26 @@
     <string name="period_none">No entries in this period</string>
     <string name="time_now">now</string>
     <string name="time_not_set_up">Connect Notion and choose a time-tracking database for a project.</string>
+    <string name="filter_projects">Projects</string>
+    <string name="filter_group">Group</string>
+    <string name="filter_group_deadline">By deadline</string>
+    <string name="filter_group_project">By project</string>
+    <string name="filter_clear">Clear filters</string>
+    <string name="facet_src">Source</string>
+    <string name="facet_status">Status</string>
+    <string name="facet_priority">Priority</string>
+    <string name="facet_tags">Tags</string>
+    <string name="facet_assignee">Assigned to</string>
+    <string name="facet_billable">Billable</string>
+    <string name="facet_yes">Yes</string>
+    <string name="facet_no">No</string>
+    <string name="extra_default">Default value</string>
+    <string name="extra_default_on">On by default</string>
+    <string name="source_assignee_prop">Who (people property)</string>
+    <string name="source_date_is">The date is</string>
+    <string name="source_date_is_deadline">The deadline</string>
+    <string name="source_date_is_planning">The planning</string>
+    <string name="source_dates_none">Without a date property Planner can\'t plan or sort these tasks.</string>
+    <string name="source_dates_deadline_only">Planner keeps the planning itself. The tasks show in Tasks by their deadline.</string>
+    <string name="source_dates_planning_only">The date is the planning: these tasks show in the calendar only, not in Tasks or the sidebar.</string>
 </resources>

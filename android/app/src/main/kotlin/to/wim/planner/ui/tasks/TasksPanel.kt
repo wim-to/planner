@@ -50,6 +50,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.Facets
+import to.wim.planner.viewmodel.TasksGroup
 import to.wim.planner.data.model.DeadlineGroup
 import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.Task
@@ -70,7 +72,8 @@ import java.time.LocalDate
 /**
  * Taken: every open task in one list, grouped by deadline (Te laat, per day, Volgende week, Later,
  * Zonder deadline); a planned task stays in its group with a small calendar mark (Wim,
- * 2026-12-02). [hidden] is Taken's own project filter. While a task is dragged, this panel is the
+ * 2026-12-02), or per project ([group]). [hidden] and [filter] are Taken's own project and property
+ * filters. While a task is dragged, this panel is the
  * "back to Taken" drop zone.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -84,6 +87,8 @@ fun TasksPanel(
     onRetry: () -> Unit,
     hidden: Set<String>,
     modifier: Modifier = Modifier,
+    filter: Map<String, List<String>> = emptyMap(),
+    group: TasksGroup = TasksGroup.DEADLINE,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     header: @Composable () -> Unit = {},
 ) {
@@ -91,8 +96,11 @@ fun TasksPanel(
     val zone = model.zone
     val today = Dates.dayOf(model.now, zone)
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val tasks = model.data.tasks.filter { TaskGrouping.inPanel(it, hidden) }
+    val tasks = model.data.tasks.filter { TaskGrouping.inPanel(it, hidden, filter) }
     val groups = TaskGrouping.group(tasks, today, model.settings.weekStart, model.settings.projects.map { it.id }) { false }
+    // Per project: a block per project, its tasks in time order (Taken's own grouping, this device).
+    val byProject = if (group == TasksGroup.PROJECT) Facets.tasksByProject(tasks, model.settings.projects) else null
+    val noProject = stringResource(R.string.time_no_project)
     val draggingPlanned = (drag.item as? DragItem.TaskItem)?.task?.let { !Planning.inTaken(it, model.now, zone) || it.ps != null } == true
 
     DisposableEffect(drag) {
@@ -110,6 +118,14 @@ fun TasksPanel(
             when {
                 model.state.initial && model.state.loading -> LoadingRows()
                 groups.isEmpty() -> EmptyTasks(model, onSetup, onRetry)
+                byProject != null -> LazyColumn(Modifier.fillMaxSize()) {
+                    byProject.forEach { g ->
+                        stickyHeader(key = "p:${g.projectId}") {
+                            GroupHeader(g.project?.name ?: noProject, g.tasks.size, late = false, color = containerColor, dot = hexColor(g.project?.color))
+                        }
+                        items(g.tasks, key = { "t:${it.id}" }) { t -> TaskRow(t, model, drag, onOpenTask, onPlay) }
+                    }
+                }
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     groups.forEach { g ->
                         val key = g.group.toString()
@@ -167,10 +183,14 @@ private fun EmptyTasks(model: CalendarModel, onSetup: () -> Unit, onRetry: () ->
 
 /** Group title with the number of open tasks in it; "Late" reads in the error colour. */
 @Composable
-private fun GroupHeader(title: String, count: Int, late: Boolean, color: Color) {
+private fun GroupHeader(title: String, count: Int, late: Boolean, color: Color, dot: Color? = null) {
     // Same colour as the list behind it: the sticky header covers rows, it is not a band of its own.
     Surface(color = color, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (dot != null) {
+                ColorDot(dot, size = 10)
+                Spacer(Modifier.width(8.dp))
+            }
             Text(
                 title,
                 style = MaterialTheme.typography.titleSmall,

@@ -201,4 +201,47 @@ class TogglThrottleTest {
         assertTrue(TogglThrottle.mayLoad(10 * min, 11 * min))
         assertTrue(TogglThrottle.mayLoad(0, 1))
     }
+
+    @Test
+    fun `a new Toggl timer is posted with Planner as its maker and a running duration`() {
+        val body = Toggl.startBody(7, " Mail ", 42, 1_764_752_400_123)
+        assertEquals("""{"created_with":"Planner","workspace_id":7,"description":"Mail","project_id":42,"start":"2025-12-03T09:00:00Z","duration":-1}""", body.toString())
+        assertEquals(null, Toggl.startBody(7, "", null, 0)["project_id"].let { if (it is kotlinx.serialization.json.JsonNull) null else it })
+    }
+
+    @Test
+    fun `a client scope starts on the client's first active project by name`() {
+        val projects = listOf(TogglProject(3, "Zeta", 9), TogglProject(2, "alfa", 9, active = false), TogglProject(4, "Beta", 9), TogglProject(5, "Aaa", 8))
+        assertEquals(4L, Toggl.startProjectId(TogglConfig(1, "W", TogglConfig.CLIENT, id = 9), projects))
+        assertEquals(11L, Toggl.startProjectId(TogglConfig(1, "W", TogglConfig.PROJECT, id = 11), projects))
+        assertNull(Toggl.startProjectId(TogglConfig(1, "W", TogglConfig.WORKSPACE), projects))
+    }
+
+    @Test
+    fun `starting stops the account's other running entry`() {
+        val old = TogglRawEntry(1, 7, null, "a", 1000, null, true, acct = "0")
+        val other = TogglRawEntry(2, 7, null, "b", 1000, null, true, acct = "1")
+        val started = TogglRawEntry(3, 7, null, "c", 5000, null, true, acct = "0")
+        val after = Toggl.afterStart(listOf(old, other), started)
+        assertEquals(listOf(1L, 2L, 3L), after.map { it.id })
+        assertEquals(false, after[0].running)
+        assertEquals(5000L, after[0].end)
+        assertTrue(after[1].running)
+        val shown = Toggl.shownAfterStart(
+            listOf(TimeEntry("toggl:1", "p", "a", 1000, running = true, readOnly = true, togglAcct = "0"), TimeEntry("abc", "p", "n", 1000, running = true)),
+            TimeEntry("toggl:3", "p", "c", 5000, running = true, readOnly = true, togglAcct = "0"),
+        )
+        assertEquals(listOf(false, true, true), shown.map { it.running })
+    }
+
+    @Test
+    fun `tags and billable are read from Toggl entries`() {
+        val e = Toggl.parseEntry(
+            PlannerJson.parseToJsonElement("""{"id":1,"workspace_id":7,"description":"x","start":"2026-12-03T09:00:00Z","duration":60,"tags":["klant","b"],"billable":true}""").jsonObject,
+        )!!
+        assertEquals(listOf("klant", "b"), e.tags)
+        assertEquals(true, e.billable)
+        assertNull(Toggl.parseEntry(PlannerJson.parseToJsonElement("""{"id":1,"workspace_id":7,"start":"2026-12-03T09:00:00Z","duration":60}""").jsonObject)!!.billable)
+        assertEquals(false, Toggl.parseProject(PlannerJson.parseToJsonElement("""{"id":1,"name":"x","active":false}""").jsonObject)!!.active)
+    }
 }

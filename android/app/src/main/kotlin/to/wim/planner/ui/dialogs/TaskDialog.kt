@@ -56,6 +56,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import to.wim.planner.R
+import to.wim.planner.data.model.TaskDates
 import to.wim.planner.data.api.ClickUpClient
 import to.wim.planner.data.api.CuStatus
 import to.wim.planner.data.api.NotionSchema
@@ -296,7 +297,8 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 )
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                // A calendar-only task's one date is its planning (below), not a deadline.
+                if (!task.calendarOnly) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.field_deadline), Modifier.weight(1f))
                     DatePickerButton(stringResource(R.string.field_deadline), gtDue, gtDue?.let(Format::dayMedium) ?: stringResource(R.string.none), { gtDue = it })
                     if (gtDue != null) IconButton(onClick = { gtDue = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
@@ -320,7 +322,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     optionLabel = { it.name },
                     onChoose = { cuStatus = it.name },
                 )
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!task.calendarOnly) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.field_deadline), Modifier.weight(1f))
                     DatePickerButton(stringResource(R.string.field_deadline), cuDue, cuDue?.let(Format::dayMedium) ?: stringResource(R.string.none), { cuDue = it })
                     if (cuDue != null) IconButton(onClick = { cuDue = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
@@ -392,8 +394,14 @@ private fun PlanningSection(task: Task, model: CalendarModel, vm: PlannerViewMod
     var allDay by remember(task.ps) { mutableStateOf(plan?.allDay ?: false) }
     var startMin by remember(task.ps) { mutableIntStateOf(plan?.takeIf { !it.allDay }?.let { Dates.minuteOfDay(it.start, zone) } ?: 9 * 60) }
     var endMin by remember(task.ps) { mutableIntStateOf(plan?.takeIf { !it.allDay }?.let { Dates.minuteOfDay(it.end, zone).let { m -> if (m == 0) 24 * 60 else m } } ?: 10 * 60) }
-    SectionTitle(stringResource(R.string.planning), place = if (task.kind == SourceKind.GTASKS) Place.PLANNER else null)
-    if (task.planProp == null) {
+    // Where the planning is kept: Planner itself, or the task's service (its one date).
+    val place = when (task.planIn) {
+        TaskDates.PLANNER -> Place.PLANNER
+        TaskDates.SERVICE -> if (task.kind == SourceKind.GTASKS) Place.GTASKS else Place.CLICKUP
+        else -> null
+    }
+    SectionTitle(stringResource(R.string.planning), place = place)
+    if (task.planIn == TaskDates.NOTION && task.planProp == null) {
         Text(stringResource(R.string.notice_no_planning), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }

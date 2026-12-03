@@ -257,7 +257,6 @@
     <string name="time_running_option">Statut pendant le minuteur</string>
     <string name="time_done_option">Statut à l’arrêt</string>
     <string name="time_task_relation">Relation avec la tâche</string>
-    <string name="time_opdracht_relation">Relation avec la mission</string>
     <string name="time_description_required">Description obligatoire</string>
     <string name="time_rounding">Arrondir à</string>
     <string name="time_incomplete">Choisissez la base de données, le champ de date et le champ de statut.</string>
@@ -382,7 +381,6 @@
     <string name="timer_needs_description">Ajoutez une description dans l’app pour arrêter ce minuteur.</string>
     <string name="day_no_events">Aucun événement</string>
     <string name="event_add">Ajouter un événement</string>
-    <string name="time_title_prop">Champ de description</string>
     <string name="time_db_change">Autre base de données</string>
     <string name="time_not_time_db">%1$s n’a pas de champ de date et de statut, il ne peut donc pas contenir de saisies de temps.</string>
     <plurals name="month_more">
@@ -467,7 +465,7 @@
     <string name="toggl_scope">Portée</string>
     <string name="toggl_client">Client</string>
     <string name="toggl_project">Projet</string>
-    <string name="toggl_read_only">Planner affiche et modifie les entrées Toggl ; les minuteurs se lancent dans Toggl.</string>
+    <string name="toggl_read_only">Vous pouvez aussi démarrer et arrêter des minuteurs Toggl dans Planner, et modifier ou supprimer des entrées ici.</string>
     <string name="toggl_remove">Désactiver Toggl pour ce projet</string>
     <string name="toggl_no_description">(sans description)</string>
     <string name="toggl_no_project">(sans projet)</string>
@@ -506,4 +504,26 @@
     <string name="period_none">Aucun enregistrement sur cette période</string>
     <string name="time_now">maintenant</string>
     <string name="time_not_set_up">Connectez Notion et choisissez une base de données de suivi du temps pour un projet.</string>
+    <string name="filter_projects">Projets</string>
+    <string name="filter_group">Grouper</string>
+    <string name="filter_group_deadline">Par échéance</string>
+    <string name="filter_group_project">Par projet</string>
+    <string name="filter_clear">Effacer les filtres</string>
+    <string name="facet_src">Source</string>
+    <string name="facet_status">Statut</string>
+    <string name="facet_priority">Priorité</string>
+    <string name="facet_tags">Étiquettes</string>
+    <string name="facet_assignee">Attribué à</string>
+    <string name="facet_billable">Facturable</string>
+    <string name="facet_yes">Oui</string>
+    <string name="facet_no">Non</string>
+    <string name="extra_default">Valeur par défaut</string>
+    <string name="extra_default_on">Coché par défaut</string>
+    <string name="source_assignee_prop">Qui (propriété personne)</string>
+    <string name="source_date_is">La date est</string>
+    <string name="source_date_is_deadline">L’échéance</string>
+    <string name="source_date_is_planning">La planification</string>
+    <string name="source_dates_none">Sans propriété de date, Planner ne peut ni planifier ni trier ces tâches.</string>
+    <string name="source_dates_deadline_only">Planner garde la planification lui-même. Les tâches apparaissent dans Tâches selon leur échéance.</string>
+    <string name="source_dates_planning_only">La date est la planification : ces tâches n’apparaissent que dans le calendrier, pas dans Tâches ni dans la barre latérale.</string>
 </resources>

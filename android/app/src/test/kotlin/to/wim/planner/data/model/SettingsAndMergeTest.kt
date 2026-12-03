@@ -41,6 +41,50 @@ class SettingsAndMergeTest {
     }
 
     @Test
+    fun `the old opdracht becomes a required relation field placed first`() {
+        val s = SettingsCodec.decode(
+            json(
+                """{"projects":[{"id":"p","name":"P","color":"#3949AB","time":{"db":"t","title":"Naam","date":"Datum","status":"Status","running":"Bezig","done":"Klaar",
+                  "opdracht":"Opdracht","extraProps":[{"propName":"Soort","type":"select","required":false,"defaultValue":"Overleg"}]}}]}""",
+            ),
+        )
+        val t = s.projects.single().time!!
+        assertNull(t.opdracht)
+        assertEquals(listOf(ExtraProp("Opdracht", "relation", required = true), ExtraProp("Soort", "select", defaultValue = "Overleg")), t.extraProps.map { it.copy(raw = JsonObject(emptyMap())) })
+        // Written back without the opdracht, so it migrates once.
+        val again = SettingsCodec.decode(SettingsCodec.encode(s)).projects.single().time!!
+        assertEquals(listOf("Opdracht", "Soort"), again.extraProps.map { it.propName })
+        assertEquals("Overleg", again.extraProps[1].defaultValue)
+    }
+
+    @Test
+    fun `the date choices of sources and assigned to me are read and written back`() {
+        val s = SettingsCodec.decode(
+            json(
+                """{"projects":[{"id":"p","name":"P","color":"#3949AB","sources":[
+                  {"type":"notion","db":"d","title":"T","planning":null,"deadline":"Deadline","manual":true,"mine":true,"assignee":"Wie"},
+                  {"type":"clickup","level":"list","id":"1","title":"L","dateIs":"planning"},
+                  {"type":"gtasks","id":"g","title":"G"},
+                  {"type":"gtasks","id":"h","title":"H","dateIs":"odd"}]}]}""",
+            ),
+        )
+        val src = s.projects.single().sources
+        val n = src[0] as NotionSource
+        assertEquals(true, n.manual)
+        assertEquals(true, n.mine)
+        assertEquals("Wie", n.assignee)
+        assertNull(n.planning)
+        assertEquals(TaskSource.PLANNING, (src[1] as ClickUpSource).dateIs)
+        assertEquals(TaskSource.DEADLINE, (src[2] as GoogleTasksSource).dateIs)
+        assertEquals(TaskSource.DEADLINE, (src[3] as GoogleTasksSource).dateIs)
+        val out = SettingsCodec.encode(s)
+        val outSources = (out.a("projects")[0] as JsonObject).a("sources")
+        assertEquals(JsonPrimitive(true), (outSources[0] as JsonObject)["manual"])
+        assertEquals(JsonPrimitive("Wie"), (outSources[0] as JsonObject)["assignee"])
+        assertEquals(JsonPrimitive("planning"), (outSources[1] as JsonObject)["dateIs"])
+    }
+
+    @Test
     fun `encoding keeps keys this app does not know, such as calsync`() {
         val s = SettingsCodec.decode(doc)
         val out = SettingsCodec.encode(s.copy(theme = "light"))
@@ -48,8 +92,28 @@ class SettingsAndMergeTest {
         assertEquals(JsonPrimitive(7), (out.a("projects")[0] as JsonObject)["extraKey"])
         assertEquals(JsonPrimitive("light"), out["theme"])
         val back = SettingsCodec.decode(out)
-        assertEquals(s.copy(theme = "light", raw = out), back.copy(raw = out, notify = back.notify.copy(raw = s.notify.raw)))
+        // The sources gain the keys every app now writes (manual, mine, assignee, dateIs), so the
+        // projects are compared without their raw JSON; a second round trip changes nothing.
+        assertEquals(bare(s.copy(theme = "light", raw = out)), bare(back.copy(raw = out, notify = back.notify.copy(raw = s.notify.raw))))
+        assertEquals(out, SettingsCodec.encode(back))
     }
+
+    private val none = JsonObject(emptyMap())
+
+    private fun bare(s: PlannerSettings) = s.copy(
+        projects = s.projects.map { p ->
+            p.copy(
+                raw = none,
+                sources = p.sources.map {
+                    when (it) {
+                        is NotionSource -> it.copy(raw = none)
+                        is ClickUpSource -> it.copy(raw = none)
+                        is GoogleTasksSource -> it.copy(raw = none)
+                    }
+                },
+            )
+        },
+    )
 
     @Test
     fun `date and time formats and the display switches are read, checked and written back`() {

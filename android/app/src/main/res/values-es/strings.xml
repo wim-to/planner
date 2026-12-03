@@ -257,7 +257,6 @@
     <string name="time_running_option">Estado mientras está en marcha</string>
     <string name="time_done_option">Estado al detener</string>
     <string name="time_task_relation">Relación con la tarea</string>
-    <string name="time_opdracht_relation">Relación con el encargo</string>
     <string name="time_description_required">Descripción obligatoria</string>
     <string name="time_rounding">Redondear a</string>
     <string name="time_incomplete">Elige la base de datos, el campo de fecha y el campo de estado.</string>
@@ -382,7 +381,6 @@
     <string name="timer_needs_description">Añade una descripción en la app para detener este temporizador.</string>
     <string name="day_no_events">Sin eventos</string>
     <string name="event_add">Añadir evento</string>
-    <string name="time_title_prop">Campo de descripción</string>
     <string name="time_db_change">Otra base de datos</string>
     <string name="time_not_time_db">%1$s no tiene campo de fecha ni de estado, así que no puede contener registros de tiempo.</string>
     <plurals name="month_more">
@@ -467,7 +465,7 @@
     <string name="toggl_scope">Alcance</string>
     <string name="toggl_client">Cliente</string>
     <string name="toggl_project">Proyecto</string>
-    <string name="toggl_read_only">Planner muestra y edita los registros de Toggl; los temporizadores se inician en Toggl.</string>
+    <string name="toggl_read_only">También puedes iniciar y detener temporizadores de Toggl en Planner, y cambiar o eliminar registros aquí.</string>
     <string name="toggl_remove">Desactivar Toggl para este proyecto</string>
     <string name="toggl_no_description">(sin descripción)</string>
     <string name="toggl_no_project">(sin proyecto)</string>
@@ -506,4 +504,26 @@
     <string name="period_none">No hay registros en este periodo</string>
     <string name="time_now">ahora</string>
     <string name="time_not_set_up">Conecta Notion y elige una base de datos de registro de tiempo para un proyecto.</string>
+    <string name="filter_projects">Proyectos</string>
+    <string name="filter_group">Agrupar</string>
+    <string name="filter_group_deadline">Por fecha límite</string>
+    <string name="filter_group_project">Por proyecto</string>
+    <string name="filter_clear">Borrar filtros</string>
+    <string name="facet_src">Origen</string>
+    <string name="facet_status">Estado</string>
+    <string name="facet_priority">Prioridad</string>
+    <string name="facet_tags">Etiquetas</string>
+    <string name="facet_assignee">Asignado a</string>
+    <string name="facet_billable">Facturable</string>
+    <string name="facet_yes">Sí</string>
+    <string name="facet_no">No</string>
+    <string name="extra_default">Valor predeterminado</string>
+    <string name="extra_default_on">Marcado por defecto</string>
+    <string name="source_assignee_prop">Quién (propiedad de persona)</string>
+    <string name="source_date_is">La fecha es</string>
+    <string name="source_date_is_deadline">La fecha límite</string>
+    <string name="source_date_is_planning">La planificación</string>
+    <string name="source_dates_none">Sin una propiedad de fecha, Planner no puede planificar ni ordenar estas tareas.</string>
+    <string name="source_dates_deadline_only">Planner guarda la planificación por su cuenta. Las tareas aparecen en Tareas según su fecha límite.</string>
+    <string name="source_dates_planning_only">La fecha es la planificación: estas tareas solo aparecen en el calendario, no en Tareas ni en la barra lateral.</string>
 </resources>

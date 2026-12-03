@@ -254,7 +254,6 @@
     <string name="time_running_option">Status während der Timer läuft</string>
     <string name="time_done_option">Status nach dem Stoppen</string>
     <string name="time_task_relation">Verknüpfung zur Aufgabe</string>
-    <string name="time_opdracht_relation">Verknüpfung zum Auftrag</string>
     <string name="time_description_required">Beschreibung erforderlich</string>
     <string name="time_rounding">Runden auf</string>
     <string name="time_incomplete">Wähle die Datenbank, das Datumsfeld und das Statusfeld.</string>
@@ -379,7 +378,6 @@
     <string name="timer_needs_description">Füge in der App eine Beschreibung hinzu, um diesen Timer zu stoppen.</string>
     <string name="day_no_events">Keine Termine</string>
     <string name="event_add">Termin hinzufügen</string>
-    <string name="time_title_prop">Beschreibungsfeld</string>
     <string name="time_db_change">Andere Datenbank</string>
     <string name="time_not_time_db">%1$s hat kein Datums- und Statusfeld und kann daher keine Zeiteinträge aufnehmen.</string>
     <plurals name="month_more">
@@ -458,7 +456,7 @@
     <string name="toggl_scope">Umfang</string>
     <string name="toggl_client">Kunde</string>
     <string name="toggl_project">Projekt</string>
-    <string name="toggl_read_only">Planner zeigt und bearbeitet Toggl-Einträge; Timer startest du in Toggl.</string>
+    <string name="toggl_read_only">Du kannst Toggl-Timer auch in Planner starten und stoppen und Einträge hier ändern oder löschen.</string>
     <string name="toggl_remove">Toggl für dieses Projekt ausschalten</string>
     <string name="toggl_no_description">(keine Beschreibung)</string>
     <string name="toggl_no_project">(kein Projekt)</string>
@@ -497,4 +495,26 @@
     <string name="period_none">Keine Einträge in diesem Zeitraum</string>
     <string name="time_now">jetzt</string>
     <string name="time_not_set_up">Verbinde Notion und wähle für ein Projekt eine Datenbank für die Zeiterfassung.</string>
+    <string name="filter_projects">Projekte</string>
+    <string name="filter_group">Gruppieren</string>
+    <string name="filter_group_deadline">Nach Frist</string>
+    <string name="filter_group_project">Nach Projekt</string>
+    <string name="filter_clear">Filter löschen</string>
+    <string name="facet_src">Quelle</string>
+    <string name="facet_status">Status</string>
+    <string name="facet_priority">Priorität</string>
+    <string name="facet_tags">Tags</string>
+    <string name="facet_assignee">Zugewiesen an</string>
+    <string name="facet_billable">Abrechenbar</string>
+    <string name="facet_yes">Ja</string>
+    <string name="facet_no">Nein</string>
+    <string name="extra_default">Standardwert</string>
+    <string name="extra_default_on">Standardmäßig an</string>
+    <string name="source_assignee_prop">Wer (Personen-Eigenschaft)</string>
+    <string name="source_date_is">Das Datum ist</string>
+    <string name="source_date_is_deadline">Die Frist</string>
+    <string name="source_date_is_planning">Die Planung</string>
+    <string name="source_dates_none">Ohne Datums-Eigenschaft kann Planner diese Aufgaben weder planen noch sortieren.</string>
+    <string name="source_dates_deadline_only">Planner speichert die Planung selbst. Die Aufgaben stehen in Aufgaben nach ihrer Frist.</string>
+    <string name="source_dates_planning_only">Das Datum ist die Planung: Diese Aufgaben stehen nur im Kalender, nicht in Aufgaben oder der Seitenleiste.</string>
 </resources>

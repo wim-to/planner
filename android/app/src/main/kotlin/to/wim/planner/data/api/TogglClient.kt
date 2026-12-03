@@ -19,8 +19,8 @@ import java.util.Base64
 
 /**
  * Toggl Track API v9 (spec "Toggl Track"), with the user's own API token as
- * `Authorization: Basic base64("<token>:api_token")`: reading, and editing or deleting a time
- * entry. A 402 or 429 is [ApiException.rateLimited]. [caller] is built with
+ * `Authorization: Basic base64("<token>:api_token")`: reading, starting and stopping a timer, and
+ * editing or deleting a time entry. A 402 or 429 is [ApiException.rateLimited]. [caller] is built with
  * [TogglClient.authHeader] and renews on 401 and 403 (it only fetches the server's token again,
  * Toggl tokens don't renew).
  */
@@ -74,6 +74,15 @@ class TogglClient(
     suspend fun updateEntry(workspace: Long, id: Long, edit: TogglEdit, running: Boolean, acct: String = "0"): TogglRawEntry =
         Toggl.parseEntry(caller.obj("PUT", "${base}workspaces/$workspace/time_entries/$id", Toggl.editBody(edit, running)), acct)
             ?: throw ApiException(Service.TOGGL, 200, "invalid answer")
+
+    /** Starts a timer ([Toggl.startBody]); the answer is the running entry. */
+    suspend fun startEntry(workspace: Long, body: JsonObject, acct: String = "0"): TogglRawEntry =
+        Toggl.parseEntry(caller.obj("POST", "${base}workspaces/$workspace/time_entries", body), acct)
+            ?: throw ApiException(Service.TOGGL, 200, "invalid answer")
+
+    /** Stops a running timer now; the answer is the stopped entry (null when Toggl sends none). */
+    suspend fun stopEntry(workspace: Long, id: Long, acct: String = "0"): TogglRawEntry? =
+        (caller.call("PATCH", "${base}workspaces/$workspace/time_entries/$id/stop") as? JsonObject)?.let { Toggl.parseEntry(it, acct) }
 
     suspend fun deleteEntry(workspace: Long, id: Long) {
         caller.call("DELETE", "${base}workspaces/$workspace/time_entries/$id")

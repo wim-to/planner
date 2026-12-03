@@ -1,0 +1,166 @@
+package to.wim.planner.data.model
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/** One thing a task or time entry tells about itself: a facet [id] and its [value]. */
+@Serializable
+data class Facet(val id: String, val value: String)
+
+/** The values of one facet a list offers, with how many items have each. */
+data class FacetChoice(val id: String, val values: List<Pair<String, Int>>)
+
+/** A group of the Taken list by project: [project] null for tasks of a project that is gone. */
+data class ProjectTasks(val projectId: String?, val project: Project?, val tasks: List<Task>)
+
+/**
+ * Filters on what Notion, ClickUp and Toggl tell about a task or a time entry (Wim, 2026-12-03),
+ * on top of the project filter of Taken and Tijd; the same rules as Windows' lib/facets.js. Each
+ * item gives facets; a filter is {facet id: [values]} and lets an item through when, for every
+ * facet in it, the item has one of the chosen values. Kept on this device only. Facet ids: "src"
+ * (the service), "status", "priority", "tags", "assignee", "billable" and "prop:<property>".
+ */
+object Facets {
+    const val SRC = "src"
+    const val STATUS = "status"
+    const val PRIORITY = "priority"
+    const val TAGS = "tags"
+    const val ASSIGNEE = "assignee"
+    const val BILLABLE = "billable"
+    const val PROP = "prop:"
+    const val YES = "yes"
+    const val NO = "no"
+
+    private val UUID = Regex("^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$", RegexOption.IGNORE_CASE)
+    private val NOTION_TYPES = setOf("select", "multi_select", "status", "people", "checkbox")
+
+    /** The facets of a Notion page's properties (select, multi-select, status, people, checkbox), in their order. */
+    fun notionFacets(properties: JsonObject?): List<Facet> {
+        val out = mutableListOf<Facet>()
+        for ((name, v) in properties.orEmpty()) {
+            val p = v as? JsonObject ?: continue
+            val type = p.s("type") ?: continue
+            if (type !in NOTION_TYPES) continue
+            val id = if (type == "status") STATUS else PROP + name
+            when (type) {
+                "select", "status" -> p.o(type).s("name")?.takeIf { it.isNotEmpty() }?.let { out += Facet(id, it) }
+                "multi_select" -> p.a("multi_select").forEach { o -> (o as? JsonObject).s("name")?.let { out += Facet(id, it) } }
+                "people" -> p.a("people").forEach { u -> (u as? JsonObject).s("name")?.takeIf { it.isNotEmpty() }?.let { out += Facet(id, it) } }
+                "checkbox" -> out += Facet(id, if (p.b("checkbox") == true) YES else NO)
+            }
+        }
+        return out
+    }
+
+    /** The service of a task, as Windows names it. */
+    fun src(task: Task): String = when (task.kind) {
+        SourceKind.NOTION -> "notion"
+        SourceKind.CLICKUP -> "clickup"
+        SourceKind.GTASKS -> "gtasks"
+    }
+
+    /** The facets of a task (Notion, ClickUp or Google Tasks). */
+    fun taskFacets(task: Task): List<Facet> {
+        val out = mutableListOf(Facet(SRC, src(task)))
+        if (task.kind == SourceKind.NOTION) return out + task.propFacets
+        task.status?.takeIf { it.isNotEmpty() }?.let { out += Facet(STATUS, it) }
+        task.priority?.takeIf { it.isNotEmpty() }?.let { out += Facet(PRIORITY, it) }
+        task.tags.forEach { out += Facet(TAGS, it) }
+        task.people.forEach { p -> p.name.takeIf { it.isNotEmpty() }?.let { out += Facet(ASSIGNEE, it) } }
+        return out
+    }
+
+    /**
+     * The facets of a time entry: Toggl's tags, billable and project; for Planner's own entries the
+     * text values of the extra fields ([typeOf] gives a field's type: a checkbox reads yes/no, a
+     * multi-select each name; numbers, ids of people and related pages and long text are no filter).
+     */
+    fun entryFacets(entry: TimeEntry, typeOf: (String, String) -> String? = { _, _ -> null }): List<Facet> {
+        if (Toggl.togglId(entry.id) != null) {
+            val out = mutableListOf(Facet(SRC, "toggl"))
+            entry.tags.forEach { out += Facet(TAGS, it) }
+            entry.billable?.let { out += Facet(BILLABLE, if (it) YES else NO) }
+            entry.togglProjectName?.let { out += Facet(PROP + "Toggl", it) }
+            return out
+        }
+        val out = mutableListOf(Facet(SRC, "notion"))
+        for ((name, v) in entry.extraValues) {
+            val values = when (typeOf(entry.projectId, name)) {
+                "checkbox" -> listOf(if (v.lowercase() == "true") YES else NO)
+                "multi_select" -> ExtraFields.list(v)
+                "number" -> emptyList()
+                else -> listOf(v)
+            }
+            for (x in values) if (x.isNotEmpty() && x.length <= 60 && !UUID.matches(x)) out += Facet(PROP + name, x)
+        }
+        return out
+    }
+
+    /** The choices of a list: facets with at least two values (or one chosen), values sorted, facets in a fixed order. */
+    fun <T> choices(items: List<T>, facetsOf: (T) -> List<Facet>, filter: Map<String, List<String>> = emptyMap()): List<FacetChoice> {
+        val map = LinkedHashMap<String, LinkedHashMap<String, Int>>()
+        for (item in items) {
+            for (f in facetsOf(item).distinct()) {
+                val m = map.getOrPut(f.id) { LinkedHashMap() }
+                m[f.value] = (m[f.value] ?: 0) + 1
+            }
+        }
+        return map.filter { (id, m) -> m.size >= 2 || filter[id].orEmpty().isNotEmpty() }
+            .map { (id, m) -> FacetChoice(id, m.entries.map { it.key to it.value }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first })) }
+            .sortedWith(compareBy<FacetChoice> { order(it.id) }.thenBy { it.id })
+    }
+
+    private val ORDER = listOf(SRC, STATUS, PRIORITY, ASSIGNEE, TAGS, BILLABLE)
+
+    private fun order(id: String) = ORDER.indexOf(id).let { if (it < 0) ORDER.size else it }
+
+    /** True when an item passes the filter. */
+    fun <T> passes(item: T, filter: Map<String, List<String>>, facetsOf: (T) -> List<Facet>): Boolean {
+        val active = filter.filterValues { it.isNotEmpty() }
+        if (active.isEmpty()) return true
+        val facets = facetsOf(item)
+        return active.all { (id, values) -> facets.any { it.id == id && it.value in values } }
+    }
+
+    /** A stored filter (JSON) -> a valid one (string lists only). */
+    fun normalize(element: JsonElement?): Map<String, List<String>> {
+        val o = element as? JsonObject ?: return emptyMap()
+        val out = LinkedHashMap<String, List<String>>()
+        for ((k, v) in o) {
+            val list = (v as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.orEmpty()
+            if (list.isNotEmpty()) out[k] = list
+        }
+        return out
+    }
+
+    fun decode(text: String?): Map<String, List<String>> =
+        normalize(text?.let { runCatching { PlannerJson.parseToJsonElement(it) }.getOrNull() })
+
+    fun encode(filter: Map<String, List<String>>): String? =
+        filter.filterValues { it.isNotEmpty() }.takeIf { it.isNotEmpty() }?.let { f -> JsonObject(f.mapValues { (_, v) -> JsonArray(v.map(::JsonPrimitive)) }).toString() }
+
+    /** The filter with one value switched on or off. */
+    fun toggle(filter: Map<String, List<String>>, id: String, value: String, on: Boolean): Map<String, List<String>> {
+        val cur = filter[id].orEmpty()
+        val next = if (on) (cur + value).distinct() else cur.filter { it != value }
+        return if (next.isEmpty()) filter - id else filter + (id to next)
+    }
+
+    /** True when any value is chosen. */
+    fun on(filter: Map<String, List<String>>): Boolean = filter.values.any { it.isNotEmpty() }
+
+    /**
+     * Tasks grouped by project (settings order), each group in time order: the first of deadline
+     * and planning first, undated last, then by title. Tasks of an unknown project go last.
+     */
+    fun tasksByProject(tasks: List<Task>, projects: List<Project>): List<ProjectTasks> {
+        val sort = compareBy<Task>({ t -> listOfNotNull(t.deadlineFull ?: t.deadline, t.ps).minOrNull() ?: "￿" }, { it.title })
+        val known = projects.map { it.id }.toSet()
+        val groups = projects.map { p -> ProjectTasks(p.id, p, tasks.filter { it.projectId == p.id }.sortedWith(sort)) }.filter { it.tasks.isNotEmpty() }
+        val rest = tasks.filter { it.projectId !in known }.sortedWith(sort)
+        return if (rest.isEmpty()) groups else groups + ProjectTasks(null, null, rest)
+    }
+}

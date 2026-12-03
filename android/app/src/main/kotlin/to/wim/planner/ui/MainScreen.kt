@@ -48,6 +48,12 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import to.wim.planner.ui.tasks.PanelFilterSheet
 import to.wim.planner.data.model.TaskGrouping
+import to.wim.planner.data.model.Facets
+import to.wim.planner.data.model.Toggl
+import to.wim.planner.data.model.TimePeriods
+import to.wim.planner.data.auth.Accounts
+import to.wim.planner.ui.tasks.FacetFilters
+import to.wim.planner.ui.tasks.TasksGroupChoice
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.outlined.AddTask
 import androidx.compose.material.icons.outlined.FilterList
@@ -371,7 +377,12 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     // The days the task groups show one by one; in the month view the week of the chosen day (as on Windows and the web).
     // Timer in "+": Notion connected and a project with time tracking set up.
     val running = model.data.running
-    val canTime = accounts[Service.NOTION]?.status == AccountStatus.CONNECTED && settings.projects.any { it.time?.ready == true }
+    val accountLists by vm.accountLists.collectAsState()
+    val connectedAcct = { service: Service, acct: String? ->
+        accountLists[service].orEmpty().any { it.acct == (acct ?: Accounts.defaultAcct(service)) && it.status == AccountStatus.CONNECTED }
+    }
+    // A Notion time database or Toggl Track, with its account connected.
+    val canTime = NewKinds.canTrackTime(settings.projects, { connectedAcct(Service.NOTION, it) }, { connectedAcct(Service.TOGGL, it) })
     val kinds = NewKinds.offered(canTime)
     // "+" (no time: the next hour, a timer starts now) or the choice at a time picked in the calendar.
     val onNew = { kind: NewKind, at: Long? ->
@@ -388,7 +399,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         }
     }
     // Open tasks still waiting in Taken, for the count next to the sheet's title.
-    val openCount = model.data.tasks.count { TaskGrouping.inPanel(it, view.tasksHidden) }
+    val openCount = model.data.tasks.count { TaskGrouping.inPanel(it, view.tasksHidden, view.tasksFilter) }
 
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -566,7 +577,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         IconButton(onClick = { quickAdd = QuickAdd() }) { Icon(Icons.Outlined.AddTask, stringResource(R.string.task_add), tint = MaterialTheme.colorScheme.primary) }
                     }
                 }
-                TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, hidden = view.tasksHidden, modifier = mod, header = header)
+                TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, hidden = view.tasksHidden, filter = view.tasksFilter, group = view.tasksGroup, modifier = mod, header = header)
             }
             // The Taken tab: the task list over the whole screen, with its own filter (top bar) and new task ("+").
             val tasksTab: @Composable (Modifier) -> Unit = { mod ->
@@ -574,6 +585,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     PullToRefreshBox(isRefreshing = state.loading && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
                         TasksPanel(
                             model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, hidden = view.tasksHidden,
+                            filter = view.tasksFilter, group = view.tasksGroup,
                             modifier = Modifier.fillMaxSize(), containerColor = MaterialTheme.colorScheme.surface,
                         )
                     }
@@ -773,9 +785,21 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     quickAdd?.let { TaskSheet(it, model, vm, onDismiss = { quickAdd = null }) }
     panelFilter?.let { tab ->
         if (tab == 1) {
-            PanelFilterSheet(stringResource(R.string.filter_time), settings, view.timeHidden, vm::setTimeHidden, onDismiss = { panelFilter = null })
+            // Tijd lists the projects that record time (a Notion time database or Toggl Track).
+            val board by vm.timeBoard.collectAsState()
+            PanelFilterSheet(
+                stringResource(R.string.filter_time), settings.projects.filter(TimePeriods::tracks), view.timeHidden, vm::setTimeHidden, onDismiss = { panelFilter = null },
+                after = { FacetFilters(Facets.choices(board.entries, { e -> Facets.entryFacets(e, settings::extraType) }, view.timeFilter), view.timeFilter, vm::setTimeFilter) },
+            )
         } else {
-            PanelFilterSheet(stringResource(R.string.filter_tasks), settings, view.tasksHidden, vm::setTasksHidden, onDismiss = { panelFilter = null })
+            PanelFilterSheet(
+                stringResource(R.string.filter_tasks), settings.projects, view.tasksHidden, vm::setTasksHidden, onDismiss = { panelFilter = null },
+                extra = { TasksGroupChoice(view.tasksGroup, vm::setTasksGroup) },
+                after = {
+                    val all = state.data.tasks.filter { TaskGrouping.inPanel(it, view.tasksHidden) }
+                    FacetFilters(Facets.choices(all, Facets::taskFacets, view.tasksFilter), view.tasksFilter, vm::setTasksFilter)
+                },
+            )
         }
     }
     prompt?.let { TimerPromptDialog(it, vm) }
@@ -795,7 +819,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
 /** Taken's or Tijd's own project filter ([time]), with a dot while it leaves projects out. */
 @Composable
 private fun FilterButton(time: Boolean, view: ViewState, settings: to.wim.planner.data.model.PlannerSettings, onClick: () -> Unit) {
-    val active = (if (time) view.timeHidden else view.tasksHidden).any { id -> settings.projects.any { it.id == id } }
+    val active = (if (time) view.timeHidden else view.tasksHidden).any { id -> settings.projects.any { it.id == id } } ||
+        Facets.on(if (time) view.timeFilter else view.tasksFilter)
     val label = stringResource(if (time) R.string.filter_time else R.string.filter_tasks)
     val activeLabel = stringResource(R.string.filter_active)
     IconButton(onClick = onClick) {
@@ -948,7 +973,9 @@ private fun FabMenu(open: Boolean, setOpen: (Boolean) -> Unit, kinds: List<NewKi
 /** The running timer: project colour, description, live counter and stop; tapping the bar edits it. */
 @Composable
 private fun TimerBar(model: CalendarModel, vm: PlannerViewModel, onOpen: (TimeEntry) -> Unit) {
-    val run = model.data.running ?: return
+    // Planner's own running timer, else a running Toggl timer (from the Tijd tab's entries).
+    val board by vm.timeBoard.collectAsState()
+    val run = model.data.running ?: board.entries.firstOrNull { it.running && Toggl.togglId(it.id) != null } ?: return
     val project = model.settings.project(run.projectId)
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -965,7 +992,7 @@ private fun TimerBar(model: CalendarModel, vm: PlannerViewModel, onOpen: (TimeEn
                     style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 )
             }
-            FilledIconButton(onClick = { vm.stopTimer(run) }) { Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop)) }
+            FilledIconButton(onClick = { if (Toggl.togglId(run.id) != null) vm.stopTogglTimer(run) else vm.stopTimer(run) }) { Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop)) }
         }
     }
 }

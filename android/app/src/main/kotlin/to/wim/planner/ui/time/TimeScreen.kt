@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import to.wim.planner.R
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.TimeColumn
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimePeriod
@@ -85,11 +86,12 @@ fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpe
     val from = Dates.startOfDay(firstDay, model.zone)
     val to = Dates.startOfDay(endDay, model.zone)
     // What this device just changed (the calendar's entries, Toggl's list) wins over the period's copy.
-    val merged = remember(board.entries, model.data.entries, model.state.toggl, from, to) {
+    val merged = remember(board.entries, model.data.entries, model.state.toggl, from, to, view.timeFilter, settings) {
         val byId = LinkedHashMap<String, TimeEntry>()
         board.entries.forEach { byId[it.id] = it }
         (model.data.entries + model.state.toggl).forEach { e -> if (e.id in byId || e.running || e.start in from until to) byId[e.id] = e }
-        byId.values.toList()
+        // Tijd's property filter (this device).
+        byId.values.filter { e -> Facets.passes(e, view.timeFilter) { Facets.entryFacets(it, settings::extraType) } }
     }
     val result = TimePeriods.columns(merged, settings.projects, view.timeHidden, from, to, model.now)
     val hour = stringResource(R.string.hour_short)
@@ -263,11 +265,13 @@ private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, 
                 Icon(Icons.Outlined.Delete, stringResource(if (e.running && !e.readOnly) R.string.timer_discard else R.string.action_delete))
             }
         }
-        if (e.running && !e.readOnly) {
-            IconButton(onClick = { vm.stopTimer(e) }) { Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop_this, title)) }
-        } else if (!e.readOnly || project?.time?.ready == true) {
-            // Timers start in Notion: a Toggl entry restarts only when its project has a time database.
+        if (e.running) {
+            IconButton(onClick = { if (e.readOnly) vm.stopTogglTimer(e) else vm.stopTimer(e) }) { Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop_this, title)) }
+        } else if (!e.readOnly) {
             IconButton(onClick = { vm.restartEntry(e) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_restart)) }
+        } else if (project?.toggl != null) {
+            // A Toggl entry starts again in Toggl, on the same Toggl project.
+            IconButton(onClick = { vm.startTogglTimer(e.projectId, e.description, from = e) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_restart)) }
         }
     }
 }
