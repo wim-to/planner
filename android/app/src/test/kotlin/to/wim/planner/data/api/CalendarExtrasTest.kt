@@ -69,4 +69,27 @@ class CalendarExtrasTest {
         assertEquals(listOf("an@x.be"), e.guests.map { it.email })
         assertEquals(true, e.organizerSelf)
     }
+
+    @Test
+    fun `the occurrences of a series are read with where the series has them, deleted ones included`() = kotlinx.coroutines.runBlocking {
+        val store = to.wim.planner.data.auth.MemoryTokenStore().apply {
+            save(to.wim.planner.data.auth.Service.GOOGLE, to.wim.planner.data.auth.Accounts.MAIN, to.wim.planner.data.auth.StoredAccount("g", "r", null))
+        }
+        val accounts = to.wim.planner.data.auth.Accounts(store, to.wim.planner.data.auth.FakeAuthApi())
+        val pages = ArrayDeque(
+            listOf(
+                """{"nextPageToken":"p2","items":[
+                  {"id":"m_1","status":"cancelled","originalStartTime":{"dateTime":"2026-11-26T10:00:00+01:00"}},
+                  {"id":"m_2","start":{"dateTime":"2026-12-03T14:00:00+01:00"},"originalStartTime":{"dateTime":"2026-12-03T10:00:00+01:00"}}]}""",
+                """{"items":[{"id":"m_3","start":{"dateTime":"2026-12-10T10:00:00+01:00"}}]}""",
+            ),
+        )
+        val http = FakeHttp { _, _, _, _ -> HttpResponse(200, pages.removeFirst()) }
+        val client = GoogleCalendarClient(ServiceCaller(http, accounts, to.wim.planner.data.auth.Service.GOOGLE))
+        val starts = client.instanceStarts("work", "m", zone)
+        fun at(text: String) = to.wim.planner.data.model.Dates.parse(text, zone)
+        assertEquals(listOf(at("2026-11-26T10:00:00+01:00"), at("2026-12-03T10:00:00+01:00"), at("2026-12-10T10:00:00+01:00")), starts)
+        assertEquals(true, http.requests[0].contains("/events/m/instances?showDeleted=true"))
+        assertEquals(true, http.requests[1].contains("pageToken=p2"))
+    }
 }

@@ -1,5 +1,7 @@
 package to.wim.planner.data.repo
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import to.wim.planner.data.api.PutResult
 import to.wim.planner.data.api.SyncedDoc
@@ -42,7 +44,13 @@ class DocSyncer(
     /** The document as a fresh install writes it: what "unchanged" means before the first sync. */
     private val defaults: JsonObject = JsonObject(emptyMap()),
 ) {
+    /** One [sync] at a time: two at once would each push from the state the other is changing. */
+    private val lock = Mutex()
+
     suspend fun current(): JsonObject = store.load().local
+
+    /** Forgets the document and its sync state (sign-out): the next account starts as a fresh install. */
+    suspend fun clear() = lock.withLock { store.save(SyncState()) }
 
     /** Stores a local change (sync with [sync] afterwards, debounced by the caller). */
     suspend fun update(local: JsonObject) {
@@ -54,9 +62,10 @@ class DocSyncer(
      * Pulls and pushes. Returns the local document after the sync. Throws the server's or the
      * network's error; the local copy is kept, so nothing the user changed is lost.
      */
-    suspend fun sync(): JsonObject {
-        var s = store.load()
+    suspend fun sync(): JsonObject = lock.withLock {
         val remote = api.get()
+        // Loaded after the GET: a change made while it was under way is merged, not overwritten.
+        var s = store.load()
         if (remote != null && remote.updatedAt > s.baseUpdatedAt) {
             s = adopt(s, remote)
             store.save(s)
@@ -76,7 +85,7 @@ class DocSyncer(
                 }
             }
         }
-        return s.local
+        s.local
     }
 
     private fun normalized(s: SyncState) = s.copy(base = normalize(s.base ?: defaults), local = normalize(s.local))

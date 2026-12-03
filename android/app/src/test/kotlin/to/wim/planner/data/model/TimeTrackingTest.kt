@@ -336,4 +336,27 @@ class TimeTrackingTest {
         val tomorrow = TimeEntry("z", "p", "", Dates.parse("2026-11-29T08:00:00", zone)!!, null, running = true)
         assertEquals(listOf("t", "n"), TimeTracking.dayList(listOf(late, yesterday, toggl, tomorrow), day, zone).map { it.id })
     }
+
+    @Test
+    fun `a page runs only while its status is the running one`() {
+        fun page(status: String, end: String = "null") = PlannerJson.parseToJsonElement(
+            """{"id":"12345678-1234-1234-1234-123456789abc","properties":{
+              "Naam":{"type":"title","title":[{"plain_text":"Mail"}]},
+              "Datum":{"type":"date","date":{"start":"2026-11-28T09:00:00.000+01:00","end":$end}},
+              "Status":{"type":"status","status":$status}}}""",
+        ).jsonObject
+        // No status and no end: a stopped entry that takes no time, as on Windows.
+        val none = TimeTracking.parseEntry(page("null"), cfg, "p1", zone)!!
+        assertEquals(false, none.running)
+        assertEquals(none.start, none.end)
+        val other = TimeTracking.parseEntry(page("""{"name":"Gepland"}"""), cfg, "p1", zone)!!
+        assertEquals(false, other.running)
+        // Running status with an end already written: it still runs, the end is not shown.
+        val running = TimeTracking.parseEntry(page("""{"name":"Bezig"}""", "\"2026-11-28T10:00:00.000+01:00\""), cfg, "p1", zone)!!
+        assertTrue(running.running)
+        assertNull(running.end)
+        val done = TimeTracking.parseEntry(page("""{"name":"Klaar"}""", "\"2026-11-28T10:00:00.000+01:00\""), cfg, "p1", zone)!!
+        assertEquals(false, done.running)
+        assertEquals(at("10:00"), done.end)
+    }
 }

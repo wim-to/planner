@@ -2,16 +2,20 @@ package to.wim.planner.data.model
 
 /**
  * What a time slot's description says: its project, its tasks in order (spec section 4) and each
- * task's own length in minutes where its line has one ("1. Offerte (45 min)", since 2026-12).
+ * task's own length in minutes where its line has one ("1. Offerte (45 min)"; older slots have none).
  */
 data class SlotInfo(val projectId: String?, val taskIds: List<String>, val minutes: Map<String, Int> = emptyMap())
 
 object Slots {
     const val HEADER = "Tijdslot van de Planner"
 
+    // Group 1: the rest of a Notion URL (its page id is read with [notionUrlId]); 2: a ClickUp
+    // task id, also a custom one such as DEV-123; 3: a Google Tasks id.
     private val TASK_URL = Regex(
-        """notion\.(?:so|site|com)/[^\s)<>"]*?([0-9a-fA-F]{32})|app\.clickup\.com/t/(?:\d+/)?([0-9a-zA-Z]+)|tasks\.google\.com/task/([0-9a-zA-Z_-]+)""",
+        """notion\.(?:so|site|com)/([^\s)<>"]+)|app\.clickup\.com/t/(?:\d+/)?([0-9a-zA-Z_-]+)|tasks\.google\.com/task/([0-9a-zA-Z_-]+)""",
+        RegexOption.IGNORE_CASE,
     )
+    private val HEX32 = Regex("([0-9a-fA-F]{32})(?![0-9a-fA-F])")
 
     /** Google may store the description as HTML; read it as plain text. */
     fun plainText(description: String): String = description
@@ -28,13 +32,24 @@ object Slots {
     fun notionId(value: String): String? {
         // A page made offline keeps its temporary id until it is sent (Outbox).
         if (Outbox.isTempId(value)) return value
-        val compact = value.replace("-", "")
-        return Regex("([0-9a-fA-F]{32})(?![0-9a-fA-F])").findAll(compact).lastOrNull()?.groupValues?.get(1)?.lowercase()
+        return HEX32.findAll(value.replace("-", "")).lastOrNull()?.groupValues?.get(1)?.lowercase()
+    }
+
+    /**
+     * The page id in what follows the host of a Notion URL: dashes are taken out first (an id may
+     * be written with them), then the 32 hex of the page's own part count, not those of a query
+     * such as `?v=<view>`.
+     */
+    private fun notionUrlId(rest: String): String? {
+        val path = rest.substringBefore('?').substringBefore('#')
+        return (HEX32.findAll(path.replace("-", "")).lastOrNull() ?: HEX32.find(rest.replace("-", "")))?.groupValues?.get(1)?.lowercase()
     }
 
     /**
      * Project by its `Project:` line, else the event title as project name; task ids from Notion
-     * URLs (32 hex), `app.clickup.com/t/<id>` URLs (as "cu:<id>") and `tasks.google.com/task/<id>` URLs (as "gtasks:<id>"), in order, without repeats.
+     * URLs (notion.so, notion.site or notion.com; 32 hex, dashed or not), `app.clickup.com/t/<id>`
+     * URLs (as "cu:<id>") and `tasks.google.com/task/<id>` URLs (as "gtasks:<id>"), in order,
+     * without repeats.
      */
     fun parse(description: String, title: String, settings: PlannerSettings): SlotInfo {
         val text = plainText(description)
@@ -47,9 +62,8 @@ object Slots {
             LENGTH.find(line)?.let { pending = it.groupValues[1].toIntOrNull()?.takeIf { m -> m > 0 } }
                 ?: run { if (NUMBERED.containsMatchIn(line)) pending = null }
             TASK_URL.findAll(line).forEach { m ->
-                val notion = m.groupValues[1]
                 val id = when {
-                    notion.isNotEmpty() -> notion.lowercase()
+                    m.groupValues[1].isNotEmpty() -> notionUrlId(m.groupValues[1]) ?: return@forEach
                     m.groupValues[2].isNotEmpty() -> "cu:" + m.groupValues[2]
                     else -> GoogleTasks.key(m.groupValues[3])
                 }

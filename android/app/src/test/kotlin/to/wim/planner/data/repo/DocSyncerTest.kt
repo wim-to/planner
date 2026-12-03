@@ -1,5 +1,6 @@
 package to.wim.planner.data.repo
 
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -93,6 +94,75 @@ class DocSyncerTest {
         s.sync()
         s.update(PlannerRepository.settingsNormalize(store.state.local))
         s.sync()
+        assertEquals(0, server.puts)
+    }
+
+    @Test
+    fun `a change made while the server is asked is kept and pushed`() = runBlocking {
+        val store = MemoryState()
+        lateinit var s: DocSyncer
+        val server = object : DocApi {
+            val inner = FakeServer(SyncedDoc(3, json("""{"theme":"dark","lang":"nl"}""")))
+            var changeDuringGet: JsonObject? = null
+
+            override suspend fun get(): SyncedDoc? {
+                changeDuringGet?.let {
+                    changeDuringGet = null
+                    s.update(it)
+                }
+                return inner.get()
+            }
+
+            override suspend fun put(data: JsonObject, baseUpdatedAt: Long) = inner.put(data, baseUpdatedAt)
+        }
+        s = syncer(server, store)
+        s.sync()
+        server.changeDuringGet = json("""{"theme":"light","lang":"nl"}""")
+        val out = s.sync()
+        assertEquals("\"light\"", out["theme"].toString())
+        assertEquals("\"light\"", server.inner.doc!!.data["theme"].toString())
+        assertTrue(!store.state.dirty)
+    }
+
+    @Test
+    fun `two syncs at once run one after the other`() = runBlocking {
+        val store = MemoryState()
+        var inside = 0
+        var most = 0
+        val server = object : DocApi {
+            val inner = FakeServer(SyncedDoc(3, json("""{"theme":"dark"}""")))
+
+            override suspend fun get(): SyncedDoc? {
+                inside++
+                most = maxOf(most, inside)
+                kotlinx.coroutines.delay(20)
+                inside--
+                return inner.get()
+            }
+
+            override suspend fun put(data: JsonObject, baseUpdatedAt: Long) = inner.put(data, baseUpdatedAt)
+        }
+        val s = syncer(server, store)
+        val a = launch { s.sync() }
+        val b = launch { s.sync() }
+        a.join()
+        b.join()
+        assertEquals(1, most)
+    }
+
+    @Test
+    fun `clearing forgets the document and its base, so the next account starts fresh`() = runBlocking {
+        val server = FakeServer(SyncedDoc(3, json("""{"theme":"dark"}""")))
+        val store = MemoryState()
+        val s = syncer(server, store)
+        s.sync()
+        s.update(json("""{"theme":"light"}"""))
+        s.clear()
+        assertEquals(SyncState(), store.state)
+        assertEquals(JsonObject(emptyMap()), s.current())
+        // The next account's document is taken as it is and nothing of the old one is uploaded.
+        server.doc = SyncedDoc(1, json("""{"theme":"system","lang":"en"}"""))
+        assertEquals(json("""{"theme":"system","lang":"en"}"""), s.sync())
         assertEquals(0, server.puts)
     }
 }
