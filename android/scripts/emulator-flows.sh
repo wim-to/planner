@@ -218,6 +218,14 @@ done
 for want in 2027-01-04 2026-12-28; do
   FLOW_STEP="thumb-back-to-$want" swipe_to "$want" 250 900 900 -90
 done
+# Quick swipes in a row, each while the last one still glides into place (as Wim swipes on his
+# Pixel 9a, 2026-12-03): every one must count. Up to 1.3.4 only the first of a burst did.
+adb shell "for i in 1 2 3 4 5; do input swipe 900 $Y 300 $Y 120; sleep 0.25; done"
+sleep 3
+check_pref burst-forward anchor 2027-02-01
+adb shell "for i in 1 2 3 4 5; do input swipe 300 $Y 900 $Y 120; sleep 0.25; done"
+sleep 3
+check_pref burst-back anchor 2026-12-28
 rec_stop week-swipe
 check_text busy-week Kerstvakantie
 
