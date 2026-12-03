@@ -57,10 +57,14 @@ object Planning {
     /**
      * The start (minute of the day) of a block dropped with the finger at [fingerMinute], held
      * [grabMinute] below the block's own start (0 for a task from Taken). Rounded once to the
-     * [step] grid, so it lands where the preview shows it, and kept inside the day.
+     * [step] grid, so it lands where the preview shows it, and kept inside the day: a block of
+     * [duration] minutes starts at most that long before midnight (2 hours dropped at 23:30 start
+     * at 22:00), never before 00:00.
      */
-    fun dropMinute(fingerMinute: Double, grabMinute: Double, step: Int = SNAP_MINUTES): Int =
-        (Math.round((fingerMinute - grabMinute) / step) * step).toInt().coerceIn(0, 24 * 60 - step)
+    fun dropMinute(fingerMinute: Double, grabMinute: Double, step: Int = SNAP_MINUTES, duration: Int = step): Int =
+        (Math.round((fingerMinute - grabMinute) / step) * step).toInt().coerceIn(0, latestStart(duration))
+
+    private fun latestStart(duration: Int): Int = (24 * 60 - duration).coerceAtLeast(0)
 
     /**
      * The end (minute of the day) of a block whose bottom edge is dragged to [fingerMinute]: on the
@@ -69,9 +73,9 @@ object Planning {
     fun resizeMinute(startMinute: Int, fingerMinute: Double, step: Int = SNAP_MINUTES): Int =
         maxOf(startMinute + step, (Math.round(fingerMinute / step) * step).toInt()).coerceAtMost(24 * 60)
 
-    /** Snaps a minute-of-day to the grid and keeps it inside the day. */
-    fun snapMinute(minute: Int, step: Int = SNAP_MINUTES): Int =
-        (Math.round(minute / step.toDouble()) * step).toInt().coerceIn(0, 24 * 60 - step)
+    /** Snaps a minute-of-day to the grid and keeps a block of [duration] minutes inside the day. */
+    fun snapMinute(minute: Int, step: Int = SNAP_MINUTES, duration: Int = step): Int =
+        (Math.round(minute / step.toDouble()) * step).toInt().coerceIn(0, latestStart(duration))
 }
 
 /**
@@ -84,7 +88,7 @@ data class TaskGroup(
     val group: DeadlineGroup,
     /** Tasks still to plan. */
     val open: List<Task>,
-    /** Tasks with this deadline that are already planned (collapsed behind "N ingepland"). */
+    /** Tasks with this deadline that are already planned. */
     val planned: List<Task>,
 )
 
@@ -119,13 +123,15 @@ object TaskGrouping {
      * Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende maand, Later,
      * Zonder deadline. Each period starts where the one before ends, so a deadline lands in exactly
      * one. Complete tasks go in a last group of their own, Voltooid. Empty groups are left out.
-     * Within a group: deadline, project order, title.
+     * Within a group: deadline, project order, title. A deadline with a time counts on its day in
+     * [zone]; a date-only deadline is that date.
      */
     fun group(
         tasks: List<Task>,
         today: LocalDate,
         weekStart: Int,
         projectOrder: List<String>,
+        zone: ZoneId = ZoneId.systemDefault(),
         isPlanned: (Task) -> Boolean,
     ): List<TaskGroup> {
         val weekEnd = Dates.weekStartOf(today, weekStart).plusDays(7)
@@ -138,7 +144,7 @@ object TaskGrouping {
             compareBy<Task>({ it.deadlineFull ?: it.deadline ?: "9999" }, order, { it.title.lowercase() }),
         )
         val keyed = sorted.groupBy { t ->
-            val d = Dates.parseDay(t.deadline)
+            val d = Dates.localDay(t.deadlineFull ?: t.deadline, zone)
             if (t.done) {
                 DeadlineGroup.Done
             } else if (d == null) {
@@ -166,12 +172,12 @@ object TaskGrouping {
         inPanel(t, f.hidden, f.facets) && TaskRange.passes(t, f.dates, today, weekStart, zone)
 
     /**
-     * The Taken widget: only the groups with tasks still to plan (it has no "N ingepland" row, so
-     * a group of planned tasks only would be a heading with nothing under it).
+     * The Taken widget: only the groups with tasks still to plan (a group of planned tasks only
+     * would be a heading with nothing under it).
      */
     fun forWidget(groups: List<TaskGroup>): List<TaskGroup> = groups.filter { it.open.isNotEmpty() }
 
     /** The "Agenda en taken" widget: every open task that is late or due today, planned or not. */
-    fun dueToday(tasks: List<Task>, today: LocalDate, weekStart: Int, projectOrder: List<String>): List<TaskGroup> =
-        group(tasks, today, weekStart, projectOrder) { false }.filter { it.group == DeadlineGroup.Late || it.group == DeadlineGroup.Today }
+    fun dueToday(tasks: List<Task>, today: LocalDate, weekStart: Int, projectOrder: List<String>, zone: ZoneId = ZoneId.systemDefault()): List<TaskGroup> =
+        group(tasks, today, weekStart, projectOrder, zone) { false }.filter { it.group == DeadlineGroup.Late || it.group == DeadlineGroup.Today }
 }

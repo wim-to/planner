@@ -38,6 +38,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
+import androidx.compose.material3.FilledTonalButton
+import to.wim.planner.ui.components.ErrorText
 import to.wim.planner.data.auth.AccountState
 import to.wim.planner.data.auth.AccountStatus
 import to.wim.planner.data.auth.Service
@@ -95,7 +97,7 @@ fun Onboarding(
                         Text(stringResource(R.string.onboarding_welcome_body), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
                         Button(onClick = { onSignIn(Service.GOOGLE) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.onboarding_google)) }
                         Text(stringResource(R.string.onboarding_returning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                        if (accounts[Service.GOOGLE]?.status == AccountStatus.EXPIRED) Text(stringResource(R.string.account_expired), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                        if (accounts[Service.GOOGLE]?.status == AccountStatus.EXPIRED) ErrorText(stringResource(R.string.account_expired))
                     }
                     1 -> {
                         Text(stringResource(R.string.onboarding_calendars), style = MaterialTheme.typography.headlineSmall)
@@ -144,14 +146,14 @@ fun Onboarding(
                         Text(stringResource(R.string.onboarding_project), style = MaterialTheme.typography.headlineSmall)
                         Text(stringResource(R.string.onboarding_project_body))
                         settings.projects.forEach { Text("• " + it.name) }
-                        Button(onClick = { project = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.project_add)) }
+                        FilledTonalButton(onClick = { project = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.project_add)) }
                     }
                 }
             }
-            // "Overslaan" on every step, the welcome one included (as on the web).
-            Row(Modifier.fillMaxWidth().widthIn(max = 560.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { vm.markOnboarded() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_skip)) }
-                if (current > 0) {
+            // "Overslaan" skips the setup steps. The welcome screen has none: the phone app needs the Google sign-in.
+            if (current > 0) {
+                Row(Modifier.fillMaxWidth().widthIn(max = 560.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { vm.markOnboarded() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_skip)) }
                     Spacer(Modifier.weight(1f))
                     if (current > 1) TextButton(onClick = { step = current - 1 }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_back)) }
                     Button(onClick = { if (current >= last) vm.markOnboarded() else step = current + 1 }, modifier = Modifier.heightIn(min = 48.dp)) {

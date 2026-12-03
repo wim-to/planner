@@ -16,6 +16,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.graphics.vector.ImageVector
 import to.wim.planner.data.model.ExtraDef
 import to.wim.planner.ui.components.SheetRow
+import to.wim.planner.ui.components.rememberKept
+import to.wim.planner.ui.components.ErrorText
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -24,15 +29,12 @@ import androidx.compose.ui.text.input.ImeAction
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.ui.components.InputSheet
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.delay
 import to.wim.planner.data.model.ExtraFields
 import to.wim.planner.data.repo.PlannerRepository
 import to.wim.planner.ui.components.ExtraFieldInputs
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,11 +58,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import to.wim.planner.ui.components.DateText
 import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
+import to.wim.planner.data.model.Toggl
+import to.wim.planner.data.model.TogglChoice
 import to.wim.planner.ui.components.PlainField
 import to.wim.planner.ui.components.TimeText
 import to.wim.planner.ui.components.OptionalTime
@@ -87,7 +92,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
-import to.wim.planner.data.model.ClickUpSource
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.NotionSource
 import to.wim.planner.data.model.Plan
@@ -127,14 +131,17 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
     var opdracht by rememberSaveable { mutableStateOf(opdracht0) }
     // "Stoppen om" of a running timer; null stops now.
     var stopMin by rememberSaveable { mutableStateOf<Int?>(null) }
-    var options by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
-    var info by remember { mutableStateOf<PlannerRepository.ExtraInfo?>(null) }
-    var extras by remember { mutableStateOf(entry.extraValues) }
+    val endMin0 = rememberSaveable { endMin }
+    var options by rememberKept { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var info by rememberKept { mutableStateOf<PlannerRepository.ExtraInfo?>(null) }
+    var extras by rememberKept { mutableStateOf(entry.extraValues) }
     // Fields changed here and not saved yet: a reload (the 60 s poll) never overwrites them.
-    val dirty = remember { mutableStateListOf<String>() }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var confirmNextDay by remember { mutableStateOf(false) }
+    val dirty = rememberKept { mutableStateListOf<String>() }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var confirmNextDay by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    // A running timer's clock, to the second.
+    val tick by vm.now.collectAsState()
     LaunchedEffect(entry.projectId) { if (cfg?.opdracht != null) options = vm.opdrachtOptions(entry) }
     LaunchedEffect(entry.projectId) {
         val i = vm.extraInfo(entry.projectId)
@@ -152,7 +159,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
     }
     val d = LocalDate.parse(day)
     val start = Dates.at(d, startMin, zone)
-    val valid = if (entry.running) start <= model.now else endMin > startMin
+    val valid = if (entry.running) start <= tick else endMin > startMin
     // Only a changed opdracht is written; "" clears it.
     val opdrachtArg = opdracht.takeIf { cfg?.opdracht != null && it != opdracht0 }
     val required = cfg?.descriptionRequired == true
@@ -199,8 +206,11 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
     FullScreenDialog(
         title = "",
         confirm = stringResource(R.string.action_save),
-        confirmEnabled = valid && !saving,
+        confirmEnabled = valid,
         filledConfirm = true,
+        saving = saving,
+        // A running timer saves itself as it is edited; a logged entry asks before changes are lost.
+        dirty = !running && (dirty.isNotEmpty() || endMin != endMin0 || opdracht != opdracht0),
         onDismiss = close,
         onConfirm = {
             saving = true
@@ -240,11 +250,12 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
         if (running) {
             FormRow(Icons.Outlined.Timer) {
                 Text(
-                    TimeTracking.clock(model.now - start),
+                    TimeTracking.clock(tick - start),
                     Modifier.weight(1f).semantics { contentDescription = "" },
                     style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                 )
-                Button(
+                // Bewaren is the form's one filled button.
+                FilledTonalButton(
                     onClick = { if (TimeTracking.stopAtNextDay(start, stopMin, zone)) confirmNextDay = true else stop() },
                     enabled = valid && !saving,
                     modifier = Modifier.heightIn(min = 48.dp),
@@ -306,7 +317,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                 TimeText(stringResource(R.string.field_end), endMin, { endMin = it })
             }
         }
-        if (!valid) Text(stringResource(R.string.error_end_before_start), Modifier.padding(start = FormIndent, end = 16.dp), color = MaterialTheme.colorScheme.error)
+        if (!valid) ErrorText(stringResource(R.string.error_end_before_start), Modifier.padding(start = FormIndent, end = 16.dp))
         info?.let { i ->
             if (i.defs.isNotEmpty() || i.missing > 0) {
                 FormDivider()
@@ -392,43 +403,59 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
     var chosen by rememberSaveable { mutableStateOf(fromTask != null) }
     // "Begonnen om" as chosen; null shows the current time and starts now.
     var since by rememberSaveable { mutableStateOf<Int?>(null) }
-    var info by remember { mutableStateOf<PlannerRepository.ExtraInfo?>(null) }
-    var extras by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var info by rememberKept { mutableStateOf<PlannerRepository.ExtraInfo?>(null) }
+    var extras by rememberKept { mutableStateOf<Map<String, String>>(emptyMap()) }
     // The opdracht choices (null while loading); "" leaves the choice for Stop, as on the web.
-    var opdrachten by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var opdrachten by rememberKept { mutableStateOf<List<Pair<String, String>>?>(null) }
     var opdracht by rememberSaveable { mutableStateOf("") }
+    // The project the fields above were loaded for: a rotation keeps them instead of loading again.
+    var loadedFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var opdrachtenFor by rememberSaveable { mutableStateOf<String?>(null) }
     // The project of the last timer started on this device, until another one is chosen.
     LaunchedEffect(Unit) {
         val last = vm.lastTimeProject()
         if (!chosen && projects.any { it.id == last }) project = last
     }
     LaunchedEffect(project) {
+        if (project != null && loadedFor == project && info != null) return@LaunchedEffect
         info = null
         val p = project ?: return@LaunchedEffect
         val i = vm.extraInfo(p)
         info = i
         extras = ExtraFields.initialValues(i.defs)
+        loadedFor = p
     }
     val withOpdracht = model.settings.project(project)?.time?.opdracht != null
     LaunchedEffect(project, withOpdracht) {
+        val key = "$project/$withOpdracht"
+        if (opdrachtenFor == key && opdrachten != null) return@LaunchedEffect
         opdrachten = null
         opdracht = ""
         val p = project ?: return@LaunchedEffect
         opdrachten = if (withOpdracht) vm.opdrachtChoices(p) else emptyList()
+        opdrachtenFor = key
     }
     val required = model.settings.project(project)?.time?.descriptionRequired == true
     // A Toggl Track project: the timer runs in Toggl, without extra fields.
     val toggl = NewKinds.isToggl(model.settings.project(project))
+    val togglCfg = model.settings.project(project)?.toggl?.takeIf { toggl }
+    // Toggl's own choices, reset per Planner project: its project (first the one the scope gives), task and billable.
+    var togglProject by rememberSaveable(project) { mutableLongStateOf(Toggl.startProjectId(togglCfg, emptyList()) ?: 0L) }
+    var togglTask by rememberSaveable(project) { mutableLongStateOf(0L) }
+    var togglBillable by rememberSaveable(project) { mutableStateOf(false) }
+    var togglTouched by rememberSaveable(project) { mutableStateOf(false) }
+    var togglLoaded by remember(project) { mutableStateOf(false) }
     InputSheet(
         title = stringResource(R.string.new_timer),
         onDismiss = onDismiss,
+        dirty = description != fromTask?.title.orEmpty(),
         confirmButton = {
             Button(
                 onClick = {
                     val start = since?.let { TimeTracking.startAt(it, System.currentTimeMillis(), model.zone) }
                     val chosen = opdracht.ifEmpty { opdrachten?.singleOrNull()?.first.orEmpty() }.ifEmpty { null }
                     project?.let {
-                        if (toggl) vm.startTogglTimer(it, description.trim(), start)
+                        if (toggl) vm.startTogglTimer(it, description.trim(), start, choice = TogglChoice(togglProject.takeIf { p -> p > 0 }, togglTask.takeIf { t -> t > 0 }, togglBillable.takeIf { togglTouched || togglLoaded }))
                         else vm.startTimer(it, description.trim(), fromTask?.takeIf { t -> t.projectId == it }, start, extras, chosen)
                     }
                     onDismiss()
@@ -460,7 +487,31 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
             leading = { ColorDot(hexColor(it.color)) },
             contentPadding = PaddingValues(vertical = 4.dp),
         )
-        // "Begonnen om" shows the current time until it is changed (Wim, 2026-12-03); untouched, the timer starts now.
+        if (togglCfg != null) {
+            TogglFields(
+                togglCfg,
+                vm,
+                togglProject,
+                togglTask,
+                togglBillable,
+                { p, t, b ->
+                    togglProject = p
+                    togglTask = t
+                    togglBillable = b
+                    togglTouched = true
+                },
+                PaddingValues(vertical = 4.dp),
+                onProjects = { list ->
+                    togglLoaded = true
+                    if (!togglTouched) {
+                        val pid = Toggl.startProjectId(togglCfg, list)
+                        togglProject = pid ?: 0L
+                        togglBillable = list.firstOrNull { it.id == pid }?.billable ?: false
+                    }
+                },
+            )
+        }
+        // "Begonnen om" shows the current time until it is changed; untouched, the timer starts now.
         Row(verticalAlignment = Alignment.CenterVertically) {
             val label = stringResource(R.string.timer_started_at)
             Text(label, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge)
@@ -497,18 +548,20 @@ fun TimerRangeSheet(start: Long, model: CalendarModel, vm: PlannerViewModel, onD
     val (from, to) = NewKinds.pickedRange(start)
     var description by rememberSaveable { mutableStateOf("") }
     var project by rememberSaveable { mutableStateOf(projects.firstOrNull()?.id) }
-    var day by remember { mutableStateOf(Dates.dayOf(from, zone)) }
-    var startMin by remember { mutableIntStateOf(Dates.minuteOfDay(from, zone)) }
-    var endMin by remember { mutableIntStateOf(Dates.minuteOfDay(to, zone).let { if (it == 0) 24 * 60 else it }) }
+    var day by rememberKept { mutableStateOf(Dates.dayOf(from, zone)) }
+    var startMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(from, zone)) }
+    var endMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(to, zone).let { if (it == 0) 24 * 60 else it }) }
     var saving by remember { mutableStateOf(false) }
+    var chosen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val last = vm.lastTimeProject()
-        if (projects.any { it.id == last }) project = last
+        if (!chosen && projects.any { it.id == last }) project = last
     }
     val required = model.settings.project(project)?.time?.descriptionRequired == true
     InputSheet(
         title = stringResource(R.string.kind_timer),
         onDismiss = onDismiss,
+        dirty = description.isNotBlank(),
         confirmButton = {
             Button(
                 onClick = {
@@ -536,7 +589,10 @@ fun TimerRangeSheet(start: Long, model: CalendarModel, vm: PlannerViewModel, onD
             value = model.settings.project(project)?.name.orEmpty(),
             options = projects,
             optionLabel = { it.name },
-            onChoose = { project = it.id },
+            onChoose = {
+                project = it.id
+                chosen = true
+            },
             leading = { ColorDot(hexColor(it.color)) },
             contentPadding = PaddingValues(vertical = 4.dp),
         )
@@ -560,7 +616,7 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
             dismissButton = { TextButton(onClick = vm::dismissPrompt) { Text(stringResource(R.string.action_cancel)) } },
         )
         is TimerPrompt.PickOpdracht -> {
-            var pick by remember { mutableStateOf<String?>(null) }
+            var pick by rememberSaveable { mutableStateOf<String?>(null) }
             InputSheet(
                 title = stringResource(R.string.opdracht_title),
                 onDismiss = vm::dismissPrompt,
@@ -568,8 +624,7 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
                 dismissButton = { CancelOrDiscard(prompt.entry, vm) },
             ) {
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 400.dp)) {
-                    items(prompt.options.size) { i ->
-                        val (id, name) = prompt.options[i]
+                    items(prompt.options, key = { it.first }) { (id, name) ->
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(pick == id, onClick = { pick = id }, role = Role.RadioButton), verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(pick == id, null)
                             Text(name, Modifier.padding(start = 12.dp))
@@ -596,7 +651,7 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
             }
         }
         is TimerPrompt.NeedExtras -> {
-            var values by remember { mutableStateOf(ExtraFields.initialValues(prompt.defs, prompt.entry.extraValues)) }
+            var values by rememberKept { mutableStateOf(ExtraFields.initialValues(prompt.defs, prompt.entry.extraValues)) }
             val still = ExtraFields.missingRequired(prompt.defs, values)
             InputSheet(
                 title = stringResource(R.string.timer_fields_title),
@@ -631,20 +686,25 @@ data class QuickAdd(val title: String = "", val link: String? = null)
 fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit) {
     val zone = model.zone
     val targets = NewKinds.taskTargets(model.settings.projects)
-    var target by remember { mutableStateOf(targets.firstOrNull()) }
+    var target by rememberKept { mutableStateOf(targets.firstOrNull()) }
     var title by rememberSaveable { mutableStateOf(start.title) }
     var link by rememberSaveable { mutableStateOf(start.link.orEmpty()) }
-    var deadline by remember { mutableStateOf<LocalDate?>(null) }
-    var plan by remember { mutableStateOf(false) }
-    var day by remember { mutableStateOf(Dates.dayOf(model.now, zone)) }
-    var startMin by remember { mutableIntStateOf(9 * 60) }
+    var deadline by rememberKept { mutableStateOf<LocalDate?>(null) }
+    var plan by rememberSaveable { mutableStateOf(false) }
+    var day by rememberKept { mutableStateOf(Dates.dayOf(model.now, zone)) }
+    var startMin by rememberSaveable { mutableIntStateOf(9 * 60) }
     var saving by remember { mutableStateOf(false) }
-    var added by remember { mutableIntStateOf(0) }
+    var added by rememberSaveable { mutableIntStateOf(0) }
     // The database's other properties; null while they load.
-    var fields by remember { mutableStateOf<List<ExtraDef>?>(emptyList()) }
-    var values by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var fields by rememberKept { mutableStateOf<List<ExtraDef>?>(emptyList()) }
+    var values by rememberKept { mutableStateOf<Map<String, String>>(emptyMap()) }
+    // Where the properties were loaded for: a rotation keeps what was filled in.
+    var fieldsFor by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(target?.first?.id, target?.second?.key) {
         val (p, src) = target ?: return@LaunchedEffect
+        val key = p.id + "/" + src.key
+        if (fieldsFor == key && fields != null) return@LaunchedEffect
+        fieldsFor = key
         if (src !is NotionSource) {
             fields = emptyList()
             return@LaunchedEffect
@@ -681,6 +741,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         confirmButton = { Button(onClick = add, enabled = canAdd) { Text(stringResource(R.string.action_create)) } },
         // The form stays open after adding, for the next task: closing it is no cancel.
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
+        dirty = title.trim() != start.title.trim() || link.trim() != start.link.orEmpty() || deadline != null,
     ) {
         if (targets.isEmpty()) {
             Text(stringResource(R.string.quick_add_no_source), color = MaterialTheme.colorScheme.onSurfaceVariant)

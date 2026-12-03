@@ -53,6 +53,14 @@ class TogglClientTest {
     }
 
     @Test
+    fun `tasks of a project are read and the inactive ones left out`() = runBlocking {
+        val http = FakeHttp { _, _, _, _ -> HttpResponse(200, """[{"id":1,"name":"A","active":true},{"id":2,"name":"B","active":false}]""") }
+        val tasks = client(http).tasks(7, 42)
+        assertEquals(listOf(1L), tasks.map { it.id })
+        assertTrue(http.requests.single().startsWith("GET https://api.track.toggl.com/api/v9/workspaces/7/projects/42/tasks "))
+    }
+
+    @Test
     fun `projects stop after ten pages`() = runBlocking {
         val full = (1..200).joinToString(",", "[", "]") { """{"id":$it,"name":"P"}""" }
         val http = FakeHttp { _, _, _, _ -> HttpResponse(200, full) }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.ui.Alignment
@@ -89,7 +90,9 @@ fun SearchScreen(model: CalendarModel, onOpenTask: (Task) -> Unit, onOpenEvent: 
                     ),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 56.dp).focusRequester(focus),
                 )
-                if (query.isNotBlank() && tasks.isEmpty() && events.isEmpty()) {
+                if (query.isBlank()) {
+                    EmptyState(Icons.Outlined.Search, stringResource(R.string.search_start))
+                } else if (tasks.isEmpty() && events.isEmpty()) {
                     EmptyState(Icons.Outlined.SearchOff, stringResource(R.string.search_none, query))
                 }
                 LazyColumn(Modifier.fillMaxSize()) {

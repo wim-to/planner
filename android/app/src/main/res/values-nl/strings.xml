@@ -22,6 +22,9 @@
     <string name="action_plan">Inplannen</string>
     <string name="action_retry">Opnieuw proberen</string>
     <string name="action_save">Bewaren</string>
+    <string name="discard_title">Wijzigingen weggooien?</string>
+    <string name="discard_confirm">Weggooien</string>
+    <string name="discard_keep">Verder bewerken</string>
     <string name="action_sign_in_again">Opnieuw aanmelden</string>
     <string name="action_skip">Overslaan</string>
     <string name="action_undo">Ongedaan maken</string>
@@ -29,6 +32,7 @@
     <string name="none">Geen</string>
     <string name="off">Uit</string>
     <string name="no_title">(geen titel)</string>
+    <string name="time_empty">--:--</string>
     <string name="load_failed">Dit kon niet geladen worden. Controleer de verbinding en probeer opnieuw.</string>
     <string name="move_up">Omhoog</string>
     <string name="move_down">Omlaag</string>
@@ -53,7 +57,7 @@
     <string name="events">Afspraken</string>
     <string name="kind_event">Afspraak</string>
     <string name="kind_slot">Tijdslot</string>
-    <string name="kind_meeting">Afspraak met genodigden</string>
+    <string name="kind_meeting">Afspraak met gasten</string>
     <string name="kind_task">Taak</string>
     <string name="time">Tijd</string>
     <string name="kind_timer">Timer</string>
@@ -62,6 +66,8 @@
     <string name="search">Zoeken</string>
     <string name="search_hint">Zoek taken en afspraken</string>
     <string name="search_none">Niets gevonden voor \"%1$s\".</string>
+    <string name="search_start">Typ om in je taken en afspraken te zoeken.</string>
+    <string name="search_no_results">Geen resultaten</string>
 
     <!-- Event dialog -->
     <string name="field_title">Titel</string>
@@ -77,7 +83,7 @@
     <string name="field_status">Status</string>
     <string name="field_people">Personen</string>
     <string name="field_where">Waar</string>
-    <string name="field_description_required">Een omschrijving is verplicht</string>
+    <string name="field_description_required">Een beschrijving is verplicht</string>
     <string name="error_end_before_start">Het einde ligt voor het begin.</string>
     <string name="invitation">Uitnodiging</string>
     <string name="rsvp_yes">Ja</string>
@@ -92,8 +98,8 @@
     <string name="meeting_link_task">Taak koppelen</string>
     <string name="remove_from_meeting">Uit afspraak halen</string>
     <string name="delete_event_title">Deze afspraak verwijderen?</string>
-    <string name="notify_guests_title">Genodigden verwittigen?</string>
-    <string name="notify_guests_body">Deze afspraak heeft genodigden. Moet Google hen een mail sturen over de wijziging?</string>
+    <string name="notify_guests_title">Gasten verwittigen?</string>
+    <string name="notify_guests_body">Deze afspraak heeft gasten. Moet Google hen een mail sturen over de wijziging?</string>
     <string name="notify_guests_yes">Verwittigen</string>
     <string name="notify_guests_no">Niet verwittigen</string>
     <string name="guests_add">Gasten toevoegen</string>
@@ -149,7 +155,7 @@
     <string name="timer_start">Timer starten</string>
     <string name="timer_start_for">Timer starten voor %1$s</string>
     <string name="timer_stop">Stoppen</string>
-    <string name="timer_started_at">Start</string>
+    <string name="timer_started_at">Begin</string>
     <string name="timer_stop_at">Einde</string>
     <string name="timer_stop_at_hint">Leeg: nu.</string>
     <string name="timer_switch_title">Timer wisselen?</string>
@@ -161,7 +167,7 @@
     <string name="delete_entry_title">Deze tijdregistratie verwijderen?</string>
 
     <!-- Notices -->
-    <string name="notice_description_required">Dit project vraagt een omschrijving.</string>
+    <string name="notice_description_required">Dit project vraagt een beschrijving.</string>
     <string name="notice_event_deleted">Afspraak verwijderd</string>
     <string name="notice_event_saved">Afspraak bewaard</string>
     <string name="notice_import_failed">Dit bestand kon niet gelezen worden.</string>
@@ -187,6 +193,7 @@
     <string name="notice_offline_conflict">“%1$s” is intussen elders gewijzigd. Je offline wijziging is niet bewaard.</string>
     <string name="notice_offline_gone">“%1$s” bestaat niet meer. Je offline wijziging is niet bewaard.</string>
     <string name="notice_offline_refused">Je offline wijziging aan “%1$s” is geweigerd: %2$s</string>
+    <string name="account_gone">Het account van deze bron is niet meer verbonden.</string>
     <string name="offline_status">Offline. Laatst bijgewerkt om %1$s.</string>
     <string name="offline_status_never">Offline.</string>
     <plurals name="notice_offline_sent">
@@ -252,10 +259,10 @@
     <string name="time_database">Database met tijdregistraties</string>
     <string name="time_date_prop">Datumveld</string>
     <string name="time_status_prop">Statusveld</string>
-    <string name="time_running_option">Status tijdens lopen</string>
-    <string name="time_done_option">Status na stoppen</string>
+    <string name="time_running_option">Status terwijl de timer loopt</string>
+    <string name="time_done_option">Status na het stoppen</string>
     <string name="time_task_relation">Relatie naar taak</string>
-    <string name="time_description_required">Omschrijving verplicht</string>
+    <string name="time_description_required">Beschrijving verplicht</string>
     <string name="time_rounding">Afronden op</string>
     <string name="time_incomplete">Kies de database, het datumveld en het statusveld.</string>
     <string name="theme">Thema</string>
@@ -274,7 +281,7 @@
     <string name="gtasks_pick_list">Kies een lijst</string>
     <string name="gtasks_no_lists">Geen lijsten</string>
     <string name="field_notes">Notities</string>
-    <string name="action_complete">Voltooid</string>
+    <string name="action_complete">Voltooien</string>
     <string name="notice_task_completed">Taak voltooid</string>
     <string name="task_delete_title">Taak verwijderen?</string>
     <string name="notice_task_deleted">Taak verwijderd</string>
@@ -284,7 +291,7 @@
 
     <!-- Notifications -->
     <string name="notifications_off">Meldingen staan uit</string>
-    <string name="notifications_off_help">Tik om ze toe te laten in de instellingen van de telefoon.</string>
+    <string name="notifications_off_help">Tik om ze toe te laten in de instellingen van je toestel.</string>
     <string name="exact_alarms_off">Herinneringen kunnen enkele minuten te laat komen</string>
     <string name="exact_alarms_help">Tik om wekkers en herinneringen toe te laten.</string>
     <string name="notify_events">Afspraken en tijdsloten</string>
@@ -293,8 +300,8 @@
     <string name="notify_planning">Melding bij planning</string>
     <string name="notify_deadline">Melding bij deadline</string>
     <string name="notify_lead">Vooraf</string>
-    <string name="notify_all_day_at">Bij een hele dag om</string>
-    <string name="notify_long_running">Herinner na</string>
+    <string name="notify_all_day_at">Melding voor hele dagen om</string>
+    <string name="notify_long_running">Herinnering na</string>
     <string name="lead_at_time">Op het moment zelf</string>
     <string name="lead_minutes">%1$d min</string>
     <string name="lead_hour">1 uur</string>
@@ -366,16 +373,16 @@
     <string name="availability_busy">Bezet</string>
     <string name="availability_free">Beschikbaar</string>
     <string name="field_availability">Beschikbaarheid</string>
-    <string name="field_start_date">Startdatum</string>
+    <string name="field_start_date">Begindatum</string>
     <string name="field_end_date">Einddatum</string>
     <string name="slot_no_tasks_new">Nog geen taken.</string>
     <string name="opdracht">Opdracht</string>
     <string name="opdracht_none">Geen opdracht</string>
-    <string name="timer_discard">Timer verwijderen</string>
-    <string name="timer_discard_title">Timer verwijderen?</string>
+    <string name="timer_discard">Timer weggooien</string>
+    <string name="timer_discard_title">Timer weggooien?</string>
     <string name="timer_discard_body">Deze tijd wordt niet geregistreerd: de pagina gaat in Notion naar de prullenbak.</string>
-    <string name="timer_description_title">Omschrijving nodig</string>
-    <string name="timer_needs_description">Vul in de app een omschrijving in om deze timer te stoppen.</string>
+    <string name="timer_description_title">Beschrijving nodig</string>
+    <string name="timer_needs_description">Vul in de app een beschrijving in om deze timer te stoppen.</string>
     <string name="day_no_events">Geen afspraken</string>
     <string name="event_add">Afspraak toevoegen</string>
     <string name="time_db_change">Andere database</string>
@@ -407,11 +414,11 @@
 
     <!-- Extra fields and timer reliability -->
     <string name="timer_needs_fields">Vul de verplichte velden in de app in om deze timer te stoppen.</string>
-    <string name="notice_timer_stopped_elsewhere">Timer is op een ander apparaat gestopt.</string>
+    <string name="notice_timer_stopped_elsewhere">De timer is op een ander toestel gestopt.</string>
     <string name="page_gone_title">Pagina niet gevonden in Notion</string>
     <string name="page_gone_body">De tijdregistratie kon niet worden bewaard: de pagina is verwijderd of niet meer toegankelijk.</string>
     <string name="page_gone_hint">Zet de pagina terug vanuit de Notion-prullenbak, of maak ze opnieuw aan als je de registratie nodig hebt.</string>
-    <string name="timer_next_day_title">Einde ligt voor de start</string>
+    <string name="timer_next_day_title">Het einde ligt voor het begin</string>
     <string name="timer_next_day_body">Bedoel je de volgende dag?</string>
     <string name="timer_next_day">Volgende dag</string>
     <string name="timer_edit_end">Aanpassen</string>
@@ -419,34 +426,35 @@
     <string name="extra_title">Extra velden</string>
     <string name="extra_property">Eigenschap</string>
     <string name="extra_required">Verplicht</string>
+    <string name="extra_required_label">%1$s (verplicht)</string>
     <string name="extra_remove">%1$s verwijderen</string>
     <string name="extra_add">Veld toevoegen</string>
     <string name="extra_none_available">Deze database heeft geen andere eigenschappen die Planner kan invullen.</string>
     <string name="extra_choose">Kiezen…</string>
     <string name="extra_missing">Sommige velden van dit project kunnen niet getoond worden: ze zijn hernoemd of verwijderd in Notion, of ze verwijzen naar een database die niet met Planner gedeeld is.</string>
     <string name="extra_options_failed">De keuzes van sommige velden konden niet geladen worden.</string>
-    <string name="extra_required_before_stop">Vul de verplichte velden (rood) in voor je stopt.</string>
+    <string name="extra_required_before_stop">Vul de verplichte velden (met *) in voor je stopt.</string>
     <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->
     <string name="time_running_list">Lopende timers</string>
     <string name="time_no_project">Geen project</string>
     <string name="timer_restart">Opnieuw starten met dezelfde gegevens</string>
     <string name="timer_continue_here">Hier verdergaan</string>
-    <string name="timer_this_device">Op dit apparaat</string>
+    <string name="timer_this_device">Op dit toestel</string>
     <string name="timer_stop_this">%1$s stoppen</string>
     <string name="date_format">Datumnotatie</string>
     <string name="time_format">Tijdnotatie</string>
     <string name="time_24h">24 uur</string>
     <string name="time_12h">12 uur</string>
-    <string name="show_notion_link">Toon \"Openen in Notion\"</string>
-    <string name="show_archive_action">Toon verwijderen</string>
+    <string name="show_notion_link">Knop \"Openen in Notion\" tonen bij tijdregistraties</string>
+    <string name="show_archive_action">Verwijderknop tonen bij tijdregistraties</string>
     <string name="dynamic_color">Dynamische kleuren</string>
-    <string name="dynamic_color_help">Kleuren van je achtergrond gebruiken (alleen op dit apparaat)</string>
+    <string name="dynamic_color_help">Kleuren van je achtergrond gebruiken (alleen op dit toestel)</string>
     <string name="action_choose_pages">Pagina\'s kiezen</string>
     <string name="opdracht_later">Kiezen bij het stoppen</string>
     <string name="slot_no_tasks_saved">Nog geen taken. Voeg er hieronder een toe, of sleep een taak naar dit tijdslot in de agenda.</string>
     <string name="drag_to_reorder">Sleep om de volgorde te wijzigen</string>
     <string name="place_toggl">Toggl Track</string>
-    <string name="error_toggl_rate_limited">Toggl: limiet van het aantal opvragingen bereikt, probeer het later opnieuw.</string>
+    <string name="error_toggl_rate_limited">Toggl laat even geen nieuwe aanvragen toe. Probeer het over een paar minuten opnieuw.</string>
     <string name="time_tracking_notion">Notion-database</string>
     <string name="toggl_key">API-sleutel</string>
     <string name="toggl_key_help">In Toggl: Profiel › API Token</string>
@@ -456,23 +464,27 @@
     <string name="toggl_scope">Bereik</string>
     <string name="toggl_client">Klant</string>
     <string name="toggl_project">Project</string>
-    <string name="toggl_read_only">Toggl-timers start en stop je ook in Planner, en registraties kun je hier aanpassen of verwijderen.</string>
+    <string name="toggl_read_only">Toggl-timers kan je ook in Planner starten en stoppen. Registraties kan je hier aanpassen of verwijderen.</string>
     <string name="toggl_remove">Toggl uitzetten voor dit project</string>
-    <string name="toggl_no_description">(geen omschrijving)</string>
+    <string name="toggl_no_description">(geen beschrijving)</string>
     <string name="toggl_no_project">(geen project)</string>
     <string name="toggl_edit">Openen in Toggl</string>
     <string name="toggl_entry_running">Loopt</string>
     <string name="toggl_entry_duration">Duur</string>
     <string name="account_main">Hoofdaccount</string>
     <string name="action_sign_out">Afmelden</string>
+    <string name="sign_out_title">Afmelden bij Planner?</string>
+    <string name="sign_out_body">Je komt terug op het startscherm. Je taken en afspraken blijven in Google, Notion en ClickUp staan.</string>
     <string name="account_add">Account toevoegen</string>
     <string name="account_disconnect_title">%1$s loskoppelen?</string>
-    <string name="account_disconnect_text">Dit account wordt op al je apparaten losgekoppeld. Projecten die het gebruiken, laden het niet meer.</string>
+    <string name="account_disconnect_text">Dit account wordt op al je toestellen losgekoppeld. Projecten die het gebruiken, laden het niet meer.</string>
     <string name="error_main_account">Dit is al je hoofdaccount</string>
     <string name="error_too_many_accounts">Hoogstens 10 accounts per dienst</string>
     <string name="toggl_add_title">Toggl Track-account toevoegen</string>
     <string name="toggl_not_kept">De Planner-server kon deze sleutel niet bewaren. Probeer het later opnieuw.</string>
     <string name="toggl_entry_project">Toggl-project</string>
+    <string name="toggl_task">Taak</string>
+    <string name="toggl_no_task">Geen taak</string>
     <string name="toggl_delete_title">Deze Toggl-registratie verwijderen?</string>
     <string name="toggl_delete_text">Ze wordt ook in Toggl Track verwijderd.</string>
     <string name="error_sync">Je instellingen konden niet gesynchroniseerd worden met de Planner-server (%1$s). Planner probeert het zo opnieuw.</string>
@@ -490,9 +502,9 @@
     <string name="slot_merge_hint">Samen in een tijdslot</string>
     <string name="notice_merged">In een tijdslot gezet</string>
     <string name="menu_convert">Omzetten naar tijdslot</string>
-    <string name="menu_clone">Klonen als tijdslot</string>
+    <string name="menu_clone">Kopiëren als tijdslot</string>
     <string name="menu_split">Opsplitsen in taken</string>
-    <string name="menu_fit">Passend maken op taken</string>
+    <string name="menu_fit">Lengte aanpassen aan de taken</string>
     <string name="menu_convert_hint">De afspraak verhuist naar je agenda voor tijdsloten, op hetzelfde uur. Ze krijgt de naam van het project en de taken die eraan hangen komen in het tijdslot.</string>
     <string name="menu_clone_hint">Er komt een nieuw tijdslot op hetzelfde uur. De afspraak zelf blijft zoals ze is.</string>
     <string name="menu_convert_do">Omzetten</string>
@@ -500,7 +512,7 @@
     <string name="notice_converted">Omgezet naar tijdslot</string>
     <string name="notice_cloned">Tijdslot gemaakt</string>
     <string name="notice_split">Tijdslot opgesplitst</string>
-    <string name="notice_fitted">Tijdslot passend gemaakt</string>
+    <string name="notice_fitted">Lengte van het tijdslot aangepast</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->
     <string name="main_calendar">Kalender</string>
     <string name="period_week">Deze week</string>
@@ -512,6 +524,8 @@
     <string name="period_none">Geen registraties in deze periode</string>
     <string name="time_now">nu</string>
     <string name="time_not_set_up">Verbind Notion en kies bij een project een database voor de tijdregistratie.</string>
+    <string name="time_not_set_up_title">Nog geen tijdregistratie</string>
+    <string name="time_open_settings">Naar instellingen</string>
     <string name="filter_projects">Projecten</string>
     <string name="filter_group">Groeperen</string>
     <string name="filter_group_deadline">Op deadline</string>

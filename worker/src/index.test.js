@@ -251,3 +251,49 @@ test('sign-in pages pick Dutch or English from the browser', () => {
   assert.equal(pickLanguage('fr-BE'), 'en');
   assert.equal(pickLanguage(null), 'en');
 });
+
+const idToken = (payload) => `h.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.sig`;
+
+test('Google token answers carry the account e-mail from the ID token, never the ID token itself', async () => {
+  const { state } = await startState('google', `platform=web&challenge=${await challengeFor(VERIFIER)}`);
+  const google = fakeService(200, { access_token: 'ya29', refresh_token: '1//r', expires_in: 3599, id_token: idToken({ sub: '42', email: 'zoë@example.com' }) });
+  const swapped = await (await handleRequest(post('/auth/google/token', { code: 'c', state, verifier: VERIFIER }), env, google.fetchImpl)).json();
+  assert.equal(swapped.email, 'zoë@example.com');
+  assert.equal(swapped.id_token, undefined);
+  const renewed = await (await handleRequest(post('/auth/google/refresh', { refresh_token: '1//r' }), env, google.fetchImpl)).json();
+  assert.equal(renewed.email, 'zoë@example.com');
+
+  for (const broken of [undefined, 'not-a-token', idToken({ sub: '42' }), idToken({ email: 7 }), 'a.%%%.c']) {
+    const answer = await (await handleRequest(post('/auth/google/refresh', { refresh_token: '1//r' }), env, fakeService(200, { access_token: 'x', id_token: broken }).fetchImpl)).json();
+    assert.equal(answer.email, null);
+  }
+  const notion = await (await handleRequest(post('/auth/notion/refresh', { refresh_token: 'r' }), env, fakeService(200, { access_token: 'n', id_token: idToken({ email: 'a@b.c' }) }).fetchImpl)).json();
+  assert.equal('email' in notion, false);
+});
+
+test('only a real refusal is a 400: rate limits are 429 and every other failure is 502', async () => {
+  const refresh = async (service, status, body) => {
+    const response = await handleRequest(post(`/auth/${service}/refresh`, { refresh_token: 'r' }), env, fakeService(status, body).fetchImpl);
+    return [response.status, (await response.json()).error];
+  };
+  assert.deepEqual(await refresh('google', 400, { error: 'invalid_grant' }), [400, 'invalid_grant']);
+  assert.deepEqual(await refresh('notion', 400, { error: 'invalid_grant' }), [400, 'invalid_grant']);
+  assert.deepEqual(await refresh('notion', 401, { error: 'invalid_grant' }), [400, 'invalid_grant']);
+  assert.deepEqual(await refresh('google', 429, { error: 'rate_limit_exceeded' }), [429, 'rate_limited']);
+  assert.deepEqual(await refresh('notion', 429, {}), [429, 'rate_limited']);
+  assert.deepEqual(await refresh('google', 401, { error: 'invalid_client' }), [502, 'service_error']);
+  assert.deepEqual(await refresh('google', 403, { error: 'access_denied' }), [502, 'service_error']);
+  assert.deepEqual(await refresh('google', 400, { error: 'invalid_request' }), [502, 'service_error']);
+  assert.deepEqual(await refresh('notion', 400, { object: 'error', code: 'validation_error' }), [502, 'service_error']);
+  assert.deepEqual(await refresh('google', 200, { token_type: 'Bearer' }), [502, 'service_error']);
+  assert.deepEqual(await refresh('google', 500, {}), [502, 'service_error']);
+
+  const { state } = await startState('clickup', `platform=web&challenge=${await challengeFor(VERIFIER)}`);
+  const swap = async (status, body) => {
+    const response = await handleRequest(post('/auth/clickup/token', { code: 'c', state, verifier: VERIFIER }), env, fakeService(status, body).fetchImpl);
+    return [response.status, (await response.json()).error];
+  };
+  assert.deepEqual(await swap(400, { err: 'Code already used', ECODE: 'OAUTH_014' }), [400, 'invalid_grant']);
+  assert.deepEqual(await swap(401, { err: 'Oauth app not authorized', ECODE: 'OAUTH_023' }), [502, 'service_error']);
+  assert.deepEqual(await swap(429, { err: 'Rate limit reached' }), [429, 'rate_limited']);
+});

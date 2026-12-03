@@ -20,13 +20,23 @@ data class Membership(
     val hostOf: Map<String, String>,
     /** Tasks whose planning has to move to their slot's or meeting's time. */
     val corrections: List<Pair<Task, Plan>>,
-    /** Meeting links whose event was not among the loaded events (key = Task.meetingKey). */
+    /** Meeting links whose event was not among the loaded events (key = Task.meetingKey); see [MembershipRules.checkable]. */
     val missing: Map<String, MeetingLink>,
     /** Meeting links to drop: the meeting is declined or became all day. */
     val drop: List<String>,
 )
 
 object MembershipRules {
+    /**
+     * The [missing] links that may be looked up: only those of a calendar that is in the loaded
+     * calendar list ([calendarIds]). A link to a calendar that is not loaded (its Google account
+     * failed or is not connected on this device) is left alone: not asked for, not dropped.
+     */
+    fun checkable(missing: Map<String, MeetingLink>, calendarIds: Collection<String>): Map<String, MeetingLink> {
+        val known = calendarIds.toSet()
+        return missing.filterValues { it.cal in known }
+    }
+
     fun compute(
         events: List<CalEvent>,
         tasks: List<Task>,

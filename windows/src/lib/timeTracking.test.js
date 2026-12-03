@@ -78,6 +78,16 @@ test('day totals count running entries until now', () => {
   assert.deepEqual(totals, { 28: 90 });
 });
 
+test('day totals: an entry over midnight counts on each day for its part', () => {
+  const key = (d) => `${d.getMonth() + 1}-${d.getDate()}`;
+  const totals = totalsByDay([{ start: at(22, 0), end: new Date(2026, 10, 29, 1, 30) }, { start: at(9, 0), end: at(9, 30) }], at(12, 0), key);
+  assert.deepEqual(totals, { '11-28': 150, '11-29': 90 });
+  // Over two midnights, and a running timer that started yesterday.
+  assert.deepEqual(totalsByDay([{ start: at(23, 0), end: new Date(2026, 10, 30, 0, 30) }], at(12, 0), key), { '11-28': 60, '11-29': 1440, '11-30': 30 });
+  assert.deepEqual(totalsByDay([{ start: new Date(2026, 10, 27, 23, 15), running: true }], at(0, 45), key), { '11-27': 45, '11-28': 45 });
+  assert.deepEqual(totalsByDay([{ start: at(10, 0), end: at(9, 0) }, { start: at(10, 0) }], at(12, 0), key), {});
+});
+
 test('editing an entry: a running one keeps its open range, a stopped one gets both ends', () => {
   const running = editProperties(cfg, { description: 'Offerte', start: at(9, 7), opdrachtId: 'o1' });
   assert.deepEqual(running.Datum, { date: { start: '2026-11-28T09:07:00+01:00' } });

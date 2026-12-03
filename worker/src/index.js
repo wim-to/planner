@@ -1,6 +1,6 @@
 // Cloudflare Worker entry point for Planner at https://planner.wim.to.
 //  - /auth/<google|notion|clickup>/...  sign-in (oauth.js)
-//  - /api/<notion|clickup|toggl>/...    pass-through for the web version (proxy.js; Toggl only GET)
+//  - /api/<notion|clickup|toggl>/...    pass-through for the web version (proxy.js)
 //  - /sync/<settings|planning>          settings and planning per Google account (sync.js, KV)
 //  - /tokens/...                        Notion, ClickUp and Toggl sign-ins per Google account, encrypted
 //                                       (tokens.js, KV), so they follow the Google account
@@ -85,7 +85,8 @@ async function handleAuth(request, env, service, action, fetchImpl) {
   return json(404, { error: 'not_found' });
 }
 
-export async function handleRequest(request, env, fetchImpl = fetch) {
+/** `wait` is only passed by the tests, so a refused token renewal doesn't really pause them. */
+export async function handleRequest(request, env, fetchImpl = fetch, { wait } = {}) {
   const url = new URL(request.url);
 
   const auth = /^\/auth\/([a-z]+)\/([a-z]+)$/.exec(url.pathname);
@@ -95,7 +96,7 @@ export async function handleRequest(request, env, fetchImpl = fetch) {
   }
   if (url.pathname.startsWith('/api/')) return handleProxy(request, fetchImpl);
   if (url.pathname.startsWith('/sync/')) return handleSync(request, env, fetchImpl);
-  if (url.pathname === '/tokens' || url.pathname.startsWith('/tokens/')) return handleTokens(request, env, fetchImpl);
+  if (url.pathname === '/tokens' || url.pathname.startsWith('/tokens/')) return handleTokens(request, env, fetchImpl, undefined, wait);
   if (url.pathname.startsWith('/calsync/')) return handleCalsync(request, env, fetchImpl);
   if (url.pathname.startsWith('/push/')) return handlePush(request, env, fetchImpl);
   if (env.ASSETS) return env.ASSETS.fetch(request);

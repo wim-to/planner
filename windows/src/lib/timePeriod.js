@@ -5,8 +5,6 @@
 import { addDays, dayStart, parseYMD, weekday, ymd } from './dates.js';
 import { entryMinutes } from './timeGroups.js';
 
-export const PERIODS = ['week', 'month', 'custom'];
-
 /** A stored period choice -> a valid one. Custom needs two days; without them it falls back to this week. */
 export function normalizePeriod(p) {
   const x = p && typeof p === 'object' ? p : {};
@@ -27,10 +25,13 @@ export function periodRange(period, now = new Date(), weekStart = 1) {
   return { from, to: addDays(from, 7) };
 }
 
-/** The Notion query for a time database: entries whose date starts in [from, to), newest first. */
+/**
+ * The Notion query for a time database: entries around [from, to), newest first. Notion compares
+ * days in its own time zone, so a day is asked on each side; the Tijd tab shows only [from, to).
+ */
 export function periodQuery(cfg, from, to) {
   return {
-    filter: { and: [{ property: cfg.date, date: { on_or_after: ymd(from) } }, { property: cfg.date, date: { before: ymd(to) } }] },
+    filter: { and: [{ property: cfg.date, date: { on_or_after: ymd(addDays(from, -1)) } }, { property: cfg.date, date: { before: ymd(addDays(to, 1)) } }] },
     sorts: [{ property: cfg.date, direction: 'descending' }],
   };
 }

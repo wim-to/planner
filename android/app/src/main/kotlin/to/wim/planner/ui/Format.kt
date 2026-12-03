@@ -7,6 +7,7 @@ import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.DeadlineGroup
 import to.wim.planner.data.model.DisplayFormat
+import to.wim.planner.data.model.Outbox
 import to.wim.planner.data.repo.LoadError
 import to.wim.planner.data.repo.Notice
 import to.wim.planner.data.repo.PlannerRepository
@@ -168,7 +169,11 @@ object Format {
         is Notice.OfflineSent -> res.getQuantityString(R.plurals.notice_offline_sent, n.count, n.count)
         is Notice.OfflineConflict -> res.getString(R.string.notice_offline_conflict, n.label)
         is Notice.OfflineGone -> res.getString(R.string.notice_offline_gone, n.label)
-        is Notice.OfflineRefused -> res.getString(R.string.notice_offline_refused, n.label, n.error)
+        is Notice.OfflineRefused -> res.getString(
+            R.string.notice_offline_refused,
+            n.label,
+            if (n.error == Outbox.NO_ACCOUNT) res.getString(R.string.account_gone) else n.error,
+        )
         is Notice.WriteFailed -> if (n.offline) res.getString(R.string.notice_write_offline) else res.getString(R.string.notice_write_failed, service(res, n.service))
         is Notice.SignInFailed -> when (n.detail) {
             // An extra Google account that is the main one, or an 11th account of a service.

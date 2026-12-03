@@ -14,6 +14,32 @@ already intents and callbacks (no lambdas), which `runComposition` supports. The
 places a widget and checks it after a kill, an offline refresh, Doze, a restart and an update, in
 the normal and in the rare and restricted buckets. No new dependency.
 
+## 2026-12-03: Review round
+
+A review of the server, both apps and the website. The decisions worth keeping:
+
+- **Stricter request path check.** The Windows app's network door (`electron/apiRequest.cjs`) and
+  the website's pass-through (`lib/webSession.js`) check a request's path before they build the
+  address, and for Toggl only the listed writes pass (start, stop, change and delete an entry).
+  The allowed hosts stay the same.
+- **Only a 400 is a refusal.** `/token` and the renewal answer 400 `invalid_grant` only when the
+  service refused the sign-in. A service that is busy gives 429 `rate_limited`, any other failure
+  502 `service_error`. The apps sign an account out only on the 400; before, a hiccup at Google,
+  Notion or ClickUp could sign someone out.
+- **Week start numbering.** `weekStart` in the synced settings is 0 (Sunday) to 6 (Saturday) on
+  every platform. Android wrote 7 for Sunday; it now writes 0 and every app still reads a 7 as
+  Sunday, so the format every device reads did not change.
+- **Signing out clears the device.** Signing out of the main Google account removes that
+  account's copy of the two synced documents, the offline copy and the waiting writes from the
+  device, so the next account never sees or uploads them. Nothing is deleted on the server.
+- **Offline queue per account.** A write that fails blocks only the later writes of the same
+  service and account, not the whole queue. Writes of an account that was disconnected are dropped.
+- **E-mail address from Google's ID token.** The server reads the e-mail address from the ID
+  token in Google's token answer and passes it to the app as `email`, so the app knows the
+  account without one more call. The server does not store or log it.
+
+No new dependencies, no new hosts and no change to the format of the synced documents.
+
 ## 2026-12-03: Widgets keep their data offline, one view-and-filter button on a phone
 
 Wim saw the widgets lose their data. The cause: a load that failed (no network) kept a

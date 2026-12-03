@@ -22,6 +22,9 @@
     <string name="action_plan">Planificar</string>
     <string name="action_retry">Reintentar</string>
     <string name="action_save">Guardar</string>
+    <string name="discard_title">¿Descartar los cambios?</string>
+    <string name="discard_confirm">Descartar</string>
+    <string name="discard_keep">Seguir editando</string>
     <string name="action_sign_in_again">Volver a iniciar sesión</string>
     <string name="action_skip">Omitir</string>
     <string name="action_undo">Deshacer</string>
@@ -29,6 +32,7 @@
     <string name="none">Ninguno</string>
     <string name="off">Desactivado</string>
     <string name="no_title">(sin título)</string>
+    <string name="time_empty">--:--</string>
     <string name="load_failed">No se pudo cargar. Comprueba la conexión e inténtalo de nuevo.</string>
     <string name="move_up">Subir</string>
     <string name="move_down">Bajar</string>
@@ -62,6 +66,8 @@
     <string name="search">Buscar</string>
     <string name="search_hint">Buscar tareas y eventos</string>
     <string name="search_none">No se ha encontrado nada para \"%1$s\".</string>
+    <string name="search_start">Escribe para buscar en tus tareas y eventos.</string>
+    <string name="search_no_results">Sin resultados</string>
 
     <!-- Event dialog -->
     <string name="field_title">Título</string>
@@ -187,6 +193,7 @@
     <string name="notice_offline_conflict">“%1$s” se ha cambiado en otro lugar mientras tanto. Tu cambio sin conexión no se ha guardado.</string>
     <string name="notice_offline_gone">“%1$s” ya no existe. Tu cambio sin conexión no se ha guardado.</string>
     <string name="notice_offline_refused">Se ha rechazado tu cambio sin conexión en “%1$s”: %2$s</string>
+    <string name="account_gone">La cuenta de esta fuente ya no está conectada.</string>
     <string name="offline_status">Sin conexión. Última actualización a las %1$s.</string>
     <string name="offline_status_never">Sin conexión.</string>
     <plurals name="notice_offline_sent">
@@ -255,8 +262,8 @@
     <string name="time_database">Base de datos de registros de tiempo</string>
     <string name="time_date_prop">Campo de fecha</string>
     <string name="time_status_prop">Campo de estado</string>
-    <string name="time_running_option">Estado mientras está en marcha</string>
-    <string name="time_done_option">Estado al detener</string>
+    <string name="time_running_option">Estado mientras el temporizador está en marcha</string>
+    <string name="time_done_option">Estado al detener el temporizador</string>
     <string name="time_task_relation">Relación con la tarea</string>
     <string name="time_description_required">Descripción obligatoria</string>
     <string name="time_rounding">Redondear a</string>
@@ -296,7 +303,7 @@
     <string name="notify_planning">Avisar a la hora planificada</string>
     <string name="notify_deadline">Avisar en la fecha límite</string>
     <string name="notify_lead">Antes</string>
-    <string name="notify_all_day_at">Elementos de todo el día a las</string>
+    <string name="notify_all_day_at">Avisar de elementos de todo el día a las</string>
     <string name="notify_long_running">Recordar después de</string>
     <string name="lead_at_time">En el momento</string>
     <string name="lead_minutes">%1$d min</string>
@@ -428,13 +435,14 @@
     <string name="extra_title">Campos adicionales</string>
     <string name="extra_property">Propiedad</string>
     <string name="extra_required">Obligatorio</string>
+    <string name="extra_required_label">%1$s (obligatorio)</string>
     <string name="extra_remove">Quitar %1$s</string>
     <string name="extra_add">Añadir campo</string>
     <string name="extra_none_available">Esta base de datos no tiene otras propiedades que Planner pueda rellenar.</string>
     <string name="extra_choose">Elegir…</string>
     <string name="extra_missing">Algunos campos de este proyecto no se pueden mostrar: se cambiaron de nombre o se eliminaron en Notion, o apuntan a una base de datos que no se comparte con Planner.</string>
     <string name="extra_options_failed">No se pudieron cargar las opciones de algunos campos.</string>
-    <string name="extra_required_before_stop">Rellena los campos obligatorios (en rojo) antes de detener.</string>
+    <string name="extra_required_before_stop">Rellena los campos obligatorios (con *) antes de detener.</string>
     <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->
     <string name="time_running_list">Temporizadores en marcha</string>
     <string name="time_no_project">Sin proyecto</string>
@@ -446,8 +454,8 @@
     <string name="time_format">Formato de hora</string>
     <string name="time_24h">24 horas</string>
     <string name="time_12h">12 horas</string>
-    <string name="show_notion_link">Mostrar \"Abrir en Notion\"</string>
-    <string name="show_archive_action">Mostrar eliminar</string>
+    <string name="show_notion_link">Mostrar \"Abrir en Notion\" en los registros de tiempo</string>
+    <string name="show_archive_action">Mostrar el botón de eliminar en los registros de tiempo</string>
     <string name="dynamic_color">Color dinámico</string>
     <string name="dynamic_color_help">Usar los colores del fondo de pantalla (solo este dispositivo)</string>
     <string name="action_choose_pages">Elegir páginas</string>
@@ -455,7 +463,7 @@
     <string name="slot_no_tasks_saved">Aún no hay tareas. Añade una abajo o arrastra una tarea a esta franja en el calendario.</string>
     <string name="drag_to_reorder">Arrastra para reordenar</string>
     <string name="place_toggl">Toggl Track</string>
-    <string name="error_toggl_rate_limited">Toggl: límite de solicitudes alcanzado, inténtalo de nuevo más tarde.</string>
+    <string name="error_toggl_rate_limited">Toggl no acepta más solicitudes por ahora. Inténtalo de nuevo en unos minutos.</string>
     <string name="time_tracking_notion">Base de datos de Notion</string>
     <string name="toggl_key">Clave de API</string>
     <string name="toggl_key_help">En Toggl: Perfil › Token de API</string>
@@ -474,6 +482,8 @@
     <string name="toggl_entry_duration">Duración</string>
     <string name="account_main">Cuenta principal</string>
     <string name="action_sign_out">Cerrar sesión</string>
+    <string name="sign_out_title">¿Cerrar sesión en Planner?</string>
+    <string name="sign_out_body">Vuelves a la pantalla de inicio. Tus tareas y eventos siguen en Google, Notion y ClickUp.</string>
     <string name="account_add">Añadir cuenta</string>
     <string name="account_disconnect_title">¿Desconectar %1$s?</string>
     <string name="account_disconnect_text">Esta cuenta se desconecta en todos tus dispositivos. Los proyectos que la usan dejan de cargarla.</string>
@@ -482,6 +492,8 @@
     <string name="toggl_add_title">Añadir una cuenta de Toggl Track</string>
     <string name="toggl_not_kept">El servidor de Planner no pudo guardar esta clave. Inténtalo más tarde.</string>
     <string name="toggl_entry_project">Proyecto de Toggl</string>
+    <string name="toggl_task">Tarea</string>
+    <string name="toggl_no_task">Sin tarea</string>
     <string name="toggl_delete_title">¿Eliminar este registro de Toggl?</string>
     <string name="toggl_delete_text">También se elimina en Toggl Track.</string>
     <string name="error_sync">No se pudieron sincronizar tus ajustes con el servidor de Planner (%1$s). Planner lo volverá a intentar en breve.</string>
@@ -499,9 +511,9 @@
     <string name="slot_merge_hint">Juntar en una franja</string>
     <string name="notice_merged">Puesto en una franja</string>
     <string name="menu_convert">Convertir en franja</string>
-    <string name="menu_clone">Clonar como franja</string>
+    <string name="menu_clone">Copiar como franja</string>
     <string name="menu_split">Dividir en tareas</string>
-    <string name="menu_fit">Ajustar a las tareas</string>
+    <string name="menu_fit">Ajustar la duración a las tareas</string>
     <string name="menu_convert_hint">El evento pasa a tu calendario de franjas a la misma hora. Toma el nombre del proyecto y las tareas vinculadas entran en la franja.</string>
     <string name="menu_clone_hint">Se crea una franja nueva a la misma hora. El evento queda como está.</string>
     <string name="menu_convert_do">Convertir</string>
@@ -509,7 +521,7 @@
     <string name="notice_converted">Convertido en franja</string>
     <string name="notice_cloned">Franja creada</string>
     <string name="notice_split">Franja dividida</string>
-    <string name="notice_fitted">Franja ajustada</string>
+    <string name="notice_fitted">Duración de la franja ajustada</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->
     <string name="main_calendar">Calendario</string>
     <string name="period_week">Esta semana</string>
@@ -521,6 +533,8 @@
     <string name="period_none">No hay registros en este periodo</string>
     <string name="time_now">ahora</string>
     <string name="time_not_set_up">Conecta Notion y elige una base de datos de registro de tiempo para un proyecto.</string>
+    <string name="time_not_set_up_title">Aún no hay registro de tiempo</string>
+    <string name="time_open_settings">Ir a ajustes</string>
     <string name="filter_projects">Proyectos</string>
     <string name="filter_group">Agrupar</string>
     <string name="filter_group_deadline">Por fecha límite</string>

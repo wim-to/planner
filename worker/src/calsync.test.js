@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { bufferMs, copyOf, isDue, patchFor, planJob, runAccount, scheduledCalsync, seal, stateKey, unseal } from './calsync.js';
+import { bufferMs, copyInWindow, copyOf, isDue, patchFor, planJob, runAccount, scheduledCalsync, seal, stateKey, unseal } from './calsync.js';
 import { storageKey } from './sync.js';
 
 const TAG = 'Sync-123:';
@@ -98,8 +98,6 @@ test('the refresh token is sealed and only opens with the same secret', async ()
   assert.equal(await unseal(sealed, 'secret-b'), null);
 });
 
-// ---------- against a fake Google ----------
-
 function fakeGoogle(calendars) {
   const calls = [];
   const fetchImpl = async (input, init = {}) => {
@@ -116,7 +114,12 @@ function fakeGoogle(calendars) {
     const m = /^\/calendar\/v3\/calendars\/([^/]+)\/events(?:\/([^/]+))?$/.exec(url.pathname);
     const cal = calendars[decodeURIComponent(m[1])];
     if (!cal) return new Response('{}', { status: 404 });
-    if (!m[2] && (init.method || 'GET') === 'GET') return Response.json({ items: cal });
+    if (!m[2] && (init.method || 'GET') === 'GET') {
+      // Like Google: events that end after timeMin and start before timeMax (all-day ones in the calendar's zone, UTC here).
+      const ms = (edge) => Date.parse(edge.dateTime || `${edge.date}T00:00:00Z`);
+      const [min, max] = [Date.parse(url.searchParams.get('timeMin')), Date.parse(url.searchParams.get('timeMax'))];
+      return Response.json({ timeZone: 'UTC', items: cal.filter((event) => ms(event.end) > min && ms(event.start) < max) });
+    }
     if (!m[2] && init.method === 'POST') {
       const body = JSON.parse(init.body);
       cal.push({ id: `new${cal.length}`, ...body });
@@ -206,7 +209,9 @@ test('turning the sync on keeps an encrypted token, the cron runs it, turning it
 test('a manual run and clearing work with the caller token; clearing only removes copies', async () => {
   const e = env();
   e.SYNC.map.set(storageKey('1', 'settings'), JSON.stringify({ updatedAt: 1, data: { calsync: settings } }));
-  const cals = { dest: [{ id: 'mine', summary: 'Own', description: 'x', start: { dateTime: '2026-12-01T09:00:00Z' }, end: { dateTime: '2026-12-01T10:00:00Z' } }], work: [timed('a', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z')] };
+  // The endpoints run at the real time, so these events lie just ahead of it.
+  const [start, end] = [new Date(Date.now() + 3600 * 1000).toISOString(), new Date(Date.now() + 7200 * 1000).toISOString()];
+  const cals = { dest: [{ id: 'mine', summary: 'Own', description: 'x', start: { dateTime: start }, end: { dateTime: end } }], work: [timed('a', start, end)] };
   const google = fakeGoogle(cals);
   const run = await (await handleRequest(call('/calsync/run', 'POST', 'good-1'), e, google.fetchImpl)).json();
   assert.equal(run.created, 1);
@@ -232,4 +237,105 @@ test('a revoked sign-in stops the schedule and asks to turn it on again', async 
   const state = JSON.parse(e.SYNC.map.get(stateKey('1')));
   assert.equal(state.rt, undefined);
   assert.equal(state.result.error, 'reauth');
+});
+
+test('a copy that still runs because of its buffer is kept after its source ended', async () => {
+  const buffered = { frequency: 15, jobs: [{ DESTINATION_CALENDAR_ID: 'dest', SYNC_DAYS: 30, SYNC_TAG: TAG, SOURCES: [{ id: 'work', ...full, bufferBeforeM: 30, bufferAfterM: 30 }, { id: 'home', ...full }] }] };
+  const cals = {
+    dest: [],
+    // Ended 10 minutes ago, its copy runs 20 minutes more; and one that ended before its buffer.
+    work: [timed('a', '2026-12-01T07:00:00Z', '2026-12-01T07:50:00Z'), timed('old', '2026-12-01T06:00:00Z', '2026-12-01T07:20:00Z')],
+    // No buffer on this source: an event that ended is not copied again.
+    home: [timed('h', '2026-12-01T07:00:00Z', '2026-12-01T07:50:00Z'), { id: 'day', iCalUID: 'day@google.com', summary: 'Yesterday', start: { date: '2026-11-30' }, end: { date: '2026-12-01' } }],
+  };
+  const google = fakeGoogle(cals);
+  const first = await runAccount(buffered, 'good-1', google.fetchImpl, { now: NOW });
+  assert.deepEqual([first.created, first.deleted], [1, 0]);
+  assert.equal(cals.dest[0].end.dateTime, '2026-12-01T08:20:00.000Z');
+  const second = await runAccount(buffered, 'good-1', google.fetchImpl, { now: NOW });
+  assert.deepEqual([second.created, second.updated, second.deleted], [0, 0, 0]);
+  assert.equal(cals.dest.length, 1);
+  // Once the copy itself is over, nothing is created or removed for it any more.
+  const later = await runAccount(buffered, 'good-1', google.fetchImpl, { now: NOW + 30 * 60 * 1000 });
+  assert.deepEqual([later.created, later.deleted], [0, 0]);
+});
+
+test('the window of a copy follows the buffers; all-day events follow the calendar\'s time zone', () => {
+  const min = NOW;
+  const max = NOW + 24 * 60 * 60 * 1000;
+  const ended = timed('a', '2026-12-01T07:00:00Z', '2026-12-01T07:50:00Z');
+  assert.equal(copyInWindow(ended, {}, min, max), false);
+  assert.equal(copyInWindow(ended, { bufferAfterM: 30 }, min, max), true);
+  assert.equal(copyInWindow(ended, { bufferAfterM: 10 }, min, max), false);
+  const next = timed('b', '2026-12-02T08:20:00Z', '2026-12-02T09:00:00Z');
+  assert.equal(copyInWindow(next, {}, min, max), false);
+  assert.equal(copyInWindow(next, { bufferBeforeM: 30 }, min, max), true);
+  // 08:00 UTC on 1 December is still 30 November in Honolulu and already 1 December in Brussels.
+  const yesterday = { start: { date: '2026-11-30' }, end: { date: '2026-12-01' } };
+  assert.equal(copyInWindow(yesterday, { bufferAfterH: 5 }, min, max, 'Europe/Brussels'), false);
+  assert.equal(copyInWindow(yesterday, {}, min, max, 'Pacific/Honolulu'), true);
+  assert.equal(copyInWindow(yesterday, {}, min, max, 'Not/AZone'), false);
+  assert.equal(copyInWindow({ start: { date: '2026-12-03' }, end: { date: '2026-12-04' } }, {}, min, max, 'Europe/Brussels'), false);
+  assert.equal(copyInWindow({ start: { date: '2026-12-02' }, end: { date: '2026-12-03' } }, {}, min, max, 'Europe/Brussels'), true);
+});
+
+test('copies of events whose id has other characters than letters are recognised, not made again', async () => {
+  const ids = ['040000008200E00074C5B7101A82E00800000000A0/B1+c==', '{6F9619FF-8B86-D011-B42D-00C04FC964FF}', 'urn:uuid:1234', 'a_b.c-d@google.com'];
+  const work = ids.map((uid, i) => ({ ...timed(`x${i}`, '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z', { description: 'own notes' }), iCalUID: uid }));
+  const cals = { dest: [], work };
+  const google = fakeGoogle(cals);
+  const first = await runAccount(settings, 'good-1', google.fetchImpl, { now: NOW });
+  assert.equal(first.created, ids.length);
+  const second = await runAccount(settings, 'good-1', google.fetchImpl, { now: NOW });
+  assert.deepEqual([second.created, second.updated, second.deleted], [0, 0, 0]);
+  assert.deepEqual(cals.dest.map((event) => event.description), ids.map((uid) => `${TAG} ${uid}\n\nown notes`));
+
+  const e = env();
+  e.SYNC.map.set(storageKey('1', 'settings'), JSON.stringify({ updatedAt: 1, data: { calsync: settings } }));
+  const cleared = await (await handleRequest(call('/calsync/clear', 'POST', 'good-1', { calendarId: 'dest' }), e, google.fetchImpl)).json();
+  assert.equal(cleared.deleted, ids.length);
+});
+
+test('turning the sync off during a run does not bring the token back', async () => {
+  for (const start of ['cron', 'manual']) {
+    const e = env();
+    e.SYNC.map.set(storageKey('1', 'settings'), JSON.stringify({ updatedAt: 1, data: { calsync: settings } }));
+    const google = fakeGoogle({ dest: [], work: [timed('a', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z')] });
+    assert.equal((await handleRequest(call('/calsync/token', 'PUT', 'good-1', { refresh_token: 'rt-1' }), e, google.fetchImpl)).status, 200);
+    // The owner turns it off while the run is reading the calendars.
+    const during = async (input, init = {}) => {
+      if (String(input).includes('/events')) e.SYNC.map.delete(stateKey('1'));
+      return google.fetchImpl(input, init);
+    };
+    if (start === 'cron') assert.deepEqual(await scheduledCalsync(e, during, NOW), { ran: 1 });
+    else assert.equal((await handleRequest(call('/calsync/run', 'POST', 'good-1'), e, during)).status, 200);
+    const state = JSON.parse(e.SYNC.map.get(stateKey('1')));
+    assert.equal(state.rt, undefined, start);
+    assert.equal(state.result.ok, true);
+    assert.equal((await (await handleRequest(call('/calsync/status', 'GET', 'good-1'), e, google.fetchImpl)).json()).enabled, false);
+  }
+});
+
+test('a token that was replaced during a run is kept, and trouble at Google keeps the sync on', async () => {
+  const e = env();
+  e.SYNC.map.set(storageKey('1', 'settings'), JSON.stringify({ updatedAt: 1, data: { calsync: settings } }));
+  const revoked = await seal('revoked', e.STATE_SECRET);
+  e.SYNC.map.set(stateKey('1'), JSON.stringify({ rt: revoked }));
+  const google = fakeGoogle({});
+  // Signed in again on another device just as Google refuses the old token.
+  const replaced = async (input, init = {}) => {
+    const response = await google.fetchImpl(input, init);
+    if (String(input) === 'https://oauth2.googleapis.com/token') e.SYNC.map.set(stateKey('1'), JSON.stringify({ rt: 'new-sealed-token' }));
+    return response;
+  };
+  await scheduledCalsync(e, replaced, NOW);
+  assert.equal(JSON.parse(e.SYNC.map.get(stateKey('1'))).rt, 'new-sealed-token');
+
+  for (const status of [429, 401, 503]) {
+    e.SYNC.map.set(stateKey('1'), JSON.stringify({ rt: revoked }));
+    await scheduledCalsync(e, async () => Response.json({ error: 'nope' }, { status }), NOW);
+    const state = JSON.parse(e.SYNC.map.get(stateKey('1')));
+    assert.equal(state.rt, revoked, String(status));
+    assert.equal(state.result.error, 'service_error');
+  }
 });

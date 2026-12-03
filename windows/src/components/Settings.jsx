@@ -16,7 +16,7 @@ import { ExtraInput } from './ExtraFields.jsx';
 import { dateProps } from '../lib/notion.js';
 import { TOGGL_SCOPES } from '../lib/toggl.js';
 import { isScopeError } from '../lib/google.js';
-import { ColorPicker, Field, IconButton, PanelActions, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
+import { ColorPicker, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
 
 const GOOGLE_REMINDERS = 'https://calendar.google.com/calendar/r/settings';
 
@@ -36,6 +36,13 @@ export function Settings({ onClose }) {
       <Backup />
     </SidePanel>
   );
+}
+
+// Monday first, then the other days; 0 is Sunday (the synced value, spec section 3).
+const WEEK_STARTS = [1, 2, 3, 4, 5, 6, 0];
+function weekdayName(day, locale) {
+  const name = new Date(2024, 0, 7 + day).toLocaleDateString(locale, { weekday: 'long' });
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 function Section({ id, title, place, children }) {
@@ -81,7 +88,6 @@ function Select({ value, onChange, options, label, ...rest }) {
   );
 }
 
-// ---------------- accounts ----------------
 const ACCOUNT_SERVICES = ['google', 'notion', 'clickup', 'toggl'];
 
 /** The connected accounts of a service that can be used now (not expired), from accounts().list. */
@@ -202,16 +208,16 @@ function TogglKeyPanel({ onClose }) {
   };
   return (
     <SidePanel title={t('toggl.addAccount')} onClose={onClose} className="over" autoFocus>
-      <form className="stack" style={{ gap: 10 }} onSubmit={submit}>
+      <PanelForm id="toggl-key-form" onSubmit={submit}>
         <Field label={t('toggl.key')} hint={t('toggl.keyHint')}>
           <input className="input" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} />
         </Field>
-        <PanelActions>
-          <button type="submit" className="btn primary" disabled={!key.trim() || signingIn === 'toggl'}>
-            {signingIn === 'toggl' ? t('settings.signingIn') : t('account.connect')}
-          </button>
-        </PanelActions>
-      </form>
+      </PanelForm>
+      <PanelActions>
+        <button type="submit" form="toggl-key-form" className="btn primary" disabled={!key.trim() || signingIn === 'toggl'} aria-busy={signingIn === 'toggl'}>
+          {signingIn === 'toggl' ? t('settings.signingIn') : t('account.connect')}
+        </button>
+      </PanelActions>
     </SidePanel>
   );
 }
@@ -228,7 +234,6 @@ function ByAccount({ service, groups, render }) {
   ));
 }
 
-// ---------------- calendars ----------------
 export function CalendarList() {
   const t = useT();
   const calendars = useStore((s) => s.calendars);
@@ -339,7 +344,6 @@ function Calendars() {
   );
 }
 
-// ---------------- projects ----------------
 const updateProject = (id, fn) => useStore.getState().updateSettings((s) => ({ ...s, projects: s.projects.map((p) => (p.id === id ? fn(structuredClone(p)) : p)) }));
 
 function Projects() {
@@ -363,9 +367,9 @@ function Projects() {
             <div key={p.id}>
               <div className="list-row">
                 <span className="sq" style={{ '--c': p.color }} aria-hidden="true" />
-                <span className="grow ellipsis">
-                  {p.name}
-                  <span className="muted small"> {t(p.sources.length === 1 ? 'settings.sourceCount1' : 'settings.sourceCount', { n: p.sources.length })}{p.time ? `, ${t('settings.timeOn')}` : p.toggl ? `, ${t('service.toggl')}` : ''}</span>
+                <span className="grow project-name">
+                  <span className="ellipsis">{p.name}</span>
+                  <span className="muted small">{t(p.sources.length === 1 ? 'settings.sourceCount1' : 'settings.sourceCount', { n: p.sources.length })}{p.time ? `, ${t('settings.timeOn')}` : p.toggl ? `, ${t('service.toggl')}` : ''}</span>
                 </span>
                 <IconButton label={t('settings.moveUp', { name: p.name })} disabled={i === 0} onClick={() => move(i, -1)}>
                   <ArrowUp16Regular />
@@ -387,7 +391,7 @@ function Projects() {
         </div>
       )}
       <form
-        className="row"
+        className="row add-row"
         onSubmit={(e) => {
           e.preventDefault();
           if (!name.trim()) return;
@@ -396,7 +400,10 @@ function Projects() {
           loadTasks();
         }}
       >
-        <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('settings.newProject')} aria-label={t('settings.newProject')} />
+        <label className="field grow">
+          <span>{t('settings.newProject')}</span>
+          <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
         <button type="submit" className="btn" disabled={!name.trim()}>
           {t('settings.addProject')}
         </button>
@@ -410,6 +417,7 @@ export function ProjectEditor({ project: p, onDeleted, compact = false }) {
   const accounts = useStore((s) => s.accounts);
   const { ask, updateSettings, loadTasks, loadTime } = useStore.getState();
   const [picker, setPicker] = useState(null);
+  const missing = ['notion', 'clickup', 'google'].filter((svc) => !accounts[svc].connected);
   const remove = async () => {
     const ok = await ask({ title: t('settings.deleteProjectTitle', { name: p.name }), body: t('settings.deleteProjectBody'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
     if (!ok) return;
@@ -450,6 +458,7 @@ export function ProjectEditor({ project: p, onDeleted, compact = false }) {
           {t('settings.addGoogleTasks')}
         </button>
       </div>
+      {missing.length > 0 && <p className="muted small" style={{ margin: 0 }}>{t('settings.addSourceHint', { services: missing.map((svc) => t(`service.${svc}`)).join(', ') })}</p>}
       {picker === 'notion' && <NotionPicker title={t('settings.addNotion')} onClose={() => setPicker(null)} onPick={(db) => addSource({ type: 'notion', db: db.id, title: db.title, planning: null, deadline: null, acct: db.acct })} />}
       {picker === 'gtasks' && <GoogleTasksPicker onClose={() => setPicker(null)} onPick={(list) => addSource({ type: 'gtasks', id: list.id, title: list.name, ...(list.acct && list.acct !== 'main' ? { acct: list.acct } : {}) })} />}
       {picker === 'clickup' && <ClickUpPicker onClose={() => setPicker(null)} onPick={(level, item) => addSource({ type: 'clickup', level, id: item.id, title: item.name, mine: true, acct: item.acct })} />}
@@ -476,9 +485,13 @@ function SourceRow({ project, index, src }) {
     const list = (s.accounts.list && s.accounts.list[service]) || [];
     if (list.length < 2) return null;
     const acct = src.type === 'gtasks' ? googleAcctOf(src) : acctOf(src);
-    return (list.find((a) => a.acct === acct) || { name: '?' }).name || '?';
+    return (list.find((a) => a.acct === acct) || {}).name || t('account.unknown');
   });
-  const removeSource = () => {
+  const removeSource = async () => {
+    const { ask } = useStore.getState();
+    const name = src.title || t(`service.${src.type}`);
+    const ok = await ask({ title: t('settings.removeSourceTitle', { name }), body: t('settings.removeSourceBody'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
+    if (!ok) return;
     updateProject(project.id, (x) => ({ ...x, sources: x.sources.filter((_, i) => i !== index) }));
     useStore.getState().loadTasks();
   };
@@ -489,7 +502,7 @@ function SourceRow({ project, index, src }) {
         <strong className="grow ellipsis">{src.title || t(`service.${src.type}`)}</strong>
         {account && <span className="muted small ellipsis">{account}</span>}
         {src.type === 'clickup' && <span className="muted small">{t(`clickup.${src.level}`)}</span>}
-        <IconButton label={t('settings.removeSource', { name: src.title })} onClick={removeSource}>
+        <IconButton label={t('settings.removeSource', { name: src.title || t(`service.${src.type}`) })} onClick={removeSource}>
           <Delete16Regular />
         </IconButton>
       </div>
@@ -557,7 +570,7 @@ function NotionFields({ project, index, src }) {
   );
 }
 
-/** "Alleen onvoltooide taken" (Wim, 2026-12-03): off, complete tasks load too; Taken shows them only when its filter asks. */
+/** "Alleen onvoltooide taken": off, complete tasks load too; Taken shows them only when its filter asks. */
 function OpenOnlyCheck({ project, index, src }) {
   const t = useT();
   return <Check label={t('settings.openOnly')} checked={src.openOnly !== false} onChange={(v) => updateSource(project.id, index, { openOnly: v })} />;
@@ -620,7 +633,9 @@ export function NotionPicker({ title, onClose, onPick }) {
   const empty = groups && groups.every((g) => !g.items.length && !g.error);
   return (
     <SidePanel title={title} onClose={onClose} className="over" autoFocus>
-      <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('settings.searchNotion')} aria-label={t('settings.searchNotion')} />
+      <Field label={t('settings.searchNotion')}>
+        <input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} />
+      </Field>
       {named.length === 1 && named[0].error && <p className="error-line">{named[0].error}</p>}
       <ByAccount
         service="notion"
@@ -643,7 +658,6 @@ export function NotionPicker({ title, onClose, onPick }) {
   );
 }
 
-/** Where a Google Tasks source keeps its data: planning in Planner, deadline in Google Tasks. */
 /**
  * The Google Tasks lists of every Google account (the main one first); a main sign-in from before
  * the Tasks scope asks to sign in again. The chosen list carries its `acct`.
@@ -828,12 +842,15 @@ function TimeTracking({ project: p, onChanged }) {
     updateProject(p.id, (x) => ({ ...x, time: { ...x.time, ...patch } }));
     onChanged();
   };
+  const confirmTimeOff = () =>
+    useStore.getState().ask({ title: t('settings.timeOffTitle', { name: p.name }), body: t('settings.timeOffBody'), options: [{ value: true, label: t('settings.timeOffConfirm'), danger: true }], cancel: true });
   if (p.toggl || (togglSetup && !p.time)) {
     return (
       <TogglTime
         project={p}
         onChanged={onChanged}
-        onOff={() => {
+        onOff={async () => {
+          if (p.toggl && !(await confirmTimeOff())) return;
           setTogglSetup(false);
           updateProject(p.id, (x) => ({ ...x, toggl: null }));
           onChanged();
@@ -868,7 +885,8 @@ function TimeTracking({ project: p, onChanged }) {
         </IconButton>
         <IconButton
           label={t('settings.timeOff')}
-          onClick={() => {
+          onClick={async () => {
+            if (!(await confirmTimeOff())) return;
             updateProject(p.id, (x) => ({ ...x, time: null }));
             onChanged();
           }}
@@ -897,9 +915,8 @@ function TogglTime({ project: p, onChanged, onOff }) {
   const t = useT();
   const accounts = useStore((s) => s.accounts);
   const google = useStore((s) => s.accounts.google.connected);
-  const signingIn = useStore((s) => s.signingIn);
-  const { connectToggl, togglWorkspaces, togglClients, togglWorkspaceProjects } = useStore.getState();
-  const [key, setKey] = useState('');
+  const { togglWorkspaces, togglClients, togglWorkspaceProjects } = useStore.getState();
+  const [keyPanel, setKeyPanel] = useState(false);
   const [workspaces, setWorkspaces] = useState(null);
   const [choices, setChoices] = useState(null);
   const [error, setError] = useState(null);
@@ -968,22 +985,17 @@ function TogglTime({ project: p, onChanged, onOff }) {
     </TimeHeading>
   );
   if (!connected) {
-    const submit = async (e) => {
-      e.preventDefault();
-      if (await connectToggl(key)) setKey('');
-    };
     return (
-      <form className="stack" style={{ gap: 10 }} onSubmit={submit}>
+      <div className="stack" style={{ gap: 10 }}>
         {header}
-        <Field label={t('toggl.key')} hint={google ? t('toggl.keyHint') : t('account.needsGoogle')}>
-          <input className="input" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} disabled={!google} />
-        </Field>
-        <div className="row" style={{ justifyContent: 'flex-end' }}>
-          <button type="submit" className="btn small primary" disabled={!google || !key.trim() || signingIn === 'toggl'}>
-            {signingIn === 'toggl' ? t('settings.signingIn') : t('account.connect')}
+        <p className="muted small" style={{ margin: 0 }}>{google ? t('toggl.connectFirst') : t('account.needsGoogle')}</p>
+        <div>
+          <button type="button" className="btn small" disabled={!google} onClick={() => setKeyPanel(true)}>
+            {t('toggl.addAccount')}
           </button>
         </div>
-      </form>
+        {keyPanel && <TogglKeyPanel onClose={() => setKeyPanel(false)} />}
+      </div>
     );
   }
   const known = workspaces || (cfg ? [{ id: cfg.workspaceId, name: cfg.workspaceName, acct: cfg.acct || '0' }] : []);
@@ -994,8 +1006,8 @@ function TogglTime({ project: p, onChanged, onOff }) {
     live.length > 1
       ? live.map((a) => ({ group: accountLabel(t, 'toggl', a), options: known.filter((w) => w.acct === a.acct).map(wsOption) })).filter((g) => g.options.length)
       : known.map(wsOption);
-  const wsOptions = [...(wid ? [] : [['', '…']]), ...wsList];
-  const itemOptions = choices ? [['', '…'], ...choices.map((c) => [String(c.id), c.name])] : cfg && cfg.scope === scope && cfg.id ? [[String(cfg.id), cfg.name || String(cfg.id)]] : [['', t('common.loading')]];
+  const wsOptions = [...(wid ? [] : [['', t('extra.choose')]]), ...wsList];
+  const itemOptions = choices ? [['', t('extra.choose')], ...choices.map((c) => [String(c.id), c.name])] : cfg && cfg.scope === scope && cfg.id ? [[String(cfg.id), cfg.name || String(cfg.id)]] : [['', t('common.loading')]];
   const itemValue = cfg && cfg.workspaceId === wid && (cfg.acct || '0') === acct && cfg.scope === scope && cfg.id ? String(cfg.id) : '';
   return (
     <>
@@ -1061,7 +1073,7 @@ function TimeFieldsEditor({ cfg, set }) {
   const setRef = useRef(set);
   setRef.current = set;
   useEffect(() => {
-    // The description is always the database's title property (Wim, 2026-12-03).
+    // The description is always the database's title property.
     if (titleProp && cfg.title !== titleProp) setRef.current({ title: titleProp });
   }, [titleProp, cfg.title]);
   if (!schema) return <p className="muted small" style={{ margin: 0 }}>{t('common.loading')}</p>;
@@ -1102,6 +1114,10 @@ function ExtraPropsEditor({ cfg, schema, set }) {
   const choices = extraPropChoices(schema, cfg);
   const typeOf = (name) => (choices.find((c) => c.name === name) || {}).type || null;
   const update = (next) => set({ extraProps: next });
+  const remove = async (i) => {
+    const ok = await useStore.getState().ask({ title: t('extra.removeTitle', { name: list[i].propName }), body: t('extra.removeBody'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
+    if (ok) update(list.filter((_, j) => j !== i));
+  };
   const free = choices.filter((c) => !list.some((ep) => ep.propName === c.name));
   // The fields with their options (people, related pages), for the default values. Only a change
   // of database or fields reloads them.
@@ -1126,7 +1142,7 @@ function ExtraPropsEditor({ cfg, schema, set }) {
     <div className="stack" style={{ gridColumn: '1 / -1', gap: 6 }}>
       <span>{t('extra.title')}</span>
       {list.map((ep, i) => (
-        <div key={ep.propName} className="row" style={{ gap: 8 }}>
+        <div key={ep.propName} className="row wrap extra-row">
           <Select
             label={t('extra.property')}
             value={ep.propName}
@@ -1134,7 +1150,7 @@ function ExtraPropsEditor({ cfg, schema, set }) {
             options={[...(choices.some((c) => c.name === ep.propName) ? [] : [[ep.propName, ep.propName]]), ...choices.filter((c) => c.name === ep.propName || !list.some((x) => x.propName === c.name)).map((c) => [c.name, c.name])]}
           />
           <Check label={t('extra.required')} checked={ep.required === true} onChange={(v) => update(list.map((x, j) => (j === i ? { ...x, required: v } : x)))} />
-          <IconButton label={t('extra.remove', { name: ep.propName })} onClick={() => update(list.filter((_, j) => j !== i))}>
+          <IconButton label={t('extra.remove', { name: ep.propName })} onClick={() => remove(i)}>
             <Delete16Regular />
           </IconButton>
           <ExtraDefault def={(defs || []).find((d) => d.name === ep.propName)} value={ep.defaultValue} onChange={(v) => update(list.map((x, j) => (j === i ? { ...x, defaultValue: v } : x)))} />
@@ -1164,8 +1180,8 @@ function ExtraDefault({ def, value, onChange }) {
   );
 }
 
-// ---------------- display ----------------
 function Display() {
+  const locale = useLocale();
   const t = useT();
   const s = useStore((x) => x.settings);
   const { updateSettings, setView } = useStore.getState();
@@ -1184,7 +1200,7 @@ function Display() {
           <Select value={s.lang} onChange={(v) => set({ lang: v })} options={LANGUAGE_CHOICES.map((l) => [l, l === 'system' ? t('settings.langSystem') : LANGUAGE_NAMES[l]])} />
         </Field>
         <Field label={t('settings.weekStart')}>
-          <Select value={String(s.weekStart)} onChange={(v) => set({ weekStart: Number(v) })} options={[['1', t('settings.monday')], ['0', t('settings.sunday')]]} />
+          <Select value={String(s.weekStart)} onChange={(v) => set({ weekStart: Number(v) })} options={WEEK_STARTS.map((d) => [String(d), weekdayName(d, locale)])} />
         </Field>
         <Field label={t('settings.defaultView')}>
           <Select
@@ -1216,7 +1232,6 @@ function Display() {
   );
 }
 
-// ---------------- notifications ----------------
 function Notifications() {
   const t = useT();
   const raw = useStore((s) => s.settings.notify);
@@ -1274,7 +1289,6 @@ function Notifications() {
   );
 }
 
-// ---------------- calendar sync ----------------
 function CalendarSync() {
   const t = useT();
   const locale = useLocale();
@@ -1520,7 +1534,6 @@ function SyncSource({ s, onChange }) {
   );
 }
 
-// ---------------- Windows ----------------
 function WindowsStart() {
   const t = useT();
   const platform = useStore((s) => s.platform);
@@ -1559,7 +1572,6 @@ function WindowsStart() {
   );
 }
 
-// ---------------- backup ----------------
 function Backup() {
   const t = useT();
   const { ask, updateSettings, toast, loadTasks, loadEvents } = useStore.getState();
@@ -1568,7 +1580,7 @@ function Backup() {
     const blob = new Blob([exportSettings(useStore.getState().settings)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `planner-instellingen-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `${t('backup.fileName')}-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };

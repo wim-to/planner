@@ -97,11 +97,20 @@ export function webBase(service, origin) {
   throw new Error('Unknown service');
 }
 
+// An encoded dot, slash or backslash: a server may decode it into "../" and leave the service's base.
+const ENCODED_STEP_RE = /%(2e|2f|5c)/i;
+// Google Contacts' directory read is the one path whose first part holds a colon.
+const COLON_PATHS = ['people:listDirectoryPeople'];
+
+/** The address of a request; throws when it would leave the service's base (same guard as electron/apiRequest.cjs). */
 export function buildWebUrl(service, origin, path, query) {
-  if (typeof path !== 'string' || !path || path.startsWith('/') || /[?#\\]/.test(path) || path.split('/').includes('..')) {
-    throw new Error('Invalid path');
-  }
-  const url = new URL(path, webBase(service, origin));
+  if (typeof path !== 'string' || !path || path.length > 600 || path.startsWith('/') || /[?#\\\s]/.test(path) || ENCODED_STEP_RE.test(path)) throw new Error('Invalid path');
+  const parts = path.split('/');
+  if (parts.some((part) => part === '..' || part === '.' || part === '')) throw new Error('Invalid path');
+  if (parts[0].includes(':') && !(service === 'contacts' && COLON_PATHS.includes(path))) throw new Error('Invalid path');
+  const base = webBase(service, origin);
+  const url = new URL(base + path);
+  if (url.origin !== new URL(base).origin || !url.href.startsWith(base)) throw new Error('Invalid path');
   for (const [key, value] of Object.entries(query || {})) {
     if (value == null) continue;
     for (const v of Array.isArray(value) ? value : [value]) url.searchParams.append(key, String(v));
@@ -133,7 +142,7 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     return { status: response.status, data };
   }
 
-  // ---------- the local copies ----------
+  // The local copies.
 
   const storedList = (service) => {
     const list = storage.get(`planner.accounts.${service}`);
@@ -203,7 +212,7 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     return out;
   }
 
-  // ---------- the Planner server (/tokens) ----------
+  // The Planner server (/tokens).
 
   async function tokensCall(method, sub, body, tok) {
     const headers = { Accept: 'application/json', Authorization: `Bearer ${tok}` };

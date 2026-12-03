@@ -420,4 +420,22 @@ class AccountsTest {
         assertTrue(AuthClient.parse(400, """{"error":"invalid_grant"}""", 0) is AuthResult.Refused)
         assertTrue(AuthClient.parse(502, "oops", 0) is AuthResult.Failed)
     }
+
+    @Test
+    fun `only a 400 is a refusal, a rate limit or another error keeps the sign-in`() = runBlocking {
+        assertEquals(AuthResult.Failed("rate_limited"), AuthClient.parse(429, """{"error":"rate_limited"}""", 0))
+        for (code in listOf(401, 403, 404, 408, 500, 503)) assertTrue("$code", AuthClient.parse(code, "", 0) is AuthResult.Failed)
+
+        val store = MemoryTokenStore().apply { save(Service.GOOGLE, StoredAccount("old", "r", null)) }
+        val api = FakeAuthApi().apply { refreshResult = AuthClient.parse(429, """{"error":"rate_limited"}""", 0) }
+        val accounts = Accounts(store, api)
+        val thrown = runCatching { accounts.refresh(Service.GOOGLE, "old") }.exceptionOrNull()
+        assertTrue(thrown is java.io.IOException)
+        assertEquals(false, store.load(Service.GOOGLE, Accounts.MAIN)!!.expired)
+        assertTrue(accounts.isConnected(Service.GOOGLE))
+
+        api.refreshResult = AuthClient.parse(400, """{"error":"invalid_grant"}""", 0)
+        assertNull(accounts.refresh(Service.GOOGLE, "old"))
+        assertEquals(true, store.load(Service.GOOGLE, Accounts.MAIN)!!.expired)
+    }
 }

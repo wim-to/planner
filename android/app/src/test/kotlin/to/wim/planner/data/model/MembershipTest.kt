@@ -114,4 +114,11 @@ class MembershipTest {
         val added = MeetingOrder.place(links, "work", "m1", listOf("k1", "k2", "k3"), "new", 1)
         assertEquals(listOf("k1", "new", "k2", "k3"), added.filterValues { it.ev == "m1" }.entries.sortedBy { it.value.o }.map { it.key })
     }
+
+    @Test
+    fun `a link to a calendar that is not loaded is neither looked up nor dropped`() {
+        val missing = mapOf("k1" to MeetingLink("work", "m1"), "k2" to MeetingLink("other-account", "m2"))
+        assertEquals(mapOf("k1" to MeetingLink("work", "m1")), MembershipRules.checkable(missing, listOf("work", "slots")))
+        assertEquals(emptyMap<String, MeetingLink>(), MembershipRules.checkable(missing, emptyList()))
+    }
 }

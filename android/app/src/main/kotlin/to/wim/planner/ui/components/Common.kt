@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.TaskAlt
@@ -35,6 +36,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DatePickerState
@@ -64,6 +68,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -81,6 +87,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -220,7 +228,8 @@ fun <T> ChoiceField(
  * A full-screen dialog (M3 pattern for editing an item on a phone): close, title, confirm action.
  * [large] gives a large top app bar that collapses on scroll (settings); [back] shows a back
  * arrow instead of close, for a child page that saves as it goes. The content stays at most
- * 640dp wide on a wide window.
+ * 640dp wide on a wide window. [dirty]: closing asks before it throws the changes away.
+ * [saving]: the confirm action is busy (no second tap). Messages show over the form.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -233,16 +242,20 @@ fun FullScreenDialog(
     large: Boolean = false,
     back: Boolean = false,
     filledConfirm: Boolean = false,
+    dirty: Boolean = false,
+    saving: Boolean = false,
     actions: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    var askDiscard by rememberSaveable { mutableStateOf(false) }
+    val close = { if (dirty && !saving) askDiscard = true else onDismiss() }
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         DialogBarsFollowTheme()
         // On a wide window the content is a centred column; a large title at the window's edge would sit apart from it.
         val large = large && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } <= ReadableWidth + 96.dp
         val scroll = if (large) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else TopAppBarDefaults.pinnedScrollBehavior()
         val nav: @Composable () -> Unit = {
-            IconButton(onClick = onDismiss) {
+            IconButton(onClick = close) {
                 if (back) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back))
                 } else {
@@ -250,16 +263,24 @@ fun FullScreenDialog(
                 }
             }
         }
-        val barActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+        val barActions: @Composable RowScope.() -> Unit = {
             actions()
+            val label: @Composable RowScope.() -> Unit = {
+                if (saving) {
+                    CircularProgressIndicator(Modifier.size(ButtonDefaults.IconSize), color = LocalContentColor.current, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                }
+                Text(confirm.orEmpty())
+            }
             if (confirm != null && filledConfirm) {
-                Button(onClick = onConfirm, enabled = confirmEnabled, modifier = Modifier.padding(start = 4.dp, end = 12.dp)) { Text(confirm) }
+                Button(onClick = onConfirm, enabled = confirmEnabled && !saving, modifier = Modifier.padding(start = 4.dp, end = 12.dp), content = label)
             } else if (confirm != null) {
-                TextButton(onClick = onConfirm, enabled = confirmEnabled, modifier = Modifier.padding(end = 4.dp)) { Text(confirm) }
+                TextButton(onClick = onConfirm, enabled = confirmEnabled && !saving, modifier = Modifier.padding(end = 4.dp), content = label)
             }
         }
         Scaffold(
             modifier = Modifier.fillMaxSize().imePadding().nestedScroll(scroll.nestedScrollConnection),
+            snackbarHost = { FormSnackbarHost() },
             topBar = {
                 if (large) {
                     LargeTopAppBar(title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = nav, actions = barActions, scrollBehavior = scroll)
@@ -273,13 +294,50 @@ fun FullScreenDialog(
             }
         }
     }
+    if (askDiscard) DiscardDialog(onDiscard = { askDiscard = false; onDismiss() }, onKeep = { askDiscard = false })
+}
+
+/** "Wijzigingen weggooien?": asked when a form with unsaved changes is closed. */
+@Composable
+fun DiscardDialog(onDiscard: () -> Unit, onKeep: () -> Unit) {
+    ConfirmDialog(
+        title = stringResource(R.string.discard_title),
+        text = null,
+        confirm = stringResource(R.string.discard_confirm),
+        onConfirm = onDiscard,
+        onDismiss = onKeep,
+        dismiss = stringResource(R.string.discard_keep),
+        destructive = true,
+    )
+}
+
+/** A list or form that failed to load: what went wrong, read out as it appears, and a way to try again. */
+@Composable
+fun LoadFailed(text: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
+        Spacer(Modifier.width(12.dp))
+        Text(text, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_retry)) }
+    }
+}
+
+/** A field's error under it, in the error colour with an icon, read out as it appears. */
+@Composable
+fun ErrorText(text: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+        Spacer(Modifier.width(6.dp))
+        Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 /**
  * A form in a bottom sheet. On Android every input is in a sheet like this or on a full screen,
  * never in a pop-up: pop-ups (AlertDialog) are only for a yes / no / OK question. The title, the
  * fields, then the buttons at the end, as a dialog's: [dismissButton] (Cancel unless given) and
- * [confirmButton] on the right.
+ * [confirmButton] on the right. [dirty]: swiping it down, Back or a tap outside asks before the
+ * changes are thrown away (Cancel is that answer already). Messages show in the sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -289,9 +347,23 @@ fun InputSheet(
     confirmButton: @Composable () -> Unit = {},
     // Every sheet ends with a way out next to its action, as a dialog's buttons (Cancel by default).
     dismissButton: (@Composable () -> Unit)? = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    dirty: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var askDiscard by rememberSaveable { mutableStateOf(false) }
+    val unsaved by rememberUpdatedState(dirty)
+    val state = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        // A sheet with changes stays up and asks first.
+        confirmValueChange = { to ->
+            if (to == SheetValue.Hidden && unsaved) {
+                askDiscard = true
+                false
+            } else {
+                true
+            }
+        },
+    )
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
         Column(
             Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
@@ -303,8 +375,11 @@ fun InputSheet(
                 dismissButton?.invoke()
                 confirmButton()
             }
+            FormSnackbarHost()
         }
     }
+    // After the sheet, so the question lies over it.
+    if (askDiscard) DiscardDialog(onDiscard = { askDiscard = false; onDismiss() }, onKeep = { askDiscard = false })
 }
 
 /**
@@ -312,7 +387,7 @@ fun InputSheet(
  * field (outlined, with its own label) fills the rest. [icon] null keeps the column empty.
  */
 @Composable
-fun SheetRow(icon: ImageVector?, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+fun SheetRow(icon: ImageVector?, content: @Composable RowScope.() -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
             if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -452,13 +527,13 @@ fun FormRow(
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
     top: Boolean = false,
-    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+    content: @Composable RowScope.() -> Unit,
 ) {
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .then(if (onClick != null) Modifier.clickable(onClickLabel = onClickLabel, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick) else Modifier)
             .padding(start = 16.dp, end = 16.dp),
         verticalAlignment = if (top) Alignment.Top else Alignment.CenterVertically,
     ) {
@@ -549,7 +624,7 @@ fun RowScope.OptionalTime(label: String, hint: String, minute: Int?, suggest: In
         Box(
             Modifier.heightIn(min = 48.dp).clickable(onClickLabel = label) { open = true }.padding(horizontal = 8.dp).semantics { contentDescription = "$label: $hint" },
             contentAlignment = Alignment.CenterEnd,
-        ) { Text("--:--", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        ) { Text(stringResource(R.string.time_empty), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (open) TimePickerDialogFor(label, suggest, { onPick(it) }, onDismiss = { open = false })
     } else {
         TimeText(label, minute, { onPick(it) })
@@ -571,7 +646,7 @@ fun SettingRow(
         Modifier
             .fillMaxWidth()
             .heightIn(min = if (subtitle != null) 72.dp else 56.dp)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -579,8 +654,8 @@ fun SettingRow(
         if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         leading?.invoke()
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         trailing()
     }
@@ -628,6 +703,6 @@ fun CheckRow(
     ) {
         Checkbox(checked, onCheckedChange = null)
         if (color != null) ColorDot(color)
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

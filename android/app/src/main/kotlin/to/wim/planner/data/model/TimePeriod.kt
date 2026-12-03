@@ -56,11 +56,15 @@ object TimePeriods {
         }
     }
 
-    /** The Notion filter for a time database: entries whose date starts in [from, to), as days. */
+    /**
+     * The Notion filter for a time database: entries whose date starts in [from, to), as days, with
+     * a day more on each side. Notion compares a date-only bound in its own time zone, so an entry
+     * near midnight could fall outside; [columns] keeps only the period itself.
+     */
     fun filter(cfg: TimeConfig, from: LocalDate, to: LocalDate): JsonObject = jsonOf(
         "and" to listOf(
-            jsonOf("property" to cfg.date, "date" to mapOf("on_or_after" to from.toString())),
-            jsonOf("property" to cfg.date, "date" to mapOf("before" to to.toString())),
+            jsonOf("property" to cfg.date, "date" to mapOf("on_or_after" to from.minusDays(1).toString())),
+            jsonOf("property" to cfg.date, "date" to mapOf("before" to to.plusDays(1).toString())),
         ),
     )
 

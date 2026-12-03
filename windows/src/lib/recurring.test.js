@@ -1,0 +1,100 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { followingRecurrence, followingSeriesBody, hasCount, lastOccurrence, occurrencesBefore, splitRecurrence, untilAt } from './recurring.js';
+
+process.env.TZ = 'Europe/Brussels';
+
+const weekly = (n) => Array.from({ length: n }, (_, i) => ({ id: `i${i}`, originalStart: new Date(2026, 10, 2 + 7 * i, 10, 0) }));
+
+test('the new series of a split gets what is left of the COUNT', () => {
+  const rule = ['RRULE:FREQ=WEEKLY;COUNT=10;BYDAY=MO', 'EXDATE:20261130T090000Z'];
+  assert.deepEqual(followingRecurrence(rule, { before: 4 }), ['RRULE:FREQ=WEEKLY;COUNT=6;BYDAY=MO']);
+  assert.deepEqual(followingRecurrence(rule, { before: 0 }), ['RRULE:FREQ=WEEKLY;COUNT=10;BYDAY=MO']);
+  assert.deepEqual(followingRecurrence(rule, { before: 12 }), ['RRULE:FREQ=WEEKLY;COUNT=1;BYDAY=MO'], 'never less than the instance itself');
+  // No count known: it ends at the old series' last occurrence instead.
+  const last = new Date(2027, 0, 4, 10, 0);
+  assert.deepEqual(followingRecurrence(rule, { last }), ['RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20270104T090000Z']);
+  assert.deepEqual(followingRecurrence(rule, { last: new Date(2027, 0, 4), allDay: true }), ['RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20270104']);
+  // Nothing known, or a rule without COUNT: as it was.
+  assert.deepEqual(followingRecurrence(rule), ['RRULE:FREQ=WEEKLY;COUNT=10;BYDAY=MO']);
+  assert.deepEqual(followingRecurrence(['RRULE:FREQ=DAILY;UNTIL=20270101T000000Z'], { before: 3, last }), ['RRULE:FREQ=DAILY;UNTIL=20270101T000000Z']);
+  assert.deepEqual(followingRecurrence(['RRULE:FREQ=DAILY'], { before: 3 }), ['RRULE:FREQ=DAILY']);
+  assert.deepEqual(followingRecurrence(null), []);
+  assert.equal(untilAt(new Date(2026, 6, 1, 14, 5), false), '20260701T120500Z');
+});
+
+test('occurrences before the split are counted from the instances as the series planned them', () => {
+  const list = weekly(10);
+  assert.equal(occurrencesBefore(list, new Date(2026, 10, 30, 10, 0)), 4);
+  assert.equal(occurrencesBefore(list, new Date(2026, 10, 2, 10, 0)), 0);
+  assert.equal(occurrencesBefore([], new Date()), 0);
+  assert.equal(hasCount(['RRULE:FREQ=WEEKLY;COUNT=10']), true);
+  assert.equal(hasCount(['RRULE:COUNT=3;FREQ=DAILY']), true);
+  assert.equal(hasCount(['RRULE:FREQ=WEEKLY;UNTIL=20270101T000000Z']), false);
+  assert.equal(hasCount(null), false);
+});
+
+test('splitRecurrence: COUNT from a whole list of instances, else an UNTIL at the last occurrence', () => {
+  const series = { recurrence: ['RRULE:FREQ=WEEKLY;COUNT=10'], start: new Date(2026, 10, 2, 10, 0), allDay: false };
+  const splitAt = new Date(2026, 10, 30, 10, 0);
+  assert.deepEqual(splitRecurrence(series, splitAt, { list: weekly(10), complete: true }), ['RRULE:FREQ=WEEKLY;COUNT=6']);
+  // The list does not add up to the COUNT (occurrences left out of the series): end at the last one listed.
+  assert.deepEqual(splitRecurrence(series, splitAt, { list: weekly(9), complete: true }), ['RRULE:FREQ=WEEKLY;UNTIL=20261228T090000Z']);
+  // No whole list: the last occurrence from the rule (2027-01-04 10:00), with an hour of room.
+  assert.deepEqual(splitRecurrence(series, splitAt, { list: weekly(3), complete: false }), ['RRULE:FREQ=WEEKLY;UNTIL=20270104T100000Z']);
+  assert.deepEqual(splitRecurrence(series, splitAt, null), ['RRULE:FREQ=WEEKLY;UNTIL=20270104T100000Z']);
+  // A rule Planner cannot work out, and no list: left as it is.
+  const hard = { ...series, recurrence: ['RRULE:FREQ=MONTHLY;COUNT=5;BYDAY=2TU'] };
+  assert.deepEqual(splitRecurrence(hard, splitAt, null), ['RRULE:FREQ=MONTHLY;COUNT=5;BYDAY=2TU']);
+  // Without a COUNT nothing is asked or changed.
+  assert.deepEqual(splitRecurrence({ ...series, recurrence: ['RRULE:FREQ=WEEKLY;UNTIL=20270301T000000Z', 'EXDATE:20261130T090000Z'] }, splitAt, null), ['RRULE:FREQ=WEEKLY;UNTIL=20270301T000000Z']);
+  // A whole day series.
+  const days = { recurrence: ['RRULE:FREQ=DAILY;INTERVAL=2;COUNT=4'], start: new Date(2026, 11, 1), allDay: true };
+  assert.deepEqual(splitRecurrence(days, new Date(2026, 11, 3), null), ['RRULE:FREQ=DAILY;INTERVAL=2;UNTIL=20261207']);
+});
+
+test('lastOccurrence: only for a plain FREQ / INTERVAL / COUNT rule', () => {
+  const start = new Date(2026, 10, 2, 10, 0);
+  assert.deepEqual(lastOccurrence(['RRULE:FREQ=DAILY;COUNT=3'], start), new Date(2026, 10, 4, 10, 0));
+  assert.deepEqual(lastOccurrence(['RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=3'], start), new Date(2026, 10, 30, 10, 0));
+  assert.deepEqual(lastOccurrence(['RRULE:FREQ=MONTHLY;COUNT=3'], start), new Date(2027, 0, 2, 10, 0));
+  assert.deepEqual(lastOccurrence(['RRULE:FREQ=YEARLY;COUNT=2'], start), new Date(2027, 10, 2, 10, 0));
+  // Over the change to summer time the clock time stays.
+  assert.equal(lastOccurrence(['RRULE:FREQ=WEEKLY;COUNT=30'], start).getHours(), 10);
+  assert.equal(lastOccurrence(['RRULE:FREQ=WEEKLY;COUNT=3;BYDAY=MO,WE'], start), null);
+  assert.equal(lastOccurrence(['RRULE:FREQ=MONTHLY;COUNT=3'], new Date(2026, 0, 31, 10, 0)), null, 'not every month has a 31st');
+  assert.equal(lastOccurrence(['RRULE:FREQ=WEEKLY'], start), null);
+  assert.equal(lastOccurrence(['RRULE:FREQ=WEEKLY;COUNT=3', 'RDATE:20261225T090000Z'], start), null);
+  assert.equal(lastOccurrence(['RRULE:FREQ=WEEKLY;COUNT=3', 'RRULE:FREQ=DAILY;COUNT=2'], start), null);
+});
+
+test('the new series keeps colour, reminders, visibility, place and guests of the old one', () => {
+  const series = {
+    title: 'Overleg',
+    description: 'Agenda',
+    location: 'Zaal 2',
+    transparency: 'opaque',
+    rawAttendees: [{ email: 'an@x.be' }],
+    colorId: '5',
+    reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 30 }] },
+    visibility: 'private',
+  };
+  const start = new Date(2026, 10, 30, 14, 0);
+  const end = new Date(2026, 10, 30, 15, 0);
+  const body = followingSeriesBody(series, { start, end, recurrence: ['RRULE:FREQ=WEEKLY;COUNT=6'] });
+  assert.equal(body.colorId, '5');
+  assert.deepEqual(body.reminders, series.reminders);
+  assert.equal(body.visibility, 'private');
+  assert.deepEqual([body.summary, body.description, body.location, body.transparency], ['Overleg', 'Agenda', 'Zaal 2', 'opaque']);
+  assert.deepEqual(body.attendees, [{ email: 'an@x.be' }]);
+  assert.deepEqual(body.recurrence, ['RRULE:FREQ=WEEKLY;COUNT=6']);
+  assert.equal(body.start.dateTime, '2026-11-30T14:00:00+01:00');
+  // What was edited wins; an event without colour or with the default visibility sends neither.
+  const edited = followingSeriesBody({ ...series, colorId: null, visibility: 'default' }, { changes: { summary: 'Nieuw', description: '', transparency: 'transparent', attendees: [{ email: 'jo@x.be' }] }, start, end, recurrence: [] });
+  assert.deepEqual([edited.summary, edited.description, edited.transparency], ['Nieuw', '', 'transparent']);
+  assert.deepEqual(edited.attendees, [{ email: 'jo@x.be' }]);
+  assert.equal('colorId' in edited, false);
+  assert.equal('visibility' in edited, false);
+  const allDay = followingSeriesBody(series, { start: new Date(2026, 11, 1), end: new Date(2026, 11, 2), allDay: true, recurrence: [] });
+  assert.deepEqual([allDay.start, allDay.end], [{ date: '2026-12-01' }, { date: '2026-12-02' }]);
+});

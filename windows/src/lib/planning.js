@@ -12,6 +12,7 @@ export const notionKeyId = (id) => String(id || '').replace(/-/g, '').toLowerCas
 export const taskKey = (src, id) => `${src}:${src === 'notion' ? notionKeyId(id) : String(id)}`;
 
 const NOTION_RE = /([0-9a-f]{32})(?![0-9a-f])/i;
+const NOTION_HOST_RE = /notion\.(so|site|com)\//i;
 const CLICKUP_RE = /app\.clickup\.com\/t\/(?:\d+\/)?([A-Za-z0-9_-]+)/i;
 const GTASKS_RE = /tasks\.google\.com\/task\/([A-Za-z0-9_-]+)/i;
 
@@ -22,7 +23,8 @@ export function keyFromUrl(line) {
   if (cu) return taskKey('clickup', cu[1]);
   const gt = GTASKS_RE.exec(s);
   if (gt) return taskKey('gtasks', gt[1]);
-  if (/notion\.(so|site)\//i.test(s)) {
+  if (NOTION_HOST_RE.test(s)) {
+    // Notion writes the id with or without dashes.
     const n = NOTION_RE.exec(s.replace(/-/g, ''));
     if (n) return taskKey('notion', n[1]);
   }
@@ -46,7 +48,7 @@ export function parseSlot(description, title = '') {
     if (m && project === null) project = m[1].trim();
     const numbered = /^\d+\.\s+(.*)$/.exec(line);
     if (numbered) {
-      // "1. Title (45 min)": the task's own length, written since 2026-12 (older slots have none).
+      // "1. Title (45 min)": the task's own length (older slots have none).
       const len = /^(.*?)\s*\((\d{1,4})\s*min\)$/.exec(numbered[1]);
       pending = len ? { title: len[1], minutes: Number(len[2]) || null } : { title: numbered[1], minutes: null };
     }
@@ -63,10 +65,13 @@ export function parseSlot(description, title = '') {
 
 /**
  * The description Planner writes into a slot event (fixed Dutch: every app parses it). A task with
- * its own length (`minutes`) gets it after its title: "1. Offerte (45 min)".
+ * its own length (`minutes`) gets it after its title: "1. Offerte (45 min)". The "Project:" line is
+ * left out without a project and "Taken:" without tasks (Android: Slots.format).
  */
 export function slotDescription(projectName, tasks) {
-  const lines = [SLOT_HEADER, `Project: ${projectName || ''}`, '', 'Taken:'];
+  const name = String(projectName || '').trim();
+  const lines = [SLOT_HEADER, ...(name ? [`Project: ${name}`] : []), ''];
+  if (tasks.length) lines.push('Taken:');
   tasks.forEach((t, i) => {
     lines.push(`${i + 1}. ${t.title || ''}${t.minutes ? ` (${t.minutes} min)` : ''}`);
     if (t.url) lines.push(t.url);
@@ -84,24 +89,33 @@ export const isMeeting = (ev) => !!ev.hasGuests;
  */
 export const hostsTasks = (ev, slotCal) => !!ev && !isSlot(ev, slotCal) && (isMeeting(ev) || !ev.allDay);
 
-/** The planning value for a timed range or a whole day. */
+/**
+ * The planning value for a timed range or for whole days. Whole days: `ps` is the first day and
+ * `pe` the last one when `end` (the day after the last) makes it more than one day, as on Android.
+ */
 export function planRange(start, end, allDay = false) {
-  if (allDay) return { ps: ymd(start), pe: null };
+  if (allDay) {
+    const last = end ? addDays(dayStart(end), -1) : null;
+    return { ps: ymd(start), pe: last && last > dayStart(start) ? ymd(last) : null };
+  }
   return { ps: offsetISO(start), pe: end ? offsetISO(end) : null };
 }
 
-/** {start, end, allDay} of a task's planning, or null. */
+/** {start, end, allDay} of a task's planning, or null. A whole-day plan runs to its last day `pe` (a day too). */
 export function taskTimes(task) {
   if (!task.ps) return null;
   const start = parseAny(task.ps);
   if (!start || Number.isNaN(start.getTime())) return null;
-  if (isDateOnly(task.ps)) return { start, end: addDays(start, 1), allDay: true };
+  if (isDateOnly(task.ps)) {
+    const last = isDateOnly(task.pe) ? parseAny(task.pe) : null;
+    return { start, end: addDays(last && !Number.isNaN(last.getTime()) && last > start ? last : start, 1), allDay: true };
+  }
   let end = task.pe ? parseAny(task.pe) : null;
   if (!end || Number.isNaN(end.getTime()) || end <= start) end = new Date(start.getTime() + DEFAULT_TASK_MINUTES * 60000);
   return { start, end, allDay: false };
 }
 
-// ---- meeting links (explicit, in the synced planning document) ----
+// Meeting links (explicit, in the synced planning document).
 
 export const meetingIsGone = (ev) => !ev || ev.status === 'cancelled' || ev.selfDeclined === true;
 
@@ -114,7 +128,7 @@ export function checkMeetingLink(event, task) {
   if (!task) return { action: 'keep' };
   const want = planRange(event.start, event.end, event.allDay);
   const cur = taskTimes(task);
-  const same = cur && (event.allDay ? task.ps === want.ps : cur.start.getTime() === event.start.getTime() && cur.end.getTime() === event.end.getTime());
+  const same = cur && (event.allDay ? task.ps === want.ps && (isDateOnly(task.pe) ? task.pe : null) === want.pe : cur.start.getTime() === event.start.getTime() && cur.end.getTime() === event.end.getTime());
   return same ? { action: 'keep' } : { action: 'move', ...want };
 }
 
@@ -126,6 +140,20 @@ export function linkToMeeting(meetings, task, event) {
   };
 }
 
+/**
+ * What to do with a link after loading: 'check' it against its loaded `event`, 'fetch' the event
+ * (not in the loaded weeks: moved far away, or gone) or 'skip' it. A link is skipped, never fetched
+ * or dropped, while its calendar is not in the loaded calendar list (an extra Google account that
+ * is not loaded would answer "not found" through the main account) or that calendar failed to load.
+ */
+export function meetingLinkStep(link, { events = [], calendars = [], eventErrors = {} } = {}) {
+  if (!link || !link.cal || !link.ev) return { action: 'skip' };
+  const event = events.find((x) => x.calId === link.cal && x.id === link.ev);
+  if (event) return { action: 'check', event };
+  if (!calendars.some((c) => c.id === link.cal) || eventErrors[link.cal]) return { action: 'skip' };
+  return { action: 'fetch' };
+}
+
 /** Drops a task's link; the planning stays. */
 export function unlinkFromMeeting(meetings, key) {
   const out = { ...meetings };
@@ -133,7 +161,7 @@ export function unlinkFromMeeting(meetings, key) {
   return out;
 }
 
-/** A link's order number `o`, or Infinity when it has none (links written before 2026-11-29, older apps). */
+/** A link's order number `o`, or Infinity when it has none (older links and apps). */
 const linkOrder = (link) => (link && typeof link.o === 'number' && Number.isFinite(link.o) ? link.o : Infinity);
 
 /**
@@ -170,7 +198,7 @@ export function placeInMeeting(meetings, task, event, index, tasksByKey) {
   return { meetings: orderMeeting(linked.meetings, event, keys), plan: linked.plan };
 }
 
-// ---- deadline buckets (Taken) ----
+// Deadline buckets (Taken).
 
 const deadlineDay = (t) => (t.deadline ? dayStart(parseAny(t.deadline)) : null);
 
@@ -186,8 +214,9 @@ const DONE = 'done';
  * exactly one; empty buckets are left out.
  * Each: {id, kind, tasks: [], open: [], planned: []} with kind one of BUCKETS; `tasks` is open and
  * planned together in one list (Taken shows planned tasks inline, marked with a calendar icon).
+ * `projectOrder`: the project ids in the order of the settings.
  */
-export function deadlineBuckets(tasks, today, weekStart = 1) {
+export function deadlineBuckets(tasks, today, weekStart = 1, projectOrder = []) {
   const t0 = dayStart(today);
   const offset = (t0.getDay() - weekStart + 7) % 7;
   const weekEnd = addDays(t0, 7 - offset);
@@ -213,7 +242,20 @@ export function deadlineBuckets(tasks, today, weekStart = 1) {
     (task.ps ? buckets[i].planned : buckets[i].open).push(task);
     buckets[i].tasks.push(task);
   }
-  const order = (a, b) => (deadlineDay(a) || 0) - (deadlineDay(b) || 0) || String(a.title).localeCompare(String(b.title));
+  // Within a bucket: deadline, then the project's place in the settings, then title (Android: TaskGrouping.group).
+  const moment = (t) => {
+    const d = t.deadline ? parseAny(t.deadline) : null;
+    return d && !Number.isNaN(d.getTime()) ? d.getTime() : Infinity;
+  };
+  const place = (t) => {
+    const i = projectOrder.indexOf(t.projectId);
+    return i === -1 ? projectOrder.length : i;
+  };
+  const order = (a, b) => {
+    const [da, db] = [moment(a), moment(b)];
+    if (da !== db) return da < db ? -1 : 1;
+    return place(a) - place(b) || String(a.title).toLowerCase().localeCompare(String(b.title).toLowerCase());
+  };
   for (const b of buckets) {
     b.tasks.sort(order);
     b.open.sort(order);
@@ -222,7 +264,7 @@ export function deadlineBuckets(tasks, today, weekStart = 1) {
   return buckets.filter((b) => b.tasks.length);
 }
 
-// ---- day layout ----
+// Day layout.
 
 /** Side-by-side columns for overlapping blocks: adds {col, cols} to each {start, end} item. */
 export function layoutColumns(items) {
@@ -270,9 +312,10 @@ export function eventsLoadedOn(day, loaded) {
 /**
  * The blocks of one day: events (slots with their tasks, other events with their linked tasks) and
  * loose planned tasks, these only once the day's events are loaded (`loadedRange`, see
- * eventsLoadedOn). Returns {allDay: [...], timed: [...with col/cols]} in minutes of the day.
+ * eventsLoadedOn). With `projects` (the settings' projects) a slot block gets its `projectId`, by
+ * the project name in its description. Returns {allDay: [...], timed: [...with col/cols]} in minutes of the day.
  */
-export function dayBlocks({ day, events, tasks, meetings, slotCal, loadedRange }) {
+export function dayBlocks({ day, events, tasks, meetings, slotCal, loadedRange, projects }) {
   const d0 = dayStart(day);
   const d1 = addDays(d0, 1);
   const byKey = Object.fromEntries(tasks.map((t) => [t.key, t]));
@@ -280,7 +323,15 @@ export function dayBlocks({ day, events, tasks, meetings, slotCal, loadedRange }
   const linked = new Set(Object.keys(meetings || {}));
   const allDay = [];
   const timed = [];
-  const clip = (start, end) => ({ start: start < d0 ? 0 : minutesOfDay(start), end: end >= d1 ? 1440 : Math.max(minutesOfDay(end), minutesOfDay(start) + 15) });
+  // At least 15 minutes high, counted from where the block starts on this day.
+  const clip = (start, end) => {
+    const from = start < d0 ? 0 : minutesOfDay(start);
+    return { start: from, end: end >= d1 ? 1440 : Math.max(minutesOfDay(end), from + 15) };
+  };
+  const projectIdOf = (name) => {
+    const want = String(name || '').trim().toLowerCase();
+    return (want && (projects || []).find((p) => String(p.name || '').trim().toLowerCase() === want)?.id) || null;
+  };
 
   for (const ev of events) {
     if (!(ev.start < d1 && ev.end > d0)) continue;
@@ -288,6 +339,7 @@ export function dayBlocks({ day, events, tasks, meetings, slotCal, loadedRange }
     if (block.kind === 'slot') {
       const parsed = parseSlot(ev.description, ev.title);
       block.project = parsed.project;
+      block.projectId = projectIdOf(parsed.project);
       block.tasks = parsed.keys.map((k) => byKey[k] || { key: k, missing: true });
       parsed.keys.forEach((k) => inSlot.add(k));
     } else if (hostsTasks(ev, slotCal)) {
@@ -308,7 +360,7 @@ export function dayBlocks({ day, events, tasks, meetings, slotCal, loadedRange }
   return { allDay, timed: layoutColumns(timed) };
 }
 
-// ---- dragging ----
+// Dragging.
 
 /** Minutes of the day under a y position in the grid, snapped. */
 export function minutesAt(y, hourHeight, fromHour, step = 15) {
@@ -373,7 +425,7 @@ export function insertIndex(y, rows) {
 }
 
 /**
- * The height of an item in the Planning list (Wim, 2026-12-03): it grows with the item's length,
+ * The height of an item in the Planning list: it grows with the item's length,
  * from 44 px for a short one up to 112 px from four hours on, so a long event never takes the
  * screen. An all-day item (`minutes` null) is medium high: 64 px.
  */
@@ -400,7 +452,7 @@ export function scheduleDays({ days, today, ...data }) {
   return out;
 }
 
-// ---- snapping tasks of one project into a time slot ----
+// Snapping tasks of one project into a time slot.
 
 /** Minutes a task takes on its own: its planned length when it is timed, else the default hour. */
 export function taskMinutes(task) {
@@ -412,8 +464,9 @@ export function taskMinutes(task) {
 /**
  * The block a dragged task of project `projectId` (named `projectName`) snaps into when dropped at
  * [start, end) (minutes of the day) among a day's timed `blocks` (dayBlocks): a loose task of the
- * same project, or a slot of that project, that overlaps the drop or touches it. Tasks of other
- * projects and every other event never take it. The task's own block (`selfKey`) doesn't count.
+ * same project, or a slot of that project, that overlaps the drop or touches it. A slot is matched
+ * by its project id; by name only when the slot block carries no id. Tasks of other projects and
+ * every other event never take it. The task's own block (`selfKey`) doesn't count.
  * The block with the most overlap wins, then the nearest. Null: no snap, an ordinary drop.
  */
 export function snapTarget(blocks, { projectId, projectName, start, end, selfKey }) {
@@ -421,7 +474,9 @@ export function snapTarget(blocks, { projectId, projectName, start, end, selfKey
   const name = String(projectName || '').trim().toLowerCase();
   const same = (b) => {
     if (b.type === 'task') return !!projectId && b.task.projectId === projectId && b.task.key !== selfKey;
-    return b.kind === 'slot' && !!name && String(b.project || '').trim().toLowerCase() === name;
+    if (b.kind !== 'slot') return false;
+    if (b.projectId) return !!projectId && b.projectId === projectId;
+    return !!name && String(b.project || '').trim().toLowerCase() === name;
   };
   let best = null;
   let bestScore = -Infinity;
@@ -449,7 +504,8 @@ export function slotAfterLeave(slot, items, key) {
   const total = Math.round((slot.end - slot.start) / 60000);
   if (!leaving) return { items, end: slot.end, dissolve: null };
   const share = (it) => it.minutes || Math.max(15, Math.round(total / Math.max(1, items.length)));
-  const end = new Date(slot.end.getTime() - Math.min(share(leaving), total - 15) * 60000);
+  // A slot shorter than 15 minutes keeps its length (never a negative step, which would make it longer).
+  const end = new Date(slot.end.getTime() - Math.max(0, Math.min(share(leaving), total - 15)) * 60000);
   if (rest.length === 1) return { items: rest, end, dissolve: { ...rest[0], minutes: rest[0].minutes || Math.round((end - slot.start) / 60000) } };
   return { items: rest, end, dissolve: null };
 }

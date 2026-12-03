@@ -231,6 +231,8 @@ check_text busy-week Kerstvakantie
 
 # ------------------------------------------------------------------ views
 FLOW=views
+# Its own start, so a stalled swipe above can't move the days this flow expects.
+demo_start "anchor=2026-12-28\nview=week\ntheme=light\nlang=nl\n"
 rec_start views
 check_tap view Weergave --contains
 check_tap day Dag
@@ -310,6 +312,37 @@ done
 check_text settings-projects "Klant Delta"
 back
 
+# ------------------------------------------------------------------ forms: rotation, discard, sign-out
+# A form keeps what was typed when the phone is turned, asks before it throws changes away, and
+# signing out of the main account asks first.
+FLOW=forms
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
+adb shell settings put system accelerometer_rotation 0
+check_tap new Nieuw
+check_tap new-event Afspraak
+check_tap title "Titel toevoegen"
+adb shell input text Rotatietest
+sleep 1.5
+check_text typed Rotatietest
+adb shell settings put system user_rotation 1
+sleep 4
+check_text kept-turned Rotatietest 8
+adb shell settings put system user_rotation 0
+sleep 4
+check_text kept-upright Rotatietest 8
+check_tap close Sluiten
+check_text discard-asks "Wijzigingen weggooien?"
+check_tap keep "Verder bewerken"
+check_text still-typed Rotatietest
+check_tap close-again Sluiten
+check_tap discard Weggooien
+check_tap settings Instellingen
+check_tap sign-out Afmelden
+check_text sign-out-asks "Afmelden bij Planner?"
+check_tap sign-out-cancel Annuleren
+check_text still-signed-in Accounts
+back
+
 # ------------------------------------------------------------------ block menu
 # Long-press a block and let go without moving: its menu opens (Wim, 2026-12-03), with only the
 # actions found nowhere else. A meeting can only be cloned as a time slot; an event without guests
@@ -358,7 +391,7 @@ hold() {
   sleep 1.5
 }
 if hold "Stand-up" --contains; then
-  check_menu meeting-clone "Klonen als tijdslot"
+  check_menu meeting-clone "Kopiëren als tijdslot"
   check_menu meeting-no-convert "Omzetten naar tijdslot" absent
   back
 else
@@ -381,7 +414,7 @@ shaky_hold() {
 }
 if shaky_hold "Lunch met Sarah" --contains; then
   check_menu event-convert "Omzetten naar tijdslot"
-  check_menu event-clone "Klonen als tijdslot"
+  check_menu event-clone "Kopiëren als tijdslot"
   # The selected block has a handle on its end: dragged down past 14:00, it shows the new end
   # (how far 140 px reaches depends on the screen's density, so only the hour is checked).
   dump
@@ -572,9 +605,11 @@ widget_check after-update
 # An app the phone thinks is rarely used (standby bucket "rare", or "restricted" by battery
 # saving) gets its background work delayed for hours: the widget must still come back after a
 # restart and after an update.
+# A phone on the charger is exempt from those limits, so the emulator pretends to be unplugged.
 for bucket in rare restricted; do
   adb shell am set-standby-bucket $PKG $bucket
   reboot
+  adb shell dumpsys battery unplug
   log "standby bucket after the restart: $(adb shell am get-standby-bucket $PKG | tr -d '\r')"
   widget_check after-reboot-$bucket
   adb shell am set-standby-bucket $PKG $bucket
@@ -583,6 +618,7 @@ for bucket in rare restricted; do
   sleep 5
   widget_check after-update-$bucket
 done
+adb shell dumpsys battery reset
 adb shell am set-standby-bucket $PKG active
 front
 

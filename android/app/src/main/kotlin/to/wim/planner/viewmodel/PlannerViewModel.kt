@@ -36,8 +36,10 @@ import to.wim.planner.data.model.ExtraFields
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.Toggl
+import to.wim.planner.data.model.TogglChoice
 import to.wim.planner.data.model.TogglEdit
 import to.wim.planner.data.model.TogglProject
+import to.wim.planner.data.model.TogglTask
 import to.wim.planner.data.model.PanelTaskFilter
 import to.wim.planner.data.model.TaskDateFilter
 import to.wim.planner.data.model.TaskRange
@@ -155,8 +157,16 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     private val _view = MutableStateFlow(ViewState())
     val view: StateFlow<ViewState> = _view.asStateFlow()
 
+    /** The clock of a running timer: every second while one runs. Everything else reads [minute]. */
     private val _now = MutableStateFlow(System.currentTimeMillis())
     val now: StateFlow<Long> = _now.asStateFlow()
+
+    /** The clock for the calendar and the lists: it only changes when the minute does. */
+    private val _minute = MutableStateFlow(minuteOf(_now.value))
+    val minute: StateFlow<Long> = _minute.asStateFlow()
+
+    /** What the open forms hold, so a rotation keeps them (see [FormStore]). */
+    val forms = FormStore()
 
     private val _prompt = MutableStateFlow<TimerPrompt?>(null)
     val prompt: StateFlow<TimerPrompt?> = _prompt.asStateFlow()
@@ -220,12 +230,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             while (isActive) {
                 _now.value = System.currentTimeMillis()
+                _minute.value = minuteOf(_now.value)
                 delay(if (repo.runningEntry() != null) 1000 else 30_000)
             }
         }
     }
 
-    // ------------------------------------------------------------ lifecycle and loading
 
     /** Poll every 60 s while the app is in front (spec section 3 and 5). */
     fun setForeground(foreground: Boolean) {
@@ -318,7 +328,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ------------------------------------------------------------ view and date
 
     fun setView(v: CalView) {
         _view.value = _view.value.copy(view = v, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
@@ -438,7 +447,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         if (visibleDays() != before) reloadIfNeeded()
     }
 
-    // ------------------------------------------------------------ outside entry points
 
     fun open(target: String?) {
         if (target != null) _openTarget.value = target
@@ -547,8 +555,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val after = settings.value
         if (before.projects != after.projects || before.cal != after.cal || before.slotCal != after.slotCal) reload(fresh = true)
     }
-
-    // ------------------------------------------------------------ planning
 
     fun planTask(task: Task, plan: Plan?, hostKey: String? = null, index: Int? = null) {
         viewModelScope.launch { repo.planTask(task, plan, hostKey, index) }
@@ -661,8 +667,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteGoogleTask(task: Task, onDone: (Boolean) -> Unit) {
         viewModelScope.launch { onDone(repo.deleteGoogleTask(task)) }
     }
-
-    // ------------------------------------------------------------ time tracking
 
     fun running(): TimeEntry? = state.value.data.running
 
@@ -871,9 +875,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      * Starts a Toggl timer for [projectId] (a project with Toggl Track), now or at [start]; [from]
      * is the entry restarted (its Toggl project). The Tijd tab shows it at once.
      */
-    fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, onDone: (Boolean) -> Unit = {}) {
+    fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, choice: TogglChoice? = null, onDone: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
-            val started = repo.startTogglTimer(projectId, description, start, from)
+            val started = repo.startTogglTimer(projectId, description, start, from, choice)
             if (started != null) {
                 _timeBoard.value = _timeBoard.value.let { b -> b.copy(entries = Toggl.shownAfterStart(b.entries, started)) }
                 device.set(KEY_LAST_PROJECT, projectId)
@@ -891,11 +895,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The Toggl projects of a Toggl entry's workspace (its project picker), or null when Toggl can't be reached. */
-    suspend fun togglEntryProjects(entry: TimeEntry): List<TogglProject>? {
-        val workspace = entry.togglWorkspaceId ?: return null
-        return runCatching { repo.togglProjects(workspace, entry.togglAcct) }.getOrNull()?.sortedBy { it.name.lowercase() }
-    }
+    /** The active tasks of a Toggl project (none when the plan has no tasks or Toggl can't be reached). */
+    suspend fun togglTasks(workspace: Long, project: Long, acct: String?): List<TogglTask> = repo.togglTasks(workspace, project, acct)
+
+    /** The Toggl projects of a workspace, or null when Toggl can't be reached. */
+    suspend fun togglWorkspaceProjects(workspace: Long, acct: String?): List<TogglProject>? =
+        try { repo.togglProjects(workspace, acct) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
 
     fun emit(n: Notice) {
         viewModelScope.launch { _notices.emit(n) }

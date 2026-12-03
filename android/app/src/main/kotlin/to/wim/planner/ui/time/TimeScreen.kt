@@ -19,7 +19,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import to.wim.planner.ui.components.LoadFailed
+import to.wim.planner.ui.components.rememberKept
+import to.wim.planner.ui.theme.EmptyState
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
@@ -76,7 +81,7 @@ import to.wim.planner.viewmodel.ViewState
  * and the period. "Lopende timers" shows on top when more than one runs (stop, continue here).
  */
 @Composable
-fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpenEntry: (TimeEntry) -> Unit, modifier: Modifier = Modifier) {
+fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpenEntry: (TimeEntry) -> Unit, onSetup: () -> Unit, modifier: Modifier = Modifier) {
     val res = LocalResources.current
     val board by vm.timeBoard.collectAsState()
     val settings = model.settings
@@ -95,7 +100,16 @@ fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpe
     }
     val result = TimePeriods.columns(merged, settings.projects, view.timeHidden, from, to, model.now)
     val hour = stringResource(R.string.hour_short)
-    var confirmDelete by remember { mutableStateOf<TimeEntry?>(null) }
+    var confirmDelete by rememberKept { mutableStateOf<TimeEntry?>(null) }
+    // No project keeps time yet: say what to do and where, instead of an empty period.
+    if (settings.projects.none(TimePeriods::tracks)) {
+        Column(modifier.verticalScroll(rememberScrollState())) {
+            EmptyState(Icons.Outlined.Timer, stringResource(R.string.time_not_set_up_title), body = stringResource(R.string.time_not_set_up)) {
+                Button(onClick = onSetup, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.time_open_settings)) }
+            }
+        }
+        return
+    }
     LazyColumn(modifier, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "period") {
             PeriodBar(view.timePeriod, firstDay, endDay.minusDays(1), Format.duration(result.total, hour), vm)
@@ -103,24 +117,14 @@ fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpe
         val errors = board.errors.values.toList()
         if (errors.isNotEmpty()) {
             item(key = "errors") {
-                Row(verticalAlignment = Alignment.Top) {
-                    Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        errors.forEach { Text(Format.loadError(res, it), style = MaterialTheme.typography.bodySmall) }
-                    }
-                }
+                LoadFailed(errors.map { Format.loadError(res, it) }.distinct().joinToString("\n"), onRetry = { vm.loadTimeBoard(force = true) })
             }
         }
         val running = TimeTracking.runningTimers(model.data.entries)
         if (running.size > 1) {
             item(key = "running") { RunningTimers(model, vm, running, onDelete = { confirmDelete = it }) }
         }
-        if (settings.projects.none(TimePeriods::tracks)) {
-            item(key = "none") {
-                Text(stringResource(R.string.time_not_set_up), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+
         items(result.columns, key = { "p:" + (it.project?.id ?: "") }) { c ->
             ProjectBlock(c, model, vm, board.loading, hour, onOpenEntry, onDelete = { confirmDelete = it })
         }
@@ -157,7 +161,6 @@ private fun PeriodBar(period: TimePeriod, first: java.time.LocalDate, last: java
                     },
                     label = { Text(stringResource(label)) },
                     leadingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
-                    modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
         }

@@ -50,6 +50,7 @@ import to.wim.planner.data.model.GoogleTasksSource
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.DeviceCalendar
 import to.wim.planner.data.model.DeviceCalendars
+import to.wim.planner.data.model.EventCopy
 import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.MeetingLink
 import to.wim.planner.data.model.MeetingOrder
@@ -86,17 +87,20 @@ import to.wim.planner.data.model.TimeFields
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.model.TimePeriods
 import to.wim.planner.data.model.Toggl
+import to.wim.planner.data.model.TogglChoice
 import to.wim.planner.data.model.TogglClientRef
 import to.wim.planner.data.model.TogglEdit
 import to.wim.planner.data.model.TogglMe
 import to.wim.planner.data.model.TogglProject
 import to.wim.planner.data.model.TogglProjectsCache
 import to.wim.planner.data.model.TogglRawEntry
+import to.wim.planner.data.model.TogglTask
 import to.wim.planner.data.model.TogglThrottle
 import to.wim.planner.data.model.TogglWorkspace
 import to.wim.planner.data.model.a
 import to.wim.planner.data.model.jsonOf
 import to.wim.planner.data.model.o
+import to.wim.planner.data.model.runSuspendCatching
 import to.wim.planner.data.model.s
 import to.wim.planner.data.model.toJson
 import java.time.ZoneId
@@ -264,6 +268,8 @@ class PlannerRepository(
     val notices: SharedFlow<Notice> = _notices.asSharedFlow()
 
     private val loadMutex = Mutex()
+    /** Counts the sign-outs ([clear]): a sync that began before one does not bring its documents back. */
+    @Volatile private var sessions = 0
     private var settingsJob: Job? = null
     private var planningJob: Job? = null
     /** Tasks already moved along with their slot or meeting this session (no loops). */
@@ -287,6 +293,7 @@ class PlannerRepository(
             ob.current = ::currentOf
             ob.label = ::labelOf
             ob.onRemap = { temp, real, service, _ -> remap(temp, real, service) }
+            ob.accountExists = ::accountExists
             // Back online (any answer after none): send what waits at once.
             scope.launch {
                 var was = ob.offline.value
@@ -315,6 +322,17 @@ class PlannerRepository(
         r.conflicts.forEach { _notices.emit(Notice.OfflineConflict(it.label)) }
         r.gone.forEach { _notices.emit(Notice.OfflineGone(it.label)) }
         r.failed.forEach { _notices.emit(Notice.OfflineRefused(it.label, it.error)) }
+    }
+
+    /** Whether the account a queued write was made with ([acct], null = the default one) is still on this phone, connected or expired. */
+    private fun accountExists(service: String, acct: String?): Boolean {
+        val s = when (service) {
+            "google", "gtasks" -> Service.GOOGLE
+            "notion" -> Service.NOTION
+            "clickup" -> Service.CLICKUP
+            else -> return true
+        }
+        return accounts.accounts(s).any { it.acct == (acct ?: Accounts.defaultAcct(s)) }
     }
 
     /** A Google event as this phone has it, raw, for the answer to a change made offline. */
@@ -396,10 +414,16 @@ class PlannerRepository(
      */
     suspend fun syncDocs() {
         if (!accounts.isConnected(Service.GOOGLE)) return
-        runCatching { accounts.syncServer() }
+        val session = sessions
+        runSuspendCatching { accounts.syncServer() }
         try {
-            _settings.value = SettingsCodec.decode(settingsSync.sync())
-            _planning.value = PlanningDoc.decode(planningSync.sync())
+            // A change made here while the sync ran stays on screen: its own sync follows (updateSettings).
+            val settingsWas = _settings.value
+            val settingsDoc = settingsSync.sync()
+            if (session == sessions) _settings.compareAndSet(settingsWas, SettingsCodec.decode(settingsDoc))
+            val planningWas = _planning.value
+            val planningDoc = planningSync.sync()
+            if (session == sessions) _planning.compareAndSet(planningWas, PlanningDoc.decode(planningDoc))
             _state.update { it.copy(syncError = null) }
             recompute()
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -965,7 +989,7 @@ class PlannerRepository(
         val m = _state.value.membership
         val z = zone()
         m.drop.forEach { dropLink(it) }
-        for ((key, link) in m.missing) {
+        for ((key, link) in MembershipRules.checkable(m.missing, _state.value.data.calendars.map { it.id })) {
             val t = _state.value.data.tasks.firstOrNull { it.meetingKey == key } ?: continue
             val p = Planning.planOf(t, z)
             if (p != null && (p.end <= from || p.start >= to)) continue
@@ -1306,15 +1330,32 @@ class PlannerRepository(
         }
     }
 
-    /** Moves [e] to [to]; another Google account than its own can't: then it is copied there and removed here. */
+    /**
+     * Moves [e] to [to]. Google can't move an event to a calendar of another Google account: then
+     * it is copied there with everything that can be written and removed here. A move that fails
+     * throws and leaves the event as it is.
+     */
     private suspend fun moveToCalendar(e: CalEvent, to: String): CalEvent? {
         val z = zone()
-        val moved = try {
-            cal(e.calendarId).move(e.calendarId, e.id, to, z)
+        val from = cal(e.calendarId)
+        if (!EventCopy.acrossAccounts(_state.value.data.calendars, e.calendarId, to)) return from.move(e.calendarId, e.id, to, z)
+        val body = EventCopy.body(from.raw(e.calendarId, e.id))
+        val target = cal(to)
+        val copy = try {
+            target.insertRaw(to, body, z, conference = body.containsKey("conferenceData"))
+        } catch (ex: ApiException) {
+            // Google refuses some meeting links on a copy in another account: then without it.
+            if (ex.code != 400 || !body.containsKey("conferenceData")) throw ex
+            target.insertRaw(to, JsonObject(body - "conferenceData"), z)
+        } ?: return null
+        try {
+            from.delete(e.calendarId, e.id)
         } catch (ex: Exception) {
-            null
+            // Never two of them: the copy goes again when the original could not be removed.
+            runSuspendCatching { target.delete(to, copy.id) }
+            throw ex
         }
-        return moved ?: cal(to).insert(to, EventDraft(e.title, e.start, e.end, false), z)?.also { cal(e.calendarId).delete(e.calendarId, e.id) }
+        return copy
     }
 
     /**
@@ -1451,19 +1492,34 @@ class PlannerRepository(
         }
     }
 
-    /** "Deze en volgende": the old series ends before [e], a new one starts at it with [fields] applied. */
+    /**
+     * "Deze en volgende": a new series starts at [e] with [fields] applied, for the occurrences the
+     * old one had left, then the old series ends before [e]. The new one is made first, so a
+     * failure never leaves the series cut short without its second half.
+     */
     private suspend fun splitSeries(e: CalEvent, fields: JsonObject, send: String) {
         val masterId = e.recurringEventId ?: return
-        val master = cal(e.calendarId).raw(e.calendarId, masterId)
+        val z = zone()
+        val client = cal(e.calendarId)
+        val master = client.raw(e.calendarId, masterId)
         val rules = master.a("recurrence").mapNotNull { (it as? JsonPrimitive)?.content }
-        cal(e.calendarId).patch(e.calendarId, masterId, jsonOf("recurrence" to Recurrence.endBefore(rules, e.start)), zone(), send)
+        // A series that ends after a number of times: how many came before, else when the last one is.
+        val starts = if (Recurrence.hasCount(rules)) client.instanceStarts(e.calendarId, masterId, z) else null
+        val before = starts?.takeIf { !Recurrence.hasExtraDates(rules) }?.let { Recurrence.occurrencesBefore(it, e.start) }
+        val last = starts?.maxOrNull()?.let { Recurrence.until(it, e.allDay, z) }
         val keep = listOf("summary", "description", "location", "transparency", "colorId", "reminders", "visibility", "attendees")
         val body = LinkedHashMap<String, JsonElement>()
         keep.forEach { k -> master[k]?.let { body[k] = it } }
-        body.putAll(GoogleCalendarClient.times(e.start, e.end, e.allDay, zone()))
+        body.putAll(GoogleCalendarClient.times(e.start, e.end, e.allDay, z))
         body.putAll(fields)
-        body["recurrence"] = Recurrence.continueFrom(rules).toJson()
-        cal(e.calendarId).insertRaw(e.calendarId, JsonObject(body), zone(), send)
+        body["recurrence"] = Recurrence.continueFrom(rules, before, last).toJson()
+        val made = client.insertRaw(e.calendarId, JsonObject(body), z, send)
+        try {
+            client.patch(e.calendarId, masterId, jsonOf("recurrence" to Recurrence.endBefore(rules, e.start)), z, send)
+        } catch (ex: Exception) {
+            if (made != null) runSuspendCatching { client.delete(e.calendarId, made.id, send) }
+            throw ex
+        }
     }
 
     suspend fun deleteEvent(e: CalEvent, notify: Boolean, scope: SeriesScope = SeriesScope.THIS, quiet: Boolean = false): Boolean = try {
@@ -2088,6 +2144,15 @@ class PlannerRepository(
 
     // ---------------------------------------------------------------- Toggl Track (entries)
 
+    /** The active tasks of a Toggl project; none on a free plan or when Toggl refuses. */
+    suspend fun togglTasks(workspace: Long, project: Long, acct: String?): List<TogglTask> = try {
+        toggl.account(acct).tasks(workspace, project)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        emptyList()
+    }
+
     /**
      * Saves an edit of a Toggl entry (description, Toggl project, start and, when stopped, end).
      * Toggl's answer replaces the entry in the shown list: nothing is loaded again.
@@ -2117,14 +2182,16 @@ class PlannerRepository(
      * scope gives ([Toggl.startProjectId]). Toggl's answer goes into the shown list; nothing is
      * loaded again. Answers the new entry, or null when it failed.
      */
-    suspend fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null): TimeEntry? {
+    suspend fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, choice: TogglChoice? = null): TimeEntry? {
         val project = _settings.value.project(projectId) ?: return null
         val cfg = project.toggl ?: return null
         val acct = cfg.acct ?: Accounts.FIRST
         return try {
             val wsProjects = runCatching { togglProjects(cfg.workspaceId, acct) }.getOrDefault(emptyList())
-            val pid = if (from != null) from.togglProjectId else Toggl.startProjectId(cfg, wsProjects)
-            val raw = toggl.account(acct).startEntry(cfg.workspaceId, Toggl.startBody(cfg.workspaceId, description, pid, start ?: clock()), acct)
+            val chosen = choice ?: from?.let { TogglChoice(it.togglProjectId, it.togglTaskId, it.billable) }
+            val pid = if (chosen != null) chosen.projectId else Toggl.startProjectId(cfg, wsProjects)
+            val body = Toggl.startBody(cfg.workspaceId, description, pid, start ?: clock(), chosen?.taskId, chosen?.billable)
+            val raw = toggl.account(acct).startEntry(cfg.workspaceId, body, acct)
             _state.update { st ->
                 val d = st.data.copy(togglRaw = Toggl.afterStart(st.data.togglRaw, raw))
                 st.copy(data = d, toggl = togglOf(d))
@@ -2180,8 +2247,23 @@ class PlannerRepository(
         }
     }
 
-    /** Forget what was loaded (after disconnecting Google). */
+    /**
+     * Signing out of the main Google account: forgets what was loaded, both synced documents with
+     * their sync state and the changes that wait to be sent, so the next account never gets or
+     * uploads anything of this one.
+     */
     suspend fun clear() {
+        sessions++
+        settingsJob?.cancel()
+        planningJob?.cancel()
+        settingsSync.clear()
+        planningSync.clear()
+        outbox?.clear()
+        _settings.value = PlannerSettings()
+        _planning.value = PlanningDoc()
+        followed.clear()
+        recentlyStarted.clear()
+        recentlyStopped.clear()
         _state.value = PlannerState(initial = false)
         cache?.write("")
     }

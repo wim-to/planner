@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createUndo, joinLink, rsvpAttendees, search, shortcutFor } from './commands.js';
-import { endSeriesBefore, scopeTarget, shiftSeriesTimes, untilBefore } from './recurring.js';
+import { endSeriesBefore, shiftSeriesTimes, untilBefore } from './recurring.js';
 
 test('search: every word, accents ignored, title starts first', () => {
   const tasks = [{ key: 't1', title: 'Offerte café' }, { key: 't2', title: 'Nieuwe offerte' }];
@@ -52,8 +52,6 @@ test('recurring: this and following ends the series before the instance', () => 
   assert.equal(untilBefore(start, false), '20261207T085959Z');
   assert.equal(untilBefore(new Date(2026, 11, 7), true), '20261206');
   assert.deepEqual(endSeriesBefore(['RRULE:FREQ=WEEKLY;COUNT=10;BYDAY=MO', 'EXDATE:20261130T090000Z'], start, false), ['RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261207T085959Z', 'EXDATE:20261130T090000Z']);
-  assert.equal(scopeTarget({ id: 'i_1', recurringEventId: 's' }, 'all'), 's');
-  assert.equal(scopeTarget({ id: 'i_1', recurringEventId: 's' }, 'this'), 'i_1');
   const series = { start: new Date(2026, 10, 2, 10), end: new Date(2026, 10, 2, 11) };
   const moved = shiftSeriesTimes(series, { start: new Date(2026, 11, 7, 10) }, new Date(2026, 11, 7, 14), new Date(2026, 11, 7, 16));
   assert.deepEqual([moved.start.getHours(), moved.end.getHours(), moved.start.getDate()], [14, 16, 2]);

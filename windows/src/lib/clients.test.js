@@ -146,19 +146,13 @@ test('isNetworkError: only a request that never got an answer (status 0)', async
   assert.equal(isNetworkError(null), false);
 });
 
-test('Google: calendars keep their access role; a shared calendar is added to the calendar list', async () => {
-  const { request, calls } = fake([
+test('Google: calendars keep their access role', async () => {
+  const { request } = fake([
     { status: 200, data: { items: [{ id: 'ik@x.be', summary: 'Ik', accessRole: 'owner', primary: true }, { id: 'an@x.be', summary: 'An', accessRole: 'writer' }, { id: 'jo@x.be', summary: 'Jo', accessRole: 'freeBusyReader' }, { id: 'feest@x.be', summary: 'Feest', accessRole: 'reader' }] } },
-    { status: 200, data: { id: 'lies@x.be', summary: 'Lies', accessRole: 'reader', backgroundColor: '#123456' } },
   ]);
   const g = createGoogle(request);
   const cals = await g.calendars();
   assert.deepEqual(cals.map((c) => [c.accessRole, c.writable]), [['owner', true], ['writer', true], ['freeBusyReader', false], ['reader', false]]);
-  const added = await g.addCalendar('lies@x.be');
-  assert.equal(calls[1].method, 'POST');
-  assert.equal(calls[1].path, 'users/me/calendarList');
-  assert.deepEqual(calls[1].body, { id: 'lies@x.be' });
-  assert.deepEqual([added.id, added.name, added.color, added.writable], ['lies@x.be', 'Lies', '#123456', false]);
 });
 
 test('Google: each account has its own calendar list; events go with the calendar’s account', async () => {

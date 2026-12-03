@@ -31,6 +31,9 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.ui.platform.LocalLayoutDirection
 import to.wim.planner.R
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.FilterChipDefaults
 import to.wim.planner.data.model.ExtraDef
 import to.wim.planner.data.model.ExtraFields
 import to.wim.planner.ui.Format
@@ -39,8 +42,8 @@ import java.time.LocalDateTime
 
 /**
  * The extra fields of a time database on the timer forms, one input per Notion type; the label
- * is the property's own name (with * when required). [invalid]: names shown in red (required and
- * empty). [onDone]: a text field was finished (Done on the keyboard or focus left).
+ * is the property's own name (with * when required). [invalid]: names shown in red and with
+ * "(verplicht)" behind them (required and empty). [onDone]: a text field was finished (Done on the keyboard or focus left).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -58,9 +61,11 @@ fun ExtraFieldInputs(
     val dir = LocalLayoutDirection.current
     Column(modifier) {
         defs.forEach { d ->
-            val label = if (d.required) "${d.name} *" else d.name
             val value = values[d.name].orEmpty()
             val bad = d.name in invalid
+            val name = if (d.required) "${d.name} *" else d.name
+            // The error colour alone does not say it: the label says so too.
+            val label = if (bad) stringResource(R.string.extra_required_label, name) else name
             val labelColor = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
             when (d.type) {
                 // The box lines up with the start of the other fields (the form's indent), not the icon column.
@@ -97,7 +102,7 @@ fun ExtraFieldInputs(
                                 selected = on,
                                 onClick = { onChange(d.name, (if (on) chosen - name else chosen + name).joinToString(",")) },
                                 label = { Text(name) },
-                                modifier = Modifier.heightIn(min = 48.dp),
+                                leadingIcon = if (on) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
                             )
                         }
                     }
@@ -135,8 +140,8 @@ fun ExtraFieldInputs(
                 )
             }
         }
-        if (missing > 0) Text(stringResource(R.string.extra_missing), Modifier.padding(contentPadding), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        if (optionsFailed) Text(stringResource(R.string.extra_options_failed), Modifier.padding(contentPadding), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        if (missing > 0) ErrorText(stringResource(R.string.extra_missing), Modifier.padding(contentPadding))
+        if (optionsFailed) ErrorText(stringResource(R.string.extra_options_failed), Modifier.padding(contentPadding))
     }
 }
 

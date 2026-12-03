@@ -3,7 +3,7 @@
 // deleting and the timer stay in the side panel.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useT } from './ui.jsx';
+import { useLayer, useT } from './ui.jsx';
 
 /** `at`: {x, y} in the window; `items`: [{id, label, run}]; `onClose(returnFocus)`. */
 export function BlockMenu({ at, items, label, onClose }) {
@@ -14,6 +14,7 @@ export function BlockMenu({ at, items, label, onClose }) {
   useEffect(() => {
     closeRef.current = onClose;
   });
+  useLayer(() => onClose(true));
   // Kept inside the window, then the first item gets focus.
   useLayoutEffect(() => {
     const el = ref.current;
@@ -45,7 +46,6 @@ export function BlockMenu({ at, items, label, onClose }) {
     else if (e.key === 'ArrowUp') go(i - 1);
     else if (e.key === 'Home') go(0);
     else if (e.key === 'End') go(list.length - 1);
-    else if (e.key === 'Escape') onClose(true);
     else if (e.key === 'Tab') onClose(true);
     else return;
     e.preventDefault();

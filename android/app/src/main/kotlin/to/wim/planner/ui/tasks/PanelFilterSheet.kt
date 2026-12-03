@@ -135,7 +135,6 @@ fun TaskDatesChoice(dates: TaskDateFilter, onChange: (TaskDateFilter) -> Unit) {
                     onClick = { onChange(dates.copy(range = r)) },
                     label = { Text(stringResource(rangeLabel(r))) },
                     leadingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
-                    modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
         }
@@ -179,7 +178,6 @@ fun FacetFilters(choices: List<FacetChoice>, filter: Map<String, List<String>>, 
                         onClick = { onChange(Facets.toggle(filter, c.id, value, !selected)) },
                         label = { Text(facetValue(c.id, value) + "  " + count) },
                         leadingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
-                        modifier = Modifier.heightIn(min = 48.dp),
                     )
                 }
             }

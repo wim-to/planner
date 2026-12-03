@@ -9,7 +9,6 @@ import { normalizeToggl } from './toggl.js';
 
 export const VIEWS = ['day', '3day', 'week', 'month', 'schedule'];
 export const ROUNDING = [0, 5, 10, 15, 30];
-/** Project colours: muted tones that stay readable as a tint on light and dark backgrounds. */
 /** Google Calendar's event colours, in Google's order, so the Planner looks like the calendar it writes to. */
 export const GOOGLE_COLORS = [
   ['tomato', '#D50000'],
@@ -69,13 +68,13 @@ export const googleAcctOf = (x) => (x && isAcct(x.acct) ? x.acct : 'main');
 
 /** What the one date of a ClickUp or Google Tasks task is: its deadline (default) or its planning. */
 const dateIs = (v) => (v === 'planning' ? 'planning' : 'deadline');
-/** `openOnly` (Wim, 2026-12-03, "Alleen onvoltooide taken"): load only open tasks; on unless switched off. */
+/** `openOnly` ("Alleen onvoltooide taken"): load only open tasks; on unless switched off. */
 const openOnly = (s) => s.openOnly !== false;
 
 function normalizeSource(s) {
   if (!s || typeof s !== 'object') return null;
   if (s.type === 'notion' && typeof s.db === 'string' && s.db) {
-    // `manual`: the planning and deadline are exactly the ones chosen (no guess; Wim, 2026-12-03).
+    // `manual`: the planning and deadline are exactly the ones chosen (no guess).
     // `mine`: only tasks whose people property `assignee` holds the signed-in Notion user.
     return withAcct({ ...s, type: 'notion', db: s.db, title: str(s.title), planning: strOrNull(s.planning), deadline: strOrNull(s.deadline), manual: s.manual === true, mine: s.mine === true, assignee: strOrNull(s.assignee), openOnly: openOnly(s) });
   }
@@ -90,7 +89,7 @@ function normalizeSource(s) {
 
 function normalizeTime(t) {
   if (!t || typeof t !== 'object' || typeof t.db !== 'string' || !t.db) return null;
-  // "Opdracht" is no longer a field of its own (Wim, 2026-12-03): an old one becomes a required
+  // "Opdracht" is no longer a field of its own: an old one becomes a required
   // extra field of type relation, first in the list.
   let extraProps = normalizeExtraProps(t.extraProps);
   const opdracht = strOrNull(t.opdracht);
@@ -127,6 +126,15 @@ function normalizeProject(p, i) {
   return out;
 }
 
+/**
+ * The first day of the week as stored: 0 = Sunday, 1 = Monday … 6 = Saturday. 7 is read as Sunday
+ * (Android wrote it that way before); anything else is Monday.
+ */
+export function normalizeWeekStart(value) {
+  if (value === 7) return 0;
+  return Number.isInteger(value) && value >= 0 && value <= 6 ? value : 1;
+}
+
 /** Any stored, synced or imported value -> a valid settings document (v1). */
 export function normalizeSettings(input) {
   const d = defaultSettings();
@@ -134,7 +142,7 @@ export function normalizeSettings(input) {
   const out = { ...x, v: 1 };
   out.theme = ['system', 'light', 'dark'].includes(x.theme) ? x.theme : d.theme;
   out.lang = normalizeLang(x.lang);
-  out.weekStart = x.weekStart === 0 ? 0 : 1;
+  out.weekStart = normalizeWeekStart(x.weekStart);
   const from = int(x.hours?.from, 0, 23, d.hours.from);
   const to = int(x.hours?.to, 1, 24, d.hours.to);
   out.hours = to > from ? { from, to } : d.hours;
@@ -152,7 +160,7 @@ export function normalizeSettings(input) {
     .map(normalizeProject)
     .filter((p) => p && !seen.has(p.id) && seen.add(p.id));
   out.groupByProject = x.groupByProject === true;
-  // Time Tracker's display settings (Wim, 2026-11-29): date and time format, and whether time
+  // Time Tracker's display settings: date and time format, and whether time
   // entries show "Openen in Notion" and delete.
   out.dateFormat = DATE_FORMATS.includes(x.dateFormat) ? x.dateFormat : d.dateFormat;
   out.timeFormat = TIME_FORMATS.includes(x.timeFormat) ? x.timeFormat : d.timeFormat;
@@ -171,7 +179,6 @@ export function guessDateProps(dateProps) {
   return { planning, deadline };
 }
 
-/** The planning and deadline properties a Notion source uses: the chosen ones, else the guess. */
 /** The service a source's tasks come from: Google Tasks uses a Google sign-in. */
 export const sourceAccount = (src) => (src && src.type === 'gtasks' ? 'google' : src && src.type);
 
@@ -194,7 +201,7 @@ export function accountConnected(accounts, service, acct) {
 /** True when a source's account is connected. */
 export const sourceConnected = (accounts, src) => (src.type === 'gtasks' ? accountConnected(accounts, 'google', googleAcctOf(src)) : accountConnected(accounts, src.type, acctOf(src)));
 
-
+/** The planning and deadline properties a Notion source uses: the chosen ones, else the guess. */
 export function sourceFields(source, dateProps) {
   if (source.manual) {
     const planning = source.planning && dateProps.includes(source.planning) ? source.planning : null;
