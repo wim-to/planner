@@ -508,7 +508,7 @@ const fieldsOf = (entry) => ({ description: entry.description, start: entry.star
 function TogglPanel({ id, onClose }) {
   const t = useT();
   const dur = useDuration();
-  const entry = useStore((s) => s.togglEntries.find((e) => e.id === id));
+  const entry = useStore((s) => s.togglEntries.find((e) => e.id === id) || s.timeBoard.entries.find((e) => e.id === id));
   const project = useStore((s) => (entry ? s.settings.projects.find((p) => p.id === entry.projectId) : null));
   const now = useStore((s) => s.now);
   const { saveTogglEntry, deleteTogglEntry, togglWorkspaceProjects, platform } = useStore.getState();
@@ -594,8 +594,8 @@ function TogglPanel({ id, onClose }) {
 
 function TimePanel({ id, onClose }) {
   const t = useT();
-  // An entry of the loaded weeks, or one from "Recent".
-  const entry = useStore((s) => s.entries.find((e) => e.id === id) || s.recent.list.find((e) => e.id === id));
+  // An entry of the loaded weeks, of "Recent" or of the Tijd tab's period.
+  const entry = useStore((s) => s.entries.find((e) => e.id === id) || s.recent.list.find((e) => e.id === id) || s.timeBoard.entries.find((e) => e.id === id));
   const project = useStore((s) => (entry ? s.settings.projects.find((p) => p.id === entry.projectId) : null));
   const showNotionLink = useStore((s) => s.settings.showNotionLink);
   const showArchiveAction = useStore((s) => s.settings.showArchiveAction);

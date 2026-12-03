@@ -26,6 +26,7 @@ import { buildSchedule, createNotifier, normalizeNotify } from '../lib/notify.js
 import { createTimerPush } from '../lib/timerPush.js';
 import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, togglEntryBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
 import { translate } from '../i18n.js';
+import { normalizePeriod, periodQuery, periodRange } from '../lib/timePeriod.js';
 
 const POLL_MS = 60000;
 let docs = { settings: null, planning: null };
@@ -41,6 +42,7 @@ const CACHED = ['calendars', 'tasks', 'cu', 'events', 'entries', 'recent', 'togg
 // (by "<acct>:<wid>"), against Toggl's hourly limit (lib/toggl.js shouldLoad).
 const togglLast = new Map();
 const togglProjectsCache = new Map();
+const togglBoardLast = new Map();
 // The Notion, ClickUp, Google Tasks and Toggl clients per account (spec section 3, "Several
 // accounts per connection"): every request of a client carries its account.
 const clientCache = new Map();
@@ -63,9 +65,12 @@ export const sourceId = (project, i) => `${project.id}#${i}`;
 const rawErrText = (e) => (e && e.message) || String(e);
 const SERVICE_NAMES = ['google', 'notion', 'clickup', 'toggl'];
 const DEVICE_KEY = 'planner.device';
-// Planning: four weeks at first, four more each time it is scrolled to the end, at most a year.
+/** The tabs of the top bar: Kalender, Taken and Tijd. */
+export const MAIN_TABS = ['calendar', 'tasks', 'time'];
+// Planning: four weeks at first, four more each time it is scrolled to either end (endless in
+// practice: ten years at most, so a stuck observer can't load without end).
 const SCHEDULE_DAYS = 28;
-const SCHEDULE_MAX_DAYS = 364;
+const SCHEDULE_MAX_DAYS = 3650;
 /** The project of the last timer started on this device (device-only, never synced). */
 export const LAST_TIME_PROJECT_KEY = 'planner.lastTimeProject';
 /** The running timer chosen with "Hier verdergaan" when several run (device-only, never synced). */
@@ -91,7 +96,8 @@ function readDevice(storage) {
   const d = storage.get(DEVICE_KEY) || {};
   // tasksHidden / timeHidden: the projects Taken and Tijd leave out (their own filters, this device only).
   const ids = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string') : []);
-  return { view: d.view || null, anchor: d.anchor || ymd(new Date()), tab: d.tab === 'time' ? 'time' : 'tasks', board: false, dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden) };
+  // main: the tab of the top bar (Kalender, Taken, Tijd); timePeriod: the period the Tijd tab shows.
+  return { main: MAIN_TABS.includes(d.main) ? d.main : 'calendar', view: d.view || null, anchor: d.anchor || ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), timePeriod: normalizePeriod(d.timePeriod) };
 }
 
 export const useStore = create((set, get) => {
@@ -140,7 +146,7 @@ export const useStore = create((set, get) => {
   };
   const saveDevice = () => {
     const s = get();
-    s.platform?.storage.set(DEVICE_KEY, { view: s.device.view, anchor: s.device.anchor, tab: s.device.tab, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden });
+    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, view: s.device.view, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, timePeriod: s.device.timePeriod });
   };
   // The offline copy: everything needed to open and work without a connection.
   const saveCache = () => {
@@ -254,7 +260,7 @@ export const useStore = create((set, get) => {
     settings: defaultSettings(),
     planning: emptyPlanning(),
     syncStatus: 'saved',
-    device: { view: null, anchor: ymd(new Date()), tab: 'tasks', board: false, dockOpen: true, tasksHidden: [], timeHidden: [] },
+    device: { main: 'calendar', view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], timePeriod: { kind: 'week' } },
     accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false }, toggl: { connected: false }, list: { google: [], notion: [], clickup: [], toggl: [] } },
     signingIn: null,
     calendars: [],
@@ -274,6 +280,8 @@ export const useStore = create((set, get) => {
     togglErrors: {},
     // "Recent": the last 15 stopped entries over all time projects.
     recent: { list: [], loading: false, error: null },
+    // The Tijd tab: the Notion and Toggl Track entries of its period (lib/timePeriod.js).
+    timeBoard: { key: null, entries: [], loading: false, errors: {} },
     activeTimerId: null,
     // Windows: the window shows only the mini timer.
     mini: false,
@@ -600,6 +608,14 @@ export const useStore = create((set, get) => {
      * Planning scrolled near its end: four more weeks, loaded through the normal range loading. Only
      * once the days shown so far are loaded, and at most a year ahead.
      */
+    /** Planning scrolled near its top: four weeks earlier, the list keeps its place (Calendar.jsx). */
+    earlierSchedule() {
+      if (get().scheduleLen >= SCHEDULE_MAX_DAYS || !rangeInside(shownRange(), get().loadedRange)) return false;
+      set((s) => ({ device: { ...s.device, anchor: ymd(addDays(parseYMD(s.device.anchor), -SCHEDULE_DAYS)) }, scheduleLen: s.scheduleLen + SCHEDULE_DAYS }));
+      saveDevice();
+      loadShown();
+      return true;
+    },
     moreSchedule() {
       if (get().scheduleLen >= SCHEDULE_MAX_DAYS || !rangeInside(shownRange(), get().loadedRange)) return;
       set((s) => ({ scheduleLen: Math.min(SCHEDULE_MAX_DAYS, s.scheduleLen + SCHEDULE_DAYS) }));
@@ -1364,7 +1380,7 @@ export const useStore = create((set, get) => {
         const list = get().togglProjects().filter((p) => acctOf(p.toggl) === (entry.acct || '0'));
         const byWs = { [entry.workspaceId]: await get().togglWorkspaceProjects(entry.workspaceId, { acct: entry.acct || '0' }).catch(() => []) };
         const [updated] = mapTogglEntries([raw], list, byWs, entry.acct || '0');
-        set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, updated || null) }));
+        set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, updated || null), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, updated || null) } }));
         // Moved to a Toggl project outside this Planner project's scope: it leaves the list.
         if (!updated) set({ panel: null });
         return true;
@@ -1386,7 +1402,7 @@ export const useStore = create((set, get) => {
           return false;
         }
       }
-      set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, null), panel: null }));
+      set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, null), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, null) }, panel: null }));
       return true;
     },
     /** "Hier verdergaan": with several running timers, this device shows and stops this one. */
@@ -1417,6 +1433,64 @@ export const useStore = create((set, get) => {
         }),
       );
       set({ recent: { list: mergeRecent([withQueued('notion', lists.flat(), [...get().recent.list, ...get().entries])]), loading: false, error } });
+    },
+    /**
+     * The Tijd tab's entries: every Notion time database and Toggl Track project, queried for the
+     * chosen period. A failed project keeps what it showed; Toggl's hourly limit is respected.
+     */
+    async loadTimeBoard({ force = false } = {}) {
+      const s = get();
+      const { from, to } = periodRange(s.device.timePeriod, new Date(), s.settings.weekStart);
+      const key = `${from.getTime()}-${to.getTime()}`;
+      const sameKey = s.timeBoard.key === key;
+      set((x) => ({ timeBoard: { ...x.timeBoard, key, loading: true, entries: sameKey ? x.timeBoard.entries : [], errors: sameKey ? x.timeBoard.errors : {} } }));
+      const errors = {};
+      const lists = await Promise.all(
+        get().timeProjects().map(async (p) => {
+          try {
+            const pages = await timeN(p).queryAll(p.time.db, periodQuery(p.time, from, to), 10);
+            return pages.filter((pg) => !pg.archived).map((pg) => entryFromPage(pg, p.time, p.id)).filter((e) => e.start);
+          } catch (e) {
+            errors[p.id] = errText(e);
+            return get().timeBoard.entries.filter((x) => x.projectId === p.id);
+          }
+        }),
+      );
+      const toggl = get().togglProjects();
+      const byAcct = new Map();
+      for (const p of toggl) byAcct.set(acctOf(p.toggl), [...(byAcct.get(acctOf(p.toggl)) || []), p]);
+      const togglLists = await Promise.all(
+        [...byAcct].map(async ([acct, list]) => {
+          const tkey = `board|${key}|${list.map((p) => p.id).join(',')}`;
+          const kept = () => get().timeBoard.entries.filter((x) => x.source === 'toggl' && list.some((p) => p.id === x.projectId));
+          if (!shouldLoad(togglBoardLast.get(acct), tkey, Date.now(), force)) return kept();
+          togglBoardLast.set(acct, { key: tkey, at: Date.now() });
+          try {
+            const raws = await TG(acct).timeEntries(from, to);
+            const byWs = {};
+            for (const wid of new Set(list.map((p) => p.toggl.workspaceId))) {
+              byWs[wid] = await get().togglWorkspaceProjects(wid, { acct }).catch(() => togglProjectsCache.get(`${acct}:${wid}`)?.list || []);
+            }
+            return mapTogglEntries(raws, list, byWs, acct);
+          } catch (e) {
+            for (const p of list) errors[p.id] = isTogglLimit(e) ? t('toggl.limit') : errText(e);
+            return kept();
+          }
+        }),
+      );
+      if (get().timeBoard.key !== key) return;
+      set({ timeBoard: { key, entries: [...withQueued('notion', lists.flat(), get().entries), ...togglLists.flat()], loading: false, errors } });
+    },
+    /** The Tijd tab's period (this week, this month, or two chosen days), then its entries. */
+    setTimePeriod(period) {
+      get().setDevice({ timePeriod: normalizePeriod(period) });
+      get().loadTimeBoard();
+    },
+    /** A tab of the top bar; Tijd loads its period when opened. */
+    setMain(main) {
+      if (!MAIN_TABS.includes(main)) return;
+      get().setDevice({ main });
+      if (main === 'time') get().loadTimeBoard();
     },
     /** ▶ on an entry: a new timer with the same project, description, task, opdracht and extra values. */
     restartEntry(entry) {
@@ -1619,7 +1693,7 @@ export const useStore = create((set, get) => {
         await timeN(entry.projectId).archive(entry.id);
         recentlyStarted.delete(entry.id);
         if (entry.running) timerPush?.stopped(entry.id);
-        set((s) => ({ entries: s.entries.filter((e) => e.id !== entry.id), recent: { ...s.recent, list: s.recent.list.filter((e) => e.id !== entry.id) }, panel: null }));
+        set((s) => ({ entries: s.entries.filter((e) => e.id !== entry.id), recent: { ...s.recent, list: s.recent.list.filter((e) => e.id !== entry.id) }, timeBoard: { ...s.timeBoard, entries: s.timeBoard.entries.filter((e) => e.id !== entry.id) }, panel: null }));
         return true;
       } catch (e) {
         if (isPageGone(e)) {

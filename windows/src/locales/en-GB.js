@@ -43,9 +43,6 @@ export default {
   'view.next': 'Next',
   'view.chooseDate': 'Choose a date',
 
-  'tabs.label': 'Tasks and time',
-  'tabs.tasks': 'Tasks',
-  'tabs.time': 'Time',
   'dock.open': 'Open tasks and time',
   'dock.close': 'Collapse tasks and time',
 
@@ -339,9 +336,6 @@ export default {
   'filter.activeLabel': '{title} (some hidden)',
   'filter.calendarOnly': 'Applies to the calendar. Tasks and Time each have their own filter.',
 
-  'board.open': 'Tasks full screen',
-  'board.title': 'Tasks',
-  'board.close': 'Back to the calendar',
 
   'new.title': 'New',
   'new.kind': 'Type',
@@ -593,4 +587,18 @@ export default {
   'gtasks.completed': 'Task completed',
   'gtasks.deleted': 'Task deleted',
   'gtasks.deleteTitle': 'Delete task?',
+
+  'main.label': 'Sections',
+  'main.calendar': 'Calendar',
+  'main.tasks': 'Tasks',
+  'main.time': 'Time',
+  'period.label': 'Period',
+  'period.week': 'This week',
+  'period.month': 'This month',
+  'period.custom': 'Custom',
+  'period.from': 'From',
+  'period.to': 'To',
+  'period.total': 'Total',
+  'period.none': 'No entries in this period',
+  'time.now': 'now',
 };

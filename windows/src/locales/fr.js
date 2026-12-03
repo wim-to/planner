@@ -43,9 +43,6 @@ export default {
   'view.next': 'Suivant',
   'view.chooseDate': 'Choisir une date',
 
-  'tabs.label': 'Tâches et temps',
-  'tabs.tasks': 'Tâches',
-  'tabs.time': 'Temps',
   'dock.open': 'Ouvrir tâches et temps',
   'dock.close': 'Réduire tâches et temps',
 
@@ -339,9 +336,6 @@ export default {
   'filter.activeLabel': '{title} (certains masqués)',
   'filter.calendarOnly': 'S\'applique à l\'agenda. Tâches et Temps ont chacun leur propre filtre.',
 
-  'board.open': 'Tâches en plein écran',
-  'board.title': 'Tâches',
-  'board.close': 'Retour à l’agenda',
 
   'new.title': 'Nouveau',
   'new.kind': 'Type',
@@ -593,4 +587,18 @@ export default {
   'gtasks.completed': 'Tâche terminée',
   'gtasks.deleted': 'Tâche supprimée',
   'gtasks.deleteTitle': 'Supprimer la tâche ?',
+
+  'main.label': 'Sections',
+  'main.calendar': 'Calendrier',
+  'main.tasks': 'Tâches',
+  'main.time': 'Temps',
+  'period.label': 'Période',
+  'period.week': 'Cette semaine',
+  'period.month': 'Ce mois-ci',
+  'period.custom': 'Personnalisée',
+  'period.from': 'Du',
+  'period.to': 'Au',
+  'period.total': 'Total',
+  'period.none': 'Aucun enregistrement sur cette période',
+  'time.now': 'maintenant',
 };

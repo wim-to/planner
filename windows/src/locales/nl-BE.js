@@ -43,9 +43,6 @@ export default {
   'view.next': 'Volgende',
   'view.chooseDate': 'Kies een datum',
 
-  'tabs.label': 'Taken en tijd',
-  'tabs.tasks': 'Taken',
-  'tabs.time': 'Tijd',
   'dock.open': 'Taken en tijd openen',
   'dock.close': 'Taken en tijd dichtklappen',
 
@@ -339,9 +336,6 @@ export default {
   'filter.activeLabel': '{title} (sommige verborgen)',
   'filter.calendarOnly': 'Geldt voor de agenda. Taken en Tijd hebben elk hun eigen filter.',
 
-  'board.open': 'Taken op volledig scherm',
-  'board.title': 'Taken',
-  'board.close': 'Terug naar de agenda',
 
   'new.title': 'Nieuw',
   'new.kind': 'Soort',
@@ -593,4 +587,18 @@ export default {
   'gtasks.completed': 'Taak voltooid',
   'gtasks.deleted': 'Taak verwijderd',
   'gtasks.deleteTitle': 'Taak verwijderen?',
+
+  'main.label': 'Onderdelen',
+  'main.calendar': 'Kalender',
+  'main.tasks': 'Taken',
+  'main.time': 'Tijd',
+  'period.label': 'Periode',
+  'period.week': 'Deze week',
+  'period.month': 'Deze maand',
+  'period.custom': 'Aangepast',
+  'period.from': 'Van',
+  'period.to': 'Tot en met',
+  'period.total': 'Totaal',
+  'period.none': 'Geen registraties in deze periode',
+  'time.now': 'nu',
 };

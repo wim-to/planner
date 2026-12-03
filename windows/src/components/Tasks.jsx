@@ -1,12 +1,12 @@
-// Taken: deadline buckets in time order (planned tasks inline, with a calendar icon), the Tonen
-// filter (calendar only), Taken's own project filter, the task form of "+" and the full-screen
-// board. The list is also the drop target to unplan a task.
+// Taken: deadline buckets in time order (planned tasks inline, with a calendar icon) in the
+// calendar's sidebar and as columns on the Taken tab, the Tonen filter (calendar only), Taken's own
+// project filter and the task form of "+". The list is also the drop target to unplan a task.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Add20Regular, ArrowMaximize20Regular, ArrowMinimize20Regular, CalendarCheckmark16Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Play16Filled, Play20Regular, ReOrderDotsVertical16Regular } from '@fluentui/react-icons';
+import { Add20Regular, CalendarCheckmark16Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Play16Filled, ReOrderDotsVertical16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { deadlineBuckets } from '../lib/planning.js';
 import { calendarsByAccount } from '../lib/calendars.js';
-import { canTrackTime, taskFieldDefs, taskTargets } from '../lib/newKinds.js';
+import { taskFieldDefs, taskTargets } from '../lib/newKinds.js';
 import { filterActive, setShown, withoutHidden } from '../lib/projectFilter.js';
 import { extraProperties, initialExtraValues } from '../lib/extraFields.js';
 import { sourceAccount, sourceFields } from '../lib/settings.js';
@@ -160,65 +160,39 @@ export function TaskList({ board = false }) {
   );
 }
 
-/**
- * The buttons on the Taken / Tijd tab row for the active tab: Taken has "add task" (the same form
- * as "+" → Taak), its filter and the board; Tijd has "start timer" (the same form as "+" → Timer,
- * only when time tracking is possible) and its filter.
- */
-export function TabActions({ tab }) {
+/** Taken's own buttons (sidebar heading and Taken tab): add a task (the form of "+" → Taak) and its filter. */
+export function TaskActions() {
   const t = useT();
   const openPanel = useStore((s) => s.openPanel);
   const projects = useStore((s) => s.settings.projects);
-  const canTrack = useStore((s) => canTrackTime(s.settings.projects, s.accounts));
-  const hidden = useStore((s) => (tab === 'time' ? s.device.timeHidden : s.device.tasksHidden));
+  const hidden = useStore((s) => s.device.tasksHidden);
   const active = filterActive(hidden, projects);
-  const title = t(tab === 'time' ? 'filter.time' : 'filter.tasks');
+  const title = t('filter.tasks');
   return (
     <>
-      {tab === 'tasks' ? (
-        <IconButton label={t('task.new')} onClick={() => openPanel({ type: 'new', kind: 'task' })}>
-          <Add20Regular />
-        </IconButton>
-      ) : (
-        canTrack && (
-          <IconButton label={t('timer.new')} onClick={() => openPanel({ type: 'new', kind: 'timer' })}>
-            <Play20Regular />
-          </IconButton>
-        )
-      )}
-      <IconButton label={active ? t('filter.activeLabel', { title }) : title} className={`icon-btn${active ? ' has-dot' : ''}`} onClick={() => openPanel({ type: tab === 'time' ? 'timeFilter' : 'tasksFilter' })}>
+      <IconButton label={t('task.new')} onClick={() => openPanel({ type: 'new', kind: 'task' })}>
+        <Add20Regular />
+      </IconButton>
+      <IconButton label={active ? t('filter.activeLabel', { title }) : title} className={`icon-btn${active ? ' has-dot' : ''}`} onClick={() => openPanel({ type: 'tasksFilter' })}>
         {active ? <Filter20Filled /> : <Filter20Regular />}
       </IconButton>
-      {tab === 'tasks' && <BoardButton />}
     </>
   );
 }
 
-/** Opens Taken as a board (on the Taken / Tijd tab row). */
-export function BoardButton() {
+/** The Taken tab: every deadline bucket as a column, with Taken's buttons above. */
+export function TasksBoard() {
   const t = useT();
-  const setDevice = useStore((s) => s.setDevice);
   return (
-    <IconButton label={t('board.open')} onClick={() => setDevice({ board: true })}>
-      <ArrowMaximize20Regular />
-    </IconButton>
-  );
-}
-
-export function Board() {
-  const t = useT();
-  const setDevice = useStore((s) => s.setDevice);
-  return (
-    <div className="board" role="region" aria-label={t('board.title')}>
-      <div className="row" style={{ padding: '10px 12px', borderBottom: '1px solid var(--border)', background: 'var(--surface)' }}>
-        <h2 style={{ fontSize: 16 }} className="grow">
-          {t('board.title')}
-        </h2>
-        <IconButton label={t('board.close')} onClick={() => setDevice({ board: false })}>
-          <ArrowMinimize20Regular />
-        </IconButton>
+    <div className="board-view">
+      <div className="board-bar">
+        <h2 className="grow">{t('main.tasks')}</h2>
+        <TaskActions />
       </div>
-      <TaskList board />
+      <div className="board-body">
+        <SourceErrors />
+        <TaskList board />
+      </div>
     </div>
   );
 }
@@ -233,8 +207,6 @@ export function TabFilterPanel({ tab, onClose }) {
   const field = tab === 'time' ? 'timeHidden' : 'tasksHidden';
   const hidden = useStore((s) => s.device[field]);
   const setDevice = useStore((s) => s.setDevice);
-  const grouped = useStore((s) => s.settings.groupByProject);
-  const updateSettings = useStore((s) => s.updateSettings);
   // Tijd lists the projects that record time (a Notion time database or Toggl Track).
   const list = tab === 'time' ? projects.filter((p) => p.time || p.toggl) : projects;
   return (
@@ -250,12 +222,6 @@ export function TabFilterPanel({ tab, onClose }) {
             </label>
           ))}
         </fieldset>
-      )}
-      {tab === 'time' && (
-        <label className="check">
-          <input type="checkbox" checked={grouped} onChange={(e) => updateSettings((x) => ({ ...x, groupByProject: e.target.checked }))} />
-          {t('time.groupByProject')}
-        </label>
       )}
     </SidePanel>
   );

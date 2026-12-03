@@ -43,9 +43,6 @@ export default {
   'view.next': 'Weiter',
   'view.chooseDate': 'Datum wählen',
 
-  'tabs.label': 'Aufgaben und Zeit',
-  'tabs.tasks': 'Aufgaben',
-  'tabs.time': 'Zeit',
   'dock.open': 'Aufgaben und Zeit öffnen',
   'dock.close': 'Aufgaben und Zeit einklappen',
 
@@ -339,9 +336,6 @@ export default {
   'filter.activeLabel': '{title} (einige ausgeblendet)',
   'filter.calendarOnly': 'Gilt für den Kalender. Aufgaben und Zeit haben jeweils einen eigenen Filter.',
 
-  'board.open': 'Aufgaben im Vollbild',
-  'board.title': 'Aufgaben',
-  'board.close': 'Zurück zum Kalender',
 
   'new.title': 'Neu',
   'new.kind': 'Art',
@@ -593,4 +587,18 @@ export default {
   'gtasks.completed': 'Aufgabe erledigt',
   'gtasks.deleted': 'Aufgabe gelöscht',
   'gtasks.deleteTitle': 'Aufgabe löschen?',
+
+  'main.label': 'Bereiche',
+  'main.calendar': 'Kalender',
+  'main.tasks': 'Aufgaben',
+  'main.time': 'Zeit',
+  'period.label': 'Zeitraum',
+  'period.week': 'Diese Woche',
+  'period.month': 'Dieser Monat',
+  'period.custom': 'Benutzerdefiniert',
+  'period.from': 'Von',
+  'period.to': 'Bis',
+  'period.total': 'Gesamt',
+  'period.none': 'Keine Einträge in diesem Zeitraum',
+  'time.now': 'jetzt',
 };

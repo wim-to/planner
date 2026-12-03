@@ -1,7 +1,8 @@
-// The shell: top bar, calendar, the Taken / Tijd sidebar (wide) or dock (narrow), panels,
-// keyboard shortcuts, settings and the first-run setup. Forms open in the side panel (Panels.jsx).
+// The shell: the top bar with the tabs Kalender, Taken and Tijd, the calendar with the Taken
+// sidebar (wide) or dock (narrow), the Taken and Tijd boards, panels, keyboard shortcuts, settings
+// and the first-run setup. Forms open in the side panel (Panels.jsx).
 import { useEffect, useRef, useState } from 'react';
-import { Add20Regular, ArrowClockwise20Regular, CalendarToday20Regular, CloudArrowUp20Regular, CloudOff20Regular, ChevronDown16Regular, ChevronLeft20Regular, ChevronRight20Regular, ChevronUp16Regular, Filter20Filled, Filter20Regular, PictureInPicture20Regular, Search20Regular, Settings20Regular } from '@fluentui/react-icons';
+import { Add20Regular, ArrowClockwise20Regular, CalendarLtr20Regular, CalendarToday20Regular, Clock20Regular, TaskListLtr20Regular, CloudArrowUp20Regular, CloudOff20Regular, ChevronDown16Regular, ChevronLeft20Regular, ChevronRight20Regular, ChevronUp16Regular, Filter20Filled, Filter20Regular, PictureInPicture20Regular, Search20Regular, Settings20Regular } from '@fluentui/react-icons';
 import { useStore } from './store/useStore.js';
 import { parseYMD, periodTitle, shiftAnchor, viewRange } from './lib/dates.js';
 import { SHORTCUTS, shortcutFor } from './lib/commands.js';
@@ -9,8 +10,8 @@ import { ONBOARDING_KEY, currentStep } from './lib/onboarding.js';
 import { intlLocale, resolveLang } from './i18n.js';
 import { BrandMark, Confirm, Dialog, IconButton, Segmented, Toasts, useLocale, useMedia, useT } from './components/ui.jsx';
 import { Calendar } from './components/Calendar.jsx';
-import { Board, TabActions, TaskList } from './components/Tasks.jsx';
-import { MiniTimer, TimePane, TimerChip } from './components/Time.jsx';
+import { TaskActions, TaskList, TasksBoard } from './components/Tasks.jsx';
+import { MiniTimer, TimeBoard, TimerChip } from './components/Time.jsx';
 import { Panel } from './components/Panels.jsx';
 import { Onboarding } from './components/Onboarding.jsx';
 import { defaultView } from './lib/settings.js';
@@ -38,7 +39,6 @@ export function App() {
   const ready = useStore((s) => s.ready);
   const accounts = useStore((s) => s.accounts);
   const platform = useStore((s) => s.platform);
-  const board = useStore((s) => s.device.board);
   const mini = useStore((s) => s.mini);
   const [onboarding, setOnboarding] = useState(null);
   const [help, setHelp] = useState(false);
@@ -79,7 +79,6 @@ export function App() {
     <div className="app">
       <TopBar />
       <Main />
-      {board && <Board />}
       <Panel />
       {help && <HelpDialog onClose={() => setHelp(false)} />}
       <Confirm />
@@ -102,7 +101,6 @@ function useShortcuts({ blocked, openHelp }) {
       if (action === 'escape') {
         if (s.confirm || isBlocked) return;
         if (s.panel) s.closePanel();
-        else if (s.device.board) s.setDevice({ board: false });
         return;
       }
       if (isBlocked || s.confirm) return;
@@ -112,6 +110,8 @@ function useShortcuts({ blocked, openHelp }) {
         return;
       }
       if (s.panel && action !== 'help') return;
+      // The calendar's keys (views, today, next, previous) work on the Kalender tab only.
+      if (s.device.main !== 'calendar' && (action.startsWith('view:') || action === 'today' || action === 'next' || action === 'prev')) return;
       e.preventDefault();
       const view = s.device.view || defaultView(s.settings.view, window.innerWidth);
       if (action.startsWith('view:')) s.setView(action.slice(5));
@@ -125,43 +125,51 @@ function useShortcuts({ blocked, openHelp }) {
   }, []);
 }
 
-function TopBar() {
+/** Kalender, Taken and Tijd: the app's three tabs, next to its name. */
+function MainTabs() {
+  const t = useT();
+  const main = useStore((s) => s.device.main);
+  const setMain = useStore((s) => s.setMain);
+  const tabs = [
+    ['calendar', t('main.calendar'), <CalendarLtr20Regular key="i" />],
+    ['tasks', t('main.tasks'), <TaskListLtr20Regular key="i" />],
+    ['time', t('main.time'), <Clock20Regular key="i" />],
+  ];
+  const onKey = (e) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    const i = tabs.findIndex(([id]) => id === main);
+    const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length][0];
+    setMain(next);
+    document.getElementById(`main-${next}`)?.focus();
+  };
+  return (
+    <nav className="main-tabs" role="tablist" aria-label={t('main.label')} onKeyDown={onKey}>
+      {tabs.map(([id, label, icon]) => (
+        <button key={id} id={`main-${id}`} type="button" role="tab" aria-selected={main === id} aria-controls="main-pane" tabIndex={main === id ? 0 : -1} title={label} onClick={() => setMain(id)}>
+          {icon}
+          <span className="main-tab-label">{label}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+/** The calendar's own controls: Vandaag, previous, next and the period (Kalender tab only). */
+function CalendarNav() {
   const t = useT();
   const locale = useLocale();
   const view = useStore((s) => s.device.view || defaultView(s.settings.view, window.innerWidth));
   const anchor = useStore((s) => s.device.anchor);
   const weekStart = useStore((s) => s.settings.weekStart);
-  const { setView, setAnchor, openPanel, refreshNow, platform } = useStore.getState();
-  const google = useStore((s) => s.accounts.google.connected);
-  const [refreshing, setRefreshing] = useState(false);
+  const { setAnchor } = useStore.getState();
   const phone = useMedia('(max-width: 599px)');
-  const refresh = async () => {
-    setRefreshing(true);
-    try {
-      await refreshNow();
-    } finally {
-      setRefreshing(false);
-    }
-  };
-  // A dot on "Tonen" when a calendar or project is hidden.
-  const filtered = useStore((s) => s.calendars.some((c) => !s.calOn(c.id)) || s.settings.projects.some((p) => p.hidden));
   const a = parseYMD(anchor);
   const title = periodTitle(view, a, viewRange(view, a, weekStart).days, locale);
   const monthOpen = useStore((s) => s.monthOpen);
   const toggleMonth = useStore((s) => s.toggleMonth);
-  const views = [
-    ['day', t('view.day')],
-    ['3day', t('view.3day')],
-    ['week', t('view.week')],
-    ['month', t('view.month')],
-    ['schedule', t('view.schedule')],
-  ];
   return (
-    <header className="topbar">
-      <div className="brand">
-        <BrandMark />
-        <span>Planner</span>
-      </div>
+    <>
       {phone ? (
         // On a phone the top bar has room for two rows only: Vandaag is an icon there, as in Google Calendar.
         <IconButton label={t('view.today')} onClick={() => setAnchor(new Date())}>
@@ -185,8 +193,24 @@ function TopBar() {
           {monthOpen ? <ChevronUp16Regular /> : <ChevronDown16Regular />}
         </button>
       </h1>
-      <TimerChip />
-      <span className="topbar-break" aria-hidden="true" />
+    </>
+  );
+}
+
+/** The view switch (Dag, 3 dagen, Week, Maand, Planning): Kalender tab only. */
+function ViewSwitch() {
+  const t = useT();
+  const view = useStore((s) => s.device.view || defaultView(s.settings.view, window.innerWidth));
+  const setView = useStore((s) => s.setView);
+  const views = [
+    ['day', t('view.day')],
+    ['3day', t('view.3day')],
+    ['week', t('view.week')],
+    ['month', t('view.month')],
+    ['schedule', t('view.schedule')],
+  ];
+  return (
+    <>
       <span className="wide-only">
         <Segmented label={t('view.label')} value={view} options={views} onChange={setView} />
       </span>
@@ -197,10 +221,42 @@ function TopBar() {
           </option>
         ))}
       </select>
+    </>
+  );
+}
+
+function TopBar() {
+  const t = useT();
+  const main = useStore((s) => s.device.main);
+  const { openPanel, refreshNow, platform } = useStore.getState();
+  const google = useStore((s) => s.accounts.google.connected);
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await refreshNow();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+  // A dot on "Tonen" when a calendar or project is hidden.
+  const filtered = useStore((s) => s.calendars.some((c) => !s.calOn(c.id)) || s.settings.projects.some((p) => p.hidden));
+  const calendar = main === 'calendar' || !google;
+  return (
+    <header className="topbar">
+      <div className="brand">
+        <BrandMark />
+        <span>Planner</span>
+      </div>
+      {google && <MainTabs />}
+      {calendar ? <CalendarNav /> : <span className="grow" />}
+      <TimerChip />
+      <span className="topbar-break" aria-hidden="true" />
+      {calendar && <ViewSwitch />}
       <IconButton label={t('search.open')} className="icon-btn topbar-top" onClick={() => openPanel({ type: 'search' })}>
         <Search20Regular />
       </IconButton>
-      {google && (
+      {google && calendar && (
         <IconButton label={filtered ? t('filter.titleActive') : t('filter.title')} className={`icon-btn${filtered ? ' has-dot' : ''}`} onClick={() => openPanel({ type: 'filter' })}>
           {filtered ? <Filter20Filled /> : <Filter20Regular />}
         </IconButton>
@@ -261,6 +317,7 @@ function Main() {
   const google = useStore((s) => s.accounts.google.connected);
   const signIn = useStore((s) => s.signIn);
   const signingIn = useStore((s) => s.signingIn);
+  const main = useStore((s) => s.device.main);
   if (!google) {
     return (
       <main className="welcome">
@@ -276,8 +333,22 @@ function Main() {
       </main>
     );
   }
+  if (main === 'tasks') {
+    return (
+      <main className="main-board" id="main-pane" role="tabpanel" aria-labelledby="main-tasks">
+        <TasksBoard />
+      </main>
+    );
+  }
+  if (main === 'time') {
+    return (
+      <main className="main-board" id="main-pane" role="tabpanel" aria-labelledby="main-time">
+        <TimeBoard />
+      </main>
+    );
+  }
   return (
-    <div className="main">
+    <div className="main" id="main-pane" role="tabpanel" aria-labelledby="main-calendar">
       <main className="cal-wrap" aria-label={t('cal.label')}>
         <Calendar />
       </main>
@@ -286,44 +357,27 @@ function Main() {
   );
 }
 
-function SideTabs({ children, onTab }) {
+/** The heading of the Taken sidebar or dock: "Taken" with its add and filter buttons. */
+function TasksHead({ children }) {
   const t = useT();
-  const tab = useStore((s) => s.device.tab);
-  const setDevice = useStore((s) => s.setDevice);
-  const pick = onTab || setDevice;
   return (
-    <div className="tabs">
-      <div role="tablist" className="row grow" style={{ gap: 4 }}>
-        {['tasks', 'time'].map((x) => (
-          <button key={x} type="button" role="tab" id={`tab-${x}`} aria-selected={tab === x} aria-controls="side-pane" onClick={() => pick({ tab: x, dockOpen: true })}>
-            {t(`tabs.${x}`)}
-          </button>
-        ))}
-      </div>
-      {/* The active tab's actions (add, filter, board) sit on the tab row, so the list gets the room below. */}
-      <TabActions tab={tab} />
+    <div className="tabs side-head">
+      <h2 className="grow">{t('main.tasks')}</h2>
+      <TaskActions />
       {children}
     </div>
   );
 }
 
-function SidePane() {
-  const tab = useStore((s) => s.device.tab);
-  return (
-    <>
-      <div className="pane" id="side-pane" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-        {tab === 'tasks' ? <TaskList /> : <TimePane />}
-      </div>
-    </>
-  );
-}
-
+/** Next to the calendar: the tasks to drag onto it (and the drop zone to unplan one). */
 function Sidebar() {
   const t = useT();
   return (
-    <aside className="sidebar" aria-label={t('tabs.label')}>
-      <SideTabs />
-      <SidePane />
+    <aside className="sidebar" aria-label={t('main.tasks')}>
+      <TasksHead />
+      <div className="pane">
+        <TaskList />
+      </div>
     </aside>
   );
 }
@@ -334,7 +388,7 @@ function Dock() {
   const monthOpen = useStore((s) => s.monthOpen);
   const toggleMonth = useStore((s) => s.toggleMonth);
   const setDevice = useStore((s) => s.setDevice);
-  // While the month is folded out under the title, the dock folds down to its tab row so the whole
+  // While the month is folded out under the title, the dock folds down to its heading so the whole
   // month fits above it (on a phone there is no room for both). Opening the dock folds the month back.
   const open = dockOpen && !monthOpen;
   const show = (patch) => {
@@ -342,13 +396,17 @@ function Dock() {
     setDevice(patch);
   };
   return (
-    <section className={`dock ${open ? '' : 'closed'}`} aria-label={t('tabs.label')}>
-      <SideTabs onTab={show}>
+    <section className={`dock ${open ? '' : 'closed'}`} aria-label={t('main.tasks')}>
+      <TasksHead>
         <IconButton label={open ? t('dock.close') : t('dock.open')} aria-expanded={open} onClick={() => show({ dockOpen: !open })}>
           {open ? <ChevronDown16Regular /> : <ChevronUp16Regular />}
         </IconButton>
-      </SideTabs>
-      {open && <SidePane />}
+      </TasksHead>
+      {open && (
+        <div className="pane">
+          <TaskList />
+        </div>
+      )}
     </section>
   );
 }

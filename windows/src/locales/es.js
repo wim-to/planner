@@ -43,9 +43,6 @@ export default {
   'view.next': 'Siguiente',
   'view.chooseDate': 'Elige una fecha',
 
-  'tabs.label': 'Tareas y tiempo',
-  'tabs.tasks': 'Tareas',
-  'tabs.time': 'Tiempo',
   'dock.open': 'Abrir tareas y tiempo',
   'dock.close': 'Contraer tareas y tiempo',
 
@@ -339,9 +336,6 @@ export default {
   'filter.activeLabel': '{title} (algunos ocultos)',
   'filter.calendarOnly': 'Se aplica al calendario. Tareas y Tiempo tienen cada uno su propio filtro.',
 
-  'board.open': 'Tareas a pantalla completa',
-  'board.title': 'Tareas',
-  'board.close': 'Volver al calendario',
 
   'new.title': 'Nuevo',
   'new.kind': 'Tipo',
@@ -593,4 +587,18 @@ export default {
   'gtasks.completed': 'Tarea completada',
   'gtasks.deleted': 'Tarea eliminada',
   'gtasks.deleteTitle': '¿Eliminar la tarea?',
+
+  'main.label': 'Secciones',
+  'main.calendar': 'Calendario',
+  'main.tasks': 'Tareas',
+  'main.time': 'Tiempo',
+  'period.label': 'Periodo',
+  'period.week': 'Esta semana',
+  'period.month': 'Este mes',
+  'period.custom': 'Personalizado',
+  'period.from': 'Desde',
+  'period.to': 'Hasta',
+  'period.total': 'Total',
+  'period.none': 'No hay registros en este periodo',
+  'time.now': 'ahora',
 };

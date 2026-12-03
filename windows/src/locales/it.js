@@ -43,9 +43,6 @@ export default {
   'view.next': 'Successivo',
   'view.chooseDate': 'Scegli una data',
 
-  'tabs.label': 'Attività e tempo',
-  'tabs.tasks': 'Attività',
-  'tabs.time': 'Tempo',
   'dock.open': 'Apri attività e tempo',
   'dock.close': 'Comprimi attività e tempo',
 
@@ -339,9 +336,6 @@ export default {
   'filter.activeLabel': '{title} (alcuni nascosti)',
   'filter.calendarOnly': 'Vale per il calendario. Attività e Tempo hanno ciascuno il proprio filtro.',
 
-  'board.open': 'Attività a schermo intero',
-  'board.title': 'Attività',
-  'board.close': 'Torna al calendario',
 
   'new.title': 'Nuovo',
   'new.kind': 'Tipo',
@@ -593,4 +587,18 @@ export default {
   'gtasks.completed': 'Attività completata',
   'gtasks.deleted': 'Attività eliminata',
   'gtasks.deleteTitle': "Eliminare l'attività?",
+
+  'main.label': 'Sezioni',
+  'main.calendar': 'Calendario',
+  'main.tasks': 'Attività',
+  'main.time': 'Tempo',
+  'period.label': 'Periodo',
+  'period.week': 'Questa settimana',
+  'period.month': 'Questo mese',
+  'period.custom': 'Personalizzato',
+  'period.from': 'Dal',
+  'period.to': 'Al',
+  'period.total': 'Totale',
+  'period.none': 'Nessuna registrazione in questo periodo',
+  'time.now': 'ora',
 };
