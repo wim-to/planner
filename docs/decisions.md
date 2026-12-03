@@ -817,6 +817,18 @@ to edit in Toggl.
   device (Android: its own no-backup file, never in Android's backup). No new permission: online
   or offline is read from the answers, not from Android's network state.
 
+## 2026-12-03: Keep the weeks loaded before
+
+- Wim found the phone loading "everything on the spot all the time". Each load still asks for the
+  month(s) around what is shown, but what was loaded before now stays next to it, up to 120 days,
+  and the weeks two further either way load as soon as the shown days come within a week of the
+  edge. Same rules on Windows and the website (`lib/loadedSpan.js`) and Android (`LoadedSpan`).
+- Start, sign-in, Vernieuwen and a change of calendars or projects keep only the new window, so
+  stale weeks never linger after those. An old running timer never stays from before: it always
+  comes from the new load.
+- No new data is stored: the app's own cache file (Android) and offline copy (Windows) hold the
+  longer stretch, nothing on the server.
+
 ## 2026-12-02: Android feedback round (four screen recordings)
 
 - **Tasks on any event:** a task dropped on any timed event that is not a slot is linked to it in

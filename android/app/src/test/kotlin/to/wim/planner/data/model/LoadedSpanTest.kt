@@ -1,0 +1,67 @@
+package to.wim.planner.data.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LoadedSpanTest {
+    private val d = Dates.DAY
+
+    private data class Item(val id: String, val start: Long, val end: Long, val running: Boolean = false)
+
+    private fun merge(old: List<Item>, loaded: List<Item>, from: Long, to: Long, span: Pair<Long, Long>) =
+        LoadedSpan.merge(old, loaded, from, to, span, { it.start }, { it.end }, { it.id }, keep = { !it.running })
+
+    @Test fun nothingLoadedYetGivesTheNewStretch() {
+        assertEquals(10 * d to 50 * d, LoadedSpan.span(0, 0, 10 * d, 50 * d))
+    }
+
+    @Test fun touchingStretchesGrowTogether() {
+        assertEquals(0L to 80 * d, LoadedSpan.span(0, 40 * d, 40 * d, 80 * d))
+        assertEquals(0L to 80 * d, LoadedSpan.span(30 * d, 80 * d, 0, 45 * d))
+    }
+
+    @Test fun aJumpFarAwayStartsOver() {
+        assertEquals(200 * d to 240 * d, LoadedSpan.span(0, 40 * d, 200 * d, 240 * d))
+    }
+
+    @Test fun tooLongIsCutOnTheOldSide() {
+        // Forward: the oldest days go.
+        assertEquals(30 * d to 150 * d, LoadedSpan.span(0, 110 * d, 100 * d, 150 * d))
+        // Back: the latest days go, the new stretch stays whole.
+        assertEquals(0L to 120 * d, LoadedSpan.span(40 * d, 150 * d, 0, 50 * d))
+    }
+
+    @Test fun mergeKeepsOldOutsideAndTakesTheNewInside() {
+        val old = listOf(
+            Item("before", 5 * d, 5 * d + 3600_000),
+            Item("inside-old", 25 * d, 25 * d + 3600_000),
+            Item("across", 19 * d, 21 * d),
+            Item("too-far", -50 * d, -49 * d),
+        )
+        val loaded = listOf(Item("inside-new", 26 * d, 26 * d + 3600_000), Item("across", 19 * d, 22 * d))
+        val out = merge(old, loaded, 20 * d, 40 * d, 0L to 40 * d)
+        assertEquals(listOf("before", "inside-new", "across"), out.map { it.id })
+        // The one loaded again is the new version.
+        assertEquals(22 * d, out.first { it.id == "across" }.end)
+    }
+
+    @Test fun anOldRunningTimerNeverStays() {
+        val out = merge(listOf(Item("run", 5 * d, 5 * d, running = true)), emptyList(), 20 * d, 40 * d, 0L to 40 * d)
+        assertTrue(out.isEmpty())
+    }
+
+    @Test fun pointItemsCountByTheirStart() {
+        val old = listOf(Item("at-from", 20 * d, 20 * d), Item("just-before", 20 * d - 1, 20 * d - 1))
+        assertEquals(listOf("just-before"), merge(old, emptyList(), 20 * d, 40 * d, 0L to 40 * d).map { it.id })
+    }
+
+    @Test fun prefetchNearTheEdgeOnly() {
+        assertTrue(LoadedSpan.nearEdge(35 * d, 42 * d, 0, 45 * d))
+        assertTrue(LoadedSpan.nearEdge(3 * d, 10 * d, 0, 45 * d))
+        assertFalse(LoadedSpan.nearEdge(20 * d, 27 * d, 0, 45 * d))
+        // Not loaded at all: that is a normal load, not a prefetch.
+        assertFalse(LoadedSpan.nearEdge(50 * d, 57 * d, 0, 45 * d))
+    }
+}

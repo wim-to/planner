@@ -76,7 +76,7 @@ planner/
 │       │   ├── guests.js             Guest chips, suggestions and the attendees written to Google
 │       │   ├── calendars.js          Calendars of others: grouping, busy-only events, the address to add one by
 │       │   ├── onboarding.js         First-run steps
-│       │   ├── dates.js, pkce.js, webSession.js
+│       │   ├── dates.js, loadedSpan.js, pkce.js, webSession.js
 │       └── locales/                  nl-BE (default), en-GB, fr, de, es, it
 └── android/                          Android app (Gradle project root)
     ├── build.gradle.kts              Plugin declarations (versions come from the catalog)
@@ -104,7 +104,7 @@ planner/
             │   ├── data/
             │   │   ├── api/          GoogleCalendarClient, GoogleTasksClient, GoogleScope, NotionClient, ClickUpClient, SyncClient, PushClient, Http (retries)
             │   │   ├── auth/         Accounts and Auth: PKCE sign-in through the server, token renewal
-            │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Guests, Agenda, TaskProps, SyncMerge, Outbox (offline writes)
+            │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Guests, Agenda, LoadedSpan (weeks kept loaded), TaskProps, SyncMerge, Outbox (offline writes)
             │   │   └── repo/         PlannerRepository, DocSyncer (synced documents), PushRegistrar (push token), AndroidStores (DataStore, tokens, offline copy, outbox file), Notices
             │   ├── notify/           Notifications, Alarms, Background (reschedule, timer notification), Receivers (reminder, Stop, boot, refresh job), TimerPushService (timer pushes)
             │   ├── widget/           Widgets.kt: the five Glance widgets and their receivers
