@@ -12,6 +12,18 @@ would swallow that touch). The PC drags the block's bottom edge. Both use the sa
 got from where it pressed (`HoldTracker`), not the path it travelled: a real finger's jitter adds
 up past the touch slop.
 
+## 2026-12-03: Complete tasks on request, date filter in Taken
+
+Wim asked for "Alleen onvoltooide taken" next to "Alleen taken die aan mij toegewezen zijn". A new
+synced source key `openOnly` (default true, so older documents and apps keep loading open tasks
+only). Switched off, complete tasks load too, but Taken shows them only when its filter's
+"Voltooide taken tonen" is on (device-only, off by default), so nothing changes until both are
+chosen. Notion loads only the complete pages edited in the last 90 days, so a database with years
+of finished work does not load thousands of pages (ClickUp and Google Tasks page through their own
+lists as before). The calendar and reminders keep skipping complete tasks. The date filter of
+Taken (deadline or planning in a period, without a date, or between two days) is device-only like
+the other filters.
+
 ## 2026-12-03: Kalender, Taken and Tijd tabs, one task-source model, Toggl timers, property filters
 
 Wim's feedback round of 2026-12-03, on Windows, the website and Android alike (calendar sync is

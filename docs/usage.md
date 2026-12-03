@@ -28,16 +28,16 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 ## 3. Tasks and time slots
 
 - Next to the calendar (on a phone, the panel at the bottom) and in the **Taken** tab you find the open tasks of your projects, grouped by deadline: **Te laat**, **Vandaag**, **Morgen**, **Rest van deze week**, **Volgende week**, **Over twee weken**, **Rest van deze maand**, **Volgende maand**, **Later** and **Zonder deadline**.
-- The filter button of **Taken** also filters on status, priority, tags, people and other properties, and **Groeperen** shows the tasks per deadline or per project. **Filters wissen** clears them.
+- The filter button of **Taken** also filters on status, priority, tags, people and other properties, on a **Datum** (deadline or planning: this week, next week, between two days, …), and **Groeperen** shows the tasks per deadline or per project. **Voltooide taken tonen** shows complete tasks of sources where **Alleen onvoltooide taken** is off. **Filters wissen** clears the property filters.
 - **Drag a task into the calendar** to plan it (in **Maand** and **Planning**: onto a day, for the whole day). While you drag, the time slots and meetings it can go into are outlined. Where the planning goes depends on the task source: if it has a planning date, it is written there; if it only has a deadline, Planner keeps the planning itself.
-- **Task sources** (**Instellingen › Projecten › Bewerken**): for a Notion database choose which date property is the **Planning** and which the **Deadline** (or **Geen**). A ClickUp list or Google Tasks list has one date: choose whether it is the deadline or the planning. A source with only a planning shows its tasks in the calendar only. **Alleen taken die aan mij toegewezen zijn** limits a Notion database or ClickUp source to your own tasks.
+- **Task sources** (**Instellingen › Projecten › Bewerken**): for a Notion database choose which date property is the **Planning** and which the **Deadline** (or **Geen**). A ClickUp list or Google Tasks list has one date: choose whether it is the deadline or the planning. A source with only a planning shows its tasks in the calendar only. **Alleen taken die aan mij toegewezen zijn** limits a Notion database or ClickUp source to your own tasks. Switch off **Alleen onvoltooide taken** to also load complete tasks (Notion: those changed in the last 90 days).
 - **Drag a task onto a time slot** to add it to that slot, or onto a meeting to link it. A time slot lists its tasks in order; reorder or remove them in its panel.
 - Click a task to open it: status, deadline, planning, and a link to open it in Notion, ClickUp or Google Tasks. A Google Tasks task also has **Notities**, **Voltooid** (undo opens it again) and delete (it asks first).
 - **Google Tasks**: in **Instellingen**, a project's **Google Tasks-lijst toevoegen** adds one of your Google Tasks lists as a task source; it uses your Google sign-in. A sign-in from before Google Tasks support shows **Opnieuw aanmelden**: sign in to Google once more.
 
 ## 4. Tracking time
 
-- Press ▶ next to a task to start a timer for it at once, ▶ in a task's panel to open the new-timer form with the task filled in, or **+ › Timer** for a new one. Forgot to start it? Fill in **Start** (empty: now; a time later than now is yesterday). It is a row in the project's Notion time-tracking database, the same as Time Tracker for Notion, so a timer started in either app shows in both.
+- Press ▶ next to a task to start a timer for it at once, ▶ in a task's panel to open the new-timer form with the task filled in, or **+ › Timer** for a new one. Forgot to start it? Change **Begonnen om**, which shows the current time (a time later than now is yesterday). It is a row in the project's Notion time-tracking database, the same as Time Tracker for Notion, so a timer started in either app shows in both.
 - The running timer is shown at the top; ■ stops it. Click it to change its description, start time or extra fields, or fill in **Einde** to stop it at an earlier time (empty: now; a time before the start is the next day). The stop is rounded the same way as a normal stop. If the project asks for a description, Planner asks for it at stop. **Timer verwijderen** cancels a running timer, also when required fields are empty.
 - Changes to a running timer save by themselves: the description shortly after you stop typing (Enter or clicking elsewhere saves at once), the start time and the extra fields a moment after a change. If **Einde** is before the start, Planner asks **Bedoel je de volgende dag?**
 - Without a description, the Notion page is named after the start date (for example 28/11/2026); Planner shows such a timer without a description.
@@ -61,7 +61,7 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 
 - **Accounts**: connect or disconnect (**Loskoppelen**) Google, Notion and ClickUp. **Pagina's kiezen** (Notion) opens Notion's page picker again, to share more databases with Planner.
 - **Agenda's**: which calendars to show, their colours (Google Calendar's colours, or any other), and the calendar for time slots.
-- **Tonen** (the filter button in the top bar) hides calendars and projects; it shows a dot while something is hidden.
+- **Agenda** (the filter button in the top bar) hides calendars and projects; it shows a dot while something is hidden.
 - **Projecten**: name, colour, task sources and time tracking per project; order with the arrows.
 - **Weergave**: theme, language, first day of the week, default view, the hours a day shows, **Datumnotatie** (DD/MM/YYYY, MM/DD/YYYY or YYYY-MM-DD) and **Tijdnotatie** (24 uur or 12 uur, for example 02:05 PM), the same choices as Time Tracker for Notion. **Toon "Openen in Notion"** and **Toon verwijderen** hide those buttons on time entries when turned off.
 - **Meldingen**: reminders for appointments (from Google Calendar), for planned tasks and deadlines (how long before, and at what time for whole-day items), and when a timer runs for many hours. On the website reminders only come while Planner is open in the browser.
@@ -93,7 +93,7 @@ The Android app works like the website and Windows, with these differences:
 - **New:** the + button offers Afspraak, Tijdslot and Timer. Tapping an empty spot in the calendar
   makes a new event there. In the month view, a day without events has **Afspraak toevoegen**. The
   timer button at the top starts a new timer. Pull down to refresh.
-- **Timer:** a new timer has an optional **Start** (empty: now). Tap the timer bar to change the
+- **Timer:** a new timer shows the current time as **Begonnen om**; change it if you started earlier. Tap the timer bar to change the
   description, extra fields, date or **Start**, or to set **Einde** (empty: now) to stop it at that time;
   **Stoppen** saves and stops, **Timer verwijderen** throws the timer away without recording it.
   The project's extra fields show in the same places as on the PC.

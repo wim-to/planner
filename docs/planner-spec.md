@@ -72,10 +72,10 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   slotCal: <calendarId>|null,            // the "Planner" calendar for time slots
   projects: [ { id, name, color: "#hex", hidden: bool,
      sources: [ {type: "notion", db: <databaseId>, title, planning: <date prop>|null, deadline: <date prop>|null,
-                 manual: bool, mine: bool, assignee: <people prop>|null, acct?},
+                 manual: bool, mine: bool, assignee: <people prop>|null, openOnly: bool, acct?},
                 {type: "clickup", level: "workspace"|"space"|"folder"|"list", id, title, mine: bool,
-                 dateIs: "deadline"|"planning", acct?},
-                {type: "gtasks", id: <listId>, title, dateIs: "deadline"|"planning", acct?} ],
+                 dateIs: "deadline"|"planning", openOnly: bool, acct?},
+                {type: "gtasks", id: <listId>, title, dateIs: "deadline"|"planning", openOnly: bool, acct?} ],
      time: null | { db: <time-entries databaseId>, title: <title prop>, date: <date prop>,
                     status: <status/select prop>, running: <option>, done: <option>,
                     taskRelation: <relation prop>|null, opdracht: null,
@@ -113,6 +113,9 @@ it. A ClickUp or Google Tasks source has one date; `dateIs` says whether it is t
 - planning only: the task is shown in the calendar only (no deadline, not in the Taken deadline
   buckets) and planning it writes the service's date;
 - neither: the task has no dates in the service; its planning goes in the `planning` document.
+`openOnly` on every source (Wim, 2026-12-03, "Alleen onvoltooide taken", default true; missing =
+true): off, complete tasks load too (Notion: the complete pages edited in the last 90 days;
+ClickUp `include_closed=true`; Google Tasks `showCompleted=true&showHidden=true`).
 `mine` on a Notion source (Wim, 2026-12-03, "Alleen taken die aan mij toegewezen zijn"): only
 pages whose people property `assignee` (the first people property when null) holds the Notion user
 of the connection (`GET users/me` → `bot.owner.user.id`).
@@ -302,7 +305,7 @@ running entries as stopped (Toggl stops them itself).
   every open task shows in its group, planned or not (Wim, 2026-12-02: one list, no "N ingepland");
   a planned task has a small calendar mark before its planned day and time. Card = title,
   project colour bar + name, deadline, and a drag handle (shown on hover or focus on a PC, always
-  on touch screens). Filter "Tonen" (calendars + projects; Android: the menu) sits in the top bar
+  on touch screens). Filter "Agenda" (calendars + projects; named "Tonen" until 2026-12-03, no help text) sits in the top bar
   next to search with a dot while something is hidden; it filters the calendar only (Wim,
   2026-12-02). Taken and Tijd each have their own filter button at the end of their tab row: a
   checkbox per project, kept on this device only (not synced), with a dot while a project is left
@@ -312,7 +315,14 @@ running entries as stopped (Toggl stops them itself).
   (Toggl) and the select, multi-select, status, people and checkbox properties of Notion pages and
   the extra fields of time entries; a group only shows with at least two values, each value with
   its count, and "Filters wissen" clears them. Taken can be grouped by deadline (the periods above)
-  or by project (a block per project in the order of Settings, inside it by deadline).
+  or by project (a block per project in the order of Settings, inside it by deadline). Tijd's
+  filter also offers the select, multi-select, status, people and checkbox properties of the Notion
+  time entry pages (not the timer's own status). Taken's filter has a **date filter** (Wim,
+  2026-12-03, device-only): Deadline or Planning, and Alle, Voorbij, Vandaag, Deze week, Volgende
+  week, Deze maand, Zonder datum or Aangepast (from and to day); and **Voltooide taken tonen**
+  (off by default): complete tasks, from sources with "Alleen onvoltooide taken" switched off,
+  show only then, in a last bucket "Voltooid". The calendar and reminders never show complete
+  tasks. The Kalender sidebar has no "+" (Taken's tab keeps its "Nieuwe taak").
 - **Main tabs** (Wim, 2026-12-03, every platform): **Kalender**, **Taken** and **Tijd**, in the
   top bar (Windows/web) or a bottom navigation bar (Android phone; navigation rail on a tablet).
   Date navigation (Vandaag, arrows, the period title) and the view switch show only on Kalender,
@@ -391,7 +401,7 @@ running entries as stopped (Toggl stops them itself).
   to Notion's defaults), the same fields in the same order on every platform (Android also link
   and planning, after them; each row led by an icon as in the event editor);
   adding keeps the form open with empty fields for the next task, and confirms it. Timer: without a
-  chosen time it starts now (omschrijving, project (also Toggl projects), "Begonnen om", extra
+  chosen time it starts now (omschrijving, project (also Toggl projects), "Begonnen om" (shows the current time until changed), extra
   fields (not for Toggl), filled with their default values; the same on every platform); with a
   chosen time it records that range as a stopped entry (omschrijving, project, date, start, end).
   The only other ones are Taken's "Nieuwe taak" and Tijd's "Timer starten" buttons (Wim,
