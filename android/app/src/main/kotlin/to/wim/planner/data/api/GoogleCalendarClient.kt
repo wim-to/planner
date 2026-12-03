@@ -107,6 +107,10 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
         return patch(calendarId, eventId, body, zone, "all")
     }
 
+    /** Moves an event to another calendar of the same Google account (its id stays). */
+    suspend fun move(calendarId: String, eventId: String, destination: String, zone: ZoneId): CalEvent? =
+        parseEvent(destination, caller.obj("POST", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}/move?destination=${enc(destination)}&sendUpdates=none"), zone)
+
     suspend fun delete(calendarId: String, eventId: String, sendUpdates: String = "none") {
         try {
             caller.call("DELETE", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}?sendUpdates=${enc(sendUpdates)}")

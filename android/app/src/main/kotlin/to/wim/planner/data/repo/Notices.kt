@@ -21,6 +21,9 @@ sealed interface Notice {
     /** A task snapped into a time slot of its project (a new one or one it touched); [undo] takes it back out. */
     data class Merged(val undo: (suspend () -> Unit)? = null) : Notice
 
+    /** A block-menu action on a time slot: [action] is "convert", "clone", "split" or "fit". */
+    data class SlotAction(val action: String, val undo: (suspend () -> Unit)? = null) : Notice
+
     data class EventDeleted(val undo: (suspend () -> Unit)? = null) : Notice
 
     data class TaskSaved(val undo: (suspend () -> Unit)? = null) : Notice

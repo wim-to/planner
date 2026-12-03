@@ -510,4 +510,16 @@
     <string name="filter_active">filtro attivo</string>
     <string name="slot_merge_hint">Unisci in una fascia oraria</string>
     <string name="notice_merged">Messo in una fascia oraria</string>
+    <string name="menu_convert">Converti in fascia oraria</string>
+    <string name="menu_clone">Clona come fascia oraria</string>
+    <string name="menu_split">Dividi in attività</string>
+    <string name="menu_fit">Adatta alle attività</string>
+    <string name="menu_convert_hint">L\'evento passa al calendario delle fasce orarie, alla stessa ora. Prende il nome del progetto e le attività collegate entrano nella fascia.</string>
+    <string name="menu_clone_hint">Viene creata una nuova fascia oraria alla stessa ora. L\'evento resta com\'è.</string>
+    <string name="menu_convert_do">Converti</string>
+    <string name="menu_clone_do">Crea fascia oraria</string>
+    <string name="notice_converted">Convertito in fascia oraria</string>
+    <string name="notice_cloned">Fascia oraria creata</string>
+    <string name="notice_split">Fascia oraria divisa</string>
+    <string name="notice_fitted">Fascia oraria adattata</string>
 </resources>

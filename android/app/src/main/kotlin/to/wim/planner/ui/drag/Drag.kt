@@ -15,6 +15,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import java.time.LocalDate
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.Task
@@ -139,13 +140,17 @@ class DragController {
 /**
  * Makes this element a drag source: long-press lifts [item]. [grab] turns the finger's place in the
  * element into minutes below the item's start (a block in the hour grid), so a moved block keeps
- * the spot where the finger holds it.
+ * the spot where the finger holds it. [onHold]: a long press let go without moving calls it (the
+ * block's menu) instead of dropping the item where it was.
  */
-fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? = null, item: () -> DragItem?): Modifier = composed {
+fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? = null, onHold: (() -> Unit)? = null, item: () -> DragItem?): Modifier = composed {
     val haptic = LocalHapticFeedback.current
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     // This source's token: only the source that lifted the item moves and drops it.
     val token = remember { Any() }
+    val hold = rememberUpdatedState(onHold)
+    // How far the finger went since the long press; past the touch slop it is a drag, not a hold.
+    val travel = remember { floatArrayOf(0f) }
     // A source that leaves the screen mid-drag can no longer follow the finger: drop nothing.
     DisposableEffect(controller) { onDispose { controller.cancel(token) } }
     this
@@ -155,6 +160,7 @@ fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? 
                 onDragStart = { local ->
                     val c = coords[0]
                     val i = item()
+                    travel[0] = 0f
                     if (c != null && i != null && controller.start(i, c.localToWindow(local), token, grab?.invoke(local) ?: 0.0)) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
@@ -162,12 +168,21 @@ fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? 
                 onDrag = { change, amount ->
                     if (!controller.owns(token)) return@detectDragGesturesAfterLongPress
                     change.consume()
+                    travel[0] += amount.getDistance()
                     // The finger's place on screen, even when the source moves under it (the Taken
                     // sheet folds down as a drag starts); summed deltas would drift by that move.
                     val c = coords[0]
                     if (c != null && c.isAttached) controller.moveTo(c.localToWindow(change.position), token) else controller.move(amount, token)
                 },
-                onDragEnd = { controller.end(token) },
+                onDragEnd = {
+                    val h = hold.value
+                    if (h != null && controller.owns(token) && travel[0] < viewConfiguration.touchSlop) {
+                        controller.cancel(token)
+                        h()
+                    } else {
+                        controller.end(token)
+                    }
+                },
                 onDragCancel = { controller.cancel(token) },
             )
         }

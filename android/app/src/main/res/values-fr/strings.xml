@@ -510,4 +510,16 @@
     <string name="filter_active">filtre actif</string>
     <string name="slot_merge_hint">Regrouper dans un créneau</string>
     <string name="notice_merged">Placé dans un créneau</string>
+    <string name="menu_convert">Convertir en créneau</string>
+    <string name="menu_clone">Cloner en créneau</string>
+    <string name="menu_split">Répartir en tâches</string>
+    <string name="menu_fit">Ajuster aux tâches</string>
+    <string name="menu_convert_hint">L\'événement passe dans ton agenda des créneaux, à la même heure. Il prend le nom du projet et les tâches qui y sont liées vont dans le créneau.</string>
+    <string name="menu_clone_hint">Un nouveau créneau est créé à la même heure. L\'événement lui-même ne change pas.</string>
+    <string name="menu_convert_do">Convertir</string>
+    <string name="menu_clone_do">Créer le créneau</string>
+    <string name="notice_converted">Converti en créneau</string>
+    <string name="notice_cloned">Créneau créé</string>
+    <string name="notice_split">Créneau réparti</string>
+    <string name="notice_fitted">Créneau ajusté</string>
 </resources>

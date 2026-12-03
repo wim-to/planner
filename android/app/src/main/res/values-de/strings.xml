@@ -501,4 +501,16 @@
     <string name="filter_active">Filter an</string>
     <string name="slot_merge_hint">Zusammen in ein Zeitfenster</string>
     <string name="notice_merged">In ein Zeitfenster gelegt</string>
+    <string name="menu_convert">In Zeitfenster umwandeln</string>
+    <string name="menu_clone">Als Zeitfenster klonen</string>
+    <string name="menu_split">In Aufgaben aufteilen</string>
+    <string name="menu_fit">An Aufgaben anpassen</string>
+    <string name="menu_convert_hint">Der Termin wandert zur selben Zeit in deinen Kalender für Zeitfenster. Er bekommt den Namen des Projekts, und die verknüpften Aufgaben kommen ins Zeitfenster.</string>
+    <string name="menu_clone_hint">Zur selben Zeit entsteht ein neues Zeitfenster. Der Termin selbst bleibt, wie er ist.</string>
+    <string name="menu_convert_do">Umwandeln</string>
+    <string name="menu_clone_do">Zeitfenster erstellen</string>
+    <string name="notice_converted">In Zeitfenster umgewandelt</string>
+    <string name="notice_cloned">Zeitfenster erstellt</string>
+    <string name="notice_split">Zeitfenster aufgeteilt</string>
+    <string name="notice_fitted">Zeitfenster angepasst</string>
 </resources>

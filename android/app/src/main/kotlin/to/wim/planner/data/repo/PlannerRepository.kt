@@ -36,6 +36,7 @@ import to.wim.planner.data.auth.AddResult
 import to.wim.planner.data.auth.NotSignedInException
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.AccountGroups
+import to.wim.planner.data.model.BlockMenu
 import to.wim.planner.data.model.Agenda
 import to.wim.planner.data.model.LoadedSpan
 import to.wim.planner.data.model.CalEvent
@@ -1174,6 +1175,104 @@ class PlannerRepository(
         val lengths = if (first) listOf(mine, theirs) else listOf(theirs, mine)
         val ev = createSlot(task.projectId, s0, e0, ordered, quiet = true, minutes = lengths) ?: return
         _notices.emit(Notice.Merged { restore(snap, listOf(ev)) })
+    }
+
+    // ---------------------------------------------------------------- the block menu
+
+    private fun swapEvent(old: CalEvent, new: CalEvent) {
+        _state.update { st ->
+            val d = st.data.copy(events = st.data.events.filter { it.key != old.key } + new)
+            st.copy(data = d, membership = membershipOf(d))
+        }
+    }
+
+    /** Moves [e] to [to]; another Google account than its own can't: then it is copied there and removed here. */
+    private suspend fun moveToCalendar(e: CalEvent, to: String): CalEvent? {
+        val z = zone()
+        val moved = try {
+            cal(e.calendarId).move(e.calendarId, e.id, to, z)
+        } catch (ex: Exception) {
+            null
+        }
+        return moved ?: cal(to).insert(to, EventDraft(e.title, e.start, e.end, false), z)?.also { cal(e.calendarId).delete(e.calendarId, e.id) }
+    }
+
+    /**
+     * An event becomes a time slot of [projectId]: it moves to the slot calendar and keeps its time;
+     * its title becomes the project's name and the tasks linked to it become the slot's tasks.
+     */
+    suspend fun convertToSlot(e: CalEvent, projectId: String) {
+        val slotCal = _settings.value.slotCal ?: return _notices.emit(Notice.NoSlotCalendar)
+        val project = _settings.value.project(projectId) ?: return
+        val kids = _state.value.membership.members[e.key].orEmpty()
+        val snap = capture(kids)
+        val fields = LinkedHashMap<String, JsonElement>()
+        fields["summary"] = JsonPrimitive(project.name)
+        fields["description"] = JsonPrimitive(Slots.format(project.name, kids.map { it.title to it.url }))
+        GoogleCalendarClient.nearestColor(project.color)?.let { fields["colorId"] = JsonPrimitive(it) }
+        writes++
+        val saved = try {
+            moveToCalendar(e, slotCal)?.let { cal(slotCal).patch(slotCal, it.id, JsonObject(fields), zone()) }
+        } catch (ex: Exception) {
+            report(ex, Service.GOOGLE)
+            null
+        } finally {
+            writes--
+        }
+        if (saved == null) return
+        updatePlanning { doc -> doc.copy(meetings = doc.meetings - kids.map { it.meetingKey }.toSet()) }
+        swapEvent(e, saved)
+        recompute()
+        _notices.emit(
+            Notice.SlotAction("convert") {
+                val cur = event(saved.key) ?: return@SlotAction
+                val back = try {
+                    moveToCalendar(cur, e.calendarId)?.let {
+                        val revert = LinkedHashMap<String, JsonElement>()
+                        revert["summary"] = JsonPrimitive(e.title)
+                        revert["description"] = JsonPrimitive(e.description)
+                        revert["colorId"] = e.colorId?.let { c -> JsonPrimitive(c) } ?: JsonNull
+                        cal(e.calendarId).patch(e.calendarId, it.id, JsonObject(revert), zone())
+                    }
+                } catch (ex: Exception) {
+                    report(ex, Service.GOOGLE)
+                    null
+                } ?: return@SlotAction
+                swapEvent(cur, back)
+                // A copy has a new id: the old links follow it.
+                val links = snap.links.mapValues { (_, l) -> l?.let { if (it.ev == e.id) it.copy(cal = back.calendarId, ev = back.id) else it } }
+                restore(Snapshot(emptyList(), snap.plans, links))
+            },
+        )
+    }
+
+    /** A new time slot of [projectId] at [e]'s time; the event itself stays as it is. */
+    suspend fun cloneAsSlot(e: CalEvent, projectId: String) {
+        val made = createSlot(projectId, e.start, e.end, quiet = true) ?: return
+        _notices.emit(Notice.SlotAction("clone") { event(made.key)?.let { deleteEvent(it, notify = false, quiet = true) } })
+    }
+
+    /** A slot goes away; its tasks are planned one after another from its start, each for its own length. */
+    suspend fun splitSlot(slot: CalEvent) {
+        val kids = _state.value.membership.members[slot.key].orEmpty()
+        val info = Slots.parse(slot.description, slot.title, _settings.value)
+        val snap = capture(kids, listOf(slot))
+        val plan = BlockMenu.sequence(slot.start, kids.map { it.id }, info.minutes, ((slot.end - slot.start) / Dates.MINUTE).toInt())
+        if (!deleteEvent(slot, notify = false, quiet = true)) return
+        for ((id, s, en) in plan) kids.firstOrNull { it.id == id }?.let { planTask(currentTask(it), Plan(s, en, false), keepHosts = true, quiet = true) }
+        _notices.emit(Notice.SlotAction("split") { restore(snap) })
+    }
+
+    /** A slot's length becomes the total of its tasks' own lengths (a task without one keeps its equal share). */
+    suspend fun fitSlot(slot: CalEvent) {
+        val kids = _state.value.membership.members[slot.key].orEmpty()
+        val info = Slots.parse(slot.description, slot.title, _settings.value)
+        val plan = BlockMenu.sequence(slot.start, kids.map { it.id }, info.minutes, ((slot.end - slot.start) / Dates.MINUTE).toInt())
+        val end = plan.lastOrNull()?.third ?: return
+        if (end == slot.end) return
+        val snap = capture(kids, listOf(slot))
+        writeSlotTasks(slot, kids, end = end)
+        _notices.emit(Notice.SlotAction("fit") { restore(snap) })
     }
 
     private fun currentTask(t: Task): Task = _state.value.data.tasks.firstOrNull { it.id == t.id } ?: t

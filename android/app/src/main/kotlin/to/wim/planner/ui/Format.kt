@@ -137,6 +137,14 @@ object Format {
         is Notice.EventMoved -> if (n.tasks > 0) res.getQuantityString(R.plurals.notice_moved_tasks, n.tasks, n.tasks) else res.getString(R.string.notice_moved)
         Notice.EventSaved -> res.getString(R.string.notice_event_saved)
         is Notice.Merged -> res.getString(R.string.notice_merged)
+        is Notice.SlotAction -> res.getString(
+            when (n.action) {
+                "convert" -> R.string.notice_converted
+                "clone" -> R.string.notice_cloned
+                "split" -> R.string.notice_split
+                else -> R.string.notice_fitted
+            },
+        )
         is Notice.EventDeleted -> res.getString(R.string.notice_event_deleted)
         is Notice.TaskSaved -> res.getString(R.string.notice_task_saved)
         is Notice.TaskCreated -> res.getString(R.string.notice_task_created)

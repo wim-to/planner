@@ -501,4 +501,16 @@
     <string name="filter_active">filter on</string>
     <string name="slot_merge_hint">Combine in a time slot</string>
     <string name="notice_merged">Put in a time slot</string>
+    <string name="menu_convert">Convert to time slot</string>
+    <string name="menu_clone">Clone as time slot</string>
+    <string name="menu_split">Split into tasks</string>
+    <string name="menu_fit">Fit to tasks</string>
+    <string name="menu_convert_hint">The event moves to your time slot calendar at the same time. It takes the project\'s name, and the tasks linked to it go into the time slot.</string>
+    <string name="menu_clone_hint">A new time slot is made at the same time. The event itself stays as it is.</string>
+    <string name="menu_convert_do">Convert</string>
+    <string name="menu_clone_do">Make time slot</string>
+    <string name="notice_converted">Converted to a time slot</string>
+    <string name="notice_cloned">Time slot made</string>
+    <string name="notice_split">Time slot split</string>
+    <string name="notice_fitted">Time slot fitted</string>
 </resources>

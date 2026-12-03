@@ -21,6 +21,7 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.launch
 import to.wim.planner.ui.theme.rememberReducedMotion
+import to.wim.planner.data.model.BlockMenu
 import to.wim.planner.viewmodel.CalendarRange
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +52,8 @@ import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -223,6 +226,7 @@ fun TimeGrid(
     onOpenEntry: (TimeEntry) -> Unit,
     onCreate: (Long, Long?) -> Unit,
     onOpenDay: (LocalDate) -> Unit,
+    onBlockAction: (CalEvent, BlockMenu.Action) -> Unit,
     onStep: (Boolean) -> Unit,
     onShift: (Int) -> Unit,
     byDay: Boolean,
@@ -448,6 +452,7 @@ fun TimeGrid(
                                 onOpenTask = onOpenTask,
                                 onOpenEntry = onOpenEntry,
                                 onCreate = onCreate,
+                                onBlockAction = onBlockAction,
                                 modifier = Modifier.width(colW).fillMaxHeight().drawBehind { drawLine(outline, Offset(0f, 0f), Offset(0f, size.height), 1f) },
                             )
                         }
@@ -652,6 +657,7 @@ private fun DayColumn(
     onOpenTask: (Task) -> Unit,
     onOpenEntry: (TimeEntry) -> Unit,
     onCreate: (Long, Long?) -> Unit,
+    onBlockAction: (CalEvent, BlockMenu.Action) -> Unit,
     modifier: Modifier,
 ) {
     val zone = model.zone
@@ -751,6 +757,7 @@ private fun DayColumn(
                     insertAt = hitHere?.takeIf { it.hostKey == b.key }?.index,
                     onOpen = { onOpenEvent(b.event) },
                     onOpenTask = onOpenTask,
+                    onAction = { onBlockAction(b.event, it) },
                 )
                 b.task != null -> TaskBlock(b.task, pastColor(model.taskColor(b.task), past), drag, box, grab) { onOpenTask(b.task) }
             }
@@ -840,6 +847,7 @@ private fun EventBlock(
     insertAt: Int?,
     onOpen: () -> Unit,
     onOpenTask: (Task) -> Unit,
+    onAction: (BlockMenu.Action) -> Unit,
 ) {
     val color = pastColor(model.eventColor(e), past)
     val slot = model.isSlot(e)
@@ -869,10 +877,19 @@ private fun EventBlock(
             else -> R.string.kind_event
         },
     )
+    // The block's menu: long-press and let go without moving (long-press and move still drags).
+    val writable = !e.onDevice && model.data.calendars.firstOrNull { it.id == e.calendarId }?.writable == true && (e.organizerSelf || e.guests.isEmpty())
+    val menuKind = when {
+        slot -> BlockMenu.Kind.SLOT
+        e.guests.isNotEmpty() -> BlockMenu.Kind.MEETING
+        else -> BlockMenu.Kind.EVENT
+    }
+    val actions = BlockMenu.actions(menuKind, e.allDay, e.recurringEventId != null, writable, kids.size)
+    var menuOpen by remember { mutableStateOf(false) }
     Column(
         modifier.clip(shape).background(fill).then(outline)
             .clickable(onClick = onOpen)
-            .dragSource(drag, grab) { DragItem.EventItem(e) }
+            .dragSource(drag, grab, onHold = if (actions.isEmpty()) null else ({ menuOpen = true })) { DragItem.EventItem(e) }
             .semantics { contentDescription = "$kind: ${e.title}, ${Format.range(e.start, e.end)}" }
             .padding(horizontal = 4.dp, vertical = if (compact) 0.dp else 2.dp),
         // A short event is one line, centred, so its title is never cut in half.
@@ -910,6 +927,28 @@ private fun EventBlock(
             }
         }
         if (insertAt != null && insertAt >= kids.size) InsertionLine(MaterialTheme.colorScheme.primary)
+        DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
+            actions.forEach { a ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(
+                                when (a) {
+                                    BlockMenu.Action.CONVERT -> R.string.menu_convert
+                                    BlockMenu.Action.CLONE -> R.string.menu_clone
+                                    BlockMenu.Action.SPLIT -> R.string.menu_split
+                                    BlockMenu.Action.FIT -> R.string.menu_fit
+                                },
+                            ),
+                        )
+                    },
+                    onClick = {
+                        menuOpen = false
+                        onAction(a)
+                    },
+                )
+            }
+        }
     }
 }
 
