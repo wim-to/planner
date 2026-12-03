@@ -9,6 +9,7 @@ planner/
 │   ├── pull_request_template.md      Plain-language PR description, PC and phone test steps, checklist
 │   └── workflows/
 │       ├── ci.yml                    Windows checks (+ website build), Windows installer smoke test, Android, Worker
+│       ├── screenshots.yml           Screenshot run: the Windows app on Windows, a picture of every step (started by hand)
 │       └── release.yml               Version → Windows installer + Android APK → GitHub Release
 ├── .gitignore                        Build outputs (windows/dist, web/dist, release/), keystores, .env
 ├── CLAUDE.md                         Rules for Claude Code sessions
@@ -37,6 +38,8 @@ planner/
 │   ├── electron-builder.dev.cjs      Dev installer: same build, installs as "Planner Dev" with its own NSIS guid
 │   ├── eslint.config.js              Lint rules (the UI may not import Node.js/Electron)
 │   ├── scripts/smoke-test-installer.ps1  CI: install, start and uninstall the installer on Windows
+│   ├── scripts/screenshots.mjs       Screenshot run: starts the app and walks through it over the DevTools Protocol (testing.md)
+│   ├── scripts/screenshots-lib.mjs   Its testable parts (find the page, match labels, the report table), with screenshots-lib.test.mjs
 │   ├── electron/                     Main process; every file but main.cjs/preload.cjs is Electron-free and unit tested
 │   │   ├── main.cjs                  Window, tray, notifications, start with Windows, IPC handlers (sender-checked), app:// protocol
 │   │   ├── preload.cjs               contextBridge → window.plannerAPI

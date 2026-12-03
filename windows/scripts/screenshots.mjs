@@ -1,0 +1,345 @@
+// The "Screenshots" run (docs/testing.md, "Screenshot run"): starts the real app, walks through the
+// screens that need no sign-in and saves a screenshot of every step into <folder>/shots/, with the
+// result of each step in <folder>/steps.jsonl and a table in <folder>/README.md.
+//
+//   npm run screenshots                 (builds the app first, then runs this)
+//   node scripts/screenshots.mjs [folder]   (folder defaults to screenshots-out)
+//
+// No extra dependency: the app is started with Chromium's --remote-debugging-port and driven over
+// the Chrome DevTools Protocol with Node's built-in fetch and WebSocket (Node 22 or newer). The
+// logic that can be tested without a window is in screenshots-lib.mjs.
+import { spawn } from 'node:child_process';
+import { appendFileSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { buildReport, findByLabel, findOption, parseSteps, pickPageTarget, shotName, textShown } from './screenshots-lib.mjs';
+
+const APP_DIR = resolve(import.meta.dirname, '..');
+const OUT = resolve(process.argv[2] || 'screenshots-out');
+const SHOTS = join(OUT, 'shots');
+const PORT = 9222;
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// ---- Chrome DevTools Protocol, over Node's built-in WebSocket ----
+
+class Cdp {
+  constructor(socket) {
+    this.socket = socket;
+    this.next = 1;
+    this.pending = new Map();
+    this.events = [];
+    socket.addEventListener('message', (message) => {
+      const data = JSON.parse(String(message.data));
+      if (data.id && this.pending.has(data.id)) {
+        const { resolve: done, reject } = this.pending.get(data.id);
+        this.pending.delete(data.id);
+        if (data.error) reject(new Error(`${data.error.message}`));
+        else done(data.result);
+      } else if (data.method) this.events.push(data);
+    });
+  }
+  static connect(url) {
+    return new Promise((done, reject) => {
+      const socket = new WebSocket(url);
+      socket.addEventListener('open', () => done(new Cdp(socket)));
+      socket.addEventListener('error', () => reject(new Error('Could not connect to the app over the debugging port')));
+    });
+  }
+  send(method, params = {}) {
+    const id = this.next++;
+    return new Promise((done, reject) => {
+      this.pending.set(id, { resolve: done, reject });
+      this.socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+}
+
+// ---- Starting the app ----
+
+let app = null;
+let cdp = null;
+
+async function startApp() {
+  const electron = createRequire(import.meta.url)('electron');
+  const userData = mkdtempSync(join(tmpdir(), 'screenshots-userdata-'));
+  const env = { ...process.env, XDG_CONFIG_HOME: userData };
+  // The app must load its built files (dist/), not a dev server, and run as an app, not as Node.js.
+  delete env.VITE_DEV_SERVER_URL;
+  delete env.ELECTRON_RUN_AS_NODE;
+  const log = openSync(join(OUT, 'app.log'), 'w');
+  const args = ['.', `--remote-debugging-port=${PORT}`, `--user-data-dir=${userData}`];
+  // Linux containers run as root, where Chromium's sandbox cannot start. Windows keeps the sandbox.
+  if (process.platform === 'linux') args.push('--no-sandbox');
+  app = spawn(electron, args, { cwd: APP_DIR, env, stdio: ['ignore', log, log] });
+  let exited = null;
+  app.on('exit', (code) => (exited = code ?? 'signal'));
+
+  let target = null;
+  for (let i = 0; i < 150 && !target; i++) {
+    if (exited !== null) throw new Error(`The app stopped at start-up (exit ${exited}), see app.log`);
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+      target = pickPageTarget(list);
+    } catch {
+      // The debugging port is not open yet.
+    }
+    if (!target) await sleep(400);
+  }
+  if (!target) throw new Error('The app window did not show up within a minute');
+  cdp = await Cdp.connect(target.webSocketDebuggerUrl);
+  await cdp.send('Page.enable');
+  await cdp.send('Runtime.enable');
+  // Windows may be in dark mode on the machine that runs this: start from light, the way the app looks by default.
+  await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+}
+
+async function stopApp() {
+  if (cdp) {
+    // The app closes the connection instead of answering, so don't wait for an answer.
+    await Promise.race([cdp.send('Browser.close').catch(() => {}), sleep(2000)]);
+  }
+  await sleep(500);
+  if (app && app.exitCode === null) app.kill();
+}
+
+// ---- Driving the page ----
+
+/** Runs an expression in the page and returns its value. */
+async function evaluate(expression) {
+  const result = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+  return result.result.value;
+}
+
+/** An expression that calls one of the functions of screenshots-lib.mjs inside the page. */
+const inPage = (fn, ...args) => `(${fn.toString()})(document, ${args.map((a) => JSON.stringify(a)).join(', ')})`;
+
+async function waitFor(what, check, seconds = 10) {
+  const until = Date.now() + seconds * 1000;
+  for (;;) {
+    let value = false;
+    try {
+      value = await check();
+    } catch {
+      // The page is busy (for instance reloading); try again.
+    }
+    if (value) return;
+    if (Date.now() > until) throw new Error(`Timed out after ${seconds} s waiting for ${what}`);
+    await sleep(200);
+  }
+}
+
+const pageText = () => evaluate('document.body.innerText');
+const waitText = (text, seconds) => waitFor(`the text "${text}"`, async () => textShown(await pageText(), text), seconds);
+const waitNoText = (text, seconds) => waitFor(`"${text}" to be gone`, async () => !textShown(await pageText(), text), seconds);
+
+async function click(label, mode = 'exact') {
+  await waitFor(`a button "${label}"`, () => evaluate(`(() => { const el = ${inPage(findByLabel, label, mode)}; if (!el) return false; el.click(); return true; })()`));
+}
+
+/** Chooses the option with this text in whichever drop-down list has it. */
+async function choose(optionText) {
+  const script = `(() => { const hit = ${inPage(findOption, optionText)}; if (!hit) return false;
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(hit.select, hit.value);
+    hit.select.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`;
+  await waitFor(`an option "${optionText}"`, () => evaluate(script));
+}
+
+/** Types into the first text box inside `selector`, like a person would (real input events). */
+async function type(selector, text) {
+  await waitFor(`a text box in ${selector}`, () => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.focus(); return true; })()`));
+  await cdp.send('Input.insertText', { text });
+}
+
+/** A key press, sent to whatever has the focus (the page's shortcuts listen on the window). */
+async function press(key) {
+  await evaluate(`(document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }))`);
+}
+
+const scrollTo = (id) => evaluate(`(() => { const el = document.getElementById(${JSON.stringify(id)}); if (!el) return false; el.scrollIntoView({ block: 'start' }); return true; })()`);
+const attribute = (name) => evaluate(`document.documentElement.getAttribute(${JSON.stringify(name)})`);
+
+/** The size the page is laid out for, whatever the machine's screen is. */
+async function viewport(width, height) {
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await sleep(400);
+}
+
+// ---- Steps, screenshots and the report ----
+
+const failures = [];
+let shotCount = 0;
+
+/** Runs one check, saves a screenshot either way and records the result; the walk goes on after a failure. */
+async function step(flow, name, detail, check) {
+  let status = 'OK';
+  let shown = detail;
+  try {
+    await check();
+  } catch (error) {
+    status = 'FAIL';
+    shown = String(error instanceof Error ? error.message : error).split('\n')[0];
+    failures.push(`${flow}: ${name}: ${shown}`);
+  }
+  await sleep(250);
+  shotCount += 1;
+  const shot = shotName(shotCount, flow, name);
+  try {
+    const picture = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(join(SHOTS, shot), Buffer.from(picture.data, 'base64'));
+  } catch (error) {
+    status = 'FAIL';
+    shown = `no screenshot: ${error.message}`;
+    failures.push(`${flow}: ${name}: ${shown}`);
+  }
+  appendFileSync(join(OUT, 'steps.jsonl'), JSON.stringify({ status, flow, step: name, detail: shown, shot }) + '\n');
+  console.log(`${status === 'OK' ? 'ok  ' : 'FAIL'} ${flow}: ${name}${status === 'OK' ? '' : `: ${shown}`}`);
+}
+
+// ---- The walk through Planner (what is on screen without signing in) ----
+// Planner starts in Dutch (the default language). A fresh settings folder is used, so the first
+// screen is the first-run setup. Screens that need a Google, Notion or ClickUp account (the
+// calendar, tasks, time) are not covered.
+
+async function walk() {
+  await viewport(1280, 800);
+  await waitFor('the first screen', async () => !textShown(await pageText(), 'Laden…') && (await pageText()).trim() !== '', 30);
+
+  let flow = 'Dutch, light';
+  await step(flow, 'First-run setup', 'Shows "Welkom bij Planner" and "Stap 1 van 5"', async () => {
+    await waitText('Welkom bij Planner');
+    await waitText('Stap 1 van 5');
+  });
+  await step(flow, 'Skip the setup', 'Shows the sign-in card "Meld je aan bij Google" and the top bar', async () => {
+    await click('Overslaan');
+    await waitText('Meld je aan bij Google');
+    await waitText('Vandaag');
+  });
+  await step(flow, 'Search', 'Search opens; a search without results says "Niets gevonden."', async () => {
+    await click('Zoeken (Ctrl+K)');
+    await waitText('Zoeken in taken en afspraken');
+    await type('.panel input', 'zzz');
+    await waitText('Niets gevonden.');
+  });
+  await step(flow, 'Close search', 'The panel closes again', async () => {
+    await click('Sluiten');
+    await waitNoText('Zoeken in taken en afspraken');
+  });
+  await step(flow, 'Keyboard shortcuts', 'The "?" key opens the list "Sneltoetsen"', async () => {
+    await press('?');
+    await waitText('Sneltoetsen');
+  });
+  await step(flow, 'Close the shortcuts', 'The list closes again', async () => {
+    await click('Sluiten');
+    await waitNoText('Sneltoetsen');
+  });
+  await step(flow, 'Settings', 'Settings open with the sections Accounts to Back-up (Calendars appear after Google sign-in)', async () => {
+    await click('Instellingen');
+    await waitText('Weergave');
+    for (const id of ['s-accounts', 's-projects', 's-display', 's-notify', 's-windows', 's-backup']) {
+      if (!(await scrollTo(id))) throw new Error(`The settings section ${id} is missing`);
+    }
+    await scrollTo('s-accounts');
+  });
+  for (const [id, name] of [['s-projects', 'Projects'], ['s-display', 'Display'], ['s-notify', 'Notifications'], ['s-windows', 'Windows start-up'], ['s-backup', 'Back-up']]) {
+    await step(flow, `Settings: ${name}`, 'The section is on screen', async () => {
+      if (!(await scrollTo(id))) throw new Error(`The settings section ${id} is missing`);
+    });
+  }
+  await step(flow, 'Add a project', 'A project "Demo" appears in the list', async () => {
+    await scrollTo('s-projects');
+    await type('#s-projects input', 'Demo');
+    await click('Project toevoegen');
+    await waitFor('the project in the list', async () => (await evaluate("document.querySelector('#s-projects .list-row')?.innerText || ''")).includes('Demo'));
+  });
+
+  flow = 'Dutch, dark';
+  await step(flow, 'Dark theme', 'The whole app turns dark', async () => {
+    await scrollTo('s-display');
+    await click('Donker');
+    await waitFor('the dark theme', async () => (await attribute('data-theme')) === 'dark');
+  });
+  await step(flow, 'Sign-in card in dark', 'The sign-in card is readable in dark', async () => {
+    await press('Escape');
+    await waitText('Meld je aan bij Google');
+  });
+  await step(flow, 'Mini timer', 'The mini timer shows its own small screen', async () => {
+    await viewport(340, 620);
+    await click('Mini-timer');
+    await waitFor('the mini timer', () => evaluate('document.querySelector(".mini") !== null'));
+    await waitFor('the button "Volledig venster"', () => evaluate(`${inPage(findByLabel, 'Volledig venster')} !== null`));
+  });
+  await step(flow, 'Back to the full window', 'The sign-in card is back', async () => {
+    await click('Volledig venster');
+    await viewport(1280, 800);
+    await waitText('Meld je aan bij Google');
+  });
+
+  flow = 'English, dark';
+  await step(flow, 'Switch the language to English', 'The settings are now in English', async () => {
+    await click('Instellingen');
+    await scrollTo('s-display');
+    await choose('English');
+    await waitText('Display');
+    await waitFor('the page language', async () => (await attribute('lang')) === 'en-GB');
+  });
+  flow = 'English, light';
+  await step(flow, 'Light theme', 'The whole app turns light', async () => {
+    await click('Light');
+    await waitFor('the light theme', async () => (await attribute('data-theme')) === 'light');
+  });
+  await step(flow, 'Sign-in card', 'Shows "Sign in with Google"', async () => {
+    await press('Escape');
+    await waitText('Sign in with Google');
+  });
+  await step(flow, 'Keyboard shortcuts', 'The list is in English: "Keyboard shortcuts"', async () => {
+    await press('?');
+    await waitText('Keyboard shortcuts');
+    await click('Close');
+  });
+
+  flow = 'Narrow window (English, light)';
+  await viewport(420, 760);
+  await step(flow, 'Sign-in card', 'Nothing is cut off in a narrow window', async () => {
+    await waitText('Sign in with Google');
+    const overflow = await evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth');
+    if (overflow > 0) throw new Error(`The page is ${overflow} px wider than the window`);
+  });
+  await step(flow, 'Settings', 'Settings fill the narrow window', async () => {
+    await click('Settings');
+    await waitText('Display');
+    await scrollTo('s-display');
+  });
+  await viewport(1280, 800);
+}
+
+// ---- Main ----
+
+rmSync(OUT, { recursive: true, force: true });
+mkdirSync(SHOTS, { recursive: true });
+
+let crashed = null;
+try {
+  await startApp();
+  await walk();
+} catch (error) {
+  crashed = error;
+  console.error(error);
+} finally {
+  await stopApp();
+}
+
+const steps = parseSteps(existsSteps());
+if (crashed) steps.push({ status: 'FAIL', flow: 'Run', step: 'The walk stopped early', detail: String(crashed.message).split('\n')[0], shot: '' });
+writeFileSync(join(OUT, 'README.md'), buildReport(steps));
+console.log(`\n${steps.filter((s) => s.status === 'OK').length} of ${steps.length} steps passed. Results in ${OUT}`);
+process.exit(crashed || failures.length ? 1 : 0);
+
+function existsSteps() {
+  try {
+    return readFileSync(join(OUT, 'steps.jsonl'), 'utf8');
+  } catch {
+    return '';
+  }
+}

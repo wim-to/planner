@@ -31,6 +31,11 @@ time.
    only when the owner asks, or when an Android change can't be trusted without a device:
    gestures, rotation or lifecycle, a bug that passed unit tests and still failed on the phone.
    Then add a flow for it to `android/scripts/emulator-flows.sh` and make sure the run is green.
+   **Screenshots** (the Windows app on Windows, a picture of every step, `docs/testing.md`) run only
+   when started too. Start them on the branch
+   (`gh api -X POST repos/{owner}/{repo}/actions/workflows/screenshots.yml/dispatches -f ref=<branch>`)
+   only when the owner asks, or when a change to the Windows UI needs to be seen. Then add a step
+   for every fix a person can see to `windows/scripts/screenshots.mjs` and make sure the run is green.
 3. **Write the pull request description in plain language** (fill in
    `.github/pull_request_template.md`): what changed and why, in words a non-developer
    understands, and **exactly what to click on the PC / tap on the phone to test it**, step by
