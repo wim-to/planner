@@ -2,7 +2,7 @@
 name: Swipe emulator
 on:
   push:
-    branches: [claude/swipe-emulator]
+    branches: [claude/swipe-emulator-fix]
   workflow_dispatch:
 permissions:
   contents: write
@@ -45,10 +45,10 @@ jobs:
           grep -v "REPRO drag amount" out/repro.txt | head -400 || true
           cd out
           git init -q
-          git checkout -q -b claude/swipe-emulator-out
+          git checkout -q -b claude/swipe-emulator-fix-out
           git add .
           git -c user.name=ci -c user.email=ci@example.com commit -qm "swipe run $GITHUB_RUN_ID"
-          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}" claude/swipe-emulator-out
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}" claude/swipe-emulator-fix-out
       - uses: actions/upload-artifact@v7
         if: always()
         with:
