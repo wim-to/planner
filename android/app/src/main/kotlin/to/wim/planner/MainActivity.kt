@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
 
     override fun attachBaseContext(newBase: Context) {
         // The app's language is a synced setting; "system" follows the phone (newBase still has its locale).
-        language = runCatching { runBlocking { SettingsCodec.decode(DataStoreSyncState.settings(newBase).load().local).lang } }.getOrDefault("nl")
+        language = System.getProperty("planner.lang") ?: runCatching { runBlocking { SettingsCodec.decode(DataStoreSyncState.settings(newBase).load().local).lang } }.getOrDefault("nl")
         val locale = AppLanguage.locale(language, newBase.resources.configuration.locales[0])
         Locale.setDefault(locale)
         val config = Configuration(newBase.resources.configuration)

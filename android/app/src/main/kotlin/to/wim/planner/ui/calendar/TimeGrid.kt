@@ -295,15 +295,17 @@ fun TimeGrid(
             if (drag.dragging) return@pointerInput
             val tracker = VelocityTracker()
             detectHorizontalDragGestures(
-                onDragStart = { tracker.resetTracking() },
+                onDragStart = { tracker.resetTracking(); System.err.println("REPRO dragStart base=${swipe.base} offset=${swipe.offset.value}") },
                 onHorizontalDrag = { change, amount ->
                     change.consume()
+                    System.err.println("REPRO drag amount=$amount offset=${swipe.offset.value}")
                     tracker.addPosition(change.uptimeMillis, change.position)
                     scope.launch { swipe.dragBy(amount, n * columnPx) }
                 },
-                onDragCancel = { scope.launch { swipe.settle(0, columnPx, 0f, reduced) } },
+                onDragCancel = { System.err.println("REPRO dragCancel"); scope.launch { swipe.settle(0, columnPx, 0f, reduced) } },
                 onDragEnd = {
                     val v = tracker.calculateVelocity().x
+                    System.err.println("REPRO dragEnd offset=${swipe.offset.value} v=$v colPx=$columnPx")
                     val cols = CalendarRange.swipeColumns(swipe.offset.value, v, columnPx, if (byDay) 1 else n, n)
                     scope.launch {
                         // The columns land on the new days, which become the grid's own at once
@@ -435,15 +437,18 @@ private class GridSwipe(first: LocalDate) {
         try {
             if (reduced) offset.snapTo(target) else offset.animateTo(target, spring(stiffness = Spring.StiffnessMediumLow), initialVelocity = velocity)
         } catch (e: kotlinx.coroutines.CancellationException) {
+            System.err.println("REPRO settle CANCELLED cols=$columns offset=${offset.value}")
             return false
         }
         base = SwipeBase.afterSettle(base, columns)
         offset.snapTo(0f)
+        System.err.println("REPRO settle cols=$columns base=$base")
         return true
     }
 
     /** The view model's first day: taken over when it differs and no swipe is settling. */
     suspend fun follow(first: LocalDate) {
+        System.err.println("REPRO follow first=$first base=$base running=${offset.isRunning} offset=${offset.value}")
         val next = SwipeBase.follow(base, first, offset.isRunning) ?: return
         base = next
         offset.snapTo(0f)

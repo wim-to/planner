@@ -103,7 +103,7 @@ class Accounts(
     /** Every account per service; for Google the main account ([MAIN]) first. */
     val lists: StateFlow<Map<Service, List<AccountInfo>>> = _lists.asStateFlow()
 
-    private val _states = MutableStateFlow(_lists.value.mapValues { (s, list) -> summary(s, list) })
+    private val _states = MutableStateFlow(_lists.value.mapValues { (s, list) -> if (to.wim.planner.DemoMode.on) AccountState(AccountStatus.CONNECTED, "wim@example.com") else summary(s, list) })
     /** Per service: Google's main account, for the others the first connected account. */
     val states: StateFlow<Map<Service, AccountState>> = _states.asStateFlow()
 

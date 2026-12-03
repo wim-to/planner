@@ -127,6 +127,7 @@ android {
         localeFilters += listOf("en", "nl", "fr", "de", "es", "it")
     }
 
+    testOptions { unitTests { isIncludeAndroidResources = true; all { it.systemProperty("roborazzi.test.record", "true"); listOf("planner.demo","planner.theme","planner.variant","shots.size","shots.out","shots.lists").forEach { k -> System.getProperty(k)?.let { v -> it.systemProperty(k, v) } };  System.getProperty("shots.tz")?.let { v -> it.systemProperty("user.timezone", v) }; it.maxHeapSize = "4g" } } }
     lint {
         abortOnError = true
         checkDependencies = true
@@ -172,6 +173,13 @@ dependencies {
     }
 
     testImplementation(libs.junit)
+    // LOCAL SCREENSHOT HARNESS
+    testImplementation("org.robolectric:robolectric:4.16")
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.50.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.50.0")
 }
 
 // Used by the workflows to name the APK <app>-<version>.apk: ./gradlew -q :app:printApkBaseName

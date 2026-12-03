@@ -76,6 +76,8 @@ class PlannerApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        DemoMode.on = System.getProperty("planner.demo") != null || java.io.File(filesDir, "demo").exists()
+        DemoMode.filled = System.getProperty("planner.demo") == "filled" || java.io.File(filesDir, "filled").exists()
         val http = OkHttpTransport()
         accounts = Accounts(EncryptedTokenStore(this), AuthClient(http), TokensClient(http), ClickUpIdentity(http))
         // Writes made offline wait here and are sent again before every refresh (data/model/Outbox.kt),
@@ -138,18 +140,17 @@ class PlannerApp : Application() {
             api = PushClient(googleCaller),
             registered = DeviceRegisteredPushToken(device),
         )
-        // Registered while signed in with Google (settings sync); again after every Google sign-in.
-        appScope.launch { runCatching { pushRegistrar.update() } }
-        appScope.launch {
-            accounts.events.collect { e ->
-                if (e is AccountEvent.SignedIn && e.service == Service.GOOGLE) runCatching { pushRegistrar.update() }
-            }
-        }
-        // The notification and widgets show clock times in the synced time format too.
         appScope.launch {
             repository.settings.collect {
                 Format.timeFormat = it.timeFormat
                 Format.dateFormat = it.dateFormat
+            }
+        }
+        if (DemoMode.on) return
+        appScope.launch { runCatching { pushRegistrar.update() } }
+        appScope.launch {
+            accounts.events.collect { e ->
+                if (e is AccountEvent.SignedIn && e.service == Service.GOOGLE) runCatching { pushRegistrar.update() }
             }
         }
         Notifications.createChannels(this)
