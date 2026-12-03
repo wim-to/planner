@@ -160,6 +160,8 @@ data class TimeEntry(
     /** Toggl: the name and id of the entry's Toggl project, its workspace and the Toggl account it was read with. */
     val togglProjectName: String? = null,
     val togglProjectId: Long? = null,
+    /** Toggl: the entry's task (null: none). */
+    val togglTaskId: Long? = null,
     val togglWorkspaceId: Long? = null,
     val togglAcct: String? = null,
     /** Toggl: the entry's tags and whether it is billable (null: not known), for the filters. */

@@ -205,7 +205,7 @@ class TogglThrottleTest {
     @Test
     fun `a new Toggl timer is posted with Planner as its maker and a running duration`() {
         val body = Toggl.startBody(7, " Mail ", 42, 1_764_752_400_123)
-        assertEquals("""{"created_with":"Planner","workspace_id":7,"description":"Mail","project_id":42,"start":"2025-12-03T09:00:00Z","duration":-1}""", body.toString())
+        assertEquals("""{"created_with":"Planner","workspace_id":7,"description":"Mail","project_id":42,"task_id":null,"start":"2025-12-03T09:00:00Z","duration":-1}""", body.toString())
         assertEquals(null, Toggl.startBody(7, "", null, 0)["project_id"].let { if (it is kotlinx.serialization.json.JsonNull) null else it })
     }
 
@@ -243,5 +243,56 @@ class TogglThrottleTest {
         assertEquals(true, e.billable)
         assertNull(Toggl.parseEntry(PlannerJson.parseToJsonElement("""{"id":1,"workspace_id":7,"start":"2026-12-03T09:00:00Z","duration":60}""").jsonObject)!!.billable)
         assertEquals(false, Toggl.parseProject(PlannerJson.parseToJsonElement("""{"id":1,"name":"x","active":false}""").jsonObject)!!.active)
+    }
+
+    @Test
+    fun `a start body carries the task only with a project and billable only when chosen`() {
+        val body = Toggl.startBody(7, "x", 42, 0, taskId = 5, billable = true)
+        assertEquals("5", body["task_id"].toString())
+        assertEquals("true", body["billable"].toString())
+        assertEquals("null", Toggl.startBody(7, "x", null, 0, taskId = 5)["task_id"].toString())
+        assertFalse("billable" in Toggl.startBody(7, "x", 42, 0, taskId = 5))
+        assertEquals("false", Toggl.startBody(7, "x", 42, 0, billable = false)["billable"].toString())
+    }
+
+    @Test
+    fun `an edit body carries the task and billable the same way`() {
+        val edit = TogglEdit("x", 42, 0, 60_000, taskId = 5, billable = false)
+        val body = Toggl.editBody(edit, running = false)
+        assertEquals("5", body["task_id"].toString())
+        assertEquals("false", body["billable"].toString())
+        val bare = Toggl.editBody(TogglEdit("x", null, 0, 60_000, taskId = 5), running = false)
+        assertEquals("null", bare["task_id"].toString())
+        assertFalse("billable" in bare)
+    }
+
+    @Test
+    fun `scopeProjects limits the Toggl projects to the scope and sorts them by name`() {
+        val all = listOf(
+            TogglProject(3, "zeta", 9, billable = true), TogglProject(2, "Alfa", 9, active = false),
+            TogglProject(4, "Beta", 9), TogglProject(5, "Aaa", 8), TogglProject(6, "Loose"),
+        )
+        assertEquals(listOf(4L, 3L), Toggl.scopeProjects(TogglConfig(1, "W", TogglConfig.CLIENT, id = 9), all).map { it.id })
+        assertEquals(listOf(5L), Toggl.scopeProjects(TogglConfig(1, "W", TogglConfig.PROJECT, id = 5), all).map { it.id })
+        assertEquals(emptyList<Long>(), Toggl.scopeProjects(TogglConfig(1, "W", TogglConfig.PROJECT, id = 2), all).map { it.id })
+        assertEquals(listOf(5L, 4L, 6L, 3L), Toggl.scopeProjects(TogglConfig(1, "W", TogglConfig.WORKSPACE), all).map { it.id })
+        assertEquals(emptyList<TogglProject>(), Toggl.scopeProjects(null, all))
+    }
+
+    @Test
+    fun `a project's billable flag and an entry's task id are read`() {
+        val p = Toggl.parseProject(kotlinx.serialization.json.Json.parseToJsonElement("""{"id":3,"name":"A","billable":true}""") as kotlinx.serialization.json.JsonObject)!!
+        assertTrue(p.billable)
+        val e = Toggl.parseEntry(kotlinx.serialization.json.Json.parseToJsonElement("""{"id":1,"workspace_id":2,"project_id":3,"task_id":9,"start":"2026-12-03T09:00:00Z","duration":60,"stop":"2026-12-03T09:01:00Z"}""") as kotlinx.serialization.json.JsonObject)!!
+        assertEquals(9L, e.taskId)
+        val shown = Toggl.entries(listOf(e), listOf(Project("p", "P", "#039BE5", toggl = TogglConfig(2, "W", TogglConfig.WORKSPACE))), emptyMap())
+        assertEquals(9L, shown.single().togglTaskId)
+    }
+
+    @Test
+    fun `parseTask skips inactive tasks`() {
+        fun task(json: String) = Toggl.parseTask(kotlinx.serialization.json.Json.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject)
+        assertEquals(TogglTask(4, "T"), task("""{"id":4,"name":"T","active":true}"""))
+        assertNull(task("""{"id":4,"name":"T","active":false}"""))
     }
 }
