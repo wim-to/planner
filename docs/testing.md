@@ -41,7 +41,7 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
 - the week swipe: quick short flicks, slow drags and fast swipes each move exactly one week, from
   14 December 2026 past the week of 28 December and back, also slow drags that drift up or down
   as a thumb does, and five quick swipes in a row each counting (recorded as a video);
-- every view from the view button (Dag, 3 dagen, Week, Maand, Planning), swiping in them, the calendar filter (Agenda, in the same menu), Vandaag;
+- every view from the view button (Dag, 3 dagen, Week, Maand, Planning), swiping in them, the calendar filter (Agenda, its own top-bar icon), Vandaag;
 - an appointment, Taken (a task opened), Tijd with the running timer, Nieuw, Zoeken, Instellingen;
 - forms (flow `forms`): a title typed in a new appointment is still there after the phone is
   turned and turned back; Sluiten then asks "Wijzigingen weggooien?" ("Verder bewerken" keeps the
@@ -53,6 +53,9 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
 - a task in a slot dragged onto the all-day row, with the hours scrolled down, lands in that row;
 - offline after a restart: the app closed and opened twice without network still shows today's
   appointments (today's all-day item; the saved copy the widgets read too) and the offline cloud;
+- a Vandaag widget on the home screen (put there by the debug-only `PinWidgetActivity`) still shows
+  today after the app is killed, after a refresh with and without network, after Doze and after a
+  restart of the phone;
 - the dark theme on the week of 28 December and an empty calendar;
 - no crash or freeze in the log, and the app still running at the end.
 
@@ -76,9 +79,9 @@ train), the synced documents kept on the phone, and loads that come from `DemoSe
 projects, meetings on every working day, a running timer, a holiday period full of all-day items
 around 28 December and another busy all-day week two weeks after today). It is on only while the
 file `files/demo` exists in the app's folder, which only `adb shell run-as to.wim.planner.debug`
-can create; the file may hold options (`theme`, `lang`, `view`, `anchor=YYYY-MM-DD`, `data=empty`,
+can create; the file may hold options (`theme`, `lang`, `view`, `anchor=YYYY-MM-DD` (the day the app opens on instead of today), `data=empty`,
 `load_ms`, `network=off`: loads fail as offline, so the app shows only what it saved before). Release builds have none of it: `PlannerApp` asks only when `BuildConfig.DEBUG`, and the
-release source set's `DemoSetup` always answers null. To try it on a local emulator:
+release source set's `DemoSetup` always answers null. The debug build also has `PinWidgetActivity`, which asks the launcher to place the Vandaag widget. To try it on a local emulator:
 
 ```bash
 adb shell "run-as to.wim.planner.debug sh -c 'mkdir -p files && printf \"anchor=2026-12-28\n\" > files/demo'"

@@ -231,6 +231,8 @@ check_text busy-week Kerstvakantie
 
 # ------------------------------------------------------------------ views
 FLOW=views
+# Its own start, so a stalled swipe above can't move the days this flow expects.
+demo_start "anchor=2026-12-28\nview=week\ntheme=light\nlang=nl\n"
 rec_start views
 check_tap view Weergave --contains
 check_tap day Dag
@@ -259,8 +261,7 @@ result OK schedule-scroll "scrolled down" views-schedule-scrolled.png
 check_tap view-5 Weergave --contains
 check_tap week Week
 check_pref week-view view week
-# The filter sits in the same menu as the views (one button, Wim 2026-12-03).
-check_tap view-6 Weergave --contains
+# The filter has its own icon in the top bar, next to the view button (Wim, 2026-12-03).
 check_tap filter Agenda
 check_text filter-open "Agenda's"
 back
@@ -449,14 +450,19 @@ adb shell input swipe 300 900 300 1700 300; sleep 1.5
 dump
 lies=$($UI find "$OUT/ui.xml" "Verjaardag Lies" --contains) || lies=
 ly=${lies#* }
+# The running timer's bar names the same task: only look above it.
+stop=$($UI find "$OUT/ui.xml" Stoppen) || stop=
+low=2000
+[ -n "$stop" ] && low=$(( ${stop#* } - 110 ))
 at=
 if [ -n "$lies" ]; then
-  at=$($UI find "$OUT/ui.xml" "Offerte uitwerken" --between $((ly + 150)) 2000) || at=
-  if [ -n "$at" ] && [ "${at#* }" -gt $((ly + 450)) ]; then
-    adb shell input swipe 300 1500 300 1250 1500; sleep 1.5
+  # Scroll the hours slowly (no fling) until the task's slot sits just below the all-day row.
+  for try in 1 2 3 4 5 6 7 8; do
+    at=$($UI find "$OUT/ui.xml" "Offerte uitwerken" --between $((ly + 150)) $low) || at=
+    [ -n "$at" ] && [ "${at#* }" -le $((ly + 450)) ] && break
+    adb shell input swipe 300 1200 300 950 1500; sleep 1.5
     dump
-    at=$($UI find "$OUT/ui.xml" "Offerte uitwerken" --between $((ly + 150)) 2000) || at=
-  fi
+  done
 fi
 if [ -n "$at" ] && [ -n "$lies" ]; then
   shot "$FLOW-before"
@@ -506,6 +512,121 @@ check_text kept-again "Verjaardag Lies"
 # Back to the network for the flows below.
 adb shell "run-as $PKG sh -c 'printf \"view=day\ntheme=light\nlang=nl\n\" > files/demo'"
 
+# ------------------------------------------------------------------ a widget on the home screen
+# A real Vandaag widget on the launcher keeps showing today through what a phone does to an app in
+# the background (Wim, 2026-12-03: "the widget keeps losing its data"): the app killed, a refresh
+# without network, Doze, and a restart of the phone.
+FLOW=widget
+demo_start "view=day\ntheme=light\nlang=nl\n"
+JOB=1347177042   # Alarms.REFRESH_JOB
+# widget_check STEP: the widget on the home screen shows today's all-day item within 30 s. The
+# launcher may have put it on its second page (Home goes back to the first), so both are looked at.
+widget_check() {
+  local start=$SECONDS page=0
+  adb shell input keyevent KEYCODE_HOME
+  sleep 1
+  while :; do
+    dump
+    if $UI find "$OUT/ui.xml" "Verjaardag Lies" --contains > /dev/null; then
+      shot "$FLOW-$1"
+      result OK "$1" "the widget shows Verjaardag Lies after $((SECONDS - start)) s" "$FLOW-$1.png"
+      return
+    fi
+    [ $((SECONDS - start)) -ge 30 ] && break
+    # The other page: to the right from the first, back to the first from the second.
+    if [ $page = 0 ]; then adb shell input swipe 950 1300 150 1300 250; page=1
+    else adb shell input swipe 150 1300 950 1300 250; page=0; fi
+    sleep 2
+  done
+  shot "$FLOW-$1"
+  result FAIL "$1" "the widget doesn't show Verjaardag Lies within 30 s" "$FLOW-$1.png"
+}
+# set_network on|off: what the next start of the app (demo mode) gets.
+set_network() {
+  local extra=""
+  [ "$1" = off ] && extra='network=off\n'
+  adb shell "run-as $PKG sh -c 'printf \"view=day\ntheme=light\nlang=nl\n$extra\" > files/demo'"
+}
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+adb shell am start -n $PKG/to.wim.planner.demo.PinWidgetActivity > /dev/null
+sleep 3
+# The launcher asks first ("Add to home screen", or "Add automatically" on some versions).
+tap "Add to home screen" || tap "Add automatically" || tap "Add" || log "no confirmation to tap"
+sleep 4
+widget_check placed
+# The app killed in the background (as Android does to save memory), then its periodic refresh.
+adb shell am kill $PKG
+sleep 3
+widget_check after-kill
+adb shell cmd jobscheduler run -f $PKG $JOB > /dev/null
+sleep 12
+widget_check after-refresh
+# The same without network: what was saved stays on the widget.
+set_network off
+adb shell am kill $PKG
+adb shell cmd jobscheduler run -f $PKG $JOB > /dev/null
+sleep 12
+widget_check offline-refresh
+# Doze (the phone idle for a long time), a refresh in a maintenance window, then awake again.
+adb shell dumpsys deviceidle force-idle > /dev/null
+adb shell am kill $PKG
+adb shell cmd jobscheduler run -f $PKG $JOB > /dev/null
+sleep 12
+adb shell dumpsys deviceidle unforce > /dev/null
+widget_check after-doze
+# A restart of the phone, still without network: the widget shows the saved day again.
+# reboot: restarts the phone and waits until it is unlocked again (the log so far is kept).
+reboot() {
+  adb logcat -d >> "$OUT/logcat-before-reboot.txt"
+  adb reboot
+  adb wait-for-device
+  for i in $(seq 1 90); do
+    [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break
+    sleep 2
+  done
+  sleep 10
+  adb shell input keyevent KEYCODE_WAKEUP
+  adb shell wm dismiss-keyguard > /dev/null 2>&1
+  adb shell settings put global hide_error_dialogs 1
+  adb shell svc power stayon true
+  sleep 20
+}
+reboot
+widget_check after-reboot
+# A refresh after the restart, still offline, and then with the network back.
+adb shell cmd jobscheduler run -f $PKG $JOB > /dev/null
+sleep 12
+widget_check after-reboot-refresh
+set_network on
+adb shell am kill $PKG
+adb shell cmd jobscheduler run -f $PKG $JOB > /dev/null
+sleep 12
+widget_check online-again
+# An update of the app (Wim installs every release): the widget shows today again right after it.
+adb install -r -g "$APK" > /dev/null || log "reinstall failed"
+sleep 5
+widget_check after-update
+# An app the phone thinks is rarely used (standby bucket "rare", or "restricted" by battery
+# saving) gets its background work delayed for hours: the widget must still come back after a
+# restart and after an update.
+# A phone on the charger is exempt from those limits, so the emulator pretends to be unplugged.
+for bucket in rare restricted; do
+  adb shell am set-standby-bucket $PKG $bucket
+  reboot
+  adb shell dumpsys battery unplug
+  log "standby bucket after the restart: $(adb shell am get-standby-bucket $PKG | tr -d '\r')"
+  widget_check after-reboot-$bucket
+  adb shell am set-standby-bucket $PKG $bucket
+  adb install -r -g "$APK" > /dev/null || log "reinstall failed"
+  adb shell am set-standby-bucket $PKG $bucket
+  sleep 5
+  widget_check after-update-$bucket
+done
+adb shell dumpsys battery reset
+adb shell am set-standby-bucket $PKG active
+front
+
 # ------------------------------------------------------------------ dark theme and empty data
 FLOW=dark
 demo_start "anchor=2026-12-28\nview=week\ntheme=dark\nlang=nl\n"
@@ -525,7 +646,7 @@ else
   result OK offline "no offline notice"
 fi
 adb logcat -d > "$OUT/logcat.txt"
-if grep -E "FATAL EXCEPTION|ANR in $PKG" "$OUT/logcat.txt" > "$OUT/crashes.txt"; then
+if cat "$OUT/logcat-before-reboot.txt" "$OUT/logcat.txt" 2> /dev/null | grep -E "FATAL EXCEPTION|ANR in $PKG" > "$OUT/crashes.txt"; then
   result FAIL crashes "the app crashed or froze: see crashes.txt"
 else
   result OK crashes "no crash or freeze in logcat"

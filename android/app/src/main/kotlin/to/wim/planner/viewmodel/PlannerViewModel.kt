@@ -96,11 +96,7 @@ enum class TasksGroup(val id: String) {
 enum class MainTab(val id: String) {
     CALENDAR("calendar"),
     TASKS("tasks"),
-    TIME("time");
-
-    companion object {
-        fun of(id: String?): MainTab = entries.firstOrNull { it.id == id } ?: CALENDAR
-    }
+    TIME("time"),
 }
 
 /** The Tijd tab's entries of its period ([from], [to]), loaded apart from the calendar's range. */
@@ -187,18 +183,21 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     val shared: StateFlow<Pair<String, String?>?> = _shared.asStateFlow()
 
     private var pollJob: Job? = null
+    private var pausedAt: Long? = null
     private var refreshJob: Job? = null
 
     init {
         viewModelScope.launch {
             container.ensureStarted()
             val v = CalView.of(device.get(KEY_VIEW) ?: repo.settings.value.view)
-            val anchor = device.get(KEY_ANCHOR)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
+            // Always Kalender on today (Wim, 2026-12-03), whatever was shown when the app closed.
+            val anchor = StartView.anchor(device.get(KEY_OPEN_ON), LocalDate.now())
+            device.set(KEY_ANCHOR, anchor.toString())
             _view.value = ViewState(
                 v, anchor, device.get(KEY_ONBOARDED) == "1", ready = true, dynamicColor = device.get(KEY_DYNAMIC_COLOR) == "1",
                 tasksHidden = PanelFilter.decode(device.get(KEY_TASKS_HIDDEN)),
                 timeHidden = PanelFilter.decode(device.get(KEY_TIME_HIDDEN)),
-                main = MainTab.of(device.get(KEY_MAIN)),
+                main = MainTab.CALENDAR,
                 timePeriod = TimePeriods.decode(device.get(KEY_TIME_PERIOD)),
                 tasksFilter = Facets.decode(device.get(KEY_TASKS_FILTER)),
                 timeFilter = Facets.decode(device.get(KEY_TIME_FILTER)),
@@ -242,7 +241,16 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun setForeground(foreground: Boolean) {
         container.foreground = foreground
         pollJob?.cancel()
-        if (!foreground) return
+        if (!foreground) {
+            pausedAt = System.currentTimeMillis()
+            return
+        }
+        // Back after a while away: Kalender on today again, as on a fresh start.
+        if (_view.value.ready && StartView.backToToday(pausedAt, System.currentTimeMillis())) {
+            setMain(MainTab.CALENDAR)
+            today()
+        }
+        pausedAt = null
         pollJob = viewModelScope.launch {
             while (isActive) {
                 // On resume and then every minute; the first load after start is done by init.
@@ -373,7 +381,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** A tab of the bottom bar; the Tijd tab loads its period when it shows ([loadTimeBoard]). */
     fun setMain(tab: MainTab) {
         _view.value = _view.value.copy(main = tab)
-        viewModelScope.launch { device.set(KEY_MAIN, tab.id) }
     }
 
     /** The Tijd tab's period (this week, this month, or two chosen days); the tab loads it. */
@@ -907,13 +914,15 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_VIEW = "view"
         private const val KEY_TASKS_HIDDEN = "tasks_hidden"
         private const val KEY_TIME_HIDDEN = "time_hidden"
-        private const val KEY_MAIN = "main_tab"
         private const val KEY_TIME_PERIOD = "time_period"
         private const val KEY_TASKS_FILTER = "tasks_filter"
         private const val KEY_TIME_FILTER = "time_filter"
         private const val KEY_TASKS_GROUP = "tasks_group"
         private const val KEY_TASKS_DATES = "tasks_dates"
         const val KEY_ANCHOR = "anchor"
+
+        /** Debug builds' demo mode only: the day the app opens on instead of today (docs/testing.md). */
+        const val KEY_OPEN_ON = "open_on"
         const val KEY_ONBOARDED = "onboarded"
         private const val KEY_OPDRACHT = "opdracht_"
         private const val KEY_LAST_PROJECT = "last_time_project"

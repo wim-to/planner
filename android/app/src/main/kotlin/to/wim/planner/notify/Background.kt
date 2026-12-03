@@ -23,6 +23,9 @@ object Background {
     /** Reacts to every change of the data or the settings, a second after it settles. */
     fun watch(app: PlannerApp) {
         app.appScope.launch {
+            // Never on the empty state of a process that has not read its saved copy yet: that
+            // would clear the reminders and draw the widgets from nothing.
+            app.ensureStarted()
             combine(app.repository.state, app.repository.settings) { s, set -> s.data to set }.collectLatest {
                 delay(1000)
                 update(app)

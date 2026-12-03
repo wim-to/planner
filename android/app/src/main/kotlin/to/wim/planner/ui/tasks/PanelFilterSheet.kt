@@ -127,7 +127,7 @@ fun TaskDatesChoice(dates: TaskDateFilter, onChange: (TaskDateFilter) -> Unit) {
                 )
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TaskDateRange.entries.forEach { r ->
                 val selected = dates.range == r
                 FilterChip(
@@ -135,7 +135,6 @@ fun TaskDatesChoice(dates: TaskDateFilter, onChange: (TaskDateFilter) -> Unit) {
                     onClick = { onChange(dates.copy(range = r)) },
                     label = { Text(stringResource(rangeLabel(r))) },
                     leadingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
-                    modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
         }
@@ -171,7 +170,7 @@ fun FacetFilters(choices: List<FacetChoice>, filter: Map<String, List<String>>, 
     choices.forEach { c ->
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SectionLabel(facetName(c.id))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 c.values.forEach { (value, count) ->
                     val selected = value in filter[c.id].orEmpty()
                     FilterChip(
@@ -179,7 +178,6 @@ fun FacetFilters(choices: List<FacetChoice>, filter: Map<String, List<String>>, 
                         onClick = { onChange(Facets.toggle(filter, c.id, value, !selected)) },
                         label = { Text(facetValue(c.id, value) + "  " + count) },
                         leadingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
-                        modifier = Modifier.heightIn(min = 48.dp),
                     )
                 }
             }

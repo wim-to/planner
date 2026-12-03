@@ -1,5 +1,19 @@
 # Technical decisions
 
+## 2026-12-03: Widgets are drawn by the app itself, not by a postponed background job
+
+Wim saw the widgets still lose their data after the fix above. Glance draws a widget in a
+WorkManager job (`SessionWorker`, an ordinary job, not an expedited one). Android postpones such
+jobs for an app it ranks as rarely used (the "rare" and "restricted" standby buckets, battery
+saver, a phone maker's own battery manager): after a restart or an app update the launcher
+then shows the widget's empty start layout, for hours, although the app's saved copy is complete.
+`Widgets.updateAll` now draws each placed widget in the app's own process with Glance's
+`runComposition` (marked experimental in Glance 1.2) and hands the result to `AppWidgetManager`
+directly; Glance's own update is only the fallback when that fails. A widget's buttons were
+already intents and callbacks (no lambdas), which `runComposition` supports. The emulator flow
+places a widget and checks it after a kill, an offline refresh, Doze, a restart and an update, in
+the normal and in the rare and restricted buckets. No new dependency.
+
 ## 2026-12-03: Review round
 
 A review of the server, both apps and the website. The decisions worth keeping:

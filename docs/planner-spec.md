@@ -358,7 +358,7 @@ running entries as stopped (Toggl stops them itself).
   title (the same on every platform). Card = title,
   project colour bar + name, deadline, and a drag handle (shown on hover or focus on a PC, always
   on touch screens). Filter "Agenda" (calendars + projects; named "Tonen" until 2026-12-03, no help text) sits in the calendar's toolbar
-  next to the view switch with a dot while something is hidden (Android phone: in the view button's menu); it filters the calendar only (Wim,
+  next to the view switch with a dot while something is hidden (also on an Android phone, next to the view button; Wim, 2026-12-03); it filters the calendar only (Wim,
   2026-12-02). Taken and Tijd each have their own filter button at the end of their tab row: a
   checkbox per project, kept on this device only (not synced), with a dot while a project is left
   out. Next to it Taken has a "Nieuwe taak" button and Tijd a "Timer starten" button.
@@ -703,7 +703,9 @@ running entries as stopped (Toggl stops them itself).
   loaded). What was loaded is saved on the phone and survives a restart; a load without network
   keeps what each calendar had for those days, never an empty day (Wim, 2026-12-03: widgets lost
   their data, an offline refresh in the background cleared them). Widgets refresh with the background
-  refresh and right after changes in the app; the running
+  refresh and right after changes in the app, drawn straight away by the app itself, never left
+  waiting for a background job Android may postpone for hours (Wim, 2026-12-03: the widget still
+  lost its data); the running
   timer ticks via Chronometer-style text, not by refreshing every second.
 - **Calendars on this phone** (Android only; Wim, 2026-11-29: "lokale agendaopslag, zonder risico
   op conflicten met de Google cloud"): a switch in Settings, Agenda's. Planner then reads the

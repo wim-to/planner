@@ -161,7 +161,6 @@ private fun PeriodBar(period: TimePeriod, first: java.time.LocalDate, last: java
                     },
                     label = { Text(stringResource(label)) },
                     leadingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
-                    modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
         }

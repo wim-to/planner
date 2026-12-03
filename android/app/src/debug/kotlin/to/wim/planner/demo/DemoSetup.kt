@@ -48,6 +48,8 @@ object DemoSetup {
                 device.set(PlannerViewModel.KEY_ONBOARDED, "1")
                 device.set(PlannerViewModel.KEY_VIEW, options.view)
                 device.set(PlannerViewModel.KEY_ANCHOR, options.anchor?.toString())
+                // The app opens on today; a test that needs another day names it here.
+                device.set(PlannerViewModel.KEY_OPEN_ON, options.anchor?.toString())
             }
             File(context.noBackupFilesDir, DataFiles.CACHE).delete()
             marker.writeText(today.toString())

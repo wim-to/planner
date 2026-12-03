@@ -309,7 +309,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         )
                         "multi_select" -> Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                             Text(p.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 val chosen = (values[p.name] as? List<*>).orEmpty().map { it.toString() }
                                 p.options.forEach { o ->
                                     FilterChip(

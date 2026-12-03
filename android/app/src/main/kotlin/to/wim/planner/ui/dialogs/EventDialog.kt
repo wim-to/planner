@@ -631,14 +631,13 @@ private fun Invitation(e: CalEvent, vm: PlannerViewModel, context: android.conte
     if (me != null) {
         FormRow(Icons.Outlined.HowToReg) {
             val label = stringResource(R.string.invitation)
-            FlowRow(Modifier.weight(1f).semantics { contentDescription = label }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.weight(1f).semantics { contentDescription = label }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("accepted" to R.string.rsvp_yes, "declined" to R.string.rsvp_no, "tentative" to R.string.rsvp_maybe).forEach { (value, l) ->
                     FilterChip(
                         selected = me.response == value,
                         onClick = { vm.respond(e, value) },
                         label = { Text(stringResource(l)) },
                         leadingIcon = if (me.response == value) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
-                        modifier = Modifier.heightIn(min = 48.dp),
                     )
                 }
             }
@@ -676,7 +675,7 @@ private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, te
     FormRow(Icons.Outlined.Groups, top = guests.isNotEmpty()) {
         Column(Modifier.weight(1f)) {
             if (guests.isNotEmpty()) {
-                FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     guests.forEach { g ->
                         val remove = stringResource(R.string.guest_remove, g.name.ifEmpty { g.email })
                         // Only the cross removes a guest: a tap on the name must not lose one by accident.
