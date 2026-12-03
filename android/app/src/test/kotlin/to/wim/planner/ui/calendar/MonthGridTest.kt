@@ -3,6 +3,7 @@ package to.wim.planner.ui.calendar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import androidx.compose.ui.unit.dp
 import to.wim.planner.data.model.Dates
 import java.time.LocalDate
 import java.time.ZoneId
@@ -31,5 +32,13 @@ class MonthGridTest {
         val start = Dates.at(LocalDate.of(2026, 10, 23), 9 * 60 + 30, zone)
         val moved = Dates.moveToDay(start, LocalDate.of(2026, 10, 26), zone)
         assertEquals(Dates.at(LocalDate.of(2026, 10, 26), 9 * 60 + 30, zone), moved)
+    }
+
+    @Test
+    fun linesThatFitAWeekRowOfTheMonth() {
+        // 6 weeks in 600 dp: 100 dp a week, minus 38 dp for the day number and padding, is 3 lines of 18 dp.
+        assertEquals(3, MonthGrid.linesThatFit(600.dp, 6))
+        assertEquals(0, MonthGrid.linesThatFit(100.dp, 6))
+        assertEquals(0, MonthGrid.linesThatFit(600.dp, 0))
     }
 }

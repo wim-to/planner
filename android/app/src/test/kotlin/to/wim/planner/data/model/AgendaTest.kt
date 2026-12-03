@@ -110,4 +110,25 @@ class AgendaTest {
         assertTrue(list[0].second.isEmpty())
         assertEquals(listOf("work|later"), list[1].second.map { it.key })
     }
+
+    @Test
+    fun `days gives each day what day alone gives, leaving out what lies outside the days`() {
+        val next = day.plusDays(1)
+        val i = input(
+            listOf(
+                event("a", "09:00", "10:00"),
+                CalEvent("work", "b", "b", start = at("11:00", next), end = at("12:00", next)),
+                CalEvent("work", "far", "far", start = at("09:00", day.plusDays(30)), end = at("10:00", day.plusDays(30))),
+                CalEvent("work", "long", "long", start = at("00:00", day.minusDays(3)), end = at("00:00", next.plusDays(1)), allDay = true),
+            ),
+            listOf(task("t1", iso("10:00"), iso("11:00")), task("later", "2027-01-05")),
+        )
+        val m = membership(i)
+        val both = Agenda.days(listOf(day, next), i, m, settings, zone)
+        assertEquals(Agenda.day(day, i, m, settings, zone), both[day])
+        assertEquals(Agenda.day(next, i, m, settings, zone), both[next])
+        assertEquals(listOf("work|long", "work|a", "task:t1"), both[day]!!.map { it.key })
+        assertEquals(listOf("work|long", "work|b"), both[next]!!.map { it.key })
+        assertTrue(Agenda.days(emptyList(), i, m, settings, zone).isEmpty())
+    }
 }
