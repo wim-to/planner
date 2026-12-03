@@ -111,7 +111,10 @@ it. A ClickUp or Google Tasks source has one date; `dateIs` says whether it is t
 - both dates: as before, planning and deadline in the service;
 - deadline only: the planning is kept in Planner's `planning` document (`plans`, section 4);
 - planning only: the task is shown in the calendar only (no deadline, not in the Taken deadline
-  buckets) and planning it writes the service's date;
+  buckets) and planning it writes the service's date. Google Tasks keeps a day only (its API can
+  neither read nor write a time, so a time set in Google's own app can't reach Planner): a time
+  planned in Planner is kept in the `planning` document (`plans`) next to Google's day and goes
+  onto that day, also when the day is moved in Google (Wim, 2026-12-03);
 - neither: the task has no dates in the service; its planning goes in the `planning` document.
 `openOnly` on every source (Wim, 2026-12-03, "Alleen onvoltooide taken", default true; missing =
 true): off, complete tasks load too (Notion: the complete pages edited in the last 90 days;
@@ -246,7 +249,7 @@ running entries as stopped (Toggl stops them itself).
   opnieuw." in the time errors.
 - **Shown**: an entry is the project's when it is in the workspace and matches the scope; an entry
   that matches several Planner projects shows once, for the first. Entries show in the day columns'
-  time lane (project colour, striped while running), in the day totals and the day's list in Tijd.
+  time lane (project colour muted like a past event, Wim 2026-12-03; full colour on hover, striped while running), in the day totals and the day's list in Tijd.
   Clicking one opens the time entry side panel (on Android full screen, as a Notion time entry):
   **Omschrijving**, **Toggl-project** (the projects of that workspace, or none), date, start and end
   (end not shown while running) and the duration, with **Opslaan** and **Verwijderen** (yes/no
@@ -292,8 +295,8 @@ running entries as stopped (Toggl stops them itself).
   planned for the whole day.
 
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
-  overlapping events side by side, an all-day row only when a shown day has an all-day item (or
-  while a task is dragged), day headers on one line (weekday, date, logged time with a timer icon as "1 u 42"), past items
+  overlapping events side by side, an all-day row that is always there (low when empty) and is
+  the one place to drop a task for a whole day (Wim, 2026-12-03: the date heading is no drop target), day headers on one line (weekday, date, logged time with a timer icon as "1 u 42"), past items
   with strongly faded fill and border (their text stays solid, for contrast), kind icon per event
   (afspraak / with guests / tijdslot), slot events in project colour with their task list. Planned
   tasks of a day only show once that day's events are loaded, so a task in a slot or linked to a

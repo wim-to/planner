@@ -5,15 +5,15 @@
 import { create } from 'zustand';
 import { createGoogle, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
 import { createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
-import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
+import { createGoogleTasks, dueFromGoogle, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
 import { createNotion, dateProps, dateValue, statusInfo, taskFromPage } from '../lib/notion.js';
-import { sourceDateModel, withDateModel } from '../lib/taskDates.js';
+import { sourceDateModel, withDateModel, withPlannerTime } from '../lib/taskDates.js';
 import { normalizeFilter } from '../lib/facets.js';
 import { normalizeDates } from '../lib/taskRange.js';
 import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
-import { addDays, addMinutes, dayStart, loadWindow, offsetISO, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
+import { addDays, addMinutes, dayStart, isDateOnly, loadWindow, offsetISO, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
 import { AHEAD_WEEKS, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { checkMeetingLink, dropIntoList, linkToMeeting, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
@@ -959,7 +959,11 @@ export const useStore = create((set, get) => {
     /** ClickUp and Google Tasks plans come from the synced document: keep the task list in step with it. */
     applyPlans() {
       const plans = get().planning.plans;
-      set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { ...v, list: v.list.map((x) => (x.planWhere === 'planner' ? { ...x, ps: plans[x.id]?.ps || null, pe: plans[x.id]?.pe || null } : x)) }])) }));
+      set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { ...v, list: v.list.map((x) => {
+        if (x.planWhere === 'planner') return { ...x, ps: plans[x.id]?.ps || null, pe: plans[x.id]?.pe || null };
+        if (x.planWhere === 'service' && x.src === 'gtasks' && x.serviceDate !== undefined) return { ...x, ...withPlannerTime(x.serviceDate, plans[x.id]) };
+        return x;
+      }) }])) }));
     },
 
     /** Writes a task's planning where it lives: Notion's planning property or Planner's plan. */
@@ -972,7 +976,18 @@ export const useStore = create((set, get) => {
           await N(task.acct).update(task.id, { [task.planningProp]: dateValue(ps, pe) });
         } else if (task.planWhere === 'service') {
           // The service's one date is the planning: a day, or the start moment.
-          if (task.src === 'gtasks') await GT(task.acct).patch(task.listId, task.id, { due: dueToGoogle(ps || null) });
+          if (task.src === 'gtasks') {
+            await GT(task.acct).patch(task.listId, task.id, { due: dueToGoogle(ps || null) });
+            // Google keeps the day only: the time stays in Planner's plans document (withPlannerTime).
+            const planning = structuredClone(get().planning);
+            if (ps && !isDateOnly(ps)) planning.plans[task.id] = { ps, pe: pe || null };
+            else delete planning.plans[task.id];
+            if (JSON.stringify(planning.plans[task.id]) !== JSON.stringify(get().planning.plans[task.id])) {
+              set({ planning });
+              docs.planning.change(planning);
+            }
+            patchTask(task.key, { serviceDate: ps ? dueFromGoogle(dueToGoogle(ps)) : null });
+          }
           else await CU(task.acct).update(task.id, dueToClickUp(ps || null, get().cu[task.acct || '0']?.user?.timezone));
         } else {
           const planning = structuredClone(get().planning);
@@ -1121,7 +1136,7 @@ export const useStore = create((set, get) => {
           // The one date is the planning (calendar only) or the deadline (the plan in Planner).
           const due = src.dateIs === 'planning' ? ps : deadline;
           const created = await GT(googleAcctOf(src)).create(src.id, { title: title.trim(), ...(due ? { due: dueToGoogle(due) } : {}) });
-          if (ps && src.dateIs !== 'planning' && created && created.id) planInPlanner(created.id, ps, pe);
+          if (ps && (src.dateIs !== 'planning' || !isDateOnly(ps)) && created && created.id) planInPlanner(created.id, ps, pe);
           if (created && isTempId(created.id)) offlineTask = withDateModel(taskFromGoogleTasks(created, { projectId, listId: src.id, listName: src.title, plans: get().planning.plans }), sourceDateModel(src), get().planning.plans);
         } else {
           if (src.level !== 'list') throw new Error(t('quickAdd.needList'));

@@ -141,8 +141,8 @@ function TimeGrid({ days }) {
           <DayHead key={ymd(d)} day={d} today={sameDay(d, today)} total={totals[ymd(d)]} onOpen={() => (setAnchor(d), setView('day'))} />
         ))}
       </div>
-      {/* Only when a shown day has an all-day item. While a task is dragged it stays as it is, so the
-          hours don't move under the pointer: a task dropped on the date plans it for the whole day. */}
+      {/* Always there, low when empty: the one place to drop a task for a whole day (Wim, 2026-12-03:
+          the date and the all-day row did the same, so the date is no drop target any more). */}
       <div className={`allday ${blocks.some((b) => b.allDay.length) ? '' : 'empty'}`} style={{ gridTemplateColumns: cols }}>
         <div className="gutter-label">{t('cal.allDay')}</div>
         {days.map((d, i) => (
@@ -167,15 +167,13 @@ function TimeGrid({ days }) {
   );
 }
 
-/** A day's date above the grid; a task dropped on it is planned for that whole day. */
+/** A day's date above the grid; it opens that day (a whole-day drop goes in the all-day row below). */
 function DayHead({ day, today, total, onOpen }) {
   const t = useT();
   const locale = useLocale();
   const dur = useDuration();
-  const planAt = useStore((s) => s.planAt);
-  const ref = useDropTarget({ accepts: (p) => p.type === 'task', onDrop: (_pt, p) => planAt(p.task, day, 0, true) });
   return (
-    <div ref={ref} className={`day-head ${today ? 'today' : ''}`} data-allday={t('cal.allDay')}>
+    <div className={`day-head ${today ? 'today' : ''}`}>
       <button type="button" aria-label={day.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })} onClick={onOpen}>
         <span className="dname">{day.toLocaleDateString(locale, { weekday: 'short' })}</span>
         <span className="dnum">{day.getDate()}</span>
