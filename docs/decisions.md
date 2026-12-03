@@ -1,5 +1,29 @@
 # Technical decisions
 
+## 2026-12-03: Kalender, Taken and Tijd tabs, one task-source model, Toggl timers, property filters
+
+Wim's feedback round of 2026-12-03, on Windows, the website and Android alike (calendar sync is
+still desktop only):
+- **Main tabs instead of a sidebar with tabs.** Kalender, Taken and Tijd are the app's main
+  views; the calendar's side panel (Android: bottom sheet) holds only tasks. The chosen tab, the
+  Tijd period and the new filters are device-only state, so the synced settings format only grows
+  by the keys below.
+- **Tijd is a board per project for a period** (week, month, custom), loaded per period instead
+  of "Recent". The synced `groupByProject` is left in the document for older apps but not used.
+- **One model for task sources.** "Automatisch" (guessing date properties from their names) is
+  gone because a wrong guess silently put plans in the wrong place. New source keys `manual`,
+  `mine`, `assignee` (Notion) and `dateIs` (ClickUp, Google Tasks); older apps keep unknown keys.
+  Sources saved before keep working through the old guess until Settings writes them explicitly.
+- **Opdracht becomes an extra field** (a required relation) and the description is always the
+  title property, so the time database setup has fewer choices; an existing `opdracht` is moved
+  into `extraProps` once, and `opdracht` is written as null.
+- **Toggl timers can be started and stopped.** Two more Toggl write calls (POST a time entry, PATCH
+  its stop), on the host that was already allowed; the Windows app's request check allows exactly
+  those paths, and the website's server pass-through already forwarded them.
+- **Notion `users/me`** is read (on the already allowed Notion API) to know who "assigned to me"
+  is; nothing is stored.
+- **Property filters** are computed from data the apps already load (no extra calls).
+
 ## 2026-12-03: Screenshot run for the Windows app, started by hand
 
 Wim chose the same for the Windows apps as for the Android emulator tests: a run that only starts
