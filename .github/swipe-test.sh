@@ -19,6 +19,10 @@ adb shell screencap -p /sdcard/s00.png
 adb shell screenrecord --bit-rate 6000000 --time-limit 175 /sdcard/rec.mp4 &
 sleep 3
 shot() { adb shell screencap -p /sdcard/$1.png; }
+# Short quick flicks as in Wim's recording (300 px in 80 ms), forward.
+for i in 30 31 32 33 34 35 36 37; do adb shell input swipe 700 1500 400 1500 80; sleep 2; shot s$i; done
+# Short flicks with a stop before lifting (the finger rests 0 s, swipe then a hold via motionevent).
+for i in 40 41 42 43; do adb shell input motionevent DOWN 750 1500; adb shell input motionevent MOVE 650 1500; adb shell input motionevent MOVE 550 1500; adb shell input motionevent MOVE 450 1500; adb shell input motionevent UP 450 1500; sleep 2; shot s$i; done
 # Slow drags as a person does them (0.7 s), forward past the week of 28 December.
 for i in 01 02 03 04 05 06 07 08; do adb shell input swipe 900 1500 250 1500 700; sleep 2.5; shot s$i; done
 # Quick flicks.
