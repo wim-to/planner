@@ -301,6 +301,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is Notice.Planned -> ({ vm.repo.planTask(n.task, n.previous, quiet = true); Unit })
                 is Notice.Unplanned -> ({ vm.repo.planTask(n.task, n.previous, quiet = true); Unit })
                 is Notice.EventMoved -> n.undo
+                is Notice.Merged -> n.undo
                 is Notice.EventDeleted -> n.undo
                 is Notice.TaskSaved -> n.undo
                 is Notice.TaskCompleted -> n.undo
@@ -323,7 +324,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     drag.onDrop = { item, hit ->
         when (item) {
             is DragItem.TaskItem -> when (hit) {
-                is DropHit.Time -> vm.dropTask(item.task, hit.start, hit.hostKey, hit.index)
+                is DropHit.Time -> vm.dropTask(item.task, hit.start, hit.hostKey, hit.index, hit.snapKey)
                 is DropHit.AllDay -> vm.planAllDay(item.task, hit.day)
                 DropHit.Taken -> if (item.task.ps != null) vm.unplan(item.task)
                 DropHit.Cancel, null -> {}

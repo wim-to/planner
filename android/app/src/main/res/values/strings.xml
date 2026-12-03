@@ -499,4 +499,6 @@
     <string name="task_planned">Planned</string>
     <string name="filter_calendar_only">These filter the calendar. Tasks and Time each have their own filter.</string>
     <string name="filter_active">filter on</string>
+    <string name="slot_merge_hint">Combine in a time slot</string>
+    <string name="notice_merged">Put in a time slot</string>
 </resources>

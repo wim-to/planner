@@ -67,6 +67,7 @@ import to.wim.planner.data.model.RemoteTimerEvent
 import to.wim.planner.data.model.SeriesScope
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.model.SharedCalendars
+import to.wim.planner.data.model.SlotSnap
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.SyncMerge
@@ -1000,7 +1001,7 @@ class PlannerRepository(
     private fun canWrite(calendarId: String) = _state.value.data.calendars.firstOrNull { it.id == calendarId }?.writable == true
 
     /** Moves an event (drag); its slot tasks or linked meeting tasks move along. */
-    suspend fun moveEvent(e: CalEvent, start: Long, end: Long, notify: Boolean = false): Boolean {
+    suspend fun moveEvent(e: CalEvent, start: Long, end: Long, notify: Boolean = false, quiet: Boolean = false): Boolean {
         if (!canWrite(e.calendarId)) return false.also { _notices.emit(Notice.ReadOnlyCalendar) }
         if (!e.organizerSelf) return false.also { _notices.emit(Notice.OrganizerOnly) }
         val z = zone()
@@ -1011,7 +1012,7 @@ class PlannerRepository(
             cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(GoogleCalendarClient.times(start, end, e.allDay, z)), z, if (notify) "all" else "none")?.let(::replaceEvent)
             for (t in kids) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)
             val moved = event(e.key) ?: e.copy(start = start, end = end)
-            _notices.emit(Notice.EventMoved(kids.size) { moveEvent(moved, e.start, e.end, notify) })
+            if (!quiet) _notices.emit(Notice.EventMoved(kids.size) { moveEvent(moved, e.start, e.end, notify) })
             return true
         } catch (ex: Exception) {
             replaceEvent(e)
@@ -1023,13 +1024,13 @@ class PlannerRepository(
     }
 
     /** A new event; with guests, Google emails them an invitation only when [notify] is true. */
-    suspend fun createEvent(calendarId: String, draft: EventDraft, notify: Boolean = false): CalEvent? = try {
+    suspend fun createEvent(calendarId: String, draft: EventDraft, notify: Boolean = false, quiet: Boolean = false): CalEvent? = try {
         cal(calendarId).insert(calendarId, draft, zone(), if (notify) "all" else "none")?.also { ev ->
             _state.update { st ->
                 val d = st.data.copy(events = st.data.events + ev)
                 st.copy(data = d, membership = membershipOf(d))
             }
-            _notices.emit(Notice.EventSaved)
+            if (!quiet) _notices.emit(Notice.EventSaved)
         }
     } catch (e: Exception) {
         report(e, Service.GOOGLE)
@@ -1037,14 +1038,56 @@ class PlannerRepository(
     }
 
     /** A new time slot in the slot calendar, optionally holding [tasks]. */
-    suspend fun createSlot(projectId: String?, start: Long, end: Long, tasks: List<Task> = emptyList()): CalEvent? {
+    suspend fun createSlot(projectId: String?, start: Long, end: Long, tasks: List<Task> = emptyList(), quiet: Boolean = false): CalEvent? {
         val cal = _settings.value.slotCal ?: return null.also { _notices.emit(Notice.NoSlotCalendar) }
         val project = _settings.value.project(projectId)
         val desc = Slots.format(project?.name, tasks.map { it.title to it.url })
-        val ev = createEvent(cal, EventDraft(project?.name ?: "Tijdslot", start, end, false, desc)) ?: return null
+        val ev = createEvent(cal, EventDraft(project?.name ?: "Tijdslot", start, end, false, desc), quiet = quiet) ?: return null
         for (t in tasks) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)
         return ev
     }
+
+    /**
+     * A task dropped at [start] (lasting [length]) on or against [targetKey], a planned task or a
+     * slot of its own project (desktop: mergeIntoSlot / snapIntoSlot). A task: the two become one
+     * new slot of that project, from the earlier start for both lengths together. A slot: the task
+     * joins it at the end. Undo puts everything back as it was.
+     */
+    suspend fun snapIntoSlot(task: Task, start: Long, length: Long, targetKey: String) {
+        val z = zone()
+        val oldHost = _state.value.membership.hostOf[task.id]
+        val oldIndex = oldHost?.let { k -> _state.value.membership.members[k].orEmpty().indexOfFirst { it.id == task.id } }?.takeIf { it >= 0 }
+        val before = Planning.planOf(task, z)
+        val slot = event(targetKey)
+        if (slot != null) {
+            // The slot grows by the task's length; its tasks (this one too) follow.
+            if (!planTask(task, Plan(slot.start, slot.end, false), slot.key, null, quiet = true)) return
+            moveEvent(event(slot.key) ?: slot, slot.start, slot.end + length, quiet = true)
+            _notices.emit(
+                Notice.Merged {
+                    event(slot.key)?.let { moveEvent(it, slot.start, slot.end, quiet = true) }
+                    planTask(currentTask(task), before, oldHost, oldIndex, quiet = true)
+                },
+            )
+            return
+        }
+        val other = _state.value.data.tasks.firstOrNull { "task:${it.id}" == targetKey } ?: return
+        val otherPlan = Planning.planOf(other, z)?.takeIf { !it.allDay } ?: return
+        val (s0, e0) = SlotSnap.merged(start to length, otherPlan.start to (otherPlan.end - otherPlan.start))
+        // It leaves the slot or meeting it was in first, so it stands on its own.
+        if (oldHost != null && !planTask(task, Plan(s0, e0, false), null, null, quiet = true)) return
+        val ordered = if (start <= otherPlan.start) listOf(currentTask(task), other) else listOf(other, currentTask(task))
+        val ev = createSlot(task.projectId, s0, e0, ordered, quiet = true) ?: return
+        _notices.emit(
+            Notice.Merged {
+                deleteEvent(ev, notify = false, quiet = true)
+                planTask(currentTask(other), otherPlan, keepHosts = true, quiet = true)
+                planTask(currentTask(task), before, oldHost, oldIndex, quiet = true)
+            },
+        )
+    }
+
+    private fun currentTask(t: Task): Task = _state.value.data.tasks.firstOrNull { it.id == t.id } ?: t
 
     /** Saves changes from the Afspraak or Tijdslot dialog. Tasks inside follow a new time. */
     suspend fun updateEvent(
@@ -1115,7 +1158,7 @@ class PlannerRepository(
         cal(e.calendarId).insertRaw(e.calendarId, JsonObject(body), zone(), send)
     }
 
-    suspend fun deleteEvent(e: CalEvent, notify: Boolean, scope: SeriesScope = SeriesScope.THIS): Boolean = try {
+    suspend fun deleteEvent(e: CalEvent, notify: Boolean, scope: SeriesScope = SeriesScope.THIS, quiet: Boolean = false): Boolean = try {
         val send = if (notify) "all" else "none"
         val series = e.recurringEventId
         when {
@@ -1142,7 +1185,7 @@ class PlannerRepository(
         } else {
             null
         }
-        _notices.emit(Notice.EventDeleted(undo))
+        if (!quiet) _notices.emit(Notice.EventDeleted(undo))
         true
     } catch (ex: Exception) {
         report(ex, Service.GOOGLE)

@@ -508,4 +508,6 @@
     <string name="task_planned">Planifiée</string>
     <string name="filter_calendar_only">Ces filtres s\'appliquent à l\'agenda. Tâches et Temps ont chacun leur propre filtre.</string>
     <string name="filter_active">filtre actif</string>
+    <string name="slot_merge_hint">Regrouper dans un créneau</string>
+    <string name="notice_merged">Placé dans un créneau</string>
 </resources>

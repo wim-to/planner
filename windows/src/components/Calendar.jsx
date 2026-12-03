@@ -265,7 +265,7 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
       const at = atMinutes(day, start);
       if (p.type === 'event') saveEvent(p.ev, { start: at, end: new Date(at.getTime() + duration * 60000), allDay: false });
       else if (target && target.type === 'task') mergeIntoSlot(p.task, target.task, at, duration);
-      else if (target) snapIntoSlot(p.task, target.event);
+      else if (target) snapIntoSlot(p.task, target.event, duration);
       else planAt(p.task, at, duration);
     },
   });

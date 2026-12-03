@@ -508,4 +508,6 @@
     <string name="task_planned">Planificada</string>
     <string name="filter_calendar_only">Estos filtran el calendario. Tareas y Tiempo tienen cada uno su propio filtro.</string>
     <string name="filter_active">filtro activo</string>
+    <string name="slot_merge_hint">Juntar en una franja</string>
+    <string name="notice_merged">Puesto en una franja</string>
 </resources>

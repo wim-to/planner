@@ -499,4 +499,6 @@
     <string name="task_planned">Ingepland</string>
     <string name="filter_calendar_only">Deze filteren de agenda. Taken en Tijd hebben elk hun eigen filter.</string>
     <string name="filter_active">filter aan</string>
+    <string name="slot_merge_hint">Samen in een tijdslot</string>
+    <string name="notice_merged">In een tijdslot gezet</string>
 </resources>

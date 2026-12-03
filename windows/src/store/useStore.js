@@ -1228,13 +1228,18 @@ export const useStore = create((set, get) => {
     },
     /**
      * A task dropped right against a slot of its project (on the slot itself, Block's own drop
-     * takes it): it joins the slot at the end. Undo takes it out again and back to its old planning.
+     * takes it): it joins the slot at the end and the slot grows by `minutes`. Undo takes it out
+     * again, shrinks the slot and puts the task back at its old planning.
      */
-    async snapIntoSlot(task, ev) {
+    async snapIntoSlot(task, ev, minutes) {
       const before = { ps: task.ps, pe: task.pe, hosts: get().hostsOf(task) };
       await get().addToSlot(task, ev, null);
+      // The slot grows by the task's length; its tasks follow (saveEvent plans them).
+      const now = () => get().events.find((x) => x.calId === ev.calId && x.id === ev.id);
+      if (now()) await get().saveEvent(now(), { start: ev.start, end: addMinutes(ev.end, minutes), noUndo: true });
       get().pushUndo(t('undo.merged'), async () => {
-        const cur = get().events.find((x) => x.calId === ev.calId && x.id === ev.id);
+        if (now()) await get().saveEvent(now(), { start: ev.start, end: ev.end, noUndo: true });
+        const cur = now();
         if (cur) await get().removeFromSlot(task, cur);
         await get().setPlanning(findTask(task.key) || task, before.ps, before.pe);
         await get().restoreHosts(findTask(task.key) || task, before.hosts);

@@ -95,6 +95,7 @@ import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Overlap
 import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.SlotSnap
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TimeEntry
@@ -190,6 +191,19 @@ private val SLOT_ROW = 22.dp
 /** One block in a day column. */
 private data class Block(val key: String, val start: Long, val end: Long, val event: CalEvent? = null, val task: Task? = null)
 
+/** How long a dragged task lands: its planned length when it has a timed one, else an hour. */
+private fun dragLength(t: Task, zone: ZoneId): Long = Planning.planOf(t, zone)?.takeIf { !it.allDay }?.let { it.end - it.start } ?: Dates.HOUR
+
+/** A day's loose tasks and slots, for snapping a dragged task into a slot of its project. */
+private fun snapItems(blocks: List<Block>, model: CalendarModel): List<SlotSnap.Item> = blocks.mapNotNull { b ->
+    when {
+        b.task != null -> SlotSnap.Item(b.key, b.start, b.end, b.task.projectId, slot = false, taskId = b.task.id)
+        b.event != null && !b.event.allDay && model.isSlot(b.event) && model.takesTasks(b.event) ->
+            SlotSnap.Item(b.key, b.start, b.end, Slots.parse(b.event.description, b.event.title, model.settings).projectId, slot = true)
+        else -> null
+    }
+}
+
 /** Day, 3-day and week view: header with dates and day totals, all-day row, hour grid. */
 @Composable
 fun TimeGrid(
@@ -268,7 +282,13 @@ fun TimeGrid(
                 val count = m.members[b.key].orEmpty().size
                 ((local.y - top - headerPx) / rowPx).roundToInt().coerceIn(0, count)
             }
-            DropHit.Time(start, host?.key, index)
+            // Not over a slot or meeting: a task snaps onto a planned task or slot of its own project
+            // that it overlaps or touches, so the two become one time slot.
+            val snapKey = if (dragged == null || host != null) null else {
+                val len = dragLength(dragged.task, zone)
+                SlotSnap.target(snapItems(dayBlocks, model), dragged.task.projectId, start, start + len, dragged.task.id)?.key
+            }
+            DropHit.Time(start, host?.key, index, snapKey)
         }
         // The dates and the all-day row together: a finger on a date also drops on that day, so the
         // row is easy to hit while the lifted card covers it.
@@ -707,7 +727,10 @@ private fun DayColumn(
             val h = dp(bottom - top).coerceAtLeast(18.dp)
             val x = width * col / cols
             val past = b.end <= model.now
+            // The block a dragged task is about to snap into: lit up in the project's colour.
+            val snapTint = (drag.item as? DragItem.TaskItem)?.takeIf { hitHere?.snapKey == b.key }?.let { model.taskColor(it.task) }
             val box = Modifier.offset(x = x, y = dp(top)).width(width / cols).height(h).padding(1.dp)
+                .then(if (snapTint != null) Modifier.border(3.dp, snapTint, RoundedCornerShape(BLOCK_RADIUS)) else Modifier)
             when {
                 b.event != null -> EventBlock(
                     b.event, model, drag, box, grab,
@@ -750,22 +773,36 @@ private fun DayColumn(
                     .semantics { contentDescription = e.description.ifBlank { if (e.readOnly) noDescription else "" } + ", " + Format.range(e.start, end) },
             )
         }
-        // The drop preview: a block at the snapped time with the time as a label.
+        // The drop preview: a block at the snapped time with the time as a label. Snapping into a
+        // slot shows the slot it makes (or grows) in the project's colour, with what will happen.
         if (hitHere != null && hitHere.hostKey == null) {
-            val len = when (val i = drag.item) {
-                is DragItem.EventItem -> i.event.end - i.event.start
-                is DragItem.TaskItem -> Planning.planOf(i.task, zone)?.takeIf { !it.allDay }?.let { it.end - it.start } ?: Dates.HOUR
+            val dragged = drag.item
+            val len = when (dragged) {
+                is DragItem.EventItem -> dragged.event.end - dragged.event.start
+                is DragItem.TaskItem -> dragLength(dragged.task, zone)
                 null -> Dates.HOUR
             }
-            val top = yOf(hitHere.start, day, from, to, zone, hourPx)
-            val bottom = yOf(hitHere.start + len, day, from, to, zone, hourPx)
+            val target = hitHere.snapKey?.let { k -> blocks.firstOrNull { it.key == k } }
+            val (pStart, pEnd) = when {
+                target == null -> hitHere.start to hitHere.start + len
+                target.task != null -> SlotSnap.merged(hitHere.start to len, target.start to dragLength(target.task, zone))
+                else -> target.start to target.end + len
+            }
+            val tint = if (target != null && dragged is DragItem.TaskItem) model.taskColor(dragged.task) else MaterialTheme.colorScheme.primary
+            val top = yOf(pStart, day, from, to, zone, hourPx)
+            val bottom = yOf(pEnd, day, from, to, zone, hourPx)
             Box(
                 Modifier.offset(y = dp(top)).width(width).height(dp(bottom - top).coerceAtLeast(18.dp)).padding(1.dp)
-                    .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(6.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(BLOCK_RADIUS)),
+                    .border(if (target != null) 3.dp else 2.dp, tint, RoundedCornerShape(6.dp))
+                    .background(tint.copy(alpha = if (target != null) 0.2f else 0.12f), RoundedCornerShape(BLOCK_RADIUS)),
             ) {
                 Surface(color = MaterialTheme.colorScheme.inverseSurface, shape = RoundedCornerShape(4.dp), modifier = Modifier.padding(2.dp)) {
-                    Text(Format.time(hitHere.start), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp))
+                    Text(
+                        if (target != null) stringResource(R.string.slot_merge_hint) + " · " + Format.time(pStart) else Format.time(hitHere.start),
+                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
                 }
             }
         }

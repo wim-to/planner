@@ -499,4 +499,6 @@
     <string name="task_planned">Eingeplant</string>
     <string name="filter_calendar_only">Diese filtern den Kalender. Aufgaben und Zeit haben jeweils einen eigenen Filter.</string>
     <string name="filter_active">Filter an</string>
+    <string name="slot_merge_hint">Zusammen in ein Zeitfenster</string>
+    <string name="notice_merged">In ein Zeitfenster gelegt</string>
 </resources>
