@@ -222,8 +222,11 @@ fun TimeGrid(
     // The days before and after are drawn too, just outside the screen, so a sideways swipe shows
     // them while the finger moves (as Google Calendar) and the hour column stays where it is.
     val n = days.size
-    val shown = (-n until 2 * n).map { days.first().plusDays(it.toLong()) }
-    val blocksByDay = shown.associateWith { day -> blocks(day, model) }
+    // The grid draws from its own first day ([GridSwipe.base]): a swipe moves it at once, the
+    // view model follows; another first day from outside (today, the month) takes over.
+    val swipe = rememberGridSwipe(days.first())
+    val shown = (-n until 2 * n).map { swipe.base.plusDays(it.toLong()) }
+    val blocksByDay = (shown + days).distinct().associateWith { day -> blocks(day, model) }
 
     // Drop target: the hour grid turns a finger position into a time, a slot or a meeting.
     DisposableEffect(drag, days, model) {
@@ -280,14 +283,12 @@ fun TimeGrid(
     BoxWithConstraints(modifier) {
         val colPx = with(density) { ((maxWidth - GUTTER) / n).toPx() }
         val colW = (maxWidth - GUTTER) / n
-        val swipe = rememberGridSwipe(days.first(), colPx)
         val reduced = rememberReducedMotion()
         val scope = rememberCoroutineScope()
         // The columns' place: the days before sit left of the screen, plus the finger's offset.
-        val shift = { -n * colPx + swipe.translation(days.first()) }
-        // The gesture below lives across swipes: it must read today's days and callbacks, not the
-        // ones of the first swipe (which left the offset stuck and stopped swiping after a while).
-        val currentFirst by rememberUpdatedState(days.first())
+        val shift = { -n * colPx + swipe.offset.value }
+        // The gesture below lives across swipes: it must read the current column width and callbacks.
+        val columnPx by rememberUpdatedState(colPx)
         val step by rememberUpdatedState(onStep)
         val shiftDays by rememberUpdatedState(onShift)
         val swipeInput = Modifier.pointerInput(n, byDay, drag.dragging) {
@@ -298,16 +299,16 @@ fun TimeGrid(
                 onHorizontalDrag = { change, amount ->
                     change.consume()
                     tracker.addPosition(change.uptimeMillis, change.position)
-                    scope.launch { swipe.dragBy(amount, n * colPx) }
+                    scope.launch { swipe.dragBy(amount, n * columnPx) }
                 },
-                onDragCancel = { scope.launch { swipe.settle(0, colPx, 0f, reduced) } },
+                onDragCancel = { scope.launch { swipe.settle(0, columnPx, 0f, reduced) } },
                 onDragEnd = {
                     val v = tracker.calculateVelocity().x
-                    val cols = CalendarRange.swipeColumns(swipe.offset.value, v, colPx, if (byDay) 1 else n, n)
+                    val cols = CalendarRange.swipeColumns(swipe.offset.value, v, columnPx, if (byDay) 1 else n, n)
                     scope.launch {
-                        swipe.settle(cols, colPx, v, reduced)
-                        if (cols != 0) {
-                            swipe.expect(currentFirst.plusDays(cols.toLong()), cols * colPx)
+                        // The columns land on the new days, which become the grid's own at once
+                        // (the offset back to 0 in the same frame); then the view model follows.
+                        if (swipe.settle(cols, columnPx, v, reduced) && cols != 0) {
                             if (byDay) shiftDays(cols) else step(cols > 0)
                         }
                     }
@@ -412,45 +413,47 @@ private fun RowScope.SlidingDays(shift: () -> Float, width: Dp, modifier: Modifi
 }
 
 /**
- * The sideways offset of the day columns while swiping. After a swipe settles on other days the
- * columns stay where the animation left them until the new days arrive, then the offset goes back to
- * 0 in the same frame: no jump back, no flash of the old days.
+ * The sideways swipe of the day columns. The grid draws from its own first day ([base]) plus the
+ * finger's [offset]. When a swipe settles on other days, [base] moves by those columns and the
+ * offset goes back to 0 in the same frame, before the view model is told: nothing waits for the
+ * new days to come back, so the offset can never stay behind (1.3.0 and 1.3.1 kept it pushed
+ * aside after a reload and swiping on stopped). See [SwipeBase] for the rules.
  */
 @Stable
 private class GridSwipe(first: LocalDate) {
     val offset = Animatable(0f)
-    private var expected by mutableStateOf<SwipeExpect.Pending?>(null)
-    var shownFirst by mutableStateOf(first)
-
-    /** The offset to draw with when [first] is shown. */
-    fun translation(first: LocalDate): Float = offset.value + SwipeExpect.extra(expected, first)
+    var base by mutableStateOf(first)
+        private set
 
     suspend fun dragBy(amount: Float, max: Float) {
         offset.snapTo((offset.value + amount).coerceIn(-max, max))
     }
 
-    suspend fun settle(columns: Int, columnPx: Float, velocity: Float, reduced: Boolean) {
+    /** Springs to [columns] columns over; true when it got there (not taken over by a new swipe). */
+    suspend fun settle(columns: Int, columnPx: Float, velocity: Float, reduced: Boolean): Boolean {
         val target = -columns * columnPx
-        if (reduced) offset.snapTo(target) else offset.animateTo(target, spring(stiffness = Spring.StiffnessMediumLow), initialVelocity = velocity)
+        try {
+            if (reduced) offset.snapTo(target) else offset.animateTo(target, spring(stiffness = Spring.StiffnessMediumLow), initialVelocity = velocity)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            return false
+        }
+        base = SwipeBase.afterSettle(base, columns)
+        offset.snapTo(0f)
+        return true
     }
 
-    fun expect(first: LocalDate, px: Float) {
-        expected = SwipeExpect.Pending(first, px)
-    }
-
-    /** Other days are shown: the offset goes back to 0 and nothing stays expected. */
-    suspend fun arrived(first: LocalDate) {
-        if (!SwipeExpect.resets(shownFirst, first, expected, offset.isRunning)) return
-        shownFirst = first
-        expected = null
+    /** The view model's first day: taken over when it differs and no swipe is settling. */
+    suspend fun follow(first: LocalDate) {
+        val next = SwipeBase.follow(base, first, offset.isRunning) ?: return
+        base = next
         offset.snapTo(0f)
     }
 }
 
 @Composable
-private fun rememberGridSwipe(first: LocalDate, columnPx: Float): GridSwipe {
+private fun rememberGridSwipe(first: LocalDate): GridSwipe {
     val s = remember { GridSwipe(first) }
-    LaunchedEffect(first, columnPx) { s.arrived(first) }
+    LaunchedEffect(first) { s.follow(first) }
     return s
 }
 
