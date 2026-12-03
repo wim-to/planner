@@ -51,6 +51,12 @@ screenshot. Results: the job summary, the `emulator-results` artifact, and the b
 be read on GitHub without downloading anything. Add a flow there for every Android fix that a
 person can see.
 
+The emulator on GitHub's runners is slow and sometimes stalls. Then `input swipe` can send the
+press and the release with nothing in between (the app sees a tap and opens Nieuw) or skip the end
+of the movement (the page springs back). The script closes such a Nieuw sheet and swipes again,
+and when a week swipe left the date unchanged it tries once more; such a step is named
+`…-retried` in the results, so a swipe that really sticks still fails.
+
 **Demo mode.** The emulator has no accounts, so the debug build has a demo mode
 (`src/debug/kotlin/to/wim/planner/demo/`): made-up sign-ins for every service, no network at all
 (every call fails as "no connection", so a change waits in the offline queue as it would on a

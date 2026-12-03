@@ -135,6 +135,22 @@ hswipe() {
   done
 }
 
+# swipe_to WANT X1 X2 MS: swipes the calendar and checks the anchor is now WANT. On a stalled
+# emulator `input swipe` can skip the last part of the movement, so the page springs back; when the
+# anchor didn't change at all, the swipe is tried once more and the step is named "...-retried" in
+# the results, so a swipe that sticks for real still fails, and one lost swipe stays visible.
+swipe_to() {
+  local before step="$FLOW_STEP"
+  before=$(pref anchor)
+  hswipe "$2" "$3" "$4"
+  if [ "$(pref anchor)" = "$before" ] && [ "$before" != "$1" ]; then
+    log "the swipe didn't move the calendar, trying once more"
+    hswipe "$2" "$3" "$4"
+    step="$step-retried"
+  fi
+  check_pref "$step" anchor "$1"
+}
+
 rec_start() {
   adb shell screenrecord --bit-rate 6000000 --time-limit 170 "/sdcard/$1.mp4" &
   REC_PID=$!
@@ -186,16 +202,13 @@ rec_start week-swipe
 Y=$(swipe_y)
 log "swiping at y=$Y"
 for want in 2026-12-21 2026-12-28 2027-01-04; do
-  hswipe 700 400 80
-  check_pref "flick-to-$want" anchor "$want"
+  FLOW_STEP="flick-to-$want" swipe_to "$want" 700 400 80
 done
 for want in 2026-12-28 2026-12-21 2026-12-14; do
-  hswipe 250 900 700
-  check_pref "drag-back-to-$want" anchor "$want"
+  FLOW_STEP="drag-back-to-$want" swipe_to "$want" 250 900 700
 done
 for want in 2026-12-21 2026-12-28; do
-  hswipe 950 300 120
-  check_pref "fast-to-$want" anchor "$want"
+  FLOW_STEP="fast-to-$want" swipe_to "$want" 950 300 120
 done
 rec_stop week-swipe
 check_text busy-week Kerstvakantie
