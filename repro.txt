@@ -1,0 +1,108 @@
+12-03 08:50:14.830  4697  4697 W System.err: REPRO refresh 2026-10-19T00:00:00Z .. 2027-01-11T00:00:00Z
+12-03 08:50:18.831  4697  4697 W System.err: REPRO refresh 2026-10-19T00:00:00Z .. 2027-01-11T00:00:00Z
+12-03 08:50:45.954  4697  4697 W System.err: REPRO dragStart base=2026-11-30 offset=0.0
+12-03 08:50:46.060  4697  4697 W System.err: REPRO dragEnd total=-189.0 v=-3375.0 tracked=0.0 ms=56 colPx=137.78572
+12-03 08:50:46.850  4697  4697 W System.err: REPRO settle cols=7 base=2026-12-07
+12-03 08:50:48.687  4697  4697 W System.err: REPRO dragStart base=2026-12-07 offset=0.0
+12-03 08:50:48.796  4697  4697 W System.err: REPRO dragEnd total=-125.25 v=-3749.958 tracked=-3749.958 ms=39 colPx=137.78572
+12-03 08:50:49.726  4697  4697 W System.err: REPRO settle cols=7 base=2026-12-14
+12-03 08:50:51.220  4697  4697 W System.err: REPRO dragStart base=2026-12-14 offset=0.0
+12-03 08:50:51.356  4697  4697 W System.err: REPRO dragEnd total=-226.5 v=-3655.3809 tracked=-3655.3809 ms=66 colPx=137.78572
+12-03 08:50:52.100  4697  4697 W System.err: REPRO settle cols=7 base=2026-12-21
+12-03 08:50:53.903  4697  4697 W System.err: REPRO dragStart base=2026-12-21 offset=0.0
+12-03 08:50:54.025  4697  4697 W System.err: REPRO dragEnd total=-168.76855 v=-3925.1108 tracked=-3925.1108 ms=50 colPx=137.78572
+12-03 08:50:54.887  4697  4697 W System.err: REPRO settle cols=7 base=2026-12-28
+12-03 08:50:56.420  4697  4697 W System.err: REPRO dragStart base=2026-12-28 offset=0.0
+12-03 08:50:56.638  4697  4697 W System.err: REPRO dragEnd total=-267.75 v=-3730.8313 tracked=-3730.8313 ms=77 colPx=137.78572
+12-03 08:50:57.403  4697  4697 W System.err: REPRO settle cols=7 base=2027-01-04
+12-03 08:50:57.411  4697  4697 W System.err: REPRO refresh 2026-11-23T00:00:00Z .. 2027-02-08T00:00:00Z
+12-03 08:50:59.404  4697  4697 W System.err: REPRO dragStart base=2027-01-04 offset=0.0
+12-03 08:50:59.546  4697  4697 W System.err: REPRO dragEnd total=-264.0 v=-3766.1914 tracked=-3766.1914 ms=76 colPx=137.78572
+12-03 08:51:00.348  4697  4697 W System.err: REPRO settle cols=7 base=2027-01-11
+12-03 08:51:02.167  4697  4697 W System.err: REPRO dragStart base=2027-01-11 offset=0.0
+12-03 08:51:02.195  4697  4697 W System.err: REPRO dragEnd total=-87.75 v=-3025.862 tracked=0.0 ms=29 colPx=137.78572
+12-03 08:51:02.961  4697  4697 W System.err: REPRO settle cols=7 base=2027-01-18
+12-03 08:51:04.722  4697  4697 W System.err: REPRO dragStart base=2027-01-18 offset=0.0
+12-03 08:51:04.845  4697  4697 W System.err: REPRO dragEnd total=-174.0 v=-3346.1538 tracked=0.0 ms=52 colPx=137.78572
+12-03 08:51:05.575  4697  4697 W System.err: REPRO settle cols=7 base=2027-01-25
+12-03 08:51:08.681  4697  4697 W System.err: REPRO dragStart base=2027-01-25 offset=0.0
+12-03 08:51:09.764  4697  4697 W System.err: REPRO dragEnd total=-279.0 v=0.0 tracked=0.0 ms=1018 colPx=137.78572
+12-03 08:51:10.500  4697  4697 W System.err: REPRO settle cols=0 base=2027-01-25
+12-03 08:51:12.487  4697  4697 W System.err: REPRO dragStart base=2027-01-25 offset=0.0
+12-03 08:51:12.690  4697  4697 W System.err: REPRO dragEnd total=-279.0 v=0.0 tracked=0.0 ms=198 colPx=137.78572
+12-03 08:51:13.425  4697  4697 W System.err: REPRO settle cols=0 base=2027-01-25
+12-03 08:51:15.289  4697  4697 W System.err: REPRO dragStart base=2027-01-25 offset=0.0
+12-03 08:51:15.580  4697  4697 W System.err: REPRO dragEnd total=-279.0 v=0.0 tracked=0.0 ms=365 colPx=137.78572
+12-03 08:51:16.385  4697  4697 W System.err: REPRO settle cols=0 base=2027-01-25
+12-03 08:51:18.587  4697  4697 W System.err: REPRO dragStart base=2027-01-25 offset=0.0
+12-03 08:51:18.895  4697  4697 W System.err: REPRO dragEnd total=-279.0 v=0.0 tracked=0.0 ms=260 colPx=137.78572
+12-03 08:51:19.633  4697  4697 W System.err: REPRO settle cols=0 base=2027-01-25
+12-03 08:51:20.221  4697  4697 W System.err: REPRO refresh 2026-12-21T00:00:00Z .. 2027-02-08T00:00:00Z
+12-03 08:51:22.124  4697  4697 W System.err: REPRO dragStart base=2027-01-25 offset=0.0
+12-03 08:51:22.809  4697  4697 W System.err: REPRO dragEnd total=-467.4287 v=0.0 tracked=0.0 ms=513 colPx=137.78572
+12-03 08:51:23.545  4697  4697 W System.err: REPRO settle cols=0 base=2027-01-25
+12-03 08:51:25.856  4697  4697 W System.err: REPRO dragStart base=2027-01-25 offset=0.0
+12-03 08:51:26.557  4697  4697 W System.err: REPRO dragEnd total=-575.1426 v=0.0 tracked=0.0 ms=642 colPx=137.78572
+12-03 08:51:27.321  4697  4697 W System.err: REPRO settle cols=7 base=2027-02-01
+12-03 08:51:27.323  4697  4697 W System.err: REPRO refresh 2026-12-21T00:00:00Z .. 2027-03-08T00:00:00Z
+12-03 08:51:29.520  4697  4697 W System.err: REPRO dragStart base=2027-02-01 offset=0.0
+12-03 08:51:30.218  4697  4697 W System.err: REPRO dragEnd total=-585.3574 v=0.0 tracked=0.0 ms=653 colPx=137.78572
+12-03 08:51:31.127  4697  4697 W System.err: REPRO settle cols=7 base=2027-02-08
+12-03 08:51:33.203  4697  4697 W System.err: REPRO dragStart base=2027-02-08 offset=0.0
+12-03 08:51:33.930  4697  4697 W System.err: REPRO dragEnd total=-616.9287 v=0.0 tracked=0.0 ms=674 colPx=137.78572
+12-03 08:51:34.692  4697  4697 W System.err: REPRO settle cols=7 base=2027-02-15
+12-03 08:51:36.853  4697  4697 W System.err: REPRO dragStart base=2027-02-15 offset=0.0
+12-03 08:51:37.606  4697  4697 W System.err: REPRO dragEnd total=-616.0 v=0.0 tracked=0.0 ms=669 colPx=137.78572
+12-03 08:51:38.287  4697  4697 W System.err: REPRO settle cols=7 base=2027-02-22
+12-03 08:51:40.636  4697  4697 W System.err: REPRO dragStart base=2027-02-22 offset=0.0
+12-03 08:51:41.418  4697  4697 W System.err: REPRO dragEnd total=-493.4287 v=0.0 tracked=0.0 ms=533 colPx=137.78572
+12-03 08:51:42.194  4697  4697 W System.err: REPRO settle cols=7 base=2027-03-01
+12-03 08:51:42.196  4697  4697 W System.err: REPRO refresh 2027-01-25T00:00:00Z .. 2027-04-12T00:00:00Z
+12-03 08:51:44.575  4697  4697 W System.err: REPRO dragStart base=2027-03-01 offset=0.0
+12-03 08:51:45.264  4697  4697 W System.err: REPRO dragEnd total=-593.71387 v=0.0 tracked=0.0 ms=662 colPx=137.78572
+12-03 08:51:45.952  4697  4697 W System.err: REPRO settle cols=7 base=2027-03-08
+12-03 08:51:48.170  4697  4697 W System.err: REPRO dragStart base=2027-03-08 offset=0.0
+12-03 08:51:48.836  4697  4697 W System.err: REPRO dragEnd total=-594.6426 v=0.0 tracked=0.0 ms=641 colPx=137.78572
+12-03 08:51:49.692  4697  4697 W System.err: REPRO settle cols=7 base=2027-03-15
+12-03 08:51:51.987  4697  4697 W System.err: REPRO dragStart base=2027-03-15 offset=0.0
+12-03 08:51:52.123  4697  4697 W System.err: REPRO dragEnd total=-379.833 v=-5319.0825 tracked=-5319.0825 ms=74 colPx=137.78572
+12-03 08:51:52.798  4697  4697 W System.err: REPRO settle cols=7 base=2027-03-22
+12-03 08:51:55.055  4697  4697 W System.err: REPRO dragStart base=2027-03-22 offset=0.0
+12-03 08:51:55.207  4697  4697 W System.err: REPRO dragEnd total=-331.083 v=-5377.645 tracked=-5377.645 ms=65 colPx=137.78572
+12-03 08:51:55.907  4697  4697 W System.err: REPRO settle cols=7 base=2027-03-29
+12-03 08:51:58.070  4697  4697 W System.err: REPRO dragStart base=2027-03-29 offset=0.0
+12-03 08:51:58.211  4697  4697 W System.err: REPRO dragEnd total=-358.167 v=-5333.7974 tracked=-5333.7974 ms=70 colPx=137.78572
+12-03 08:51:58.984  4697  4697 W System.err: REPRO settle cols=7 base=2027-04-05
+12-03 08:51:58.987  4697  4697 W System.err: REPRO refresh 2027-02-22T00:00:00Z .. 2027-05-10T00:00:00Z
+12-03 08:52:02.069  4697  4697 W System.err: REPRO dragStart base=2027-04-05 offset=0.0
+12-03 08:52:02.247  4697  4697 W System.err: REPRO dragEnd total=-585.667 v=-5413.649 tracked=-5413.649 ms=112 colPx=137.78572
+12-03 08:52:02.922  4697  4697 W System.err: REPRO settle cols=7 base=2027-04-12
+12-03 08:52:05.220  4697  4697 W System.err: REPRO dragStart base=2027-04-12 offset=0.0
+12-03 08:52:06.486  4697  4697 W System.err: REPRO dragEnd total=-378.6797 v=0.0 tracked=0.0 ms=1197 colPx=137.78572
+12-03 08:52:07.172  4697  4697 W System.err: REPRO settle cols=0 base=2027-04-12
+12-03 08:52:09.503  4697  4697 W System.err: REPRO dragStart base=2027-04-12 offset=0.0
+12-03 08:52:10.723  4697  4697 W System.err: REPRO dragEnd total=-373.55957 v=0.0 tracked=0.0 ms=1168 colPx=137.78572
+12-03 08:52:11.454  4697  4697 W System.err: REPRO settle cols=0 base=2027-04-12
+12-03 08:52:13.670  4697  4697 W System.err: REPRO dragStart base=2027-04-12 offset=0.0
+12-03 08:52:14.913  4697  4697 W System.err: REPRO dragEnd total=-376.44043 v=-320.04385 tracked=-320.04385 ms=1189 colPx=137.78572
+12-03 08:52:15.623  4697  4697 W System.err: REPRO settle cols=0 base=2027-04-12
+12-03 08:52:17.819  4697  4697 W System.err: REPRO dragStart base=2027-04-12 offset=0.0
+12-03 08:52:18.559  4697  4697 W System.err: REPRO dragEnd total=624.3574 v=0.0 tracked=0.0 ms=674 colPx=137.78572
+12-03 08:52:19.377  4697  4697 W System.err: REPRO settle cols=-7 base=2027-04-05
+12-03 08:52:21.228  4697  4697 W System.err: REPRO refresh 2027-03-22T00:00:00Z .. 2027-05-10T00:00:00Z
+12-03 08:52:21.983  4697  4697 W System.err: REPRO dragStart base=2027-04-05 offset=0.0
+12-03 08:52:22.616  4697  4697 W System.err: REPRO dragEnd total=599.28613 v=0.0 tracked=0.0 ms=668 colPx=137.78572
+12-03 08:52:23.372  4697  4697 W System.err: REPRO settle cols=-7 base=2027-03-29
+12-03 08:52:25.557  4697  4697 W System.err: REPRO dragStart base=2027-03-29 offset=0.0
+12-03 08:52:26.356  4697  4697 W System.err: REPRO dragEnd total=626.21387 v=0.0 tracked=0.0 ms=697 colPx=137.78572
+12-03 08:52:27.067  4697  4697 W System.err: REPRO settle cols=-7 base=2027-03-22
+12-03 08:52:27.082  4697  4697 W System.err: REPRO refresh 2027-02-22T00:00:00Z .. 2027-05-10T00:00:00Z
+12-03 08:52:29.320  4697  4697 W System.err: REPRO dragStart base=2027-03-22 offset=0.0
+12-03 08:52:30.054  4697  4697 W System.err: REPRO dragEnd total=627.1426 v=0.0 tracked=0.0 ms=698 colPx=137.78572
+12-03 08:52:30.747  4697  4697 W System.err: REPRO settle cols=-7 base=2027-03-15
+12-03 08:52:33.003  4697  4697 W System.err: REPRO dragStart base=2027-03-15 offset=0.0
+12-03 08:52:33.778  4697  4697 W System.err: REPRO dragEnd total=576.0713 v=0.0 tracked=0.0 ms=622 colPx=137.78572
+12-03 08:52:34.517  4697  4697 W System.err: REPRO settle cols=-7 base=2027-03-08
+12-03 08:52:36.669  4697  4697 W System.err: REPRO dragStart base=2027-03-08 offset=0.0
+12-03 08:52:37.368  4697  4697 W System.err: REPRO dragEnd total=596.5 v=0.0 tracked=0.0 ms=646 colPx=137.78572
+12-03 08:52:38.116  4697  4697 W System.err: REPRO settle cols=-7 base=2027-03-01
