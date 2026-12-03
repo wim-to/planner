@@ -38,6 +38,11 @@ class FindTest(unittest.TestCase):
         self.assertIsNone(find(SCREEN, "Taken"))
         self.assertIsNone(find(SCREEN, "Nieuw"))
 
+    def test_last_match(self):
+        two = SCREEN.replace('text="December"', 'text="Taken"').replace('content-desc="Taken, 9 open"', 'content-desc="Taken"')
+        self.assertEqual(find(two, "Taken"), (320, 160))
+        self.assertEqual(find(two, "Taken", last=True), (540, 2050))
+
     def test_nodes_without_size_are_not_visible(self):
         self.assertIsNone(find(SCREEN, "Hidden"))
 

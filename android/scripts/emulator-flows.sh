@@ -268,14 +268,13 @@ FLOW=items
 check_tap open-event Stand-up
 check_text event-details Stand-up
 back
-check_tap tasks Taken --contains
-adb shell input swipe 540 2150 540 900 400
-sleep 2
+# The bottom bar's tab, not the tasks sheet's title above it.
+check_tap tasks Taken --last
 check_text tasks-list "Offerte uitwerken"
 check_tap open-task "Facturen nakijken"
 check_text task-details Status
 back
-check_tap time Tijd
+check_tap time Tijd --last
 check_text time-running "Offerte uitwerken"
 
 # ------------------------------------------------------------------ new, search, settings
