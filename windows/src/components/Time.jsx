@@ -10,6 +10,7 @@ import { currentRunning, recentList, runningTimers, startAt } from '../lib/timeT
 import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime } from '../lib/newKinds.js';
 import { filterActive } from '../lib/projectFilter.js';
+import { entryFacets, filterOn, passes } from '../lib/facets.js';
 import { periodRange, timeColumns } from '../lib/timePeriod.js';
 import { TOGGL_EDIT_URL } from '../lib/toggl.js';
 import { ymd } from '../lib/dates.js';
@@ -241,7 +242,8 @@ function TimeBar({ total }) {
   const projects = useStore((s) => s.settings.projects);
   const hidden = useStore((s) => s.device.timeHidden);
   const canTrack = useStore((s) => canTrackTime(s.settings.projects, s.accounts));
-  const active = filterActive(hidden, projects);
+  const facetFilter = useStore((s) => s.device.timeFilter);
+  const active = filterActive(hidden, projects) || filterOn(facetFilter);
   const title = t('filter.time');
   const pick = (kind) => {
     if (kind !== 'custom') return setTimePeriod({ kind });
@@ -361,6 +363,7 @@ export function TimeBoard() {
   const recent = useStore((s) => s.recent.list);
   const projects = useStore((s) => s.settings.projects);
   const hidden = useStore((s) => s.device.timeHidden);
+  const facetFilter = useStore((s) => s.device.timeFilter);
   const period = useStore((s) => s.device.timePeriod);
   const weekStart = useStore((s) => s.settings.weekStart);
   const notionErrors = useStore((s) => s.timeErrors);
@@ -375,8 +378,8 @@ export function TimeBoard() {
   const merged = useMemo(() => {
     const byId = new Map(board.entries.map((e) => [e.id, e]));
     for (const e of [...live, ...togglLive]) if (byId.has(e.id) || e.running || (e.start >= from && e.start < to)) byId.set(e.id, e);
-    return [...byId.values()];
-  }, [board.entries, live, togglLive, from, to]);
+    return [...byId.values()].filter((e) => passes(e, facetFilter, entryFacets));
+  }, [board.entries, live, togglLive, from, to, facetFilter]);
   const { columns, total } = timeColumns({ entries: merged, projects, hidden, from, to, now: new Date(now) });
   const errors = { ...notionErrors, ...board.errors };
   const tracking = projects.some((p) => p.time || p.toggl);

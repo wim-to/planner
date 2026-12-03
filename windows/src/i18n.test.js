@@ -57,6 +57,8 @@ test('every key the code uses exists', () => {
     ...SHORTCUTS.map(([, a]) => `shortcuts.${a}`),
     ...['overdue', 'nextWeek', 'later', 'none'].map((b) => `bucket.${b}`),
     ...['event', 'planning', 'deadline', 'longRunning'].map((k) => `notifyMsg.${k}`),
+    ...['src', 'status', 'priority', 'tags', 'assignee', 'billable'].map((f) => `facet.${f}`),
+    ...['gtasks', 'toggl'].map((s) => `service.${s}`),
     'recurring.editTitle',
     'recurring.deleteTitle',
   ];

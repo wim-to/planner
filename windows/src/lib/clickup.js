@@ -64,6 +64,7 @@ export function taskFromClickUp(t, { projectId, plans, tz }) {
     listName: t.list?.name || '',
     assignees: (t.assignees || []).map((a) => a.username || a.email || '').filter(Boolean),
     priority: t.priority?.priority || null,
+    tags: (t.tags || []).map((x) => x.name).filter(Boolean),
   };
 }
 

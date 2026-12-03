@@ -8,6 +8,7 @@ import { createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } fr
 import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
 import { createNotion, dateProps, dateValue, statusInfo, taskFromPage } from '../lib/notion.js';
 import { sourceDateModel, withDateModel } from '../lib/taskDates.js';
+import { normalizeFilter } from '../lib/facets.js';
 import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
@@ -105,7 +106,7 @@ function readDevice(storage) {
   // tasksHidden / timeHidden: the projects Taken and Tijd leave out (their own filters, this device only).
   const ids = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string') : []);
   // main: the tab of the top bar (Kalender, Taken, Tijd); timePeriod: the period the Tijd tab shows.
-  return { main: MAIN_TABS.includes(d.main) ? d.main : 'calendar', view: d.view || null, anchor: d.anchor || ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), timePeriod: normalizePeriod(d.timePeriod) };
+  return { main: MAIN_TABS.includes(d.main) ? d.main : 'calendar', view: d.view || null, anchor: d.anchor || ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline' };
 }
 
 export const useStore = create((set, get) => {
@@ -154,7 +155,7 @@ export const useStore = create((set, get) => {
   };
   const saveDevice = () => {
     const s = get();
-    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, view: s.device.view, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, timePeriod: s.device.timePeriod });
+    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, view: s.device.view, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, timePeriod: s.device.timePeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup });
   };
   // The offline copy: everything needed to open and work without a connection.
   const saveCache = () => {
@@ -275,7 +276,7 @@ export const useStore = create((set, get) => {
     settings: defaultSettings(),
     planning: emptyPlanning(),
     syncStatus: 'saved',
-    device: { main: 'calendar', view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], timePeriod: { kind: 'week' } },
+    device: { main: 'calendar', view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], timePeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline' },
     accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false }, toggl: { connected: false }, list: { google: [], notion: [], clickup: [], toggl: [] } },
     signingIn: null,
     calendars: [],

@@ -13,26 +13,41 @@ import { sourceAccount, sourceFields } from '../lib/settings.js';
 import { dateProps } from '../lib/notion.js';
 import { parseAny, isDateOnly } from '../lib/dates.js';
 import { startDrag, useDropTarget } from '../dnd.js';
-import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, fmtDate, fmtTime, useLocale, useT } from './ui.jsx';
+import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useT } from './ui.jsx';
 import { useColors } from './Calendar.jsx';
 import { ExtraFields } from './ExtraFields.jsx';
 import { bucketTasks } from '../lib/taskDates.js';
+import { entryFacets, facetChoices, filterOn, passes, taskFacets, tasksByProject, toggleValue } from '../lib/facets.js';
 
 function useBuckets() {
   const tasksMap = useStore((s) => s.tasks);
   // Taken's own filter (this device), not "Tonen": that one only filters the calendar.
   const hidden = useStore((s) => s.device.tasksHidden);
+  const filter = useStore((s) => s.device.tasksFilter);
+  const group = useStore((s) => s.device.tasksGroup);
+  const projects = useStore((s) => s.settings.projects);
   const weekStart = useStore((s) => s.settings.weekStart);
   // Re-bucket once an hour (today moves on), not on every clock tick.
   const hour = useStore((s) => Math.floor(s.now / 3600000));
   return useMemo(() => {
     const seen = new Set();
-    const tasks = withoutHidden(bucketTasks(Object.values(tasksMap).flatMap((v) => v.list)), hidden).filter((x) => !seen.has(x.key) && seen.add(x.key));
+    const tasks = withoutHidden(bucketTasks(Object.values(tasksMap).flatMap((v) => v.list)), hidden)
+      .filter((x) => !seen.has(x.key) && seen.add(x.key))
+      .filter((x) => passes(x, filter, taskFacets));
+    // Per project: a column per project, its tasks in time order.
+    if (group === 'project') return tasksByProject(tasks, projects).map((g) => ({ id: g.projectId || 'none', kind: 'project', project: g.project, tasks: g.tasks }));
     return deadlineBuckets(tasks, new Date(hour * 3600000), weekStart);
-  }, [tasksMap, hidden, weekStart, hour]);
+  }, [tasksMap, hidden, filter, group, projects, weekStart, hour]);
 }
 
-const bucketTitle = (b, t) => t(`bucket.${b.kind}`);
+/** The loaded tasks Taken can filter on (before its own filters). */
+export function useAllTasks() {
+  const tasksMap = useStore((s) => s.tasks);
+  const hidden = useStore((s) => s.device.tasksHidden);
+  return useMemo(() => withoutHidden(bucketTasks(Object.values(tasksMap).flatMap((v) => v.list)), hidden), [tasksMap, hidden]);
+}
+
+const bucketTitle = (b, t) => (b.kind === 'project' ? (b.project ? b.project.name : t('slot.noProject')) : t(`bucket.${b.kind}`));
 
 export function TaskCard({ task }) {
   const t = useT();
@@ -88,6 +103,7 @@ function Bucket({ b }) {
   return (
     <section className="bucket" aria-label={bucketTitle(b, t)}>
       <h3 className={b.kind === 'overdue' ? 'late' : ''}>
+        {b.kind === 'project' && <span className="sq" style={{ '--c': b.project ? b.project.color : undefined }} aria-hidden="true" />}
         {bucketTitle(b, t)}
       </h3>
       {b.tasks.map((task) => (
@@ -167,7 +183,8 @@ export function TaskActions() {
   const openPanel = useStore((s) => s.openPanel);
   const projects = useStore((s) => s.settings.projects);
   const hidden = useStore((s) => s.device.tasksHidden);
-  const active = filterActive(hidden, projects);
+  const facetFilter = useStore((s) => s.device.tasksFilter);
+  const active = filterActive(hidden, projects) || filterOn(facetFilter);
   const title = t('filter.tasks');
   return (
     <>
@@ -210,8 +227,17 @@ export function TabFilterPanel({ tab, onClose }) {
   const setDevice = useStore((s) => s.setDevice);
   // Tijd lists the projects that record time (a Notion time database or Toggl Track).
   const list = tab === 'time' ? projects.filter((p) => p.time || p.toggl) : projects;
+  const group = useStore((s) => s.device.tasksGroup);
   return (
     <SidePanel title={t(tab === 'time' ? 'filter.time' : 'filter.tasks')} onClose={onClose}>
+      {tab !== 'time' && (
+        <div className="field">
+          <span>{t('filter.group')}</span>
+          <div>
+            <Segmented label={t('filter.group')} value={group} onChange={(v) => setDevice({ tasksGroup: v })} options={[['deadline', t('filter.groupDeadline')], ['project', t('filter.groupProject')]]} />
+          </div>
+        </div>
+      )}
       {list.length > 0 && (
         <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 0 }}>
           <legend className="section-title">{t('filter.projects')}</legend>
@@ -224,7 +250,47 @@ export function TabFilterPanel({ tab, onClose }) {
           ))}
         </fieldset>
       )}
+      <FacetFilters tab={tab} />
     </SidePanel>
+  );
+}
+
+/** The property filters of Taken or Tijd: one group of checkboxes per facet with two or more values. */
+function FacetFilters({ tab }) {
+  const t = useT();
+  const time = tab === 'time';
+  const tasks = useAllTasks();
+  const entries = useStore((s) => s.timeBoard.entries);
+  const filter = useStore((s) => s.device[time ? 'timeFilter' : 'tasksFilter']);
+  const setDevice = useStore((s) => s.setDevice);
+  const facetsOf = time ? entryFacets : taskFacets;
+  const choices = facetChoices(time ? entries : tasks, facetsOf, filter);
+  if (!choices.length) return null;
+  const key = time ? 'timeFilter' : 'tasksFilter';
+  const name = (id) => (id.startsWith('prop:') ? id.slice(5) : t(`facet.${id}`));
+  const show = (id, v) => (id === 'src' ? t(`service.${v}`) : v === 'yes' ? t('facet.yes') : v === 'no' ? t('facet.no') : v);
+  return (
+    <>
+      {choices.map((c) => (
+        <fieldset key={c.id} className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 0 }}>
+          <legend className="section-title">{name(c.id)}</legend>
+          {c.values.map(({ value, count }) => (
+            <label key={value} className="check">
+              <input type="checkbox" checked={(filter[c.id] || []).includes(value)} onChange={(e) => setDevice({ [key]: toggleValue(filter, c.id, value, e.target.checked) })} />
+              <span className="grow">{show(c.id, value)}</span>
+              <span className="muted small">{count}</span>
+            </label>
+          ))}
+        </fieldset>
+      ))}
+      {filterOn(filter) && (
+        <div>
+          <button type="button" className="btn small" onClick={() => setDevice({ [key]: {} })}>
+            {t('filter.clear')}
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 

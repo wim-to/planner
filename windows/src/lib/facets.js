@@ -1,0 +1,123 @@
+// Filters on what Notion, ClickUp and Toggl tell about a task or a time entry (Wim, 2026-12-03),
+// on top of the project filter of the Taken and Tijd tabs. Each item gives facets, pairs of
+// [facet id, value]; a filter is {facetId: [values]} and lets an item through when, for every
+// facet in it, the item has one of the chosen values. Kept on this device only (like the project
+// filter). Facet ids: 'src' (the service), 'status', 'priority', 'tags', 'assignee', 'billable',
+// 'client' and 'prop:<Notion property>'.
+
+const UUID_RE = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
+const NOTION_TYPES = ['select', 'multi_select', 'status', 'people', 'checkbox'];
+
+/** The facets of a Notion page's properties (select, multi-select, status, people, checkbox). */
+function notionFacets(properties = {}, skip = []) {
+  const out = [];
+  for (const [name, p] of Object.entries(properties)) {
+    if (!p || !NOTION_TYPES.includes(p.type) || skip.includes(name)) continue;
+    const id = p.type === 'status' ? 'status' : `prop:${name}`;
+    if (p.type === 'select' && p.select?.name) out.push([id, p.select.name]);
+    if (p.type === 'status' && p.status?.name) out.push([id, p.status.name]);
+    if (p.type === 'multi_select') for (const o of p.multi_select || []) out.push([id, o.name]);
+    if (p.type === 'people') for (const u of p.people || []) if (u.name) out.push([id, u.name]);
+    if (p.type === 'checkbox') out.push([id, p.checkbox ? 'yes' : 'no']);
+  }
+  return out;
+}
+
+/** The facets of a task (Notion, ClickUp or Google Tasks). */
+export function taskFacets(task) {
+  const out = [['src', task.src]];
+  if (task.src === 'notion') return [...out, ...notionFacets(task.properties)];
+  if (task.status && task.status.name) out.push(['status', task.status.name]);
+  if (task.priority) out.push(['priority', task.priority]);
+  for (const tag of task.tags || []) out.push(['tags', tag]);
+  for (const a of task.assignees || []) out.push(['assignee', a]);
+  return out;
+}
+
+/** The facets of a time entry (Planner's own in Notion, or Toggl). */
+export function entryFacets(entry) {
+  if (entry.source === 'toggl') {
+    const out = [['src', 'toggl']];
+    for (const tag of entry.tags || []) out.push(['tags', tag]);
+    if (typeof entry.billable === 'boolean') out.push(['billable', entry.billable ? 'yes' : 'no']);
+    if (entry.togglProject) out.push(['prop:Toggl', entry.togglProject]);
+    return out;
+  }
+  const out = [['src', 'notion']];
+  // Extra fields: their text values; ids (people, related pages) and long text are no filter.
+  for (const [name, v] of Object.entries(entry.extraValues || {})) {
+    const values = Array.isArray(v) ? v : typeof v === 'boolean' ? [v ? 'yes' : 'no'] : [v];
+    for (const x of values) if (typeof x === 'string' && x && x.length <= 60 && !UUID_RE.test(x)) out.push([`prop:${name}`, x]);
+  }
+  return out;
+}
+
+/** The choices of a list: [{id, values: [{value, count}]}], facets with at least two values (or one chosen), values sorted. */
+export function facetChoices(items, facetsOf, filter = {}) {
+  const map = new Map();
+  for (const item of items) {
+    const seen = new Set();
+    for (const [id, value] of facetsOf(item)) {
+      const k = `${id}\u0000${value}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      if (!map.has(id)) map.set(id, new Map());
+      const m = map.get(id);
+      m.set(value, (m.get(value) || 0) + 1);
+    }
+  }
+  const out = [];
+  for (const [id, m] of map) {
+    if (m.size < 2 && !(filter[id] || []).length) continue;
+    out.push({ id, values: [...m].map(([value, count]) => ({ value, count })).sort((a, b) => String(a.value).localeCompare(String(b.value))) });
+  }
+  return out.sort((a, b) => order(a.id) - order(b.id) || a.id.localeCompare(b.id));
+}
+const ORDER = ['src', 'status', 'priority', 'assignee', 'tags', 'billable'];
+const order = (id) => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length);
+
+/** True when an item passes the filter. */
+export function passes(item, filter, facetsOf) {
+  const active = Object.entries(filter || {}).filter(([, v]) => Array.isArray(v) && v.length);
+  if (!active.length) return true;
+  const facets = facetsOf(item);
+  return active.every(([id, values]) => facets.some(([f, v]) => f === id && values.includes(v)));
+}
+
+/** A stored filter -> a valid one (string lists only). */
+export function normalizeFilter(x) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return {};
+  const out = {};
+  for (const [k, v] of Object.entries(x)) if (Array.isArray(v)) {
+    const list = v.filter((s) => typeof s === 'string');
+    if (list.length) out[k] = list;
+  }
+  return out;
+}
+
+/** The filter with one value switched on or off. */
+export function toggleValue(filter, id, value, on) {
+  const cur = (filter && filter[id]) || [];
+  const next = on ? [...new Set([...cur, value])] : cur.filter((v) => v !== value);
+  const out = { ...(filter || {}) };
+  if (next.length) out[id] = next;
+  else delete out[id];
+  return out;
+}
+
+/** True when any value is chosen. */
+export const filterOn = (filter) => Object.values(filter || {}).some((v) => Array.isArray(v) && v.length);
+
+/**
+ * Tasks grouped by project (settings order), each group in time order: the first of deadline and
+ * planning first, undated last, then by title. Tasks of an unknown project go last.
+ */
+export function tasksByProject(tasks, projects) {
+  const when = (x) => [x.deadline, x.ps].filter(Boolean).map((d) => String(d)).sort()[0] || '￿';
+  const sort = (a, b) => when(a).localeCompare(when(b)) || String(a.title).localeCompare(String(b.title));
+  const known = new Set(projects.map((p) => p.id));
+  const groups = projects.map((p) => ({ projectId: p.id, project: p, tasks: tasks.filter((x) => x.projectId === p.id).sort(sort) })).filter((g) => g.tasks.length);
+  const rest = tasks.filter((x) => !known.has(x.projectId)).sort(sort);
+  if (rest.length) groups.push({ projectId: null, project: null, tasks: rest });
+  return groups;
+}

@@ -167,6 +167,8 @@ export function entryFromToggl(raw, projectId, projectName = null, acct = '0') {
     taskIds: [],
     opdrachtIds: [],
     extraValues: {},
+    tags: Array.isArray(raw.tags) ? raw.tags.filter((x) => typeof x === 'string') : [],
+    billable: typeof raw.billable === 'boolean' ? raw.billable : null,
   };
 }
 
