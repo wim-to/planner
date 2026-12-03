@@ -493,45 +493,79 @@ function SourceRow({ project, index, src }) {
           <Delete16Regular />
         </IconButton>
       </div>
-      {src.type === 'notion' ? <NotionFields project={project} index={index} src={src} /> : src.type === 'gtasks' ? <GoogleTasksFields /> : <ClickUpFields project={project} index={index} src={src} />}
+      {src.type === 'notion' ? <NotionFields project={project} index={index} src={src} /> : src.type === 'gtasks' ? <GoogleTasksFields project={project} index={index} src={src} /> : <ClickUpFields project={project} index={index} src={src} />}
     </div>
   );
 }
 
+/** Changes one source of a project and reloads the tasks. */
+const updateSource = (projectId, index, patch) => {
+  updateProject(projectId, (x) => ({ ...x, sources: x.sources.map((s, i) => (i === index ? { ...s, ...patch } : s)) }));
+  useStore.getState().loadTasks();
+};
+
+/**
+ * A Notion source: the planning and the deadline property, chosen by the user (no guess), and
+ * "only tasks assigned to me". An older source with guessed properties is made explicit once.
+ */
 function NotionFields({ project, index, src }) {
   const t = useT();
   const schemaFor = useStore((s) => s.schemaFor);
-  const [props, setProps] = useState(null);
+  const [schema, setSchema] = useState(null);
   useEffect(() => {
     let live = true;
     schemaFor(src.db).then(
-      (schema) => {
-        if (live) setProps(dateProps(schema));
-      },
-      () => {
-        if (live) setProps([]);
-      },
+      (x) => live && setSchema(x),
+      () => live && setSchema({ props: [] }),
     );
     return () => {
       live = false;
     };
   }, [src.db, schemaFor]);
-  if (!props) return <p className="muted small" style={{ margin: 0 }}>{t('common.loading')}</p>;
-  const guess = sourceFields({}, props);
-  const set = (key, v) => {
-    updateProject(project.id, (x) => ({ ...x, sources: x.sources.map((s, i) => (i === index ? { ...s, [key]: v || null } : s)) }));
-    useStore.getState().loadTasks();
-  };
-  const opts = (auto) => [['', auto ? t('settings.auto', { name: auto }) : t('settings.none')], ...props.map((n) => [n, n])];
+  const manual = src.manual;
+  const fields = schema ? sourceFields(src, dateProps(schema)) : null;
+  const guessP = fields ? fields.planning : null;
+  const guessD = fields ? fields.deadline : null;
+  useEffect(() => {
+    if (schema && !manual) updateSource(project.id, index, { manual: true, planning: guessP, deadline: guessD });
+  }, [schema, manual, guessP, guessD, project.id, index]);
+  if (!schema) return <p className="muted small" style={{ margin: 0 }}>{t('common.loading')}</p>;
+  const props = dateProps(schema);
+  const people = schema.props.filter((p) => p.type === 'people').map((p) => p.name);
+  const opts = (other) => [['', t('settings.none')], ...props.filter((n) => n !== other).map((n) => [n, n])];
+  const set = (key, v) => updateSource(project.id, index, { manual: true, planning: fields.planning, deadline: fields.deadline, [key]: v || null });
+  const hint = !fields.planning && !fields.deadline ? 'settings.datesNone' : !fields.planning ? 'settings.datesDeadlineOnly' : !fields.deadline ? 'settings.datesPlanningOnly' : null;
   return (
-    <div className="grid2">
-      <Field label={t('settings.planningProp')}>
-        <Select value={src.planning || ''} onChange={(v) => set('planning', v)} options={opts(guess.planning)} />
+    <>
+      <div className="grid2">
+        <Field label={t('settings.planningProp')}>
+          <Select value={fields.planning || ''} onChange={(v) => set('planning', v)} options={opts(fields.deadline)} />
+        </Field>
+        <Field label={t('settings.deadlineProp')}>
+          <Select value={fields.deadline || ''} onChange={(v) => set('deadline', v)} options={opts(fields.planning)} />
+        </Field>
+      </div>
+      {hint && <p className="muted small" style={{ margin: 0 }}>{t(hint)}</p>}
+      {people.length > 0 && <Check label={t('settings.mine')} checked={src.mine} onChange={(v) => updateSource(project.id, index, { mine: v })} />}
+      {src.mine && people.length > 1 && (
+        <Field label={t('settings.assigneeProp')}>
+          <Select value={people.includes(src.assignee) ? src.assignee : people[0]} onChange={(v) => updateSource(project.id, index, { assignee: v })} options={people.map((n) => [n, n])} />
+        </Field>
+      )}
+    </>
+  );
+}
+
+/** ClickUp and Google Tasks have one date: the user says whether it is the deadline or the planning. */
+function DateIsField({ project, index, src }) {
+  const t = useT();
+  return (
+    <>
+      <Field label={t('settings.dateIs')}>
+        <Select value={src.dateIs} onChange={(v) => updateSource(project.id, index, { dateIs: v })} options={[['deadline', t('settings.dateIsDeadline')], ['planning', t('settings.dateIsPlanning')]]} />
       </Field>
-      <Field label={t('settings.deadlineProp')}>
-        <Select value={src.deadline || ''} onChange={(v) => set('deadline', v)} options={opts(guess.deadline)} />
-      </Field>
-    </div>
+      <p className="muted small" style={{ margin: 0 }}>{t(src.dateIs === 'planning' ? 'settings.datesPlanningOnly' : 'settings.datesDeadlineOnly')}</p>
+    </>
   );
 }
 
@@ -539,24 +573,14 @@ function ClickUpFields({ project, index, src }) {
   const t = useT();
   return (
     <>
-      <div className="row wrap small muted">
-        <span className="row">
-          {t('task.planning')} <PlaceIcon place="planner" />
-        </span>
-        <span className="row">
-          {t('task.deadline')} <PlaceIcon place="clickup" />
-        </span>
-      </div>
-      <Check
-        label={t('settings.mine')}
-        checked={src.mine}
-        onChange={(v) => {
-          updateProject(project.id, (x) => ({ ...x, sources: x.sources.map((s, i) => (i === index ? { ...s, mine: v } : s)) }));
-          useStore.getState().loadTasks();
-        }}
-      />
+      <DateIsField project={project} index={index} src={src} />
+      <Check label={t('settings.mine')} checked={src.mine} onChange={(v) => updateSource(project.id, index, { mine: v })} />
     </>
   );
+}
+
+function GoogleTasksFields({ project, index, src }) {
+  return <DateIsField project={project} index={index} src={src} />;
 }
 
 /** Notion databases of every connected Notion account; the chosen one carries its `acct`. */
@@ -607,20 +631,6 @@ export function NotionPicker({ title, onClose, onPick }) {
 }
 
 /** Where a Google Tasks source keeps its data: planning in Planner, deadline in Google Tasks. */
-function GoogleTasksFields() {
-  const t = useT();
-  return (
-    <div className="row wrap small muted">
-      <span className="row">
-        {t('task.planning')} <PlaceIcon place="planner" />
-      </span>
-      <span className="row">
-        {t('task.deadline')} <PlaceIcon place="gtasks" />
-      </span>
-    </div>
-  );
-}
-
 /**
  * The Google Tasks lists of every Google account (the main one first); a main sign-in from before
  * the Tasks scope asks to sign in again. The chosen list carries its `acct`.

@@ -96,6 +96,20 @@ export function taskFromPage(page, { schema, fields, projectId, status }) {
   };
 }
 
+/** The people property "Alleen taken die aan mij toegewezen zijn" looks at: the chosen one, else the first. */
+export function assigneeProp(source, schema) {
+  const people = schema.props.filter((p) => p.type === 'people').map((p) => p.name);
+  return source.assignee && people.includes(source.assignee) ? source.assignee : people[0] || null;
+}
+
+/** The query filter for a source's tasks: not complete and, with `mine`, assigned to the signed-in person. */
+export function taskFilter(source, schema, status, meId) {
+  const and = status && status.done.length ? status.done.map((name) => ({ property: status.name, status: { does_not_equal: name } })) : [];
+  const who = source.mine && meId ? assigneeProp(source, schema) : null;
+  if (who) and.push({ property: who, people: { contains: meId } });
+  return and.length ? { and } : undefined;
+}
+
 export function createNotion(request) {
   const n = (req) => call(request, 'notion', req);
   async function queryAll(dbId, body = {}, maxPages = 10) {
@@ -122,10 +136,15 @@ export function createNotion(request) {
       return (data.results || []).map((db) => ({ id: db.id, title: plain(db.title) || 'Untitled' }));
     },
     schema: async (dbId) => parseSchema(await n({ path: `databases/${dbId}` })),
-    async tasks(source, schema, projectId) {
+    /** The signed-in Notion person: the owner of this connection, or null (an internal integration). */
+    async me() {
+      const data = await n({ path: 'users/me' });
+      return data?.bot?.owner?.user?.id || null;
+    },
+    async tasks(source, schema, projectId, meId = null) {
       const fields = sourceFields(source, dateProps(schema));
       const status = statusInfo(schema);
-      const filter = status && status.done.length ? { and: status.done.map((name) => ({ property: status.name, status: { does_not_equal: name } })) } : undefined;
+      const filter = taskFilter(source, schema, status, meId);
       const pages = await queryAll(schema.id, filter ? { filter } : {});
       return pages.filter((pg) => !pg.archived).map((pg) => taskFromPage(pg, { schema, fields, projectId, status }));
     },

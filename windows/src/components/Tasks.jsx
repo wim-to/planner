@@ -16,6 +16,7 @@ import { startDrag, useDropTarget } from '../dnd.js';
 import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, fmtDate, fmtTime, useLocale, useT } from './ui.jsx';
 import { useColors } from './Calendar.jsx';
 import { ExtraFields } from './ExtraFields.jsx';
+import { bucketTasks } from '../lib/taskDates.js';
 
 function useBuckets() {
   const tasksMap = useStore((s) => s.tasks);
@@ -26,7 +27,7 @@ function useBuckets() {
   const hour = useStore((s) => Math.floor(s.now / 3600000));
   return useMemo(() => {
     const seen = new Set();
-    const tasks = withoutHidden(Object.values(tasksMap).flatMap((v) => v.list), hidden).filter((x) => !seen.has(x.key) && seen.add(x.key));
+    const tasks = withoutHidden(bucketTasks(Object.values(tasksMap).flatMap((v) => v.list)), hidden).filter((x) => !seen.has(x.key) && seen.add(x.key));
     return deadlineBuckets(tasks, new Date(hour * 3600000), weekStart);
   }, [tasksMap, hidden, weekStart, hour]);
 }

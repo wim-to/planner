@@ -439,7 +439,7 @@ function TaskPanel({ taskKey, onClose }) {
             </select>
           </Field>
         )}
-        {(task.src !== 'notion' || task.deadlineProp) && (
+        {!task.calendarOnly && (task.src !== 'notion' || task.deadlineProp) && (
           <Field label={t('task.deadline')}>
             <input className="input" type="date" value={task.deadline ? ymd(parseAny(task.deadline)) : ''} onChange={(e) => updateTask(task, { deadline: e.target.value || null })} />
           </Field>
@@ -459,7 +459,7 @@ function TaskPanel({ taskKey, onClose }) {
       ))}
       <section className="stack" style={{ gap: 8 }}>
         <h3 className="section-title">
-          {t('task.planning')} <PlaceIcon place={task.src === 'notion' ? 'notion' : 'planner'} />
+          {t('task.planning')} <PlaceIcon place={task.planWhere === 'planner' ? 'planner' : task.src} />
         </h3>
         {plan ? (
           <>
