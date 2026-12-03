@@ -185,4 +185,14 @@ class PlanningTest {
         assertEquals(0, Planning.dropMinute(10.0, 40.0))
         assertEquals(24 * 60 - 15, Planning.dropMinute(24 * 60.0, 0.0))
     }
+
+    @Test
+    fun resizeMinuteSnapsKeepsAQuarterAndStopsAtMidnight() {
+        // 09:00 start, edge dragged to 10:37 -> 10:30; to 10:38 -> 10:45.
+        assertEquals(630, Planning.resizeMinute(540, 637.0))
+        assertEquals(645, Planning.resizeMinute(540, 638.0))
+        // Above its own start: still one quarter long.
+        assertEquals(555, Planning.resizeMinute(540, 500.0))
+        assertEquals(24 * 60, Planning.resizeMinute(1380, 1500.0))
+    }
 }

@@ -41,10 +41,11 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
 - the week swipe: quick short flicks, slow drags and fast swipes each move exactly one week, from
   14 December 2026 past the week of 28 December and back, also slow drags that drift up or down
   as a thumb does, and five quick swipes in a row each counting (recorded as a video);
-- every view from the menu (Dag, 3 dagen, Week, Maand, Planning), swiping in them, Vandaag;
+- every view from the view button (Dag, 3 dagen, Week, Maand, Planning), swiping in them, the calendar filter, Vandaag;
 - an appointment, Taken (a task opened), Tijd with the running timer, Nieuw, Zoeken, Instellingen;
 - the block menu: a long press let go on a meeting offers only "Klonen als tijdslot", on a
-  plain event "Omzetten naar tijdslot" and "Klonen als tijdslot";
+  plain event "Omzetten naar tijdslot" and "Klonen als tijdslot" (held with a wobbling finger), and
+  its end handle dragged an hour down shows the new end;
 - the dark theme on the week of 28 December and an empty calendar;
 - no crash or freeze in the log, and the app still running at the end.
 
@@ -126,7 +127,7 @@ All tests are unit tests. Windows and website: 186 tests across 29 files:
 | `src/i18n.test.js` | every language (nl, en, fr, de, es, it) has exactly the same keys and placeholders; no em dashes or empty strings; every key the code uses exists; placeholders and the Dutch fallback |
 | `src/lib/dates.test.js` | Local-time ISO with offset, date-only days, week and month ranges, the period title |
 | `src/lib/loadedSpan.test.js` | The weeks kept loaded next to a new load (joined, cut at 120 days, never an old running timer) and when the next weeks load ahead |
-| `src/lib/planning.test.js` | Time-slot descriptions written and read exactly as the spec; meeting links; deadline buckets; day layout and drag snapping; planned tasks wait for their day's events; a task dropped into, out of or within a slot or meeting (`dropIntoList`); meeting order numbers (`meetingTasks`, `orderMeeting`, `placeInMeeting`); a drop lands where the pointer is (`dropStart`); which planned task or slot of its project a task snaps into (`snapTarget`); each task's own length in a slot, a slot after a task leaves (`slotAfterLeave`), the nearest Google colour; the block menu's actions (`blockMenu`), a split slot's tasks one after another (`slotSequence`) |
+| `src/lib/planning.test.js` | Time-slot descriptions written and read exactly as the spec; meeting links; deadline buckets; day layout and drag snapping; planned tasks wait for their day's events; a task dropped into, out of or within a slot or meeting (`dropIntoList`); meeting order numbers (`meetingTasks`, `orderMeeting`, `placeInMeeting`); a drop lands where the pointer is (`dropStart`); a dragged end (`resizeEnd`); which planned task or slot of its project a task snaps into (`snapTarget`); each task's own length in a slot, a slot after a task leaves (`slotAfterLeave`), the nearest Google colour; the block menu's actions (`blockMenu`), a split slot's tasks one after another (`slotSequence`) |
 | `src/lib/settings.test.js` | The synced settings document: defaults, cleaning, unknown keys kept, projects and guessed properties, the date and time formats, the two display switches and every language value |
 | `src/lib/language.test.js` | The language setting: System, Nederlands, English, Français, Deutsch, Español, Italiano; System follows the first supported system language, else English; dates per language (nl-BE, en-GB, fr-FR, de-DE, es-ES, it-IT) |
 | `src/lib/format.test.js` | Date formats (DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD), clock times in 24h and 12h, the calendar's hour labels, as Time Tracker |
@@ -161,6 +162,7 @@ Android: JVM tests in `android/app/src/test/` (177 tests):
 | `SettingsAndMergeTest` | The synced settings document: defaults, odd values, unknown keys such as `calsync` kept, the date and time formats and the display switches, every language value, the merge rule, the meeting links' optional order number `o`, Google Calendar's colours and the order new projects get them |
 | `NotifySettingsTest` | The `notify` key with the web app's field names, rejected values, unknown keys kept |
 | `RemindersTest` | Which reminders fire when: own and calendar-default popups, hidden calendars and declined events, planned tasks with a lead, all-day items at the chosen time (a day lead the day before), deadlines, done tasks, long-running timers |
+| `HoldTrackerTest` | A long press let go near where it began is a hold (the block menu), however much the finger wobbled; moving away is a drag |
 | `SlotsTest`, `MembershipTest`, `PlanningTest`, `SlotSnapTest`, `BlockMenuTest` | Slot descriptions exactly as the spec (each task's own length too); which planned task or slot a dragged task snaps into and the merged slot's time; a slot after a task leaves; the nearest Google colour; where a drop lands (`dropMinute`); the block menu's actions, a split slot's tasks one after another; a slot's list after a drop (`dropInto`, same rule as Windows); which tasks belong to a slot or meeting and in which order (`MeetingOrder`); planning values; why Taken is empty (no source, a load error, nothing open); which tasks Taken lists (its own filter) |
 | `RecurrenceTest` | "This and following": the old series ends before the instance, the new one keeps the rule; which id an edit goes to |
 | `AgendaTest` | Day agendas for the widgets, the next item, a day's load, search |

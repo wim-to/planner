@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarLtr16Regular, ChevronLeft20Regular, ChevronRight20Regular, ErrorCircle16Regular, People16Regular, ReOrderDotsVertical16Regular, TaskListLtr20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { addDays, dayStart, minutesOfDay, sameDay, viewRange, weekday, ymd, parseYMD } from '../lib/dates.js';
-import { DEFAULT_TASK_MINUTES, atMinutes, blockMenu, dayBlocks, dropStart, insertIndex, minutesAt, moveItem, scheduleDays, scheduleItemHeight, snapTarget, taskMinutes } from '../lib/planning.js';
+import { DEFAULT_TASK_MINUTES, atMinutes, blockMenu, resizeEnd, dayBlocks, dropStart, insertIndex, minutesAt, moveItem, scheduleDays, scheduleItemHeight, snapTarget, taskMinutes } from '../lib/planning.js';
 import { totalsByDay } from '../lib/timeTracking.js';
 import { dotColorsByDay } from '../lib/dayDots.js';
 import { startDrag, useDropTarget } from '../dnd.js';
@@ -347,6 +347,7 @@ function Block({ block, hourH, now, snap }) {
   const reorderSlot = useStore((s) => s.reorderSlot);
   const slotItems = useStore((s) => s.slotItems);
   const reorderMeeting = useStore((s) => s.reorderMeeting);
+  const saveEvent = useStore((s) => s.saveEvent);
   const calendars = useStore((s) => s.calendars);
   const [ins, setIns] = useState(null);
   const listRef = useRef(null);
@@ -354,13 +355,16 @@ function Block({ block, hourH, now, snap }) {
   const ev = block.event;
   const title = isEvent ? ev.title || t('event.untitled') : block.task.title;
   const start = isEvent ? ev.start : new Date(block.task.ps);
-  const end = isEvent ? ev.end : block.task.pe ? new Date(block.task.pe) : new Date(start.getTime() + DEFAULT_TASK_MINUTES * 60000);
+  // The end while its bottom edge is dragged (minutes of the day), shown before it is saved.
+  const [resizeTo, setResizeTo] = useState(null);
+  const savedEnd = isEvent ? ev.end : block.task.pe ? new Date(block.task.pe) : new Date(start.getTime() + DEFAULT_TASK_MINUTES * 60000);
+  const end = resizeTo === null ? savedEnd : new Date(savedEnd.getTime() + (resizeTo - block.end) * 60000);
   const short = end - start <= 35 * 60000;
   const writable = isEvent ? (calendars.find((c) => c.id === ev.calId) || {}).writable !== false && (ev.organizerSelf || !ev.hasGuests) : true;
   const width = 100 / block.cols;
   const style = {
     top: (block.start / 60) * hourH,
-    height: Math.max(20, ((block.end - block.start) / 60) * hourH - 2),
+    height: Math.max(20, (((resizeTo ?? block.end) - block.start) / 60) * hourH - 2),
     left: `calc(${block.col * width}% + 2px)`,
     width: `calc(${width}% - 10px)`,
     '--c': colors.blockColor(block),
@@ -432,6 +436,30 @@ function Block({ block, hourH, now, snap }) {
     const offset = ((e.clientY - rect.top) / hourH) * 60;
     const duration = Math.round((end - start) / 60000);
     startDrag(e, isEvent ? { type: 'event', ev, offset, duration } : { type: 'task', task: block.task, offset }, { label: title, onClick: open, source: e.currentTarget });
+  };
+  // Drag the bottom edge of an event or slot to change where it ends, in quarter hours.
+  const resizable = isEvent && dragOk && (ev.organizerSelf || !ev.hasGuests);
+  const onResizeDown = (e) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const top = blockRef.current.getBoundingClientRect().top;
+    let to = block.end;
+    const move = (m) => {
+      to = resizeEnd(block.start, block.start + ((m.clientY - top) / hourH) * 60);
+      setResizeTo(to);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      setResizeTo(null);
+      if (to !== block.end) saveEvent(ev, { start: ev.start, end: new Date(ev.end.getTime() + (to - block.end) * 60000), allDay: false });
+    };
+    setResizeTo(to);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   };
   const past = end < now;
   const tasks = block.tasks || [];
@@ -533,6 +561,7 @@ function Block({ block, hourH, now, snap }) {
         </ol>
       )}
       {block.kind === 'slot' && !tasks.length && ins !== null && <div className="ins" />}
+      {resizable && <div className={`resize-edge${resizeTo !== null ? ' active' : ''}`} title={t('menu.resize')} aria-hidden="true" onPointerDown={onResizeDown} onClick={(e) => e.stopPropagation()} />}
     </div>
   );
 }

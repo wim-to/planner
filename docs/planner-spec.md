@@ -367,7 +367,16 @@ running entries as stopped (Toggl stops them itself).
   taken" (the slot goes, its tasks follow one another from its start, each for its own length)
   and "Passend maken op taken" (its length becomes its tasks' total). Converting and cloning ask
   only the project, in the side panel (Android: a bottom sheet); it starts on the project named like
-  the event, else the first. Each action can be undone.
+  the event, else the first. Each action can be undone. The same actions are in the event's own
+  screen: "Meer acties" (⋯) in the side panel's footer (PC), ⋮ in the top bar (Android). A long press
+  on Android counts as let go "without moving" while the finger stays within the touch slop of
+  where it pressed (a wobbling finger still opens the menu).
+  **Changing an end by dragging** (Wim, 2026-12-03): the bottom edge of an event or slot you may
+  change (writable calendar, you organise it) drags to a new end in quarter hours, at least a
+  quarter after its start; it keeps its start, and guests are asked about as for a move. PC: drag
+  the block's bottom edge (a small bar shows on hover). Android: a long press let go selects the
+  block (outlined, with its menu) and puts a round handle on its end; drag the handle. A tap
+  elsewhere, Back or a finished drag lets the block go.
 - **Side panel** (Windows/web) or full screen (Android) for an event (Afspraak: title, time, calendar, free/busy; Tijdslot:
   project + ordered tasks; Tijd: time entry edit; Taak: Notion/ClickUp properties: status,
   deadline, people, other simple props, then Planning section).
@@ -514,8 +523,10 @@ running entries as stopped (Toggl stops them itself).
   - The day, 3-day and week grid always covers 00:00-24:00, as on the PC; "Dag begint om" sets
     where it opens (today: an hour before now). Android's Settings offer only "Dag begint om": the
     PC's "Dag eindigt om" fits its hour rows to the window, and the phone keeps a fixed row height. Planned tasks of a day show once that day's events
-    are loaded, so a task inside a slot or meeting never flashes up as a loose block first. The drawer opens
-    with the menu button only. On a phone the top bar has no previous/next arrows (a wide window
+    are loaded, so a task inside a slot or meeting never flashes up as a loose block first. There is no side
+    menu (Wim, 2026-12-03): the Kalender top bar holds the view button (Dag, 3 dagen, Week, Maand,
+    Planning; a wide window keeps the segmented switch), the calendar filter (calendars and
+    projects, as the PC's Tonen) and a gear for Instellingen, which every tab's top bar has. On a phone the top bar has no previous/next arrows (a wide window
     keeps them) and no timer button: a new timer is made with +. While the Taken sheet is pulled up the + button rides on its top edge (the sheet never slides under it) and hides once the sheet opens fully; it also hides while a panel is open.
   - Month: a chosen day without events shows "Geen afspraken" (adding goes through +), in an area
     of fixed height so the weeks above don't move.

@@ -143,6 +143,8 @@ export default {
   'undo.unplanned': 'Uit de planning gehaald',
   'undo.status': 'Status gewijzigd',
   'undo.merged': 'In een tijdslot gezet',
+  'menu.more': 'Meer acties',
+  'menu.resize': 'Sleep om het einde te wijzigen',
   'menu.label': 'Acties',
   'menu.convert': 'Omzetten naar tijdslot',
   'menu.clone': 'Klonen als tijdslot',

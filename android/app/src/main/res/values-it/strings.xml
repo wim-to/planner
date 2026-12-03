@@ -26,7 +26,6 @@
     <string name="action_skip">Salta</string>
     <string name="action_undo">Annulla</string>
     <string name="action_unplan">Torna ad Attività</string>
-    <string name="menu">Menu</string>
     <string name="none">Nessuno</string>
     <string name="off">Disattivato</string>
     <string name="no_title">(senza titolo)</string>
@@ -492,6 +491,10 @@
     <string name="filter_tasks">Filtra attività</string>
     <string name="filter_time">Filtra tempo</string>
     <string name="task_planned">Pianificata</string>
+    <string name="resize_handle">Trascina per cambiare la fine</string>
+    <string name="more_actions">Altre azioni</string>
+    <string name="filter_calendar">Mostra</string>
+    <string name="view_label">Vista</string>
     <string name="filter_calendar_only">Questi filtrano il calendario. Attività e Tempo hanno ciascuno il proprio filtro.</string>
     <string name="filter_active">filtro attivo</string>
     <string name="slot_merge_hint">Unisci in una fascia oraria</string>

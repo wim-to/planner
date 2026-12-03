@@ -578,6 +578,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.moveEvent(e, start, start + (e.end - e.start), notify) }
     }
 
+    /** An event or slot made longer or shorter by dragging its bottom edge: it keeps its start. */
+    fun resizeEvent(e: CalEvent, end: Long, notify: Boolean) {
+        viewModelScope.launch { repo.moveEvent(e, e.start, end, notify) }
+    }
+
     fun saveEvent(
         existing: CalEvent?,
         calendarId: String,

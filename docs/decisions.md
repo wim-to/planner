@@ -1,5 +1,17 @@
 # Technical decisions
 
+## 2026-12-03: No side menu on Android, ends dragged, block actions in the event screen
+
+Wim asked to drop the hamburger menu and chose icons in the top bar, as the PC has them: a view
+button, a calendar filter button (the same filter sheet look as Taken and Tijd) and a gear for
+Instellingen on every tab. He also asked to drag the length of events and slots, with the long-press
+actions in the detail screen too. On Android a long press let go now selects the block: its menu
+opens as a non-focusable popup, so a finger can take the round end handle at once (a focusable menu
+would swallow that touch). The PC drags the block's bottom edge. Both use the same rounding
+(`resizeEnd` / `Planning.resizeMinute`). A long press counts as a hold by the farthest the finger
+got from where it pressed (`HoldTracker`), not the path it travelled: a real finger's jitter adds
+up past the touch slop.
+
 ## 2026-12-03: Kalender, Taken and Tijd tabs, one task-source model, Toggl timers, property filters
 
 Wim's feedback round of 2026-12-03, on Windows, the website and Android alike (calendar sync is

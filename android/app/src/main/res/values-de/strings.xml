@@ -26,7 +26,6 @@
     <string name="action_skip">Überspringen</string>
     <string name="action_undo">Rückgängig</string>
     <string name="action_unplan">Zurück zu Aufgaben</string>
-    <string name="menu">Menü</string>
     <string name="none">Keine</string>
     <string name="off">Aus</string>
     <string name="no_title">(kein Titel)</string>
@@ -483,6 +482,10 @@
     <string name="filter_tasks">Aufgaben filtern</string>
     <string name="filter_time">Zeit filtern</string>
     <string name="task_planned">Eingeplant</string>
+    <string name="resize_handle">Ziehen, um das Ende zu ändern</string>
+    <string name="more_actions">Weitere Aktionen</string>
+    <string name="filter_calendar">Anzeigen</string>
+    <string name="view_label">Ansicht</string>
     <string name="filter_calendar_only">Diese filtern den Kalender. Aufgaben und Zeit haben jeweils einen eigenen Filter.</string>
     <string name="filter_active">Filter an</string>
     <string name="slot_merge_hint">Zusammen in ein Zeitfenster</string>

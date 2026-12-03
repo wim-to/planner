@@ -62,6 +62,13 @@ object Planning {
     fun dropMinute(fingerMinute: Double, grabMinute: Double, step: Int = SNAP_MINUTES): Int =
         (Math.round((fingerMinute - grabMinute) / step) * step).toInt().coerceIn(0, 24 * 60 - step)
 
+    /**
+     * The end (minute of the day) of a block whose bottom edge is dragged to [fingerMinute]: on the
+     * [step] grid, at least one step after its start ([startMinute]) and not past midnight.
+     */
+    fun resizeMinute(startMinute: Int, fingerMinute: Double, step: Int = SNAP_MINUTES): Int =
+        maxOf(startMinute + step, (Math.round(fingerMinute / step) * step).toInt()).coerceAtMost(24 * 60)
+
     /** Snaps a minute-of-day to the grid and keeps it inside the day. */
     fun snapMinute(minute: Int, step: Int = SNAP_MINUTES): Int =
         (Math.round(minute / step.toDouble()) * step).toInt().coerceIn(0, 24 * 60 - step)

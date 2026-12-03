@@ -143,6 +143,8 @@ export default {
   'undo.unplanned': 'Removed from the plan',
   'undo.status': 'Status changed',
   'undo.merged': 'Put in a time slot',
+  'menu.more': 'More actions',
+  'menu.resize': 'Drag to change the end',
   'menu.label': 'Actions',
   'menu.convert': 'Convert to time slot',
   'menu.clone': 'Clone as time slot',

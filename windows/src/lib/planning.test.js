@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkMeetingLink, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
-import { scheduleItemHeight } from './planning.js';
+import { resizeEnd, scheduleItemHeight } from './planning.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -339,4 +339,11 @@ test('Planning items grow with their length up to a cap; all-day items are mediu
   assert.equal(scheduleItemHeight(600), 112);
   assert.equal(scheduleItemHeight(null), 64);
   assert.ok(scheduleItemHeight(30) < scheduleItemHeight(90));
+});
+
+test('resizeEnd: snaps the dragged end, keeps a quarter and stops at midnight', () => {
+  assert.equal(resizeEnd(540, 637), 630);
+  assert.equal(resizeEnd(540, 638), 645);
+  assert.equal(resizeEnd(540, 500), 555);
+  assert.equal(resizeEnd(1380, 1500), 1440);
 });

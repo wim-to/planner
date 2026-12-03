@@ -26,7 +26,6 @@
     <string name="action_skip">Overslaan</string>
     <string name="action_undo">Ongedaan maken</string>
     <string name="action_unplan">Terug naar Taken</string>
-    <string name="menu">Menu</string>
     <string name="none">Geen</string>
     <string name="off">Uit</string>
     <string name="no_title">(geen titel)</string>
@@ -483,6 +482,10 @@
     <string name="filter_tasks">Taken filteren</string>
     <string name="filter_time">Tijd filteren</string>
     <string name="task_planned">Ingepland</string>
+    <string name="resize_handle">Sleep om het einde te wijzigen</string>
+    <string name="more_actions">Meer acties</string>
+    <string name="filter_calendar">Tonen</string>
+    <string name="view_label">Weergave</string>
     <string name="filter_calendar_only">Deze filteren de agenda. Taken en Tijd hebben elk hun eigen filter.</string>
     <string name="filter_active">filter aan</string>
     <string name="slot_merge_hint">Samen in een tijdslot</string>
