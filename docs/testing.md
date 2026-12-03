@@ -47,7 +47,7 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
   plain event "Omzetten naar tijdslot" and "Klonen als tijdslot" (held with a wobbling finger), and
   its end handle dragged an hour down shows the new end;
 - offline after a restart: the app closed and opened twice without network still shows today's
-  appointments (the saved copy the widgets read too) and the offline cloud;
+  appointments (today's all-day item; the saved copy the widgets read too) and the offline cloud;
 - the dark theme on the week of 28 December and an empty calendar;
 - no crash or freeze in the log, and the app still running at the end.
 

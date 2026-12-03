@@ -412,7 +412,7 @@ check_pref still-day view day
 # never wipes the saved copy either (Wim, 2026-12-03: widgets lost their data).
 FLOW=offline
 demo_start "view=day\ntheme=light\nlang=nl\n"
-check_text online Stand-up
+check_text online "Verjaardag Lies"
 sleep 3
 # restart_offline: closes the app and opens it again without network, keeping its saved data.
 restart_offline() {
@@ -422,10 +422,10 @@ restart_offline() {
   sleep 8
 }
 restart_offline
-check_text kept Stand-up
+check_text kept "Verjaardag Lies"
 check_text cloud "Offline" 8
 restart_offline
-check_text kept-again Stand-up
+check_text kept-again "Verjaardag Lies"
 # Back to the network for the flows below.
 adb shell "run-as $PKG sh -c 'printf \"view=day\ntheme=light\nlang=nl\n\" > files/demo'"
 
