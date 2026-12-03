@@ -287,6 +287,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setAnchor(day: LocalDate) {
+        System.err.println("SWDBG setAnchor $day from ${_view.value.anchor}")
         if (day == _view.value.anchor) return
         val before = visibleDays()
         _view.value = _view.value.copy(anchor = day, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)

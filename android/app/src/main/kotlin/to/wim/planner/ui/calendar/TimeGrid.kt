@@ -296,7 +296,17 @@ fun TimeGrid(
         val step by rememberUpdatedState(onStep)
         val shiftDays by rememberUpdatedState(onShift)
         val flingPx = with(density) { FLING.toPx() }
-        val swipeInput = Modifier.pointerInput(n, byDay, drag.dragging) {
+        val swipeInput = Modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    ev.changes.forEach { c -> System.err.println("SWDBG I ${ev.type} id=${c.id.value} x=${c.position.x} y=${c.position.y} pressed=${c.pressed} hist=${c.historical.size} consumed=${c.isConsumed}") }
+                    val fin = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                    fin.changes.forEach { c -> if (c.isConsumed) System.err.println("SWDBG F consumed id=${c.id.value}") }
+                }
+            }
+        }.pointerInput(n, byDay, drag.dragging) {
+            System.err.println("SWDBG block start n=$n byDay=$byDay dragging=${drag.dragging}")
             if (drag.dragging) return@pointerInput
             val tracker = VelocityTracker()
             // The finger's own total, kept here: the offset is moved a frame later, so on a slow
@@ -307,6 +317,7 @@ fun TimeGrid(
             var endMs = 0L
             detectHorizontalDragGestures(
                 onDragStart = {
+                    System.err.println("SWDBG dragStart base=${swipe.base} offset=${swipe.offset.value}")
                     tracker.resetTracking()
                     total = swipe.offset.value
                     moved = 0f
@@ -320,12 +331,14 @@ fun TimeGrid(
                     endMs = change.uptimeMillis
                     moved += amount
                     total = (total + amount).coerceIn(-n * columnPx, n * columnPx)
+                    System.err.println("SWDBG drag amount=$amount total=$total offset=${swipe.offset.value}")
                     scope.launch { swipe.dragBy(amount, n * columnPx) }
                 },
-                onDragCancel = { scope.launch { swipe.settle(0, columnPx, 0f, reduced) } },
+                onDragCancel = { System.err.println("SWDBG dragCancel total=$total"); scope.launch { swipe.settle(0, columnPx, 0f, reduced) } },
                 onDragEnd = {
                     val v = CalendarRange.flickVelocity(tracker.calculateVelocity().x, moved, endMs - startMs)
                     val cols = CalendarRange.swipeColumns(total, v, columnPx, if (byDay) 1 else n, n, flingPx)
+                    System.err.println("SWDBG dragEnd total=$total v=$v cols=$cols offset=${swipe.offset.value}")
                     scope.launch {
                         // The columns land on the new days, which become the grid's own at once
                         // (the offset back to 0 in the same frame); then the view model follows.
@@ -456,15 +469,18 @@ private class GridSwipe(first: LocalDate) {
         try {
             if (reduced) offset.snapTo(target) else offset.animateTo(target, spring(stiffness = Spring.StiffnessMediumLow), initialVelocity = velocity)
         } catch (e: kotlinx.coroutines.CancellationException) {
+            System.err.println("SWDBG settle cancelled cols=$columns offset=${offset.value}")
             return false
         }
         base = SwipeBase.afterSettle(base, columns)
+        System.err.println("SWDBG settled cols=$columns base=$base")
         offset.snapTo(0f)
         return true
     }
 
     /** The view model's first day: taken over when it differs and no swipe is settling. */
     suspend fun follow(first: LocalDate) {
+        System.err.println("SWDBG follow first=$first base=$base running=${offset.isRunning} offset=${offset.value}")
         val next = SwipeBase.follow(base, first, offset.isRunning) ?: return
         base = next
         offset.snapTo(0f)
