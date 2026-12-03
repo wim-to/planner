@@ -221,15 +221,13 @@ done
 rec_stop week-swipe
 check_text busy-week Kerstvakantie
 
-# DEBUG (scratch): many slow swipes around 28 December, as Wim's thumb does them.
+# DEBUG (scratch): many drifting thumb swipes around 28 December, no retries.
 FLOW=stress
 rec_start stress
 Y=$(swipe_y)
-for r in 1 2 3; do
-  for want in 2027-01-04 2027-01-11; do FLOW_STEP="slow-$r-to-$want" swipe_to "$want" 900 300 2000; done
-  for want in 2027-01-04 2026-12-28; do FLOW_STEP="slow-back-$r-to-$want" swipe_to "$want" 300 900 2000; done
-  for want in 2027-01-04 2027-01-11; do FLOW_STEP="mid-$r-to-$want" swipe_to "$want" 800 250 600; done
-  for want in 2027-01-04 2026-12-28; do FLOW_STEP="mid-back-$r-to-$want" swipe_to "$want" 250 800 600; done
+for r in 1 2 3 4 5 6; do
+  for want in 2027-01-04 2027-01-11; do FLOW_STEP="thumb-$r-to-$want" swipe_to "$want" 900 250 900 90; done
+  for want in 2027-01-04 2026-12-28; do FLOW_STEP="thumb-back-$r-to-$want" swipe_to "$want" 250 900 900 -90; done
 done
 rec_stop stress
 
