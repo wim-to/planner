@@ -1,5 +1,6 @@
 package to.wim.planner.ui.components
 
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -132,6 +133,7 @@ fun ExtraFieldInputs(
                             "phone_number" -> KeyboardType.Phone
                             else -> KeyboardType.Text
                         },
+                        capitalization = if (d.type in setOf("text", "rich_text", "title")) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
                         imeAction = ImeAction.Done,
                     ),
                     keyboardActions = KeyboardActions(onDone = { onDone(d.name) }),
