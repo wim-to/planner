@@ -19,7 +19,8 @@
 //                             req.acct: the account (missing: the main Google account for google and
 //                             gtasks, account "0" for notion, clickup and toggl; "main" = main Google)
 //   openExternal(url), setTheme(theme), setLocale(lang)
-//   onAuthChanged(cb), onFocus(cb)       return an unsubscribe function
+//   onAuthChanged(cb), onFocus(cb), onAway(cb)   return an unsubscribe function; onAway: the
+//                             window went out of sight (minimized, closed to the tray, tab hidden)
 //   completeSignIn()          web: redeems a sign-in answer in the address; Windows: null
 //   storage                   {get(key), set(key, value)} for the local cache (JSON)
 //   getMini(), setMini(on), onMiniChanged(cb)   Windows mini timer window (web: always false)

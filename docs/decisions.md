@@ -1236,3 +1236,13 @@ When that answer came while the finger was already dragging the next swipe (no g
 the grid took the older week from the answer and lost a swipe. The grid now remembers the days it
 told the view model (`SwipeEchoes`) and treats those coming back as its own, whatever it shows by
 then; a day from elsewhere (Vandaag, the date picker) still takes over.
+
+## 2026-12-04: Windows and the website always open on Kalender, today
+
+Wim asked that Planner always opens on Kalender on today, on every platform. Android did this since
+2026-12-03 (`StartView`); Windows and the website still restored the last tab and date. They now
+start on Kalender and today (the view stays), and come back there after 10 minutes out of sight,
+as Android does after 10 minutes in the background. "Out of sight" is minimized or closed to the
+tray on Windows (two new main-process events, `hide` and `minimize`, sent as `window:away`) and a
+hidden tab on the website; only losing the focus to another window next to it does not count, so
+a glance at another app keeps the place. An open side panel also keeps it, so nothing typed is lost.

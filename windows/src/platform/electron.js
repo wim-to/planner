@@ -22,6 +22,7 @@ export function createElectronPlatform(api, storage) {
     setLocale: (lang) => api.setLocale(lang),
     onAuthChanged: (cb) => api.onAuthChanged(cb),
     onFocus: (cb) => api.onFocus(cb),
+    onAway: (cb) => api.onAway(cb),
     completeSignIn: async () => null,
     setTimerState: (state) => api.setTimerState(state),
     notify: (n) => api.notify(n),

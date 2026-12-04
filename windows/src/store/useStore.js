@@ -2,6 +2,7 @@
 // a local cache so the app opens and works offline, and writes go to the service of record
 // (Notion, Google Calendar, Google Tasks, ClickUp) or to the synced Planner documents. A write that
 // gets no answer waits in the outbox (lib/outbox.js) and is sent once the connection is back.
+import { backToToday } from '../lib/startView.js';
 import { create } from 'zustand';
 import { createGoogle, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
 import { accountKnown, createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
@@ -134,7 +135,8 @@ function readDevice(storage) {
   // tasksHidden / timeHidden: the projects Taken and Tijd leave out (their own filters, this device only).
   const ids = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string') : []);
   // main: the tab of the top bar (Kalender, Taken, Tijd); timePeriod: the period the Tijd tab shows.
-  return { main: MAIN_TABS.includes(d.main) ? d.main : 'calendar', view: d.view || null, anchor: d.anchor || ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates) };
+  // Planner always opens on Kalender, on today (Wim, 2026-12-04), whatever was shown when it closed.
+  return { main: 'calendar', view: d.view || null, anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates) };
 }
 
 export const useStore = create((set, get) => {
@@ -517,7 +519,20 @@ export const useStore = create((set, get) => {
         set({ accounts });
         if (change && change.reason === 'expired' && SERVICE_NAMES.includes(change.service)) toast(t('toast.expired', { service: t(`service.${change.service}`) }), 'error');
       });
-      platform.onFocus(() => get().refreshAll({ quiet: true }));
+      // Back after being out of sight for a while: Kalender on today again, as on a fresh start
+      // (lib/startView.js). An open side panel keeps its place, so nothing typed is lost.
+      let awayAt = null;
+      platform.onAway?.(() => {
+        awayAt = Date.now();
+      });
+      platform.onFocus(() => {
+        if (backToToday(awayAt, Date.now()) && !get().panel) {
+          get().setMain('calendar');
+          get().setAnchor(new Date());
+        }
+        awayAt = null;
+        get().refreshAll({ quiet: true });
+      });
       if (typeof window !== 'undefined') {
         window.addEventListener('online', () => get().refreshAll({ quiet: true }));
         window.addEventListener('offline', () => set({ online: false }));
