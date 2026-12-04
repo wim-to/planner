@@ -1,0 +1,81 @@
+package to.wim.planner.data.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
+
+class PlanFormTest {
+    private val zone = ZoneId.of("Europe/Brussels")
+    private val day = LocalDate.of(2026, 12, 9)
+    private val settings = PlannerSettings(slotCal = "slots", projects = listOf(Project(id = "p1", name = "Van Dam", color = "#8e5cd9")))
+
+    private fun at(d: LocalDate, minute: Int) = Dates.at(d, minute, zone)
+    private fun slot(id: String, d: LocalDate, startMin: Int, project: String = "Van Dam") =
+        CalEvent("slots", id, project, description = "Tijdslot van de Planner\nProject: $project", start = at(d, startMin), end = at(d, startMin + 120))
+
+    @Test
+    fun `fields of a planning: empty, a whole day, or a day with start and end`() {
+        assertEquals(PlanFields(null, null, null), PlanForm.of(null, zone))
+        assertEquals(PlanFields(day, null, null), PlanForm.of(Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), true), zone))
+        assertEquals(PlanFields(day, 600, 690), PlanForm.of(Plan(at(day, 600), at(day, 690), false), zone))
+        assertEquals(PlanFields(day, 1380, 1440), PlanForm.of(Plan(at(day, 1380), Dates.startOfDay(day.plusDays(1), zone), false), zone))
+    }
+
+    @Test
+    fun `no day unplans, no start is the whole day`() {
+        val saved = PlanFields(day, 600, 660)
+        assertEquals(PlanChange.Unplan, PlanForm.change(saved, PlanFields(null, null, null), null, null, zone))
+        val allDay = PlanForm.change(saved, PlanForm.withStart(saved, null), null, null, zone) as PlanChange.At
+        assertTrue(allDay.plan.allDay)
+        assertEquals(PlanChange.None, PlanForm.change(saved, saved.copy(), null, null, zone))
+    }
+
+    @Test
+    fun `a start keeps the length; from the whole day it gets an hour; never past midnight`() {
+        assertEquals(PlanFields(day, 840, 930), PlanForm.withStart(PlanFields(day, 600, 690), 840))
+        assertEquals(PlanFields(day, 540, 600), PlanForm.withStart(PlanFields(day, null, null), 540))
+        assertEquals(PlanFields(day, 1380, 1440), PlanForm.withStart(PlanFields(day, 1320, 1410), 1380))
+        assertEquals(PlanFields(day.plusDays(1), 600, 690), PlanForm.withDay(PlanFields(day, 600, 690), day.plusDays(1)))
+    }
+
+    @Test
+    fun `an end at or before the start is not saved`() {
+        val bad = PlanFields(day, 600, 540)
+        assertFalse(PlanForm.valid(bad))
+        assertFalse(PlanForm.valid(PlanFields(day, 600, 600)))
+        assertEquals(PlanChange.None, PlanForm.change(PlanFields(null, null, null), bad, null, null, zone))
+    }
+
+    @Test
+    fun `a slot picked puts the task into it; leaving it plans the task on its own`() {
+        val s = slot("a", day, 600)
+        val into = PlanForm.change(PlanFields(null, null, null), PlanFields(null, null, null), null, s, zone) as PlanChange.IntoSlot
+        assertEquals(s.key, into.key)
+        assertEquals(Plan(s.start, s.end, false), into.plan)
+        // In the slot, nothing changed.
+        val inSlot = PlanForm.of(Plan(s.start, s.end, false), zone)
+        assertEquals(PlanChange.None, PlanForm.change(inSlot, inSlot, s.key, s, zone))
+        // Out of it with the same times: still a planning of its own, which takes it out.
+        assertEquals(PlanChange.At(Plan(s.start, s.end, false)), PlanForm.change(inSlot, inSlot, s.key, null, zone))
+    }
+
+    @Test
+    fun `quick days are today, tomorrow and the start of next week, each once`() {
+        val friday = LocalDate.of(2026, 12, 4)
+        assertEquals(listOf(friday, friday.plusDays(1), LocalDate.of(2026, 12, 7)), PlanForm.quickDays(friday, 1))
+        val sunday = LocalDate.of(2026, 12, 6)
+        assertEquals(listOf(sunday, sunday.plusDays(1)), PlanForm.quickDays(sunday, 1))
+    }
+
+    @Test
+    fun `slot choices are the project's coming slots, soonest first, plus the current one`() {
+        val now = at(LocalDate.of(2026, 12, 4), 540)
+        val events = listOf(slot("c", day.plusDays(1), 540), slot("a", LocalDate.of(2026, 12, 3), 540), slot("b", day, 600), slot("x", day, 840, "Ander"))
+        assertEquals(listOf("b", "c"), PlanForm.slotChoices(events, settings, "p1", now, null).map { it.id })
+        assertEquals(listOf("a", "b", "c"), PlanForm.slotChoices(events, settings, "p1", now, events[1].key).map { it.id })
+        assertEquals(emptyList<CalEvent>(), PlanForm.slotChoices(events, settings.copy(slotCal = null), "p1", now, null))
+    }
+}

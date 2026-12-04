@@ -19,7 +19,6 @@
     <string name="action_new">Neu</string>
     <string name="action_next">Weiter</string>
     <string name="action_ok">OK</string>
-    <string name="action_plan">Einplanen</string>
     <string name="action_retry">Erneut versuchen</string>
     <string name="action_save">Speichern</string>
     <string name="discard_title">Änderungen verwerfen?</string>
@@ -28,7 +27,7 @@
     <string name="action_sign_in_again">Erneut anmelden</string>
     <string name="action_skip">Überspringen</string>
     <string name="action_undo">Rückgängig</string>
-    <string name="action_unplan">Zurück zu Aufgaben</string>
+    <string name="action_unplan">Aus der Planung entfernen</string>
     <string name="none">Keine</string>
     <string name="off">Aus</string>
     <string name="no_title">(kein Titel)</string>
@@ -137,6 +136,9 @@
     <string name="group_none">Ohne Fälligkeit</string>
     <string name="group_done">Erledigt</string>
     <string name="not_planned">Nicht eingeplant</string>
+    <string name="section_when">Wann</string>
+    <string name="field_meeting">Termin</string>
+    <string name="leave_meeting">Vom Termin lösen</string>
     <string name="planning">Planung</string>
     <string name="task_properties">Eigenschaften</string>
     <string name="task_load_failed">Die Aufgabe konnte nicht geladen werden.</string>

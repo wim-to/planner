@@ -19,7 +19,6 @@
     <string name="action_new">New</string>
     <string name="action_next">Next</string>
     <string name="action_ok">OK</string>
-    <string name="action_plan">Plan</string>
     <string name="action_retry">Try again</string>
     <string name="action_save">Save</string>
     <string name="discard_title">Discard changes?</string>
@@ -28,7 +27,7 @@
     <string name="action_sign_in_again">Sign in again</string>
     <string name="action_skip">Skip</string>
     <string name="action_undo">Undo</string>
-    <string name="action_unplan">Back to Tasks</string>
+    <string name="action_unplan">Remove from the plan</string>
     <string name="none">None</string>
     <string name="off">Off</string>
     <string name="no_title">(no title)</string>
@@ -137,6 +136,9 @@
     <string name="group_none">No deadline</string>
     <string name="group_done">Completed</string>
     <string name="not_planned">Not planned</string>
+    <string name="section_when">When</string>
+    <string name="field_meeting">Meeting</string>
+    <string name="leave_meeting">Unlink from the meeting</string>
     <string name="planning">Planning</string>
     <string name="task_properties">Properties</string>
     <string name="task_load_failed">The task could not be loaded.</string>

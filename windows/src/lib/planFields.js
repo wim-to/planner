@@ -1,0 +1,92 @@
+// The "Wanneer" block of a task (spec section "Task panel: Wanneer"): the planning as a day, an
+// optional start (none = the whole day) and an end. Picking a day plans the task, clearing the day
+// takes it off the calendar. Android's PlanForm.kt follows the same rules.
+import { addDays, addMinutes, dayStart, hm, parseYMD, weekday, ymd } from './dates.js';
+import { DEFAULT_TASK_MINUTES, parseSlot } from './planning.js';
+
+const DAY = /^(\d{4})-\d{2}-\d{2}$/;
+const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/** A complete date as a date field gives it; a half-typed year (0002-…) is not one. */
+export const isDay = (s) => DAY.test(s || '') && Number(s.slice(0, 4)) >= 1970;
+export const isTime = (s) => TIME.test(s || '');
+
+const at = (day, time) => {
+  const d = parseYMD(day);
+  const [h, m] = time.split(':').map(Number);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m);
+};
+
+/** The fields for a task's times (taskTimes): {day, start, end}; empty strings when not planned. */
+export function fieldsOf(tt) {
+  if (!tt) return { day: '', start: '', end: '' };
+  if (tt.allDay) return { day: ymd(tt.start), start: '', end: '' };
+  return { day: ymd(tt.start), start: hm(tt.start), end: hm(tt.end) };
+}
+
+/**
+ * What the fields ask for: {kind: 'unplan'}, {kind: 'allDay', start}, {kind: 'timed', start,
+ * minutes}, or {kind: 'invalid'} (a half-typed field, or an end that is not after the start).
+ * An end at 00:00 means the end of the day.
+ */
+export function planOf({ day, start, end }) {
+  if (!day) return { kind: 'unplan' };
+  if (!isDay(day)) return { kind: 'invalid' };
+  if (!start) return { kind: 'allDay', start: parseYMD(day) };
+  if (!isTime(start) || !isTime(end)) return { kind: 'invalid' };
+  const s = at(day, start);
+  let e = at(day, end);
+  if (end === '00:00') e = addDays(e, 1);
+  if (e <= s) return { kind: 'invalid', endBeforeStart: true };
+  return { kind: 'timed', start: s, minutes: Math.round((e - s) / 60000) };
+}
+
+/** Another day: a timed planning keeps its hours. */
+export const withDay = (f, day) => ({ ...f, day });
+
+/**
+ * A start chosen: a timed planning keeps its length; from the whole day (or nothing) it gets the
+ * default length. An empty start makes it the whole day again.
+ */
+export function withStart(f, start) {
+  if (!start) return { ...f, start: '', end: '' };
+  if (!isTime(start)) return { ...f, start };
+  let minutes = DEFAULT_TASK_MINUTES;
+  if (isTime(f.start) && isTime(f.end)) {
+    const p = planOf({ day: f.day || '2000-01-01', start: f.start, end: f.end });
+    if (p.kind === 'timed') minutes = p.minutes;
+  }
+  const base = at('2000-01-01', start);
+  const end = addMinutes(base, minutes);
+  // Never past the end of the day.
+  return { ...f, start, end: end.getDate() === base.getDate() ? hm(end) : '00:00' };
+}
+
+/**
+ * The quick days for a task that is not planned: today, tomorrow and the first day of next week
+ * (each once: on the last day of the week next week starts tomorrow).
+ */
+export function quickDays(now, weekStart = 1) {
+  const today = dayStart(now);
+  const next = addDays(today, 7 - weekday(today, weekStart));
+  const days = [
+    { key: 'today', day: ymd(today) },
+    { key: 'tomorrow', day: ymd(addDays(today, 1)) },
+    { key: 'weekday', day: ymd(next) },
+  ];
+  return days.filter((d, i) => days.findIndex((x) => x.day === d.day) === i);
+}
+
+/**
+ * The time slots a task can be put into from its panel: the project's slots that have not ended,
+ * soonest first (at most `max`), and the one the task is in now, whatever its time.
+ */
+export function slotChoices(events, { slotCal, projectName, now, currentId = null, max = 10 }) {
+  if (!slotCal || !projectName) return [];
+  const name = String(projectName).toLowerCase();
+  const own = events.filter((ev) => ev.calId === slotCal && !ev.allDay && !ev.hasGuests && String(parseSlot(ev.description, ev.title).project || '').toLowerCase() === name);
+  const list = own.filter((ev) => new Date(ev.end) > now).sort((a, b) => new Date(a.start) - new Date(b.start)).slice(0, max);
+  const cur = currentId && own.find((ev) => ev.id === currentId);
+  if (cur && !list.includes(cur)) list.unshift(cur);
+  return list;
+}
