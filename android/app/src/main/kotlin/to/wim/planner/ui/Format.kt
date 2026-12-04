@@ -6,7 +6,9 @@ import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.DeadlineGroup
+import to.wim.planner.data.model.AgendaItem
 import to.wim.planner.data.model.DisplayFormat
+import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.GttError
 import to.wim.planner.data.model.Outbox
 import to.wim.planner.data.repo.LoadError
@@ -52,6 +54,9 @@ object Format {
     fun shortDate(day: LocalDate): String = dayShort(day) + " " + DisplayFormat.shortDate(day, LocalDate.now(zone), dateFormat)
 
     fun range(start: Long, end: Long): String = time(start) + "–" + time(end)
+
+    /** An agenda item's time: only the start for a task planned in Google Tasks, which has no end. */
+    fun range(a: AgendaItem): String = if (GtaskTimes.startOnly(a.task)) time(a.start) else range(a.start, a.end)
 
     fun dayShort(day: LocalDate): String = day.dayOfWeek.getDisplayName(TextStyle.SHORT, locale).removeSuffix(".")
 

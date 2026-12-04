@@ -1122,3 +1122,11 @@ places a save button". Typing a date on the PC was buggy because every keystroke
   tasks in a slot or meeting, filters and periods, settings, and the running timer's description
   and extra fields (Time Tracker parity: a running timer keeps what you type).
 - Every date field (`DateInput`) reports only a complete date, so a half-typed one is never used.
+
+## 2026-12-04: Start only for Google tasks planned in Google
+
+Wim: show an end time only where the connected service keeps one, or where the planning
+consciously lives in Planner. Google Tasks keeps a day and at most a start, so a Google task whose
+planning is in Google Tasks shows only its start (the calendar block keeps its length). The repeating
+tasks only the sync service shows have no working link, so Openen in Google Tasks opens
+tasks.google.com itself for them.

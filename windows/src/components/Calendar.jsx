@@ -13,6 +13,7 @@ import { isKeyboardClick } from '../lib/uiHelpers.js';
 import { BlockMenu } from './BlockMenu.jsx';
 import { hourLabel } from '../lib/format.js';
 import { defaultView } from '../lib/settings.js';
+import { startOnly } from '../lib/gtasktimes.js';
 
 export function useVisibleData() {
   const events = useStore((s) => s.events);
@@ -364,6 +365,7 @@ function Block({ block, hourH, now, snap }) {
   const savedEnd = isEvent ? ev.end : block.task.pe ? new Date(block.task.pe) : new Date(start.getTime() + DEFAULT_TASK_MINUTES * 60000);
   const end = resizeTo === null ? savedEnd : new Date(savedEnd.getTime() + (resizeTo - block.end) * 60000);
   const short = end - start <= 35 * 60000;
+  const noEnd = !isEvent && startOnly(block.task);
   const writable = isEvent ? (calendars.find((c) => c.id === ev.calId) || {}).writable !== false && (ev.organizerSelf || !ev.hasGuests) : true;
   const width = 100 / block.cols;
   const style = {
@@ -525,7 +527,7 @@ function Block({ block, hourH, now, snap }) {
         type="button"
         ref={openRef}
         className="block-open"
-        aria-label={`${title}, ${fmtTime(start)} – ${fmtTime(end)}${kindName ? `, ${kindName}` : ''}`}
+        aria-label={`${title}, ${fmtTime(start)}${noEnd ? '' : ` – ${fmtTime(end)}`}${kindName ? `, ${kindName}` : ''}`}
         onClick={(e) => isKeyboardClick(e) && open()}
         onKeyDown={onKey}
         aria-haspopup={menuItems.length ? 'menu' : undefined}
@@ -537,7 +539,7 @@ function Block({ block, hourH, now, snap }) {
         </span>
         <span className="bm">
           {fmtTime(start)}
-          {!short && (
+          {!short && !noEnd && (
             <>
               {' '}
               <span className="bm-end">– {fmtTime(end)}</span>
@@ -714,7 +716,7 @@ function ScheduleItem({ block, day, t }) {
   const open = () => openPanel(isTask ? { type: 'task', key: block.task.key } : { type: 'event', calId: block.event.calId, id: block.event.id });
   // Timed blocks carry their minutes of the day; all-day ones don't.
   const allDay = block.start === undefined;
-  const when = allDay ? t('cal.allDay') : `${fmtTime(atMinutes(day, block.start))} – ${fmtTime(atMinutes(day, block.end))}`;
+  const when = allDay ? t('cal.allDay') : isTask && startOnly(block.task) ? fmtTime(atMinutes(day, block.start)) : `${fmtTime(atMinutes(day, block.start))} – ${fmtTime(atMinutes(day, block.end))}`;
   return (
     <button
       type="button"

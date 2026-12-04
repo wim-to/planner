@@ -22,7 +22,13 @@ export function dueToGoogle(value) {
   return `${day}T00:00:00.000Z`;
 }
 
-export const taskUrl = (t) => t.webViewLink || `https://tasks.google.com/task/${t.id}`;
+/** Google Tasks itself: where a task without a link of its own opens. */
+export const GOOGLE_TASKS_HOME = 'https://tasks.google.com/';
+/**
+ * A task's link. A repeating task only Google's sync service shows (`gOnly`) has no link that
+ * opens it, so it opens Google Tasks itself (Wim, 2026-12-04).
+ */
+export const taskUrl = (t) => (t.gOnly ? GOOGLE_TASKS_HOME : t.webViewLink || `https://tasks.google.com/task/${t.id}`);
 
 export function taskFromGoogleTasks(t, { projectId, listId, listName = '', plans }) {
   const plan = (plans || {})[t.id] || {};

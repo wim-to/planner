@@ -241,4 +241,12 @@ class GtaskTimesTest {
         assertEquals(Accounts.MAIN, GtaskTimes.gttHost(accounts, sources, GttState(connected = true, email = "wim@work.be")))
         assertEquals(Accounts.MAIN, GtaskTimes.gttHost(emptyList(), sources, null))
     }
+
+    @Test
+    fun `startOnly - a Google task planned in Google shows no end time`() {
+        assertTrue(GtaskTimes.startOnly(task("a", "A", planWhere = TaskDates.SERVICE)))
+        assertFalse(GtaskTimes.startOnly(task("a", "A", planWhere = TaskDates.PLANNER)))
+        assertFalse(GtaskTimes.startOnly(task("a", "A", kind = SourceKind.CLICKUP, planWhere = TaskDates.SERVICE)))
+        assertFalse(GtaskTimes.startOnly(null))
+    }
 }

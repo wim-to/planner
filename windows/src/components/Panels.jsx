@@ -25,6 +25,7 @@ import { togglEditProblem } from '../lib/toggl.js';
 import { isMultiDay, lastDay, mergeClean, onDay, rangeProblem } from '../lib/formState.js';
 import { fieldsOf as whenFields, planChange, planOf, slotChoices, withDay, withStart } from '../lib/planFields.js';
 import { joinParts } from '../lib/uiHelpers.js';
+import { startOnly } from '../lib/gtasktimes.js';
 
 // One empty list for selectors: a new [] on every call would make React render again and again.
 const NO_ACCOUNTS = [];
@@ -632,6 +633,7 @@ function TaskPanel({ taskKey, onClose }) {
               slotId={slotId}
               onSlot={pickSlot}
               beside={noTimeDeadline}
+              noEnd={startOnly(task)}
               extra={
                 meeting &&
                 !draft.leaveMeeting && (
