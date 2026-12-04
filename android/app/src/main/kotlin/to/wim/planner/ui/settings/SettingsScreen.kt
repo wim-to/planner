@@ -62,6 +62,14 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
 import to.wim.planner.R
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material3.OutlinedButton
+import to.wim.planner.data.api.GtaskTimesException
+import to.wim.planner.data.model.GoogleTasksSource
+import to.wim.planner.data.model.GtaskTimes
+import to.wim.planner.data.model.GttError
 import to.wim.planner.data.auth.AccountInfo
 import to.wim.planner.data.auth.AccountState
 import to.wim.planner.data.auth.Accounts
@@ -501,6 +509,7 @@ private fun AccountsSection(
             Icon(Icons.Outlined.Add, null)
             Text(stringResource(R.string.account_add), Modifier.padding(start = 8.dp))
         }
+        if (service == Service.GOOGLE && signedIn) GtaskTimesSetting(vm, lists[Service.GOOGLE].orEmpty())
     }
     if (!signedIn) {
         Text(stringResource(R.string.account_needs_google), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -567,6 +576,152 @@ internal fun TogglKeySheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
             { key = it; error = null },
             label = { Text(stringResource(R.string.toggl_key)) },
             supportingText = { Text(error?.let { stringResource(it) } ?: stringResource(R.string.toggl_key_help)) },
+            isError = error != null,
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+}
+
+/**
+ * Google Tasks times, an advanced option under the Google accounts (data/model/GtaskTimes.kt):
+ * Planner reads and writes the real time of Google Tasks tasks through the Planner server. Folded
+ * away until opened (open by itself while connected), as on Windows.
+ */
+@Composable
+private fun GtaskTimesSetting(vm: PlannerViewModel, googleAccounts: List<AccountInfo>) {
+    val state by vm.gtaskTimes.collectAsState()
+    val connected = state?.connected == true
+    var open by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val expanded = open ?: connected
+    var connect by rememberSaveable { mutableStateOf(false) }
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<GttError?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { vm.loadGtaskTimes(force = true) }
+
+    SettingRow(title = stringResource(R.string.gtt_title), onClick = { open = !expanded }) {
+        Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
+    }
+    if (!expanded) return
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.gtt_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val st = state
+        val problem = failed ?: st?.error ?: GttError.EXPIRED.takeIf { st?.expired == true }
+        if (problem != null) {
+            val detail = st?.errorDetail?.takeIf { failed == null && st.error != null }
+            Text(
+                stringResource(Format.gttError(problem)) + (detail?.let { " ($it)" } ?: ""),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+    val st = state
+    if (connected && st != null) {
+        val counts = GtaskTimes.counts(st.tasks)
+        SettingRow(
+            title = st.email.orEmpty(),
+            subtitle = stringResource(
+                R.string.gtt_summary,
+                pluralStringResource(R.plurals.gtt_open_tasks, counts.tasks, counts.tasks),
+                pluralStringResource(R.plurals.gtt_with_time, counts.timed, counts.timed),
+                pluralStringResource(R.plurals.gtt_repeating, counts.recurring, counts.recurring),
+            ),
+        ) {
+            TextButton(onClick = { confirm = true }, enabled = !busy) { Text(stringResource(R.string.action_disconnect)) }
+        }
+    } else {
+        TextButton(
+            onClick = { connect = true },
+            enabled = st != null && !busy,
+            modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp),
+        ) { Text(stringResource(R.string.gtt_connect)) }
+    }
+    if (confirm) {
+        ConfirmDialog(
+            title = stringResource(R.string.gtt_disconnect_title),
+            text = stringResource(R.string.gtt_disconnect_body),
+            confirm = stringResource(R.string.action_disconnect),
+            onConfirm = {
+                confirm = false
+                busy = true
+                failed = null
+                scope.launch {
+                    failed = vm.disconnectGtaskTimes()?.kind
+                    busy = false
+                }
+            },
+            onDismiss = { confirm = false },
+            destructive = true,
+        )
+    }
+    if (connect) GtaskTimesSheet(vm, googleAccounts, onDismiss = { connect = false })
+}
+
+/** Pasting the temporary sign-in for Google Tasks times, in a bottom sheet (as a Toggl key). */
+@Composable
+private fun GtaskTimesSheet(vm: PlannerViewModel, googleAccounts: List<AccountInfo>, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val settings by vm.settings.collectAsState()
+    // The Google account of Planner's Google Tasks lists, which may be an extra one.
+    val hints = remember { GtaskTimes.connectHints(settings.projects.flatMap { it.sources }.filterIsInstance<GoogleTasksSource>(), googleAccounts) }
+    var email by rememberSaveable { mutableStateOf(hints.email) }
+    // Kept in memory only: a sign-in token does not belong in the saved state.
+    var token by rememberKept { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<GtaskTimesException?>(null) }
+    val scope = rememberCoroutineScope()
+    InputSheet(
+        title = stringResource(R.string.gtt_connect_title),
+        onDismiss = onDismiss,
+        dirty = token.isNotBlank(),
+        confirmButton = {
+            Button(
+                onClick = {
+                    busy = true
+                    error = null
+                    scope.launch {
+                        error = vm.connectGtaskTimes(email, token, hints.lists)
+                        busy = false
+                        if (error == null) onDismiss()
+                    }
+                },
+                enabled = email.isNotBlank() && token.isNotBlank() && !busy,
+            ) { Text(stringResource(R.string.action_connect)) }
+        },
+    ) {
+        Text(stringResource(R.string.gtt_warning), style = MaterialTheme.typography.bodyMedium)
+        Text("1. " + stringResource(R.string.gtt_step1), style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(
+            onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, GtaskTimes.EMBEDDED_SETUP.toUri())) },
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
+            Text(GtaskTimes.EMBEDDED_SETUP.removePrefix("https://"), Modifier.padding(start = 8.dp))
+        }
+        Text("2. " + stringResource(R.string.gtt_step2), style = MaterialTheme.typography.bodyMedium)
+        Text("3. " + stringResource(R.string.gtt_step3), style = MaterialTheme.typography.bodyMedium)
+        OutlinedTextField(
+            email,
+            { email = it; error = null },
+            label = { Text(stringResource(R.string.gtt_email)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            token,
+            { token = it; error = null },
+            label = { Text(stringResource(R.string.gtt_token)) },
+            supportingText = {
+                val e = error
+                Text(if (e != null) stringResource(Format.gttError(e.kind)) + (e.google?.let { " ($it)" } ?: "") else stringResource(R.string.gtt_token_hint))
+            },
             isError = error != null,
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),

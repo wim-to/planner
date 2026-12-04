@@ -518,7 +518,8 @@ function TaskPanel({ taskKey, onClose }) {
   const simpleProps = task.src === 'notion' ? Object.entries(task.properties || {}).filter(([name, p]) => !['title', 'status', 'date', 'relation', 'formula', 'rollup', 'created_by', 'last_edited_by', 'created_time', 'last_edited_time', 'files', 'button', 'unique_id', 'verification'].includes(p.type) && name !== task.planningProp && propText(p)) : [];
   const gtasks = task.src === 'gtasks';
   const hasDeadline = !task.calendarOnly && (task.src !== 'notion' || task.deadlineProp);
-  const deadlineTime = deadlineHasTime({ type: task.src });
+  // Google Tasks: a deadline time only with Google Tasks times connected, and not for a repeating task.
+  const deadlineTime = deadlineHasTime({ type: task.src }) || (gtasks && !!useStore.getState().gtaskTimes?.connected && !task.gRecurring && !!task.gDay);
   const canPlan = !(task.src === 'notion' && (task.planWhere === 'notion' || !task.planWhere) && !task.planningProp);
   const { when, slotId } = draft;
   const meeting = meetingLink ? events.find((ev) => ev.calId === meetingLink.calId && ev.id === meetingLink.id) || null : null;

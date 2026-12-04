@@ -1,0 +1,199 @@
+package to.wim.planner.data.model
+
+import kotlinx.serialization.json.JsonObject
+import to.wim.planner.data.auth.AccountInfo
+import to.wim.planner.data.auth.Accounts
+import java.time.ZoneId
+
+/** One task of Google's internal sync service, as the Planner server gives it (`GET /gtasktimes/tasks`). */
+data class GttEntry(
+    val id: String,
+    val raw: String? = null,
+    val title: String? = null,
+    val list: String? = null,
+    /** `YYYY-MM-DD` or null. */
+    val date: String? = null,
+    /** `HH:MM` or null for a whole day. */
+    val time: String? = null,
+    val tz: String? = null,
+    /** The moment in epoch seconds (null without a time). */
+    val at: Long? = null,
+    val done: Boolean = false,
+    val recurring: Boolean = false,
+    val series: String? = null,
+)
+
+/** Why a call to the Planner server's Google Tasks times failed: each has its own message. */
+enum class GttError { REFUSED, OTHER_ACCOUNT, EXPIRED, UNREACHABLE, INVALID, UNKNOWN, OTHER }
+
+/**
+ * What Planner knows of Google Tasks times: [connected] with Google's [tasks] and the [email] of
+ * the account, or not connected ([expired] when Google no longer accepted the sign-in). [error]:
+ * the last read failed (what was read before stays).
+ */
+data class GttState(
+    val connected: Boolean = false,
+    val email: String? = null,
+    val tasks: Map<String, GttEntry> = emptyMap(),
+    val expired: Boolean = false,
+    val error: GttError? = null,
+    val errorDetail: String? = null,
+)
+
+/** Google's tasks indexed for matching: by id in both forms, and by title and day. */
+class GttIndex(val byId: Map<String, GttEntry>, val byTitleDay: Map<String, GttEntry>)
+
+/** The open tasks, those with a time and the repeating ones (the summary line). */
+data class GttCounts(val tasks: Int, val timed: Int, val recurring: Int)
+
+/** For the connect form: the list ids of Planner's Google Tasks sources and the e-mail to suggest. */
+data class GttHints(val lists: List<String>, val email: String)
+
+/**
+ * Google Tasks times, an advanced option that is off until the user connects it (spec section 4,
+ * "Google Tasks times"). The Google Tasks API keeps only a task's day; the Planner server reads and
+ * writes the real time in Google's internal sync service (worker/src/gtasktimes.js). Here:
+ * matching Google's times to Planner's tasks. The same rules as Windows' lib/gtasktimes.js.
+ */
+object GtaskTimes {
+    /** Where the user gets the temporary sign-in token. */
+    const val EMBEDDED_SETUP = "https://accounts.google.com/EmbeddedSetup"
+
+    /** How often the times are read again (unless asked for, as on the Settings screen). */
+    const val EVERY_MS = 5 * 60_000L
+
+    /** The pasted cookie value: without spaces, quotes or a leading "oauth_token=". */
+    fun cleanToken(value: String?): String = value.orEmpty().trim()
+        .removePrefix("oauth_token=")
+        .replace(Regex("^[\"']|[\"']$"), "")
+        .replace(Regex("\\s+"), "")
+
+    /** The kind of error of a failed server call, from its error [code] and HTTP [status]. */
+    fun errorKey(code: String?, status: Int): GttError = when {
+        code == "refused" -> GttError.REFUSED
+        code == "other_account" -> GttError.OTHER_ACCOUNT
+        code == "expired" || status == 410 -> GttError.EXPIRED
+        code == "unreachable" -> GttError.UNREACHABLE
+        code == "invalid_request" -> GttError.INVALID
+        code == "unknown_outcome" -> GttError.UNKNOWN
+        else -> GttError.OTHER
+    }
+
+    /** The `tasks` object of the server's answer. */
+    fun parseTasks(o: JsonObject?): Map<String, GttEntry> = o?.mapNotNull { (id, v) ->
+        val t = v as? JsonObject ?: return@mapNotNull null
+        id to GttEntry(
+            id = id,
+            raw = t.s("raw"),
+            title = t.s("title"),
+            list = t.s("list"),
+            date = t.s("date"),
+            time = t.s("time"),
+            tz = t.s("tz"),
+            at = t.l("at"),
+            done = t.b("done") == true,
+            recurring = t.b("recurring") == true,
+            series = t.s("series"),
+        )
+    }?.toMap().orEmpty()
+
+    /** The state for the server's answer to `GET tasks`. */
+    fun stateOf(o: JsonObject): GttState =
+        if (o.b("connected") == true) GttState(connected = true, email = o.s("email"), tasks = parseTasks(o.o("tasks"))) else GttState()
+
+    private fun titleDay(title: String, day: String) = "$title\u0000$day"
+
+    /** Indexed for matching; an occurrence of a repeating task is found by title and day (its own id never shows in the Tasks API). */
+    fun index(tasks: Map<String, GttEntry>): GttIndex {
+        val byId = LinkedHashMap<String, GttEntry>()
+        val byTitleDay = LinkedHashMap<String, GttEntry>()
+        for ((id, t) in tasks) {
+            if (t.done) continue
+            byId[id] = t
+            t.raw?.let { byId[it] = t }
+            if (t.title != null && t.date != null) byTitleDay.putIfAbsent(titleDay(t.title, t.date), t)
+        }
+        return GttIndex(byId, byTitleDay)
+    }
+
+    /** Google's entry for a Google Tasks task on [day] (its Google day), or null. */
+    fun googleEntry(index: GttIndex?, task: Task, day: String?): GttEntry? {
+        if (index == null || task.kind != SourceKind.GTASKS || day == null) return null
+        val hit = index.byId[task.rawId] ?: index.byTitleDay[titleDay(task.title, day)] ?: return null
+        return hit.takeIf { it.date == day }
+    }
+
+    /**
+     * A Google Tasks task with Google's real time applied. Google's day is kept as [Task.gDay] so this
+     * can be applied again. With the planning model ([TaskDates.SERVICE]) the time becomes the
+     * planning, as long as the plan's length (1 hour without one); otherwise the deadline gets it.
+     */
+    fun withGoogleTime(task: Task, index: GttIndex?, plans: Map<String, PlanValues>, zone: ZoneId): Task {
+        if (task.kind != SourceKind.GTASKS) return task
+        val day = if (task.planIn == TaskDates.SERVICE) task.serviceDate else task.gDay ?: task.deadline?.takeIf { Dates.isDateOnly(it) }
+        val entry = googleEntry(index, task, day) ?: return task
+        val out = task.copy(gDay = day, gRecurring = entry.recurring)
+        if (entry.time == null || entry.at == null) return out
+        val at = entry.at * 1000
+        if (task.planIn == TaskDates.SERVICE) {
+            val plan = TaskDates.planOf(task, plans)
+            val start = plan?.ps?.takeIf { !Dates.isDateOnly(it) }?.let { Dates.parse(it, zone) }
+            val end = plan?.pe?.let { Dates.parse(it, zone) }
+            val minutes = if (start != null && end != null && end > start) (end - start) / Dates.MINUTE else 60L
+            return out.copy(ps = Dates.offsetIso(at, zone), pe = Dates.offsetIso(at + minutes * Dates.MINUTE, zone), gTime = entry.time)
+        }
+        return out.copy(deadline = Dates.dayOf(at, zone).toString(), deadlineFull = Dates.offsetIso(at, zone), gTime = entry.time)
+    }
+
+    /**
+     * A loaded Google Tasks task applied again with a newer [index] (or none): first back to what
+     * Google's API and Planner's plans give, then Google's time.
+     */
+    fun reapply(task: Task, index: GttIndex?, plans: Map<String, PlanValues>, zone: ZoneId): Task {
+        if (task.kind != SourceKind.GTASKS) return task
+        val base = when {
+            task.planIn == TaskDates.SERVICE && task.serviceDate != null -> {
+                val (ps, pe) = TaskDates.withPlannerTime(task.serviceDate, TaskDates.planOf(task, plans), zone)
+                task.copy(ps = ps, pe = pe)
+            }
+            task.planIn != TaskDates.SERVICE && task.gDay != null -> task.copy(deadline = task.gDay, deadlineFull = task.gDay)
+            else -> task
+        }.copy(gDay = null, gRecurring = false, gTime = null)
+        return withGoogleTime(base, index, plans, zone)
+    }
+
+    /** The day and time (`HH:MM`, null for a whole day) to write for a planning or deadline [value]. */
+    fun dayAndTime(value: String, zone: ZoneId): Pair<String, String?>? {
+        if (Dates.isDateOnly(value)) return Dates.parseDay(value)?.let { it.toString() to null }
+        val ms = Dates.parse(value, zone) ?: return null
+        val m = Dates.minuteOfDay(ms, zone)
+        return Dates.dayOf(ms, zone).toString() to "%02d:%02d".format(m / 60, m % 60)
+    }
+
+    /** [state] after Google took [day] and [time] for [task]: the old time doesn't come back on the next match. */
+    fun written(state: GttState, task: Task, day: String, time: String?, at: Long?): GttState {
+        val entry = googleEntry(index(state.tasks), task, task.gDay) ?: return state
+        val updated = entry.copy(date = day, time = time, at = at?.let { it / 1000 })
+        return state.copy(tasks = state.tasks + (entry.id to updated))
+    }
+
+    /**
+     * The list ids of Planner's Google Tasks sources and the Google account to suggest: the one
+     * those sources use most (an extra account's label is its e-mail address), else the main one.
+     */
+    fun connectHints(sources: List<GoogleTasksSource>, googleAccounts: List<AccountInfo>): GttHints {
+        val count = LinkedHashMap<String, Int>()
+        for (s in sources) {
+            val acct = s.acct ?: Accounts.MAIN
+            count[acct] = (count[acct] ?: 0) + 1
+        }
+        val top = count.entries.maxByOrNull { it.value }?.key ?: Accounts.MAIN
+        val account = googleAccounts.firstOrNull { it.acct == top } ?: googleAccounts.firstOrNull { it.acct == Accounts.MAIN }
+        return GttHints(sources.map { it.id }.filter { it.isNotEmpty() }.distinct(), account?.label.orEmpty())
+    }
+
+    fun counts(tasks: Map<String, GttEntry>): GttCounts {
+        val open = tasks.values.filter { !it.done }
+        return GttCounts(open.size, open.count { it.time != null }, open.count { it.recurring })
+    }
+}

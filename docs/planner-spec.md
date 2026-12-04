@@ -129,15 +129,13 @@ it. A ClickUp or Google Tasks source has one date; `dateIs` says whether it is t
   neither read nor write a time, so a time set in Google's own app can't reach Planner): a time
   planned in Planner is kept in the `planning` document (`plans`) next to Google's day and goes
   onto that day, also when the day is moved in Google (Wim, 2026-12-03). **Google Tasks times
-  (test, Wim 2026-12-04, desktop and web, off until connected):** Settings › "Google Tasks-tijden
-  (proef)" connects an unofficial Google access on the server (`/gtasktimes/`,
-  `worker/src/gtasktimes.js`, docs/decisions.md) with a temporary `oauth_token` pasted once, and
-  shows what it reads: per task id the day, the time (or a whole day), whether it repeats and the
-  raw repeat field. The sign-in may be any Google account whose lists are Planner sources, also an
-  extra one: the app sends its Google Tasks source ids and the server checks the account's lists
-  against them. A task is matched by its Tasks API id, which is the private Sync id or its base64url
-  form. A repeating task comes as one task per future occurrence, each with its own id and the
-  series id; the test shows a series once and matches its occurrence by title and day. Reading only for now; the calendar still uses the time from `plans`;
+  (advanced option, Wim 2026-12-04, every platform, off until connected):** Settings › Accounts ›
+  Google › "Echte uren van Google Tasks (geavanceerd)" connects an unofficial Google access on the
+  server (`/gtasktimes/`, `worker/src/gtasktimes.js`, docs/decisions.md) with a temporary
+  `oauth_token` pasted once, for the Google account whose lists are Planner sources (also an extra
+  one). Then Google's real time goes onto the task (the planning, or the deadline), matched by id or,
+  for an occurrence of a repeating task, by title and day; a time changed in Planner is written to
+  Google, except for a repeating task, whose time stays in `plans`;
 - neither: the task has no dates in the service; its planning goes in the `planning` document.
 `openOnly` on every source (Wim, 2026-12-03, "Alleen onvoltooide taken", default true; missing =
 true): off, complete tasks load too (Notion: the complete pages edited in the last 90 days;

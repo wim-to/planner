@@ -7,6 +7,7 @@ import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.DeadlineGroup
 import to.wim.planner.data.model.DisplayFormat
+import to.wim.planner.data.model.GttError
 import to.wim.planner.data.model.Outbox
 import to.wim.planner.data.repo.LoadError
 import to.wim.planner.data.repo.Notice
@@ -175,6 +176,8 @@ object Format {
             if (n.error == Outbox.NO_ACCOUNT) res.getString(R.string.account_gone) else n.error,
         )
         is Notice.WriteFailed -> if (n.offline) res.getString(R.string.notice_write_offline) else res.getString(R.string.notice_write_failed, service(res, n.service))
+        is Notice.GtaskTimesConnected -> res.getString(R.string.gtt_connected, res.getQuantityString(R.plurals.gtt_tasks_read, n.tasks, n.tasks), res.getQuantityString(R.plurals.gtt_with_time, n.timed, n.timed))
+        is Notice.GoogleTimeFailed -> res.getString(R.string.gtt_write_failed, res.getString(gttError(n.error)))
         is Notice.SignInFailed -> when (n.detail) {
             // An extra Google account that is the main one, or an 11th account of a service.
             Accounts.MAIN_ACCOUNT -> res.getString(R.string.error_main_account)
@@ -184,5 +187,16 @@ object Format {
         }
         is Notice.SignedIn -> res.getString(R.string.notice_signed_in, service(res, n.service))
         is Notice.SignInExpired -> res.getString(R.string.notice_sign_in_expired, service(res, n.service))
+    }
+
+    /** The message for a failed Google Tasks times call. */
+    fun gttError(e: GttError): Int = when (e) {
+        GttError.REFUSED -> R.string.gtt_err_refused
+        GttError.OTHER_ACCOUNT -> R.string.gtt_err_other_account
+        GttError.EXPIRED -> R.string.gtt_err_expired
+        GttError.UNREACHABLE -> R.string.gtt_err_unreachable
+        GttError.INVALID -> R.string.gtt_err_invalid
+        GttError.UNKNOWN -> R.string.gtt_err_unknown
+        GttError.OTHER -> R.string.gtt_err_other
     }
 }

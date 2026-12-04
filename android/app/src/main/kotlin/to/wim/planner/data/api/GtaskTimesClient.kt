@@ -1,0 +1,52 @@
+package to.wim.planner.data.api
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import to.wim.planner.data.auth.AuthServer
+import to.wim.planner.data.model.GtaskTimes
+import to.wim.planner.data.model.GttError
+import to.wim.planner.data.model.PlannerJson
+import to.wim.planner.data.model.jsonOf
+import to.wim.planner.data.model.l
+import to.wim.planner.data.model.s
+
+/** A failed call to the Planner server's Google Tasks times: [status] 0 = no answer, [code] the server's error. */
+class GtaskTimesException(val status: Int, val code: String?, val google: String?, message: String) : Exception(message) {
+    val kind: GttError get() = GtaskTimes.errorKey(code, status)
+}
+
+/** What connecting came to: how many tasks Google gave and how many of them have a time. */
+data class GttConnected(val tasks: Int, val timed: Int)
+
+/**
+ * `https://planner.wim.to/gtasktimes/…` (worker/src/gtasktimes.js), with the main Google access
+ * token as bearer: Google Tasks times, the real day and time of Google Tasks tasks.
+ */
+class GtaskTimesClient(private val caller: ServiceCaller, private val base: String = AuthServer.URL) {
+    /** [lists]: the Tasks API ids of Planner's Google Tasks sources, so the server can check the sign-in belongs to one of them. */
+    suspend fun connect(email: String, token: String, lists: List<String>): GttConnected {
+        val body = jsonOf("email" to email.trim(), "token" to GtaskTimes.cleanToken(token), "lists" to JsonArray(lists.map(::JsonPrimitive)))
+        val r = call("POST", "connect", body)
+        return GttConnected((r.l("tasks") ?: 0).toInt(), (r.l("timed") ?: 0).toInt())
+    }
+
+    suspend fun disconnect() {
+        call("DELETE", "connect", null)
+    }
+
+    /** `{connected: false}` or `{connected: true, email, tasks}`; 410 when Google no longer accepts the sign-in. */
+    suspend fun tasks(): JsonObject = call("GET", "tasks", null)
+
+    /** Sets a task's day and time in Google ([time] null: a whole day), [tz] the device's time zone. */
+    suspend fun setTime(id: String, date: String, time: String?, tz: String) {
+        call("PUT", "time", jsonOf("id" to id, "date" to date, "time" to time, "tz" to tz))
+    }
+
+    private suspend fun call(method: String, path: String, body: JsonObject?): JsonObject = try {
+        caller.obj(method, "$base/gtasktimes/$path", body)
+    } catch (e: ApiException) {
+        val o = runCatching { PlannerJson.parseToJsonElement(e.body) as? JsonObject }.getOrNull()
+        throw GtaskTimesException(e.code, o.s("error"), o.s("google"), e.message ?: "HTTP ${e.code}")
+    }
+}

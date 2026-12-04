@@ -104,7 +104,7 @@ import to.wim.planner.ui.components.TimePickerButton
 import to.wim.planner.viewmodel.PlannerViewModel
 
 /** What the task screen holds while it is open: the loaded choices and what was changed. Kept over a rotation. */
-private class TaskForm(task: Task, cuDueMinute: Int?) {
+private class TaskForm(task: Task, cuDueMinute: Int?, gtDueMinute: Int?) {
     // Notion: the page's own properties. ClickUp: statuses and members of the list.
     var schema by mutableStateOf<NotionSchema?>(null)
     var loaded by mutableStateOf(false)
@@ -122,6 +122,8 @@ private class TaskForm(task: Task, cuDueMinute: Int?) {
     var gtTitle by mutableStateOf(task.title)
     var gtNotes by mutableStateOf(task.notes.orEmpty())
     var gtDue by mutableStateOf(Dates.parseDay(task.deadline))
+    /** Google Tasks times: the deadline's time, when Google holds it. */
+    var gtDueMin by mutableStateOf(gtDueMinute)
 }
 
 /** The "Wanneer" card while the screen is open: the planning fields, the time slot and the meeting link. */
@@ -138,7 +140,16 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     val zone = model.zone
     // ClickUp keeps the deadline's time in its account's time zone.
     val cuZone = if (task.kind == SourceKind.CLICKUP) vm.repo.clickUpZone(task) else zone
-    val form = rememberKept(task.id) { TaskForm(task, if (task.kind == SourceKind.CLICKUP) NewKinds.deadlineMinute(task.deadlineFull, cuZone) else null) }
+    val form = rememberKept(task.id) {
+        TaskForm(
+            task,
+            if (task.kind == SourceKind.CLICKUP) NewKinds.deadlineMinute(task.deadlineFull, cuZone) else null,
+            if (task.kind == SourceKind.GTASKS) NewKinds.deadlineMinute(task.deadlineFull, zone) else null,
+        )
+    }
+    // Google Tasks keeps a deadline's time only with Google Tasks times connected, and not for a repeating task.
+    val gtt by vm.gtaskTimes.collectAsState()
+    val gtTime = task.kind == SourceKind.GTASKS && gtt?.connected == true && !task.gRecurring && task.gDay != null
     var schema by form::schema
     var loaded by form::loaded
     var failed by form::failed
@@ -154,6 +165,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     var gtTitle by form::gtTitle
     var gtNotes by form::gtNotes
     var gtDue by form::gtDue
+    var gtDueMin by form::gtDueMin
     var saving by remember { mutableStateOf(false) }
     var pickPeople by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
@@ -207,7 +219,8 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     val planChange = PlanForm.change(planDraft.saved, planDraft.fields, planDraft.savedSlot?.key, planDraft.slot, zone)
     val dirty = planChange != PlanChange.None || planDraft.leaveMeeting || when (task.kind) {
         SourceKind.NOTION -> before.toMap() != values.toMap()
-        SourceKind.GTASKS -> gtTitle != task.title || gtNotes != task.notes.orEmpty() || gtDue != Dates.parseDay(task.deadline)
+        SourceKind.GTASKS -> gtTitle != task.title || gtNotes != task.notes.orEmpty() || gtDue != Dates.parseDay(task.deadline) ||
+            (gtTime && gtDueMin != NewKinds.deadlineMinute(task.deadlineFull, zone))
         SourceKind.CLICKUP -> cuStatus != task.status || cuDue != Dates.parseDay(task.deadline) || cuDueMin != NewKinds.deadlineMinute(task.deadlineFull, cuZone) || cuPeople != task.people.map { it.id }.toSet()
     }
 
@@ -238,12 +251,16 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 back["notes"] = JsonPrimitive(task.notes.orEmpty())
             }
             val oldDue = Dates.parseDay(task.deadline)
-            if (gtDue != oldDue) {
+            val oldMin = NewKinds.deadlineMinute(task.deadlineFull, zone)
+            val newMin = if (gtTime) gtDueMin else oldMin
+            if (gtDue != oldDue || newMin != oldMin) {
                 fwd["due"] = GoogleTasks.dueFor(gtDue)
                 back["due"] = GoogleTasks.dueFor(oldDue)
             }
             if (fwd.isEmpty()) return done(task)
-            val updated = task.copy(title = title, notes = gtNotes, deadline = gtDue?.toString(), deadlineFull = gtDue?.toString())
+            // The time goes to Google with Google Tasks times (PlannerRepository.updateGoogleTask).
+            val full = if (gtTime) NewKinds.deadlineValue(gtDue, gtDueMin, zone) else gtDue?.toString()
+            val updated = task.copy(title = title, notes = gtNotes, deadline = gtDue?.toString(), deadlineFull = full)
             vm.saveGoogleTask(task, JsonObject(fwd), updated, JsonObject(back)) { ok -> saving = false; if (ok) done(updated) }
         } else if (task.kind == SourceKind.NOTION) {
             val (fwd, back) = TaskProps.diff(types, before.toMap(), values.toMap())
@@ -341,7 +358,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         onDeadlineMinute = { m -> dlProp?.let { values[it] = NewKinds.deadlineValue(dlDay, m, zone) } },
                     )
                 }
-                SourceKind.GTASKS -> WhenSection(task, model, planDraft, slots, meeting, gtDue, !task.calendarOnly, { gtDue = it }, { vm.repo.ownMinutes(task) })
+                SourceKind.GTASKS -> WhenSection(task, model, planDraft, slots, meeting, gtDue, !task.calendarOnly, { gtDue = it; if (it == null) gtDueMin = null }, { vm.repo.ownMinutes(task) }, gtDueMin, gtTime, { gtDueMin = it })
                 SourceKind.CLICKUP -> WhenSection(task, model, planDraft, slots, meeting, cuDue, !task.calendarOnly, { cuDue = it; if (it == null) cuDueMin = null }, { vm.repo.ownMinutes(task) }, cuDueMin, true, { cuDueMin = it })
             }
         }

@@ -1,6 +1,7 @@
 package to.wim.planner.data.repo
 
 import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.GttError
 import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.Task
 
@@ -81,6 +82,12 @@ sealed interface Notice {
 
     /** A write failed; the change was undone on screen. */
     data class WriteFailed(val service: Service?, val offline: Boolean, val detail: String?) : Notice
+
+    /** Google Tasks times: the time could not be written to Google and stays in Planner only. */
+    data class GoogleTimeFailed(val error: GttError) : Notice
+
+    /** Google Tasks times was connected: Google gave [tasks] tasks, [timed] of them with a time. */
+    data class GtaskTimesConnected(val tasks: Int, val timed: Int) : Notice
 
     data class SignInFailed(val service: Service, val detail: String) : Notice
 
