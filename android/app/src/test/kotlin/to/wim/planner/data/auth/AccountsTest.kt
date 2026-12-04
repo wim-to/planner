@@ -210,13 +210,58 @@ class ServerAccountsTest {
         assertEquals(listOf("0"), accounts.accounts(Service.CLICKUP).map { it.acct })
         assertEquals(AccountStatus.CONNECTED, accounts.state(Service.CLICKUP).status)
 
-        // Disconnected elsewhere: dropped here and never uploaded back.
+        // Disconnected elsewhere: dropped here once two lists in a row leave it out, never uploaded back.
         server.put(Service.NOTION, ServerToken("n1", null))
         accounts.syncServer()
         server.entries.remove(Service.NOTION to "0")
         accounts.syncServer()
+        assertEquals("one list without it keeps it", AccountStatus.CONNECTED, accounts.state(Service.NOTION).status)
+        accounts.syncServer()
         assertEquals(AccountStatus.DISCONNECTED, accounts.state(Service.NOTION).status)
         assertTrue(server.calls.none { it.startsWith("upload") })
+    }
+
+    @Test
+    fun `one list that leaves accounts out keeps them, and a failed list says why`() = runBlocking {
+        server.put(Service.NOTION, ServerToken("n1", null))
+        server.put(Service.TOGGL, ServerToken("t1", null, "Goed", "a0000000001"))
+        assertTrue(accounts.syncServer())
+        assertNull(accounts.serverProblem.value)
+        val all = HashMap(server.entries)
+        server.entries.clear()
+        accounts.syncServer()
+        server.entries.putAll(all)
+        accounts.syncServer()
+        assertEquals(AccountStatus.CONNECTED, accounts.status(Service.NOTION, null))
+        assertEquals(AccountStatus.CONNECTED, accounts.status(Service.TOGGL, "a0000000001"))
+
+        server.offline = true
+        assertTrue(!accounts.syncServer())
+        assertEquals("offline", accounts.serverProblem.value)
+        assertEquals("still here", AccountStatus.CONNECTED, accounts.status(Service.NOTION, null))
+        server.offline = false
+        assertTrue(accounts.syncServer())
+        assertNull(accounts.serverProblem.value)
+        assertEquals(AccountStatus.DISCONNECTED, accounts.status(Service.CLICKUP, null))
+    }
+
+    @Test
+    fun `many new accounts at once never block the sync, even when a screen syncs again on each one`() = runBlocking {
+        repeat(12) { i -> server.put(Service.NOTION, ServerToken("n$i", null, null, if (i == 0) "0" else "a%010d".format(i))) }
+        val screen = launch(Dispatchers.Default) { accounts.events.collect { accounts.syncServer() } }
+        kotlinx.coroutines.delay(50)
+        kotlinx.coroutines.withTimeout(5_000) { assertTrue(accounts.syncServer()) }
+        assertEquals(12, accounts.accounts(Service.NOTION).size)
+        screen.cancel()
+    }
+
+    @Test
+    fun `a list answer without accounts is no list`() {
+        assertNull(to.wim.planner.data.api.TokensClient.parseList(kotlinx.serialization.json.JsonObject(emptyMap())))
+        val ok = to.wim.planner.data.api.TokensClient.parseList(
+            to.wim.planner.data.model.PlannerJson.parseToJsonElement("""{"accounts":{"toggl":[{"acct":"a0000000001","access_token":"t"}]}}""") as kotlinx.serialization.json.JsonObject,
+        )
+        assertEquals("a0000000001", ok!!.accounts[Service.TOGGL]!!.single().acct)
     }
 
     @Test

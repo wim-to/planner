@@ -128,7 +128,10 @@ object Format {
         e.offline -> res.getString(R.string.error_offline_source, e.label)
         e.detail == PlannerRepository.RATE_LIMITED -> res.getString(R.string.error_toggl_rate_limited)
         e.detail == PlannerRepository.GOOGLE_SCOPE -> res.getString(R.string.error_google_scope)
-        e.detail == "signed_out" -> res.getString(R.string.error_signed_out_source, e.label, service(res, e.service))
+        e.detail == PlannerRepository.SIGNED_OUT -> res.getString(R.string.error_signed_out_source, e.label, service(res, e.service))
+        e.detail == PlannerRepository.NOT_CONNECTED -> res.getString(R.string.error_not_connected_source, e.label, service(res, e.service))
+        e.detail?.startsWith(PlannerRepository.ACCOUNTS_SYNC) == true ->
+            res.getString(R.string.error_accounts_sync_source, e.label, PlannerRepository.syncReason(e.detail.removePrefix(PlannerRepository.ACCOUNTS_SYNC)))
         else -> res.getString(R.string.error_source, e.label)
     }
 

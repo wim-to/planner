@@ -153,6 +153,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** Every account per service (Settings › Accounts, the pickers); Google's main account first. */
     val accountLists: StateFlow<Map<Service, List<AccountInfo>>> = accounts.lists
 
+    /** Why this phone's accounts could not be fetched from the Planner server last time; null when they could. */
+    val accountsProblem: StateFlow<String?> = accounts.serverProblem
+
     /** No answer from Google, Notion, ClickUp or the Planner server (the offline indicator). */
     val offline: StateFlow<Boolean> = repo.offline
 

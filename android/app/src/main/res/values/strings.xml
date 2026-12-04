@@ -214,6 +214,9 @@
     <string name="error_source">%1$s could not be loaded.</string>
     <string name="error_offline_source">%1$s: offline, showing the last known data.</string>
     <string name="error_signed_out_source">%1$s: sign in to %2$s again.</string>
+    <string name="error_not_connected_source">%1$s: not connected to %2$s on this phone.</string>
+    <string name="error_accounts_sync_source">%1$s: your connections could not be fetched from the Planner server (%2$s).</string>
+    <string name="accounts_sync_failed">Your connections could not be fetched from the Planner server (%1$s).</string>
 
     <!-- Settings -->
     <string name="settings">Settings</string>

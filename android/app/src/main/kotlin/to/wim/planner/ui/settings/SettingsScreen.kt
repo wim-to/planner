@@ -456,6 +456,7 @@ private fun AccountsSection(
     var addToggl by rememberSaveable { mutableStateOf(false) }
     var signOut by rememberSaveable { mutableStateOf(false) }
     val extraGoogle = { context.startActivity(Intent(Intent.ACTION_VIEW, vm.signInUrl(Service.GOOGLE, extra = true).toUri())) }
+    val problem by vm.accountsProblem.collectAsState()
 
     SettingRow(
         title = main.label ?: Format.service(res, Service.GOOGLE),
@@ -470,6 +471,18 @@ private fun AccountsSection(
             AccountStatus.CONNECTED -> TextButton(onClick = { signOut = true }) { Text(stringResource(R.string.action_sign_out)) }
             AccountStatus.EXPIRED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }) { Text(stringResource(R.string.action_sign_in_again)) }
             AccountStatus.DISCONNECTED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }) { Text(stringResource(R.string.action_connect)) }
+        }
+    }
+    // The other accounts come from the Planner server: say so when fetching them failed, rather than
+    // showing them as gone without a reason.
+    if (signedIn) {
+        problem?.let { p ->
+            Text(
+                stringResource(R.string.accounts_sync_failed, to.wim.planner.data.repo.PlannerRepository.syncReason(p)),
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
     }
     for (service in listOf(Service.GOOGLE, Service.NOTION, Service.CLICKUP, Service.TOGGL)) {
