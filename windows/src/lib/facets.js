@@ -3,12 +3,13 @@
 // [facet id, value]; a filter is {facetId: [values]} and lets an item through when, for every
 // facet in it, the item has one of the chosen values. Kept on this device only (like the project
 // filter). Facet ids: 'src' (the service), 'status', 'priority', 'tags', 'assignee', 'billable',
-// 'client' and 'prop:<Notion property>'.
+// 'client', 'prop:<Notion property>' and 'rel:<Notion relation property>' (its values are the
+// related pages' keys; the filter shows their titles).
 
 const UUID_RE = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
-const NOTION_TYPES = ['select', 'multi_select', 'status', 'people', 'checkbox'];
+const NOTION_TYPES = ['select', 'multi_select', 'status', 'people', 'checkbox', 'relation'];
 
-/** The facets of a Notion page's properties (select, multi-select, status, people, checkbox). */
+/** The facets of a Notion page's properties (select, multi-select, status, people, checkbox, relation). */
 export function notionFacets(properties = {}, skip = []) {
   const out = [];
   for (const [name, p] of Object.entries(properties)) {
@@ -19,6 +20,8 @@ export function notionFacets(properties = {}, skip = []) {
     if (p.type === 'multi_select') for (const o of p.multi_select || []) out.push([id, o.name]);
     if (p.type === 'people') for (const u of p.people || []) if (u.name) out.push([id, u.name]);
     if (p.type === 'checkbox') out.push([id, p.checkbox ? 'yes' : 'no']);
+    // Relations (Wim, 2026-12-04): the related pages, by key; the filter names them.
+    if (p.type === 'relation') for (const r of p.relation || []) if (r && r.id) out.push([`rel:${name}`, pageKey(r.id)]);
   }
   return out;
 }
@@ -38,8 +41,36 @@ export function taskFacets(task) {
   return out;
 }
 
-/** The facets of a time entry (Planner's own in Notion, or Toggl). */
-export function entryFacets(entry) {
+/** A Notion page id as relations and tasks compare it: without dashes, lowercase. */
+export const pageKey = (id) => String(id || '').replace(/-/g, '').toLowerCase();
+
+/**
+ * The filter values of the Notion tasks a time entry is logged on (Wim, 2026-12-04: Tijd filters on
+ * the task's status and properties, as Taken does). `linked` maps a page key to that task's facets.
+ */
+export function linkedFacets(entry, linked) {
+  const out = [];
+  if (!linked) return out;
+  for (const id of entry.taskIds || []) for (const f of linked[pageKey(id)] || []) if (f[0] !== 'src') out.push(f);
+  return out;
+}
+
+/** The task ids of Notion entries whose task is not in `linked` yet: Tijd loads those pages. */
+export function missingLinked(entries, linked) {
+  const out = new Set();
+  for (const e of entries) if (e.source !== 'toggl') for (const id of e.taskIds || []) if (!(linked && linked[pageKey(id)])) out.add(id);
+  return [...out];
+}
+
+/** The page key -> facets map of the loaded Notion tasks plus the task pages Tijd loaded itself. */
+export function linkedMap(tasks, fetched = {}) {
+  const out = { ...fetched };
+  for (const x of tasks) if (x.src === 'notion') out[pageKey(x.id)] = taskFacets(x);
+  return out;
+}
+
+/** The facets of a time entry (Planner's own in Notion, or Toggl); `linked`: see linkedFacets. */
+export function entryFacets(entry, linked = null) {
   if (entry.source === 'toggl') {
     const out = [['src', 'toggl']];
     for (const tag of entry.tags || []) out.push(['tags', tag]);
@@ -48,12 +79,19 @@ export function entryFacets(entry) {
     return out;
   }
   // The Notion page's own select, multi-select, status, people and checkbox properties (Wim, 2026-12-03).
-  const out = [['src', 'notion'], ...(entry.facets || [])];
+  const out = [['src', 'notion'], ...(entry.facets || []), ...linkedFacets(entry, linked)];
   // Extra fields: their text values; ids (people, related pages) and long text are no filter.
   for (const [name, v] of Object.entries(entry.extraValues || {})) {
     const values = Array.isArray(v) ? v : typeof v === 'boolean' ? [v ? 'yes' : 'no'] : [v];
     for (const x of values) if (typeof x === 'string' && x && x.length <= 60 && !UUID_RE.test(x)) out.push([`prop:${name}`, x]);
   }
+  return out;
+}
+
+/** The page keys of the related pages in `items`' relation facets, each with the Notion account to read its title with. */
+export function relationKeys(items, facetsOf, acctOf = () => '0') {
+  const out = new Map();
+  for (const item of items) for (const [id, v] of facetsOf(item)) if (id.startsWith('rel:') && !out.has(v)) out.set(v, acctOf(item));
   return out;
 }
 

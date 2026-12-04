@@ -18,6 +18,7 @@ import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
 import { mergeLoadErrors, timeBoardState } from '../lib/emptyStates.js';
 import { joinParts } from '../lib/uiHelpers.js';
+import { useLinkedTasks } from './Tasks.jsx';
 
 /** The running timer in the top bar (description, clock, stop). Nothing when no timer runs: "+" starts one. */
 export function TimerChip() {
@@ -394,6 +395,7 @@ export function TimeBoard() {
   const notionErrors = useStore((s) => s.timeErrors);
   const now = useStore((s) => s.now);
   const loadTimeBoard = useStore((s) => s.loadTimeBoard);
+  const linked = useLinkedTasks();
   // A start, stop, edit or delete reloads "Recent": the period follows.
   useEffect(() => {
     loadTimeBoard();
@@ -403,8 +405,8 @@ export function TimeBoard() {
   const merged = useMemo(() => {
     const byId = new Map(board.entries.map((e) => [e.id, e]));
     for (const e of [...live, ...togglLive]) if (byId.has(e.id) || e.running || (e.start >= from && e.start < to)) byId.set(e.id, e);
-    return [...byId.values()].filter((e) => passes(e, facetFilter, entryFacets));
-  }, [board.entries, live, togglLive, from, to, facetFilter]);
+    return [...byId.values()].filter((e) => passes(e, facetFilter, (x) => entryFacets(x, linked)));
+  }, [board.entries, live, togglLive, from, to, facetFilter, linked]);
   const { columns, total } = timeColumns({ entries: merged, projects, hidden, from, to, now: new Date(now) });
   const errors = { ...notionErrors, ...board.errors };
   const tracked = projects.filter((p) => p.time || p.toggl);

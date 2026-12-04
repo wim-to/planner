@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -106,6 +107,8 @@ data class TimeBoard(
     val entries: List<TimeEntry> = emptyList(),
     val loading: Boolean = false,
     val errors: Map<String, LoadError> = emptyMap(),
+    /** Notion task pages Tijd's filter loaded itself (tasks not in Taken, e.g. complete ones): page key -> facets. */
+    val linked: Map<String, List<to.wim.planner.data.model.Facet>> = emptyMap(),
 )
 
 /** A timer that waits for the user: switch from the running one, or a description or opdracht at Stop. */
@@ -408,11 +411,37 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val (from, to) = timeRange()
         val old = _timeBoard.value
         val same = old.from == from && old.to == to
-        _timeBoard.value = if (same) old.copy(loading = true) else TimeBoard(from, to, loading = true)
+        val fetched = if (force) emptyMap() else old.linked
+        _timeBoard.value = if (same) old.copy(loading = true, linked = fetched) else TimeBoard(from, to, loading = true, linked = fetched)
         timeBoardJob?.cancel()
         timeBoardJob = viewModelScope.launch {
             val r = repo.loadPeriod(from, to, if (same) old.entries else emptyList(), force)
-            _timeBoard.value = TimeBoard(from, to, r.entries, false, r.errors)
+            _timeBoard.value = TimeBoard(from, to, r.entries, false, r.errors, fetched)
+            // The tasks these entries are logged on that Taken has not loaded, for Tijd's filter.
+            val more = repo.linkedTaskFacets(r.entries + state.value.data.entries, Facets.linkedMap(state.value.data.tasks, fetched))
+            if (more.isNotEmpty()) _timeBoard.value = _timeBoard.value.let { b -> b.copy(linked = b.linked + more) }
+        }
+    }
+
+    private val _pageTitles = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    /** Titles of related Notion pages (the relation filters and the task screen): page key to title. */
+    val pageTitles: StateFlow<Map<String, String>> = _pageTitles.asStateFlow()
+    private val titlesAsked = HashSet<String>()
+
+    /**
+     * Reads the titles of related pages ([keys]: page key to the Notion account to read it with)
+     * that are not known yet: at most 60 pages a time, 4 at once. One that fails stays unnamed ("…")
+     * and is asked again next time.
+     */
+    fun loadPageTitles(keys: Map<String, String?>) {
+        val missing = Facets.missingTitles(keys, _pageTitles.value.keys, titlesAsked)
+        if (missing.isEmpty()) return
+        titlesAsked += missing.keys
+        viewModelScope.launch {
+            val found = repo.pageTitles(missing)
+            titlesAsked -= (missing.keys - found.keys)
+            if (found.isNotEmpty()) _pageTitles.update { it + found }
         }
     }
 
@@ -641,8 +670,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.respond(e, response) }
     }
 
-    fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: LocalDate?, plan: Plan?, fields: List<ExtraDef> = emptyList(), values: Map<String, String> = emptyMap(), onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.createTask(projectId, sourceKey, title, link, deadline, plan, fields, values) != null) }
+    fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: LocalDate?, plan: Plan?, fields: List<ExtraDef> = emptyList(), values: Map<String, String> = emptyMap(), deadlineMinute: Int? = null, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.createTask(projectId, sourceKey, title, link, deadline, plan, fields, values, deadlineMinute) != null) }
     }
 
     /** The other properties of a Notion task database for the new-task form. */

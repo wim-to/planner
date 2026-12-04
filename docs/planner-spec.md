@@ -42,7 +42,7 @@ use the app; Notion and ClickUp are optional and each can be connected/disconnec
   calls it directly.
 - Notion (`https://api.notion.com/v1`, `Notion-Version: 2022-06-28`): `search` (filter object
   database) to pick databases, `databases/{id}` (schema), `databases/{id}/query` (filter + sorts,
-  paging), `pages` create, `pages/{id}` patch (properties, `archived: true`), `users`.
+  paging), `pages` create, `pages/{id}` read (titles of related pages, task pages Tijd's filter needs) and patch (properties, `archived: true`), `users`.
   Web must go through `https://planner.wim.to/api/notion/<path>` (same origin); Windows calls
   from the Electron main process; Android calls directly.
 - Google Tasks v1 (`https://www.googleapis.com/tasks/v1`, bearer Google token): see section 4.
@@ -376,7 +376,11 @@ running entries as stopped (Toggl stops them itself).
   its count, and "Filters wissen" clears them. Taken can be grouped by deadline (the periods above)
   or by project (a block per project in the order of Settings, inside it by deadline). Tijd's
   filter also offers the select, multi-select, status, people and checkbox properties of the Notion
-  time entry pages (not the timer's own status). Taken's filter has a **date filter** (Wim,
+  time entry pages (not the timer's own status) and, the same as Taken, the status and properties
+  of the Notion task each entry is logged on (Wim, 2026-12-04): from the tasks Taken loaded, else
+  read from the task page itself (at most 60 pages a time, kept until a refresh). Notion
+  **relation** properties are filters too (Wim, 2026-12-04), in Taken and Tijd: the property's name
+  with the related pages' titles (read from those pages, "…" until known). Taken's filter has a **date filter** (Wim,
   2026-12-03, device-only): Deadline or Planning, and Alle, Voorbij, Vandaag, Deze week, Volgende
   week, Deze maand, Zonder datum or Aangepast (from and to day). Complete tasks, from sources
   with "Alleen onvoltooide taken" switched off, show only when Taken's status filter picks their
@@ -474,17 +478,21 @@ running entries as stopped (Toggl stops them itself).
   elsewhere, Back or a finished drag lets the block go.
 - **Side panel** (Windows/web) or full screen (Android) for an event (Afspraak: title, time, calendar, free/busy; Tijdslot:
   project + ordered tasks; Tijd: time entry edit; Taak: Notion/ClickUp properties: status,
-  deadline, people, other simple props, then Planning section).
+  deadline (with an optional time for Notion and ClickUp, Wim 2026-12-04; Google Tasks keeps a
+  date only), people, other simple props, relations by the related pages' titles, then Planning section).
 - **One "+" to make anything** (Wim, 2026-11-29: "veel manieren om exact hetzelfde te doen"; as
   Google Calendar): the "+" in the top bar (Windows/web) or the + button (Android) is the only
   place to create: **Afspraak · Tijdslot · Taak · Timer** (Timer only when Notion is connected and
   a project has time tracking; Taak without a Notion database or ClickUp list says to add one in
   Settings). A drag on the empty grid (Windows/web) or a tap on a free time (Android) opens the same
-  choice at that time. Taak: title, database/list, deadline and, for a Notion database, its other
+  choice at that time. Taak: title, database/list, deadline (an optional time next to it for
+  Notion and ClickUp, not Google Tasks) and, for a Notion database, its other
   simple properties (status first, then the database's order: select, multi-select, checkbox,
-  number, text, URL, e-mail, phone, date; not the title, planning or deadline; empty ones are left
-  to Notion's defaults), the same fields in the same order on every platform (Android also link
-  and planning, after them; each row led by an icon as in the event editor);
+  number, text, URL, e-mail, phone, date, relation (one of the related database's open pages);
+  not the title, planning or deadline; empty ones are left
+  to Notion's defaults), the same fields in the same order on every platform (Android also
+  planning, after them, and the link only for a link shared to Planner, Wim 2026-12-04; each row
+  led by an icon as in the event editor);
   adding keeps the form open with empty fields for the next task, and confirms it. Timer: without a
   chosen time it starts now (omschrijving, project (also Toggl projects), "Begonnen om" (shows the current time until changed), extra
   fields (not for Toggl), filled with their default values; the same on every platform); with a

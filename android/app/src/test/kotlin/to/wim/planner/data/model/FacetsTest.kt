@@ -65,7 +65,7 @@ class FacetsTest {
             "abc", "p", "", 0,
             extraValues = linkedMapOf("Soort" to "Overleg", "Opdracht" to "0d5b0a6e-8a3c-4e0f-9b1c-2a3b4c5d6e7f", "Fact" to "true", "Tags" to "a", "Uren" to "3"),
         )
-        assertEquals(f("src" to "notion", "prop:Soort" to "Overleg", "prop:Fact" to "yes", "prop:Tags" to "a"), Facets.entryFacets(notion) { _, n -> types[n] })
+        assertEquals(f("src" to "notion", "prop:Soort" to "Overleg", "prop:Fact" to "yes", "prop:Tags" to "a"), Facets.entryFacets(notion, { _, n -> types[n] }))
     }
 
     @Test
@@ -112,5 +112,61 @@ class FacetsTest {
         val g = Facets.tasksByProject(tasks, projects)
         assertEquals(listOf("a", null), g.map { it.projectId })
         assertEquals(listOf("3", "2", "1"), g[0].tasks.map { it.id })
+    }
+
+    @Test
+    fun `a time entry filters on the status and properties of the Notion task it is logged on`() {
+        val t = task("aaaa-bbbb", SourceKind.NOTION, propFacets = f("status" to "Klaar", "prop:Prioriteit" to "Hoog"))
+        val linked = Facets.linkedMap(listOf(t), mapOf(Facets.pageKey("cccc-dddd") to f("status" to "Bezig")))
+        val e1 = TimeEntry("e1", "p", "", 0, taskIds = listOf("AAAAbbbb"), facets = f("prop:Soort" to "Overleg"))
+        val e2 = TimeEntry("e2", "p", "", 0, taskIds = listOf("ccccdddd"))
+        val e3 = TimeEntry("e3", "p", "", 0, taskIds = listOf("eeee"))
+        assertEquals(f("src" to "notion", "prop:Soort" to "Overleg", "status" to "Klaar", "prop:Prioriteit" to "Hoog"), Facets.entryFacets(e1, linked = linked))
+        assertTrue(Facets.passes(e1, mapOf("status" to listOf("Klaar"))) { Facets.entryFacets(it, linked = linked) })
+        assertFalse(Facets.passes(e2, mapOf("status" to listOf("Klaar"))) { Facets.entryFacets(it, linked = linked) })
+        assertTrue(Facets.passes(e2, mapOf("status" to listOf("Bezig"))) { Facets.entryFacets(it, linked = linked) })
+        assertEquals(f("src" to "notion"), Facets.entryFacets(e3, linked = linked))
+        val toggl = TimeEntry("toggl:5", "p", "", 0, readOnly = true, taskIds = listOf("x"))
+        assertEquals(listOf("eeee"), Facets.missingLinked(listOf(e1, e2, e3, toggl), linked))
+    }
+
+    @Test
+    fun `a Notion relation is a filter on the related pages, by key`() {
+        val props = PlannerJson.parseToJsonElement(
+            """{"Klant":{"type":"relation","relation":[{"id":"AAAA-bbbb"},{"id":"cccc"}]},"Leeg":{"type":"relation","relation":[]}}""",
+        ).jsonObject
+        assertEquals(f("rel:Klant" to "aaaabbbb", "rel:Klant" to "cccc"), Facets.notionFacets(props))
+        val t = task("t1", SourceKind.NOTION, propFacets = Facets.notionFacets(props))
+        val keys = Facets.relationKeys(listOf(t), Facets::taskFacets) { "2" }
+        assertEquals(mapOf<String, String?>("aaaabbbb" to "2", "cccc" to "2"), keys)
+        assertTrue(Facets.passes(t, mapOf("rel:Klant" to listOf("cccc")), Facets::taskFacets))
+        assertFalse(Facets.passes(t, mapOf("rel:Klant" to listOf("zzzz")), Facets::taskFacets))
+    }
+
+    @Test
+    fun `relation values are sorted by the page title, unnamed ones as an ellipsis`() {
+        val a = task("a", SourceKind.NOTION, propFacets = f("rel:Klant" to "k1", "prop:Type" to "Z"))
+        val b = task("b", SourceKind.NOTION, propFacets = f("rel:Klant" to "k2", "prop:Type" to "A"))
+        val choices = Facets.choices(listOf(a, b), Facets::taskFacets)
+        val sorted = Facets.sortRelations(choices, mapOf("k1" to "Zeta", "k2" to "alfa"))
+        assertEquals(listOf("k2", "k1"), sorted.first { it.id == "rel:Klant" }.values.map { it.first })
+        // Other facets stay as they were.
+        assertEquals(choices.first { it.id == "prop:Type" }, sorted.first { it.id == "prop:Type" })
+    }
+
+    @Test
+    fun `only the titles not known or asked yet are read, at most 60`() {
+        val keys = (1..70).associate { "k$it" to "1" as String? }
+        assertEquals(60, Facets.missingTitles(keys, emptySet(), emptySet()).size)
+        assertEquals(mapOf<String, String?>("k3" to "1"), Facets.missingTitles(mapOf("k1" to "1", "k2" to "1", "k3" to "1"), setOf("k1"), setOf("k2")))
+    }
+
+    @Test
+    fun `a page title is the plain text of its title property`() {
+        val page = PlannerJson.parseToJsonElement(
+            """{"properties":{"Tags":{"type":"multi_select","multi_select":[]},"Naam":{"type":"title","title":[{"plain_text":"Klant "},{"plain_text":"A"}]}}}""",
+        ).jsonObject
+        assertEquals("Klant A", NotionProps.pageTitle(page))
+        assertEquals("", NotionProps.pageTitle(null))
     }
 }

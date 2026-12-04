@@ -21,7 +21,8 @@ data class ProjectTasks(val projectId: String?, val project: Project?, val tasks
  * on top of the project filter of Taken and Tijd; the same rules as Windows' lib/facets.js. Each
  * item gives facets; a filter is {facet id: [values]} and lets an item through when, for every
  * facet in it, the item has one of the chosen values. Kept on this device only. Facet ids: "src"
- * (the service), "status", "priority", "tags", "assignee", "billable" and "prop:<property>".
+ * (the service), "status", "priority", "tags", "assignee", "billable", "prop:<property>" and
+ * "rel:<relation property>" (its values are the related pages' keys, [pageKey]; the filter shows their titles).
  */
 object Facets {
     const val SRC = "src"
@@ -31,6 +32,7 @@ object Facets {
     const val ASSIGNEE = "assignee"
     const val BILLABLE = "billable"
     const val PROP = "prop:"
+    const val REL = "rel:"
     const val YES = "yes"
     const val NO = "no"
 
@@ -38,9 +40,9 @@ object Facets {
     const val DONE_VALUE = "__done"
 
     private val UUID = Regex("^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$", RegexOption.IGNORE_CASE)
-    private val NOTION_TYPES = setOf("select", "multi_select", "status", "people", "checkbox")
+    private val NOTION_TYPES = setOf("select", "multi_select", "status", "people", "checkbox", "relation")
 
-    /** The facets of a Notion page's properties (select, multi-select, status, people, checkbox), in their order; [skip] names properties that are no filter. */
+    /** The facets of a Notion page's properties (select, multi-select, status, people, checkbox, relation), in their order; [skip] names properties that are no filter. */
     fun notionFacets(properties: JsonObject?, skip: Collection<String> = emptySet()): List<Facet> {
         val out = mutableListOf<Facet>()
         for ((name, v) in properties.orEmpty()) {
@@ -48,12 +50,18 @@ object Facets {
             val p = v as? JsonObject ?: continue
             val type = p.s("type") ?: continue
             if (type !in NOTION_TYPES) continue
-            val id = if (type == "status") STATUS else PROP + name
+            val id = when (type) {
+                "status" -> STATUS
+                "relation" -> REL + name
+                else -> PROP + name
+            }
             when (type) {
                 "select", "status" -> p.o(type).s("name")?.takeIf { it.isNotEmpty() }?.let { out += Facet(id, it) }
                 "multi_select" -> p.a("multi_select").forEach { o -> (o as? JsonObject).s("name")?.let { out += Facet(id, it) } }
                 "people" -> p.a("people").forEach { u -> (u as? JsonObject).s("name")?.takeIf { it.isNotEmpty() }?.let { out += Facet(id, it) } }
                 "checkbox" -> out += Facet(id, if (p.b("checkbox") == true) YES else NO)
+                // Relations (Wim, 2026-12-04): the related pages, by key; the filter names them.
+                "relation" -> p.a("relation").forEach { r -> (r as? JsonObject).s("id")?.takeIf { it.isNotEmpty() }?.let { out += Facet(id, pageKey(it)) } }
             }
         }
         return out
@@ -84,7 +92,7 @@ object Facets {
      * 2026-12-03) and the text values of the extra fields ([typeOf] gives a field's type: a checkbox reads yes/no, a
      * multi-select each name; numbers, ids of people and related pages and long text are no filter).
      */
-    fun entryFacets(entry: TimeEntry, typeOf: (String, String) -> String? = { _, _ -> null }): List<Facet> {
+    fun entryFacets(entry: TimeEntry, typeOf: (String, String) -> String? = { _, _ -> null }, linked: Map<String, List<Facet>> = emptyMap()): List<Facet> {
         if (Toggl.togglId(entry.id) != null) {
             val out = mutableListOf(Facet(SRC, "toggl"))
             entry.tags.forEach { out += Facet(TAGS, it) }
@@ -94,6 +102,7 @@ object Facets {
         }
         val out = mutableListOf(Facet(SRC, "notion"))
         out += entry.facets
+        out += linkedFacets(entry, linked)
         for ((name, v) in entry.extraValues) {
             val values = when (typeOf(entry.projectId, name)) {
                 "checkbox" -> listOf(if (v.lowercase() == "true") YES else NO)
@@ -105,6 +114,47 @@ object Facets {
         }
         return out
     }
+
+    /** A Notion page id as relations and tasks compare it: without dashes, lowercase. */
+    fun pageKey(id: String): String = id.replace("-", "").lowercase()
+
+    /**
+     * The filter values of the Notion tasks a time entry is logged on (Wim, 2026-12-04: Tijd filters
+     * on the task's status and properties, as Taken does). [linked] maps a page key to that task's facets.
+     */
+    fun linkedFacets(entry: TimeEntry, linked: Map<String, List<Facet>>): List<Facet> =
+        entry.taskIds.flatMap { linked[pageKey(it)].orEmpty() }.filter { it.id != SRC }
+
+    /** The task ids of Notion entries whose task is not in [linked] yet: Tijd loads those pages. */
+    fun missingLinked(entries: List<TimeEntry>, linked: Map<String, List<Facet>>): List<String> =
+        entries.filter { Toggl.togglId(it.id) == null }.flatMap { it.taskIds }.filter { pageKey(it) !in linked }.distinct()
+
+    /** The page key -> facets map of the loaded Notion tasks plus the task pages Tijd loaded itself ([fetched]). */
+    fun linkedMap(tasks: List<Task>, fetched: Map<String, List<Facet>> = emptyMap()): Map<String, List<Facet>> {
+        val out = fetched.toMutableMap()
+        for (t in tasks) if (t.kind == SourceKind.NOTION) out[pageKey(t.id)] = taskFacets(t)
+        return out
+    }
+
+    /**
+     * The related pages in the relation facets of [items], each page key with the Notion account
+     * to read its title with ([acctOf] gives an item's account).
+     */
+    fun <T> relationKeys(items: List<T>, facetsOf: (T) -> List<Facet>, acctOf: (T) -> String?): Map<String, String?> {
+        val out = LinkedHashMap<String, String?>()
+        for (item in items) for (f in facetsOf(item)) if (f.id.startsWith(REL) && f.value !in out) out[f.value] = acctOf(item)
+        return out
+    }
+
+    /** The pages of [keys] whose title is neither [known] nor [asked] yet, at most [limit]. */
+    fun missingTitles(keys: Map<String, String?>, known: Set<String>, asked: Set<String>, limit: Int = 60): Map<String, String?> =
+        keys.filterKeys { it !in known && it !in asked }.entries.take(limit).associate { it.key to it.value }
+
+    /** [choices] with the values of each relation facet sorted by the title of the page ([titles]; "…" until it is known). */
+    fun sortRelations(choices: List<FacetChoice>, titles: Map<String, String>): List<FacetChoice> =
+        choices.map { c ->
+            if (!c.id.startsWith(REL)) c else c.copy(values = c.values.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { titles[it.first]?.takeIf { t -> t.isNotEmpty() } ?: "…" }))
+        }
 
     /** The choices of a list: facets with at least two values (or one chosen), values sorted, facets in a fixed order. */
     fun <T> choices(items: List<T>, facetsOf: (T) -> List<Facet>, filter: Map<String, List<String>> = emptyMap()): List<FacetChoice> {

@@ -178,6 +178,7 @@ export default {
 
   'task.noPlanningProp': 'Esta base de datos de Notion no tiene una propiedad de fecha para la planificación.',
   'task.deadline': 'Fecha límite',
+  'task.deadlineTime': 'Hora',
   'task.planned': 'planificada',
   'task.plannedAt': 'Planificada para {when}',
   'task.new': 'Añadir tarea',

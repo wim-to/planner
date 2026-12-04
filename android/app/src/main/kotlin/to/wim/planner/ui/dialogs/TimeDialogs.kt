@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.input.ImeAction
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.ui.components.InputSheet
+import to.wim.planner.ui.components.DeadlineTimeButton
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -694,7 +695,7 @@ data class QuickAdd(val title: String = "", val link: String? = null)
 /**
  * "+" → Taak, in the web app's order: title, where (a Notion database, ClickUp list or Google Tasks list), deadline
  * and, for a Notion database, its other simple properties (status first, NewKinds.taskFieldDefs);
- * then the link and the planning. Each row is led by an icon, as in the event editor. Toevoegen
+ * then (for a shared link only) the link and the planning. Each row is led by an icon, as in the event editor. Toevoegen
  * (or Done on the keyboard) adds it and empties the fields for the next one, as on Windows; a task
  * from a shared link closes the sheet when it is added.
  */
@@ -706,6 +707,8 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
     var title by rememberSaveable { mutableStateOf(start.title) }
     var link by rememberSaveable { mutableStateOf(start.link.orEmpty()) }
     var deadline by rememberKept { mutableStateOf<LocalDate?>(null) }
+    // The deadline's time, only for a source that keeps one (Notion, ClickUp; not Google Tasks).
+    var deadlineMinute by rememberKept { mutableStateOf<Int?>(null) }
     var plan by rememberSaveable { mutableStateOf(false) }
     var day by rememberKept { mutableStateOf(Dates.dayOf(model.now, zone)) }
     var startMin by rememberSaveable { mutableIntStateOf(9 * 60) }
@@ -736,7 +739,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         if (!canAdd) return@add
         saving = true
         val pl = if (plan) Plan(Dates.at(day, startMin, zone), Dates.at(day, startMin, zone) + Dates.HOUR, false) else null
-        vm.createTask(p.id, src.key, title.trim(), link.trim().ifEmpty { null }, deadline, pl, fields.orEmpty(), values) { ok ->
+        vm.createTask(p.id, src.key, title.trim(), link.trim().ifEmpty { null }, deadline, pl, fields.orEmpty(), values, deadlineMinute = deadlineMinute.takeIf { NewKinds.deadlineHasTime(src) }) { ok ->
             saving = false
             if (!ok) return@createTask
             if (start.link != null) {
@@ -746,6 +749,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
                 title = ""
                 link = ""
                 deadline = null
+                deadlineMinute = null
                 plan = false
                 values = ExtraFields.initialValues(fields.orEmpty())
             }
@@ -789,7 +793,13 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         SheetRow(Icons.Outlined.Flag) {
             Text(stringResource(R.string.field_deadline), Modifier.weight(1f))
             DatePickerButton(stringResource(R.string.field_deadline), deadline, deadline?.let(Format::dayMedium) ?: stringResource(R.string.none), { deadline = it })
-            if (deadline != null) IconButton(onClick = { deadline = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
+            if (deadline != null) IconButton(onClick = { deadline = null; deadlineMinute = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
+        }
+        if (NewKinds.deadlineHasTime(target?.second)) {
+            SheetRow(null) {
+                Text(stringResource(R.string.field_deadline_time), Modifier.weight(1f))
+                DeadlineTimeButton(deadlineMinute, enabled = deadline != null, onChange = { deadlineMinute = it })
+            }
         }
         val defs = fields
         if (defs == null) {
@@ -801,8 +811,11 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
                 }
             }
         }
-        SheetRow(Icons.Outlined.Link) {
-            OutlinedTextField(link, { link = it }, label = { Text(stringResource(R.string.field_link)) }, singleLine = true, modifier = Modifier.weight(1f))
+        // Notion and Google Tasks have no link field: it is kept in the page body or the notes, so the row shows only for a shared link.
+        if (start.link != null) {
+            SheetRow(Icons.Outlined.Link) {
+                OutlinedTextField(link, { link = it }, label = { Text(stringResource(R.string.field_link)) }, singleLine = true, modifier = Modifier.weight(1f))
+            }
         }
         SheetRow(Icons.Outlined.Schedule) {
             Row(Modifier.weight(1f).heightIn(min = 48.dp).toggleable(plan, role = Role.Switch) { plan = it }, verticalAlignment = Alignment.CenterVertically) {

@@ -178,6 +178,7 @@ export default {
 
   'task.noPlanningProp': 'Cette base de données Notion n’a pas de propriété de date pour la planification.',
   'task.deadline': 'Échéance',
+  'task.deadlineTime': 'Heure',
   'task.planned': 'planifiée',
   'task.plannedAt': 'Planifiée le {when}',
   'task.new': 'Ajouter une tâche',

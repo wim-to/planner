@@ -178,6 +178,7 @@ export default {
 
   'task.noPlanningProp': 'This Notion database has no date property for planning.',
   'task.deadline': 'Deadline',
+  'task.deadlineTime': 'Time',
   'task.planned': 'planned',
   'task.plannedAt': 'Planned for {when}',
   'task.new': 'Add task',

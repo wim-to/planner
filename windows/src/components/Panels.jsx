@@ -4,15 +4,16 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowDown16Regular, ArrowUp16Regular, Checkmark16Regular, Delete20Regular, Dismiss12Regular, MoreHorizontal20Regular, Dismiss20Regular, Open16Regular, People16Regular, Play16Filled, Stop16Filled, Video16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { addMinutes, hm, parseAny, ymd } from '../lib/dates.js';
+import { addMinutes, hm, isDateOnly, parseAny, ymd } from '../lib/dates.js';
 import { DEFAULT_TASK_MINUTES, blockMenu, defaultSlotProject, hostsTasks, meetingTasks, parseSlot, stepItem, taskTimes } from '../lib/planning.js';
 import { propText } from '../lib/notion.js';
+import { pageKey } from '../lib/facets.js';
 import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
 import { BlockMenu } from './BlockMenu.jsx';
 import { StopPanel, TimerForm, TogglFields, useOpdrachtOptions } from './Time.jsx';
-import { FilterPanel, TabFilterPanel, TaskForm } from './Tasks.jsx';
+import { DeadlineInputs, FilterPanel, TabFilterPanel, TaskForm } from './Tasks.jsx';
 import { Settings } from './Settings.jsx';
-import { canTrackTime, initialKind, offeredKinds, timerMode } from '../lib/newKinds.js';
+import { canTrackTime, deadlineHasTime, deadlineValue, initialKind, offeredKinds, timerMode } from '../lib/newKinds.js';
 import { search } from '../lib/commands.js';
 import { DESCRIPTION_AUTOSAVE_DELAY_MS, shouldAutoSaveDescription, stopAt, stopAtNextDay } from '../lib/timeTracking.js';
 import { EXTRA_AUTOSAVE_DELAY_MS, initialExtraValues, missingRequired } from '../lib/extraFields.js';
@@ -480,6 +481,21 @@ function TaskPanel({ taskKey, onClose }) {
   useEffect(() => {
     if (task && task.src === 'clickup' && task.listId) clickupStatuses(task.listId, task.acct).then(setStatuses, () => setStatuses([]));
   }, [task, clickupStatuses]);
+  // The deadline's time (Notion, ClickUp), edited here and saved when the field is left.
+  const [dlTime, setDlTime] = useState('');
+  const taskDeadline = task ? task.deadline : null;
+  useEffect(() => {
+    setDlTime(taskDeadline && !isDateOnly(taskDeadline) ? hm(parseAny(taskDeadline)) : '');
+  }, [taskDeadline]);
+  const pageTitles = useStore((s) => s.pageTitles);
+  // Relation properties show the related pages' titles (Wim, 2026-12-04).
+  const relProps = useMemo(() => (task && task.src === 'notion' ? Object.entries(task.properties || {}).filter(([, p]) => p && p.type === 'relation' && (p.relation || []).length) : []), [task]);
+  useEffect(() => {
+    if (!relProps.length) return;
+    const keys = new Map();
+    for (const [, p] of relProps) for (const r of p.relation) keys.set(pageKey(r.id), task.acct || '0');
+    useStore.getState().loadPageTitles(keys);
+  }, [relProps, task]);
   if (!task) return <SidePanel title={t('task.panel')} onClose={onClose}><p className="muted">{t('task.gone')}</p></SidePanel>;
   const project = projectOfTask(task);
   const schema = task.src === 'notion' ? schemas[task.db] : null;
@@ -564,12 +580,26 @@ function TaskPanel({ taskKey, onClose }) {
             </select>
           </Field>
         )}
-        {!task.calendarOnly && (task.src !== 'notion' || task.deadlineProp) && (
+        {!task.calendarOnly && (task.src !== 'notion' || task.deadlineProp) && !deadlineHasTime({ type: task.src }) && (
           <Field label={t('task.deadline')}>
             <input className="input" type="date" value={task.deadline ? ymd(parseAny(task.deadline)) : ''} onChange={(e) => updateTask(task, { deadline: e.target.value || null })} />
           </Field>
         )}
       </div>
+      {!task.calendarOnly && (task.src !== 'notion' || task.deadlineProp) && deadlineHasTime({ type: task.src }) && (
+        <DeadlineInputs
+          withTime
+          day={task.deadline ? ymd(parseAny(task.deadline)) : ''}
+          time={dlTime}
+          onDay={(day) => updateTask(task, { deadline: deadlineValue(day, day ? dlTime : '') })}
+          onTime={setDlTime}
+          onTimeCommit={() => {
+            const day = task.deadline ? ymd(parseAny(task.deadline)) : '';
+            const next = deadlineValue(day, dlTime);
+            if (day && next !== task.deadline) updateTask(task, { deadline: next });
+          }}
+        />
+      )}
       {gtasks && (
         <Field label={t('gtasks.notes')}>
           <textarea
@@ -589,6 +619,12 @@ function TaskPanel({ taskKey, onClose }) {
         <div key={name} className="small">
           <span className="muted">{name}: </span>
           {propText(p)}
+        </div>
+      ))}
+      {relProps.map(([name, p]) => (
+        <div key={name} className="small">
+          <span className="muted">{name}: </span>
+          {p.relation.map((r) => pageTitles[pageKey(r.id)] || '…').join(', ')}
         </div>
       ))}
       <section className="stack" style={{ gap: 8 }}>
