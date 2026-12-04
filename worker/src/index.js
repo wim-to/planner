@@ -1,7 +1,8 @@
 // Cloudflare Worker entry point for Planner at https://planner.wim.to.
 //  - /auth/<google|notion|clickup>/...  sign-in (oauth.js)
 //  - /api/<notion|clickup|toggl>/...    pass-through for the web version (proxy.js)
-//  - /sync/<settings|planning>          settings and planning per Google account (sync.js, KV)
+//  - /sync/<settings|planning>          settings and planning per Google account (sync.js, KV; saves
+//                                       go through the account's writer, the Durable Object AccountWriter)
 //  - /tokens/...                        Notion, ClickUp and Toggl sign-ins per Google account, encrypted
 //                                       (tokens.js, KV), so they follow the Google account
 //  - /calsync/...                       calendar sync: copies events between calendars (calsync.js,
@@ -19,11 +20,12 @@
 import { appRedirect, authorizeUrl, challengeFor, exchangeToken, parseStart, SERVICES, signState, verifyState } from './oauth.js';
 import { messagePage } from './page.js';
 import { handleProxy } from './proxy.js';
-import { handleSync } from './sync.js';
+import { AccountWriter, handleSync } from './sync.js';
 import { handleCalsync, scheduledCalsync } from './calsync.js';
 import { handleTokens } from './tokens.js';
 import { handlePush } from './push.js';
 import { handleGtaskTimes } from './gtasktimes.js';
+import { isTimeout, withTimeout } from './timeout.js';
 
 const json = (status, body) =>
   new Response(JSON.stringify(body), {
@@ -88,8 +90,8 @@ async function handleAuth(request, env, service, action, fetchImpl) {
   return json(404, { error: 'not_found' });
 }
 
-/** `wait` is only passed by the tests, so a refused token renewal doesn't really pause them. */
-export async function handleRequest(request, env, fetchImpl = fetch, { wait } = {}) {
+/** `wait` and `now` are only passed by the tests, so a refused token renewal doesn't really pause them. */
+async function route(request, env, fetchImpl, { wait, now } = {}) {
   const url = new URL(request.url);
 
   const auth = /^\/auth\/([a-z]+)\/([a-z]+)$/.exec(url.pathname);
@@ -99,7 +101,7 @@ export async function handleRequest(request, env, fetchImpl = fetch, { wait } = 
   }
   if (url.pathname.startsWith('/api/')) return handleProxy(request, fetchImpl);
   if (url.pathname.startsWith('/sync/')) return handleSync(request, env, fetchImpl);
-  if (url.pathname === '/tokens' || url.pathname.startsWith('/tokens/')) return handleTokens(request, env, fetchImpl, undefined, wait);
+  if (url.pathname === '/tokens' || url.pathname.startsWith('/tokens/')) return handleTokens(request, env, fetchImpl, now, wait);
   if (url.pathname.startsWith('/calsync/')) return handleCalsync(request, env, fetchImpl);
   if (url.pathname.startsWith('/push/')) return handlePush(request, env, fetchImpl);
   if (url.pathname.startsWith('/gtasktimes/')) return handleGtaskTimes(request, env, fetchImpl);
@@ -107,7 +109,23 @@ export async function handleRequest(request, env, fetchImpl = fetch, { wait } = 
   return json(404, { error: 'not_found' });
 }
 
+/**
+ * Every request. A service (Google, Notion, ClickUp, Toggl) that took too long to answer gives 504,
+ * which the apps treat as "try again later"; any other error is thrown on as before.
+ */
+export async function handleRequest(request, env, fetchImpl = fetch, options = {}) {
+  try {
+    return await route(request, env, fetchImpl, options);
+  } catch (error) {
+    if (isTimeout(error)) return json(504, { error: 'timeout' });
+    throw error;
+  }
+}
+
+// The Durable Object class must be exported from the entry point (wrangler.toml, WRITER).
+export { AccountWriter };
+
 export default {
-  fetch: (request, env) => handleRequest(request, env),
-  scheduled: (controller, env, ctx) => ctx.waitUntil(scheduledCalsync(env)),
+  fetch: (request, env) => handleRequest(request, env, withTimeout(fetch)),
+  scheduled: (controller, env, ctx) => ctx.waitUntil(scheduledCalsync(env, withTimeout(fetch))),
 };

@@ -42,6 +42,18 @@ CLICKUP_CLIENT_ID = "I1G28CD2NR11YWRLHOXNXPZ7G8X5W1XN"
 [[kv_namespaces]]
 binding = "SYNC"
 
+# One writer per Google account for the settings and planning documents (src/sync.js): a Durable
+# Object that only lets that account's saves in one at a time, so two devices saving at the same
+# moment can't overwrite each other. It stores nothing: the documents stay in the KV namespace above.
+# Wrangler creates the class on the first deploy with this migration; nothing to do in the dashboard.
+[[durable_objects.bindings]]
+name = "WRITER"
+class_name = "AccountWriter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AccountWriter"]
+
 # Calendar sync (src/calsync.js): every 15 minutes the worker runs the accounts whose schedule is due.
 # On the Workers Free plan a run may make at most 50 calls to Google; CALSYNC_BUDGET (a plain
 # variable, default 45) can be raised on the Paid plan.

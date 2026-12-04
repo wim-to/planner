@@ -6,7 +6,7 @@ Full audit of Planner, 2026-12-04. Areas: functional bugs, visual bugs, architec
 | --- | --- | --- | --- |
 | Critical | 0 | 0 | 0 |
 | High | 0 | 0 | 0 |
-| Medium | 5 | 2 | 3 |
+| Medium | 5 | 5 | 0 |
 | Low | 13 | 0 | 13 |
 
 # Findings
@@ -17,9 +17,9 @@ Details of each finding (what happens, how it is reached, evidence) are in `docs
 | --- | --- | --- | --- | --- | --- |
 | F1 | "Whole series" move shifts by elapsed ms, off by 1 h across a DST change | Medium | CONFIRMED (Windows, RUN); SUSPECTED (Android) | **FIXED** | Windows, website and Android; tests added |
 | F2 | Windows reads date-only Notion dates as UTC, Android as local | Medium | CONFIRMED (RUN) | **FIXED** | test added |
-| F3 | Account deleted after a 1.5 s wait when a refresh fails (rotating tokens, eventual KV) | Medium | SUSPECTED | **OPEN** | Suspected: needs a test against live Cloudflare KV; see proposals |
-| F4 | Non-atomic read-then-write on KV can lose an update | Medium | SUSPECTED | **OPEN** | Suspected: needs a design change (one writer per account); see proposals |
-| F5 | No request timeouts in Windows main, web and worker upstream fetches (Android has them) | Medium | CONFIRMED (READ) | **PROPOSAL** | Request timeouts: behaviour change, see proposals |
+| F3 | Account deleted after a 1.5 s wait when a refresh fails (rotating tokens, eventual KV) | Medium | SUSPECTED | **FIXED** | One refusal keeps the sign-in; it is removed when refused again at least 5 minutes later; tests added |
+| F4 | Non-atomic read-then-write on KV can lose an update | Medium | SUSPECTED | **FIXED** | Settings and planning saves go through one writer per account (a Durable Object that stores nothing); tests added. Not yet run on Cloudflare itself. The sign-in index and phone list (Low) are unchanged |
+| F5 | No request timeouts in Windows main, web and worker upstream fetches (Android has them) | Medium | CONFIRMED (READ) | **FIXED** | 30 seconds on Windows, the website and the server's own calls; a slow service is handled like no connection, as on Android; tests added |
 | F6 | Proxy allows any path and method for Toggl/Notion/ClickUp; PRIVACY.md and Windows whitelist say narrower | Low | CONFIRMED | **OPEN** | Low: not fixed in this audit |
 | F7 | Cron can starve later accounts; KV calls not counted against the subrequest budget | Low | SUSPECTED | **OPEN** | Low: not fixed in this audit |
 | F8 | 413 too_large (256 KB) is only shown as a generic error; the size check uses string length not bytes | Low | CONFIRMED (READ) | **OPEN** | Low: not fixed in this audit |
@@ -36,9 +36,7 @@ Details of each finding (what happens, how it is reached, evidence) are in `docs
 
 # Proposals
 
-- **F5, no time limits on requests (Windows, website, server).** A service that never answers keeps a spinner forever; Android gives up after 20 to 30 seconds. Proposed: the same limits on Windows, the website and the server's calls to Google, Notion, ClickUp and Toggl. Left out because it changes what users see when a service is slow, and needs trying against the real services.
-- **F3, the server can drop a sign-in when two renewals cross.** It waits 1.5 s for the other renewal and then deletes the account when Notion refuses the old refresh token. Proposed: only delete after a second refusal some minutes later. Not reproduced here (needs Cloudflare).
-- **F4, two devices saving at the same moment can lose one change on the server.** Proposed: keep each account's documents in a Durable Object (one writer), as Time Tracker does. An architecture change.
+None left. F5, F3 and F4 were approved by Wim on 2026-12-04 and are built (see the table above and `docs/decisions.md`).
 
 # Visual pass
 

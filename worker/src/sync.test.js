@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { storageKey } from './sync.js';
+import { AccountWriter, storageKey } from './sync.js';
 
 const ORIGIN = 'https://planner.example.dev';
 
@@ -104,4 +104,100 @@ test('an extra Google account\'s token is not a Planner account', async () => {
   assert.equal((await handleRequest(req('/sync/settings', { method: 'PUT', token: 'extra', body: { data: { a: 1 } } }), env, g.fetchImpl)).status, 401);
   // The main sign-in carries profile.
   assert.equal((await handleRequest(req('/sync/settings', { token: 'main' }), env, g.fetchImpl)).status, 404);
+});
+
+/** The WRITER binding: one AccountWriter per name, as Cloudflare keeps one object per id. */
+function writers(env) {
+  const made = new Map();
+  return {
+    made,
+    idFromName: (name) => name,
+    get(id) {
+      if (!made.has(id)) made.set(id, new AccountWriter({}, env));
+      const writer = made.get(id);
+      return { fetch: (url, init) => writer.fetch(new Request(url, init)) };
+    },
+  };
+}
+
+/** KV that takes a moment for every read and write, so two saves at once really overlap. */
+function slowKv() {
+  const kv = memoryKv();
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 5));
+  return {
+    map: kv.map,
+    async get(key, type) {
+      await pause();
+      return kv.get(key, type);
+    },
+    async put(key, value) {
+      await pause();
+      return kv.put(key, value);
+    },
+  };
+}
+
+const save = (env, g, token, data, base) => handleRequest(req('/sync/planning', { method: 'PUT', token, body: { data, baseUpdatedAt: base } }), env, g.fetchImpl);
+
+test('two devices saving at the same moment: one is stored, the other gets it back to merge', async () => {
+  const env = { GOOGLE_CLIENT_ID: 'planner-id', SYNC: slowKv() };
+  env.WRITER = writers(env);
+  const g = google();
+  const first = await (await save(env, g, 'good-a1', { plans: { start: 1 } }, 0)).json();
+  const [a, b] = await Promise.all([
+    save(env, g, 'good-a1', { plans: { phone: 1 } }, first.updatedAt),
+    save(env, g, 'good-a1', { plans: { pc: 1 } }, first.updatedAt),
+  ]);
+  assert.deepEqual([a.status, b.status].sort(), [200, 409]);
+  const winner = a.status === 200 ? { plans: { phone: 1 } } : { plans: { pc: 1 } };
+  const refused = await (a.status === 409 ? a : b).json();
+  assert.deepEqual(refused.data, winner);
+  assert.deepEqual(JSON.parse(env.SYNC.map.get(storageKey('a1', 'planning'))).data, winner);
+  // Each account has its own writer; another account is not held up or mixed in.
+  assert.equal((await save(env, g, 'good-b2', { plans: {} }, 0)).status, 200);
+  assert.deepEqual([...env.WRITER.made.keys()], ['a1', 'b2']);
+});
+
+test('a save right after another is checked against it, also while KV still shows the older version', async () => {
+  const env = { GOOGLE_CLIENT_ID: 'planner-id', SYNC: memoryKv() };
+  env.WRITER = writers(env);
+  const g = google();
+  const first = await (await save(env, g, 'good-a1', { plans: { start: 1 } }, 0)).json();
+  // KV answers with the first version for a while after the second save.
+  const old = env.SYNC.map.get(storageKey('a1', 'planning'));
+  const second = await (await save(env, g, 'good-a1', { plans: { phone: 1 } }, first.updatedAt)).json();
+  env.SYNC.map.set(storageKey('a1', 'planning'), old);
+  const stale = await save(env, g, 'good-a1', { plans: { pc: 1 } }, first.updatedAt);
+  assert.equal(stale.status, 409);
+  assert.deepEqual(await stale.json(), { updatedAt: second.updatedAt, data: { plans: { phone: 1 } } });
+  const merged = await save(env, g, 'good-a1', { plans: { phone: 1, pc: 1 } }, second.updatedAt);
+  assert.equal(merged.status, 200);
+  assert.ok((await merged.json()).updatedAt > second.updatedAt);
+});
+
+test('when the writer cannot be reached the save still goes to storage', async () => {
+  const env = { GOOGLE_CLIENT_ID: 'planner-id', SYNC: memoryKv() };
+  env.WRITER = { idFromName: (name) => name, get: () => ({ fetch: async () => { throw new Error('overloaded'); } }) };
+  const g = google();
+  const put = await save(env, g, 'good-a1', { plans: { x: 1 } }, 0);
+  assert.equal(put.status, 200);
+  assert.deepEqual(JSON.parse(env.SYNC.map.get(storageKey('a1', 'planning'))).data, { plans: { x: 1 } });
+  env.WRITER = { idFromName: (name) => name, get: () => ({ fetch: async () => new Response('{"error":"storage_error"}', { status: 500 }) }) };
+  assert.equal((await save(env, g, 'good-a1', { plans: { x: 2 } }, (await put.json()).updatedAt)).status, 200);
+});
+
+test('the writer keeps nothing of its own and refuses what is not a save', async () => {
+  const ctx = { storage: { put() { throw new Error('the writer must not store'); } } };
+  const env = { SYNC: memoryKv() };
+  const writer = new AccountWriter(ctx, env);
+  const post = (body) => writer.fetch(new Request('https://writer/', { method: 'POST', body: JSON.stringify(body) }));
+  assert.equal((await post({ key: 'u:a1:planning', data: { a: 1 }, base: 0 })).status, 200);
+  assert.equal((await post({ nothing: true })).status, 400);
+  assert.equal((await writer.fetch(new Request('https://writer/', { method: 'POST', body: 'x' }))).status, 400);
+  // A failing store answers 500 and does not block the next save.
+  const put = env.SYNC.put;
+  env.SYNC.put = async () => { throw new Error('KV down'); };
+  assert.equal((await post({ key: 'u:a1:settings', data: { a: 1 }, base: 0 })).status, 500);
+  env.SYNC.put = put;
+  assert.equal((await post({ key: 'u:a1:settings', data: { a: 1 }, base: 0 })).status, 200);
 });

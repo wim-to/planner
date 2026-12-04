@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { indexKey, MAX_ACCOUNTS, RACE_WAIT_MS, seal, tokenKey, unseal } from './tokens.js';
+import { indexKey, MAX_ACCOUNTS, RACE_WAIT_MS, REFUSAL_RETRY_MS, refusalKey, seal, tokenKey, unseal } from './tokens.js';
 import { seal as calsyncSeal } from './calsync.js';
 
 const ORIGIN = 'https://planner.example.dev';
@@ -75,7 +75,7 @@ const call = async (e, s, path, options) => {
     waits.push(ms);
     if (s.wait) await s.wait();
   };
-  const response = await handleRequest(req(path, options), e, s.fetchImpl, { wait });
+  const response = await handleRequest(req(path, options), e, s.fetchImpl, { wait, now: options && options.now });
   const text = await response.text();
   return { status: response.status, text, body: text ? JSON.parse(text) : null };
 };
@@ -181,14 +181,40 @@ test('a Notion token that expires within 5 minutes is renewed by the server and 
   assert.equal(s.notionCalls().length, 1);
 });
 
-test('a refused renewal deletes the sign-in and reports it as expired', async () => {
+/** Some minutes after a first refusal: the moment a second one counts. */
+const LATER = () => Date.now() + REFUSAL_RETRY_MS + 1000;
+
+test('one refused renewal keeps the sign-in; a second one minutes later deletes it and reports it as expired', async () => {
   const e = env();
-  const s = services([[400, { error: 'invalid_grant' }]]);
+  const s = services([[400, { error: 'invalid_grant' }], [400, { error: 'invalid_grant' }], [400, { error: 'invalid_grant' }]]);
   await call(e, s, '/tokens/notion', { method: 'PUT', body: { ...notionAnswer, expires_in: 60 } });
-  const got = await call(e, s, '/tokens');
+  const first = await call(e, s, '/tokens');
+  assert.equal(first.body.notion.access_token, 'n-access');
+  assert.deepEqual(first.body.expired, []);
+  assert.equal((await storedOf(e, 'a1', 'notion')).refresh_token, 'n-refresh');
+  // Refused again right away (two renewals crossing): still kept.
+  assert.equal((await call(e, s, '/tokens/notion/refresh', { method: 'POST', body: {} })).status, 502);
+  assert.ok(e.SYNC.map.has(tokenKey('a1', 'notion')));
+  const got = await call(e, s, '/tokens', { now: LATER() });
   assert.equal(got.body.notion, null);
   assert.deepEqual(got.body.expired, ['notion']);
   assert.equal(e.SYNC.map.has(tokenKey('a1', 'notion')), false);
+  assert.equal(e.SYNC.map.has(refusalKey('a1', 'notion')), false);
+});
+
+test('a refusal from before the sign-in was stored again does not count against the new one', async () => {
+  const e = env();
+  const s = services([[400, { error: 'invalid_grant' }], [400, { error: 'invalid_grant' }], [200, { access_token: 'n3', refresh_token: 'r3', expires_in: 3600 }]]);
+  await call(e, s, '/tokens/notion', { method: 'PUT', body: notionAnswer });
+  assert.equal((await call(e, s, '/tokens/notion/refresh', { method: 'POST', body: {} })).status, 502);
+  // The user signs in again a little later; that sign-in is refused once, much later.
+  const again = Date.now() + 60 * 1000;
+  await call(e, s, '/tokens/notion', { method: 'PUT', body: { ...notionAnswer, access_token: 'n-new', refresh_token: 'r-new' }, now: again });
+  assert.equal((await call(e, s, '/tokens/notion/refresh', { method: 'POST', body: {}, now: again + 2 * REFUSAL_RETRY_MS })).status, 502);
+  assert.equal((await storedOf(e, 'a1', 'notion')).refresh_token, 'r-new');
+  // And a renewal that works afterwards is stored as always.
+  const ok = await call(e, s, '/tokens/notion/refresh', { method: 'POST', body: {}, now: again + 3 * REFUSAL_RETRY_MS });
+  assert.equal(ok.body.access_token, 'n3');
 });
 
 test('a service error keeps the current token', async () => {
@@ -216,7 +242,7 @@ test('a refusal after another device renewed uses that device\'s token, also whe
   const other = { access_token: 'n-other', refresh_token: 'r-other', expires_at: NOW + 3600 * 1000, updated_at: NOW, workspace_name: 'Werk', workspace_id: 'w1' };
   for (const acctOf of [() => '0', (second) => second]) {
     const e = env();
-    const s = services([[400, { error: 'invalid_grant' }], [400, { error: 'invalid_grant' }]]);
+    const s = services([[400, { error: 'invalid_grant' }], [400, { error: 'invalid_grant' }], [400, { error: 'invalid_grant' }]]);
     await call(e, s, '/tokens/notion', { method: 'POST', body: notionAnswer });
     const second = (await call(e, s, '/tokens/notion', { method: 'POST', body: { ...notionAnswer, access_token: 'n-b', refresh_token: 'r-b', workspace_id: 'w2' } })).body.acct;
     const acct = acctOf(second);
@@ -233,12 +259,16 @@ test('a refusal after another device renewed uses that device\'s token, also whe
     assert.equal((await storedOf(e, 'a1', 'notion', acct)).refresh_token, 'r-other');
     if (acct !== '0') assert.deepEqual(JSON.parse(e.SYNC.map.get(indexKey('a1', 'notion'))), [second]);
 
-    // Still the same token after the pause: the service really refused, the account goes.
+    // Still the same token after the pause: kept for now, and the account goes when the service
+    // still refuses it some minutes later.
     s.wait = null;
     waits.length = 0;
-    const gone = await call(e, s, path, { method: 'POST', body: { access_token: 'n-other' } });
-    assert.equal(gone.status, 410);
+    const kept = await call(e, s, path, { method: 'POST', body: { access_token: 'n-other' } });
+    assert.equal(kept.status, 502);
     assert.deepEqual(waits, [RACE_WAIT_MS]);
+    assert.equal((await storedOf(e, 'a1', 'notion', acct)).refresh_token, 'r-other');
+    const gone = await call(e, s, path, { method: 'POST', body: { access_token: 'n-other' }, now: LATER() });
+    assert.equal(gone.status, 410);
     assert.equal(e.SYNC.map.has(tokenKey('a1', 'notion', acct)), false);
     if (acct !== '0') assert.equal(e.SYNC.map.has(indexKey('a1', 'notion')), false);
   }
@@ -260,7 +290,7 @@ test('an account id this server never handed out is not stored', async () => {
 
 test('a forced renewal after a 401 returns a new token, or 410 when it is refused', async () => {
   const e = env();
-  const s = services([[200, { access_token: 'n2', refresh_token: 'r2', expires_in: 3600 }], [400, { error: 'invalid_grant' }]]);
+  const s = services([[200, { access_token: 'n2', refresh_token: 'r2', expires_in: 3600 }], [400, { error: 'invalid_grant' }], [400, { error: 'invalid_grant' }]]);
   await call(e, s, '/tokens/notion', { method: 'PUT', body: notionAnswer });
   const renewed = await call(e, s, '/tokens/notion/refresh', { method: 'POST', body: { access_token: 'n-access' } });
   assert.equal(renewed.status, 200);
@@ -270,8 +300,9 @@ test('a forced renewal after a 401 returns a new token, or 410 when it is refuse
   const second = await call(e, s, '/tokens/notion/refresh', { method: 'POST', body: { access_token: 'n-access' } });
   assert.equal(second.body.access_token, 'n2');
   assert.equal(s.notionCalls().length, 1);
-  // The new one is refused too: renewal fails and the entry is gone.
-  const refused = await call(e, s, '/tokens/notion/refresh', { method: 'POST', body: { access_token: 'n2' } });
+  // The new one is refused, and again some minutes later: renewal fails and the entry is gone.
+  assert.equal((await call(e, s, '/tokens/notion/refresh', { method: 'POST', body: { access_token: 'n2' } })).status, 502);
+  const refused = await call(e, s, '/tokens/notion/refresh', { method: 'POST', body: { access_token: 'n2' }, now: LATER() });
   assert.equal(refused.status, 410);
   assert.equal(e.SYNC.map.has(tokenKey('a1', 'notion')), false);
   assert.equal((await call(e, s, '/tokens/notion/refresh', { method: 'POST' })).status, 410);
@@ -373,7 +404,7 @@ test('at most MAX_ACCOUNTS accounts per service', async () => {
 
 test('extra Google accounts: checked with Google, never the main account, renewed by the server', async () => {
   const e = env();
-  const s = services([], [[200, { access_token: 'good-x2-new', expires_in: 3600 }], [400, { error: 'invalid_grant' }]]);
+  const s = services([], [[200, { access_token: 'good-x2-new', expires_in: 3600 }], [400, { error: 'invalid_grant' }], [400, { error: 'invalid_grant' }]]);
   // Without a refresh token the server could not keep it working.
   assert.equal((await call(e, s, '/tokens/google', { method: 'POST', body: { access_token: 'good-x2', expires_in: 3600 } })).status, 400);
   // The main account itself is refused.
@@ -398,8 +429,9 @@ test('extra Google accounts: checked with Google, never the main account, renewe
   assert.equal(sent.get('grant_type'), 'refresh_token');
   assert.equal(sent.get('refresh_token'), 'g-refresh');
 
-  // Google refuses the refresh token: the account is gone and reported.
-  const refused = await call(e, s, `/tokens/google/${added.body.acct}/refresh`, { method: 'POST', body: { access_token: 'good-x2-new' } });
+  // Google refuses the refresh token, and again some minutes later: the account is gone and reported.
+  assert.equal((await call(e, s, `/tokens/google/${added.body.acct}/refresh`, { method: 'POST', body: { access_token: 'good-x2-new' } })).status, 502);
+  const refused = await call(e, s, `/tokens/google/${added.body.acct}/refresh`, { method: 'POST', body: { access_token: 'good-x2-new' }, now: LATER() });
   assert.equal(refused.status, 410);
   const after = await call(e, s, '/tokens');
   assert.deepEqual(after.body.accounts.google, []);
