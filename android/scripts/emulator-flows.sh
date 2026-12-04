@@ -627,6 +627,81 @@ adb shell dumpsys battery reset
 adb shell am set-standby-bucket $PKG active
 front
 
+# ------------------------------------------------------------------ bottom sheets
+# A sheet tall enough to reach the status bar stood still (before 2026-12-04 it jumped up and down
+# without end: Material's sheet padded itself for the status bar only while under it). And the
+# Taken sheet pulled up on Kalender is folded down again after a visit to another tab.
+FLOW=sheets
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
+
+# check_steady STEP LABEL: LABEL (a button at the foot of an open sheet) is on screen and doesn't
+# move over 3 s. A sheet that keeps jumping also never lets uiautomator see an idle screen.
+check_steady() {
+  local first="" at moved=0 i
+  for i in 1 2 3 4 5 6; do
+    dump
+    at=$($UI find "$OUT/ui.xml" "$2" --last) || { moved=2; break; }
+    [ -z "$first" ] && first=$at
+    [ "$at" != "$first" ] && moved=1
+    sleep 0.5
+  done
+  shot "$FLOW-$1"
+  case $moved in
+    0) result OK "$1" "$2 stays at $first" "$FLOW-$1.png" ;;
+    1) result FAIL "$1" "$2 moved from $first to $at" "$FLOW-$1.png" ;;
+    *) result FAIL "$1" "not on screen (or never still): $2" "$FLOW-$1.png" ;;
+  esac
+}
+
+# The filters of Taken and Tijd, the new task and the new timer: every kind of sheet in the app.
+check_tap tasks Taken --last
+check_tap tasks-filter "Taken filteren" --contains
+check_steady tasks-filter-still Klaar
+back
+check_tap new-task "Nieuwe taak"
+check_steady new-task-still Sluiten
+check_tap new-task-close Sluiten
+check_tap time Tijd --last
+check_tap time-filter "Tijd filteren" --contains
+check_steady time-filter-still Klaar
+back
+check_tap new-timer "Timer starten"
+check_steady new-timer-still Annuleren
+check_tap new-timer-cancel Annuleren
+
+# Pull the Taken sheet up on Kalender ("+" hides while it is up), visit Tijd, come back: down again.
+check_tap calendar Kalender --last
+dump
+if at=$($UI find "$OUT/ui.xml" Taken); then
+  adb shell input swipe ${at% *} ${at#* } ${at% *} 300 600
+  sleep 2
+fi
+dump
+if $UI find "$OUT/ui.xml" Nieuw > /dev/null; then
+  shot "$FLOW-sheet-up"
+  result FAIL sheet-up "the Taken sheet didn't come up" "$FLOW-sheet-up.png"
+else
+  shot "$FLOW-sheet-up"
+  result OK sheet-up "the Taken sheet is up" "$FLOW-sheet-up.png"
+fi
+check_tap away Tijd --last
+check_tap back-on-calendar Kalender --last
+check_text sheet-down-again Nieuw
+# Up again, then Kalender tapped while on Kalender: down as well.
+dump
+if at=$($UI find "$OUT/ui.xml" Taken); then
+  adb shell input swipe ${at% *} ${at#* } ${at% *} 300 600
+  sleep 2
+fi
+dump
+if $UI find "$OUT/ui.xml" Nieuw > /dev/null; then
+  result FAIL sheet-up-again "the Taken sheet didn't come up"
+else
+  result OK sheet-up-again "the Taken sheet is up"
+fi
+check_tap calendar-again Kalender --last
+check_text sheet-down-on-tap Nieuw
+
 # ------------------------------------------------------------------ dark theme and empty data
 FLOW=dark
 demo_start "anchor=2026-12-28\nview=week\ntheme=dark\nlang=nl\n"

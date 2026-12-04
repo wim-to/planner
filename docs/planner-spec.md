@@ -529,6 +529,9 @@ running entries as stopped (Toggl stops them itself).
   date and time pickers. Settings is a side panel as well; every side panel has the same design
   (width, header with title and Sluiten, field spacing, actions in the footer: primary first,
   delete on the far right), and every Android bottom sheet the same layout.
+  An Android bottom sheet stops under the status bar and never moves on its own once open
+  (2026-12-04). The Taken sheet on Kalender is down at its peek again whenever Kalender comes back
+  after another tab, Settings or Search, and when the Kalender tab is tapped on Kalender (Wim, 2026-12-04).
   Windows/web (2026-12-03): a question opens in front of the side panels, never behind them.
   **Escape closes the top layer only** (`lib/layers.js`): a menu before its panel, a question
   before the panel under it, a picker before Settings; a drag in progress keeps Escape for

@@ -139,6 +139,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -441,7 +442,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val openCount = model.data.tasks.count { !it.done && TaskGrouping.inPanel(it, view.tasksPanelFilter, today, settings.weekStart, zone) }
 
     run {
-        val sheet = rememberBottomSheetScaffoldState(rememberStandardBottomSheetState(skipHiddenState = true))
+        // A new state whenever Kalender is left: back from Taken, Tijd, Settings or Search, the Taken
+        // sheet is folded down to its peek again (Wim, 2026-12-04). Turning the phone keeps it as it was.
+        val away = showSettings || search
+        val sheet = key(main, away) { rememberBottomSheetScaffoldState(rememberStandardBottomSheetState(skipHiddenState = true)) }
         BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }) {
             val wide = maxWidth >= 840.dp
             val narrow = maxWidth < 400.dp
@@ -629,7 +633,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 val selected = main == o.tab
                                 NavigationBarItem(
                                     selected = selected,
-                                    onClick = { vm.setMain(o.tab) },
+                                    onClick = {
+                                        // Kalender tapped on Kalender folds the Taken sheet down to its peek (Wim, 2026-12-04).
+                                        if (o.tab == MainTab.CALENDAR && main == MainTab.CALENDAR) scope.launch { sheet.bottomSheetState.partialExpand() }
+                                        vm.setMain(o.tab)
+                                    },
                                     icon = { Icon(if (selected) o.selectedIcon else o.icon, null) },
                                     label = { Text(stringResource(o.label)) },
                                 )
