@@ -82,6 +82,7 @@ import to.wim.planner.data.model.TaskSource
 import to.wim.planner.data.model.TaskDates
 import to.wim.planner.data.model.ExtraDef
 import to.wim.planner.data.model.NewKinds
+import to.wim.planner.data.model.NotionProps
 import to.wim.planner.data.model.ExtraFields
 import to.wim.planner.data.model.TimeConfig
 import to.wim.planner.data.model.TimeEntry
@@ -1601,9 +1602,10 @@ class PlannerRepository(
 
     /**
      * A new task in a project's Notion database or ClickUp list (quick add, share target).
-     * [link] goes in the page body (Notion) or the description (ClickUp).
+     * [link] goes in the page body (Notion) or the description (ClickUp). [deadlineMinute] is the
+     * deadline's time of day, for the sources that keep one (Notion, ClickUp; Google Tasks keeps the day only).
      */
-    suspend fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: java.time.LocalDate?, plan: Plan?, fields: List<ExtraDef> = emptyList(), fieldValues: Map<String, String> = emptyMap()): Task? {
+    suspend fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: java.time.LocalDate?, plan: Plan?, fields: List<ExtraDef> = emptyList(), fieldValues: Map<String, String> = emptyMap(), deadlineMinute: Int? = null): Task? {
         val p = _settings.value.project(projectId) ?: return null
         val src = p.sources.firstOrNull { it.key == sourceKey } ?: return null
         val z = zone()
@@ -1623,7 +1625,7 @@ class PlannerRepository(
                     val dlProp = dates.deadline
                     val props = LinkedHashMap<String, JsonElement>(ExtraFields.properties(fields, fieldValues, z))
                     props[sc.titleProp] = NotionClient.titleValue(title)
-                    if (deadline != null && dlProp != null) props[dlProp] = NotionClient.dateValue(deadline.toString(), null)
+                    if (deadline != null && dlProp != null) props[dlProp] = NotionClient.dateValue(NewKinds.deadlineValue(deadline, deadlineMinute, z), null)
                     if (plan != null && planProp != null) props[planProp] = NotionClient.dateValue(values.ps, values.pe)
                     val page = client.createPage(src.db, JsonObject(props), link)
                     // No planning property: the plan goes in Planner's plans document.
@@ -1642,7 +1644,7 @@ class PlannerRepository(
                     if (asPlanning) {
                         if (plan != null) fields.putAll(ClickUpClient.planFields(values.ps, cuZone))
                     } else if (deadline != null) {
-                        fields.putAll(ClickUpClient.dueFields(deadline, cuZone))
+                        fields.putAll(ClickUpClient.dueFields(deadline, cuZone, deadlineMinute))
                     }
                     val created = clickup.account(src.acct).createTask(src.id, JsonObject(fields))
                     if (plan != null && !asPlanning) updatePlanning { it.copy(plans = it.plans + (created.s("id").orEmpty() to values)) }
@@ -1683,7 +1685,43 @@ class PlannerRepository(
         val src = _settings.value.project(projectId)?.sources?.firstOrNull { it.key == sourceKey } as? NotionSource ?: return emptyList()
         val sc = _state.value.data.schemas[NotionClient.dashless(src.db)] ?: runCatching { notion.account(src.acct).schema(src.db) }.getOrNull() ?: return emptyList()
         val dates = sc.fields(src)
-        return NewKinds.taskFieldDefs(timeProps(sc), setOf(sc.titleProp, dates.planning, dates.deadline))
+        val client = notion.account(src.acct)
+        // A relation field picks from the related database's open pages (Wim, 2026-12-04).
+        return NewKinds.taskFieldDefs(timeProps(sc), setOf(sc.titleProp, dates.planning, dates.deadline)).map { d ->
+            val db = d.relationDb
+            if (d.type != "relation" || db == null) return@map d
+            try {
+                d.copy(options = cachedOptions("rel:${src.acct}:$db") { client.relationPages(db) })
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                d
+            }
+        }
+    }
+
+    /**
+     * The titles of related Notion pages ([keys]: page key to the Notion account to read it with),
+     * for the relation filters and the task screen. At most 60 pages, 4 at a time; a page that
+     * can't be read is left out (it stays unnamed).
+     */
+    suspend fun pageTitles(keys: Map<String, String?>): Map<String, String> = coroutineScope {
+        if (demo != null) return@coroutineScope emptyMap()
+        val out = java.util.concurrent.ConcurrentHashMap<String, String>()
+        for (chunk in keys.entries.take(60).chunked(4)) {
+            chunk.map { (key, acct) ->
+                async {
+                    try {
+                        out[key] = NotionProps.pageTitle(notion.account(acct).page(key))
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // Stays unnamed.
+                    }
+                }
+            }.awaitAll()
+        }
+        out.toMap()
     }
 
     // ---------------------------------------------------------------- task properties

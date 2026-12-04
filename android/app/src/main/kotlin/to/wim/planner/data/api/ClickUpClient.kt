@@ -133,9 +133,14 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
             return JsonObject(mapOf("due_date" to JsonPrimitive(ms), "due_date_time" to JsonPrimitive(true)))
         }
 
-        /** Fields to set a due date as a whole day in the account's zone (or clear it). */
-        fun dueFields(day: LocalDate?, zone: ZoneId): JsonObject = if (day == null) {
+        /**
+         * Fields to set a due date in the account's zone (or clear it): a whole day, or with
+         * [minuteOfDay] that moment (`due_date_time` true).
+         */
+        fun dueFields(day: LocalDate?, zone: ZoneId, minuteOfDay: Int? = null): JsonObject = if (day == null) {
             JsonObject(mapOf("due_date" to kotlinx.serialization.json.JsonNull, "due_date_time" to JsonPrimitive(false)))
+        } else if (minuteOfDay != null) {
+            JsonObject(mapOf("due_date" to JsonPrimitive(Dates.at(day, minuteOfDay, zone)), "due_date_time" to JsonPrimitive(true)))
         } else {
             val ms = day.atTime(4, 0).atZone(zone).toInstant().toEpochMilli()
             JsonObject(mapOf("due_date" to JsonPrimitive(ms), "due_date_time" to JsonPrimitive(false)))
@@ -149,8 +154,8 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
             if ((type == "closed" || type == "done") && source.openOnly) return null
             val due = o.l("due_date")
             val dueDay = dueDay(due, accountZone)
-            // A source whose date is the planning keeps a due moment as a moment (it is placed in the calendar).
-            val moment = if (source.dateIs == TaskSource.PLANNING && due != null && o.b("due_date_time") == true) Dates.offsetIso(due, accountZone) else null
+            // A due moment stays a moment: a deadline with a time, or a planning that is placed in the calendar.
+            val moment = if (due != null && o.b("due_date_time") == true) Dates.offsetIso(due, accountZone) else null
             return Task(
                 id = "cu:$id",
                 kind = SourceKind.CLICKUP,

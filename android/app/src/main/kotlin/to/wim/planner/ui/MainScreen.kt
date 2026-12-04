@@ -773,11 +773,19 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // Tijd lists the projects that record time (a Notion time database or Toggl Track).
             val board by vm.timeBoard.collectAsState()
             val linked = remember(state.data.tasks, board.linked) { Facets.linkedMap(state.data.tasks, board.linked) }
+            val titles by vm.pageTitles.collectAsState()
             PanelFilterSheet(
                 stringResource(R.string.filter_time), settings.projects.filter(TimePeriods::tracks), view.timeHidden, vm::setTimeHidden, onDismiss = { panelFilter = null },
-                after = { FacetFilters(Facets.choices(board.entries, { e -> Facets.entryFacets(e, settings::extraType, linked) }, view.timeFilter), view.timeFilter, vm::setTimeFilter) },
+                after = {
+                    val facetsOf = { e: to.wim.planner.data.model.TimeEntry -> Facets.entryFacets(e, settings::extraType, linked) }
+                    // Relation filters name the related pages: their titles are read with the time database's Notion account.
+                    val keys = Facets.relationKeys(board.entries, facetsOf) { e -> settings.project(e.projectId)?.time?.acct }
+                    LaunchedEffect(keys) { vm.loadPageTitles(keys) }
+                    FacetFilters(Facets.sortRelations(Facets.choices(board.entries, facetsOf, view.timeFilter), titles), view.timeFilter, vm::setTimeFilter, titles)
+                },
             )
         } else {
+            val titles by vm.pageTitles.collectAsState()
             PanelFilterSheet(
                 stringResource(R.string.filter_tasks), settings.projects, view.tasksHidden, vm::setTasksHidden, onDismiss = { panelFilter = null },
                 extra = {
@@ -786,7 +794,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 },
                 after = {
                     val all = state.data.tasks.filter { !it.calendarOnly && it.projectId !in view.tasksHidden }
-                    FacetFilters(Facets.choices(all, Facets::taskFacets, view.tasksFilter), view.tasksFilter, vm::setTasksFilter)
+                    // Relation filters name the related pages: their titles are read with the task's Notion account.
+                    val keys = Facets.relationKeys(all, Facets::taskFacets) { t -> settings.project(t.projectId)?.sources?.firstOrNull { it.key == t.sourceKey }?.acct }
+                    LaunchedEffect(keys) { vm.loadPageTitles(keys) }
+                    FacetFilters(Facets.sortRelations(Facets.choices(all, Facets::taskFacets, view.tasksFilter), titles), view.tasksFilter, vm::setTasksFilter, titles)
                 },
             )
         }
