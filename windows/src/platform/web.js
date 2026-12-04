@@ -11,6 +11,7 @@ const VERIFIER_TTL = 15 * 60 * 1000;
 export function createWebPlatform({ storage, pending, location, history, fetchImpl, cryptoImpl = globalThis.crypto, now = Date.now }) {
   const listeners = new Set();
   const focusListeners = new Set();
+  const awayListeners = new Set();
   const clickListeners = new Set();
   const N = typeof window !== 'undefined' ? window.Notification : undefined;
   const origin = location.origin;
@@ -19,6 +20,7 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
     window.addEventListener('focus', () => focusListeners.forEach((cb) => cb()));
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') focusListeners.forEach((cb) => cb());
+      else awayListeners.forEach((cb) => cb());
     });
   }
   return {
@@ -61,6 +63,7 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
     setLocale: () => {},
     onAuthChanged: (cb) => (listeners.add(cb), () => listeners.delete(cb)),
     onFocus: (cb) => (focusListeners.add(cb), () => focusListeners.delete(cb)),
+    onAway: (cb) => (awayListeners.add(cb), () => awayListeners.delete(cb)),
     // Notifications only while the page is open (spec section 6).
     setTimerState: () => {},
     notify(n) {

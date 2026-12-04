@@ -160,6 +160,9 @@ function createWindow() {
     }
   });
   mainWindow.on('focus', () => mainWindow.webContents.send('window:focus'));
+  // Out of sight (closed to the tray, minimized): after a while the page comes back on Kalender, today.
+  mainWindow.on('hide', () => mainWindow.webContents.send('window:away'));
+  mainWindow.on('minimize', () => mainWindow.webContents.send('window:away'));
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
