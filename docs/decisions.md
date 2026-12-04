@@ -1032,3 +1032,17 @@ was enabled and the scopes added in Google Cloud on 2026-12-03. The list stays i
 device (not in the offline copy, not on the server). A sign-in from before keeps working and
 offers to sign in to Google again. The directory scope is harmless for a personal Gmail account
 (Google refuses that call, which is left out).
+
+## 2026-12-04: Tijd filters on the linked task, relation filters, deadline time
+
+Wim asked for Tijd's filter to offer the same Notion filters as Taken. A time entry page has no
+status of its own (only the timer's), so Tijd now also filters on the status and properties of
+the Notion task the entry is logged on. Tasks Taken already loaded are used as they are; the
+others (mostly complete ones, which Taken doesn't load) are read once with `pages/{id}`, at most
+60 a time, and kept in memory until a refresh. Relation properties became filters too: the value
+is the related page's id, so filtering works before the titles are known, and the titles are read
+from the pages themselves (one read per page, kept in memory). That is cheaper than querying every
+related database and works for any relation. A Notion or ClickUp deadline can get a time (both
+keep one); Google Tasks keeps a date only, so it gets none. The Android-only "Link" field on a new
+task (written into the page body) confused Wim because no such property exists; it now only shows
+for a link shared to Planner. No new dependency, no new host, no change to the synced documents.

@@ -80,6 +80,7 @@
     <string name="field_name">Nombre</string>
     <string name="field_link">Enlace</string>
     <string name="field_deadline">Fecha límite</string>
+    <string name="field_deadline_time">Hora</string>
     <string name="field_status">Estado</string>
     <string name="field_people">Personas</string>
     <string name="field_where">Lugar</string>

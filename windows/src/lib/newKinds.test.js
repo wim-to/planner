@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NEW_KINDS, canTrackTime, initialKind, offeredKinds, taskFieldDefs, taskTargets, timerMode } from './newKinds.js';
+import { NEW_KINDS, canTrackTime, deadlineHasTime, deadlineValue, initialKind, offeredKinds, taskFieldDefs, taskTargets, timerMode } from './newKinds.js';
 
 test('"+" offers Afspraak, Tijdslot, Taak and, with time tracking, Timer', () => {
   assert.deepEqual(NEW_KINDS, ['event', 'slot', 'task', 'timer']);
@@ -63,14 +63,26 @@ test('the new-task form shows the other simple properties: status first, then th
       { name: 'Deadline', type: 'date', options: [] },
       { name: 'Notitie', type: 'rich_text', options: [] },
       { name: 'Status', type: 'status', options: [{ name: 'Te doen' }] },
-      { name: 'Project', type: 'relation', options: [] },
+      { name: 'Project', type: 'relation', options: [], relationDb: 'db-p' },
       { name: 'Aangemaakt', type: 'created_time', options: [] },
       { name: 'Klaar', type: 'checkbox', options: [] },
     ],
   };
   const defs = taskFieldDefs(schema, { planning: 'Gepland', deadline: 'Deadline' });
-  assert.deepEqual(defs.map((d) => d.name), ['Status', 'Prioriteit', 'Notitie', 'Klaar']);
+  assert.deepEqual(defs.map((d) => d.name), ['Status', 'Prioriteit', 'Notitie', 'Project', 'Klaar']);
+  assert.equal(defs[3].relationDb, 'db-p');
   assert.deepEqual(defs[1].options, [{ id: 'Hoog', name: 'Hoog' }, { id: 'Laag', name: 'Laag' }]);
   assert.equal(defs[0].required, false);
   assert.deepEqual(taskFieldDefs(null), []);
+});
+
+test('a deadline gets a time only where the source keeps one', () => {
+  assert.equal(deadlineHasTime({ type: 'notion' }), true);
+  assert.equal(deadlineHasTime({ type: 'clickup' }), true);
+  assert.equal(deadlineHasTime({ type: 'gtasks' }), false);
+  assert.equal(deadlineValue('', '10:00'), null);
+  assert.equal(deadlineValue('2026-12-05', ''), '2026-12-05');
+  const v = deadlineValue('2026-12-05', '14:30');
+  assert.match(v, /^2026-12-05T14:30:00[+-]\d\d:\d\d$/);
+  assert.equal(new Date(v).getHours(), 14);
 });

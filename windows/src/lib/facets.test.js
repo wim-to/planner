@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DONE_VALUE, doneChosen, entryFacets, facetChoices, filterOn, normalizeFilter, passes, taskFacets, tasksByProject, toggleValue } from './facets.js';
+import { DONE_VALUE, doneChosen, entryFacets, facetChoices, filterOn, linkedMap, missingLinked, normalizeFilter, notionFacets, pageKey, passes, relationKeys, taskFacets, tasksByProject, toggleValue } from './facets.js';
 
 const notionTask = {
   src: 'notion',
@@ -79,4 +79,28 @@ test('a complete task shows only when the status filter picks its status', () =>
   assert.equal(doneChosen(notion, { status: ['Klaar'] }), true);
   assert.deepEqual(taskFacets(gtask), [['src', 'gtasks'], ['status', DONE_VALUE]]);
   assert.equal(doneChosen(gtask, { status: [DONE_VALUE] }), true);
+});
+
+test('a time entry filters on the status and properties of the Notion task it is logged on', () => {
+  const task = { src: 'notion', id: 'aaaa-bbbb', properties: { Status: { type: 'status', status: { name: 'Klaar' } }, Prioriteit: { type: 'select', select: { name: 'Hoog' } } } };
+  const fetched = { [pageKey('cccc-dddd')]: [['status', 'Bezig']] };
+  const linked = linkedMap([task], fetched);
+  const e1 = { source: 'notion', taskIds: ['AAAAbbbb'], facets: [['prop:Soort', 'Overleg']] };
+  const e2 = { source: 'notion', taskIds: ['ccccdddd'] };
+  const e3 = { source: 'notion', taskIds: ['eeee'] };
+  assert.deepEqual(entryFacets(e1, linked), [['src', 'notion'], ['prop:Soort', 'Overleg'], ['status', 'Klaar'], ['prop:Prioriteit', 'Hoog']]);
+  assert.equal(passes(e1, { status: ['Klaar'] }, (x) => entryFacets(x, linked)), true);
+  assert.equal(passes(e2, { status: ['Klaar'] }, (x) => entryFacets(x, linked)), false);
+  assert.equal(passes(e2, { status: ['Bezig'] }, (x) => entryFacets(x, linked)), true);
+  assert.deepEqual(entryFacets(e3, linked), [['src', 'notion']]);
+  assert.deepEqual(missingLinked([e1, e2, e3, { source: 'toggl', taskIds: ['x'] }], linked), ['eeee']);
+});
+
+test('a Notion relation is a filter on the related pages, by key', () => {
+  const props = { Klant: { type: 'relation', relation: [{ id: 'AAAA-bbbb' }, { id: 'cccc' }] }, Leeg: { type: 'relation', relation: [] } };
+  assert.deepEqual(notionFacets(props), [['rel:Klant', 'aaaabbbb'], ['rel:Klant', 'cccc']]);
+  const task = { src: 'notion', id: 't1', acct: '2', properties: props };
+  const keys = relationKeys([task], taskFacets, (x) => x.acct);
+  assert.deepEqual([...keys], [['aaaabbbb', '2'], ['cccc', '2']]);
+  assert.equal(passes(task, { 'rel:Klant': ['cccc'] }, taskFacets), true);
 });
