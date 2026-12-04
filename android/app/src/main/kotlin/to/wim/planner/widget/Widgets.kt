@@ -179,10 +179,28 @@ private fun widgetColors(theme: String): androidx.glance.color.ColorProviders {
     }
 }
 
-/** The shared frame: a rounded surface in the widget colours ([widgetColors]). */
+/**
+ * The widget's own background (Wim, 2026-12-04: tinted by the wallpaper, as Assistant's widget):
+ * on Android 12 and later the launcher's widget tone (accent2 50, 800 in the dark), which is
+ * more coloured than the app's surface; before that the app's surface.
+ */
+@Composable
+private fun widgetBackground(theme: String): ColorProvider {
+    val ctx = LocalContext.current
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return GlanceTheme.colors.surface
+    return when (WidgetTheme.mode(theme, android.os.Build.VERSION.SDK_INT)) {
+        WidgetTheme.Mode.LIGHT -> fixed(Color(ctx.getColor(android.R.color.system_accent2_50)))
+        WidgetTheme.Mode.DARK -> fixed(Color(ctx.getColor(android.R.color.system_accent2_800)))
+        else -> GlanceTheme.colors.widgetBackground
+    }
+}
+
+private val LocalWidgetBackground = androidx.compose.runtime.compositionLocalOf<ColorProvider?> { null }
+
+/** The shared frame: a rounded surface in the widget colours ([widgetColors], [widgetBackground]). */
 @Composable
 private fun Frame(onClick: androidx.glance.action.Action? = null, content: @Composable () -> Unit) {
-    val m = GlanceModifier.fillMaxSize().background(GlanceTheme.colors.surface).cornerRadius(20.dp).padding(12.dp)
+    val m = GlanceModifier.fillMaxSize().background(LocalWidgetBackground.current ?: GlanceTheme.colors.surface).cornerRadius(28.dp).padding(12.dp)
     Box(if (onClick != null) m.clickable(onClick) else m) { content() }
 }
 
@@ -250,7 +268,9 @@ private fun InAppLanguage(lang: String, theme: String, content: @Composable () -
     // Before the content composes: Format reads the default locale.
     useDefaultLocale(locale)
     CompositionLocalProvider(LocalContext provides ctx) {
-        GlanceTheme(colors = widgetColors(theme), content = content)
+        GlanceTheme(colors = widgetColors(theme)) {
+            CompositionLocalProvider(LocalWidgetBackground provides widgetBackground(theme), content = content)
+        }
     }
 }
 

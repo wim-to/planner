@@ -120,8 +120,10 @@ Planner's Android app (`android/`) follows Material 3 with its own seed `#2D7FF9
 the same as Windows and the web on every phone. Settings › Weergave offers a Dynamic color
 switch on Android 12+ (device-only, off by default).
 
-- Home-screen widgets (Glance) follow the same theme as the app (light, dark, system, dynamic
-  color), with 20dp corners and a bold 16sp title, like the app's heavier titles.
+- Home-screen widgets (Glance) follow the app's light, dark or system setting. On Android 12+
+  their background is the launcher's wallpaper-tinted widget tone (accent2 50, 800 in the dark;
+  Wim, 2026-12-04: as Assistant's widget, not the near-white app surface), with 28dp corners
+  and a bold 16sp title, like the app's heavier titles.
 - Top app bar: menu, the month as the title (the year only when it isn't this year) as a button
   that opens a date picker, Vandaag, previous, next, search. On wide windows (840dp and up) the
   view switch (Dag / 3 dagen / Week / Maand) is a segmented button in the bar; on a phone it is
@@ -186,4 +188,4 @@ switch on Android 12+ (device-only, off by default).
 - On wide windows the Taken sheet and the Tijd screen keep a readable column of at most 640dp
   (`readableWidth`, `ui/theme/Layout.kt`), centred.
 - Tijd without a project that keeps time shows the empty state (`EmptyState`) with a button to Settings.
-- Widgets use the app's own light and dark colour schemes on a rounded surface.
+- Widgets use the phone's Material You colours on Android 12+ (the app's own light and dark schemes before that) on a rounded, wallpaper-tinted background.
