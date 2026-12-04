@@ -687,6 +687,20 @@ fi
 check_tap away Tijd --last
 check_tap back-on-calendar Kalender --last
 check_text sheet-down-again Nieuw
+# Up again, then Kalender tapped while on Kalender: down as well.
+dump
+if at=$($UI find "$OUT/ui.xml" Taken); then
+  adb shell input swipe ${at% *} ${at#* } ${at% *} 300 600
+  sleep 2
+fi
+dump
+if $UI find "$OUT/ui.xml" Nieuw > /dev/null; then
+  result FAIL sheet-up-again "the Taken sheet didn't come up"
+else
+  result OK sheet-up-again "the Taken sheet is up"
+fi
+check_tap calendar-again Kalender --last
+check_text sheet-down-on-tap Nieuw
 
 # ------------------------------------------------------------------ dark theme and empty data
 FLOW=dark

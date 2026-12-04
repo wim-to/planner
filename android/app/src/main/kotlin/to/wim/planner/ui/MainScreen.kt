@@ -633,7 +633,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 val selected = main == o.tab
                                 NavigationBarItem(
                                     selected = selected,
-                                    onClick = { vm.setMain(o.tab) },
+                                    onClick = {
+                                        // Kalender tapped on Kalender folds the Taken sheet down to its peek (Wim, 2026-12-04).
+                                        if (o.tab == MainTab.CALENDAR && main == MainTab.CALENDAR) scope.launch { sheet.bottomSheetState.partialExpand() }
+                                        vm.setMain(o.tab)
+                                    },
                                     icon = { Icon(if (selected) o.selectedIcon else o.icon, null) },
                                     label = { Text(stringResource(o.label)) },
                                 )

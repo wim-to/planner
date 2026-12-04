@@ -52,7 +52,7 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
   its end handle dragged an hour down shows the new end;
 - bottom sheets (flow `sheets`): the filters of Taken and Tijd, a new task and a new timer stand
   still once open (a sheet that reached the status bar used to jump up and down), and the Taken
-  sheet pulled up on Kalender is folded down again after a visit to Tijd;
+  sheet pulled up on Kalender is folded down again after a visit to Tijd and when Kalender is tapped;
 - a task in a slot dragged onto the all-day row, with the hours scrolled down, lands in that row;
 - offline after a restart: the app closed and opened twice without network still shows today's
   appointments (today's all-day item; the saved copy the widgets read too) and the offline cloud;
