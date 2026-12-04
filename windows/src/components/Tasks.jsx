@@ -2,7 +2,7 @@
 // calendar's sidebar and as columns on the Taken tab, the Tonen filter (calendar only), Taken's own
 // project filter and the task form of "+". The list is also the drop target to unplan a task.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Add20Regular, CalendarCheckmark16Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Play16Filled, ReOrderDotsVertical16Regular } from '@fluentui/react-icons';
+import { Add20Regular, CalendarCheckmark16Regular, Dismiss12Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Play16Filled, ReOrderDotsVertical16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { deadlineBuckets } from '../lib/planning.js';
 import { calendarsByAccount } from '../lib/calendars.js';
@@ -11,9 +11,10 @@ import { filterActive, setShown, withoutHidden } from '../lib/projectFilter.js';
 import { extraProperties, initialExtraValues } from '../lib/extraFields.js';
 import { acctOf, sourceAccount, sourceFields } from '../lib/settings.js';
 import { dateProps } from '../lib/notion.js';
-import { parseAny, isDateOnly } from '../lib/dates.js';
+import { parseAny, isDateOnly, ymd } from '../lib/dates.js';
 import { startDrag, useDropTarget } from '../dnd.js';
-import { DateInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useBusy, useLocale, useT } from './ui.jsx';
+import { DateInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, capitalize, fmtDate, fmtTime, useBusy, useLocale, useT } from './ui.jsx';
+import { fieldsOf, newTaskPlan, planOf, quickDays, slotChoices, withDay, withStart } from '../lib/planFields.js';
 import { useColors } from './Calendar.jsx';
 import { ExtraFields } from './ExtraFields.jsx';
 import { bucketTasks } from '../lib/taskDates.js';
@@ -454,7 +455,7 @@ export function FilterPanel({ onClose }) {
  * its other simple properties (status first; lib/newKinds.js taskFieldDefs). Enter adds the task,
  * clears the fields and puts the cursor back in the title, for the next one (a toast confirms).
  */
-export function TaskForm({ title, onTitle: setTitle }) {
+export function TaskForm({ title, onTitle: setTitle, start = null, end = null }) {
   const t = useT();
   const projects = useStore((s) => s.settings.projects);
   const accounts = useStore((s) => s.accounts);
@@ -463,6 +464,13 @@ export function TaskForm({ title, onTitle: setTitle }) {
   const [choice, setChoice] = useState(options.length ? options[0].value : '');
   const [deadline, setDeadline] = useState('');
   const [deadlineTime, setDeadlineTime] = useState('');
+  // Wanneer as in the task panel: a time picked in the calendar is the planning.
+  const emptyWhen = { day: '', start: '', end: '' };
+  const [when, setWhen] = useState(() => (start ? fieldsOf({ start: new Date(start), end: new Date(end), allDay: false }) : emptyWhen));
+  const [slotId, setSlotId] = useState('');
+  const events = useStore((s) => s.events);
+  const slotCal = useStore((s) => s.settings.slotCal);
+  const now = useStore((s) => s.now);
   const [busy, setBusy] = useState(false);
   const [fields, setFields] = useState({ defs: [], missing: 0 });
   const [values, setValues] = useState({});
@@ -473,6 +481,18 @@ export function TaskForm({ title, onTitle: setTitle }) {
   const target = options.find((o) => o.value === choice);
   const withTime = !!target && deadlineHasTime(target.src);
   const db = target && target.src.type === 'notion' ? target.src.db : null;
+  const slots = target ? slotChoices(events, { slotCal, projectName: target.project.name, now: new Date(now) }) : [];
+  const slot = slotId ? slots.find((ev) => ev.id === slotId) || null : null;
+  const plan = planOf(when);
+  const pickDay = (day) => {
+    setWhen(withDay(when, day));
+    if (slot && (!day || ymd(new Date(slot.start)) !== day)) setSlotId('');
+  };
+  const pickSlot = (id) => {
+    const ev = slots.find((x) => x.id === id);
+    setSlotId(ev ? id : '');
+    if (ev) setWhen(fieldsOf({ start: new Date(ev.start), end: new Date(ev.end), allDay: false }));
+  };
   useEffect(() => {
     let live = true;
     setFields(db ? null : { defs: [], missing: 0 });
@@ -496,16 +516,25 @@ export function TaskForm({ title, onTitle: setTitle }) {
   }, [db, choice]);
   const submit = async (e) => {
     e.preventDefault();
-    if (!title.trim() || busy) return;
+    if (!title.trim() || busy || !newTaskPlan(when, slot)) return;
     const [projectId, i] = choice.split('#');
     setBusy(true);
     const properties = fields ? extraProperties(fields.defs, values) : {};
-    const ok = await createTask({ projectId, sourceIndex: Number(i), title, deadline: deadlineValue(deadline, withTime ? deadlineTime : ''), properties });
+    const range = newTaskPlan(when, slot);
+    const key = await createTask({ projectId, sourceIndex: Number(i), title, deadline: deadlineValue(deadline, withTime ? deadlineTime : ''), ps: range.ps, pe: range.pe, properties });
+    // Into the time slot picked, as from the task panel.
+    if (key && slot) {
+      const st = useStore.getState();
+      const made = st.findTask(key);
+      if (made) await st.snapIntoSlot(made, slot);
+    }
     setBusy(false);
-    if (ok) {
+    if (key) {
       setTitle('');
       setDeadline('');
       setDeadlineTime('');
+      setWhen(emptyWhen);
+      setSlotId('');
       if (fields) setValues(initialExtraValues(fields.defs));
     }
     titleRef.current?.focus();
@@ -534,10 +563,28 @@ export function TaskForm({ title, onTitle: setTitle }) {
           ))}
         </select>
       </Field>
-      <DeadlineInputs day={deadline} time={deadlineTime} withTime={withTime} onDay={setDeadline} onTime={setDeadlineTime} />
+      <section className="stack" style={{ gap: 8 }} aria-label={t('task.when')}>
+        <h3 className="section-title">{t('task.when')}</h3>
+        {withTime && <DeadlineInputs withTime day={deadline} time={deadlineTime} onDay={setDeadline} onTime={setDeadlineTime} />}
+        <PlanInputs
+          when={when}
+          onDay={pickDay}
+          onWhen={setWhen}
+          slots={slots}
+          slotId={slotId}
+          onSlot={pickSlot}
+          beside={
+            !withTime && (
+              <Field label={t('task.deadline')}>
+                <DateInput value={deadline} onChange={setDeadline} />
+              </Field>
+            )
+          }
+        />
+      </section>
       {db && <ExtraFields info={fields} values={values} onChange={(name, v) => setValues((x) => ({ ...x, [name]: v }))} />}
       <PanelActions>
-        <button type="submit" form="task-form" className="btn primary" disabled={!title.trim() || busy || !fields} aria-busy={busy || undefined}>
+        <button type="submit" form="task-form" className="btn primary" disabled={!title.trim() || busy || !fields || plan.kind === 'invalid'} aria-busy={busy || undefined}>
           {t('new.create')}
         </button>
       </PanelActions>
@@ -567,5 +614,88 @@ export function DeadlineInputs({ day, time, withTime, onDay, onTime, onTimeCommi
         <input className="input" type="time" value={time} disabled={!day} onChange={(e) => onTime(e.target.value)} onBlur={onTimeCommit} />
       </Field>
     </div>
+  );
+}
+
+/**
+ * The planning of a task in "Wanneer" (spec "Task panel: Wanneer"), the same in the task panel and
+ * the new-task form: a day (with the quick days while there is none), a start and an end (none =
+ * the whole day) and, where the project has them, a time slot. `beside` goes next to the day (the
+ * deadline), `extra` next to the time slot (the meeting).
+ */
+export function PlanInputs({ when, onDay, onWhen, slots = [], slotId = '', onSlot, beside = null, extra = null }) {
+  const t = useT();
+  const locale = useLocale();
+  const now = useStore((s) => s.now);
+  const weekStart = useStore((s) => s.settings.weekStart);
+  const plan = planOf(when);
+  const quickLabel = (q) => (q.key === 'weekday' ? capitalize(parseAny(q.day).toLocaleDateString(locale, { weekday: 'long' })) : t(`task.${q.key}`));
+  const slotLabel = (ev) => `${fmtDate(new Date(ev.start), locale)}, ${fmtTime(new Date(ev.start))}–${fmtTime(new Date(ev.end))}`;
+  return (
+    <>
+      <div className="grid2">
+        {beside}
+        <Field label={t('task.planning')}>
+          <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+            <DateInput value={when.day} onChange={onDay} />
+            {when.day && (
+              <IconButton label={t('task.unplan')} onClick={() => onDay('')}>
+                <Dismiss12Regular />
+              </IconButton>
+            )}
+          </span>
+        </Field>
+      </div>
+      {!when.day && (
+        <div className="row wrap" style={{ gap: 6 }}>
+          {quickDays(new Date(now), weekStart).map((q) => (
+            <button key={q.key} type="button" className="btn small" onClick={() => onDay(q.day)}>
+              {quickLabel(q)}
+            </button>
+          ))}
+        </div>
+      )}
+      {when.day && !slotId && (
+        <div className="grid2">
+          <Field label={t('task.start')}>
+            <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+              <input className="input" type="time" step="900" value={when.start} onChange={(e) => e.target.value && onWhen(withStart(when, e.target.value))} />
+              {when.start && (
+                <IconButton label={t('task.allDay')} onClick={() => onWhen(withStart(when, ''))}>
+                  <Dismiss12Regular />
+                </IconButton>
+              )}
+            </span>
+          </Field>
+          {when.start && (
+            <Field label={t('task.end')}>
+              <input className="input" type="time" step="900" value={when.end} aria-invalid={plan.endBeforeStart || undefined} onChange={(e) => e.target.value && onWhen({ ...when, end: e.target.value })} />
+            </Field>
+          )}
+        </div>
+      )}
+      {plan.endBeforeStart && (
+        <p className="error-line" role="alert" style={{ margin: 0 }}>
+          {t('event.endBeforeStart')}
+        </p>
+      )}
+      {(slots.length > 0 || extra) && (
+        <div className="grid2">
+          {slots.length > 0 && (
+            <Field label={t('task.slot')}>
+              <select className="input" value={slotId} onChange={(e) => onSlot(e.target.value)}>
+                <option value="">{t('task.noSlot')}</option>
+                {slots.map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {slotLabel(ev)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          {extra}
+        </div>
+      )}
+    </>
   );
 }

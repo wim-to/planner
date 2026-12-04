@@ -147,7 +147,6 @@
     <string name="open_in_notion">Apri in Notion</string>
     <string name="open_in_clickup">Apri in ClickUp</string>
     <string name="quick_add_task">Nuova attività</string>
-    <string name="quick_add_plan">Pianificala anche</string>
     <string name="quick_add_no_source">Prima aggiungi un database Notion o un elenco ClickUp a un progetto.</string>
 
     <!-- Time tracking -->
