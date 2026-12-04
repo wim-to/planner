@@ -120,6 +120,8 @@ Planner's Android app (`android/`) follows Material 3 with its own seed `#2D7FF9
 the same as Windows and the web on every phone. Settings › Weergave offers a Dynamic color
 switch on Android 12+ (device-only, off by default).
 
+- Home-screen widgets (Glance) follow the same theme as the app (light, dark, system, dynamic
+  color), with 20dp corners and a bold 16sp title, like the app's heavier titles.
 - Top app bar: menu, the month as the title (the year only when it isn't this year) as a button
   that opens a date picker, Vandaag, previous, next, search. On wide windows (840dp and up) the
   view switch (Dag / 3 dagen / Week / Maand) is a segmented button in the bar; on a phone it is
