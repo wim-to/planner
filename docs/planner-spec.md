@@ -248,7 +248,9 @@ has Stop or ▶ (start again). The new-timer form and the entry panel offer
 Toggl's own fields (Wim, 2026-12-03): the **Toggl project** (only those of the scope, so the entry
 stays the Planner project's), its **task** when the Toggl project has active tasks
 (`workspaces/{wid}/projects/{pid}/tasks`, a paid Toggl feature) and **Factureerbaar** (default: the
-Toggl project's own billable). By default a client scope starts on the client's first active project (by name);
+Toggl project's own "billable by default", and again whenever another Toggl project is chosen; Toggl's
+API itself would make every new entry non-billable, so Planner always sends it). ▶ (start again)
+keeps the entry's own Toggl project, task and billable, like Toggl's Play. By default a client scope starts on the client's first active project (by name);
 a workspace scope starts without a Toggl project. Starting a timer marks the account's other
 running entries as stopped (Toggl stops them itself).
 

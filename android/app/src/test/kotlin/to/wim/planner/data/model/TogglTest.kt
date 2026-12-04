@@ -305,4 +305,15 @@ class TogglThrottleTest {
         assertEquals(TogglTask(4, "T"), task("""{"id":4,"name":"T","active":true}"""))
         assertNull(task("""{"id":4,"name":"T","active":false}"""))
     }
+
+    @Test
+    fun startBillableTakesTheChoiceElseTheProjectDefault() {
+        val projects = listOf(TogglProject(1, "A", billable = true), TogglProject(2, "B", billable = false))
+        assertEquals(false, Toggl.startBillable(false, 1, projects))
+        assertEquals(true, Toggl.startBillable(true, 2, projects))
+        assertEquals(true, Toggl.startBillable(null, 1, projects))
+        assertEquals(false, Toggl.startBillable(null, 2, projects))
+        assertNull(Toggl.startBillable(null, 9, projects))
+        assertNull(Toggl.startBillable(null, null, projects))
+    }
 }
