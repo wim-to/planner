@@ -485,6 +485,7 @@
     <string name="account_disconnect_title">%1$s trennen?</string>
     <string name="account_disconnect_text">Dieses Konto wird auf allen deinen Geräten getrennt. Projekte, die es nutzen, laden es nicht mehr.</string>
     <string name="error_main_account">Das ist bereits dein Hauptkonto</string>
+    <string name="error_other_main_account">Das ist ein anderes Google-Konto als dein Hauptkonto, %1$s. Wähle dieses Konto oder melde dich zuerst ab.</string>
     <string name="error_too_many_accounts">Höchstens 10 Konten pro Dienst</string>
     <string name="toggl_add_title">Toggl-Track-Konto hinzufügen</string>
     <string name="toggl_not_kept">Der Planner-Server konnte diesen Schlüssel nicht speichern. Versuche es später erneut.</string>

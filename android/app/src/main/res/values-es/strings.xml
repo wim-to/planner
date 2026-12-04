@@ -494,6 +494,7 @@
     <string name="account_disconnect_title">¿Desconectar %1$s?</string>
     <string name="account_disconnect_text">Esta cuenta se desconecta en todos tus dispositivos. Los proyectos que la usan dejan de cargarla.</string>
     <string name="error_main_account">Esta ya es tu cuenta principal</string>
+    <string name="error_other_main_account">Esa es otra cuenta de Google distinta de tu cuenta principal, %1$s. Elige esa cuenta o cierra sesión primero.</string>
     <string name="error_too_many_accounts">Como máximo 10 cuentas por servicio</string>
     <string name="toggl_add_title">Añadir una cuenta de Toggl Track</string>
     <string name="toggl_not_kept">El servidor de Planner no pudo guardar esta clave. Inténtalo más tarde.</string>

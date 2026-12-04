@@ -415,6 +415,7 @@ export default {
   'account.add': '+ Konto hinzufügen',
   'account.notionPagesHint': 'Andere Seiten teilen? Füge denselben Arbeitsbereich erneut hinzu.',
   'account.mainAlready': 'Das ist bereits dein Hauptkonto',
+  'account.otherMain': 'Das ist ein anderes Google-Konto als dein Hauptkonto, {email}. Wähle dieses Konto oder melde dich zuerst ab.',
   'account.tooMany': 'Für diesen Dienst sind bereits zu viele Konten verbunden.',
   'account.gone': 'Das Konto dieser Quelle ist nicht mehr verbunden.',
   'account.unknown': 'Unbekanntes Konto',

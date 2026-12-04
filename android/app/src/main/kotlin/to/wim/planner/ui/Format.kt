@@ -186,7 +186,12 @@ object Format {
             Accounts.MAIN_ACCOUNT -> res.getString(R.string.error_main_account)
             Accounts.TOO_MANY_ACCOUNTS -> res.getString(R.string.error_too_many_accounts)
             Accounts.GOOGLE_REQUIRED -> res.getString(R.string.account_needs_google)
-            else -> res.getString(R.string.notice_sign_in_failed, service(res, n.service))
+            else -> if (n.detail.startsWith(Accounts.OTHER_MAIN + " ")) {
+                // Signing in as main with another Google account than the one signed in.
+                res.getString(R.string.error_other_main_account, n.detail.removePrefix(Accounts.OTHER_MAIN + " "))
+            } else {
+                res.getString(R.string.notice_sign_in_failed, service(res, n.service))
+            }
         }
         is Notice.SignedIn -> res.getString(R.string.notice_signed_in, service(res, n.service))
         is Notice.SignInExpired -> res.getString(R.string.notice_sign_in_expired, service(res, n.service))

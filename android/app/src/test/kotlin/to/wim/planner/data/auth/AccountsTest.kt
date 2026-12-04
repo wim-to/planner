@@ -187,6 +187,44 @@ class ServerAccountsTest {
     }
 
     @Test
+    fun `another Google account never replaces the main one`() = runBlocking {
+        store.save(Service.GOOGLE, StoredAccount("g", "gr", null, "wim@x.nl", expired = true))
+        val events = mutableListOf<AccountEvent>()
+        val job = CoroutineScope(Dispatchers.Unconfined).launch { accounts.events.collect { events += it } }
+        api.exchangeResult = AuthResult.Success(Tokens("g2", "gr2", now + 3_600_000, "Savoie@X.nl"))
+        accounts.beginSignIn(Service.GOOGLE, "android")
+        accounts.completeSignIn("google", "c", "s", null)
+        assertEquals(AccountEvent.SignInFailed(Service.GOOGLE, "${Accounts.OTHER_MAIN} wim@x.nl"), events.last())
+        assertEquals("gr", store.load(Service.GOOGLE)!!.refreshToken)
+        assertEquals("wim@x.nl", store.load(Service.GOOGLE)!!.label)
+
+        // The same account (other capitals) signs in again and keeps its place.
+        api.exchangeResult = AuthResult.Success(Tokens("g3", "gr3", now + 3_600_000, "WIM@x.nl"))
+        accounts.beginSignIn(Service.GOOGLE, "android")
+        accounts.completeSignIn("google", "c", "s", null)
+        assertEquals(AccountEvent.SignedIn(Service.GOOGLE), events.last())
+        assertEquals("g3", accounts.token(Service.GOOGLE))
+
+        // After signing out, any account may be the main one.
+        accounts.disconnect(Service.GOOGLE)
+        api.exchangeResult = AuthResult.Success(Tokens("g4", "gr4", now + 3_600_000, "savoie@x.nl"))
+        accounts.beginSignIn(Service.GOOGLE, "android")
+        accounts.completeSignIn("google", "c", "s", null)
+        assertEquals(AccountEvent.SignedIn(Service.GOOGLE), events.last())
+        assertEquals("savoie@x.nl", accounts.state(Service.GOOGLE).label)
+        job.cancel()
+    }
+
+    @Test
+    fun `otherMain only refuses a different Google address`() {
+        assertEquals("a@x.nl", Accounts.otherMain(Service.GOOGLE, "a@x.nl", "b@x.nl"))
+        assertNull(Accounts.otherMain(Service.GOOGLE, "a@x.nl", " A@X.nl"))
+        assertNull(Accounts.otherMain(Service.GOOGLE, null, "b@x.nl"))
+        assertNull(Accounts.otherMain(Service.GOOGLE, "a@x.nl", null))
+        assertNull(Accounts.otherMain(Service.NOTION, "Werk", "Thuis"))
+    }
+
+    @Test
     fun `an older sign-in on this phone is uploaded once with its refresh token`() = runBlocking {
         store.save(Service.NOTION, StoredAccount("old", "nr", now + 60_000, "Werk"))
         accounts.syncServer()
@@ -462,6 +500,9 @@ class AccountsTest {
     fun `token server answers are parsed`() {
         val ok = AuthClient.parse(200, """{"access_token":"a","refresh_token":"r","expires_in":3600,"workspace_name":"W"}""", 1000)
         assertEquals(AuthResult.Success(Tokens("a", "r", 3_601_000, "W")), ok)
+        // Google's answer names the account by its e-mail.
+        val google = AuthClient.parse(200, """{"access_token":"a","expires_in":3600,"email":"wim@x.nl"}""", 0)
+        assertEquals("wim@x.nl", (google as AuthResult.Success).tokens.workspaceName)
         assertTrue(AuthClient.parse(400, """{"error":"invalid_grant"}""", 0) is AuthResult.Refused)
         assertTrue(AuthClient.parse(502, "oops", 0) is AuthResult.Failed)
     }

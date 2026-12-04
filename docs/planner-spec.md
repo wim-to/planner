@@ -158,6 +158,14 @@ other connection is kept by the server per main account (`worker/src/tokens.js`,
 AES-GCM, key from `STATE_SECRET` with the label `planner-tokens:`). All calls take
 `Authorization: Bearer <main Google access token>` like `/sync`.
 
+**The main account stays the same account** (2026-12-04, after the phone's main sign-in became an
+extra Google account and every other connection disappeared). Each app remembers the main account's
+e-mail, also after its sign-in expired, and refuses a main sign-in with another Google account
+("This isn't your main Google account, <e-mail>. Choose that account, or sign out first.") without
+touching the current sign-in. Only after signing out of the main account may another account become
+the main one. Android keeps the e-mail as the main account's label, Windows in the flag
+`main.email`, the website in `planner.main.email`.
+
 **Several accounts per connection** (Wim, 2026-11-30). `<service>` is `google` (extra Google
 accounts: only a source of calendars and Google Tasks lists, never the main account), `notion`,
 `clickup` or `toggl`. Each service holds up to 10 accounts. An account id (`acct`) is `"0"` for the

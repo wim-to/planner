@@ -168,6 +168,16 @@ function sessionFrom(service, data, previous = {}, now = Date.now()) {
   return session;
 }
 
+/**
+ * The main Google account's e-mail when a new main sign-in is another account (`signed`: the
+ * address signed in now or before the sign-in expired, `incoming`: the new one), else null. Every
+ * other account hangs off the main one, so another account would leave them all behind.
+ */
+function otherMain(signed, incoming) {
+  if (!signed || !incoming || !signed.includes('@') || !incoming.includes('@')) return null;
+  return signed.trim().toLowerCase() === incoming.trim().toLowerCase() ? null : signed;
+}
+
 /** A local account entry for a server answer ({acct, access_token, expires_at, workspace_*}). */
 function accountFrom(entry, acct = entry.acct) {
   return {
@@ -432,8 +442,12 @@ function createAuth({
       });
       if (status !== 200 || !data.access_token) throw new Error(`Sign-in failed (${data.error || `HTTP ${status}`})`);
       if (main) {
-        tokens.set('google', sessionFrom('google', data, {}, now()));
+        const session = sessionFrom('google', data, {}, now());
+        const other = otherMain(tokens.get('google')?.email || flags.get('main.email'), session.email);
+        if (other) throw new Error(`Sign-in failed (OTHER_MAIN_ACCOUNT ${other})`);
+        tokens.set('google', session);
         flags.set('expired.google', false);
+        flags.set('main.email', session.email || null);
         onChange({ service, acct: MAIN, reason: 'signedIn' });
         return accounts().google;
       }
@@ -488,6 +502,7 @@ function createAuth({
       for (const legacy of LEGACY) if (tokens.get(legacy)?.server) tokens.set(legacy, null);
       tokens.set('google', null);
       flags.set('expired.google', false);
+      flags.set('main.email', null);
       onChange({ service, acct: MAIN, reason: 'signedOut' });
       return;
     }
@@ -508,6 +523,9 @@ function createAuth({
 
   function expire(service, acct) {
     if (isMain(service, acct)) {
+      // Signing in again must be the same account; the address stays for that check.
+      const email = tokens.get('google')?.email;
+      if (email) flags.set('main.email', email);
       tokens.set('google', null);
       flags.set('expired.google', true);
     } else {
@@ -624,4 +642,4 @@ function createAuth({
   return { accounts, signIn, connectKey, cancelSignIn, signOut, token, refresh, refreshToken, sync };
 }
 
-module.exports = { AUTH_SERVER_URL, KEYED, LINKED, MAIN, SIGN_IN_CANCELLED, accountFrom, createAuth, createPkce, emailFromIdToken, isAcct, listenForCallback, mergeExpired, sessionFrom, togglAuthorization, uploadBody };
+module.exports = { AUTH_SERVER_URL, KEYED, LINKED, MAIN, SIGN_IN_CANCELLED, accountFrom, createAuth, createPkce, emailFromIdToken, isAcct, listenForCallback, mergeExpired, otherMain, sessionFrom, togglAuthorization, uploadBody };

@@ -485,6 +485,7 @@
     <string name="account_disconnect_title">%1$s loskoppelen?</string>
     <string name="account_disconnect_text">Dit account wordt op al je toestellen losgekoppeld. Projecten die het gebruiken, laden het niet meer.</string>
     <string name="error_main_account">Dit is al je hoofdaccount</string>
+    <string name="error_other_main_account">Dat is een ander Google-account dan je hoofdaccount, %1$s. Kies dat account, of meld je eerst af.</string>
     <string name="error_too_many_accounts">Hoogstens 10 accounts per dienst</string>
     <string name="toggl_add_title">Toggl Track-account toevoegen</string>
     <string name="toggl_not_kept">De Planner-server kon deze sleutel niet bewaren. Probeer het later opnieuw.</string>

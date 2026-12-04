@@ -415,6 +415,7 @@ export default {
   'account.add': '+ Account toevoegen',
   'account.notionPagesHint': 'Andere pagina’s delen? Voeg dezelfde werkruimte opnieuw toe.',
   'account.mainAlready': 'Dit is al je hoofdaccount',
+  'account.otherMain': 'Dat is een ander Google-account dan je hoofdaccount, {email}. Kies dat account, of meld je eerst af.',
   'account.tooMany': 'Er zijn al te veel accounts verbonden voor deze dienst.',
   'account.gone': 'Het account van deze bron is niet meer verbonden.',
   'account.unknown': 'Onbekend account',

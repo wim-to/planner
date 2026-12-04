@@ -494,6 +494,7 @@
     <string name="account_disconnect_title">Scollegare %1$s?</string>
     <string name="account_disconnect_text">Questo account viene scollegato su tutti i tuoi dispositivi. I progetti che lo usano smettono di caricarlo.</string>
     <string name="error_main_account">Questo è già il tuo account principale</string>
+    <string name="error_other_main_account">Questo è un altro account Google rispetto al tuo account principale, %1$s. Scegli quell’account o esci prima.</string>
     <string name="error_too_many_accounts">Al massimo 10 account per servizio</string>
     <string name="toggl_add_title">Aggiungi un account Toggl Track</string>
     <string name="toggl_not_kept">Il server di Planner non ha potuto salvare questa chiave. Riprova più tardi.</string>

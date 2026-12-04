@@ -494,6 +494,7 @@
     <string name="account_disconnect_title">Déconnecter %1$s ?</string>
     <string name="account_disconnect_text">Ce compte est déconnecté sur tous vos appareils. Les projets qui l’utilisent ne le chargent plus.</string>
     <string name="error_main_account">C’est déjà votre compte principal</string>
+    <string name="error_other_main_account">Ce compte Google n’est pas votre compte principal, %1$s. Choisissez ce compte ou déconnectez-vous d’abord.</string>
     <string name="error_too_many_accounts">10 comptes au maximum par service</string>
     <string name="toggl_add_title">Ajouter un compte Toggl Track</string>
     <string name="toggl_not_kept">Le serveur Planner n’a pas pu garder cette clé. Réessayez plus tard.</string>
