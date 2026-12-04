@@ -15,7 +15,7 @@
 //   cancelSignIn()
 //   signOut(service, acct?)   signOut('google'): out of the main account (this device only);
 //                             otherwise disconnects that account (missing = "0") on every device
-//   request(service, req)     {status, data}; service google | gtasks | notion | clickup | toggl | sync | calsync | push;
+//   request(service, req)     {status, data}; service google | gtasks | notion | clickup | toggl | sync | calsync | push | gtasktimes;
 //                             req.acct: the account (missing: the main Google account for google and
 //                             gtasks, account "0" for notion, clickup and toggl; "main" = main Google)
 //   openExternal(url), setTheme(theme), setLocale(lang)

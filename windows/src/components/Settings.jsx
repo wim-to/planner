@@ -1,5 +1,5 @@
 // Instellingen: accounts, calendars, projects (task sources and time tracking), display,
-// notifications, calendar sync (desktop and web), Windows start-up and the JSON backup.
+// notifications, the Google Tasks times test and calendar sync (desktop and web), Windows start-up and the JSON backup.
 // Everything except accounts and "Start bij aanmelden" is in the synced settings document.
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown16Regular, ArrowSwap16Regular, ArrowUp16Regular, CalendarClock16Regular, ChevronRight16Regular, Delete16Regular, LockClosed16Regular, Open16Regular } from '@fluentui/react-icons';
@@ -16,6 +16,8 @@ import { ExtraInput } from './ExtraFields.jsx';
 import { dateProps } from '../lib/notion.js';
 import { TOGGL_SCOPES } from '../lib/toggl.js';
 import { isScopeError } from '../lib/google.js';
+import { EMBEDDED_SETUP, errorKey, testCounts, testRows } from '../lib/gtasktimes.js';
+import { parseYMD } from '../lib/dates.js';
 import { ColorPicker, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
 
 const GOOGLE_REMINDERS = 'https://calendar.google.com/calendar/r/settings';
@@ -31,6 +33,7 @@ export function Settings({ onClose }) {
       <Projects />
       <Display />
       <Notifications />
+      {!phone && <GtaskTimes />}
       {!phone && <CalendarSync />}
       <WindowsStart />
       <Backup />
@@ -1286,6 +1289,167 @@ function Notifications() {
         </Field>
       </div>
     </Section>
+  );
+}
+
+const MAX_TEST_ROWS = 40;
+
+/** Reads what the server finds now; `set` gets the answer (410: the sign-in was refused and removed). */
+function loadGtaskTimes(set, setBusy) {
+  setBusy(true);
+  return useStore
+    .getState()
+    .gtaskTimesApi()
+    .tasks()
+    .then(set, (e) => set((s) => (e.status === 410 ? { connected: false, expired: true } : { ...(s || { connected: true }), error: e })))
+    .finally(() => setBusy(false));
+}
+
+/** Google Tasks times, a test that stays off until connected (lib/gtasktimes.js). Reading only. */
+function GtaskTimes() {
+  const t = useT();
+  const locale = useLocale();
+  const google = useStore((s) => s.accounts.google.connected);
+  const { gtaskTimesApi, gtasksTasks, ask, toast } = useStore.getState();
+  const [state, setState] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [panel, setPanel] = useState(false);
+  useEffect(() => {
+    if (google) loadGtaskTimes(setState, setBusy);
+  }, [google]);
+  if (!google) return null;
+  const read = () => loadGtaskTimes(setState, setBusy);
+  const disconnect = async () => {
+    const ok = await ask({ title: t('gtt.disconnectTitle'), body: t('gtt.disconnectBody'), options: [{ value: true, label: t('account.disconnect'), danger: true }], cancel: true });
+    if (!ok) return;
+    try {
+      await gtaskTimesApi().disconnect();
+      setState({ connected: false });
+    } catch (e) {
+      toast(t(errorKey(e)), 'error');
+    }
+  };
+  const connected = state && state.connected && state.tasks;
+  const rows = connected ? testRows(state.tasks, gtasksTasks()) : [];
+  const counts = connected ? testCounts(state.tasks) : null;
+  const day = (d) => (d ? fmtDate(parseYMD(d), locale) : t('gtt.noDate'));
+  return (
+    <Section id="s-gtt" title={t('gtt.title')} place="gtasks">
+      <p className="muted small" style={{ margin: 0 }}>{t('gtt.intro')}</p>
+      {state && state.expired && <p className="error-line" style={{ margin: 0 }}>{t('gtt.errExpired')}</p>}
+      {state && state.error && (
+        <p className="error-line" style={{ margin: 0 }}>
+          {t(errorKey(state.error))}
+          {state.error.google ? ` (${state.error.google})` : ''}
+        </p>
+      )}
+      {!connected ? (
+        <div>
+          <button type="button" className="btn small primary" disabled={!state || busy} onClick={() => setPanel(true)}>
+            {t('gtt.connect')}
+          </button>
+        </div>
+      ) : (
+        <>
+          <p className="small" style={{ margin: 0 }}>
+            {t('gtt.summary', { email: state.email || '', tasks: counts.tasks, timed: counts.timed, recurring: counts.recurring })}
+          </p>
+          <div className="row" style={{ gap: 8 }}>
+            <button type="button" className="btn small" disabled={busy} aria-busy={busy} onClick={read}>
+              {busy ? t('common.loading') : t('gtt.readAgain')}
+            </button>
+            <button type="button" className="btn small subtle" onClick={disconnect}>
+              {t('account.disconnect')}
+            </button>
+          </div>
+          {rows.length > 0 && (
+            <div className="list">
+              {rows.slice(0, MAX_TEST_ROWS).map((r) => (
+                <div key={r.id} className="list-row">
+                  <span className="grow">
+                    {r.title || t('gtt.unknownTask')}
+                    <br />
+                    <span className="muted small">
+                      {day(r.date)}, {r.time || t('gtt.allDay')}
+                      {r.recurring ? `, ${t('gtt.repeats')}` : ''}
+                      {r.rule ? ` ${r.rule}` : ''}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      {panel && (
+        <GtaskTimesPanel
+          onClose={() => setPanel(false)}
+          onConnected={(r) => {
+            setPanel(false);
+            toast(t('gtt.connected', { tasks: r.tasks, timed: r.timed }));
+            read();
+          }}
+        />
+      )}
+    </Section>
+  );
+}
+
+/** Pasting the temporary sign-in, in the side panel (never a popup). */
+function GtaskTimesPanel({ onClose, onConnected }) {
+  const t = useT();
+  const main = useStore((s) => (s.accounts.list.google || []).find((a) => a.main));
+  const platform = useStore((s) => s.platform);
+  const { gtaskTimesApi } = useStore.getState();
+  const [email, setEmail] = useState((main && main.name) || '');
+  const [token, setToken] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      onConnected(await gtaskTimesApi().connect(email, token));
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <SidePanel title={t('gtt.connectTitle')} onClose={onClose} className="over" autoFocus>
+      <p className="small" style={{ margin: 0 }}>{t('gtt.warning')}</p>
+      <ol className="small" style={{ margin: 0, paddingLeft: 20 }}>
+        <li>
+          {t('gtt.step1')}{' '}
+          <button type="button" className="btn small subtle" onClick={() => platform.openExternal(EMBEDDED_SETUP)}>
+            <Open16Regular /> accounts.google.com/EmbeddedSetup
+          </button>
+        </li>
+        <li>{t('gtt.step2')}</li>
+        <li>{t('gtt.step3')}</li>
+      </ol>
+      <PanelForm id="gtt-form" onSubmit={submit}>
+        <Field label={t('gtt.email')}>
+          <input className="input" type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
+        <Field label={t('gtt.token')} hint={t('gtt.tokenHint')}>
+          <input className="input" type="password" autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} />
+        </Field>
+        {error && (
+          <p className="error-line" role="alert" style={{ margin: 0 }}>
+            {t(errorKey(error))}
+            {error.google ? ` (${error.google})` : ''}
+          </p>
+        )}
+      </PanelForm>
+      <PanelActions>
+        <button type="submit" form="gtt-form" className="btn primary" disabled={!email.trim() || !token.trim() || busy} aria-busy={busy}>
+          {busy ? t('settings.signingIn') : t('account.connect')}
+        </button>
+      </PanelActions>
+    </SidePanel>
   );
 }
 
