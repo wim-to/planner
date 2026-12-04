@@ -19,7 +19,6 @@
     <string name="action_new">Nuevo</string>
     <string name="action_next">Siguiente</string>
     <string name="action_ok">Aceptar</string>
-    <string name="action_plan">Planificar</string>
     <string name="action_retry">Reintentar</string>
     <string name="action_save">Guardar</string>
     <string name="discard_title">¿Descartar los cambios?</string>
@@ -28,7 +27,7 @@
     <string name="action_sign_in_again">Volver a iniciar sesión</string>
     <string name="action_skip">Omitir</string>
     <string name="action_undo">Deshacer</string>
-    <string name="action_unplan">Volver a Tareas</string>
+    <string name="action_unplan">Quitar de la planificación</string>
     <string name="none">Ninguno</string>
     <string name="off">Desactivado</string>
     <string name="no_title">(sin título)</string>
@@ -138,6 +137,9 @@
     <string name="group_none">Sin fecha límite</string>
     <string name="group_done">Completadas</string>
     <string name="not_planned">Sin planificar</string>
+    <string name="section_when">Cuándo</string>
+    <string name="field_meeting">Reunión</string>
+    <string name="leave_meeting">Desvincular de la reunión</string>
     <string name="planning">Planificación</string>
     <string name="task_properties">Propiedades</string>
     <string name="task_load_failed">No se pudo cargar la tarea.</string>

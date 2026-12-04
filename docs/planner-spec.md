@@ -414,7 +414,7 @@ running entries as stopped (Toggl stops them itself).
   index counts the rows as drawn, the dragged one included. A slot only takes or lets go of tasks
   when its calendar is writable; a meeting always can, because its links live in the `planning`
   document and the meeting is never written. Planning a task at a time of its own (a drop on the
-  grid, or the task's Planning section) always takes it out of its slot and meeting; undo puts it
+  grid, or the task's Wanneer fields) always takes it out of its slot and meeting; undo puts it
   back. Windows/web: a task in a slot or meeting also moves up/down with Alt+↑ / Alt+↓.
   **Drop targets** (Wim, 2026-11-29): while a task is dragged, every slot and meeting that takes it
   gets a primary-colour outline, and the one it would land in a thicker outline with a light fill
@@ -472,9 +472,24 @@ running entries as stopped (Toggl stops them itself).
   block (outlined, with its menu) and puts a round handle on its end; drag the handle. A tap
   elsewhere, Back or a finished drag lets the block go.
 - **Side panel** (Windows/web) or full screen (Android) for an event (Afspraak: title, time, calendar, free/busy; Tijdslot:
-  project + ordered tasks; Tijd: time entry edit; Taak: Notion/ClickUp properties: status,
-  deadline (with an optional time for Notion and ClickUp, Wim 2026-12-04; Google Tasks keeps a
-  date only), people, other simple props, relations by the related pages' titles, then Planning section).
+  project + ordered tasks; Tijd: time entry edit; Taak: Wanneer first, then status, people, other
+  simple props, relations by the related pages' titles, then Tijd).
+- **Wanneer** (Wim, 2026-12-04, every platform; the task's side panel or task screen): the deadline
+  and the planning together, the deadline working as before (with an optional time for Notion and ClickUp, Wim
+  2026-12-04; Google Tasks keeps a date only). The planning is a day, a start and an
+  end (`lib/planFields.js`, Android `data/model/PlanForm.kt`): picking a day plans the task for
+  that whole day, a start makes it a timed planning of an hour (a timed one keeps its length when
+  the start or the day changes), the cross after the start makes it the whole day again, and the
+  cross after the day (or clearing it) takes the task off the calendar. A task that is not planned
+  shows Vandaag, Morgen and the first day of next week as quick days. "Tijdslot" lists the
+  project's time slots that have not ended (soonest first, at most 10, and the one the task is in):
+  picking one puts the task into it, "Geen" plans it on its own at the slot's start for its own
+  length; while it is in a slot the start and end are not shown. A task linked to a meeting shows
+  "Afspraak" with the meeting's title and a cross that unlinks it. There are no buttons Inplannen,
+  Planning bewaren or Terug naar Taken and no help texts. Windows/web saves each change as soon as
+  it is complete (a time field when it loses the focus), with "Ongedaan maken"; Android saves it
+  with the one "Bewaren". An end at or before the start is refused with an error under the fields.
+  Without a Notion planning property only the deadline shows.
 - **One "+" to make anything** (Wim, 2026-11-29: "veel manieren om exact hetzelfde te doen"; as
   Google Calendar): the "+" in the top bar (Windows/web) or the + button (Android) is the only
   place to create: **Afspraak · Tijdslot · Taak · Timer** (Timer only when Notion is connected and
@@ -525,8 +540,8 @@ running entries as stopped (Toggl stops them itself).
   another kind is chosen. Android: an open form and what was typed in it survive a rotation
   (`viewmodel/FormStore.kt`, `ui/components/Kept.kt`); closing a form with changes asks
   "Wijzigingen weggooien?" (Weggooien / Verder bewerken); messages (an error, "Ongedaan maken")
-  show above the open form or sheet; "Bewaren" on a task also saves a planning changed in the same
-  form (`ui/dialogs/PlanEdit.kt`); a required extra field says "(verplicht)" in its label; a guest
+  show above the open form or sheet; "Bewaren" on a task also saves a planning, time slot or
+  meeting link changed in its Wanneer card (`data/model/PlanForm.kt`); a required extra field says "(verplicht)" in its label; a guest
   is removed only with the cross on its chip; each form has one filled button.
 - **Timer**: header chip with running time + stop (Notion or Toggl); start from task card/panel
   play button or with "+" → Timer. A Notion time entry runs only while its status is the

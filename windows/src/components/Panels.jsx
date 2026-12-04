@@ -5,10 +5,10 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowDown16Regular, ArrowUp16Regular, Checkmark16Regular, Delete20Regular, Dismiss12Regular, MoreHorizontal20Regular, Dismiss20Regular, Open16Regular, People16Regular, Play16Filled, Stop16Filled, Video16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { addMinutes, hm, isDateOnly, parseAny, ymd } from '../lib/dates.js';
-import { DEFAULT_TASK_MINUTES, blockMenu, defaultSlotProject, hostsTasks, meetingTasks, parseSlot, stepItem, taskTimes } from '../lib/planning.js';
+import { blockMenu, defaultSlotProject, hostsTasks, meetingTasks, parseSlot, stepItem, taskTimes } from '../lib/planning.js';
 import { propText } from '../lib/notion.js';
 import { pageKey } from '../lib/facets.js';
-import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
+import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, capitalize, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
 import { BlockMenu } from './BlockMenu.jsx';
 import { StopPanel, TimerForm, TogglFields, useOpdrachtOptions } from './Time.jsx';
 import { DeadlineInputs, FilterPanel, TabFilterPanel, TaskForm } from './Tasks.jsx';
@@ -23,6 +23,7 @@ import { mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, calendarsByAccount } from '../lib/calendars.js';
 import { togglEditProblem } from '../lib/toggl.js';
 import { isMultiDay, lastDay, mergeClean, onDay, rangeProblem } from '../lib/formState.js';
+import { fieldsOf as whenFields, isDay, planOf, quickDays, slotChoices, withDay, withStart } from '../lib/planFields.js';
 import { joinParts } from '../lib/uiHelpers.js';
 
 // One empty list for selectors: a new [] on every call would make React render again and again.
@@ -458,26 +459,33 @@ function TaskPanel({ taskKey, onClose }) {
   const task = useStore((s) => s.findTask(taskKey));
   const schemas = useStore((s) => s.schemas);
   const entries = useStore((s) => s.entries);
-  const { updateTask, setPlanning, unplan, clickupStatuses, platform, projectOfTask } = useStore.getState();
+  const { updateTask, unplan, clickupStatuses, platform, projectOfTask } = useStore.getState();
   const [title, setTitle] = useState(task ? task.title : '');
   const [notes, setNotes] = useState(task ? task.notes || '' : '');
   const [statuses, setStatuses] = useState([]);
-  const [plan, setPlan] = useState(null);
+  // The planning as it is saved; a task in a slot without one of its own has the slot's times.
+  const savedTimes = (x) => {
+    const own = taskTimes(x);
+    if (own) return own;
+    const slot = useStore.getState().hostsOf(x).slots[0];
+    return slot ? { start: new Date(slot.ev.start), end: new Date(slot.ev.end), allDay: false } : null;
+  };
+  const [when, setWhen] = useState(() => whenFields(task ? savedTimes(task) : null));
   const [busy, run] = useBusy();
+  const locale = useLocale();
+  const now = useStore((s) => s.now);
+  const events = useStore((s) => s.events);
+  const slotCal = useStore((s) => s.settings.slotCal);
+  const weekStart = useStore((s) => s.settings.weekStart);
+  const meetingLink = useStore((s) => (task ? s.planning.meetings[task.key] || null : null));
   // What is being typed or planned here and not saved yet: a reload (the 60 s poll) never overwrites it.
   const dirty = useRef(new Set());
   useEffect(() => {
     if (!task) return;
     if (!dirty.current.has('title')) setTitle(task.title);
     if (!dirty.current.has('notes')) setNotes(task.notes || '');
-    if (dirty.current.has('plan')) return;
-    const tt = taskTimes(task);
-    setPlan(tt ? { start: tt.start, end: tt.allDay ? new Date(tt.start.getFullYear(), tt.start.getMonth(), tt.start.getDate() + 1) : tt.end, allDay: tt.allDay } : null);
-  }, [task]);
-  const editPlan = (next) => {
-    dirty.current.add('plan');
-    setPlan(next);
-  };
+    if (!dirty.current.has('plan')) setWhen(whenFields(savedTimes(task)));
+  }, [task, events]);
   useEffect(() => {
     if (task && task.src === 'clickup' && task.listId) clickupStatuses(task.listId, task.acct).then(setStatuses, () => setStatuses([]));
   }, [task, clickupStatuses]);
@@ -504,14 +512,49 @@ function TaskPanel({ taskKey, onClose }) {
   const tt = taskTimes(task);
   const plannedMin = tt && !tt.allDay ? (tt.end - tt.start) / 60000 : 0;
   const simpleProps = task.src === 'notion' ? Object.entries(task.properties || {}).filter(([name, p]) => !['title', 'status', 'date', 'relation', 'formula', 'rollup', 'created_by', 'last_edited_by', 'created_time', 'last_edited_time', 'files', 'button', 'unique_id', 'verification'].includes(p.type) && name !== task.planningProp && propText(p)) : [];
-  const planProblem = plan ? rangeProblem(plan) : null;
-  const savePlan = () =>
+  // Wanneer: the planning saves as soon as it is complete, as the deadline does (spec "Task panel").
+  const canPlan = !(task.src === 'notion' && (task.planWhere === 'notion' || !task.planWhere) && !task.planningProp);
+  const hosts = useStore.getState().hostsOf(task);
+  const inSlot = hosts.slots.length ? hosts.slots[0].ev : null;
+  const meeting = meetingLink ? events.find((ev) => ev.calId === meetingLink.calId && ev.id === meetingLink.id) || null : null;
+  const slots = project ? slotChoices(events, { slotCal, projectName: project.name, now: new Date(now), currentId: inSlot ? inSlot.id : null }) : [];
+  const whenPlan = planOf(when);
+  const editWhen = (next) => {
+    dirty.current.add('plan');
+    setWhen(next);
+  };
+  const commit = (next) =>
     run(async () => {
-      if (!plan || planProblem) return;
-      if (plan.allDay) await setPlanning(task, ymd(plan.start), null);
-      else await useStore.getState().planAt(task, plan.start, Math.max(15, Math.round((plan.end - plan.start) / 60000)));
+      const p = planOf(next);
+      if (p.kind === 'invalid') return;
+      const saved = planOf(whenFields(savedTimes(task)));
+      const same = p.kind === saved.kind && (p.kind === 'unplan' || (p.start.getTime() === saved.start.getTime() && p.minutes === saved.minutes));
+      const { planAt } = useStore.getState();
+      if (same) {
+        // nothing changed
+      } else if (p.kind === 'unplan') await unplan(task);
+      else if (p.kind === 'allDay') await planAt(task, p.start, 0, true);
+      else await planAt(task, p.start, p.minutes);
       dirty.current.delete('plan');
     });
+  const pickDay = (day) => {
+    let next = withDay(when, day);
+    // Out of its slot onto a day of its own: it keeps the length it has in the slot.
+    if (inSlot && next.start) next = withStart({ ...next, end: hm(addMinutes(parseAny(`${day}T${next.start}`), useStore.getState().ownMinutes(task))) }, next.start);
+    editWhen(next);
+    if (!day || isDay(day)) commit(next);
+  };
+  const pickSlot = (id) =>
+    run(async () => {
+      const st = useStore.getState();
+      if (id) {
+        const ev = events.find((x) => x.calId === slotCal && x.id === id);
+        if (ev) await st.snapIntoSlot(task, ev);
+      } else if (inSlot) await st.planAt(task, new Date(inSlot.start), st.ownMinutes(task));
+      dirty.current.delete('plan');
+    });
+  const slotLabel = (ev) => `${fmtDate(new Date(ev.start), locale)}, ${fmtTime(new Date(ev.start))}–${fmtTime(new Date(ev.end))}`;
+  const quickLabel = (q) => (q.key === 'weekday' ? capitalize(parseAny(q.day).toLocaleDateString(locale, { weekday: 'long' })) : t(`task.${q.key}`));
   const saveText = async (key, value, saved) => {
     if (value !== saved && (key !== 'title' || value.trim())) await updateTask(task, { [key]: value });
     dirty.current.delete(key);
@@ -568,6 +611,128 @@ function TaskPanel({ taskKey, onClose }) {
         <span className="sq" style={{ '--c': project ? project.color : undefined }} aria-hidden="true" />
         {joinParts([project ? project.name : '', t(`service.${task.src}`)])}
       </div>
+      <section className="stack" style={{ gap: 8 }} aria-label={t('task.when')}>
+        <h3 className="section-title">
+          {t('task.when')} {canPlan && <PlaceIcon place={task.planWhere === 'planner' ? 'planner' : task.src} />}
+        </h3>
+        {!task.calendarOnly && (task.src !== 'notion' || task.deadlineProp) && deadlineHasTime({ type: task.src }) && (
+          <DeadlineInputs
+            withTime
+            day={task.deadline ? ymd(parseAny(task.deadline)) : ''}
+            time={dlTime}
+            onDay={(day) => updateTask(task, { deadline: deadlineValue(day, day ? dlTime : '') })}
+            onTime={setDlTime}
+            onTimeCommit={() => {
+              const day = task.deadline ? ymd(parseAny(task.deadline)) : '';
+              const next = deadlineValue(day, dlTime);
+              if (day && next !== task.deadline) updateTask(task, { deadline: next });
+            }}
+          />
+        )}
+        <div className="grid2">
+          {!task.calendarOnly && (task.src !== 'notion' || task.deadlineProp) && !deadlineHasTime({ type: task.src }) && (
+            <Field label={t('task.deadline')}>
+              <input className="input" type="date" value={task.deadline ? ymd(parseAny(task.deadline)) : ''} onChange={(e) => updateTask(task, { deadline: e.target.value || null })} />
+            </Field>
+          )}
+          {canPlan && (
+            <Field label={t('task.planning')}>
+              <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+                <input className="input" type="date" value={when.day} disabled={busy} onChange={(e) => pickDay(e.target.value)} />
+                {when.day && (
+                  <IconButton label={t('task.unplan')} disabled={busy} onClick={() => pickDay('')}>
+                    <Dismiss12Regular />
+                  </IconButton>
+                )}
+              </span>
+            </Field>
+          )}
+        </div>
+        {canPlan && !when.day && (
+          <div className="row wrap" style={{ gap: 6 }}>
+            {quickDays(new Date(now), weekStart).map((q) => (
+              <button key={q.key} type="button" className="btn small" disabled={busy} onClick={() => pickDay(q.day)}>
+                {quickLabel(q)}
+              </button>
+            ))}
+          </div>
+        )}
+        {canPlan && when.day && !inSlot && (
+          <div className="grid2">
+            <Field label={t('task.start')}>
+              <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+                <input
+                  className="input"
+                  type="time"
+                  step="900"
+                  value={when.start}
+                  disabled={busy}
+                  onChange={(e) => e.target.value && editWhen(withStart(when, e.target.value))}
+                  onBlur={() => commit(when)}
+                />
+                {when.start && (
+                  <IconButton
+                    label={t('task.allDay')}
+                    disabled={busy}
+                    onClick={() => {
+                      const next = withStart(when, '');
+                      editWhen(next);
+                      commit(next);
+                    }}
+                  >
+                    <Dismiss12Regular />
+                  </IconButton>
+                )}
+              </span>
+            </Field>
+            {when.start && (
+              <Field label={t('task.end')}>
+                <input
+                  className="input"
+                  type="time"
+                  step="900"
+                  value={when.end}
+                  disabled={busy}
+                  aria-invalid={whenPlan.endBeforeStart || undefined}
+                  onChange={(e) => e.target.value && editWhen({ ...when, end: e.target.value })}
+                  onBlur={() => commit(when)}
+                />
+              </Field>
+            )}
+          </div>
+        )}
+        {whenPlan.endBeforeStart && (
+          <p className="error-line" role="alert" style={{ margin: 0 }}>
+            {t('event.endBeforeStart')}
+          </p>
+        )}
+        {canPlan && (slots.length > 0 || meeting) && (
+          <div className="grid2">
+            {slots.length > 0 && (
+              <Field label={t('task.slot')}>
+                <select className="input" value={inSlot ? inSlot.id : ''} disabled={busy} onChange={(e) => pickSlot(e.target.value)}>
+                  <option value="">{t('task.noSlot')}</option>
+                  {slots.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {slotLabel(ev)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            {meeting && (
+              <Field label={t('task.meeting')}>
+                <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+                  <span className="input" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{meeting.title}</span>
+                  <IconButton label={t('task.leaveMeeting')} disabled={busy} onClick={() => useStore.getState().unlinkMeeting(task.key)}>
+                    <Dismiss12Regular />
+                  </IconButton>
+                </span>
+              </Field>
+            )}
+          </div>
+        )}
+      </section>
       <div className="grid2">
         {statusOptions.length > 0 && (
           <Field label={t('task.status')}>
@@ -580,26 +745,7 @@ function TaskPanel({ taskKey, onClose }) {
             </select>
           </Field>
         )}
-        {!task.calendarOnly && (task.src !== 'notion' || task.deadlineProp) && !deadlineHasTime({ type: task.src }) && (
-          <Field label={t('task.deadline')}>
-            <input className="input" type="date" value={task.deadline ? ymd(parseAny(task.deadline)) : ''} onChange={(e) => updateTask(task, { deadline: e.target.value || null })} />
-          </Field>
-        )}
       </div>
-      {!task.calendarOnly && (task.src !== 'notion' || task.deadlineProp) && deadlineHasTime({ type: task.src }) && (
-        <DeadlineInputs
-          withTime
-          day={task.deadline ? ymd(parseAny(task.deadline)) : ''}
-          time={dlTime}
-          onDay={(day) => updateTask(task, { deadline: deadlineValue(day, day ? dlTime : '') })}
-          onTime={setDlTime}
-          onTimeCommit={() => {
-            const day = task.deadline ? ymd(parseAny(task.deadline)) : '';
-            const next = deadlineValue(day, dlTime);
-            if (day && next !== task.deadline) updateTask(task, { deadline: next });
-          }}
-        />
-      )}
       {gtasks && (
         <Field label={t('gtasks.notes')}>
           <textarea
@@ -627,46 +773,6 @@ function TaskPanel({ taskKey, onClose }) {
           {p.relation.map((r) => pageTitles[pageKey(r.id)] || '…').join(', ')}
         </div>
       ))}
-      <section className="stack" style={{ gap: 8 }}>
-        <h3 className="section-title">
-          {t('task.planning')} <PlaceIcon place={task.planWhere === 'planner' ? 'planner' : task.src} />
-        </h3>
-        {plan ? (
-          <>
-            <TimeFields value={plan} onChange={editPlan} />
-            <div className="row wrap">
-              <button type="button" className="btn primary" disabled={busy || !!planProblem} aria-busy={busy || undefined} onClick={savePlan}>
-                {t('task.savePlanning')}
-              </button>
-              <button
-                type="button"
-                className="btn subtle"
-                disabled={busy}
-                onClick={() => {
-                  dirty.current.delete('plan');
-                  if (taskTimes(task)) unplan(task);
-                  else setPlan(null);
-                }}
-              >
-                {t('task.unplan')}
-              </button>
-            </div>
-          </>
-        ) : (
-          <button
-            type="button"
-            className="btn"
-            style={{ alignSelf: 'flex-start' }}
-            onClick={() => {
-              const s = new Date();
-              s.setMinutes(Math.ceil(s.getMinutes() / 15) * 15, 0, 0);
-              editPlan({ start: s, end: addMinutes(s, DEFAULT_TASK_MINUTES), allDay: false });
-            }}
-          >
-            {t('task.plan')}
-          </button>
-        )}
-      </section>
       {project && project.time && (
         <section className="stack" style={{ gap: 4 }}>
           <h3 className="section-title">{t('time.section')}</h3>

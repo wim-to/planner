@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fieldsOf, isDay, planOf, quickDays, slotChoices, withDay, withStart } from './planFields.js';
+
+process.env.TZ = 'Europe/Brussels';
+
+test('fields of a task: empty, a whole day, or a day with start and end', () => {
+  assert.deepEqual(fieldsOf(null), { day: '', start: '', end: '' });
+  assert.deepEqual(fieldsOf({ start: new Date(2026, 11, 9), end: new Date(2026, 11, 10), allDay: true }), { day: '2026-12-09', start: '', end: '' });
+  assert.deepEqual(fieldsOf({ start: new Date(2026, 11, 9, 10), end: new Date(2026, 11, 9, 11, 30), allDay: false }), { day: '2026-12-09', start: '10:00', end: '11:30' });
+});
+
+test('a day plans, no day unplans, no start is the whole day', () => {
+  assert.deepEqual(planOf({ day: '', start: '', end: '' }), { kind: 'unplan' });
+  assert.deepEqual(planOf({ day: '2026-12-09', start: '', end: '' }), { kind: 'allDay', start: new Date(2026, 11, 9) });
+  assert.deepEqual(planOf({ day: '2026-12-09', start: '10:00', end: '11:30' }), { kind: 'timed', start: new Date(2026, 11, 9, 10), minutes: 90 });
+});
+
+test('an end at midnight is the end of the day; an end before the start is refused', () => {
+  assert.equal(planOf({ day: '2026-12-09', start: '23:00', end: '00:00' }).minutes, 60);
+  assert.deepEqual(planOf({ day: '2026-12-09', start: '10:00', end: '09:00' }), { kind: 'invalid', endBeforeStart: true });
+  assert.equal(planOf({ day: '2026-12-09', start: '10:00', end: '10:00' }).kind, 'invalid');
+});
+
+test('half-typed fields are not saved', () => {
+  assert.equal(isDay('0002-12-09'), false);
+  assert.equal(planOf({ day: '0002-12-09', start: '', end: '' }).kind, 'invalid');
+  assert.equal(planOf({ day: '2026-12-09', start: '1', end: '' }).kind, 'invalid');
+});
+
+test('a start keeps the length; from the whole day it gets the default hour', () => {
+  assert.deepEqual(withStart({ day: '2026-12-09', start: '10:00', end: '11:30' }, '14:00'), { day: '2026-12-09', start: '14:00', end: '15:30' });
+  assert.deepEqual(withStart({ day: '2026-12-09', start: '', end: '' }, '09:00'), { day: '2026-12-09', start: '09:00', end: '10:00' });
+  assert.deepEqual(withStart({ day: '2026-12-09', start: '22:00', end: '23:30' }, '23:00'), { day: '2026-12-09', start: '23:00', end: '00:00' });
+  assert.deepEqual(withStart({ day: '2026-12-09', start: '10:00', end: '11:00' }, ''), { day: '2026-12-09', start: '', end: '' });
+  assert.deepEqual(withDay({ day: '2026-12-09', start: '10:00', end: '11:00' }, '2026-12-10'), { day: '2026-12-10', start: '10:00', end: '11:00' });
+});
+
+test('quick days: today, tomorrow and the start of next week, each once', () => {
+  // Friday 4 December 2026.
+  assert.deepEqual(quickDays(new Date(2026, 11, 4, 9)).map((d) => d.day), ['2026-12-04', '2026-12-05', '2026-12-07']);
+  // Sunday: next week starts tomorrow.
+  assert.deepEqual(quickDays(new Date(2026, 11, 6, 9)).map((d) => d.key), ['today', 'tomorrow']);
+  // Week from Sunday, on a Monday.
+  assert.equal(quickDays(new Date(2026, 11, 7, 9), 0)[2].day, '2026-12-13');
+});
+
+test('slot choices: the project’s coming slots, soonest first, plus the current one', () => {
+  const slot = (id, d, h, project = 'Van Dam') => ({ id, calId: 'slots', start: new Date(2026, 11, d, h), end: new Date(2026, 11, d, h + 2), description: `Tijdslot van de Planner\nProject: ${project}` });
+  const events = [slot('c', 10, 9), slot('a', 3, 9), slot('b', 9, 10), slot('x', 9, 14, 'Ander'), { ...slot('m', 9, 8), hasGuests: true }];
+  const now = new Date(2026, 11, 4, 9);
+  assert.deepEqual(slotChoices(events, { slotCal: 'slots', projectName: 'van dam', now }).map((e) => e.id), ['b', 'c']);
+  assert.deepEqual(slotChoices(events, { slotCal: 'slots', projectName: 'Van Dam', now, currentId: 'a' }).map((e) => e.id), ['a', 'b', 'c']);
+  assert.deepEqual(slotChoices(events, { slotCal: null, projectName: 'Van Dam', now }), []);
+});

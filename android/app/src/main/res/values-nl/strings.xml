@@ -19,7 +19,6 @@
     <string name="action_new">Nieuw</string>
     <string name="action_next">Volgende</string>
     <string name="action_ok">OK</string>
-    <string name="action_plan">Inplannen</string>
     <string name="action_retry">Opnieuw proberen</string>
     <string name="action_save">Bewaren</string>
     <string name="discard_title">Wijzigingen weggooien?</string>
@@ -28,7 +27,7 @@
     <string name="action_sign_in_again">Opnieuw aanmelden</string>
     <string name="action_skip">Overslaan</string>
     <string name="action_undo">Ongedaan maken</string>
-    <string name="action_unplan">Terug naar Taken</string>
+    <string name="action_unplan">Uit de planning halen</string>
     <string name="none">Geen</string>
     <string name="off">Uit</string>
     <string name="no_title">(geen titel)</string>
@@ -138,6 +137,9 @@
     <string name="group_none">Zonder deadline</string>
     <string name="group_done">Voltooid</string>
     <string name="not_planned">Niet ingepland</string>
+    <string name="section_when">Wanneer</string>
+    <string name="field_meeting">Afspraak</string>
+    <string name="leave_meeting">Loskoppelen van de afspraak</string>
     <string name="planning">Planning</string>
     <string name="task_properties">Eigenschappen</string>
     <string name="task_load_failed">De taak kon niet geladen worden.</string>
