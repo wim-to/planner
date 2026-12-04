@@ -3,10 +3,17 @@
 //   task  = {key, src: 'notion'|'clickup'|'gtasks', id, title, url, projectId, deadline, ps, pe, done}
 //   event = {id, calId, title, start: Date, end: Date, allDay, hasGuests, description, status, selfDeclined}
 
-import { addDays, dayStart, offsetISO, parseAny, isDateOnly, ymd, minutesOfDay, sameDay } from './dates.js';
+import { addDays, addMinutes, dayStart, offsetISO, parseAny, isDateOnly, ymd, minutesOfDay, sameDay } from './dates.js';
 
 export const SLOT_HEADER = 'Tijdslot van de Planner';
 export const DEFAULT_TASK_MINUTES = 60;
+/**
+ * The room a task with a start and no end takes in the day grid (Wim, 2026-12-04): its block is one
+ * row high, like a task in a time slot (a true quarter hour is too low for a line of text), and the
+ * next item from half an hour on stands under it instead of beside it.
+ */
+export const NO_END_MINUTES = 30;
+
 
 export const notionKeyId = (id) => String(id || '').replace(/-/g, '').toLowerCase();
 export const taskKey = (src, id) => `${src}:${src === 'notion' ? notionKeyId(id) : String(id)}`;
@@ -100,6 +107,13 @@ export function planRange(start, end, allDay = false) {
   }
   return { ps: offsetISO(start), pe: end ? offsetISO(end) : null };
 }
+
+/**
+ * A task planned at a moment with no end: its service keeps only a start (ClickUp's or Google's due
+ * date as the planning, `planWhere` 'service'), or its planning has no end (a Notion date with a
+ * start time only).
+ */
+export const noEnd = (task) => !!(task && task.ps && !isDateOnly(task.ps) && (task.planWhere === 'service' || !task.pe));
 
 /** {start, end, allDay} of a task's planning, or null. A whole-day plan runs to its last day `pe` (a day too). */
 export function taskTimes(task) {
@@ -355,6 +369,7 @@ export function dayBlocks({ day, events, tasks, meetings, slotCal, loadedRange, 
     if (linked.has(task.key) && timed.some((b) => b.type === 'event' && b.kind !== 'slot' && b.tasks.includes(task))) continue;
     const block = { type: 'task', id: `task:${task.key}`, task };
     if (tt.allDay) allDay.push(block);
+    else if (noEnd(task)) timed.push({ ...block, noEnd: true, ...clip(tt.start, addMinutes(tt.start, NO_END_MINUTES)) });
     else timed.push({ ...block, ...clip(tt.start, tt.end) });
   }
   return { allDay, timed: layoutColumns(timed) };

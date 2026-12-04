@@ -13,6 +13,27 @@ data class PlanValues(val ps: String?, val pe: String?)
 object Planning {
     const val SNAP_MINUTES = 15
 
+    /**
+     * The room a task with a start and no end takes in the day grid (Wim, 2026-12-04): its block is
+     * one row high, like a task in a time slot (a true quarter hour is too low for a line of text),
+     * and the next item from half an hour on stands under it instead of beside it. The same as the
+     * PC's `NO_END_MINUTES`.
+     */
+    const val NO_END_MINUTES = 30
+
+    /**
+     * A task planned at a moment with no end: its service keeps only a start (ClickUp's or Google's
+     * due date as the planning, [TaskDates.SERVICE]), or its planning has no end (a Notion date with
+     * a start time only). The same as the PC's `noEnd`.
+     */
+    fun noEnd(task: Task?): Boolean {
+        val ps = task?.ps
+        return !ps.isNullOrBlank() && !Dates.isDateOnly(ps) && (task.planIn == TaskDates.SERVICE || task.pe.isNullOrBlank())
+    }
+
+    /** The end a task takes in the day grid and lists: [NO_END_MINUTES] after its start when it has [noEnd]. */
+    fun shownEnd(task: Task, plan: Plan): Long = if (!plan.allDay && noEnd(task)) plan.start + NO_END_MINUTES * Dates.MINUTE else plan.end
+
     /** The task's planning as a range, or null when it is not planned. */
     fun planOf(ps: String?, pe: String?, zone: ZoneId): Plan? {
         if (ps.isNullOrBlank()) return null

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
-import { resizeEnd, scheduleItemHeight } from './planning.js';
+import { noEnd, resizeEnd, scheduleItemHeight } from './planning.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -483,4 +483,28 @@ test('deadline buckets: within a bucket by deadline, then project order, then ti
   assert.deepEqual(keys(['p2', 'p1']), ['c', 'b', 'd', 'e', 'f', 'a']);
   // Without an order: deadline, then title.
   assert.deepEqual(keys(), ['c', 'b', 'e', 'd', 'f', 'a']);
+});
+
+test('a task with a start and no end takes half an hour of room in the day grid, one row high', () => {
+  const day = new Date(2026, 11, 4);
+  const clickup = { key: 'clickup:1', title: 'Factuur', planWhere: 'service', ps: '2026-12-04T11:30:00+01:00', pe: '2026-12-04T12:30:00+01:00' };
+  const notion = { key: 'notion:2', title: 'Jan bellen', planWhere: 'notion', ps: '2026-12-04T12:00:00+01:00', pe: null };
+  const timed = { key: 'notion:3', title: 'Offerte', planWhere: 'notion', ps: '2026-12-04T14:00:00+01:00', pe: '2026-12-04T15:00:00+01:00' };
+  const lunch = { id: 'l', calId: 'c', title: 'Lunch', start: new Date(2026, 11, 4, 12, 30), end: new Date(2026, 11, 4, 13, 30), allDay: false };
+  const out = dayBlocks({ day, events: [lunch], tasks: [clickup, notion, timed], meetings: {}, slotCal: 'planner' }).timed;
+  const by = (k) => out.find((b) => b.id === k);
+  assert.deepEqual([by('task:clickup:1').start, by('task:clickup:1').end, by('task:clickup:1').noEnd], [690, 720, true]);
+  assert.deepEqual([by('task:notion:2').start, by('task:notion:2').end, by('task:notion:2').noEnd], [720, 750, true]);
+  assert.equal(by('task:notion:3').end, 900);
+  assert.equal(by('task:notion:3').noEnd, undefined);
+  // They stand under each other and under the lunch, not beside it.
+  assert.ok(out.every((b) => b.cols === 1));
+});
+
+test('noEnd: a moment without an end, never a whole day or a planning with an end', () => {
+  assert.equal(noEnd({ planWhere: 'service', ps: '2026-12-04T11:30:00+01:00', pe: '2026-12-04T12:30:00+01:00' }), true);
+  assert.equal(noEnd({ planWhere: 'notion', ps: '2026-12-04T11:30:00+01:00' }), true);
+  assert.equal(noEnd({ planWhere: 'notion', ps: '2026-12-04T11:30:00+01:00', pe: '2026-12-04T12:00:00+01:00' }), false);
+  assert.equal(noEnd({ planWhere: 'service', ps: '2026-12-04' }), false);
+  assert.equal(noEnd({ planWhere: 'planner', ps: null }), false);
 });

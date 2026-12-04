@@ -141,4 +141,33 @@ class AgendaTest {
         assertEquals(64, ScheduleItemSize.height(null))
         assertTrue(ScheduleItemSize.height(30) < ScheduleItemSize.height(90))
     }
+
+    @Test
+    fun `a task with a start and no end takes half an hour and shows only its start`() {
+        val noEnd = task("n", iso("11:30"))
+        val service = task("s", iso("12:00"), iso("13:00")).copy(planWhere = TaskDates.SERVICE)
+        val timed = task("t", iso("14:00"), iso("15:00"))
+        val i = input(emptyList(), listOf(noEnd, service, timed))
+        val items = Agenda.day(day, i, membership(i), settings, zone).associateBy { it.key }
+        assertTrue(Planning.noEnd(noEnd))
+        assertTrue(Planning.noEnd(service))
+        assertFalse(Planning.noEnd(timed))
+        assertFalse(Planning.noEnd(task("d", "2026-11-28")))
+        assertEquals(at("12:00"), items.getValue("task:n").end)
+        assertEquals(at("12:30"), items.getValue("task:s").end)
+        assertEquals(at("15:00"), items.getValue("task:t").end)
+    }
+
+    @Test
+    fun `widget lines - a task one small line, an all-day event its title only`() {
+        val i = input(
+            listOf(event("e", "09:00", "10:00"), CalEvent("work", "a", "Feestdag", start = at("00:00"), end = at("00:00", day.plusDays(1)), allDay = true)),
+            listOf(task("t", iso("11:30")), task("d", "2026-11-28")),
+        )
+        val kinds = Agenda.day(day, i, membership(i), settings, zone).associate { it.key to WidgetLine.of(it) }
+        assertEquals(WidgetLine.Kind.EVENT, kinds["work|e"])
+        assertEquals(WidgetLine.Kind.ALL_DAY, kinds["work|a"])
+        assertEquals(WidgetLine.Kind.TASK, kinds["task:t"])
+        assertEquals(WidgetLine.Kind.TASK, kinds["task:d"])
+    }
 }

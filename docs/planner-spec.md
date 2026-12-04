@@ -129,7 +129,10 @@ it. A ClickUp or Google Tasks source has one date; `dateIs` says whether it is t
 - deadline only: the planning is kept in Planner's `planning` document (`plans`, section 4);
 - planning only: the task is shown in the calendar only (no deadline, not in the Taken deadline
   buckets) and planning it writes the service's date. The service keeps no end, so such a task shows
-  only its start, never an end (`startOnly`; its block is an hour long). Google Tasks keeps a day
+  only its start, never an end (`startOnly`). A task with a start and no end (this one, or a
+  Notion planning with a start time only, `noEnd`) is one row high in the day grid, as a task in a
+  time slot, with its title and start on one line; it takes half an hour of room, so what starts
+  half an hour later stands under it (Wim, 2026-12-04; every platform). Google Tasks keeps a day
   only (its API can neither read nor write a time): without Google Tasks times the planning is a
   day, with no start, end or time slot (Wim, 2026-12-04, see "Read-only where the service can't
   hold it" below; before, a time was kept in `plans`, which is now ignored and removed when the
@@ -805,6 +808,9 @@ running entries as stopped (Toggl stops them itself).
   Colours (Wim, 2026-12-03): on Android 12 and later the phone's Material You colours, from the
   wallpaper; before that the app's palette. Light or dark follows the app's theme setting
   (Systeem follows the phone and switches with it at once, the running timer's text too).
+  Lists in the widgets (Vandaag, Planning, Agenda en taken; Wim, 2026-12-04): a task is one small
+  line, its start time and then its title; an all-day item has no "Hele dag", just its title; other
+  events keep their title over their times.
   Every widget's title is today's day and date ("Donderdag 3 december"), not a name such as
   "Planning" or "Deze week" (Wim, 2026-12-03). Every widget shows today and the coming days
   whatever range the app has open (Wim, 2026-11-29: the widgets showed only what the app had last

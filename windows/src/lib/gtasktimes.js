@@ -98,7 +98,7 @@ export function withGoogleTime(task, index) {
 
 /**
  * A task planned in its service's one date (ClickUp's or Google's due date): the service keeps no
- * end, so Planner shows only the start (Wim, 2026-12-04); its block is an hour long in the calendar.
+ * end, so Planner shows only the start (Wim, 2026-12-04); in the calendar its block is one row high (`noEnd`).
  */
 export const startOnly = (task) => !!(task && task.planWhere === 'service');
 

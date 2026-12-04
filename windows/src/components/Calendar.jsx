@@ -13,8 +13,9 @@ import { isKeyboardClick } from '../lib/uiHelpers.js';
 import { BlockMenu } from './BlockMenu.jsx';
 import { hourLabel } from '../lib/format.js';
 import { defaultView } from '../lib/settings.js';
-import { startOnly } from '../lib/gtasktimes.js';
 
+/** Pixels: the height of a task with no end, and the least height of any block (one line of text). */
+const NO_END_ROW = 20;
 // What a drop may change of a task (Wim, 2026-12-04: what the service can't hold is read-only):
 // a day needs a writable planning, a time (the grid, a slot or meeting) a writable time too.
 const canDay = (task) => useStore.getState().planAccess(task) !== 'none';
@@ -369,13 +370,14 @@ function Block({ block, hourH, now, snap }) {
   const [resizeTo, setResizeTo] = useState(null);
   const savedEnd = isEvent ? ev.end : block.task.pe ? new Date(block.task.pe) : new Date(start.getTime() + DEFAULT_TASK_MINUTES * 60000);
   const end = resizeTo === null ? savedEnd : new Date(savedEnd.getTime() + (resizeTo - block.end) * 60000);
-  const short = end - start <= 35 * 60000;
-  const noEnd = !isEvent && startOnly(block.task);
+  // A task with a start and no end is one row high (dayBlocks gives it NO_END_MINUTES of room).
+  const noEnd = !isEvent && !!block.noEnd;
+  const short = noEnd || end - start <= 35 * 60000;
   const writable = isEvent ? (calendars.find((c) => c.id === ev.calId) || {}).writable !== false && (ev.organizerSelf || !ev.hasGuests) : true;
   const width = 100 / block.cols;
   const style = {
     top: (block.start / 60) * hourH,
-    height: Math.max(20, (((resizeTo ?? block.end) - block.start) / 60) * hourH - 2),
+    height: noEnd ? NO_END_ROW : Math.max(NO_END_ROW, (((resizeTo ?? block.end) - block.start) / 60) * hourH - 2),
     left: `calc(${block.col * width}% + 2px)`,
     width: `calc(${width}% - 10px)`,
     '--c': colors.blockColor(block),
@@ -722,7 +724,7 @@ function ScheduleItem({ block, day, t }) {
   const open = () => openPanel(isTask ? { type: 'task', key: block.task.key } : { type: 'event', calId: block.event.calId, id: block.event.id });
   // Timed blocks carry their minutes of the day; all-day ones don't.
   const allDay = block.start === undefined;
-  const when = allDay ? t('cal.allDay') : isTask && startOnly(block.task) ? fmtTime(atMinutes(day, block.start)) : `${fmtTime(atMinutes(day, block.start))} – ${fmtTime(atMinutes(day, block.end))}`;
+  const when = allDay ? t('cal.allDay') : isTask && block.noEnd ? fmtTime(atMinutes(day, block.start)) : `${fmtTime(atMinutes(day, block.start))} – ${fmtTime(atMinutes(day, block.end))}`;
   return (
     <button
       type="button"
