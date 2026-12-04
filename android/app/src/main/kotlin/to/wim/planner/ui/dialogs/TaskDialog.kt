@@ -88,6 +88,7 @@ import to.wim.planner.data.model.PlanFields
 import to.wim.planner.data.model.PlanForm
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.Planning
+import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TaskProps
@@ -629,7 +630,8 @@ private fun WhenSection(
         }
         if (start != null) {
             val end = f.end ?: (start + PlanForm.DEFAULT_MINUTES)
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Planned in Google Tasks: Google has only a start, so no end to show.
+            if (!GtaskTimes.startOnly(task)) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.field_end), Modifier.weight(1f))
                 TimePickerButton(stringResource(R.string.field_end), end.coerceAtMost(24 * 60 - 1), { draft.fields = f.copy(end = if (it == 0) 24 * 60 else it) }, text = Format.minuteLabel(end % (24 * 60)))
             }

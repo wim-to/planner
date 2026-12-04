@@ -326,7 +326,7 @@ private fun AgendaLine(a: AgendaItem, now: Long) {
         Spacer(GlanceModifier.width(8.dp))
         Column(GlanceModifier.defaultWeight()) {
             Text(a.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = faded, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-            val time = if (a.allDay) ctx.getString(R.string.all_day) else Format.range(a.start, a.end)
+            val time = if (a.allDay) ctx.getString(R.string.all_day) else Format.range(a)
             Text(if (a.tasks.isEmpty()) time else time + " · " + a.tasks.joinToString(", ") { it.title }, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 2)
         }
     }

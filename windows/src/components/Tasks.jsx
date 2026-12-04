@@ -629,7 +629,7 @@ export function DeadlineInputs({ day, time, withTime, onDay, onTime, onTimeCommi
  * the whole day) and, where the project has them, a time slot. `beside` goes next to the day (the
  * deadline), `extra` next to the time slot (the meeting).
  */
-export function PlanInputs({ when, onDay, onWhen, slots = [], slotId = '', onSlot, beside = null, extra = null }) {
+export function PlanInputs({ when, onDay, onWhen, slots = [], slotId = '', onSlot, beside = null, extra = null, noEnd = false }) {
   const t = useT();
   const locale = useLocale();
   const now = useStore((s) => s.now);
@@ -673,7 +673,7 @@ export function PlanInputs({ when, onDay, onWhen, slots = [], slotId = '', onSlo
               )}
             </span>
           </Field>
-          {when.start && (
+          {when.start && !noEnd && (
             <Field label={t('task.end')}>
               <TimeInput value={when.end} aria-invalid={plan.endBeforeStart || undefined} onChange={(v) => v && onWhen({ ...when, end: v })} />
             </Field>

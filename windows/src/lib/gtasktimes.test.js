@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanToken, connectHints, createGtaskTimesClient, errorKey, googleEntry, googleOnlyTasks, gttHost, testCounts, timesIndex, withGoogleTime } from './gtasktimes.js';
+import { cleanToken, connectHints, createGtaskTimesClient, errorKey, googleEntry, googleOnlyTasks, gttHost, startOnly, testCounts, timesIndex, withGoogleTime } from './gtasktimes.js';
 
 test('cleanToken accepts the cookie as copied from the browser', () => {
   assert.equal(cleanToken('  oauth2_4/abc  '), 'oauth2_4/abc');
@@ -123,4 +123,11 @@ test('gttHost: under the connected account, else the account the lists use, else
   assert.equal(gttHost(accounts, [], null), 'main');
   assert.equal(gttHost(accounts, sources, { connected: true, email: 'wim@work.be' }), 'main');
   assert.equal(gttHost(null, sources, null), 'main');
+});
+
+test('startOnly: a Google task planned in Google shows no end time', () => {
+  assert.equal(startOnly({ src: 'gtasks', planWhere: 'service' }), true);
+  assert.equal(startOnly({ src: 'gtasks', planWhere: 'planner' }), false);
+  assert.equal(startOnly({ src: 'clickup', planWhere: 'service' }), false);
+  assert.equal(startOnly(null), false);
 });

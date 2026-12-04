@@ -203,7 +203,7 @@ fun AgendaRow(a: AgendaItem, now: Long, onOpenEvent: (CalEvent) -> Unit, onOpenT
     ListItem(
         headlineContent = { Text(a.title.ifBlank { stringResource(R.string.no_title) }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
-            val time = if (a.allDay) stringResource(R.string.all_day) else Format.range(a.start, a.end)
+            val time = if (a.allDay) stringResource(R.string.all_day) else Format.range(a)
             Text(if (a.tasks.isEmpty()) time else time + " · " + a.tasks.joinToString(", ") { it.title }, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
         leadingContent = { ColorDot(pastColor(hexColor(a.color), a.end <= now), size = 12) },

@@ -66,6 +66,12 @@ data class GttHints(val lists: List<String>, val email: String)
  * matching Google's times to Planner's tasks. The same rules as Windows' lib/gtasktimes.js.
  */
 object GtaskTimes {
+    /**
+     * A Google task planned in Google Tasks itself: Google keeps no end, so Planner shows only the
+     * start (Wim, 2026-12-04). Planned in Planner (a conscious choice), it keeps its end.
+     */
+    fun startOnly(task: Task?): Boolean = task != null && task.kind == SourceKind.GTASKS && task.planIn == TaskDates.SERVICE
+
     /** Where the user gets the temporary sign-in token. */
     const val EMBEDDED_SETUP = "https://accounts.google.com/EmbeddedSetup"
 

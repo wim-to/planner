@@ -202,7 +202,7 @@ private fun ScheduleItem(a: AgendaItem, model: CalendarModel, onOpenEvent: (CalE
             )
         }
         Text(
-            if (a.allDay) stringResource(R.string.all_day) else Format.range(a.start, a.end),
+            if (a.allDay) stringResource(R.string.all_day) else Format.range(a),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 24.dp),

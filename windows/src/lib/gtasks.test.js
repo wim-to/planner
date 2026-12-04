@@ -81,3 +81,10 @@ test('a sign-in without the Tasks scope is recognised', () => {
   assert.equal(isScopeError(new ApiError('gtasks', 401, { error: { message: 'insufficient authentication scopes' } })), false);
   assert.equal(isScopeError(null), false);
 });
+
+test('a repeating task only the sync service shows opens Google Tasks itself', () => {
+  const g = taskFromGoogleTasks({ id: 'abc', title: 'Afval', due: '2026-12-06T00:00:00.000Z', status: 'needsAction', gOnly: true }, { projectId: 'p', listId: 'L', plans: {} });
+  assert.equal(g.url, 'https://tasks.google.com/');
+  const a = taskFromGoogleTasks({ id: 't1', status: 'needsAction' }, { projectId: 'p', listId: 'L', plans: {} });
+  assert.equal(a.url, 'https://tasks.google.com/task/t1');
+});

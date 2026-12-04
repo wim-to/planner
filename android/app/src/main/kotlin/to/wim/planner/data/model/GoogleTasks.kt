@@ -18,6 +18,9 @@ object GoogleTasks {
 
     fun fallbackUrl(id: String) = "https://tasks.google.com/task/$id"
 
+    /** Google Tasks itself: where a task without a link of its own opens. */
+    const val HOME = "https://tasks.google.com/"
+
     /** The day of a Google `due` value (`2026-12-01T00:00:00.000Z`): its first 10 characters. */
     fun dueDay(due: String?): String? = due?.take(10)?.takeIf { it.length == 10 }
 
@@ -42,7 +45,8 @@ object GoogleTasks {
         return Task(
             id = key(id),
             kind = SourceKind.GTASKS,
-            url = o.s("webViewLink")?.takeIf { it.isNotBlank() } ?: fallbackUrl(id),
+            // A repeating task only Google's sync service shows has no link that opens it (Wim, 2026-12-04).
+            url = if (o.b("gOnly") == true) HOME else o.s("webViewLink")?.takeIf { it.isNotBlank() } ?: fallbackUrl(id),
             projectId = projectId,
             sourceKey = source.key,
             title = o.s("title").orEmpty(),

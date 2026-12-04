@@ -158,4 +158,12 @@ class GoogleTasksTest {
             http.requests,
         )
     }
+
+    @Test
+    fun `a repeating task only the sync service shows opens Google Tasks itself`() {
+        val g = GoogleTasks.parseTask(json("""{"id":"abc","title":"Afval","gOnly":true}"""), "L1", source, "p1", null)!!
+        assertEquals("https://tasks.google.com/", g.url)
+        val a = GoogleTasks.parseTask(json("""{"id":"T9","title":"X"}"""), "L1", source, "p1", null)!!
+        assertEquals("https://tasks.google.com/task/T9", a.url)
+    }
 }

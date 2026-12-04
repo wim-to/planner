@@ -102,6 +102,13 @@ export function withGoogleTime(task, index, plans = {}) {
 }
 
 /**
+ * A Google task planned in Google Tasks itself: Google keeps no end, so Planner shows only the
+ * start (Wim, 2026-12-04); its block keeps its length in the calendar. Planned in Planner (a
+ * conscious choice), it keeps its end.
+ */
+export const startOnly = (task) => !!(task && task.src === 'gtasks' && task.planWhere === 'service');
+
+/**
  * The tasks of one Google Tasks list that only Google's sync service shows: the Tasks API leaves
  * most repeating tasks out. `list` is what the Tasks API gave for the list (Planner's tasks, ids
  * in the API's form). Google's list for it is the one holding those tasks; with none of them to go
