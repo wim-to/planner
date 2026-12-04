@@ -56,3 +56,11 @@ test('recurring: this and following ends the series before the instance', () => 
   const moved = shiftSeriesTimes(series, { start: new Date(2026, 11, 7, 10) }, new Date(2026, 11, 7, 14), new Date(2026, 11, 7, 16));
   assert.deepEqual([moved.start.getHours(), moved.end.getHours(), moved.start.getDate()], [14, 16, 2]);
 });
+
+test('recurring: moving the whole series a day over a clock change keeps its hour', () => {
+  process.env.TZ = 'Europe/Brussels';
+  // The clock goes forward on Sunday 29 March 2026: Saturday 10:00 to Sunday 10:00 is 23 hours.
+  const series = { start: new Date(2026, 0, 3, 10), end: new Date(2026, 0, 3, 11) };
+  const moved = shiftSeriesTimes(series, { start: new Date(2026, 2, 28, 10) }, new Date(2026, 2, 29, 10), new Date(2026, 2, 29, 11));
+  assert.deepEqual([moved.start.getDate(), moved.start.getHours(), moved.end.getHours()], [4, 10, 11]);
+});

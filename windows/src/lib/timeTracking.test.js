@@ -255,3 +255,11 @@ test('recent entries: the done ones of every project, newest first, at most 15; 
   assert.deepEqual(restartDetails(entry), { projectId: 'p', description: 'Mail', taskPageId: 't1', opdrachtId: 'o1', extraValues: { Klant: 'Acme' } });
   assert.deepEqual(restartDetails({ projectId: 'p', description: '', taskIds: [], opdrachtIds: [], extraValues: {} }), { projectId: 'p', description: '', taskPageId: null, opdrachtId: null, extraValues: {} });
 });
+
+test('entryFromPage reads a date without a time as that day here, as the phone does', () => {
+  process.env.TZ = 'America/New_York';
+  const cfg = { title: 'Name', date: 'Date', status: 'Status', running: 'Running' };
+  const page = { id: 'p', properties: { Name: { title: [] }, Date: { date: { start: '2026-12-04', end: '2026-12-05' } }, Status: { status: { name: 'Done' } } } };
+  const e = entryFromPage(page, cfg, 'proj');
+  assert.deepEqual([e.start.getDate(), e.start.getHours(), e.end.getDate(), e.end.getHours()], [4, 0, 5, 0]);
+});

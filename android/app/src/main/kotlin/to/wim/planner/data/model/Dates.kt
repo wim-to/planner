@@ -78,6 +78,16 @@ object Dates {
     }
 
     /**
+     * [ms] moved by as much as the clock shows between [from] and [to] in [zone] (a whole series
+     * that follows one moved instance). Measured on the clock, not in elapsed time: Saturday 10:00
+     * to Sunday 10:00 over a clock change is a day, not 23 or 25 hours.
+     */
+    fun shiftOnClock(ms: Long, from: Long, to: Long, zone: ZoneId): Long {
+        val local = { t: Long -> Instant.ofEpochMilli(t).atZone(zone).toLocalDateTime() }
+        return local(ms).plus(java.time.Duration.between(local(from), local(to))).atZone(zone).toInstant().toEpochMilli()
+    }
+
+    /**
      * [day] at [minuteOfDay] on the clock in [zone], the opposite of [minuteOfDay]. The minutes are
      * added to the local date and time, not to the moment of midnight: on the day the clock changes,
      * 14:00 is 840 minutes on the clock but 13 or 15 hours after midnight.
