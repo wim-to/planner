@@ -139,7 +139,9 @@ it. A ClickUp or Google Tasks source has one date; `dateIs` says whether it is t
   Google account it reads. Google tasks appear only once Google's times are read (the last ones are
   cached), never first without their time (Wim, 2026-12-04). Repeating tasks the Tasks API leaves
   out come from this access: per series its first open occurrence, which Planner plans but doesn't
-  complete, delete or edit (done in Google Tasks; Wim, 2026-12-04);
+  complete, delete or edit (done in Google Tasks; Wim, 2026-12-04); Openen in Google Tasks opens
+  tasks.google.com for them. A Google task planned in Google Tasks shows only its start, never an
+  end (Google keeps none); planned in Planner it keeps its end (Wim, 2026-12-04);
 - neither: the task has no dates in the service; its planning goes in the `planning` document.
 `openOnly` on every source (Wim, 2026-12-03, "Alleen onvoltooide taken", default true; missing =
 true): off, complete tasks load too (Notion: the complete pages edited in the last 90 days;
