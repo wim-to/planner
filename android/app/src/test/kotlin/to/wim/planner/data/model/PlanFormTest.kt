@@ -17,7 +17,7 @@ class PlanFormTest {
         CalEvent("slots", id, project, description = "Tijdslot van de Planner\nProject: $project", start = at(d, startMin), end = at(d, startMin + 120))
 
     @Test
-    fun `fields of a planning: empty, a whole day, or a day with start and end`() {
+    fun `fields of a planning are empty, a whole day, or a day with start and end`() {
         assertEquals(PlanFields(null, null, null), PlanForm.of(null, zone))
         assertEquals(PlanFields(day, null, null), PlanForm.of(Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), true), zone))
         assertEquals(PlanFields(day, 600, 690), PlanForm.of(Plan(at(day, 600), at(day, 690), false), zone))
@@ -34,7 +34,7 @@ class PlanFormTest {
     }
 
     @Test
-    fun `a start keeps the length; from the whole day it gets an hour; never past midnight`() {
+    fun `a start keeps the length, from the whole day it gets an hour, never past midnight`() {
         assertEquals(PlanFields(day, 840, 930), PlanForm.withStart(PlanFields(day, 600, 690), 840))
         assertEquals(PlanFields(day, 540, 600), PlanForm.withStart(PlanFields(day, null, null), 540))
         assertEquals(PlanFields(day, 1380, 1440), PlanForm.withStart(PlanFields(day, 1320, 1410), 1380))
@@ -50,7 +50,7 @@ class PlanFormTest {
     }
 
     @Test
-    fun `a slot picked puts the task into it; leaving it plans the task on its own`() {
+    fun `a slot picked puts the task into it and leaving it plans the task on its own`() {
         val s = slot("a", day, 600)
         val into = PlanForm.change(PlanFields(null, null, null), PlanFields(null, null, null), null, s, zone) as PlanChange.IntoSlot
         assertEquals(s.key, into.key)
