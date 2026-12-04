@@ -668,6 +668,8 @@ export default {
   'gtt.errRefused': 'Google rechaza este inicio de sesión. Consigue un nuevo oauth_token e inténtalo de nuevo.',
   'gtt.errOtherAccount': 'Planner no usa ninguna lista de tareas de esta cuenta de Google. Añade primero una de sus listas como fuente.',
   'gtt.matched': '{matched} de las {rows} tareas de abajo reconocidas en Planner.',
+  'gtt.notInPlanner': 'no está en Planner',
+  'gtt.samples': 'Estructura de las tareas repetidas (para Claude, sin texto)',
   'gtt.errExpired': 'Google ya no acepta el inicio de sesión. Vuelve a conectar.',
   'gtt.errUnreachable': 'No se puede contactar con el inicio de sesión de Google. Inténtalo más tarde.',
   'gtt.errInvalid': 'Indica una dirección de correo y el oauth_token.',

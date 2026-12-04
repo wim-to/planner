@@ -49,7 +49,8 @@ export function errorKey(e) {
 
 /**
  * What the test found, for Settings: the open tasks of the loaded Google Tasks lists with their
- * time or repeat, matched by id, sorted by day and time. `known` is Planner's task list.
+ * time or repeat, matched by id, sorted by day and time. `known` is Planner's task list; a row
+ * Planner doesn't know keeps the title Google gave (`known: false`).
  */
 export function testRows(times, known) {
   const byId = new Map((known || []).filter((x) => x.src === 'gtasks').map((x) => [x.id, x]));
@@ -57,7 +58,7 @@ export function testRows(times, known) {
   for (const [id, t] of Object.entries(times || {})) {
     if (!t || t.done || !(t.time || t.recurring)) continue;
     const task = byId.get(id) || (t.raw ? byId.get(t.raw) : undefined);
-    rows.push({ id, title: task ? task.title : null, date: t.date || null, time: t.time || null, recurring: !!t.recurring, rule: t.rule || null });
+    rows.push({ id, known: !!task, title: task ? task.title : t.title || null, date: t.date || null, time: t.time || null, recurring: !!t.recurring, rule: t.rule || null });
   }
   return rows.sort((a, b) => String(a.date || '9').localeCompare(String(b.date || '9')) || String(a.time || '').localeCompare(String(b.time || '')));
 }

@@ -1356,7 +1356,7 @@ function GtaskTimes() {
           </p>
           {rows.length > 0 && (
             <p className="muted small" style={{ margin: 0 }}>
-              {t('gtt.matched', { matched: rows.filter((r) => r.title !== null).length, rows: rows.length })}
+              {t('gtt.matched', { matched: rows.filter((r) => r.known).length, rows: rows.length })}
             </p>
           )}
           <div className="row" style={{ gap: 8 }}>
@@ -1373,6 +1373,7 @@ function GtaskTimes() {
                 <div key={r.id} className="list-row">
                   <span className="grow">
                     {r.title || t('gtt.unknownTask')}
+                    {!r.known && <span className="muted small">{` · ${t('gtt.notInPlanner')}`}</span>}
                     <br />
                     <span className="muted small">
                       {day(r.date)}, {r.time || t('gtt.allDay')}
@@ -1383,6 +1384,12 @@ function GtaskTimes() {
                 </div>
               ))}
             </div>
+          )}
+          {state.samples && state.samples.length > 0 && (
+            <details className="small">
+              <summary>{t('gtt.samples')}</summary>
+              <pre className="muted" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all', userSelect: 'text' }}>{JSON.stringify(state.samples)}</pre>
+            </details>
           )}
         </>
       )}

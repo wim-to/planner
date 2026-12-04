@@ -668,6 +668,8 @@ export default {
   'gtt.errRefused': 'Google refuse cette connexion. Récupérez un nouvel oauth_token et réessayez.',
   'gtt.errOtherAccount': 'Planner n’utilise aucune liste de tâches de ce compte Google. Ajoutez d’abord une de ses listes comme source.',
   'gtt.matched': '{matched} des {rows} tâches ci-dessous reconnues dans Planner.',
+  'gtt.notInPlanner': 'pas dans Planner',
+  'gtt.samples': 'Structure des tâches récurrentes (pour Claude, sans texte)',
   'gtt.errExpired': 'Google n’accepte plus la connexion. Connectez à nouveau.',
   'gtt.errUnreachable': 'La connexion Google est injoignable. Réessayez plus tard.',
   'gtt.errInvalid': 'Indiquez une adresse e-mail et l’oauth_token.',

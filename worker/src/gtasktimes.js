@@ -14,7 +14,9 @@
 //                               | 422 {error: 'refused', google, via} | 502 unreachable
 //   GET    /gtasktimes/tasks    -> 200 {connected: false} | {connected: true, tasks: {<task id as the
 //                               Tasks API names it>: {list, date, time, tz, at, done, recurring,
-//                               rule, raw: the private id, which the Tasks API may use instead}}}
+//                               rule, raw: the private id, which the Tasks API may use instead,
+//                               title}}, samples: the layout of a few repeating tasks, strings
+//                               replaced by fingerprints}
 //                               | 410 when Google no longer accepts the sign-in (it is removed)
 //   DELETE /gtasktimes/connect  -> 200 {}: forget it
 //
@@ -200,6 +202,22 @@ export const SYNC_READ_BODY = [
 const slot = (value, index) => (Array.isArray(value) && value.length > index ? value[index] : undefined);
 const pad = (n) => String(n).padStart(2, '0');
 
+/** A short fingerprint of a string: equal strings give equal fingerprints, the text stays out. */
+function fingerprint(value) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < value.length; i += 1) h = Math.imul(h ^ value.charCodeAt(i), 0x01000193) >>> 0;
+  return `#${h.toString(16).padStart(8, '0').slice(0, 6)}`;
+}
+
+/** A record's layout for the test, with every string replaced by its fingerprint. */
+export function skeleton(value, depth = 0) {
+  if (typeof value === 'string') return fingerprint(value);
+  if (!Array.isArray(value)) return value === undefined ? null : value;
+  if (depth > 6) return '…';
+  return value.slice(0, 30).map((v) => skeleton(v, depth + 1));
+}
+const MAX_SAMPLES = 4;
+
 /** The id the Tasks API uses for an id of the sync service (base64url, no padding). */
 export function publicId(value) {
   const bytes = new TextEncoder().encode(value);
@@ -234,6 +252,8 @@ export function decodeSync(raw) {
   }
   if (!Array.isArray(data) || !Array.isArray(data[0])) throw new Error('format');
   const tasks = {};
+  // For the test: the layout of a few repeating tasks, to find what ties occurrences to a series.
+  const samples = [];
   // Both forms of each list id, for the account check; `raws` counts the lists.
   const lists = new Set();
   const raws = new Set();
@@ -259,8 +279,11 @@ export function decodeSync(raw) {
       const rule = slot(details, 9);
       // The Tasks API names a task either by this private id or by its base64url form (both are
       // seen; HA-GTasks tries both), so the answer keeps both: the key and `raw`.
+      if (rule && samples.length < MAX_SAMPLES) samples.push(skeleton(record));
+      const title = slot(details, 1);
       tasks[publicId(id)] = {
         raw: id,
+        title: typeof title === 'string' ? title.slice(0, 200) : null,
         list: typeof list === 'string' ? publicId(list) : null,
         date: schedule ? schedule.date : Array.isArray(dayParts) && dayParts.length >= 3 ? `${dayParts[0]}-${pad(dayParts[1])}-${pad(dayParts[2])}` : null,
         time: schedule ? schedule.time : null,
@@ -273,7 +296,7 @@ export function decodeSync(raw) {
       };
     }
   }
-  return { tasks, lists, listCount: raws.size };
+  return { tasks, lists, listCount: raws.size, samples };
 }
 
 const randomHex = (bytes) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -403,5 +426,5 @@ export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socket
     if (again.token) read = await readSync(again.token, fetchImpl).catch(() => ({ status: 0 }));
   }
   if (read.status !== 200) return json(502, { error: 'refused', google: `Sync HTTP ${read.status}` });
-  return json(200, { connected: true, email: saved.email, tasks: read.data.tasks });
+  return json(200, { connected: true, email: saved.email, tasks: read.data.tasks, samples: read.data.samples });
 }
