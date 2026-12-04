@@ -399,6 +399,12 @@ running entries as stopped (Toggl stops them itself).
   chosen day's list below the month onto another day: an event keeps its time, a task becomes
   planned for the whole day.
 
+- **Where Planner opens** (Wim, 2026-12-03 and 2026-12-04, every platform): always on the Kalender
+  tab, on today, whatever tab or date was shown when it closed; the chosen view (Dag, Week, …)
+  stays. It also comes back there after it was out of sight for 10 minutes or more (Android: in the
+  background; Windows: minimized or closed to the tray; website: another tab or a minimized
+  browser). A quick look at another app keeps the place, and on Windows and the website an open
+  side panel keeps it too. Windows/web: `lib/startView.js`; Android: `StartView`.
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
   overlapping events side by side, an all-day row that is always there (low when empty) and is
   the one place to drop a task for a whole day (Wim, 2026-12-03: the date heading is no drop target), day headers on one line (weekday, date, logged time with a timer icon as "1 u 42"), past items

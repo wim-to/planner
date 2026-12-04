@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('plannerAPI', {
   setLocale: (locale) => ipcRenderer.send('app:setLocale', locale),
   onAuthChanged: subscribe('auth:changed'),
   onFocus: subscribe('window:focus'),
+  onAway: subscribe('window:away'),
   onAccentColorChanged: subscribe('appearance:accent'),
   setTimerState: (state) => ipcRenderer.send('timer:state', state),
   notify: (notification) => ipcRenderer.send('notify:show', notification),
