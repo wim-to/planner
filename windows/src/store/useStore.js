@@ -20,6 +20,7 @@ import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPag
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
+import { createGtaskTimesClient } from '../lib/gtasktimes.js';
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
@@ -446,6 +447,7 @@ export const useStore = create((set, get) => {
         request,
         google: { ...google, insert: writing(google.insert), patch: writing(google.patch), remove: writing(google.remove), move: writing(google.move) },
         calsync: createCalsyncClient(request),
+        gtasktimes: createGtaskTimesClient(request),
       };
       // Timer notifications on the phones: tied to the Google sign-in, which settings sync uses too.
       timerPush = createTimerPush({ send: (body) => platform.request('push', { method: 'POST', path: 'timer', body }), enabled: () => get().accounts.google.connected });
@@ -2115,6 +2117,8 @@ export const useStore = create((set, get) => {
       return next;
     },
     calsyncApi: () => api.calsync,
+    gtaskTimesApi: () => api.gtasktimes,
+    gtasksTasks: () => allTasks().filter((x) => x.src === 'gtasks'),
     async runCalsync() {
       const saved = await docs.settings.flush();
       if (!saved) {

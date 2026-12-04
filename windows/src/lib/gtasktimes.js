@@ -1,0 +1,67 @@
+// Google Tasks times, a test that is off until the user connects it (Wim, 2026-12-04; spec section 4,
+// "Google Tasks times (test)"). The Google Tasks API keeps only a task's day. The Planner server can
+// read the real time from Google's internal sync service with a sign-in the user pastes once
+// (worker/src/gtasktimes.js). This first step only reads and shows what it found in Settings.
+// Desktop and web only for now, like the calendar sync.
+
+/** Where the user gets the temporary sign-in token. */
+export const EMBEDDED_SETUP = 'https://accounts.google.com/EmbeddedSetup';
+
+/** The server calls, through the platform door (`request('gtasktimes', …)`). */
+export function createGtaskTimesClient(request) {
+  const call = async (method, path, body) => {
+    const r = await request('gtasktimes', { method, path, ...(body ? { body } : {}) });
+    if (r.status >= 200 && r.status < 300) return r.data || {};
+    const e = new Error((r.data && r.data.error) || `HTTP ${r.status}`);
+    e.status = r.status;
+    e.code = (r.data && r.data.error) || null;
+    e.google = (r.data && r.data.google) || null;
+    throw e;
+  };
+  return {
+    connect: (email, token) => call('POST', 'connect', { email: String(email).trim(), token: cleanToken(token) }),
+    disconnect: () => call('DELETE', 'connect'),
+    tasks: () => call('GET', 'tasks'),
+  };
+}
+
+/** The pasted cookie value: without spaces, quotes or a leading "oauth_token=". */
+export function cleanToken(value) {
+  return String(value || '')
+    .trim()
+    .replace(/^oauth_token=/, '')
+    .replace(/^["']|["']$/g, '')
+    .replace(/\s+/g, '');
+}
+
+/** The translation key for a failed server call. */
+export function errorKey(e) {
+  const code = e && e.code;
+  if (code === 'refused') return 'gtt.errRefused';
+  if (code === 'other_account') return 'gtt.errOtherAccount';
+  if (code === 'expired' || (e && e.status === 410)) return 'gtt.errExpired';
+  if (code === 'unreachable') return 'gtt.errUnreachable';
+  if (code === 'invalid_request') return 'gtt.errInvalid';
+  return 'gtt.errOther';
+}
+
+/**
+ * What the test found, for Settings: the open tasks of the loaded Google Tasks lists with their
+ * time or repeat, matched by id, sorted by day and time. `known` is Planner's task list.
+ */
+export function testRows(times, known) {
+  const byId = new Map((known || []).filter((x) => x.src === 'gtasks').map((x) => [x.id, x]));
+  const rows = [];
+  for (const [id, t] of Object.entries(times || {})) {
+    if (!t || t.done || !(t.time || t.recurring)) continue;
+    const task = byId.get(id);
+    rows.push({ id, title: task ? task.title : null, date: t.date || null, time: t.time || null, recurring: !!t.recurring, rule: t.rule || null });
+  }
+  return rows.sort((a, b) => String(a.date || '9').localeCompare(String(b.date || '9')) || String(a.time || '').localeCompare(String(b.time || '')));
+}
+
+/** Counts for the summary line. */
+export function testCounts(times) {
+  const open = Object.values(times || {}).filter((t) => t && !t.done);
+  return { tasks: open.length, timed: open.filter((t) => t.time).length, recurring: open.filter((t) => t.recurring).length };
+}

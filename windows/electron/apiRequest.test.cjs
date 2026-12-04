@@ -191,6 +191,20 @@ test('the account: checked, and its own token is used and renewed', async () => 
   assert.deepEqual(auth.calls, ['google:0'], 'only the refused account is renewed');
 });
 
+test('Google Tasks times: only connect, forget and read, on the Planner server with the main Google account', async () => {
+  const seen = [];
+  const api = createApi({ auth: fakeAuth({ google: 'g1' }), fetchImpl: async (url, init) => (seen.push({ url, init }), { status: 200, text: async () => '{}' }) });
+  await api.request('gtasktimes', { method: 'POST', path: 'connect', body: { email: 'a@b.c', token: 't' } });
+  assert.equal(seen[0].url, 'https://planner.wim.to/gtasktimes/connect');
+  assert.equal(seen[0].init.headers.Authorization, 'Bearer g1');
+  await api.request('gtasktimes', { method: 'GET', path: 'tasks' });
+  assert.equal(seen[1].url, 'https://planner.wim.to/gtasktimes/tasks');
+  await api.request('gtasktimes', { method: 'DELETE', path: 'connect' });
+  assert.throws(() => validate('gtasktimes', { method: 'GET', path: 'connect' }));
+  assert.throws(() => validate('gtasktimes', { method: 'POST', path: 'tasks' }));
+  assert.throws(() => validate('gtasktimes', { method: 'GET', path: 'tasks', acct: 'a1234567890' }));
+});
+
 test('calendar sync: only its five calls; turning it on adds the refresh token here', async () => {
   const seen = [];
   const auth = { ...fakeAuth({ google: 'g1' }), refreshToken: () => 'r1' };

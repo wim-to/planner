@@ -1032,3 +1032,23 @@ was enabled and the scopes added in Google Cloud on 2026-12-03. The list stays i
 device (not in the offline copy, not on the server). A sign-in from before keeps working and
 offers to sign in to Google again. The directory scope is harmless for a personal Gmail account
 (Google refuses that call, which is left out).
+
+## 2026-12-04: Google Tasks times through an unofficial Google access (test)
+
+The Google Tasks API keeps only a task's day; Planner kept its own time next to it. Wim asked for
+the real time in Google Tasks and, after hearing the risks (undocumented, against Google's terms,
+a key to the whole Google account on the server, may stop at any time), chose to try it as an
+option that stays off until connected. The route follows github.com/CU-Jon/HA-GTasks (Apache-2.0,
+November 2026): the temporary `oauth_token` cookie from accounts.google.com/EmbeddedSetup is
+exchanged once at `android.clients.google.com/auth` for an Android master token, which gives access
+tokens as the Google Tasks app (`com.google.android.apps.tasks`), which reads
+`tasks-pa.clients6.google.com` (`TasksApiService/Sync`). So the worker reaches two more Google hosts,
+and stores one more kind of sign-in (`gtt:<googleSub>`, sealed like the others); Wim approved both
+with this test. That sign-in endpoint refuses clients that offer ALPN, which `fetch()` always does,
+so the worker writes the request by hand over a TLS socket (`cloudflare:sockets`) and falls back to
+`fetch()` only when no socket opens; the error it returns says which way Google refused. The
+connect step checks that the pasted account is the one Planner is signed in with (the list ids
+must match the Tasks API's). First step: reading only, shown in Settings on desktop and web; using
+the times in the calendar, writing them, and Android follow once the test shows it works. No new
+dependency.
+

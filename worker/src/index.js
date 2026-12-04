@@ -6,6 +6,8 @@
 //                                       (tokens.js, KV), so they follow the Google account
 //  - /calsync/...                       calendar sync: copies events between calendars (calsync.js,
 //                                       also run every 15 minutes by the cron trigger)
+//  - /gtasktimes/...                    Google Tasks times, a test that is off until connected
+//                                       (gtasktimes.js; the sign-in is sealed in KV)
 //  - /push/...                          timer notifications on the phones through Firebase Cloud
 //                                       Messaging (push.js, fcm.js; phone tokens per Google account in KV)
 //  - everything else                    the web version itself (../web/dist, built from windows/)
@@ -21,6 +23,7 @@ import { handleSync } from './sync.js';
 import { handleCalsync, scheduledCalsync } from './calsync.js';
 import { handleTokens } from './tokens.js';
 import { handlePush } from './push.js';
+import { handleGtaskTimes } from './gtasktimes.js';
 
 const json = (status, body) =>
   new Response(JSON.stringify(body), {
@@ -99,6 +102,7 @@ export async function handleRequest(request, env, fetchImpl = fetch, { wait } = 
   if (url.pathname === '/tokens' || url.pathname.startsWith('/tokens/')) return handleTokens(request, env, fetchImpl, undefined, wait);
   if (url.pathname.startsWith('/calsync/')) return handleCalsync(request, env, fetchImpl);
   if (url.pathname.startsWith('/push/')) return handlePush(request, env, fetchImpl);
+  if (url.pathname.startsWith('/gtasktimes/')) return handleGtaskTimes(request, env, fetchImpl);
   if (env.ASSETS) return env.ASSETS.fetch(request);
   return json(404, { error: 'not_found' });
 }
