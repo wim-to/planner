@@ -84,6 +84,7 @@ import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.data.model.TaskGrouping
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimeTracking
+import to.wim.planner.data.model.WidgetLine
 import to.wim.planner.data.repo.PlannerState
 import to.wim.planner.notify.Notifications
 import to.wim.planner.notify.TimerReceiver
