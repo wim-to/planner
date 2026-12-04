@@ -36,7 +36,7 @@
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
     <string name="color">Colour</string>
-    <string name="color_default">Calendar colour</string>
+    <string name="color_default">Calendar color</string>
 
     <!-- Calendar -->
     <string name="today">Today</string>
@@ -331,7 +331,7 @@
     <string name="onboarding_sources">Where are your tasks?</string>
     <string name="onboarding_sources_body">Connect Notion, ClickUp or both. You can skip this.</string>
     <string name="onboarding_project">Your first project</string>
-    <string name="onboarding_project_body">A project groups tasks from Notion or ClickUp under one name and colour.</string>
+    <string name="onboarding_project_body">A project groups tasks from Notion or ClickUp under one name and color.</string>
 
     <!-- Widgets -->
     <string name="widget_today_name">Today</string>
@@ -369,7 +369,7 @@
     <string name="color_lavender">Lavender</string>
     <string name="color_grape">Grape</string>
     <string name="color_graphite">Graphite</string>
-    <string name="color_custom">Custom colour</string>
+    <string name="color_custom">Custom color</string>
     <string name="color_hex">Hex code</string>
     <string name="color_hue">Hue</string>
     <string name="event_title_hint">Add title</string>
