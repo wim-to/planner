@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanToken, createGtaskTimesClient, errorKey, testCounts, testRows } from './gtasktimes.js';
+import { cleanToken, connectHints, createGtaskTimesClient, errorKey, testCounts, testRows } from './gtasktimes.js';
 
 test('cleanToken accepts the cookie as copied from the browser', () => {
   assert.equal(cleanToken('  oauth2_4/abc  '), 'oauth2_4/abc');
@@ -23,7 +23,7 @@ test('the client calls the three server routes and keeps the error code', async 
     ['gtasktimes', 'GET', 'tasks'],
     ['gtasktimes', 'DELETE', 'connect'],
   ]);
-  assert.deepEqual(seen[0][1].body, { email: 'a@b.c', token: 'x' });
+  assert.deepEqual(seen[0][1].body, { email: 'a@b.c', token: 'x', lists: [] });
 });
 
 test('errorKey names every server answer', () => {
@@ -50,4 +50,17 @@ test('testRows: open tasks with a time or a repeat, with Planner\'s title, by da
   assert.equal(rows[1].title, null);
   assert.equal(rows[0].rule, '[1]');
   assert.deepEqual(testCounts(times), { tasks: 4, timed: 2, recurring: 1 });
+});
+
+test('testRows also matches the private id the Tasks API may use', () => {
+  const rows = testRows({ cHJpdg: { raw: 'priv', date: '2026-12-06', time: '20:00' } }, [{ src: 'gtasks', id: 'priv', title: 'Sporten' }]);
+  assert.equal(rows[0].title, 'Sporten');
+});
+
+test('connectHints: the lists of Planner\'s Google Tasks sources and the account they use most', () => {
+  const accounts = [{ acct: 'main', name: 'work@x.be', main: true }, { acct: 'aextra00001', name: 'me@gmail.com' }];
+  const sources = [{ type: 'gtasks', id: 'L1', acct: 'aextra00001' }, { type: 'gtasks', id: 'L2', acct: 'aextra00001' }, { type: 'gtasks', id: 'L3' }, { type: 'notion', id: 'n' }];
+  assert.deepEqual(connectHints(sources, accounts), { lists: ['L1', 'L2', 'L3'], email: 'me@gmail.com' });
+  assert.deepEqual(connectHints([], accounts), { lists: [], email: 'work@x.be' });
+  assert.deepEqual(connectHints(null, null), { lists: [], email: '' });
 });

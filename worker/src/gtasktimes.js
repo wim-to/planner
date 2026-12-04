@@ -4,15 +4,18 @@
 // real time. It is undocumented and against Google's terms, and Wim chose to try it knowing that
 // (docs/decisions.md). Reading only: nothing is written to Google Tasks here.
 //
-//   POST   /gtasktimes/connect  {email, token}  token: the temporary `oauth_token` cookie from
+//   POST   /gtasktimes/connect  {email, token, lists?}  token: the temporary `oauth_token` cookie from
 //                               accounts.google.com/EmbeddedSetup. Exchanged once for an Android
-//                               master token, checked against the caller's own task lists and stored
+//                               master token, checked against `lists` (the Tasks API ids of the
+//                               app's Google Tasks sources, any of its Google accounts; without
+//                               them the main account's own lists) and stored
 //                               sealed. -> 200 {lists, tasks, timed}
 //                               | 400 invalid_request | 403 other_account
 //                               | 422 {error: 'refused', google, via} | 502 unreachable
 //   GET    /gtasktimes/tasks    -> 200 {connected: false} | {connected: true, tasks: {<task id as the
 //                               Tasks API names it>: {list, date, time, tz, at, done, recurring,
-//                               rule}}} | 410 when Google no longer accepts the sign-in (it is removed)
+//                               rule, raw: the private id, which the Tasks API may use instead}}}
+//                               | 410 when Google no longer accepts the sign-in (it is removed)
 //   DELETE /gtasktimes/connect  -> 200 {}: forget it
 //
 // Auth is the caller's main Google access token, as /sync. Stored in KV (binding SYNC) under
@@ -231,7 +234,9 @@ export function decodeSync(raw) {
   }
   if (!Array.isArray(data) || !Array.isArray(data[0])) throw new Error('format');
   const tasks = {};
+  // Both forms of each list id, for the account check; `raws` counts the lists.
   const lists = new Set();
+  const raws = new Set();
   for (const wrapper of data[0]) {
     if (!Array.isArray(wrapper)) continue;
     for (const record of wrapper) {
@@ -239,16 +244,23 @@ export function decodeSync(raw) {
       const details = slot(record, 1);
       if (typeof id !== 'string' || !id || !Array.isArray(details)) continue;
       if (typeof slot(details, 0) === 'string') {
-        lists.add(publicId(id));
+        lists.add(publicId(id)).add(id);
+        raws.add(id);
         continue;
       }
       if (![undefined, null, 0, 1].includes(slot(details, 0))) continue;
       const list = slot(record, 3);
-      if (typeof list === 'string') lists.add(publicId(list));
+      if (typeof list === 'string') {
+        lists.add(publicId(list)).add(list);
+        raws.add(list);
+      }
       const schedule = decodeSchedule(slot(record, 8));
       const dayParts = slot(details, 3);
       const rule = slot(details, 9);
+      // The Tasks API names a task either by this private id or by its base64url form (both are
+      // seen; HA-GTasks tries both), so the answer keeps both: the key and `raw`.
       tasks[publicId(id)] = {
+        raw: id,
         list: typeof list === 'string' ? publicId(list) : null,
         date: schedule ? schedule.date : Array.isArray(dayParts) && dayParts.length >= 3 ? `${dayParts[0]}-${pad(dayParts[1])}-${pad(dayParts[2])}` : null,
         time: schedule ? schedule.time : null,
@@ -261,7 +273,7 @@ export function decodeSync(raw) {
       };
     }
   }
-  return { tasks, lists };
+  return { tasks, lists, listCount: raws.size };
 }
 
 const randomHex = (bytes) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -352,15 +364,17 @@ export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socket
     if (!access.token) return json(422, { error: 'refused', google: access.error, via: access.via, step: 'access' });
     const read = await readSync(access.token, fetchImpl).catch(() => ({ status: 0 }));
     if (read.status !== 200) return json(422, { error: 'refused', google: `Sync HTTP ${read.status}`, step: 'sync' });
-    // The pasted sign-in must be the same Google account Planner is signed in with.
-    const mine = await ownLists(request, fetchImpl);
+    // The pasted sign-in must be a Google account whose task lists Planner uses: the lists the app
+    // sends (its Google Tasks sources, of any Google account), else the main account's own lists.
+    const sent = Array.isArray(body.lists) ? body.lists.filter((id) => typeof id === 'string' && id && id.length <= 200).slice(0, 200) : [];
+    const mine = sent.length ? sent : await ownLists(request, fetchImpl);
     if (mine && mine.length && !mine.some((id) => read.data.lists.has(id))) {
       accessCache.delete(sub);
       return json(403, { error: 'other_account' });
     }
     await env.SYNC.put(key, await seal(JSON.stringify(saved), env.STATE_SECRET));
     const all = Object.values(read.data.tasks);
-    return json(200, { lists: read.data.lists.size, tasks: all.length, timed: all.filter((x) => x.time).length });
+    return json(200, { lists: read.data.listCount, tasks: all.length, timed: all.filter((x) => x.time).length });
   }
 
   // GET tasks

@@ -2183,6 +2183,7 @@ export const useStore = create((set, get) => {
     calsyncApi: () => api.calsync,
     gtaskTimesApi: () => api.gtasktimes,
     gtasksTasks: () => allTasks().filter((x) => x.src === 'gtasks'),
+    gtasksSources: () => get().settings.projects.flatMap((p) => p.sources.filter((x) => x.type === 'gtasks')),
     async runCalsync() {
       const saved = await docs.settings.flush();
       if (!saved) {

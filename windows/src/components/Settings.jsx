@@ -16,7 +16,7 @@ import { ExtraInput } from './ExtraFields.jsx';
 import { dateProps } from '../lib/notion.js';
 import { TOGGL_SCOPES } from '../lib/toggl.js';
 import { isScopeError } from '../lib/google.js';
-import { EMBEDDED_SETUP, errorKey, testCounts, testRows } from '../lib/gtasktimes.js';
+import { EMBEDDED_SETUP, connectHints, errorKey, testCounts, testRows } from '../lib/gtasktimes.js';
 import { parseYMD } from '../lib/dates.js';
 import { ColorPicker, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
 
@@ -1354,6 +1354,11 @@ function GtaskTimes() {
           <p className="small" style={{ margin: 0 }}>
             {t('gtt.summary', { email: state.email || '', tasks: counts.tasks, timed: counts.timed, recurring: counts.recurring })}
           </p>
+          {rows.length > 0 && (
+            <p className="muted small" style={{ margin: 0 }}>
+              {t('gtt.matched', { matched: rows.filter((r) => r.title !== null).length, rows: rows.length })}
+            </p>
+          )}
           <div className="row" style={{ gap: 8 }}>
             <button type="button" className="btn small" disabled={busy} aria-busy={busy} onClick={read}>
               {busy ? t('common.loading') : t('gtt.readAgain')}
@@ -1398,10 +1403,12 @@ function GtaskTimes() {
 /** Pasting the temporary sign-in, in the side panel (never a popup). */
 function GtaskTimesPanel({ onClose, onConnected }) {
   const t = useT();
-  const main = useStore((s) => (s.accounts.list.google || []).find((a) => a.main));
+  const googleAccounts = useStore((s) => s.accounts.list.google);
   const platform = useStore((s) => s.platform);
-  const { gtaskTimesApi } = useStore.getState();
-  const [email, setEmail] = useState((main && main.name) || '');
+  const { gtaskTimesApi, gtasksSources } = useStore.getState();
+  // The Google account of Planner's Google Tasks lists, which may be an extra one.
+  const [hints] = useState(() => connectHints(gtasksSources(), googleAccounts));
+  const [email, setEmail] = useState(hints.email);
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -1410,7 +1417,7 @@ function GtaskTimesPanel({ onClose, onConnected }) {
     setBusy(true);
     setError(null);
     try {
-      onConnected(await gtaskTimesApi().connect(email, token));
+      onConnected(await gtaskTimesApi().connect(email, token, hints.lists));
     } catch (err) {
       setError(err);
     } finally {
