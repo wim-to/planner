@@ -217,6 +217,9 @@
     <string name="error_source">Impossibile caricare %1$s.</string>
     <string name="error_offline_source">%1$s: offline, vengono mostrati gli ultimi dati noti.</string>
     <string name="error_signed_out_source">%1$s: accedi di nuovo a %2$s.</string>
+    <string name="error_not_connected_source">%1$s: non collegato a %2$s su questo telefono.</string>
+    <string name="error_accounts_sync_source">%1$s: impossibile recuperare i tuoi collegamenti dal server di Planner (%2$s).</string>
+    <string name="accounts_sync_failed">Impossibile recuperare i tuoi collegamenti dal server di Planner (%1$s).</string>
 
     <!-- Settings -->
     <string name="settings">Impostazioni</string>

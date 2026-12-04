@@ -711,7 +711,7 @@ class PlannerRepository(
                 val oldRaw = old.togglRaw.filter { it.acct == acct }
                 val stamp = old.togglStamps[acct] ?: TogglStamp()
                 if (!accounts.isConnected(Service.TOGGL, acct)) {
-                    for ((p, _) in mine) errors["toggl:${p.id}"] = errorOf(NotSignedInException(Service.TOGGL), Service.TOGGL, p.name)
+                    for ((p, _) in mine) errors["toggl:${p.id}"] = errorOf(NotSignedInException(Service.TOGGL, acct), Service.TOGGL, p.name)
                     return@async Triple(acct, emptyList<TogglRawEntry>(), null)
                 }
                 val myStale = stale.filter { Toggl.accountOf(s.projects, it) == acct }
@@ -772,7 +772,7 @@ class PlannerRepository(
                     try {
                         when (src) {
                             is NotionSource -> {
-                                if (!accounts.isConnected(Service.NOTION, src.acct)) throw NotSignedInException(Service.NOTION)
+                                if (!accounts.isConnected(Service.NOTION, src.acct)) throw NotSignedInException(Service.NOTION, src.acct)
                                 val client = notion.account(src.acct)
                                 val sc = client.schema(src.db)
                                 schemas[sc.id] = sc
@@ -783,7 +783,7 @@ class PlannerRepository(
                                 }
                             }
                             is ClickUpSource -> {
-                                if (!accounts.isConnected(Service.CLICKUP, src.acct)) throw NotSignedInException(Service.CLICKUP)
+                                if (!accounts.isConnected(Service.CLICKUP, src.acct)) throw NotSignedInException(Service.CLICKUP, src.acct)
                                 val team = src.team ?: src.id
                                 val user = cuUsers[src.acct ?: Accounts.FIRST]
                                 val cuZone = zoneOf(user)
@@ -792,7 +792,7 @@ class PlannerRepository(
                                 }
                             }
                             is GoogleTasksSource -> {
-                                if (!accounts.isConnected(Service.GOOGLE, src.acct)) throw NotSignedInException(Service.GOOGLE)
+                                if (!accounts.isConnected(Service.GOOGLE, src.acct)) throw NotSignedInException(Service.GOOGLE, src.acct)
                                 gtasks.account(src.acct).tasks(src.id, src.openOnly).mapNotNull { o ->
                                     GoogleTasks.parseTask(o, src.id, src, p.id, plans[o.s("id")])?.let { TaskDates.withModel(it, TaskDates.model(src), plans) }
                                 }
@@ -831,7 +831,7 @@ class PlannerRepository(
             async {
                 val cfg = p.time!!
                 try {
-                    if (!accounts.isConnected(Service.NOTION, cfg.acct)) throw NotSignedInException(Service.NOTION)
+                    if (!accounts.isConnected(Service.NOTION, cfg.acct)) throw NotSignedInException(Service.NOTION, cfg.acct)
                     val client = notion.account(cfg.acct)
                     val sc = client.schema(cfg.db)
                     schemas[sc.id] = sc
@@ -873,7 +873,7 @@ class PlannerRepository(
             async {
                 val cfg = p.time!!
                 try {
-                    if (!accounts.isConnected(Service.NOTION, cfg.acct)) throw NotSignedInException(Service.NOTION)
+                    if (!accounts.isConnected(Service.NOTION, cfg.acct)) throw NotSignedInException(Service.NOTION, cfg.acct)
                     val type = statusType(cfg)
                     notion.account(cfg.acct).query(cfg.db, TimeTracking.recentFilter(cfg, type), TimeTracking.recentSorts(cfg), maxPages = 1).mapNotNull { TimeTracking.parseEntry(it, cfg, p.id, z) }
                 } catch (e: Exception) {
@@ -910,7 +910,7 @@ class PlannerRepository(
             async {
                 val cfg = p.time!!
                 try {
-                    if (!accounts.isConnected(Service.NOTION, cfg.acct)) throw NotSignedInException(Service.NOTION)
+                    if (!accounts.isConnected(Service.NOTION, cfg.acct)) throw NotSignedInException(Service.NOTION, cfg.acct)
                     notion.account(cfg.acct).query(cfg.db, TimePeriods.filter(cfg, firstDay, endDay), TimePeriods.sorts(cfg), maxPages = 10)
                         .mapNotNull { TimeTracking.parseEntry(it, cfg, p.id, z) }
                 } catch (e: Exception) {
@@ -929,7 +929,7 @@ class PlannerRepository(
                 val stamp = togglPeriodStamps[acct] ?: TogglStamp()
                 if (!TogglThrottle.shouldLoad(stamp.at, stamp.from, stamp.to, from, to, now, force)) return@async kept()
                 try {
-                    if (!accounts.isConnected(Service.TOGGL, acct)) throw NotSignedInException(Service.TOGGL)
+                    if (!accounts.isConnected(Service.TOGGL, acct)) throw NotSignedInException(Service.TOGGL, acct)
                     val raw = toggl.account(acct).timeEntries(from, to, acct)
                     togglPeriodStamps[acct] = TogglStamp(now, from, to)
                     Toggl.entries(raw, s.projects, catalog).filter { e -> mine.any { it.id == e.projectId } }
@@ -2346,12 +2346,32 @@ class PlannerRepository(
 
     private fun errorOf(e: Throwable, service: Service?, label: String): LoadError = when (e) {
         is ApiException -> if (GoogleScope.isScopeError(e.code, e.body)) LoadError(Service.GOOGLE, label, false, GOOGLE_SCOPE) else LoadError(e.service ?: service, label, e.offline, if (e.rateLimited) RATE_LIMITED else e.message)
-        is NotSignedInException -> LoadError(e.service, label, false, "signed_out")
+        is NotSignedInException -> LoadError(e.service, label, false, signedOutDetail(accounts.status(e.service, e.acct), accounts.serverProblem.value))
         else -> LoadError(service, label, e is java.io.IOException, e.message)
     }
 
     companion object {
         const val DEBOUNCE_MS = 1000L
+
+        /** [LoadError.detail] of an account that has to sign in again. */
+        const val SIGNED_OUT = "signed_out"
+
+        /** [LoadError.detail] of an account this phone doesn't have (any more). */
+        const val NOT_CONNECTED = "not_connected"
+
+        /** [LoadError.detail] prefix: this phone's accounts could not be fetched from the Planner server; the reason follows. */
+        const val ACCOUNTS_SYNC = "accounts_sync:"
+
+        /**
+         * Why an account can't be used: it has to sign in again only when it is marked expired; one
+         * this phone lacks is "not connected", or the server's list failed (v1.9.0: every connection
+         * said "meld je opnieuw aan" while the phone just couldn't fetch them).
+         */
+        fun signedOutDetail(status: to.wim.planner.data.auth.AccountStatus, serverProblem: String?): String = when {
+            status == to.wim.planner.data.auth.AccountStatus.EXPIRED -> SIGNED_OUT
+            serverProblem != null -> ACCOUNTS_SYNC + serverProblem
+            else -> NOT_CONNECTED
+        }
 
         /** [LoadError.detail] of a Toggl call that was refused for too many calls. */
         const val RATE_LIMITED = "rate_limited"

@@ -220,7 +220,14 @@ The apps (web, Windows, Android, the same behaviour):
 - Migration: a device with a Notion or ClickUp sign-in from before the server kept them (with its
   own refresh token) that finds none on the server uploads it once (PUT, refresh token included)
   and then drops the refresh token. An account that came from the server and is gone there was
-  disconnected elsewhere: it is removed, never uploaded back.
+  disconnected elsewhere: it is removed, never uploaded back. Android removes it only when two lists
+  in a row leave it out, so one wrong answer doesn't sign the phone out. An answer without an
+  `accounts` object is no list; the worker answers 500 rather than leave accounts out when it can't
+  read its index.
+- When `GET /tokens` fails, Android says why instead of "sign in again": Settings › Accounts shows
+  "Je verbindingen konden niet opgehaald worden van de Planner-server (<reason>)" and a source whose
+  account is missing shows the same reason in the error bar. "Meld je opnieuw aan bij …" is only for
+  an account marked expired; one the phone doesn't have says "niet verbonden met … op deze telefoon".
 - **Settings › Accounts** lists the main Google account first with the label **Hoofdaccount** and
   only **Afmelden** (signing out of the main account removes this device's copies of every
   account; they come back with the next sign-in. It also clears, on that device only, the local

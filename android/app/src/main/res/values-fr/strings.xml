@@ -217,6 +217,9 @@
     <string name="error_source">Impossible de charger %1$s.</string>
     <string name="error_offline_source">%1$s : hors ligne, dernières données connues affichées.</string>
     <string name="error_signed_out_source">%1$s : reconnectez-vous à %2$s.</string>
+    <string name="error_not_connected_source">%1$s : non connecté à %2$s sur ce téléphone.</string>
+    <string name="error_accounts_sync_source">%1$s : impossible de récupérer vos connexions sur le serveur Planner (%2$s).</string>
+    <string name="accounts_sync_failed">Impossible de récupérer vos connexions sur le serveur Planner (%1$s).</string>
 
     <!-- Settings -->
     <string name="settings">Paramètres</string>
