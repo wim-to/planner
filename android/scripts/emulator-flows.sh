@@ -659,8 +659,8 @@ check_tap tasks-filter "Taken filteren" --contains
 check_steady tasks-filter-still Klaar
 back
 check_tap new-task "Nieuwe taak"
-check_steady new-task-still Annuleren
-check_tap new-task-cancel Annuleren
+check_steady new-task-still Sluiten
+check_tap new-task-close Sluiten
 check_tap time Tijd --last
 check_tap time-filter "Tijd filteren" --contains
 check_steady time-filter-still Klaar
