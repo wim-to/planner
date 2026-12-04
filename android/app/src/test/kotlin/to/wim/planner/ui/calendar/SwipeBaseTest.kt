@@ -67,4 +67,65 @@ class SwipeBaseTest {
         }
         assertEquals(LocalDate.of(2027, 3, 8), base)
     }
+
+    /** The grid as [TimeGrid] drives it: a swipe commits and tells, the view model answers later. */
+    private class Grid(var base: LocalDate) {
+        val echoes = SwipeEchoes()
+
+        fun swipe(columns: Int) {
+            base = SwipeBase.afterSettle(base, columns)
+            echoes.told(base)
+        }
+
+        fun answer(first: LocalDate, gliding: Boolean) {
+            if (echoes.own(first)) return
+            SwipeBase.follow(base, first, gliding)?.let { base = it }
+        }
+    }
+
+    @Test
+    fun `an answer to an earlier swipe that arrives during the next drag pulls nothing back`() {
+        // The emulator run of 2026-12-04: five quick swipes moved four weeks. The view model's
+        // answer to swipe 1 came while the finger dragged swipe 3 (no glide runs then).
+        val start = LocalDate.of(2026, 12, 28)
+        val grid = Grid(start)
+        grid.swipe(7)
+        grid.swipe(7)
+        grid.answer(start.plusDays(7), gliding = false)
+        assertEquals(start.plusDays(14), grid.base)
+        grid.swipe(7)
+        grid.swipe(7)
+        grid.swipe(7)
+        // The view model skipped a few and answers with the last one.
+        grid.answer(start.plusDays(35), gliding = false)
+        assertEquals(LocalDate.of(2027, 2, 1), grid.base)
+    }
+
+    @Test
+    fun `back and forth over the same week still ends where the last swipe went`() {
+        val start = LocalDate.of(2026, 12, 28)
+        val grid = Grid(start)
+        grid.swipe(7)
+        grid.swipe(-7)
+        grid.swipe(7)
+        grid.answer(start.plusDays(7), gliding = false)
+        grid.answer(start, gliding = false)
+        grid.answer(start.plusDays(7), gliding = false)
+        assertEquals(start.plusDays(7), grid.base)
+    }
+
+    @Test
+    fun `a day picked elsewhere still takes over after swipes`() {
+        val start = LocalDate.of(2026, 12, 28)
+        val today = LocalDate.of(2026, 12, 3)
+        val grid = Grid(start)
+        grid.swipe(7)
+        grid.answer(start.plusDays(7), gliding = false)
+        grid.answer(today, gliding = false)
+        assertEquals(today, grid.base)
+        // And one picked while an answer was still expected.
+        grid.swipe(7)
+        grid.answer(start, gliding = false)
+        assertEquals(start, grid.base)
+    }
 }

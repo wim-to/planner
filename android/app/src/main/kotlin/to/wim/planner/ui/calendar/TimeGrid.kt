@@ -511,6 +511,7 @@ private class GridSwipe(first: LocalDate) {
     val offset = Animatable(0f)
     var base by mutableStateOf(first)
         private set
+    private val echoes = SwipeEchoes()
 
     suspend fun dragBy(amount: Float, max: Float) {
         offset.snapTo((offset.value + amount).coerceIn(-max, max))
@@ -523,6 +524,7 @@ private class GridSwipe(first: LocalDate) {
     suspend fun commit(columns: Int, columnPx: Float) {
         if (columns == 0) return
         base = SwipeBase.afterSettle(base, columns)
+        echoes.told(base)
         offset.snapTo(SwipeBase.offsetAfterCommit(offset.value, columns, columnPx))
     }
 
@@ -537,6 +539,8 @@ private class GridSwipe(first: LocalDate) {
 
     /** The view model's first day: taken over when it differs and no swipe is settling. */
     suspend fun follow(first: LocalDate) {
+        // The grid's own step coming back, maybe an older one than it shows by now: never a reason to move.
+        if (echoes.own(first)) return
         val next = SwipeBase.follow(base, first, offset.isRunning) ?: return
         base = next
         offset.snapTo(0f)
