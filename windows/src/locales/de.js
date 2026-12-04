@@ -178,6 +178,7 @@ export default {
 
   'task.noPlanningProp': 'Diese Notion-Datenbank hat keine Datumseigenschaft für die Planung.',
   'task.deadline': 'Fälligkeit',
+  'task.deadlineTime': 'Uhrzeit',
   'task.planned': 'eingeplant',
   'task.plannedAt': 'Eingeplant für {when}',
   'task.new': 'Aufgabe hinzufügen',

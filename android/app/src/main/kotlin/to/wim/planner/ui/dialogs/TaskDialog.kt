@@ -51,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -69,6 +70,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import to.wim.planner.R
 import to.wim.planner.data.model.TaskDates
+import to.wim.planner.data.model.Facets
+import to.wim.planner.data.model.NewKinds
+import to.wim.planner.data.model.NotionProps
 import to.wim.planner.data.api.ClickUpClient
 import to.wim.planner.data.api.CuStatus
 import to.wim.planner.data.api.NotionSchema
@@ -91,6 +95,7 @@ import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.data.model.GoogleTasks
 import to.wim.planner.ui.components.ChoiceField
 import to.wim.planner.ui.components.ConfirmDialog
+import to.wim.planner.ui.components.DeadlineTimeButton
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.DatePickerButton
 import to.wim.planner.ui.components.FullScreenDialog
@@ -99,7 +104,7 @@ import to.wim.planner.ui.components.TimePickerButton
 import to.wim.planner.viewmodel.PlannerViewModel
 
 /** What the task screen holds while it is open: the loaded choices and what was changed. Kept over a rotation. */
-private class TaskForm(task: Task) {
+private class TaskForm(task: Task, cuDueMinute: Int?) {
     // Notion: the page's own properties. ClickUp: statuses and members of the list.
     var schema by mutableStateOf<NotionSchema?>(null)
     var loaded by mutableStateOf(false)
@@ -110,6 +115,9 @@ private class TaskForm(task: Task) {
     var statuses by mutableStateOf<List<CuStatus>>(emptyList())
     var cuStatus by mutableStateOf(task.status)
     var cuDue by mutableStateOf(Dates.parseDay(task.deadline))
+    var cuDueMin by mutableStateOf(cuDueMinute)
+    /** Notion: the page's relation properties, each with the keys of the related pages (their titles are read separately). */
+    var relations by mutableStateOf<List<Pair<String, List<String>>>>(emptyList())
     var cuPeople by mutableStateOf(task.people.map { it.id }.toSet())
     var gtTitle by mutableStateOf(task.title)
     var gtNotes by mutableStateOf(task.notes.orEmpty())
@@ -128,7 +136,9 @@ private class PlanDraft(val saved: PlanFields, val savedSlot: CalEvent?) {
 fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry) -> Unit, onStartTimer: (Task) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val zone = model.zone
-    val form = rememberKept(task.id) { TaskForm(task) }
+    // ClickUp keeps the deadline's time in its account's time zone.
+    val cuZone = if (task.kind == SourceKind.CLICKUP) vm.repo.clickUpZone(task) else zone
+    val form = rememberKept(task.id) { TaskForm(task, if (task.kind == SourceKind.CLICKUP) NewKinds.deadlineMinute(task.deadlineFull, cuZone) else null) }
     var schema by form::schema
     var loaded by form::loaded
     var failed by form::failed
@@ -138,6 +148,8 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     var statuses by form::statuses
     var cuStatus by form::cuStatus
     var cuDue by form::cuDue
+    var cuDueMin by form::cuDueMin
+    val relations = form.relations
     var cuPeople by form::cuPeople
     var gtTitle by form::gtTitle
     var gtNotes by form::gtNotes
@@ -171,6 +183,9 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     before[p.name] = v
                     values[p.name] = v
                 }
+                form.relations = sc.props.filter { it.type == "relation" }.map { p ->
+                    p.name to NotionProps.relationIds(page.o("properties").o(p.name)).map(Facets::pageKey)
+                }.filter { it.second.isNotEmpty() }
                 if (sc.props.any { it.type == "people" }) users = vm.repo.notionUsers(task)
             }
         } else if (task.kind == SourceKind.CLICKUP) {
@@ -180,13 +195,20 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         loaded = true
     }
 
+    // Relation properties show the related pages' titles (Wim, 2026-12-04), read with the task's Notion account.
+    val titles by vm.pageTitles.collectAsState()
+    LaunchedEffect(relations) {
+        val acct = model.settings.project(task.projectId)?.sources?.firstOrNull { it.key == task.sourceKey }?.acct
+        vm.loadPageTitles(relations.flatMap { it.second }.associateWith { acct })
+    }
+
     val types = schema?.props?.filter { it.name in values.keys }?.associate { it.name to it.type }.orEmpty()
 
     val planChange = PlanForm.change(planDraft.saved, planDraft.fields, planDraft.savedSlot?.key, planDraft.slot, zone)
     val dirty = planChange != PlanChange.None || planDraft.leaveMeeting || when (task.kind) {
         SourceKind.NOTION -> before.toMap() != values.toMap()
         SourceKind.GTASKS -> gtTitle != task.title || gtNotes != task.notes.orEmpty() || gtDue != Dates.parseDay(task.deadline)
-        SourceKind.CLICKUP -> cuStatus != task.status || cuDue != Dates.parseDay(task.deadline) || cuPeople != task.people.map { it.id }.toSet()
+        SourceKind.CLICKUP -> cuStatus != task.status || cuDue != Dates.parseDay(task.deadline) || cuDueMin != NewKinds.deadlineMinute(task.deadlineFull, cuZone) || cuPeople != task.people.map { it.id }.toSet()
     }
 
     // "Bewaren" saves the whole form: a planning changed here goes along, on the task as just saved.
@@ -245,9 +267,10 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 task.status?.let { back["status"] = JsonPrimitive(it) }
             }
             val oldDue = Dates.parseDay(task.deadline)
-            if (cuDue != oldDue) {
-                fwd.putAll(ClickUpClient.dueFields(cuDue, vm.repo.clickUpZone(task)))
-                back.putAll(ClickUpClient.dueFields(oldDue, vm.repo.clickUpZone(task)))
+            val oldMin = NewKinds.deadlineMinute(task.deadlineFull, cuZone)
+            if (cuDue != oldDue || cuDueMin != oldMin) {
+                fwd.putAll(ClickUpClient.dueFields(cuDue, cuZone, cuDueMin))
+                back.putAll(ClickUpClient.dueFields(oldDue, cuZone, oldMin))
             }
             val oldPeople = task.people.map { it.id }.toSet()
             if (cuPeople != oldPeople) {
@@ -262,7 +285,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 statusGroup = st?.type ?: task.statusGroup,
                 statusColor = st?.color ?: task.statusColor,
                 deadline = cuDue?.toString(),
-                deadlineFull = cuDue?.toString(),
+                deadlineFull = NewKinds.deadlineValue(cuDue, cuDueMin, cuZone),
                 people = users.filter { it.id in cuPeople }.ifEmpty { task.people.filter { it.id in cuPeople } },
             )
             vm.saveClickUpTask(task, JsonObject(fwd), updated, JsonObject(back)) { ok -> saving = false; if (ok) done(updated) }
@@ -301,15 +324,25 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         if (loaded && !failed) {
             val slots = PlanForm.slotChoices(model.data.events, model.settings, task.projectId, model.now, savedSlot?.key)
             when (task.kind) {
-                SourceKind.NOTION -> WhenSection(
-                    task, model, planDraft, slots, meeting,
-                    deadline = task.deadlineProp?.takeIf { it in values.keys }?.let { Dates.parseDay(values[it] as? String) },
-                    hasDeadline = task.deadlineProp != null && task.deadlineProp in values.keys,
-                    onDeadline = { d -> task.deadlineProp?.let { values[it] = d?.toString() } },
-                    ownMinutes = { vm.repo.ownMinutes(task) },
-                )
+                SourceKind.NOTION -> {
+                    // The deadline keeps an optional time (Notion does).
+                    val dlProp = task.deadlineProp?.takeIf { it in values.keys }
+                    val dl = dlProp?.let { values[it] as? String }
+                    val dlMin = NewKinds.deadlineMinute(dl, zone)
+                    val dlDay = Dates.localDay(dl, zone)
+                    WhenSection(
+                        task, model, planDraft, slots, meeting,
+                        deadline = dlDay,
+                        hasDeadline = dlProp != null,
+                        onDeadline = { d -> dlProp?.let { values[it] = NewKinds.deadlineValue(d, dlMin, zone) } },
+                        ownMinutes = { vm.repo.ownMinutes(task) },
+                        deadlineMinute = dlMin,
+                        withTime = true,
+                        onDeadlineMinute = { m -> dlProp?.let { values[it] = NewKinds.deadlineValue(dlDay, m, zone) } },
+                    )
+                }
                 SourceKind.GTASKS -> WhenSection(task, model, planDraft, slots, meeting, gtDue, !task.calendarOnly, { gtDue = it }, { vm.repo.ownMinutes(task) })
-                SourceKind.CLICKUP -> WhenSection(task, model, planDraft, slots, meeting, cuDue, !task.calendarOnly, { cuDue = it }, { vm.repo.ownMinutes(task) })
+                SourceKind.CLICKUP -> WhenSection(task, model, planDraft, slots, meeting, cuDue, !task.calendarOnly, { cuDue = it; if (it == null) cuDueMin = null }, { vm.repo.ownMinutes(task) }, cuDueMin, true, { cuDueMin = it })
             }
         }
         when {
@@ -357,11 +390,21 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                             Text(p.name, Modifier.weight(1f))
                             Checkbox(values[p.name] == true, onCheckedChange = null)
                         }
-                        "date" -> Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(p.name, Modifier.weight(1f))
+                        "date" -> {
                             val v = values[p.name] as? String
-                            DatePickerButton(p.name, Dates.parseDay(v), if (v == null) stringResource(R.string.none) else Format.value(v), { values[p.name] = it.toString() })
-                            if (v != null) IconButton(onClick = { values[p.name] = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
+                            // The deadline keeps an optional time (Notion does); other dates are days.
+                            val withTime = p.name == task.deadlineProp
+                            val minute = if (withTime) NewKinds.deadlineMinute(v, zone) else null
+                            val day = if (withTime) Dates.localDay(v, zone) else Dates.parseDay(v)
+                            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(p.name, Modifier.weight(1f))
+                                DatePickerButton(p.name, day, if (v == null) stringResource(R.string.none) else Format.value(v), { values[p.name] = if (withTime) NewKinds.deadlineValue(it, minute, zone) else it.toString() })
+                                if (v != null) IconButton(onClick = { values[p.name] = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
+                            }
+                            if (withTime) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(stringResource(R.string.field_deadline_time), Modifier.weight(1f))
+                                DeadlineTimeButton(minute, enabled = v != null, onChange = { m -> values[p.name] = NewKinds.deadlineValue(day, m, zone) })
+                            }
                         }
                         "people" -> PeopleRow(p.name, (values[p.name] as? List<*>).orEmpty().map { it.toString() }, users) { pickPeople = p.name }
                         else -> OutlinedTextField(
@@ -372,6 +415,14 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         )
                     }
+                }
+                // Relation properties: "Name: title1, title2" (shown, not edited here).
+                relations.forEach { (name, keys) ->
+                    Text(
+                        "$name: " + keys.joinToString(", ") { titles[it]?.takeIf { t -> t.isNotEmpty() } ?: "…" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
                 }
             }
             task.kind == SourceKind.GTASKS -> {
@@ -481,6 +532,9 @@ private fun WhenSection(
     hasDeadline: Boolean,
     onDeadline: (LocalDate?) -> Unit,
     ownMinutes: () -> Int,
+    deadlineMinute: Int? = null,
+    withTime: Boolean = false,
+    onDeadlineMinute: (Int?) -> Unit = {},
 ) {
     val zone = model.zone
     val f = draft.fields
@@ -493,6 +547,10 @@ private fun WhenSection(
     }
     SectionTitle(stringResource(R.string.section_when), place = planPlace)
     if (hasDeadline) DateRow(stringResource(R.string.field_deadline), deadline, stringResource(R.string.none), stringResource(R.string.action_clear), onDeadline)
+    if (hasDeadline && withTime) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.field_deadline_time), Modifier.weight(1f))
+        DeadlineTimeButton(deadlineMinute, enabled = deadline != null, onChange = onDeadlineMinute)
+    }
     if (!canPlan) return
     DateRow(stringResource(R.string.planning), f.day, stringResource(R.string.not_planned), stringResource(R.string.action_unplan)) { day ->
         var next = PlanForm.withDay(f, day)

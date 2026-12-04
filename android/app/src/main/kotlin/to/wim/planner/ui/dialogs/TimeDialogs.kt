@@ -1,6 +1,7 @@
 package to.wim.planner.ui.dialogs
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.CheckBox
@@ -28,6 +29,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.input.ImeAction
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.ui.components.InputSheet
+import to.wim.planner.ui.components.DeadlineTimeButton
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -468,25 +470,30 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
             Text(stringResource(R.string.notice_time_not_set_up))
             return@InputSheet
         }
-        OutlinedTextField(
-            description,
-            { description = it },
-            label = { Text(stringResource(if (required) R.string.field_description_required else R.string.field_description)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        ChoiceField(
-            label = stringResource(R.string.field_project),
-            value = model.settings.project(project)?.name.orEmpty(),
-            options = projects,
-            optionLabel = { it.name },
-            onChoose = {
-                project = it.id
-                chosen = true
-            },
-            leading = { ColorDot(hexColor(it.color)) },
-            contentPadding = PaddingValues(vertical = 4.dp),
-        )
+        SheetRow(Icons.AutoMirrored.Outlined.Notes) {
+            OutlinedTextField(
+                description,
+                { description = it },
+                label = { Text(stringResource(if (required) R.string.field_description_required else R.string.field_description)) },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        SheetRow(Icons.Outlined.WorkOutline) {
+            ChoiceField(
+                label = stringResource(R.string.field_project),
+                value = model.settings.project(project)?.name.orEmpty(),
+                options = projects,
+                optionLabel = { it.name },
+                onChoose = {
+                    project = it.id
+                    chosen = true
+                },
+                leading = { ColorDot(hexColor(it.color)) },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(0.dp),
+            )
+        }
         if (togglCfg != null) {
             TogglFields(
                 togglCfg,
@@ -500,7 +507,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                     togglBillable = b
                     togglTouched = true
                 },
-                PaddingValues(vertical = 4.dp),
+                PaddingValues(0.dp),
                 onProjects = { list ->
                     togglLoaded = true
                     if (!togglTouched) {
@@ -509,10 +516,11 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                         togglBillable = list.firstOrNull { it.id == pid }?.billable ?: false
                     }
                 },
+                withIcons = true,
             )
         }
         // "Begonnen om" shows the current time until it is changed; untouched, the timer starts now.
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        SheetRow(Icons.Outlined.Schedule) {
             val label = stringResource(R.string.timer_started_at)
             Text(label, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge)
             TimeText(label, since ?: Dates.minuteOfDay(model.now, model.zone), { since = it })
@@ -521,18 +529,27 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
         if (withOpdracht && !toggl) {
             val list = opdrachten
             val later = stringResource(if (list == null) R.string.loading else R.string.opdracht_later)
-            ChoiceField(
-                label = stringResource(R.string.opdracht),
-                value = list?.firstOrNull { it.first == opdracht }?.second ?: later,
-                options = listOf("") + list.orEmpty().map { it.first },
-                optionLabel = { id -> if (id.isEmpty()) later else list?.firstOrNull { it.first == id }?.second.orEmpty() },
-                onChoose = { opdracht = it },
-                enabled = list != null,
-                contentPadding = PaddingValues(vertical = 4.dp),
-            )
+            SheetRow(Icons.AutoMirrored.Outlined.Assignment) {
+                ChoiceField(
+                    label = stringResource(R.string.opdracht),
+                    value = list?.firstOrNull { it.first == opdracht }?.second ?: later,
+                    options = listOf("") + list.orEmpty().map { it.first },
+                    optionLabel = { id -> if (id.isEmpty()) later else list?.firstOrNull { it.first == id }?.second.orEmpty() },
+                    onChoose = { opdracht = it },
+                    enabled = list != null,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(0.dp),
+                )
+            }
         }
         info?.takeIf { !toggl }?.let { i ->
-            ExtraFieldInputs(i.defs, extras, { name, v -> extras = extras + (name to v) }, missing = i.missing, optionsFailed = i.optionsFailed, contentPadding = PaddingValues(vertical = 4.dp))
+            // One row per field with its type's icon, as on the new-task form.
+            i.defs.forEach { d ->
+                SheetRow(fieldIcon(d.type)) {
+                    ExtraFieldInputs(listOf(d), extras, { name, v -> extras = extras + (name to v) }, Modifier.weight(1f), contentPadding = PaddingValues(0.dp))
+                }
+            }
+            ExtraFieldInputs(emptyList(), extras, { _, _ -> }, missing = i.missing, optionsFailed = i.optionsFailed, contentPadding = PaddingValues(vertical = 4.dp))
         }
     }
 }
@@ -678,7 +695,7 @@ data class QuickAdd(val title: String = "", val link: String? = null)
 /**
  * "+" → Taak, in the web app's order: title, where (a Notion database, ClickUp list or Google Tasks list), deadline
  * and, for a Notion database, its other simple properties (status first, NewKinds.taskFieldDefs);
- * then the link and the planning. Each row is led by an icon, as in the event editor. Toevoegen
+ * then (for a shared link only) the link and the planning. Each row is led by an icon, as in the event editor. Toevoegen
  * (or Done on the keyboard) adds it and empties the fields for the next one, as on Windows; a task
  * from a shared link closes the sheet when it is added.
  */
@@ -690,6 +707,8 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
     var title by rememberSaveable { mutableStateOf(start.title) }
     var link by rememberSaveable { mutableStateOf(start.link.orEmpty()) }
     var deadline by rememberKept { mutableStateOf<LocalDate?>(null) }
+    // The deadline's time, only for a source that keeps one (Notion, ClickUp; not Google Tasks).
+    var deadlineMinute by rememberKept { mutableStateOf<Int?>(null) }
     var plan by rememberSaveable { mutableStateOf(false) }
     var day by rememberKept { mutableStateOf(Dates.dayOf(model.now, zone)) }
     var startMin by rememberSaveable { mutableIntStateOf(9 * 60) }
@@ -720,7 +739,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         if (!canAdd) return@add
         saving = true
         val pl = if (plan) Plan(Dates.at(day, startMin, zone), Dates.at(day, startMin, zone) + Dates.HOUR, false) else null
-        vm.createTask(p.id, src.key, title.trim(), link.trim().ifEmpty { null }, deadline, pl, fields.orEmpty(), values) { ok ->
+        vm.createTask(p.id, src.key, title.trim(), link.trim().ifEmpty { null }, deadline, pl, fields.orEmpty(), values, deadlineMinute = deadlineMinute.takeIf { NewKinds.deadlineHasTime(src) }) { ok ->
             saving = false
             if (!ok) return@createTask
             if (start.link != null) {
@@ -730,6 +749,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
                 title = ""
                 link = ""
                 deadline = null
+                deadlineMinute = null
                 plan = false
                 values = ExtraFields.initialValues(fields.orEmpty())
             }
@@ -773,7 +793,13 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         SheetRow(Icons.Outlined.Flag) {
             Text(stringResource(R.string.field_deadline), Modifier.weight(1f))
             DatePickerButton(stringResource(R.string.field_deadline), deadline, deadline?.let(Format::dayMedium) ?: stringResource(R.string.none), { deadline = it })
-            if (deadline != null) IconButton(onClick = { deadline = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
+            if (deadline != null) IconButton(onClick = { deadline = null; deadlineMinute = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
+        }
+        if (NewKinds.deadlineHasTime(target?.second)) {
+            SheetRow(null) {
+                Text(stringResource(R.string.field_deadline_time), Modifier.weight(1f))
+                DeadlineTimeButton(deadlineMinute, enabled = deadline != null, onChange = { deadlineMinute = it })
+            }
         }
         val defs = fields
         if (defs == null) {
@@ -785,8 +811,11 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
                 }
             }
         }
-        SheetRow(Icons.Outlined.Link) {
-            OutlinedTextField(link, { link = it }, label = { Text(stringResource(R.string.field_link)) }, singleLine = true, modifier = Modifier.weight(1f))
+        // Notion and Google Tasks have no link field: it is kept in the page body or the notes, so the row shows only for a shared link.
+        if (start.link != null) {
+            SheetRow(Icons.Outlined.Link) {
+                OutlinedTextField(link, { link = it }, label = { Text(stringResource(R.string.field_link)) }, singleLine = true, modifier = Modifier.weight(1f))
+            }
         }
         SheetRow(Icons.Outlined.Schedule) {
             Row(Modifier.weight(1f).heightIn(min = 48.dp).toggleable(plan, role = Role.Switch) { plan = it }, verticalAlignment = Alignment.CenterVertically) {

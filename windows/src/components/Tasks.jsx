@@ -6,10 +6,10 @@ import { Add20Regular, CalendarCheckmark16Regular, ErrorCircle16Regular, Filter2
 import { useStore } from '../store/useStore.js';
 import { deadlineBuckets } from '../lib/planning.js';
 import { calendarsByAccount } from '../lib/calendars.js';
-import { taskFieldDefs, taskTargets } from '../lib/newKinds.js';
+import { deadlineHasTime, deadlineValue, taskFieldDefs, taskTargets } from '../lib/newKinds.js';
 import { filterActive, setShown, withoutHidden } from '../lib/projectFilter.js';
 import { extraProperties, initialExtraValues } from '../lib/extraFields.js';
-import { sourceAccount, sourceFields } from '../lib/settings.js';
+import { acctOf, sourceAccount, sourceFields } from '../lib/settings.js';
 import { dateProps } from '../lib/notion.js';
 import { parseAny, isDateOnly } from '../lib/dates.js';
 import { startDrag, useDropTarget } from '../dnd.js';
@@ -20,7 +20,7 @@ import { bucketTasks } from '../lib/taskDates.js';
 import { DATE_RANGES, datesOn, passesDates } from '../lib/taskRange.js';
 import { mergeLoadErrors, taskListState } from '../lib/emptyStates.js';
 import { isKeyboardClick } from '../lib/uiHelpers.js';
-import { DONE_VALUE, doneChosen, entryFacets, facetChoices, filterOn, passes, taskFacets, tasksByProject, toggleValue } from '../lib/facets.js';
+import { DONE_VALUE, doneChosen, entryFacets, facetChoices, filterOn, linkedMap, passes, relationKeys, taskFacets, tasksByProject, toggleValue } from '../lib/facets.js';
 
 function useBuckets() {
   const tasksMap = useStore((s) => s.tasks);
@@ -53,6 +53,13 @@ export function useAllTasks() {
   const tasksMap = useStore((s) => s.tasks);
   const hidden = useStore((s) => s.device.tasksHidden);
   return useMemo(() => withoutHidden(bucketTasks(Object.values(tasksMap).flatMap((v) => v.list)), hidden), [tasksMap, hidden]);
+}
+
+/** The filter values of the Notion tasks time entries are logged on: Taken's loaded tasks plus the pages Tijd loaded. */
+export function useLinkedTasks() {
+  const tasksMap = useStore((s) => s.tasks);
+  const fetched = useStore((s) => s.linkedTasks);
+  return useMemo(() => linkedMap(Object.values(tasksMap).flatMap((v) => v.list), fetched), [tasksMap, fetched]);
 }
 
 const bucketTitle = (b, t) => (b.kind === 'project' ? (b.project ? b.project.name : t('slot.noProject')) : t(`bucket.${b.kind}`));
@@ -352,12 +359,22 @@ function FacetFilters({ tab }) {
   const entries = useStore((s) => s.timeBoard.entries);
   const filter = useStore((s) => s.device[time ? 'timeFilter' : 'tasksFilter']);
   const setDevice = useStore((s) => s.setDevice);
-  const facetsOf = time ? entryFacets : taskFacets;
-  const choices = facetChoices(time ? entries : tasks, facetsOf, filter);
+  const linked = useLinkedTasks();
+  const projects = useStore((s) => s.settings.projects);
+  const titles = useStore((s) => s.pageTitles);
+  const loadPageTitles = useStore((s) => s.loadPageTitles);
+  const items = time ? entries : tasks;
+  const facetsOf = useMemo(() => (time ? (e) => entryFacets(e, linked) : taskFacets), [time, linked]);
+  // Relation filters name the related pages: their titles are read with the item's Notion account.
+  const relKeys = useMemo(() => relationKeys(items, facetsOf, (x) => (time ? (projects.find((p) => p.id === x.projectId) || {}).time?.acct : x.acct) || '0'), [items, facetsOf, projects, time]);
+  useEffect(() => {
+    if (relKeys.size) loadPageTitles(relKeys);
+  }, [relKeys, loadPageTitles]);
+  const name = (id) => (id.startsWith('prop:') || id.startsWith('rel:') ? id.slice(id.indexOf(':') + 1) : t(`facet.${id}`));
+  const show = (id, v) => (id.startsWith('rel:') ? titles[v] || '…' : id === 'src' ? t(`service.${v}`) : v === 'yes' ? t('facet.yes') : v === 'no' ? t('facet.no') : v === DONE_VALUE ? t('bucket.done') : v);
+  const choices = facetChoices(items, facetsOf, filter).map((c) => (c.id.startsWith('rel:') ? { ...c, values: [...c.values].sort((a, b) => show(c.id, a.value).localeCompare(show(c.id, b.value))) } : c));
   if (!choices.length) return null;
   const key = time ? 'timeFilter' : 'tasksFilter';
-  const name = (id) => (id.startsWith('prop:') ? id.slice(5) : t(`facet.${id}`));
-  const show = (id, v) => (id === 'src' ? t(`service.${v}`) : v === 'yes' ? t('facet.yes') : v === 'no' ? t('facet.no') : v === DONE_VALUE ? t('bucket.done') : v);
   return (
     <>
       {choices.map((c) => (
@@ -445,6 +462,7 @@ export function TaskForm({ title, onTitle: setTitle }) {
   const options = taskTargets(projects, accounts);
   const [choice, setChoice] = useState(options.length ? options[0].value : '');
   const [deadline, setDeadline] = useState('');
+  const [deadlineTime, setDeadlineTime] = useState('');
   const [busy, setBusy] = useState(false);
   const [fields, setFields] = useState({ defs: [], missing: 0 });
   const [values, setValues] = useState({});
@@ -453,20 +471,22 @@ export function TaskForm({ title, onTitle: setTitle }) {
     titleRef.current?.focus();
   }, []);
   const target = options.find((o) => o.value === choice);
+  const withTime = !!target && deadlineHasTime(target.src);
   const db = target && target.src.type === 'notion' ? target.src.db : null;
   useEffect(() => {
     let live = true;
     setFields(db ? null : { defs: [], missing: 0 });
     if (!db) return undefined;
-    const { schemaFor, settings } = useStore.getState();
+    const { schemaFor, settings, relationOptions } = useStore.getState();
     const [projectId, i] = choice.split('#');
     const src = (settings.projects.find((p) => p.id === projectId) || { sources: [] }).sources[Number(i)];
     schemaFor(db).then(
       (schema) => {
         if (!live) return;
-        const defs = taskFieldDefs(schema, sourceFields(src || {}, dateProps(schema)));
-        setFields({ defs, missing: 0 });
-        setValues(initialExtraValues(defs));
+        const base = taskFieldDefs(schema, sourceFields(src || {}, dateProps(schema)));
+        setValues(initialExtraValues(base));
+        // A relation field picks from the related database's open pages (Wim, 2026-12-04).
+        Promise.all(base.map((d) => (d.type === 'relation' && d.relationDb ? relationOptions(acctOf(src), d.relationDb).then((options) => ({ ...d, options }), () => d) : d))).then((defs) => live && setFields({ defs, missing: 0 }));
       },
       () => live && setFields({ defs: [], missing: 0 }),
     );
@@ -480,11 +500,12 @@ export function TaskForm({ title, onTitle: setTitle }) {
     const [projectId, i] = choice.split('#');
     setBusy(true);
     const properties = fields ? extraProperties(fields.defs, values) : {};
-    const ok = await createTask({ projectId, sourceIndex: Number(i), title, deadline: deadline || null, properties });
+    const ok = await createTask({ projectId, sourceIndex: Number(i), title, deadline: deadlineValue(deadline, withTime ? deadlineTime : ''), properties });
     setBusy(false);
     if (ok) {
       setTitle('');
       setDeadline('');
+      setDeadlineTime('');
       if (fields) setValues(initialExtraValues(fields.defs));
     }
     titleRef.current?.focus();
@@ -513,9 +534,7 @@ export function TaskForm({ title, onTitle: setTitle }) {
           ))}
         </select>
       </Field>
-      <Field label={t('task.deadline')}>
-        <input className="input" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
-      </Field>
+      <DeadlineInputs day={deadline} time={deadlineTime} withTime={withTime} onDay={setDeadline} onTime={setDeadlineTime} />
       {db && <ExtraFields info={fields} values={values} onChange={(name, v) => setValues((x) => ({ ...x, [name]: v }))} />}
       <PanelActions>
         <button type="submit" form="task-form" className="btn primary" disabled={!title.trim() || busy || !fields} aria-busy={busy || undefined}>
@@ -523,5 +542,30 @@ export function TaskForm({ title, onTitle: setTitle }) {
         </button>
       </PanelActions>
     </PanelForm>
+  );
+}
+
+/**
+ * A task's deadline: its day and, where the source keeps one (Notion, ClickUp; not Google Tasks),
+ * an optional time (Wim, 2026-12-04). The time waits for a day.
+ */
+export function DeadlineInputs({ day, time, withTime, onDay, onTime, onTimeCommit }) {
+  const t = useT();
+  if (!withTime) {
+    return (
+      <Field label={t('task.deadline')}>
+        <input className="input" type="date" value={day} onChange={(e) => onDay(e.target.value)} />
+      </Field>
+    );
+  }
+  return (
+    <div className="grid2">
+      <Field label={t('task.deadline')}>
+        <input className="input" type="date" value={day} onChange={(e) => onDay(e.target.value)} />
+      </Field>
+      <Field label={t('task.deadlineTime')}>
+        <input className="input" type="time" value={time} disabled={!day} onChange={(e) => onTime(e.target.value)} onBlur={onTimeCommit} />
+      </Field>
+    </div>
   );
 }

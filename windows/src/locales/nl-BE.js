@@ -178,6 +178,7 @@ export default {
 
   'task.noPlanningProp': 'Deze Notion-database heeft geen datumveld voor de planning.',
   'task.deadline': 'Deadline',
+  'task.deadlineTime': 'Uur',
   'task.planned': 'ingepland',
   'task.plannedAt': 'Ingepland op {when}',
   'task.new': 'Taak toevoegen',

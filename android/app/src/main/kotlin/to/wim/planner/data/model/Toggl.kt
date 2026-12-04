@@ -148,6 +148,13 @@ object Toggl {
     }
 
     /**
+     * Billable for a new timer: the choice when there is one, else the Toggl project's own "billable
+     * by default" (Toggl's API itself defaults to false), else null (Toggl's default).
+     */
+    fun startBillable(billable: Boolean?, projectId: Long?, workspaceProjects: List<TogglProject>): Boolean? =
+        billable ?: projectId?.let { id -> workspaceProjects.firstOrNull { it.id == id }?.billable }
+
+    /**
      * [list] after [started] began: Toggl stops the account's other running timer, so that one is
      * shown as stopped at the new start; the new entry is added or replaces its old copy.
      */

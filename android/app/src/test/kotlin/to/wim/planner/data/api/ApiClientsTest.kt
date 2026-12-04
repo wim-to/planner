@@ -180,5 +180,8 @@ class ApiClientsTest {
         assertTrue(ClickUpClient.parseTask(json("""{"id":"1","status":{"type":"closed"}}"""), all, "p1", null, ny)!!.done)
         assertTrue(ClickUpClient.parseTask(json("""{"id":"2","status":{"type":"done"}}"""), all, "p1", null, ny)!!.done)
         assertEquals("""{"due_date":$due,"due_date_time":false}""", ClickUpClient.dueFields(LocalDate.parse("2026-11-30"), ny).toString())
+        // With a time: that moment, and due_date_time true.
+        val at = LocalDate.parse("2026-11-30").atTime(14, 30).atZone(ny).toInstant().toEpochMilli()
+        assertEquals("""{"due_date":$at,"due_date_time":true}""", ClickUpClient.dueFields(LocalDate.parse("2026-11-30"), ny, 14 * 60 + 30).toString())
     }
 }
