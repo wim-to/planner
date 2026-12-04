@@ -1,5 +1,6 @@
 package to.wim.planner.ui.dialogs
 
+import to.wim.planner.ui.components.ChipRow
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.ui.graphics.Color
 import to.wim.planner.ui.components.InputSheet
@@ -7,7 +8,6 @@ import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -656,7 +656,7 @@ private fun Invitation(e: CalEvent, vm: PlannerViewModel, context: android.conte
     if (me != null) {
         FormRow(Icons.Outlined.HowToReg) {
             val label = stringResource(R.string.invitation)
-            FlowRow(Modifier.weight(1f).semantics { contentDescription = label }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChipRow(Modifier.weight(1f).semantics { contentDescription = label }) {
                 listOf("accepted" to R.string.rsvp_yes, "declined" to R.string.rsvp_no, "tentative" to R.string.rsvp_maybe).forEach { (value, l) ->
                     FilterChip(
                         selected = me.response == value,
@@ -700,7 +700,7 @@ private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, te
     FormRow(Icons.Outlined.Groups, top = guests.isNotEmpty()) {
         Column(Modifier.weight(1f)) {
             if (guests.isNotEmpty()) {
-                FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChipRow(Modifier.padding(top = 12.dp)) {
                     guests.forEach { g ->
                         val remove = stringResource(R.string.guest_remove, g.name.ifEmpty { g.email })
                         // Only the cross removes a guest: a tap on the name must not lose one by accident.

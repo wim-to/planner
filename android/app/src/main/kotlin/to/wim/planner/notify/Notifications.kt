@@ -56,8 +56,14 @@ object Notifications {
             ReminderKind.LONG_RUNNING -> CH_TIMER_ALERT
             else -> CH_TASKS
         }
+        // The status bar shows what it is about with the tab's icon: Kalender, Taken or Tijd.
+        val icon = when (r.kind) {
+            ReminderKind.EVENT -> R.drawable.ic_notify_event
+            ReminderKind.LONG_RUNNING -> R.drawable.ic_notify_timer
+            else -> R.drawable.ic_notify_task
+        }
         val n = NotificationCompat.Builder(ctx, channel)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setSmallIcon(icon)
             .setContentTitle(r.title.ifBlank { ctx.getString(R.string.no_title) })
             .setContentText(text)
             .setWhen(r.whenMs)
@@ -116,7 +122,7 @@ object Notifications {
         )
         val seconds = (System.currentTimeMillis() - spec.start) / 1000
         return NotificationCompat.Builder(ctx, CH_TIMER)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setSmallIcon(R.drawable.ic_notify_timer)
             .setContentTitle(spec.title)
             .apply {
                 if (ticking) {

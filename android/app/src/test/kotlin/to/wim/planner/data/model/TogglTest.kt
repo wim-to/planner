@@ -316,4 +316,14 @@ class TogglThrottleTest {
         assertNull(Toggl.startBillable(null, 9, projects))
         assertNull(Toggl.startBillable(null, null, projects))
     }
+
+    @Test
+    fun `the timer bar shows Planner's own timer, else a running Toggl timer`() {
+        val own = TimeEntry("abc", "p", "n", 1000, running = true)
+        val toggl = TimeEntry("toggl:1", "p", "a", 1000, running = true, readOnly = true, togglAcct = "0")
+        val stopped = TimeEntry("toggl:2", "p", "b", 1000, end = 2000, readOnly = true, togglAcct = "0")
+        assertEquals(own, Toggl.barTimer(own, listOf(toggl)))
+        assertEquals(toggl, Toggl.barTimer(null, listOf(stopped, toggl)))
+        assertNull(Toggl.barTimer(null, listOf(stopped, TimeEntry("xyz", "p", "c", 1000, running = true))))
+    }
 }

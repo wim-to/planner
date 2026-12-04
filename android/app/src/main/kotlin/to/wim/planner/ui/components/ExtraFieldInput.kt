@@ -3,7 +3,6 @@ package to.wim.planner.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -95,7 +94,7 @@ fun ExtraFieldInputs(
                 "multi_select" -> Column(Modifier.padding(contentPadding)) {
                     Text(label, style = MaterialTheme.typography.bodySmall, color = labelColor)
                     val chosen = ExtraFields.list(value)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChipRow {
                         d.options.forEach { (name, _) ->
                             val on = name in chosen
                             FilterChip(

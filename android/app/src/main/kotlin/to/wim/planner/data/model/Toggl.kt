@@ -193,6 +193,13 @@ object Toggl {
 
     fun remove(list: List<TogglRawEntry>, id: Long): List<TogglRawEntry> = list.filter { it.id != id }
 
+    /**
+     * The timer the timer bar shows: Planner's own running timer, else a running Toggl timer among
+     * the Tijd tab's [entries]. "+" sits above the bar whenever this is not null.
+     */
+    fun barTimer(running: TimeEntry?, entries: List<TimeEntry>): TimeEntry? =
+        running ?: entries.firstOrNull { it.running && togglId(it.id) != null }
+
     /** The Toggl id of a shown entry ([entryId]), or null for another kind of entry. */
     fun togglId(entryId: String): Long? = entryId.removePrefix("toggl:").takeIf { entryId.startsWith("toggl:") }?.toLongOrNull()
 

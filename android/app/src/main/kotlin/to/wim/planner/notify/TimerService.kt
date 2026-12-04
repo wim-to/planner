@@ -50,7 +50,7 @@ class TimerService : Service() {
             // Started for a timer that has stopped since: Android still wants the foreground call first.
             runCatching {
                 val n = androidx.core.app.NotificationCompat.Builder(this, Notifications.CH_TIMER)
-                    .setSmallIcon(to.wim.planner.R.drawable.ic_launcher_monochrome)
+                    .setSmallIcon(to.wim.planner.R.drawable.ic_notify_timer)
                     .setSilent(true)
                     .build()
                 ServiceCompat.startForeground(this, Notifications.TIMER_ID, n, foregroundType())
