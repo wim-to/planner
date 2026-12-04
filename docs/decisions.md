@@ -1087,3 +1087,16 @@ connect step checks that the pasted account is the one Planner is signed in with
 must match the Tasks API's). First step: reading only, shown in Settings on desktop and web; using
 the times in the calendar, writing them, and Android follow once the test shows it works. No new
 dependency.
+
+## 2026-12-04: Save live only where it makes sense
+
+Wim: "make sure things only get saved 'live' where it makes sense and is not sensitive, other
+places a save button". Typing a date on the PC was buggy because every keystroke of the year
+(0002, 0020, 0202) saved the task. Now:
+- **Bewaren button**: the task panel on the PC and the website (title, notes, status, deadline and
+  its time, planning, time slot, leaving a meeting), as Android already did. Event and time entry
+  panels already had one.
+- **Live, as before**: dragging in the calendar (with "Ongedaan maken"), reordering or removing
+  tasks in a slot or meeting, filters and periods, settings, and the running timer's description
+  and extra fields (Time Tracker parity: a running timer keeps what you type).
+- Every date field (`DateInput`) reports only a complete date, so a half-typed one is never used.

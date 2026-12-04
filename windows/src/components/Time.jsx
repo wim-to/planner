@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, hhmm, sameDay } from '../lib/dates.js';
-import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtShortDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
+import { DateInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtShortDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
 import { currentRunning, recentList, runningTimers, startAt } from '../lib/timeTracking.js';
 import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime } from '../lib/newKinds.js';
@@ -293,9 +293,9 @@ function TimeBar({ total }) {
       />
       {period.kind === 'custom' && (
         <span className="row period-dates" style={{ gap: 4 }}>
-          <input className="input" type="date" aria-label={t('period.from')} value={period.from} max={period.to} onChange={(e) => setDay('from', e.target.value)} style={{ width: 'auto' }} />
+          <DateInput aria-label={t('period.from')} value={period.from} max={period.to} onChange={(v) => setDay('from', v)} style={{ width: 'auto' }} />
           <span aria-hidden="true">–</span>
-          <input className="input" type="date" aria-label={t('period.to')} value={period.to} min={period.from} onChange={(e) => setDay('to', e.target.value)} style={{ width: 'auto' }} />
+          <DateInput aria-label={t('period.to')} value={period.to} min={period.from} onChange={(v) => setDay('to', v)} style={{ width: 'auto' }} />
         </span>
       )}
       <span className="grow bar-gap" />

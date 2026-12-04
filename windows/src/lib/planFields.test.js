@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fieldsOf, isDay, planOf, quickDays, slotChoices, withDay, withStart } from './planFields.js';
+import { fieldsOf, isDay, planChange, planOf, quickDays, slotChoices, typedDay, withDay, withStart } from './planFields.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -34,6 +34,7 @@ test('a start keeps the length; from the whole day it gets the default hour', ()
   assert.deepEqual(withStart({ day: '2026-12-09', start: '22:00', end: '23:30' }, '23:00'), { day: '2026-12-09', start: '23:00', end: '00:00' });
   assert.deepEqual(withStart({ day: '2026-12-09', start: '10:00', end: '11:00' }, ''), { day: '2026-12-09', start: '', end: '' });
   assert.deepEqual(withDay({ day: '2026-12-09', start: '10:00', end: '11:00' }, '2026-12-10'), { day: '2026-12-10', start: '10:00', end: '11:00' });
+  assert.deepEqual(withDay({ day: '2026-12-09', start: '10:00', end: '11:00' }, ''), { day: '', start: '', end: '' });
 });
 
 test('quick days: today, tomorrow and the start of next week, each once', () => {
@@ -52,4 +53,25 @@ test('slot choices: the project’s coming slots, soonest first, plus the curren
   assert.deepEqual(slotChoices(events, { slotCal: 'slots', projectName: 'van dam', now }).map((e) => e.id), ['b', 'c']);
   assert.deepEqual(slotChoices(events, { slotCal: 'slots', projectName: 'Van Dam', now, currentId: 'a' }).map((e) => e.id), ['a', 'b', 'c']);
   assert.deepEqual(slotChoices(events, { slotCal: null, projectName: 'Van Dam', now }), []);
+});
+
+test('planChange: a slot picked wins, leaving a slot saves the fields, nothing changed saves nothing', () => {
+  const saved = { day: '2026-12-09', start: '10:00', end: '11:00' };
+  assert.deepEqual(planChange(saved, saved, null, 'b'), { kind: 'slot', id: 'b' });
+  assert.equal(planChange(saved, { ...saved }, 'a', 'a').kind, 'none');
+  assert.equal(planChange(saved, { ...saved }).kind, 'none');
+  const out = planChange(saved, { ...saved }, 'a', null);
+  assert.equal(out.kind, 'timed');
+  assert.equal(out.minutes, 60);
+  assert.equal(planChange(saved, { day: '', start: '', end: '' }).kind, 'unplan');
+  assert.equal(planChange(saved, { ...saved, end: '09:00' }).kind, 'none');
+  assert.equal(planChange(saved, { day: '2026-12-09', start: '', end: '' }).kind, 'allDay');
+});
+
+test('typedDay: only a complete date or a cleared field counts while typing', () => {
+  assert.equal(typedDay('2026-12-04'), '2026-12-04');
+  assert.equal(typedDay('0002-12-04'), null);
+  assert.equal(typedDay('0202-12-04'), null);
+  assert.equal(typedDay('', true), null);
+  assert.equal(typedDay(''), '');
 });
