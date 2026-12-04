@@ -67,7 +67,8 @@ planner/
 │       │   ├── planFields.js         A task's Wanneer fields: day, start, end, quick days, its project's time slots
 │       │   ├── planning.js           Time-slot descriptions, meeting links, deadline buckets, day layout
 │       │   ├── timeTracking.js       Timer rules shared with Time Tracker for Notion (also Recent, running timers, start again)
-│       │   ├── format.js             Date and time formats of Settings (as Time Tracker)
+│       │   ├── format.js             Date and time formats of Settings (as Time Tracker), also for the date and time fields
+│       │   ├── settingsOverview.js   The line under each page in the list of settings pages
 │       │   ├── language.js           The language setting: System and the six languages, which one is used, the date locale
 │       │   ├── settings.js, syncDoc.js  The synced settings/planning documents, offline copy and merge
 │       │   ├── outbox.js             Offline writes: the queue at the request door, made-up answers, sending again, conflicts
@@ -128,7 +129,7 @@ planner/
             │   │   ├── calendar/     TimeGrid (day, 3 days, week; sideways swipe, marking a range), MonthView, MiniMonth, ScheduleView, DayDots, TimeMark
             │   │   ├── tasks/        TasksPanel (the Tasks sheet or pane), PanelFilterSheet (Taken's and Tijd's own filter)
             │   │   ├── dialogs/      EventDialog, TaskDialog (with its Wanneer card), TimeDialogs (time entry; the new timer, timer-for-a-time, stop and new task sheets), AsSlotSheet (an event into a time slot, from the block menu)
-            │   │   ├── settings/     SettingsScreen, ProjectEditor, ColorPicker
+            │   │   ├── settings/     SettingsScreen (the list of pages and the pages), SettingsOverview, ThemePreview, ProjectEditor, ColorPicker
             │   │   ├── time/         TimeScreen (the menu's Tijd: Lopende timers, Recent)
             │   │   ├── onboarding/   First-run steps
             │   │   ├── drag/         Drag and drop between Tasks and the calendar

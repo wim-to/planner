@@ -1,7 +1,6 @@
 package to.wim.planner.ui
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,6 +15,7 @@ import androidx.compose.material3.SnackbarHostState
 import to.wim.planner.ui.components.LocalFormStore
 import to.wim.planner.ui.components.LocalSnackbars
 import to.wim.planner.ui.components.Snackbars
+import to.wim.planner.ui.components.openWeb
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -23,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
 import to.wim.planner.data.auth.AccountStatus
 import to.wim.planner.data.auth.Service
 import to.wim.planner.ui.onboarding.Onboarding
@@ -43,7 +42,7 @@ private fun RootContent(vm: PlannerViewModel) {
     val settings by vm.settings.collectAsState()
     val state by vm.state.collectAsState()
     val accounts by vm.accountStates.collectAsState()
-    val signIn = { s: Service -> context.startActivity(Intent(Intent.ACTION_VIEW, vm.signInUrl(s).toUri())) }
+    val signIn = { s: Service -> context.openWeb(vm.signInUrl(s)) }
 
     if (!view.ready) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }

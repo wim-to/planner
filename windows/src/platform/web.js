@@ -41,7 +41,7 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
       if (!main && !sessions.accounts().google.connected) throw new Error('Sign-in failed (google_required)');
       const { verifier, challenge } = await createPkce(cryptoImpl);
       pending.setItem(VERIFIER, JSON.stringify({ service, verifier, at: now(), ...(main ? {} : { add: true }) }));
-      location.assign(startUrl(origin, service, challenge));
+      location.assign(startUrl(origin, service, challenge, { extra: service === 'google' && add }));
       return new Promise(() => {});
     },
     connectKey: async (service, key) => sessions.connectKey(service, key),

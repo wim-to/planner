@@ -26,6 +26,9 @@ function google() {
     calls.push(String(url));
     const token = new URL(url).searchParams.get('access_token');
     if (token.startsWith('good-')) return new Response(JSON.stringify({ azp: 'planner-id', aud: 'planner-id', sub: token.slice(5) }));
+    // An extra Google account's sign-in: Planner's client, but without the profile scope.
+    if (token === 'extra') return new Response(JSON.stringify({ azp: 'planner-id', aud: 'planner-id', sub: 'x1', scope: 'openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/calendar.events' }));
+    if (token === 'main') return new Response(JSON.stringify({ azp: 'planner-id', aud: 'planner-id', sub: 'm1', scope: 'openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/calendar.events' }));
     if (token === 'other') return new Response(JSON.stringify({ azp: 'someone-else', aud: 'someone-else', sub: '9' }));
     return new Response('{"error":"invalid_token"}', { status: 400 });
   };
@@ -92,4 +95,13 @@ test('Google is asked once per token within a few minutes', async () => {
   await handleRequest(req('/sync/settings', { token: 'good-cache' }), env, g.fetchImpl);
   await handleRequest(req('/sync/settings', { token: 'good-cache' }), env, g.fetchImpl);
   assert.equal(g.calls.filter((u) => u.includes('good-cache')).length, 1);
+});
+
+test('an extra Google account\'s token is not a Planner account', async () => {
+  const env = { GOOGLE_CLIENT_ID: 'planner-id', SYNC: memoryKv() };
+  const g = google();
+  assert.equal((await handleRequest(req('/sync/settings', { token: 'extra' }), env, g.fetchImpl)).status, 401);
+  assert.equal((await handleRequest(req('/sync/settings', { method: 'PUT', token: 'extra', body: { data: { a: 1 } } }), env, g.fetchImpl)).status, 401);
+  // The main sign-in carries profile.
+  assert.equal((await handleRequest(req('/sync/settings', { token: 'main' }), env, g.fetchImpl)).status, 404);
 });

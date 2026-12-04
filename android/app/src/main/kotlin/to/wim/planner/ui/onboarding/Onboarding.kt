@@ -50,6 +50,9 @@ import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.ui.components.ChoiceField
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.SectionTitle
+import to.wim.planner.ui.components.tile
+import to.wim.planner.ui.theme.AppShapes
+import androidx.compose.ui.draw.clip
 import to.wim.planner.ui.settings.ProjectEditor
 import to.wim.planner.ui.settings.newProject
 import to.wim.planner.viewmodel.PlannerViewModel
@@ -104,11 +107,14 @@ fun Onboarding(
                         Text(stringResource(R.string.onboarding_calendars_body))
                         if (calendars.isEmpty() && loading) CircularProgressIndicator()
                         if (calendars.isEmpty() && !loading) Text(stringResource(R.string.calendars_none))
+                        // One group of tiles, as in Settings.
+                        Column(Modifier.clip(AppShapes.Tiles), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         calendars.forEach { c ->
                             val pref = settings.cal[c.id] ?: CalendarPref()
                             Row(
-                                Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                    .toggleable(pref.on, role = Role.Checkbox) { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } },
+                                Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(MaterialTheme.colorScheme.surfaceContainer)
+                                    .toggleable(pref.on, role = Role.Checkbox) { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } }
+                                    .padding(horizontal = 16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
@@ -116,6 +122,7 @@ fun Onboarding(
                                 ColorDot(hexColor(pref.color ?: c.color))
                                 Text(c.name, style = MaterialTheme.typography.bodyLarge)
                             }
+                        }
                         }
                     }
                     2 -> {

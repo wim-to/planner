@@ -1,7 +1,6 @@
 package to.wim.planner.ui.dialogs
 
 import to.wim.planner.ui.components.InputSheet
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +36,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.SuggestionChip
 import to.wim.planner.ui.components.LoadFailed
+import to.wim.planner.ui.components.LocalTileColor
+import to.wim.planner.ui.components.TileGroup
+import to.wim.planner.ui.components.openWeb
+import to.wim.planner.ui.components.tile
+import to.wim.planner.ui.components.tileListItemColors
 import to.wim.planner.ui.components.rememberKept
 import java.time.LocalDate
 import java.time.ZoneId
@@ -64,7 +68,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -319,7 +322,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         saving = saving,
         onDismiss = onDismiss,
         onConfirm = ::save,
-        actions = { IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, task.url.toUri())) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(
+        actions = { IconButton(onClick = { context.openWeb(task.url) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(
             when (task.kind) {
                 SourceKind.NOTION -> R.string.open_in_notion
                 SourceKind.CLICKUP -> R.string.open_in_clickup
@@ -329,7 +332,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     ) {
         // The title gets room to wrap here instead of being cut off in the top bar.
         val project = model.settings.project(task.projectId)
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (project != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ColorDot(hexColor(project.color), size = 10)
@@ -376,6 +379,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         else -> 2
                     }
                 }
+                TileGroup {
                 order.forEach { p ->
                     when (p.type) {
                         "status", "select" -> ChoiceField(
@@ -385,7 +389,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                             optionLabel = { it ?: stringResource(R.string.none) },
                             onChoose = { values[p.name] = it },
                         )
-                        "multi_select" -> Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        "multi_select" -> Column(Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 8.dp)) {
                             Text(p.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 val chosen = (values[p.name] as? List<*>).orEmpty().map { it.toString() }
@@ -400,7 +404,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                             }
                         }
                         "checkbox" -> Row(
-                            Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                            Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current)
                                 .toggleable(values[p.name] == true, role = Role.Checkbox) { values[p.name] = it }
                                 .padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -414,12 +418,12 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                             val withTime = p.name == task.deadlineProp
                             val minute = if (withTime) NewKinds.deadlineMinute(v, zone) else null
                             val day = if (withTime) Dates.localDay(v, zone) else Dates.parseDay(v)
-                            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(p.name, Modifier.weight(1f))
                                 DatePickerButton(p.name, day, if (v == null) stringResource(R.string.none) else Format.value(v), { values[p.name] = if (withTime) NewKinds.deadlineValue(it, minute, zone) else it.toString() })
                                 if (v != null) IconButton(onClick = { values[p.name] = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
                             }
-                            if (withTime) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (withTime) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(stringResource(R.string.field_deadline_time), Modifier.weight(1f))
                                 DeadlineTimeButton(minute, enabled = v != null, onChange = { m -> values[p.name] = NewKinds.deadlineValue(day, m, zone) })
                             }
@@ -430,7 +434,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                             { values[p.name] = it },
                             label = { Text(p.name) },
                             singleLine = p.type != "rich_text",
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                            modifier = Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
                 }
@@ -439,27 +443,29 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     Text(
                         "$name: " + keys.joinToString(", ") { titles[it]?.takeIf { t -> t.isNotEmpty() } ?: "…" },
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 12.dp),
                     )
+                }
                 }
             }
             task.kind == SourceKind.GTASKS -> {
                 SectionTitle(stringResource(R.string.task_properties), place = Place.GTASKS)
                 // A repeating task only Google's sync service shows: the Tasks API can't change it, so it is only planned here.
                 val gOnly = task.gOnly
+                TileGroup {
                 OutlinedTextField(
                     gtTitle,
                     { gtTitle = it },
                     readOnly = gOnly,
                     label = { Text(stringResource(R.string.field_title)) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 8.dp),
                 )
                 if (gOnly) {
                     Text(
                         stringResource(R.string.gtasks_repeating_only),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 } else {
                     OutlinedTextField(
@@ -467,8 +473,9 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         { gtNotes = it },
                         label = { Text(stringResource(R.string.field_notes)) },
                         minLines = 3,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 8.dp),
                     )
+                }
                 }
                 // A calendar-only task's one date is its planning (below), not a deadline.
                 if (!gOnly) Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -483,6 +490,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             }
             else -> {
                 SectionTitle(stringResource(R.string.task_properties))
+                TileGroup {
                 ChoiceField(
                     label = stringResource(R.string.field_status),
                     value = cuStatus ?: stringResource(R.string.none),
@@ -491,6 +499,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     onChoose = { cuStatus = it.name },
                 )
                 PeopleRow(stringResource(R.string.field_people), cuPeople.toList(), users.ifEmpty { task.people }) { pickPeople = "" }
+                }
             }
         }
         TimeSection(task, model, onOpenEntry, onStartTimer)
@@ -522,6 +531,7 @@ private fun PeopleRow(label: String, ids: List<String>, users: List<Person>, onE
         headlineContent = { Text(label) },
         supportingContent = { Text(ids.map { id -> users.firstOrNull { it.id == id }?.name ?: id }.joinToString(", ").ifEmpty { stringResource(R.string.none) }) },
         trailingContent = { Icon(Icons.Outlined.Edit, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        colors = tileListItemColors(),
         modifier = Modifier.clickable(onClickLabel = stringResource(R.string.action_change), onClick = onEdit),
     )
 }
@@ -576,12 +586,13 @@ private fun WhenSection(
         else -> null
     }
     SectionTitle(stringResource(R.string.section_when), place = planPlace)
+    TileGroup {
     if (hasDeadline) DateRow(stringResource(R.string.field_deadline), deadline, stringResource(R.string.none), stringResource(R.string.action_clear), onDeadline)
-    if (hasDeadline && withTime) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (hasDeadline && withTime) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.field_deadline_time), Modifier.weight(1f))
         DeadlineTimeButton(deadlineMinute, enabled = deadline != null, onChange = onDeadlineMinute)
     }
-    if (!canPlan) return
+    if (canPlan) {
     DateRow(stringResource(R.string.planning), f.day, stringResource(R.string.not_planned), stringResource(R.string.action_unplan)) { day ->
         var next = PlanForm.withDay(f, day)
         // Out of its slot onto a day of its own: it keeps the length it has in the slot.
@@ -594,7 +605,7 @@ private fun WhenSection(
     if (f.day == null) {
         val today = Dates.dayOf(model.now, zone)
         val locale = LocalConfiguration.current.locales[0]
-        FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PlanForm.quickDays(today, model.settings.weekStart).forEachIndexed { i, day ->
                 val label = when (i) {
                     0 -> stringResource(R.string.today)
@@ -606,7 +617,7 @@ private fun WhenSection(
         }
     } else if (draft.slot == null) {
         val start = f.start
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.field_start), Modifier.weight(1f))
             TimePickerButton(
                 stringResource(R.string.field_start),
@@ -619,11 +630,11 @@ private fun WhenSection(
         if (start != null) {
             val end = f.end ?: (start + PlanForm.DEFAULT_MINUTES)
             // Planned in Google Tasks: Google has only a start, so no end to show.
-            if (!GtaskTimes.startOnly(task)) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!GtaskTimes.startOnly(task)) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.field_end), Modifier.weight(1f))
                 TimePickerButton(stringResource(R.string.field_end), end.coerceAtMost(24 * 60 - 1), { draft.fields = f.copy(end = if (it == 0) 24 * 60 else it) }, text = Format.minuteLabel(end % (24 * 60)))
             }
-            if (!PlanForm.valid(f)) Text(stringResource(R.string.error_end_before_start), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
+            if (!PlanForm.valid(f)) Text(stringResource(R.string.error_end_before_start), Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.error)
         }
     }
     if (slots.isNotEmpty()) {
@@ -645,7 +656,7 @@ private fun WhenSection(
         )
     }
     if (meeting != null && !draft.leaveMeeting) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.field_meeting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(meeting.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -653,12 +664,14 @@ private fun WhenSection(
             IconButton(onClick = { draft.leaveMeeting = true }) { Icon(Icons.Rounded.Close, stringResource(R.string.leave_meeting)) }
         }
     }
+    }
+    }
 }
 
 /** A labelled date with its picker and a cross that empties it. */
 @Composable
 private fun DateRow(label: String, day: LocalDate?, empty: String, clearLabel: String, onPick: (LocalDate?) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
         DatePickerButton(label, day, day?.let(Format::dayMedium) ?: empty, { onPick(it) })
         if (day != null) IconButton(onClick = { onPick(null) }) { Icon(Icons.Rounded.Close, clearLabel) }
@@ -677,7 +690,8 @@ private fun TimeSection(task: Task, model: CalendarModel, onOpenEntry: (TimeEntr
     val logged = TimeTracking.minutes(entries, model.now)
     val planned = Planning.planOf(task, model.zone)?.takeIf { !it.allDay }?.let { (it.end - it.start) / Dates.MINUTE }
     SectionTitle(stringResource(R.string.time))
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    TileGroup {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             if (planned != null) stringResource(R.string.time_logged_vs_planned, Format.duration(logged, stringResource(R.string.hour_short)), Format.duration(planned, stringResource(R.string.hour_short))) else stringResource(R.string.time_logged_unplanned, Format.duration(logged, stringResource(R.string.hour_short))),
             Modifier.weight(1f),
@@ -688,8 +702,10 @@ private fun TimeSection(task: Task, model: CalendarModel, onOpenEntry: (TimeEntr
         ListItem(
             headlineContent = { Text(e.description.ifBlank { task.title }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             supportingContent = { Text(Format.dayMedium(Dates.dayOf(e.start, model.zone)) + ", " + Format.range(e.start, e.end ?: model.now)) },
+            colors = tileListItemColors(),
             // Tapping the row edits the entry.
             modifier = Modifier.heightIn(min = 56.dp).clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpenEntry(e) },
         )
+    }
     }
 }

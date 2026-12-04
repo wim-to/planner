@@ -36,7 +36,7 @@
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
     <string name="color">Colour</string>
-    <string name="color_default">Calendar colour</string>
+    <string name="color_default">Calendar color</string>
 
     <!-- Calendar -->
     <string name="today">Today</string>
@@ -225,6 +225,8 @@
     <string name="settings_notifications">Notifications</string>
     <string name="settings_display">Display</string>
     <string name="settings_backup">Backup</string>
+    <string name="settings_calendars_summary">%1$d of %2$d shown</string>
+    <string name="settings_language_time">Language and time</string>
     <string name="account_connected">Connected</string>
     <string name="account_disconnected">Not connected</string>
     <string name="account_expired">Sign-in expired</string>
@@ -332,7 +334,7 @@
     <string name="onboarding_sources">Where are your tasks?</string>
     <string name="onboarding_sources_body">Connect Notion, ClickUp or both. You can skip this.</string>
     <string name="onboarding_project">Your first project</string>
-    <string name="onboarding_project_body">A project groups tasks from Notion or ClickUp under one name and colour.</string>
+    <string name="onboarding_project_body">A project groups tasks from Notion or ClickUp under one name and color.</string>
 
     <!-- Widgets -->
     <string name="widget_today_name">Today</string>
@@ -370,7 +372,7 @@
     <string name="color_lavender">Lavender</string>
     <string name="color_grape">Grape</string>
     <string name="color_graphite">Graphite</string>
-    <string name="color_custom">Custom colour</string>
+    <string name="color_custom">Custom color</string>
     <string name="color_hex">Hex code</string>
     <string name="color_hue">Hue</string>
     <string name="event_title_hint">Add title</string>
@@ -453,8 +455,8 @@
     <string name="time_12h">12-hour</string>
     <string name="show_notion_link">Show \"Open in Notion\" on time entries</string>
     <string name="show_archive_action">Show the delete button on time entries</string>
-    <string name="dynamic_color">Dynamic colour</string>
-    <string name="dynamic_color_help">Use colours from your wallpaper (this device only)</string>
+    <string name="dynamic_color">Dynamic color</string>
+    <string name="dynamic_color_help">Use colors from your wallpaper (this device only)</string>
     <string name="action_choose_pages">Choose pages</string>
     <string name="opdracht_later">Choose when stopping</string>
     <string name="slot_no_tasks_saved">No tasks yet. Add one below, or drag a task onto this time slot in the calendar.</string>

@@ -1,14 +1,32 @@
 // Instellingen: accounts, calendars, projects (task sources and time tracking), display,
 // notifications, the Google Tasks times test and calendar sync (desktop and web), Windows start-up and the JSON backup.
 // Everything except accounts and "Start bij aanmelden" is in the synced settings document.
-import { Fragment, useEffect, useRef, useState } from 'react';
-import { ArrowDown16Regular, ArrowSwap16Regular, ArrowUp16Regular, CalendarClock16Regular, ChevronRight16Regular, Delete16Regular, LockClosed16Regular, Open16Regular } from '@fluentui/react-icons';
+import { Fragment, createContext, useContext, useEffect, useRef, useState } from 'react';
+import {
+  Alert20Regular,
+  ArrowDown16Regular,
+  ArrowSwap16Regular,
+  ArrowSync20Regular,
+  ArrowUp16Regular,
+  CalendarClock16Regular,
+  CalendarLtr20Regular,
+  ChevronRight16Regular,
+  Delete16Regular,
+  Desktop20Regular,
+  Folder20Regular,
+  LockClosed16Regular,
+  Open16Regular,
+  PaintBrush20Regular,
+  Person20Regular,
+  Save20Regular,
+} from '@fluentui/react-icons';
 import { busyOnly, calendarsByAccount, groupCalendars } from '../lib/calendars.js';
 import { useStore } from '../store/useStore.js';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
 import { LANGUAGE_CHOICES, LANGUAGE_NAMES } from '../lib/language.js';
 import { LEADS, LONG_RUNNING, normalizeNotify } from '../lib/notify.js';
+import { calendarsShown, connectedServices, notifyParts, projectNames } from '../lib/settingsOverview.js';
 import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
 import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
 import { MAX_EXTRA_PROPS, coerceInputValue, defaultString, extraPropChoices } from '../lib/extraFields.js';
@@ -17,24 +35,76 @@ import { dateProps } from '../lib/notion.js';
 import { TOGGL_SCOPES } from '../lib/toggl.js';
 import { isScopeError } from '../lib/google.js';
 import { EMBEDDED_SETUP, connectHints, errorKey, gttHost, testCounts } from '../lib/gtasktimes.js';
-import { ColorPicker, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
+import { ColorPicker, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
 
 const GOOGLE_REMINDERS = 'https://calendar.google.com/calendar/r/settings';
 
-/** Instellingen in the same side panel as everything else (panel type "settings"). */
+/** Inside a settings page the page's name is in the panel's header, so its section has no heading or card of its own. */
+const InPage = createContext(false);
+
+/**
+ * Instellingen in the same side panel as everything else (panel type "settings"): a list of its
+ * pages, each with what is set there now, and one page at a time. The arrow in the header and
+ * Escape go back to the list; the focus returns to the page's row.
+ */
 export function Settings({ onClose }) {
   const t = useT();
   const phone = useMedia('(max-width: 599px)');
+  const platform = useStore((s) => s.platform);
+  const accounts = useStore((s) => s.accounts);
+  const calendars = useStore((s) => s.calendars);
+  const s = useStore((x) => x.settings);
+  const [page, setPage] = useState(null);
+  const last = useRef(null);
+  useEffect(() => {
+    if (!page && last.current) document.getElementById(`set-${last.current}`)?.focus();
+  }, [page]);
+  const google = !!accounts.google?.connected;
+  const connected = connectedServices(accounts);
+  const cals = calendarsShown(calendars, s.cal);
+  const projects = projectNames(s.projects);
+  const notify = notifyParts(s.notify).map((k) => t({ events: 'notifySet.events', planning: 'task.planning', deadline: 'task.deadline' }[k]));
+  const theme = t(`theme.${['light', 'dark'].includes(s.theme) ? s.theme : 'system'}`);
+  const pages = [
+    { id: 'accounts', title: t('settings.accounts'), icon: <Person20Regular />, summary: connected.length ? connected.map((x) => t(`service.${x}`)).join(', ') : t('account.notConnected'), body: <Accounts /> },
+    google && { id: 'calendars', title: t('settings.calendars'), icon: <CalendarLtr20Regular />, summary: cals.all ? t('settings.calendarsShown', { n: cals.shown, m: cals.all }) : '', body: <Calendars /> },
+    { id: 'projects', title: t('settings.projects'), icon: <Folder20Regular />, summary: projects.names.join(', ') + (projects.more ? ` ${t('cal.more', { n: projects.more })}` : ''), body: <Projects /> },
+    { id: 'notify', title: t('notifySet.title'), icon: <Alert20Regular />, summary: notify.length ? notify.join(', ') : t('notifySet.off'), body: <Notifications /> },
+    { id: 'display', title: t('settings.display'), icon: <PaintBrush20Regular />, summary: s.lang && s.lang !== 'system' && LANGUAGE_NAMES[s.lang] ? `${theme} · ${LANGUAGE_NAMES[s.lang]}` : theme, body: <Display /> },
+    !phone && { id: 'calsync', title: t('calsync.title'), icon: <ArrowSync20Regular />, summary: '', body: <CalendarSync /> },
+    platform.kind === 'windows' && { id: 'windows', title: t('settings.windows'), icon: <Desktop20Regular />, summary: '', body: <WindowsStart /> },
+    { id: 'backup', title: t('backup.title'), icon: <Save20Regular />, summary: '', body: <Backup /> },
+  ].filter(Boolean);
+  const current = pages.find((x) => x.id === page);
   return (
-    <SidePanel title={t('settings.title')} onClose={onClose}>
-      <Accounts />
-      <Calendars />
-      <Projects />
-      <Display />
-      <Notifications />
-      {!phone && <CalendarSync />}
-      <WindowsStart />
-      <Backup />
+    <SidePanel title={current ? current.title : t('settings.title')} onClose={onClose} onBack={current ? () => setPage(null) : null} backLabel={t('settings.title')}>
+      {current ? (
+        <InPage.Provider value={true}>{current.body}</InPage.Provider>
+      ) : (
+        <nav className="setting-cards" aria-label={t('settings.title')}>
+          {pages.map((x) => (
+            <button
+              key={x.id}
+              id={`set-${x.id}`}
+              type="button"
+              className="setting-card"
+              onClick={() => {
+                last.current = x.id;
+                setPage(x.id);
+              }}
+            >
+              <span className="setting-card-icon" aria-hidden="true">
+                {x.icon}
+              </span>
+              <span className="setting-card-text">
+                <span className="setting-card-title">{x.title}</span>
+                {x.summary && <span className="setting-card-sub ellipsis">{x.summary}</span>}
+              </span>
+              <ChevronRight16Regular aria-hidden="true" />
+            </button>
+          ))}
+        </nav>
+      )}
     </SidePanel>
   );
 }
@@ -47,6 +117,14 @@ function weekdayName(day, locale) {
 }
 
 function Section({ id, title, place, children }) {
+  const inPage = useContext(InPage);
+  if (inPage) {
+    return (
+      <section className="settings-page" id={id} aria-label={title}>
+        {children}
+      </section>
+    );
+  }
   return (
     <section className="card-s" id={id} aria-labelledby={`${id}-t`}>
       <h2 id={`${id}-t`}>
@@ -63,6 +141,22 @@ function Check({ label, checked, onChange, disabled }) {
     <label className="check">
       <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       {label}
+    </label>
+  );
+}
+
+/**
+ * A setting that is on or off: its name, what it does under it when the name does not say, and a
+ * switch at the end of the row (a checkbox stays for picking items in a list).
+ */
+function Toggle({ label, hint, checked, onChange, disabled }) {
+  return (
+    <label className="setting-row">
+      <span className="setting-row-text">
+        <span>{label}</span>
+        {hint && <span className="setting-row-hint">{hint}</span>}
+      </span>
+      <input type="checkbox" role="switch" className="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
     </label>
   );
 }
@@ -1234,8 +1328,8 @@ function Display() {
         </Field>
       </div>
       <h3>{t('notifySet.time')}</h3>
-      <Check label={t('settings.showNotionLink')} checked={s.showNotionLink} onChange={(v) => set({ showNotionLink: v })} />
-      <Check label={t('settings.showArchiveAction')} checked={s.showArchiveAction} onChange={(v) => set({ showArchiveAction: v })} />
+      <Toggle label={t('settings.showNotionLink')} checked={s.showNotionLink} onChange={(v) => set({ showNotionLink: v })} />
+      <Toggle label={t('settings.showArchiveAction')} checked={s.showArchiveAction} onChange={(v) => set({ showArchiveAction: v })} />
     </Section>
   );
 }
@@ -1270,21 +1364,21 @@ function Notifications() {
         </div>
       )}
       <h3>{t('notifySet.events')}</h3>
-      <Check label={t('notifySet.eventsSwitch')} checked={n.events} onChange={(v) => set({ events: v })} />
+      <Toggle label={t('notifySet.eventsSwitch')} checked={n.events} onChange={(v) => set({ events: v })} />
       <div>
         <button type="button" className="btn small subtle" onClick={() => platform.openExternal(GOOGLE_REMINDERS)}>
           <Open16Regular /> {t('notifySet.googleLink')}
         </button>
       </div>
       <h3>{t('notifySet.tasks')}</h3>
-      <Check label={t('notifySet.planning')} checked={n.taskPlanning} onChange={(v) => set({ taskPlanning: v })} />
-      <Check label={t('notifySet.deadline')} checked={n.taskDeadline} onChange={(v) => set({ taskDeadline: v })} />
+      <Toggle label={t('notifySet.planning')} checked={n.taskPlanning} onChange={(v) => set({ taskPlanning: v })} />
+      <Toggle label={t('notifySet.deadline')} checked={n.taskDeadline} onChange={(v) => set({ taskDeadline: v })} />
       <div className="grid2">
         <Field label={t('notifySet.lead')}>
           <Select value={String(n.lead)} onChange={(v) => set({ lead: Number(v) })} options={LEADS.map((m) => [String(m), leadLabel(m)])} />
         </Field>
         <Field label={t('notifySet.allDay')}>
-          <input className="input" type="time" value={n.allDayTime} onChange={(e) => e.target.value && set({ allDayTime: e.target.value })} />
+          <TimeInput value={n.allDayTime} onChange={(v) => v && set({ allDayTime: v })} />
         </Field>
       </div>
       <h3>{t('notifySet.time')}</h3>
@@ -1689,7 +1783,7 @@ function WindowsStart() {
   if (platform.kind !== 'windows' || on === null) return null;
   return (
     <Section id="s-windows" title={t('settings.windows')}>
-      <Check
+      <Toggle
         label={t('settings.autostart')}
         checked={on}
         onChange={(v) => {
@@ -1699,8 +1793,9 @@ function WindowsStart() {
       />
       <p className="muted small" style={{ margin: 0 }}>{t('settings.trayHelp')}</p>
       {onTop !== null && (
-        <Check
+        <Toggle
           label={t('settings.alwaysOnTop')}
+          hint={t('settings.miniHelp')}
           checked={onTop}
           onChange={(v) => {
             platform.setAlwaysOnTop(v);
@@ -1708,7 +1803,7 @@ function WindowsStart() {
           }}
         />
       )}
-      <p className="muted small" style={{ margin: 0 }}>{t('settings.miniHelp')}</p>
+      {onTop === null && <p className="muted small" style={{ margin: 0 }}>{t('settings.miniHelp')}</p>}
     </Section>
   );
 }

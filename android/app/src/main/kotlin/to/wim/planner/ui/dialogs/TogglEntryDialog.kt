@@ -1,6 +1,5 @@
 package to.wim.planner.ui.dialogs
 
-import android.content.Intent
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import to.wim.planner.R
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.TimeEntry
@@ -48,9 +46,12 @@ import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.DateText
 import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
+import to.wim.planner.ui.components.Tile
+import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.PlainField
 import to.wim.planner.ui.components.TimeText
+import to.wim.planner.ui.components.openWeb
 import to.wim.planner.viewmodel.PlannerViewModel
 import java.time.LocalDate
 
@@ -114,13 +115,13 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
             description,
             { description = it },
             stringResource(R.string.description_hint),
-            Modifier.fillMaxWidth().padding(start = FormIndent, end = 16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 32.dp),
             style = MaterialTheme.typography.headlineSmall,
             singleLine = false,
         )
         FormDivider()
         val cfg = project?.toggl
-        if (cfg != null) {
+        if (cfg != null) TileGroup { Tile(padding = PaddingValues(vertical = 8.dp)) {
             val own = entry.togglProjectId?.let { TogglProject(it, entry.togglProjectName.orEmpty()) }
             TogglFields(
                 cfg,
@@ -133,11 +134,12 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
                     taskId = t
                     billable = b
                 },
-                PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 4.dp),
+                PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
                 own = own,
             )
-        }
+        } }
         FormDivider()
+        TileGroup {
         FormRow(Icons.Outlined.Schedule) {
             DateText(stringResource(R.string.field_date), d, Format.dayMedium(d), { day = it.toString() }, modifier = Modifier.weight(1f))
         }
@@ -159,11 +161,12 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
                     if (running) " · " + stringResource(R.string.toggl_entry_running) + " " + TimeTracking.clock(tick - start) else "",
             )
         }
-        if (!valid) ErrorText(stringResource(R.string.error_end_before_start), Modifier.padding(start = FormIndent, end = 16.dp))
+        if (!valid) Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
+        }
         FormDivider()
         FilledTonalButton(
-            onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Toggl.TIMER_URL.toUri())) },
-            modifier = Modifier.padding(start = FormIndent, end = 16.dp, top = 8.dp).heightIn(min = 48.dp),
+            onClick = { context.openWeb(Toggl.TIMER_URL) },
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).heightIn(min = 48.dp),
         ) {
             Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(ButtonDefaults.IconSize))
             Spacer(Modifier.width(ButtonDefaults.IconSpacing))

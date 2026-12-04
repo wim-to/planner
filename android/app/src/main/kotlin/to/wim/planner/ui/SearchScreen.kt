@@ -61,6 +61,11 @@ import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.theme.EmptyState
 import to.wim.planner.ui.theme.readableWidth
+import to.wim.planner.ui.theme.tileShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.PaddingValues
 
 /** Search tasks and loaded events by title (spec: "Also in this release" 1). */
 @Composable
@@ -95,23 +100,27 @@ fun SearchScreen(model: CalendarModel, onOpenTask: (Task) -> Unit, onOpenEvent: 
                 } else if (tasks.isEmpty() && events.isEmpty()) {
                     EmptyState(Icons.Outlined.SearchOff, stringResource(R.string.search_none, query))
                 }
-                LazyColumn(Modifier.fillMaxSize()) {
+                // The results are tiles, as the task list: a group per kind.
+                val tileColors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                     if (tasks.isNotEmpty()) item { SectionTitle(stringResource(R.string.tasks)) }
-                    items(tasks, key = { "t" + it.id }) { t ->
+                    itemsIndexed(tasks, key = { _, t -> "t" + t.id }) { i, t ->
                         ListItem(
                             headlineContent = { Text(t.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                             supportingContent = { Text(listOfNotNull(model.settings.project(t.projectId)?.name, t.deadline?.let { Format.value(it) }).joinToString(" · ")) },
                             leadingContent = { ResultTile(Icons.Outlined.TaskAlt, hexColor(model.settings.project(t.projectId)?.color)) },
-                            modifier = Modifier.heightIn(min = 56.dp).clickable { onOpenTask(t) },
+                            colors = tileColors,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp).clip(tileShape(i, tasks.size)).heightIn(min = 56.dp).clickable { onOpenTask(t) },
                         )
                     }
                     if (events.isNotEmpty()) item { SectionTitle(stringResource(R.string.events)) }
-                    items(events, key = { "e" + it.key }) { e ->
+                    itemsIndexed(events, key = { _, e -> "e" + e.key }) { i, e ->
                         ListItem(
                             headlineContent = { Text(e.title.ifBlank { stringResource(R.string.no_title) }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                             supportingContent = { Text(Format.dayMedium(Dates.dayOf(e.start, model.zone)) + if (e.allDay) "" else ", " + Format.range(e.start, e.end)) },
                             leadingContent = { ResultTile(Icons.Outlined.Event, model.eventColor(e)) },
-                            modifier = Modifier.heightIn(min = 56.dp).clickable { onOpenEvent(e) },
+                            colors = tileColors,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp).clip(tileShape(i, events.size)).heightIn(min = 56.dp).clickable { onOpenEvent(e) },
                         )
                     }
                 }

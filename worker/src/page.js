@@ -49,7 +49,8 @@ a{display:inline-block;margin-top:1rem;padding:.75rem 1.25rem;border-radius:.5re
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
-      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+      'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'no-referrer',
     },
   });

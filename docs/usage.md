@@ -59,11 +59,13 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 
 ## 6. Settings
 
+Settings open on a list of their pages; each row shows what is set there now. Choose a page to open it; the arrow at the top (or Esc on the PC, back on the phone) returns to the list.
+
 - **Accounts**: connect or disconnect (**Loskoppelen**) Google, Notion and ClickUp. **Pagina's kiezen** (Notion) opens Notion's page picker again, to share more databases with Planner.
 - **Agenda's**: which calendars to show, their colours (Google Calendar's colours, or any other), and the calendar for time slots.
 - **Agenda** (the filter button in the calendar's toolbar) hides calendars and projects; it shows a dot while something is hidden.
 - **Projecten**: name, colour, task sources and time tracking per project; order with the arrows.
-- **Weergave**: theme, language, first day of the week, default view, the hours a day shows, **Datumnotatie** (DD/MM/YYYY, MM/DD/YYYY or YYYY-MM-DD) and **Tijdnotatie** (24 uur or 12 uur, for example 02:05 PM), the same choices as Time Tracker for Notion. **Toon "Openen in Notion"** and **Toon verwijderen** hide those buttons on time entries when turned off.
+- **Weergave**: theme, language, first day of the week, default view, the hours a day shows, **Datumnotatie** (DD/MM/YYYY, MM/DD/YYYY or YYYY-MM-DD) and **Tijdnotatie** (24 uur or 12 uur, for example 02:05 PM), the same choices as Time Tracker for Notion. Every date and time field follows them: type a date in that order (4/12 is enough for this year) or pick it with the calendar button, and type a time as 9, 930, 9:30 or 2 pm (the up and down arrows move it). **Toon "Openen in Notion"** and **Toon verwijderen** hide those buttons on time entries when turned off.
 - **Meldingen**: reminders for appointments (from Google Calendar), for planned tasks and deadlines (how long before, and at what time for whole-day items), and when a timer runs for many hours. On the website reminders only come while Planner is open in the browser.
 - **Agendasynchronisatie** (not on a phone): copies appointments from source calendars into a destination calendar, also while no app is open. Per source: full, private (only "busy") or custom (title, description, location, colour, availability, extra time before and after). **Automatisch synchroniseren** sets how often; **Nu synchroniseren** runs it straight away and reports "N nieuw, N bijgewerkt, N verwijderd". **Kopieën wissen** removes all copies Planner made in a destination calendar. If Google asks to sign in again, press **Opnieuw aanzetten**.
 - **Windows** (Windows only): **Start bij aanmelden** and **Mini-timer altijd bovenop** (this PC only). Closing the window keeps Planner in the tray next to the clock, with the timer. While a timer runs, the tray icon takes the project's colour.

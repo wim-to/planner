@@ -145,7 +145,7 @@ class Accounts(
         val pkce = Pkce.create()
         // base64url never holds '+', so it marks a sign-in for an extra Google account.
         store.saveVerifier(service, if (extra && service == Service.GOOGLE) EXTRA_MARK + pkce.verifier else pkce.verifier)
-        return AuthServer.startUrl(service, platform, pkce.challenge, base)
+        return AuthServer.startUrl(service, platform, pkce.challenge, base, extra)
     }
 
     /** Finishes a sign-in with what the browser sent to the app link. */

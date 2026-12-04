@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -36,6 +38,8 @@ import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.UnfoldMore
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -47,13 +51,16 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DatePickerState
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -61,6 +68,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -68,6 +76,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -79,6 +92,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -103,6 +118,8 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import to.wim.planner.R
 import to.wim.planner.ui.Format
+import to.wim.planner.ui.theme.AppShapes
+import to.wim.planner.ui.theme.Motion
 import to.wim.planner.ui.theme.ReadableWidth
 import to.wim.planner.ui.theme.readableWidth
 
@@ -145,16 +162,58 @@ fun PlaceIcon(place: Place, modifier: Modifier = Modifier) {
     }
 }
 
-/** Section heading in settings and dialogs (Title Small, primary), with an optional place icon on its right. [padding]: a screen with its own margins (onboarding) passes less. */
+/**
+ * Inside a [TileGroup] this is the tiles' colour, and every row draws itself as a tile on it;
+ * outside one it is unspecified and a row stays flat.
+ */
+val LocalTileColor = compositionLocalOf { Color.Unspecified }
+
+/** A row's own tile: the group's colour behind it, with the small corners where two tiles meet. */
+fun Modifier.tile(color: Color): Modifier = if (color.isSpecified) clip(AppShapes.Tile).background(color) else this
+
+/**
+ * Rows that belong together, as one block of tiles: 16dp from the screen's edge, large outer
+ * corners, a 2dp gap between rows. [SettingRow], [SwitchRow], [ChoiceRow], [FormRow] and
+ * [CheckRow] turn into tiles by themselves in here; anything else goes in a [Tile].
+ */
+@Composable
+fun TileGroup(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.surfaceContainer,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    CompositionLocalProvider(LocalTileColor provides color) {
+        Column(
+            modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(AppShapes.Tiles),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            content = content,
+        )
+    }
+}
+
+/** A Material [androidx.compose.material3.ListItem]'s colours: the tile's inside a [TileGroup], Material's own outside one. */
+@Composable
+fun tileListItemColors(): androidx.compose.material3.ListItemColors {
+    val tile = LocalTileColor.current
+    return if (tile.isSpecified) androidx.compose.material3.ListItemDefaults.colors(containerColor = tile) else androidx.compose.material3.ListItemDefaults.colors()
+}
+
+/** A tile of a [TileGroup] for content that is not one of the rows: a field, chips, a few lines of text. */
+@Composable
+fun Tile(modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp), content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().tile(LocalTileColor.current).padding(padding), content = content)
+}
+
+/** Section heading in settings and dialogs (Title Small, primary), lined up with the text of the tiles under it, with an optional place icon on its right. [padding]: a screen with its own margins (onboarding) passes less. */
 @Composable
 fun SectionTitle(
     text: String,
     modifier: Modifier = Modifier,
     place: Place? = null,
-    padding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
+    padding: PaddingValues = PaddingValues(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 8.dp),
 ) {
     Row(modifier.fillMaxWidth().padding(padding), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         if (place != null) {
             Spacer(Modifier.width(4.dp))
             PlaceIcon(place)
@@ -187,7 +246,7 @@ fun <T> ChoiceField(
     groupOf: ((T) -> String?)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { if (enabled) open = it }, modifier = modifier.padding(contentPadding)) {
+    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { if (enabled) open = it }, modifier = modifier.tile(LocalTileColor.current).padding(contentPadding)) {
         OutlinedTextField(
             value = value,
             onValueChange = {},
@@ -235,6 +294,7 @@ fun <T> ChoiceField(
  * arrow instead of close, for a child page that saves as it goes. The content stays at most
  * 640dp wide on a wide window. [dirty]: closing asks before it throws the changes away.
  * [saving]: the confirm action is busy (no second tap). Messages show over the form.
+ * [pageKey]: the page shown, for a dialog with pages (settings): a new page starts at its top.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -250,6 +310,7 @@ fun FullScreenDialog(
     dirty: Boolean = false,
     saving: Boolean = false,
     actions: @Composable () -> Unit = {},
+    pageKey: Any? = null,
     content: @Composable () -> Unit,
 ) {
     var askDiscard by rememberSaveable { mutableStateOf(false) }
@@ -258,9 +319,29 @@ fun FullScreenDialog(
         DialogBarsFollowTheme()
         // On a wide window the content is a centred column; a large title at the window's edge would sit apart from it.
         val large = large && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } <= ReadableWidth + 96.dp
-        val scroll = if (large) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else TopAppBarDefaults.pinnedScrollBehavior()
+        val barState = rememberTopAppBarState()
+        val scroll = if (large) TopAppBarDefaults.exitUntilCollapsedScrollBehavior(barState) else TopAppBarDefaults.pinnedScrollBehavior(barState)
+        val scrollState = rememberScrollState()
+        // Only a new page starts at its top; after a rotation the same page keeps its place.
+        var shownPage by rememberSaveable { mutableStateOf(pageKey?.toString()) }
+        LaunchedEffect(pageKey) {
+            if (pageKey?.toString() == shownPage) return@LaunchedEffect
+            shownPage = pageKey?.toString()
+            scrollState.scrollTo(0)
+            barState.heightOffset = 0f
+            barState.contentOffset = 0f
+        }
+        // The bar keeps the screen's colour when the content scrolls under it: the tiles are the tinted layer.
+        val barColors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface)
         val nav: @Composable () -> Unit = {
-            IconButton(onClick = close) {
+            FilledTonalIconButton(
+                onClick = close,
+                modifier = Modifier.padding(start = 8.dp),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            ) {
                 if (back) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back))
                 } else {
@@ -288,14 +369,17 @@ fun FullScreenDialog(
             snackbarHost = { FormSnackbarHost() },
             topBar = {
                 if (large) {
-                    LargeTopAppBar(title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = nav, actions = barActions, scrollBehavior = scroll)
+                    LargeTopAppBar(title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = nav, actions = barActions, colors = barColors, scrollBehavior = scroll)
                 } else {
-                    TopAppBar(title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = nav, actions = barActions, scrollBehavior = scroll)
+                    TopAppBar(title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = nav, actions = barActions, colors = barColors, scrollBehavior = scroll)
                 }
             },
         ) { pad ->
-            Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-                Column(Modifier.readableWidth()) { content() }
+            Column(Modifier.padding(pad).fillMaxSize().verticalScroll(scrollState).padding(bottom = 32.dp)) {
+                // A dialog opened from inside a tile starts flat again.
+                CompositionLocalProvider(LocalTileColor provides Color.Unspecified) {
+                    Column(Modifier.readableWidth()) { content() }
+                }
             }
         }
     }
@@ -383,7 +467,7 @@ fun InputSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp).semantics { heading() })
-            content()
+            CompositionLocalProvider(LocalTileColor provides Color.Unspecified) { content() }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 dismissButton?.invoke()
                 confirmButton()
@@ -544,6 +628,7 @@ fun FormRow(
     Row(
         modifier
             .fillMaxWidth()
+            .tile(LocalTileColor.current)
             .heightIn(min = 56.dp)
             .then(if (onClick != null) Modifier.clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick) else Modifier)
             .padding(start = 16.dp, end = 16.dp),
@@ -652,21 +737,26 @@ fun SettingRow(
     icon: ImageVector? = null,
     onClick: (() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
     trailing: @Composable () -> Unit = {},
 ) {
+    val tile = LocalTileColor.current
     Row(
         Modifier
             .fillMaxWidth()
+            .tile(tile)
             .heightIn(min = if (subtitle != null) 72.dp else 56.dp)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick) else Modifier)
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Material's disabled content: 38 % of the text colour.
+        val content = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        if (icon != null) Icon(icon, null, tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else content)
         leading?.invoke()
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = rowTitleStyle(tile), color = content, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         trailing()
@@ -676,9 +766,11 @@ fun SettingRow(
 /** A row that is one switch: tapping anywhere on it toggles, and the change applies at once. */
 @Composable
 fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subtitle: String? = null, enabled: Boolean = true, leading: (@Composable () -> Unit)? = null) {
+    val tile = LocalTileColor.current
     Row(
         Modifier
             .fillMaxWidth()
+            .tile(tile)
             .heightIn(min = if (subtitle != null) 72.dp else 56.dp)
             .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -687,10 +779,135 @@ fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subt
     ) {
         leading?.invoke()
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = rowTitleStyle(tile), color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked, onCheckedChange = null, enabled = enabled)
+        CheckSwitch(checked, enabled)
+    }
+}
+
+/** A switch whose thumb shows a check while on, so on and off differ by more than colour. The row around it takes the tap. */
+@Composable
+fun CheckSwitch(checked: Boolean, enabled: Boolean = true) {
+    Switch(
+        checked,
+        onCheckedChange = null,
+        enabled = enabled,
+        thumbContent = if (checked) {
+            { Icon(Icons.Rounded.Check, null, Modifier.size(SwitchDefaults.IconSize)) }
+        } else {
+            null
+        },
+    )
+}
+
+/** A row's title: a step heavier on a tile, where the tile and not a divider separates the rows. */
+@Composable
+private fun rowTitleStyle(tile: Color) = if (tile.isSpecified) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge
+
+/**
+ * The one switch a page is about (notifications for events), on a coloured pill of its own above
+ * the rest: tapping anywhere on it toggles.
+ */
+@Composable
+fun MainSwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subtitle: String? = null) {
+    val scheme = MaterialTheme.colorScheme
+    val container by animateColorAsState(if (checked) scheme.primaryContainer else scheme.surfaceContainerHigh, Motion.fadeSpec(), label = "mainSwitch")
+    val content = if (checked) scheme.onPrimaryContainer else scheme.onSurface
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(CircleShape)
+            .background(container)
+            .heightIn(min = 72.dp)
+            .toggleable(checked, role = Role.Switch, onValueChange = onChange)
+            .padding(start = 28.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = content)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = content)
+        }
+        CheckSwitch(checked)
+    }
+}
+
+/**
+ * A setting with a handful of options, as a row: the chosen option under the title, and a tap
+ * opens the options in a menu. [selected] gets a check in that menu.
+ */
+@Composable
+fun <T> ChoiceRow(
+    title: String,
+    value: String,
+    options: List<T>,
+    optionLabel: @Composable (T) -> String,
+    onChoose: (T) -> Unit,
+    icon: ImageVector? = null,
+    selected: T? = null,
+    enabled: Boolean = true,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        SettingRow(title = title, subtitle = value, icon = icon, onClick = if (enabled) ({ open = true }) else null) {
+            Icon(Icons.Outlined.UnfoldMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, offset = androidx.compose.ui.unit.DpOffset(16.dp, 0.dp)) {
+            options.forEach { o ->
+                DropdownMenuItem(
+                    text = { Text(optionLabel(o)) },
+                    trailingIcon = if (o == selected) {
+                        { Icon(Icons.Rounded.Check, null) }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        open = false
+                        onChoose(o)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Two to four exclusive options side by side (theme, time format, the period on Time): the
+ * chosen one is a filled pill with a check, the others sit in the row's rounded ends.
+ */
+@Composable
+fun <T> ConnectedChoice(options: List<T>, selected: T, optionLabel: @Composable (T) -> String, onChoose: (T) -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        options.forEachIndexed { i, o ->
+            val on = o == selected
+            val container by animateColorAsState(if (on) scheme.primary else scheme.surfaceContainerHighest, Motion.fadeSpec(), label = "choice")
+            val shape = when {
+                on -> CircleShape
+                i == 0 -> androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 4.dp, bottomEnd = 4.dp)
+                i == options.lastIndex -> androidx.compose.foundation.shape.RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 20.dp, bottomEnd = 20.dp)
+                else -> AppShapes.Tile
+            }
+            Row(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clip(shape)
+                    .background(container)
+                    .selectable(selected = on, role = Role.RadioButton, onClick = { onChoose(o) })
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                if (on) {
+                    Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = scheme.onPrimary)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(optionLabel(o), style = MaterialTheme.typography.labelLarge, color = if (on) scheme.onPrimary else scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 
@@ -707,6 +924,7 @@ fun CheckRow(
     Row(
         modifier
             .fillMaxWidth()
+            .tile(LocalTileColor.current)
             .heightIn(min = 48.dp)
             .toggleable(checked, role = Role.Checkbox, onValueChange = onChange)
             .padding(padding),

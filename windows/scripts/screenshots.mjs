@@ -157,7 +157,12 @@ async function press(key) {
   await evaluate(`(document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }))`);
 }
 
-const scrollTo = (id) => evaluate(`(() => { const el = document.getElementById(${JSON.stringify(id)}); if (!el) return false; el.scrollIntoView({ block: 'start' }); return true; })()`);
+/** Settings: opens one of its pages from the list (going back to the list first when a page is open). */
+async function settingsPage(page, section) {
+  await evaluate("document.querySelector('.panel-back')?.click()");
+  await waitFor(`the settings row ${page}`, () => evaluate(`(() => { const el = document.getElementById(${JSON.stringify(`set-${page}`)}); if (!el) return false; el.click(); return true; })()`));
+  await waitFor(`the settings page ${section}`, () => evaluate(`document.getElementById(${JSON.stringify(section)}) !== null`));
+}
 const attribute = (name) => evaluate(`document.documentElement.getAttribute(${JSON.stringify(name)})`);
 
 /** The size the page is laid out for, whatever the machine's screen is. */
@@ -237,21 +242,24 @@ async function walk() {
     await click('Sluiten');
     await waitNoText('Sneltoetsen');
   });
-  await step(flow, 'Settings', 'Settings open with the sections Accounts to Back-up (Calendars appear after Google sign-in)', async () => {
+  await step(flow, 'Settings', 'Settings open on the list of their pages, Accounts to Back-up (Calendars appear after Google sign-in)', async () => {
     await click('Instellingen');
     await waitText('Weergave');
-    for (const id of ['s-accounts', 's-projects', 's-display', 's-notify', 's-windows', 's-backup']) {
-      if (!(await scrollTo(id))) throw new Error(`The settings section ${id} is missing`);
+    for (const id of ['set-accounts', 'set-projects', 'set-notify', 'set-display', 'set-windows', 'set-backup']) {
+      if (!(await evaluate(`document.getElementById(${JSON.stringify(id)}) !== null`))) throw new Error(`The settings row ${id} is missing`);
     }
-    await scrollTo('s-accounts');
   });
-  for (const [id, name] of [['s-projects', 'Projects'], ['s-display', 'Display'], ['s-notify', 'Notifications'], ['s-windows', 'Windows start-up'], ['s-backup', 'Back-up']]) {
-    await step(flow, `Settings: ${name}`, 'The section is on screen', async () => {
-      if (!(await scrollTo(id))) throw new Error(`The settings section ${id} is missing`);
+  for (const [page, id, name] of [['accounts', 's-accounts', 'Accounts'], ['projects', 's-projects', 'Projects'], ['display', 's-display', 'Display'], ['notify', 's-notify', 'Notifications'], ['windows', 's-windows', 'Windows start-up'], ['backup', 's-backup', 'Back-up']]) {
+    await step(flow, `Settings: ${name}`, 'The page is on screen, with an arrow back to the list', async () => {
+      await settingsPage(page, id);
     });
   }
+  await step(flow, 'Back to the list', 'The arrow in the header returns to the list of pages', async () => {
+    await evaluate("document.querySelector('.panel-back')?.click()");
+    await waitFor('the list of settings pages', () => evaluate("document.getElementById('set-accounts') !== null"));
+  });
   await step(flow, 'Add a project', 'The name box has the label "Nieuw project"; a project "Demo" appears in the list and opens', async () => {
-    await scrollTo('s-projects');
+    await settingsPage('projects', 's-projects');
     await waitFor('the label "Nieuw project"', () => evaluate("(document.querySelector('#s-projects form label')?.innerText || '').includes('Nieuw project')"));
     await type('#s-projects input', 'Demo');
     await click('Project toevoegen');
@@ -279,11 +287,13 @@ async function walk() {
 
   flow = 'Dutch, dark';
   await step(flow, 'Dark theme', 'The whole app turns dark', async () => {
-    await scrollTo('s-display');
+    await settingsPage('display', 's-display');
     await click('Donker');
     await waitFor('the dark theme', async () => (await attribute('data-theme')) === 'dark');
   });
-  await step(flow, 'Sign-in card in dark', 'The sign-in card is readable in dark', async () => {
+  await step(flow, 'Sign-in card in dark', 'Esc goes back to the list, Esc again closes the settings; the sign-in card is readable in dark', async () => {
+    await press('Escape');
+    await waitFor('the list of settings pages', () => evaluate("document.getElementById('set-display') !== null"));
     await press('Escape');
     await waitText('Meld je aan bij Google');
   });
@@ -303,7 +313,7 @@ async function walk() {
   flow = 'English, dark';
   await step(flow, 'Switch the language to English', 'The settings are now in English', async () => {
     await click('Instellingen');
-    await scrollTo('s-display');
+    await settingsPage('display', 's-display');
     await choose('English');
     await waitText('Display');
     await waitFor('the page language', async () => (await attribute('lang')) === 'en-GB');
@@ -314,6 +324,8 @@ async function walk() {
     await waitFor('the light theme', async () => (await attribute('data-theme')) === 'light');
   });
   await step(flow, 'Sign-in card', 'Shows "Sign in with Google"', async () => {
+    await press('Escape');
+    await sleep(200);
     await press('Escape');
     await waitText('Sign in with Google');
   });
@@ -333,10 +345,10 @@ async function walk() {
   await step(flow, 'Settings', 'Settings fill the narrow window', async () => {
     await click('Settings');
     await waitText('Display');
-    await scrollTo('s-display');
+    await settingsPage('display', 's-display');
   });
   await step(flow, 'Projects in a narrow window', 'The project row shows its name and "0 sources" in full, nothing is wider than the window', async () => {
-    await scrollTo('s-projects');
+    await settingsPage('projects', 's-projects');
     await waitText('0 sources');
     const overflow = await evaluate("(() => { const b = document.querySelector('.panel-body'); return b ? b.scrollWidth - b.clientWidth : 0; })()");
     if (overflow > 0) throw new Error(`The settings are ${overflow} px wider than the window`);

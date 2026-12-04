@@ -449,6 +449,15 @@ class AccountsTest {
             AuthServer.startUrl(Service.CLICKUP, AuthServer.platform("to.wim.planner.debug"), "abc"),
         )
         assertEquals("android", AuthServer.platform("to.wim.planner"))
+        // An extra Google account asks the server for fewer scopes; other services have no such sign-in.
+        assertEquals(
+            "https://planner.wim.to/auth/google/start?platform=android&challenge=abc&extra=1",
+            AuthServer.startUrl(Service.GOOGLE, "android", "abc", extra = true),
+        )
+        assertEquals(
+            "https://planner.wim.to/auth/notion/start?platform=android&challenge=abc",
+            AuthServer.startUrl(Service.NOTION, "android", "abc", extra = true),
+        )
     }
 
     @Test

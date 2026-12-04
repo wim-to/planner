@@ -172,6 +172,15 @@ touching the current sign-in. Only after signing out of the main account may ano
 the main one. Android keeps the e-mail as the main account's label, Windows in the flag
 `main.email`, the website in `planner.main.email`.
 
+**An extra Google account is no Planner account** (Wim, 2026-12-04: "the main one should create a
+planner account, the other ones should only be used for calendar and tasks etc"). The apps start an
+extra Google sign-in with `extra=1` (`/auth/google/start`); the server then asks Google for the same
+scopes without `profile` and without the scopes that account was given before. `/sync`, `/tokens`,
+`/calsync`, `/push` and `/gtasktimes` only accept a token that carries `profile`
+(`worker/src/sync.js`, `isMainToken`), so an extra account's token can't read or change that
+account's own Planner data. Extra accounts connected before this keep their old sign-in until they
+are connected again.
+
 **Several accounts per connection** (Wim, 2026-11-30). `<service>` is `google` (extra Google
 accounts: only a source of calendars and Google Tasks lists, never the main account), `notion`,
 `clickup` or `toggl`. Each service holds up to 10 accounts. An account id (`acct`) is `"0"` for the

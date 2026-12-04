@@ -4,11 +4,11 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowDown16Regular, ArrowUp16Regular, Checkmark16Regular, Delete20Regular, Dismiss12Regular, MoreHorizontal20Regular, Dismiss20Regular, Open16Regular, People16Regular, Play16Filled, Stop16Filled, Video16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { addMinutes, hm, isDateOnly, parseAny, ymd } from '../lib/dates.js';
+import { addMinutes, hm, isDateOnly, parseAny, shiftEnd, ymd } from '../lib/dates.js';
 import { blockMenu, defaultSlotProject, hostsTasks, meetingTasks, parseSlot, stepItem, taskTimes } from '../lib/planning.js';
 import { propText } from '../lib/notion.js';
 import { pageKey } from '../lib/facets.js';
-import { DateInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useMedia, useT } from './ui.jsx';
+import { DateInput, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useMedia, useT } from './ui.jsx';
 import { BlockMenu } from './BlockMenu.jsx';
 import { StopPanel, TimerForm, TogglFields, useOpdrachtOptions } from './Time.jsx';
 import { DeadlineInputs, FilterPanel, PlanInputs, TabFilterPanel, TaskForm } from './Tasks.jsx';
@@ -76,28 +76,25 @@ function TimeFields({ value, onChange, allowAllDay = true, open = false, fromLab
             onChange={(v) => {
               if (!v) return;
               const s = join(v, hm(start));
-              set({ start: s, end: new Date(s.getTime() + (end - start)) });
+              set({ start: s, end: shiftEnd(start, end, s) });
             }}
           />
         </Field>
         {!allDay && (
           <div className="row" style={{ alignItems: 'flex-end' }}>
             <Field label={fromLabel || t('event.from')}>
-              <input
-                className="input"
-                type="time"
-                step="900"
+              <TimeInput
                 value={hm(start)}
-                onChange={(e) => {
-                  if (!e.target.value) return;
-                  const s = join(ymd(start), e.target.value);
+                onChange={(v) => {
+                  if (!v) return;
+                  const s = join(ymd(start), v);
                   set({ start: s, end: new Date(s.getTime() + (end - start)) });
                 }}
               />
             </Field>
             {!open && (
               <Field label={toLabel || t('event.to')}>
-                <input className="input" type="time" step="900" value={hm(end)} aria-invalid={!!problem || undefined} aria-describedby={described} onChange={(e) => e.target.value && set({ end: join(ymd(multi ? end : start), e.target.value) })} />
+                <TimeInput value={hm(end)} aria-invalid={!!problem || undefined} aria-describedby={described} onChange={(v) => v && set({ end: join(ymd(multi ? end : start), v) })} />
               </Field>
             )}
           </div>
@@ -884,6 +881,8 @@ function TimePanel({ id, onClose }) {
   };
   const changeExtra = (name, value) => {
     setForm((f) => ({ ...f, extra: { ...f.extra, [name]: value } }));
+    // Leaving the field saves at once, before React has the new form: keep the reference current.
+    if (formRef.current) formRef.current = { ...formRef.current, extra: { ...formRef.current.extra, [name]: value } };
     dirty.current.add(`x:${name}`);
     later(`x:${name}`, EXTRA_AUTOSAVE_DELAY_MS);
   };
@@ -978,7 +977,7 @@ function TimePanel({ id, onClose }) {
       <TimeFields value={form} onChange={(v) => change({ start: v.start, end: v.end })} allowAllDay={false} open={running} fromLabel={t('timer.startedAt')} toLabel={t('timer.stopAt')} />
       {running && (
         <Field label={t('timer.stopAt')} hint={t('timer.stopAtHint')}>
-          <input className="input" style={{ width: 'auto', alignSelf: 'flex-start' }} type="time" step="300" value={form.stopAt} onChange={(e) => setForm({ ...form, stopAt: e.target.value })} />
+          <TimeInput style={{ width: 'auto', alignSelf: 'flex-start' }} size={10} step={300} value={form.stopAt} onChange={(v) => setForm({ ...form, stopAt: v })} />
         </Field>
       )}
       <ExtraFields info={info} values={form.extra} onChange={changeExtra} onCommit={(name) => running && pending.current.has(`x:${name}`) && saveNow(`x:${name}`)} invalid={running ? missing : []} showAll={tried} />

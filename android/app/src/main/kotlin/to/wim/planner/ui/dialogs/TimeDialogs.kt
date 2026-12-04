@@ -17,6 +17,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.graphics.vector.ImageVector
 import to.wim.planner.data.model.ExtraDef
 import to.wim.planner.ui.components.SheetRow
+import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.rememberKept
 import to.wim.planner.ui.components.ErrorText
 import androidx.compose.runtime.collectAsState
@@ -52,8 +53,6 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.net.toUri
-import android.content.Intent
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -66,6 +65,8 @@ import androidx.compose.ui.semantics.semantics
 import to.wim.planner.ui.components.DateText
 import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
+import to.wim.planner.ui.components.Tile
+import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.data.model.Toggl
 import to.wim.planner.data.model.TogglChoice
 import to.wim.planner.ui.components.PlainField
@@ -232,7 +233,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
             if (!running) IconButton(onClick = { vm.restartEntry(entry); onDismiss() }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_restart)) }
             val url = entry.url
             if (model.settings.showNotionLink && url != null) {
-                IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_notion)) }
+                IconButton(onClick = { context.openWeb(url) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_notion)) }
             }
             // A running timer is discarded, never blocked by what a stop would require.
             if (model.settings.showArchiveAction) {
@@ -248,11 +249,11 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                 if ("description" !in dirty) dirty += "description"
             },
             stringResource(if (required) R.string.field_description_required else R.string.description_hint),
-            Modifier.fillMaxWidth().padding(start = FormIndent, end = 16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 32.dp),
             style = MaterialTheme.typography.headlineSmall,
             singleLine = false,
         )
-        if (running) {
+        if (running) TileGroup {
             FormRow(Icons.Outlined.Timer) {
                 Text(
                     TimeTracking.clock(tick - start),
@@ -272,6 +273,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
             }
         }
         FormDivider()
+        TileGroup {
         FormRow(null, leading = { ColorDot(hexColor(project?.color), size = 14) }) {
             Text(project?.name.orEmpty(), style = MaterialTheme.typography.bodyLarge)
         }
@@ -297,7 +299,9 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                 )
             }
         }
+        }
         FormDivider()
+        TileGroup {
         FormRow(Icons.Outlined.Schedule) {
             DateText(stringResource(R.string.field_date), d, Format.dayMedium(d), {
                 day = it.toString()
@@ -322,10 +326,12 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                 TimeText(stringResource(R.string.field_end), endMin, { endMin = it })
             }
         }
-        if (!valid) ErrorText(stringResource(R.string.error_end_before_start), Modifier.padding(start = FormIndent, end = 16.dp))
+        if (!valid) Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
+        }
         info?.let { i ->
             if (i.defs.isNotEmpty() || i.missing > 0) {
                 FormDivider()
+                TileGroup { Tile(padding = PaddingValues(vertical = 8.dp)) {
                 ExtraFieldInputs(
                     i.defs,
                     extras,
@@ -336,8 +342,9 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                     invalid = if (running) missing else emptyList(),
                     missing = i.missing,
                     optionsFailed = i.optionsFailed,
-                    contentPadding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 4.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
                 )
+                } }
             }
         }
     }

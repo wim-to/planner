@@ -77,8 +77,13 @@ object Dates {
         return t.plusDays(java.time.temporal.ChronoUnit.DAYS.between(t.toLocalDate(), day)).toInstant().toEpochMilli()
     }
 
+    /**
+     * [day] at [minuteOfDay] on the clock in [zone], the opposite of [minuteOfDay]. The minutes are
+     * added to the local date and time, not to the moment of midnight: on the day the clock changes,
+     * 14:00 is 840 minutes on the clock but 13 or 15 hours after midnight.
+     */
     fun at(day: LocalDate, minuteOfDay: Int, zone: ZoneId): Long =
-        day.atStartOfDay(zone).plusMinutes(minuteOfDay.toLong()).toInstant().toEpochMilli()
+        day.atStartOfDay().plusMinutes(minuteOfDay.toLong()).atZone(zone).toInstant().toEpochMilli()
 
     /** First day of the week that holds [day]; [weekStart] 1 = Monday ... 7 = Sunday (spec: weekStart). */
     fun weekStartOf(day: LocalDate, weekStart: Int): LocalDate =

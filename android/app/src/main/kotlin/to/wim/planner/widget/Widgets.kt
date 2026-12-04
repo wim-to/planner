@@ -179,10 +179,28 @@ private fun widgetColors(theme: String): androidx.glance.color.ColorProviders {
     }
 }
 
-/** The shared frame: a rounded surface in the widget colours ([widgetColors]). */
+/**
+ * The widget's own background (Wim, 2026-12-04: tinted by the wallpaper, as Assistant's widget):
+ * on Android 12 and later the launcher's widget tone (accent2 50, 800 in the dark), which is
+ * more coloured than the app's surface; before that the app's surface.
+ */
+@Composable
+private fun widgetBackground(theme: String): ColorProvider {
+    val ctx = LocalContext.current
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return GlanceTheme.colors.surface
+    return when (WidgetTheme.mode(theme, android.os.Build.VERSION.SDK_INT)) {
+        WidgetTheme.Mode.LIGHT -> fixed(Color(ctx.getColor(android.R.color.system_accent2_50)))
+        WidgetTheme.Mode.DARK -> fixed(Color(ctx.getColor(android.R.color.system_accent2_800)))
+        else -> GlanceTheme.colors.widgetBackground
+    }
+}
+
+private val LocalWidgetBackground = androidx.compose.runtime.compositionLocalOf<ColorProvider?> { null }
+
+/** The shared frame: a rounded surface in the widget colours ([widgetColors], [widgetBackground]). */
 @Composable
 private fun Frame(onClick: androidx.glance.action.Action? = null, content: @Composable () -> Unit) {
-    val m = GlanceModifier.fillMaxSize().background(GlanceTheme.colors.surface).cornerRadius(20.dp).padding(12.dp)
+    val m = GlanceModifier.fillMaxSize().background(LocalWidgetBackground.current ?: GlanceTheme.colors.surface).cornerRadius(28.dp).padding(12.dp)
     Box(if (onClick != null) m.clickable(onClick) else m) { content() }
 }
 
@@ -191,7 +209,7 @@ private fun Header(title: String, plus: androidx.glance.action.Action?, plusLabe
     val ctx = LocalContext.current
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // A tap on the title opens the app (Wim, 2026-11-29); 40 dp high like the + so it is easy to hit.
-        Text(title, GlanceModifier.defaultWeight().height(40.dp).clickable(Widgets.openApp(ctx)).padding(top = 10.dp), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+        Text(title, GlanceModifier.defaultWeight().height(40.dp).clickable(Widgets.openApp(ctx)).padding(top = 10.dp), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
         if (plus != null) {
             Image(
                 ImageProvider(R.drawable.ic_w_add),
@@ -250,7 +268,9 @@ private fun InAppLanguage(lang: String, theme: String, content: @Composable () -
     // Before the content composes: Format reads the default locale.
     useDefaultLocale(locale)
     CompositionLocalProvider(LocalContext provides ctx) {
-        GlanceTheme(colors = widgetColors(theme), content = content)
+        GlanceTheme(colors = widgetColors(theme)) {
+            CompositionLocalProvider(LocalWidgetBackground provides widgetBackground(theme), content = content)
+        }
     }
 }
 
@@ -405,7 +425,7 @@ internal fun TasksContent(st: PlannerState, settings: PlannerSettings, now: Long
         Column(GlanceModifier.fillMaxSize()) {
             val title = dayTitle(today)
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, GlanceModifier.defaultWeight().height(40.dp).clickable(Widgets.openApp(ctx)).padding(top = 10.dp), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                Text(title, GlanceModifier.defaultWeight().height(40.dp).clickable(Widgets.openApp(ctx)).padding(top = 10.dp), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
                 // The filter as a chip: it shows the current choice, a tap moves to the next project.
                 Row(
                     GlanceModifier.cornerRadius(8.dp).background(GlanceTheme.colors.secondaryContainer).clickable(actionRunCallback<CycleProjectAction>()).padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
@@ -491,7 +511,7 @@ internal fun TimerContent(st: PlannerState, settings: PlannerSettings) {
         Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             if (run == null) {
                 Column(GlanceModifier.defaultWeight().clickable(Widgets.openApp(ctx))) {
-                    Text(ctx.getString(R.string.time), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium))
+                    Text(ctx.getString(R.string.time), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold))
                     Muted(ctx.getString(R.string.widget_no_timer))
                 }
                 Image(
@@ -545,7 +565,7 @@ internal fun WeekContent(st: PlannerState, settings: PlannerSettings, now: Long)
     val barMax = (LocalSize.current.height - 70.dp).coerceAtLeast(16.dp)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Text(dayTitle(today), GlanceModifier.fillMaxWidth().clickable(Widgets.openApp(ctx)), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium))
+            Text(dayTitle(today), GlanceModifier.fillMaxWidth().clickable(Widgets.openApp(ctx)), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold))
             Spacer(GlanceModifier.height(4.dp))
             Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
                 days.forEachIndexed { i, d ->

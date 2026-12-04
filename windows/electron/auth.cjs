@@ -431,6 +431,8 @@ function createAuth({
       start.searchParams.set('platform', 'windows');
       start.searchParams.set('port', String(port));
       start.searchParams.set('challenge', challenge);
+      // An extra Google account: the server asks for fewer scopes, so it can't act as a Planner account.
+      if (service === 'google' && add) start.searchParams.set('extra', '1');
       await openBrowser(start.toString());
       const callback = await listener.result;
       if (callback.error) throw new Error(callback.error === 'access_denied' ? SIGN_IN_CANCELLED : `${service}: ${callback.error}`);

@@ -1,5 +1,24 @@
 # Technical decisions
 
+## 2026-12-04: Grouped tiles on Android, Settings as pages everywhere, own date and time fields on the desktop
+
+Wim approved a new look for Planner on its canvas and asked to build it in both apps. On Android,
+rows that belong together are grouped tiles (20dp outside, 4dp between, 2dp gaps), titles are
+heavier, and Settings is a list of pages with a summary each; on Windows and the website Settings
+is the same list of pages in Fluent's settings cards, with switches for on and off. Details in
+`docs/design.md`. Nothing about the synced settings or the stored sign-ins changes, and there is
+no new dependency.
+
+The desktop's date and time fields were the system's (`<input type="date">`, `type="time"`,
+`datetime-local`), which follow Windows or the browser and ignored Settings › Weergave ›
+Datumnotatie and Tijdnotatie. They are now Planner's own text fields (`DateInput`, `TimeInput`;
+reading and writing in `src/lib/format.js`). The system's date picker is kept behind the button in
+the field, because a calendar to pick from is worth having and it only returns a day. A date
+property of a time entry's extra fields is now a date field and a time field side by side; the
+time may stay empty, which writes a day without a time.
+Rejected: a date picker library (a new dependency for one field); keeping the system's fields and
+changing the app's language to steer them (the format setting is separate from the language).
+
 ## 2026-12-04: No shared DESIGN.md; this app's decisions stay in this app
 
 `DESIGN.md` was a copy of design rules shared with the sibling apps, and choices made while
@@ -1130,3 +1149,27 @@ consciously lives in Planner. Google Tasks keeps a day and at most a start, so a
 planning is in Google Tasks shows only its start (the calendar block keeps its length). The repeating
 tasks only the sync service shows have no working link, so Openen in Google Tasks opens
 tasks.google.com itself for them.
+
+## 2026-12-04: Follow-ups of the security and bug check
+
+Wim decided on the open points of the check:
+- **Extra Google accounts are no Planner accounts.** Their sign-in leaves out the `profile` scope
+  and the server refuses a token without it as an identity (`docs/planner-spec.md`, section 3).
+  Chosen over a server-side list of extra tokens: nothing new is stored, and it holds even when an
+  app never hands the token to the server. Extra accounts connected earlier keep working as before
+  until they are connected again.
+- **The website can't be framed.** `web/public/_headers` (Cloudflare serves the files itself) and
+  the server's own pages send `X-Frame-Options: DENY` and `frame-ancestors 'none'`. A rate limit is
+  a Cloudflare dashboard rule, not code.
+- **Android opens web addresses only.** Links from Notion, ClickUp and Google go through
+  `Context.openWeb` (`Links.web`): http(s) only, and a phone without a browser does nothing.
+- **Left as it is:** two devices saving in the same minute (a real fix needs other storage than
+  KV; the 409 merge covers the normal case) and the unsigned Windows installer.
+- Switching to another Google account after an expired sign-in is already refused since
+  "The main account stays the same account" (same day); signing out clears this device's data.
+
+## 2026-12-04: Widgets take the wallpaper tint
+
+Wim: "the theme is different from Assistant's widget (white instead of blue-ish)". The widgets'
+background is the launcher's widget tone on Android 12+ (accent2 50, 800 in the dark, Glance's
+`widgetBackground`) instead of the app's near-white surface, with 28dp corners.

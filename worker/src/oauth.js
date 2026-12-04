@@ -25,6 +25,13 @@ export const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/contacts.other.readonly',
   'https://www.googleapis.com/auth/directory.readonly',
 ];
+/**
+ * An extra Google account is only read for its calendars, tasks and contacts: its sign-in leaves
+ * out `profile`, the scope the server asks for before it treats a token as a Planner account
+ * (sync.js, `googleUser`). So an extra account's token can't open that account's own Planner data.
+ */
+export const PROFILE_SCOPE = 'https://www.googleapis.com/auth/userinfo.profile';
+export const GOOGLE_EXTRA_SCOPES = GOOGLE_SCOPES.filter((scope) => scope !== 'profile');
 
 /** Where each app wants the code delivered. `windows` uses a local port chosen by the app. */
 export const APP_LINKS = {
@@ -122,17 +129,21 @@ export function parseStart(service, params, now = Date.now()) {
   const port = params.get('port');
   if (!SERVICES[service] || !PLATFORMS.includes(platform) || !isChallenge(challenge)) return null;
   if (platform === 'windows' ? !isPort(port) : port !== null) return null;
+  // extra=1: an extra Google account (fewer scopes, see GOOGLE_EXTRA_SCOPES).
+  const extra = params.get('extra');
+  if (extra !== null && (service !== 'google' || extra !== '1')) return null;
   return {
     s: service,
     p: platform,
     c: challenge,
+    ...(extra ? { x: 1 } : {}),
     ...(platform === 'windows' ? { port: Number(port) } : {}),
     exp: now + STATE_TTL_MS,
   };
 }
 
 /** The service's consent page for this sign-in. */
-export function authorizeUrl(service, env, { redirectUri, state }) {
+export function authorizeUrl(service, env, { redirectUri, state, extra = false }) {
   const url = new URL(SERVICES[service].authorizeUrl);
   url.searchParams.set('client_id', SERVICES[service].clientId(env));
   url.searchParams.set('redirect_uri', redirectUri);
@@ -140,12 +151,13 @@ export function authorizeUrl(service, env, { redirectUri, state }) {
   if (service !== 'clickup') url.searchParams.set('response_type', 'code');
   if (service === 'notion') url.searchParams.set('owner', 'user');
   if (service === 'google') {
-    url.searchParams.set('scope', GOOGLE_SCOPES.join(' '));
+    url.searchParams.set('scope', (extra ? GOOGLE_EXTRA_SCOPES : GOOGLE_SCOPES).join(' '));
     // offline + consent: Google only hands out a refresh token when both are asked for.
     // select_account: an extra Google account is another account than the one already signed in.
     url.searchParams.set('access_type', 'offline');
     url.searchParams.set('prompt', 'select_account consent');
-    url.searchParams.set('include_granted_scopes', 'true');
+    // An extra account gets exactly its own scopes, not the ones it was given as a main account before.
+    if (!extra) url.searchParams.set('include_granted_scopes', 'true');
   }
   return url.toString();
 }

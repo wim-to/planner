@@ -1,0 +1,6 @@
+# Sent with every file of the website (Cloudflare Workers static assets). The site may not be
+# shown inside another site's frame, so nothing can be laid over it to steal a click.
+/*
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Content-Type-Options: nosniff

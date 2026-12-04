@@ -51,8 +51,9 @@ object AuthServer {
     /** Which app link the server sends the browser back to: the Dev build has its own. */
     fun platform(packageName: String): String = if (packageName.endsWith(".debug")) "android-debug" else "android"
 
-    fun startUrl(service: Service, platform: String, challenge: String, base: String = URL): String =
-        "$base/auth/${service.id}/start?platform=${enc(platform)}&challenge=${enc(challenge)}"
+    /** [extra]: an extra Google account; the server asks for fewer scopes, so it can't act as a Planner account. */
+    fun startUrl(service: Service, platform: String, challenge: String, base: String = URL, extra: Boolean = false): String =
+        "$base/auth/${service.id}/start?platform=${enc(platform)}&challenge=${enc(challenge)}" + if (extra && service == Service.GOOGLE) "&extra=1" else ""
 
     private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
 }

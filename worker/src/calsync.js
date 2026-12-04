@@ -160,6 +160,8 @@ export function planJob(job, destEvents, sources) {
   }
   const create = [];
   const patch = [];
+  // The same meeting can be in two source calendars (both invited): one copy is enough.
+  const handled = new Set();
   let allOk = true;
   for (const { config, events, ok } of sources) {
     if (!ok) {
@@ -172,6 +174,8 @@ export function planJob(job, destEvents, sources) {
       if (config.skipFreeEvents && source.transparency === 'transparent') continue;
       const wanted = copyOf(source, config, tag);
       const key = `${startMs(wanted)}-${source.iCalUID}`;
+      if (handled.has(key)) continue;
+      handled.add(key);
       const existing = managed.get(key);
       if (existing) {
         managed.delete(key);
@@ -414,7 +418,16 @@ export async function scheduledCalsync(env, fetchImpl = fetch, now = Date.now())
         await saveRun(env, sub, now, { ok: false, error: refused ? 'reauth' : 'service_error' }, refused ? state.rt : null);
         continue;
       }
-      const result = await withLock(env, sub, now, () => runAccount(calsync, renewed.body.access_token, fetchImpl, { now, budget }));
+      // One account's trouble (a network error, an answer that can't be read) must not stop the
+      // accounts after it.
+      let result;
+      try {
+        result = await withLock(env, sub, now, () => runAccount(calsync, renewed.body.access_token, fetchImpl, { now, budget }));
+      } catch {
+        budget -= 1;
+        await saveRun(env, sub, now, { ok: false, error: 'service_error' });
+        continue;
+      }
       if (!result) continue;
       budget -= result.calls;
       await saveRun(env, sub, now, result);

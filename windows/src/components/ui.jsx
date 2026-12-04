@@ -1,13 +1,13 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Checkmark16Filled, Cloud16Regular, Dismiss20Regular } from '@fluentui/react-icons';
+import { ArrowLeft20Regular, CalendarLtr16Regular, Checkmark16Filled, Cloud16Regular, Dismiss20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { intlLocale, translate } from '../i18n.js';
 import { GOOGLE_COLORS } from '../lib/settings.js';
-import { formatShortDate, formatTime } from '../lib/format.js';
+import { clockText, clockTyped, datePlaceholder, dayText, dayTyped, formatShortDate, formatTime, parseClock, parseDay, stepClock } from '../lib/format.js';
 import { pushLayer } from '../lib/layers.js';
 import { radioStep, readableOn, tabWrap } from '../lib/uiHelpers.js';
-import { typedDay } from '../lib/planFields.js';
+import { isDay } from '../lib/planFields.js';
 
 export function useT() {
   const lang = useStore((s) => s.settings.lang);
@@ -166,7 +166,7 @@ const PanelFoot = createContext(null);
  * moves into it when it opens (with [autoFocus] to its first field) and goes back when it closes.
  * Where it covers the page (under 900 px, the mini timer) it is modal and keeps Tab inside.
  */
-export function SidePanel({ title, onClose, children, className = '', autoFocus = false }) {
+export function SidePanel({ title, onClose, children, className = '', autoFocus = false, onBack = null, backLabel = '' }) {
   const t = useT();
   const ref = useRef(null);
   const [foot, setFoot] = useState(null);
@@ -179,7 +179,18 @@ export function SidePanel({ title, onClose, children, className = '', autoFocus 
   });
   // What had the focus before the panel was there (read before a field inside takes it).
   const [opener] = useState(() => (typeof document === 'undefined' ? null : document.activeElement));
-  useLayer(onClose);
+  // Inside a page of the panel (Settings), Escape and the arrow go back to its list first.
+  useLayer(onBack || onClose);
+  const paged = !!onBack;
+  const wasPaged = useRef(paged);
+  useEffect(() => {
+    if (wasPaged.current === paged) return;
+    wasPaged.current = paged;
+    const el = ref.current;
+    const body = el.querySelector('.panel-body');
+    if (body) body.scrollTop = 0;
+    if (paged) el.querySelector('.panel-back')?.focus();
+  }, [paged]);
   useEffect(() => {
     const el = ref.current;
     if (!el.contains(document.activeElement)) {
@@ -195,7 +206,12 @@ export function SidePanel({ title, onClose, children, className = '', autoFocus 
   }, [autoFocus, opener]);
   return (
     <aside className={`panel ${className}`} role="dialog" aria-modal={modal || undefined} aria-label={title} tabIndex={-1} ref={ref}>
-      <div className="panel-head">
+      <div className={`panel-head${onBack ? ' paged' : ''}`}>
+        {onBack && (
+          <IconButton label={t('common.backTo', { name: backLabel })} className="icon-btn panel-back" onClick={onBack}>
+            <ArrowLeft20Regular />
+          </IconButton>
+        )}
         <h2 className="ellipsis">{title}</h2>
         <IconButton label={t('common.close')} onClick={onClose}>
           <Dismiss20Regular />
@@ -233,24 +249,130 @@ export function PanelActions({ children, more = null, danger = null }) {
 }
 
 /**
- * A date field that can be typed in: it reports only a complete date (or '' when cleared), so a
- * half-typed year (0002 on the way to 2026) is never saved or shown back while typing.
+ * What a date or time field shows while it is typed in: the text, and the value it stands for.
+ * A complete entry is reported at once; a short one (4/12, 930) when the field is left or Enter is
+ * pressed; anything else falls back to the last value. `show` writes a value, `read` reads text
+ * ('' for empty, null for not a value), `complete` says whether the text can be reported while typing.
  */
-export function DateInput({ value, onChange, className = 'input', ...rest }) {
-  const [text, setText] = useState(value || '');
-  useEffect(() => setText(value || ''), [value]);
+function useTyped(value, onChange, show, read, complete) {
+  const [text, setText] = useState(show(value));
+  const focused = useRef(false);
+  const shown = show(value);
+  // `left` counts the times the field was left: the text then goes back to what the form really
+  // holds, also when the form did not take what was typed (an emptied field it has no use for).
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (!focused.current) setText(shown);
+  }, [shown, left]);
+  const report = (v) => {
+    if (v !== null && v !== (value || '')) onChange(v);
+    return v;
+  };
+  return {
+    text,
+    setText,
+    onFocus: () => (focused.current = true),
+    type: (raw) => {
+      setText(raw);
+      if (complete(raw)) report(read(raw));
+    },
+    /** Leaving the field or Enter: take what was typed, then show it the way Planner writes it. */
+    settle: (leaving) => {
+      if (leaving) {
+        focused.current = false;
+        setLeft((n) => n + 1);
+      }
+      const v = report(read(text));
+      setText(show(v === null ? value : v));
+    },
+  };
+}
+
+/**
+ * A date field in Planner's own date format (Settings, Date format), whatever Windows or the
+ * browser use: typed in that order, or picked from the calendar behind the button.
+ */
+export function DateInput({ value, onChange, className = 'input', min, max, style, disabled, ...rest }) {
+  const t = useT();
+  const fmt = useStore((s) => s.settings.dateFormat);
+  const picker = useRef(null);
+  const typed = useTyped(
+    value,
+    onChange,
+    (day) => dayText(day, fmt),
+    (raw) => parseDay(raw, fmt),
+    (raw) => dayTyped(raw, fmt),
+  );
+  const open = () => {
+    const el = picker.current;
+    if (!el) return;
+    if (typeof el.showPicker === 'function') el.showPicker();
+    else el.focus();
+  };
+  return (
+    <span className="date-input" style={style}>
+      <input
+        {...rest}
+        className={className}
+        type="text"
+        autoComplete="off"
+        placeholder={datePlaceholder(fmt)}
+        size={12}
+        disabled={disabled}
+        value={typed.text}
+        onFocus={typed.onFocus}
+        onChange={(e) => typed.type(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && typed.settle(false)}
+        onBlur={(e) => {
+          typed.settle(true);
+          if (rest.onBlur) rest.onBlur(e);
+        }}
+      />
+      <button type="button" className="icon-btn date-input-btn" aria-label={t('date.pick')} title={t('date.pick')} disabled={disabled} onClick={open}>
+        <CalendarLtr16Regular />
+      </button>
+      <input ref={picker} className="date-input-native" type="date" tabIndex={-1} aria-hidden="true" value={value || ''} min={min} max={max} onChange={(e) => isDay(e.target.value) && e.target.value !== (value || '') && onChange(e.target.value)} />
+    </span>
+  );
+}
+
+/**
+ * A time field in Planner's own time format (Settings, Time format): 14:05 or 02:05 PM. It reports
+ * "HH:MM" ('' when emptied); the up and down arrows move it by `step` seconds, as a time field does.
+ */
+export function TimeInput({ value, onChange, step = 900, className = 'input', ...rest }) {
+  const fmt = useStore((s) => s.settings.timeFormat);
+  const typed = useTyped(
+    value,
+    onChange,
+    (hm) => clockText(hm, fmt),
+    parseClock,
+    (raw) => clockTyped(raw, fmt),
+  );
   return (
     <input
       {...rest}
       className={className}
-      type="date"
-      value={text}
-      onChange={(e) => {
-        setText(e.target.value);
-        const day = typedDay(e.target.value, e.target.validity && e.target.validity.badInput);
-        if (day !== null && day !== (value || '')) onChange(day);
+      type="text"
+      autoComplete="off"
+      placeholder={fmt === '12h' ? '09:00 AM' : '09:00'}
+      value={typed.text}
+      onFocus={typed.onFocus}
+      onChange={(e) => typed.type(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') typed.settle(false);
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        const now = parseClock(typed.text) || value;
+        if (!now) return;
+        e.preventDefault();
+        const next = stepClock(now, (e.key === 'ArrowUp' ? 1 : -1) * Math.max(1, Math.round(Number(step) / 60)));
+        typed.setText(clockText(next, fmt));
+        if (next !== value) onChange(next);
       }}
-      onBlur={() => setText(value || '')}
+      onBlur={(e) => {
+        typed.settle(true);
+        if (rest.onBlur) rest.onBlur(e);
+      }}
     />
   );
 }

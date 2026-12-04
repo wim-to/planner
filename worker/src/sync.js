@@ -11,6 +11,8 @@
 // Planner's own client, and stores the document under that Google account id in Workers KV
 // (binding SYNC). Tasks, events, time entries and tokens are never stored here.
 
+import { PROFILE_SCOPE } from './oauth.js';
+
 export const DOCS = ['settings', 'planning'];
 export const MAX_BYTES = 256 * 1024;
 const TOKENINFO = 'https://oauth2.googleapis.com/tokeninfo?access_token=';
@@ -21,6 +23,17 @@ const json = (status, body) =>
     status,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
+
+/**
+ * Whether a token may act as a Planner account. The main sign-in asks for `profile`; an extra
+ * Google account's sign-in doesn't (oauth.js, GOOGLE_EXTRA_SCOPES), so its token is refused here.
+ * A token answer without a scope list is treated as before.
+ */
+export function isMainToken(info) {
+  if (typeof info.scope !== 'string' || !info.scope) return true;
+  const scopes = info.scope.split(/\s+/);
+  return scopes.includes(PROFILE_SCOPE) || scopes.includes('profile');
+}
 
 /** Remembers checked tokens for a few minutes so every save doesn't ask Google again. */
 const checked = new Map();
@@ -37,6 +50,7 @@ export async function googleUser(request, env, fetchImpl, now = Date.now()) {
   const info = await response.json().catch(() => ({}));
   const clientId = env.GOOGLE_CLIENT_ID;
   if (!clientId || (info.azp !== clientId && info.aud !== clientId) || !info.sub) return null;
+  if (!isMainToken(info)) return null;
   if (checked.size > 1000) checked.clear();
   checked.set(token, { sub: info.sub, until: now + CACHE_MS });
   return info.sub;

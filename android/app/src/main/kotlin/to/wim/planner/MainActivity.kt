@@ -46,7 +46,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) handleIntent(intent)
+        // Reopened from Recents, Android hands over the intent the app was first opened with (a widget
+        // button, shared text). That was handled then: doing it again would, for one, start a timer.
+        val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromRecents) handleIntent(intent)
         // Keep the system splash screen until the first state is loaded (a few ms on a phone, at most 2 s),
         // instead of flashing a spinner between the splash and the first screen.
         val content = findViewById<View>(android.R.id.content)

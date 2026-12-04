@@ -2,7 +2,7 @@
 // calendar's sidebar and as columns on the Taken tab, the Tonen filter (calendar only), Taken's own
 // project filter and the task form of "+". The list is also the drop target to unplan a task.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Add20Regular, CalendarCheckmark16Regular, Dismiss12Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Play16Filled, ReOrderDotsVertical16Regular } from '@fluentui/react-icons';
+import { Add20Regular, CalendarCheckmark16Regular, Dismiss12Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Play16Filled, ReOrderDotsVertical16Regular, Filter24Regular, TaskListLtr24Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { deadlineBuckets } from '../lib/planning.js';
 import { calendarsByAccount } from '../lib/calendars.js';
@@ -13,7 +13,7 @@ import { acctOf, sourceAccount, sourceFields } from '../lib/settings.js';
 import { dateProps } from '../lib/notion.js';
 import { parseAny, isDateOnly, ymd } from '../lib/dates.js';
 import { startDrag, useDropTarget } from '../dnd.js';
-import { DateInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, capitalize, fmtDate, fmtTime, useBusy, useLocale, useT } from './ui.jsx';
+import { DateInput, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, capitalize, fmtDate, fmtTime, useBusy, useLocale, useT } from './ui.jsx';
 import { fieldsOf, newTaskPlan, planOf, quickDays, slotChoices, withDay, withStart } from '../lib/planFields.js';
 import { useColors } from './Calendar.jsx';
 import { ExtraFields } from './ExtraFields.jsx';
@@ -199,6 +199,9 @@ function TasksEmpty({ state }) {
   if (state === 'setup') {
     return (
       <div className="empty">
+        <span className="empty-icon" aria-hidden="true">
+          <TaskListLtr24Regular />
+        </span>
         <p>{t('tasks.noSources')}</p>
         <button type="button" className="btn" onClick={() => openPanel({ type: 'settings' })}>
           {t('settings.go')}
@@ -209,6 +212,9 @@ function TasksEmpty({ state }) {
   if (state === 'filtered') {
     return (
       <div className="empty">
+        <span className="empty-icon" aria-hidden="true">
+          <Filter24Regular />
+        </span>
         <p>{t('tasks.filtered')}</p>
         <button type="button" className="btn" onClick={() => setDevice({ tasksHidden: [], tasksFilter: {}, tasksDates: { ...dates, range: 'any' } })}>
           {t('filter.clear')}
@@ -611,7 +617,7 @@ export function DeadlineInputs({ day, time, withTime, onDay, onTime, onTimeCommi
         <DateInput value={day} onChange={onDay} />
       </Field>
       <Field label={t('task.deadlineTime')}>
-        <input className="input" type="time" value={time} disabled={!day} onChange={(e) => onTime(e.target.value)} onBlur={onTimeCommit} />
+        <TimeInput step={300} value={time} disabled={!day} onChange={onTime} onBlur={onTimeCommit} />
       </Field>
     </div>
   );
@@ -659,7 +665,7 @@ export function PlanInputs({ when, onDay, onWhen, slots = [], slotId = '', onSlo
         <div className="grid2">
           <Field label={t('task.start')}>
             <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
-              <input className="input" type="time" step="900" value={when.start} onChange={(e) => e.target.value && onWhen(withStart(when, e.target.value))} />
+              <TimeInput value={when.start} onChange={(v) => v && onWhen(withStart(when, v))} />
               {when.start && (
                 <IconButton label={t('task.allDay')} onClick={() => onWhen(withStart(when, ''))}>
                   <Dismiss12Regular />
@@ -669,7 +675,7 @@ export function PlanInputs({ when, onDay, onWhen, slots = [], slotId = '', onSlo
           </Field>
           {when.start && !noEnd && (
             <Field label={t('task.end')}>
-              <input className="input" type="time" step="900" value={when.end} aria-invalid={plan.endBeforeStart || undefined} onChange={(e) => e.target.value && onWhen({ ...when, end: e.target.value })} />
+              <TimeInput value={when.end} aria-invalid={plan.endBeforeStart || undefined} onChange={(v) => v && onWhen({ ...when, end: v })} />
             </Field>
           )}
         </div>
