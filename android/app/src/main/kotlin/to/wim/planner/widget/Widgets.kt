@@ -159,25 +159,15 @@ private fun fixed(c: Color) = ColorProvider(c)
 
 /**
  * The widgets' colours (Wim, 2026-12-03: "material dynamic?"): on Android 12 and later the
- * phone's own Material You colours, from the wallpaper; before that the app's palette. Light or
- * dark follows the app's theme setting: "system" follows the phone, live.
+ * phone's own Material You colours, from the wallpaper, live; before that the app's palette.
+ * Light or dark always follows the phone, like the owner's other widgets (Wim, 2026-12-04).
  */
 @Composable
-private fun widgetColors(theme: String): androidx.glance.color.ColorProviders {
-    val ctx = LocalContext.current
-    val sdk = android.os.Build.VERSION.SDK_INT
-    val mode = WidgetTheme.mode(theme, sdk)
-    if (mode == WidgetTheme.Mode.LIVE_DYNAMIC) return GlanceTheme.colors
-    // The version check is written out (not WidgetTheme.dynamic) so lint sees it guards the calls.
-    val dynamic = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-    val light = if (dynamic) androidx.compose.material3.dynamicLightColorScheme(ctx) else LightColors
-    val dark = if (dynamic) androidx.compose.material3.dynamicDarkColorScheme(ctx) else DarkColors
-    return when (mode) {
-        WidgetTheme.Mode.LIGHT -> ColorProviders(light)
-        WidgetTheme.Mode.DARK -> ColorProviders(dark)
-        else -> ColorProviders(light = light, dark = dark)
+private fun widgetColors(): androidx.glance.color.ColorProviders =
+    when (WidgetTheme.mode(android.os.Build.VERSION.SDK_INT)) {
+        WidgetTheme.Mode.LIVE_DYNAMIC -> GlanceTheme.colors
+        WidgetTheme.Mode.DAY_NIGHT -> ColorProviders(light = LightColors, dark = DarkColors)
     }
-}
 
 /**
  * The widget's own background (Wim, 2026-12-04: tinted by the wallpaper, as Assistant's widget):
@@ -185,15 +175,11 @@ private fun widgetColors(theme: String): androidx.glance.color.ColorProviders {
  * more coloured than the app's surface; before that the app's surface.
  */
 @Composable
-private fun widgetBackground(theme: String): ColorProvider {
-    val ctx = LocalContext.current
-    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return GlanceTheme.colors.surface
-    return when (WidgetTheme.mode(theme, android.os.Build.VERSION.SDK_INT)) {
-        WidgetTheme.Mode.LIGHT -> fixed(Color(ctx.getColor(android.R.color.system_accent2_50)))
-        WidgetTheme.Mode.DARK -> fixed(Color(ctx.getColor(android.R.color.system_accent2_800)))
-        else -> GlanceTheme.colors.widgetBackground
+private fun widgetBackground(): ColorProvider =
+    when (WidgetTheme.mode(android.os.Build.VERSION.SDK_INT)) {
+        WidgetTheme.Mode.LIVE_DYNAMIC -> GlanceTheme.colors.widgetBackground
+        WidgetTheme.Mode.DAY_NIGHT -> GlanceTheme.colors.surface
     }
-}
 
 private val LocalWidgetBackground = androidx.compose.runtime.compositionLocalOf<ColorProvider?> { null }
 
@@ -258,7 +244,7 @@ private fun inNight(ctx: Context, night: Boolean): Context {
  * resources through a context with that locale, the dates through the default locale.
  */
 @Composable
-private fun InAppLanguage(lang: String, theme: String, content: @Composable () -> Unit) {
+private fun InAppLanguage(lang: String, content: @Composable () -> Unit) {
     val base = LocalContext.current
     val locale = AppLanguage.locale(lang, base.resources.configuration.locales[0])
     val ctx = remember(base, locale) {
@@ -268,8 +254,8 @@ private fun InAppLanguage(lang: String, theme: String, content: @Composable () -
     // Before the content composes: Format reads the default locale.
     useDefaultLocale(locale)
     CompositionLocalProvider(LocalContext provides ctx) {
-        GlanceTheme(colors = widgetColors(theme)) {
-            CompositionLocalProvider(LocalWidgetBackground provides widgetBackground(theme), content = content)
+        GlanceTheme(colors = widgetColors()) {
+            CompositionLocalProvider(LocalWidgetBackground provides widgetBackground(), content = content)
         }
     }
 }
@@ -294,7 +280,7 @@ class TodayWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang, settings.theme) { TodayContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
+            InAppLanguage(settings.lang) { TodayContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -362,7 +348,7 @@ class NextWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang, settings.theme) { NextContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
+            InAppLanguage(settings.lang) { NextContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -408,7 +394,7 @@ class TasksWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang, settings.theme) { TasksContent(st, settings, System.currentTimeMillis(), currentState<Preferences>()[FILTER]) }
+            InAppLanguage(settings.lang) { TasksContent(st, settings, System.currentTimeMillis(), currentState<Preferences>()[FILTER]) }
         }
     }
 }
@@ -498,7 +484,7 @@ class TimerWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang, settings.theme) { TimerContent(st, settings) }
+            InAppLanguage(settings.lang) { TimerContent(st, settings) }
         }
     }
 }
@@ -549,7 +535,7 @@ class WeekWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang, settings.theme) { WeekContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
+            InAppLanguage(settings.lang) { WeekContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -595,7 +581,7 @@ class PlanningWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang, settings.theme) { PlanningContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
+            InAppLanguage(settings.lang) { PlanningContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -650,7 +636,7 @@ class OverviewWidget : GlanceAppWidget() {
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang, settings.theme) { OverviewContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
+            InAppLanguage(settings.lang) { OverviewContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
         }
     }
 }
