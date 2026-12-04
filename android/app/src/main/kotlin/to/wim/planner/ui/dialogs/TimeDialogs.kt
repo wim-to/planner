@@ -1,6 +1,7 @@
 package to.wim.planner.ui.dialogs
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.CheckBox
@@ -468,25 +469,30 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
             Text(stringResource(R.string.notice_time_not_set_up))
             return@InputSheet
         }
-        OutlinedTextField(
-            description,
-            { description = it },
-            label = { Text(stringResource(if (required) R.string.field_description_required else R.string.field_description)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        ChoiceField(
-            label = stringResource(R.string.field_project),
-            value = model.settings.project(project)?.name.orEmpty(),
-            options = projects,
-            optionLabel = { it.name },
-            onChoose = {
-                project = it.id
-                chosen = true
-            },
-            leading = { ColorDot(hexColor(it.color)) },
-            contentPadding = PaddingValues(vertical = 4.dp),
-        )
+        SheetRow(Icons.AutoMirrored.Outlined.Notes) {
+            OutlinedTextField(
+                description,
+                { description = it },
+                label = { Text(stringResource(if (required) R.string.field_description_required else R.string.field_description)) },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        SheetRow(Icons.Outlined.WorkOutline) {
+            ChoiceField(
+                label = stringResource(R.string.field_project),
+                value = model.settings.project(project)?.name.orEmpty(),
+                options = projects,
+                optionLabel = { it.name },
+                onChoose = {
+                    project = it.id
+                    chosen = true
+                },
+                leading = { ColorDot(hexColor(it.color)) },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(0.dp),
+            )
+        }
         if (togglCfg != null) {
             TogglFields(
                 togglCfg,
@@ -500,7 +506,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                     togglBillable = b
                     togglTouched = true
                 },
-                PaddingValues(vertical = 4.dp),
+                PaddingValues(0.dp),
                 onProjects = { list ->
                     togglLoaded = true
                     if (!togglTouched) {
@@ -509,10 +515,11 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                         togglBillable = list.firstOrNull { it.id == pid }?.billable ?: false
                     }
                 },
+                withIcons = true,
             )
         }
         // "Begonnen om" shows the current time until it is changed; untouched, the timer starts now.
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        SheetRow(Icons.Outlined.Schedule) {
             val label = stringResource(R.string.timer_started_at)
             Text(label, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge)
             TimeText(label, since ?: Dates.minuteOfDay(model.now, model.zone), { since = it })
@@ -521,18 +528,27 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
         if (withOpdracht && !toggl) {
             val list = opdrachten
             val later = stringResource(if (list == null) R.string.loading else R.string.opdracht_later)
-            ChoiceField(
-                label = stringResource(R.string.opdracht),
-                value = list?.firstOrNull { it.first == opdracht }?.second ?: later,
-                options = listOf("") + list.orEmpty().map { it.first },
-                optionLabel = { id -> if (id.isEmpty()) later else list?.firstOrNull { it.first == id }?.second.orEmpty() },
-                onChoose = { opdracht = it },
-                enabled = list != null,
-                contentPadding = PaddingValues(vertical = 4.dp),
-            )
+            SheetRow(Icons.AutoMirrored.Outlined.Assignment) {
+                ChoiceField(
+                    label = stringResource(R.string.opdracht),
+                    value = list?.firstOrNull { it.first == opdracht }?.second ?: later,
+                    options = listOf("") + list.orEmpty().map { it.first },
+                    optionLabel = { id -> if (id.isEmpty()) later else list?.firstOrNull { it.first == id }?.second.orEmpty() },
+                    onChoose = { opdracht = it },
+                    enabled = list != null,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(0.dp),
+                )
+            }
         }
         info?.takeIf { !toggl }?.let { i ->
-            ExtraFieldInputs(i.defs, extras, { name, v -> extras = extras + (name to v) }, missing = i.missing, optionsFailed = i.optionsFailed, contentPadding = PaddingValues(vertical = 4.dp))
+            // One row per field with its type's icon, as on the new-task form.
+            i.defs.forEach { d ->
+                SheetRow(fieldIcon(d.type)) {
+                    ExtraFieldInputs(listOf(d), extras, { name, v -> extras = extras + (name to v) }, Modifier.weight(1f), contentPadding = PaddingValues(0.dp))
+                }
+            }
+            ExtraFieldInputs(emptyList(), extras, { _, _ -> }, missing = i.missing, optionsFailed = i.optionsFailed, contentPadding = PaddingValues(vertical = 4.dp))
         }
     }
 }
