@@ -42,7 +42,18 @@ Details of each finding (what happens, how it is reached, evidence) are in `docs
 
 # Visual pass
 
-Not done yet.
+Windows (30 screenshots from the Screenshots workflow on `main`) and Android (127 emulator screenshots on `main`), reviewed with the Material 3, UI/UX and antislop checks. Signed-out screens only on Windows.
+
+| id | what | severity | status |
+| --- | --- | --- | --- |
+| PV-1 | Windows screenshots in dark theme showed a white page behind the cards. Not an app bug: Windows paints Mica behind the transparent page and a screenshot holds the page alone. The screenshot tool now fills that part with the colour Windows uses without Mica. | Medium | FIXED (tool) |
+| PV-2 | Windows, Accounts, Dutch: the help line under Google was cut off ("waarmee Pl…"). It now wraps; only the account name is cut when too long. | Medium | FIXED |
+| PV-3 | Windows, Accounts: an empty box drew a stray line under Notion, ClickUp and Toggl. | Low | FIXED |
+| PL1 | Android: the calendar title was cut to "Dece…" when the offline sign joined the buttons, and "Januari 20…" in another year. The month is now abbreviated when it has no room. | Medium | FIXED |
+| PL2 | Android week view: blocks show only "O…", all-day chips only "Deadli…" (seven columns on a phone). | Low | OPEN |
+| PL4 | Android widget title cut to "Vrijdag 4 dec…". | Low | OPEN |
+
+Not judged: the signed-in Windows calendar (no account in CI), dark theme on a real Windows 11 PC, large text and landscape of the signed-in Android screens.
 
 # Verified sound
 
