@@ -285,6 +285,7 @@
     <string name="source_add_gtasks">Google Tasks toevoegen</string>
     <string name="gtasks_pick_list">Kies een lijst</string>
     <string name="gtasks_no_lists">Geen lijsten</string>
+    <string name="gtasks_repeating_only">Deze herhalende taak vink je af of wijzig je in Google Tasks.</string>
     <string name="field_notes">Notities</string>
     <string name="action_complete">Voltooien</string>
     <string name="notice_task_completed">Taak voltooid</string>

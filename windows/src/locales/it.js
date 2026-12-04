@@ -673,6 +673,7 @@ export default {
   'gtasks.signInAgain': 'Accedi di nuovo',
   'gtasks.empty': 'Nessun elenco trovato.',
   'gtasks.notes': 'Note',
+  'gtasks.repeatingOnly': 'Completa o modifica questa attività ricorrente in Google Tasks.',
   'gtasks.complete': 'Completata',
   'gtasks.completed': 'Attività completata',
   'gtasks.deleted': 'Attività eliminata',

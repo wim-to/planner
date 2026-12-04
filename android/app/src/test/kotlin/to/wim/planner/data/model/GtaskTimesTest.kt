@@ -185,4 +185,60 @@ class GtaskTimesTest {
         assertEquals("2026-12-05", out.serviceDate)
         assertEquals("2026-12-05", out.ps)
     }
+
+    @Test
+    fun `googleOnlyTasks - per repeating series its first open occurrence the Tasks API left out`() {
+        val times = listOf(
+            GttEntry("pubTest", raw = "r0", title = "Test", list = "L", date = "2026-12-04", time = "14:00"),
+            GttEntry("a1", title = "Afval", list = "L", date = "2026-12-13", time = "20:00", recurring = true, series = "S1"),
+            GttEntry("a2", title = "Afval", list = "L", date = "2026-12-06", time = "20:00", recurring = true, series = "S1"),
+            GttEntry("t1", title = "Tandarts", list = "L", date = "2027-09-01", recurring = true, series = "S2"),
+            GttEntry("t2", title = "Tandarts", list = "L", date = "2028-09-01", recurring = true, series = "S2"),
+            GttEntry("done", title = "Klaar", list = "L", date = "2026-12-01", done = true, recurring = true, series = "S3"),
+            GttEntry("solo", title = "Los", list = "L", date = "2026-12-08"),
+            GttEntry("other", title = "Elders", list = "M", date = "2026-12-08", recurring = true, series = "S4"),
+        ).associateBy { it.id }
+        // The Tasks API gave Test (by id) and Tandarts (no id of Google's sync service, found by title and day).
+        val list = listOf(
+            task("pubTest", "Test", planWhere = TaskDates.SERVICE).copy(serviceDate = "2026-12-04"),
+            task("apiT", "Tandarts", deadline = "2027-09-01"),
+        )
+        val out = GtaskTimes.googleOnlyTasks(list, times)
+        assertEquals(
+            listOf(
+                listOf("a2", "Afval", "2026-12-06T00:00:00.000Z"),
+                listOf("solo", "Los", "2026-12-08T00:00:00.000Z"),
+            ),
+            out.map { listOf(it.s("id"), it.s("title"), it.s("due")) },
+        )
+        assertTrue(out.all { it.b("gOnly") == true && it.s("status") == "needsAction" })
+        // Nothing the API gave to go by: the only list Google has, else nothing.
+        assertEquals(1, GtaskTimes.googleOnlyTasks(emptyList(), mapOf("a" to GttEntry("a", title = "A", list = "L", date = "2026-12-06"))).size)
+        assertEquals(0, GtaskTimes.googleOnlyTasks(emptyList(), times).size)
+        assertEquals(emptyList<Any>(), GtaskTimes.googleOnlyTasks(list, null))
+    }
+
+    @Test
+    fun `a google-only task is read as a Google Tasks task that Planner only plans`() {
+        val o = GtaskTimes.googleOnlyTasks(emptyList(), mapOf("a" to GttEntry("a", title = "A", list = "L", date = "2026-12-06"))).single()
+        val t = GoogleTasks.parseTask(o, "L", GoogleTasksSource("L", "Lijst"), "p", null)!!
+        assertTrue(t.gOnly)
+        assertEquals("gtasks:a", t.id)
+        assertEquals("2026-12-06", t.deadline)
+        assertFalse(GoogleTasks.parseTask(jsonOf("id" to "b", "title" to "B"), "L", GoogleTasksSource("L", "Lijst"), "p", null)!!.gOnly)
+    }
+
+    @Test
+    fun `gttHost - under the connected account, else the account the lists use, else the main one`() {
+        val accounts = listOf(
+            AccountInfo(Accounts.MAIN, AccountStatus.CONNECTED, "wim@work.be"),
+            AccountInfo("0", AccountStatus.CONNECTED, "wim@gmail.com"),
+        )
+        val sources = listOf(GoogleTasksSource("L", "Lijst", acct = "0"))
+        assertEquals("0", GtaskTimes.gttHost(accounts, sources, GttState(connected = true, email = "WIM@gmail.com")))
+        assertEquals("0", GtaskTimes.gttHost(accounts, sources, GttState(connected = false)))
+        assertEquals(Accounts.MAIN, GtaskTimes.gttHost(accounts, emptyList(), null))
+        assertEquals(Accounts.MAIN, GtaskTimes.gttHost(accounts, sources, GttState(connected = true, email = "wim@work.be")))
+        assertEquals(Accounts.MAIN, GtaskTimes.gttHost(emptyList(), sources, null))
+    }
 }

@@ -673,6 +673,7 @@ export default {
   'gtasks.signInAgain': 'Sign in again',
   'gtasks.empty': 'No lists found.',
   'gtasks.notes': 'Notes',
+  'gtasks.repeatingOnly': 'Complete or change this repeating task in Google Tasks.',
   'gtasks.complete': 'Done',
   'gtasks.completed': 'Task completed',
   'gtasks.deleted': 'Task deleted',
