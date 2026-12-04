@@ -48,6 +48,8 @@ import to.wim.planner.data.model.GTaskList
 import to.wim.planner.data.model.GoogleTasks
 import to.wim.planner.data.model.GoogleTasksSource
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.Facet
+import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.DeviceCalendar
 import to.wim.planner.data.model.DeviceCalendars
 import to.wim.planner.data.model.EventCopy
@@ -99,6 +101,7 @@ import to.wim.planner.data.model.TogglThrottle
 import to.wim.planner.data.model.TogglWorkspace
 import to.wim.planner.data.model.a
 import to.wim.planner.data.model.jsonOf
+import to.wim.planner.data.model.b
 import to.wim.planner.data.model.o
 import to.wim.planner.data.model.runSuspendCatching
 import to.wim.planner.data.model.s
@@ -940,6 +943,34 @@ class PlannerRepository(
             }
         }
         PeriodLoad((notionJobs.awaitAll() + togglJobs.awaitAll()).flatten().distinctBy { it.id }, errors.toMap())
+    }
+
+    /**
+     * The Notion tasks the Tijd tab's [entries] are logged on that [known] lacks (complete ones,
+     * other people's): their filter values, read with the time database's account. At most 60
+     * pages a time; one that fails gets no values and is not asked again until a refresh.
+     */
+    suspend fun linkedTaskFacets(entries: List<TimeEntry>, known: Map<String, List<Facet>>): Map<String, List<Facet>> = coroutineScope {
+        if (demo != null) return@coroutineScope emptyMap()
+        val s = _settings.value
+        val missing = Facets.missingLinked(entries, known).take(60)
+        val out = java.util.concurrent.ConcurrentHashMap<String, List<Facet>>()
+        for (chunk in missing.chunked(4)) {
+            chunk.map { id ->
+                async {
+                    val acct = entries.firstOrNull { id in it.taskIds }?.let { s.project(it.projectId)?.time?.acct }
+                    out[Facets.pageKey(id)] = try {
+                        val page = notion.account(acct).page(id)
+                        if (page.b("archived") == true) emptyList() else Facets.notionFacets(page.o("properties"))
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        emptyList()
+                    }
+                }
+            }.awaitAll()
+        }
+        out.toMap()
     }
 
     /** "Opnieuw proberen" under Recent. */

@@ -84,7 +84,7 @@ object Facets {
      * 2026-12-03) and the text values of the extra fields ([typeOf] gives a field's type: a checkbox reads yes/no, a
      * multi-select each name; numbers, ids of people and related pages and long text are no filter).
      */
-    fun entryFacets(entry: TimeEntry, typeOf: (String, String) -> String? = { _, _ -> null }): List<Facet> {
+    fun entryFacets(entry: TimeEntry, typeOf: (String, String) -> String? = { _, _ -> null }, linked: Map<String, List<Facet>> = emptyMap()): List<Facet> {
         if (Toggl.togglId(entry.id) != null) {
             val out = mutableListOf(Facet(SRC, "toggl"))
             entry.tags.forEach { out += Facet(TAGS, it) }
@@ -94,6 +94,7 @@ object Facets {
         }
         val out = mutableListOf(Facet(SRC, "notion"))
         out += entry.facets
+        out += linkedFacets(entry, linked)
         for ((name, v) in entry.extraValues) {
             val values = when (typeOf(entry.projectId, name)) {
                 "checkbox" -> listOf(if (v.lowercase() == "true") YES else NO)
@@ -103,6 +104,27 @@ object Facets {
             }
             for (x in values) if (x.isNotEmpty() && x.length <= 60 && !UUID.matches(x)) out += Facet(PROP + name, x)
         }
+        return out
+    }
+
+    /** A Notion page id as relations and tasks compare it: without dashes, lowercase. */
+    fun pageKey(id: String): String = id.replace("-", "").lowercase()
+
+    /**
+     * The filter values of the Notion tasks a time entry is logged on (Wim, 2026-12-04: Tijd filters
+     * on the task's status and properties, as Taken does). [linked] maps a page key to that task's facets.
+     */
+    fun linkedFacets(entry: TimeEntry, linked: Map<String, List<Facet>>): List<Facet> =
+        entry.taskIds.flatMap { linked[pageKey(it)].orEmpty() }.filter { it.id != SRC }
+
+    /** The task ids of Notion entries whose task is not in [linked] yet: Tijd loads those pages. */
+    fun missingLinked(entries: List<TimeEntry>, linked: Map<String, List<Facet>>): List<String> =
+        entries.filter { Toggl.togglId(it.id) == null }.flatMap { it.taskIds }.filter { pageKey(it) !in linked }.distinct()
+
+    /** The page key -> facets map of the loaded Notion tasks plus the task pages Tijd loaded itself ([fetched]). */
+    fun linkedMap(tasks: List<Task>, fetched: Map<String, List<Facet>> = emptyMap()): Map<String, List<Facet>> {
+        val out = fetched.toMutableMap()
+        for (t in tasks) if (t.kind == SourceKind.NOTION) out[pageKey(t.id)] = taskFacets(t)
         return out
     }
 

@@ -91,12 +91,13 @@ fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpe
     val from = Dates.startOfDay(firstDay, model.zone)
     val to = Dates.startOfDay(endDay, model.zone)
     // What this device just changed (the calendar's entries, Toggl's list) wins over the period's copy.
-    val merged = remember(board.entries, model.data.entries, model.state.toggl, from, to, view.timeFilter, settings) {
+    val linked = remember(model.data.tasks, board.linked) { Facets.linkedMap(model.data.tasks, board.linked) }
+    val merged = remember(board.entries, model.data.entries, model.state.toggl, from, to, view.timeFilter, settings, linked) {
         val byId = LinkedHashMap<String, TimeEntry>()
         board.entries.forEach { byId[it.id] = it }
         (model.data.entries + model.state.toggl).forEach { e -> if (e.id in byId || e.running || e.start in from until to) byId[e.id] = e }
         // Tijd's property filter (this device).
-        byId.values.filter { e -> Facets.passes(e, view.timeFilter) { Facets.entryFacets(it, settings::extraType) } }
+        byId.values.filter { e -> Facets.passes(e, view.timeFilter) { Facets.entryFacets(it, settings::extraType, linked) } }
     }
     val result = TimePeriods.columns(merged, settings.projects, view.timeHidden, from, to, model.now)
     val hour = stringResource(R.string.hour_short)

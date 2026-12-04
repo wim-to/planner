@@ -113,4 +113,20 @@ class FacetsTest {
         assertEquals(listOf("a", null), g.map { it.projectId })
         assertEquals(listOf("3", "2", "1"), g[0].tasks.map { it.id })
     }
+
+    @Test
+    fun `a time entry filters on the status and properties of the Notion task it is logged on`() {
+        val t = task("aaaa-bbbb", SourceKind.NOTION, propFacets = f("status" to "Klaar", "prop:Prioriteit" to "Hoog"))
+        val linked = Facets.linkedMap(listOf(t), mapOf(Facets.pageKey("cccc-dddd") to f("status" to "Bezig")))
+        val e1 = TimeEntry("e1", "p", "", 0, taskIds = listOf("AAAAbbbb"), facets = f("prop:Soort" to "Overleg"))
+        val e2 = TimeEntry("e2", "p", "", 0, taskIds = listOf("ccccdddd"))
+        val e3 = TimeEntry("e3", "p", "", 0, taskIds = listOf("eeee"))
+        assertEquals(f("src" to "notion", "prop:Soort" to "Overleg", "status" to "Klaar", "prop:Prioriteit" to "Hoog"), Facets.entryFacets(e1, linked = linked))
+        assertTrue(Facets.passes(e1, mapOf("status" to listOf("Klaar"))) { Facets.entryFacets(it, linked = linked) })
+        assertFalse(Facets.passes(e2, mapOf("status" to listOf("Klaar"))) { Facets.entryFacets(it, linked = linked) })
+        assertTrue(Facets.passes(e2, mapOf("status" to listOf("Bezig"))) { Facets.entryFacets(it, linked = linked) })
+        assertEquals(f("src" to "notion"), Facets.entryFacets(e3, linked = linked))
+        val toggl = TimeEntry("toggl:5", "p", "", 0, readOnly = true, taskIds = listOf("x"))
+        assertEquals(listOf("eeee"), Facets.missingLinked(listOf(e1, e2, e3, toggl), linked))
+    }
 }

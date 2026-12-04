@@ -6,9 +6,9 @@ import { create } from 'zustand';
 import { createGoogle, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
 import { accountKnown, createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
 import { createGoogleTasks, dueFromGoogle, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
-import { createNotion, dateProps, dateValue, statusInfo, taskFromPage } from '../lib/notion.js';
+import { createNotion, dateProps, dateValue, pageTitle, statusInfo, taskFromPage } from '../lib/notion.js';
 import { sourceDateModel, withDateModel, withPlannerTime } from '../lib/taskDates.js';
-import { normalizeFilter } from '../lib/facets.js';
+import { linkedMap, missingLinked, normalizeFilter, notionFacets, pageKey } from '../lib/facets.js';
 import { normalizeDates } from '../lib/taskRange.js';
 import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
@@ -47,6 +47,8 @@ const CACHED = ['calendars', 'tasks', 'cu', 'events', 'entries', 'recent', 'togg
 const togglLast = new Map();
 const togglProjectsCache = new Map();
 const togglBoardLast = new Map();
+/** Related pages whose title was asked for (the relation filters), so a slow answer is not asked twice. */
+const titlesAsked = new Set();
 // The Notion, ClickUp, Google Tasks and Toggl clients per account (spec section 3, "Several
 // accounts per connection"): every request of a client carries its account.
 const clientCache = new Map();
@@ -310,6 +312,10 @@ export const useStore = create((set, get) => {
     recent: { list: [], loading: false, error: null },
     // The Tijd tab: the Notion and Toggl Track entries of its period (lib/timePeriod.js).
     timeBoard: { key: null, entries: [], loading: false, errors: {} },
+    /** Notion task pages Tijd's filter loaded itself (tasks not in Taken, e.g. complete ones): page key -> facets. */
+    linkedTasks: {},
+    /** Titles of related Notion pages (the relation filters and the task panel): page key -> title. */
+    pageTitles: {},
     activeTimerId: null,
     // Windows: the window shows only the mini timer.
     mini: false,
@@ -647,6 +653,8 @@ export const useStore = create((set, get) => {
         timeStatusType: {},
         recent: { list: [], loading: false, error: null },
         timeBoard: { key: null, entries: [], loading: false, errors: {} },
+        linkedTasks: {},
+        pageTitles: {},
         activeTimerId: null,
         panel: null,
         undoEntry: null,
@@ -1862,6 +1870,62 @@ export const useStore = create((set, get) => {
       );
       if (get().timeBoard.key !== key) return;
       set({ timeBoard: { key, entries: [...withQueued('notion', lists.flat(), get().entries), ...togglLists.flat()], loading: false, errors } });
+      await get().loadLinkedTasks({ fresh: force });
+    },
+    /**
+     * The titles of related Notion pages (`keys`: page key -> the Notion account to read it with)
+     * that are not known yet: at most 60 pages a time, 4 at once. One that fails stays unnamed.
+     */
+    async loadPageTitles(keys) {
+      const known = get().pageTitles;
+      const missing = [...keys].filter(([k]) => !(k in known) && !titlesAsked.has(k)).slice(0, 60);
+      if (!missing.length) return;
+      for (const [k] of missing) titlesAsked.add(k);
+      const found = {};
+      for (let i = 0; i < missing.length; i += 4) {
+        await Promise.all(
+          missing.slice(i, i + 4).map(async ([k, acct]) => {
+            try {
+              found[k] = pageTitle(await N(acct).page(k));
+            } catch {
+              titlesAsked.delete(k);
+            }
+          }),
+        );
+      }
+      if (Object.keys(found).length) set((s) => ({ pageTitles: { ...s.pageTitles, ...found } }));
+    },
+    /** The pages a relation property can point to (not complete), for a new task's relation field. */
+    relationOptions: (acct, dbId) => cachedOption(`rel:${acct}:${dbId}`, () => lastKnown(`rel:${acct}:${dbId}`, () => N(acct).relationPages(dbId))),
+    /**
+     * The Notion tasks Tijd's entries are logged on that Taken has not loaded (complete ones, other
+     * people's), so Tijd's filter offers their status and properties too. At most 60 pages a time;
+     * one that fails is not asked again until a refresh.
+     */
+    async loadLinkedTasks({ fresh = false } = {}) {
+      const fetched = fresh ? {} : get().linkedTasks;
+      const entries = [...get().timeBoard.entries, ...get().entries];
+      const missing = missingLinked(entries, linkedMap(allTasks(), fetched)).slice(0, 60);
+      if (!missing.length) {
+        if (fresh) set({ linkedTasks: fetched });
+        return;
+      }
+      const projectOf = new Map();
+      for (const e of entries) for (const id of e.taskIds || []) if (!projectOf.has(id)) projectOf.set(id, e.projectId);
+      const found = {};
+      for (let i = 0; i < missing.length; i += 4) {
+        await Promise.all(
+          missing.slice(i, i + 4).map(async (id) => {
+            try {
+              const page = await timeN(projectOf.get(id)).page(id);
+              found[pageKey(id)] = page && !page.archived ? notionFacets(page.properties) : [];
+            } catch {
+              found[pageKey(id)] = [];
+            }
+          }),
+        );
+      }
+      set({ linkedTasks: { ...fetched, ...found } });
     },
     /** The Tijd tab's period (this week, this month, or two chosen days), then its entries. */
     setTimePeriod(period) {

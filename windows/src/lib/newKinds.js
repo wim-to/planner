@@ -1,6 +1,7 @@
 // The "+" panel: the one place to make something new (Afspraak, Tijdslot, Taak, Timer).
 
 import { accountConnected, acctOf, sourceConnected } from './settings.js';
+import { offsetISO } from './dates.js';
 
 /** Every kind, in the order the "+" panel shows them. */
 export const NEW_KINDS = ['event', 'slot', 'task', 'timer'];
@@ -43,7 +44,7 @@ export function taskTargets(projects, accounts) {
 }
 
 /** Property types the new-task form offers besides title and deadline: simple ones Notion can write without a lookup. */
-export const TASK_FIELD_TYPES = ['status', 'select', 'multi_select', 'checkbox', 'number', 'rich_text', 'url', 'email', 'phone_number', 'date'];
+export const TASK_FIELD_TYPES = ['status', 'select', 'multi_select', 'checkbox', 'number', 'rich_text', 'url', 'email', 'phone_number', 'date', 'relation'];
 
 /**
  * The other properties of a Notion task database on the new-task form, in the shape of the extra
@@ -54,5 +55,18 @@ export function taskFieldDefs(schema, { planning = null, deadline = null } = {})
   const skip = new Set([schema && schema.titleProp, planning, deadline].filter(Boolean));
   const props = ((schema && schema.props) || []).filter((p) => TASK_FIELD_TYPES.includes(p.type) && p.type !== 'title' && !skip.has(p.name));
   const ordered = [...props.filter((p) => p.type === 'status'), ...props.filter((p) => p.type !== 'status')];
-  return ordered.map((p) => ({ name: p.name, type: p.type, required: false, defaultValue: null, options: ['select', 'multi_select', 'status'].includes(p.type) ? (p.options || []).map((o) => ({ id: o.name, name: o.name })) : [] }));
+  // A relation's options (the related database's open pages) are loaded by the form (relationDb).
+  return ordered.map((p) => ({ name: p.name, type: p.type, required: false, defaultValue: null, options: ['select', 'multi_select', 'status'].includes(p.type) ? (p.options || []).map((o) => ({ id: o.name, name: o.name })) : [], relationDb: p.type === 'relation' ? p.relationDb || null : null }));
+}
+
+/** Whether a task source keeps a time with its deadline: Notion and ClickUp do, Google Tasks keeps the day only. */
+export const deadlineHasTime = (src) => !!src && (src.type === 'notion' || src.type === 'clickup');
+
+/** A deadline from a day ('YYYY-MM-DD') and an optional time ('HH:MM'): the day alone, or that moment with this computer's offset. */
+export function deadlineValue(day, time) {
+  if (!day) return null;
+  if (!time) return day;
+  const [y, m, d] = day.split('-').map(Number);
+  const [h, min] = time.split(':').map(Number);
+  return offsetISO(new Date(y, m - 1, d, h, min));
 }

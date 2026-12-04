@@ -106,6 +106,8 @@ data class TimeBoard(
     val entries: List<TimeEntry> = emptyList(),
     val loading: Boolean = false,
     val errors: Map<String, LoadError> = emptyMap(),
+    /** Notion task pages Tijd's filter loaded itself (tasks not in Taken, e.g. complete ones): page key -> facets. */
+    val linked: Map<String, List<to.wim.planner.data.model.Facet>> = emptyMap(),
 )
 
 /** A timer that waits for the user: switch from the running one, or a description or opdracht at Stop. */
@@ -408,11 +410,15 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val (from, to) = timeRange()
         val old = _timeBoard.value
         val same = old.from == from && old.to == to
-        _timeBoard.value = if (same) old.copy(loading = true) else TimeBoard(from, to, loading = true)
+        val fetched = if (force) emptyMap() else old.linked
+        _timeBoard.value = if (same) old.copy(loading = true, linked = fetched) else TimeBoard(from, to, loading = true, linked = fetched)
         timeBoardJob?.cancel()
         timeBoardJob = viewModelScope.launch {
             val r = repo.loadPeriod(from, to, if (same) old.entries else emptyList(), force)
-            _timeBoard.value = TimeBoard(from, to, r.entries, false, r.errors)
+            _timeBoard.value = TimeBoard(from, to, r.entries, false, r.errors, fetched)
+            // The tasks these entries are logged on that Taken has not loaded, for Tijd's filter.
+            val more = repo.linkedTaskFacets(r.entries + state.value.data.entries, Facets.linkedMap(state.value.data.tasks, fetched))
+            if (more.isNotEmpty()) _timeBoard.value = _timeBoard.value.let { b -> b.copy(linked = b.linked + more) }
         }
     }
 

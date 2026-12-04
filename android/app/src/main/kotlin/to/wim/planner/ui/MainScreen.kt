@@ -772,9 +772,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         } else if (tab == 1) {
             // Tijd lists the projects that record time (a Notion time database or Toggl Track).
             val board by vm.timeBoard.collectAsState()
+            val linked = remember(state.data.tasks, board.linked) { Facets.linkedMap(state.data.tasks, board.linked) }
             PanelFilterSheet(
                 stringResource(R.string.filter_time), settings.projects.filter(TimePeriods::tracks), view.timeHidden, vm::setTimeHidden, onDismiss = { panelFilter = null },
-                after = { FacetFilters(Facets.choices(board.entries, { e -> Facets.entryFacets(e, settings::extraType) }, view.timeFilter), view.timeFilter, vm::setTimeFilter) },
+                after = { FacetFilters(Facets.choices(board.entries, { e -> Facets.entryFacets(e, settings::extraType, linked) }, view.timeFilter), view.timeFilter, vm::setTimeFilter) },
             )
         } else {
             PanelFilterSheet(
@@ -824,7 +825,7 @@ private fun FilterButton(time: Boolean, view: ViewState, settings: to.wim.planne
     val label = stringResource(if (time) R.string.filter_time else R.string.filter_tasks)
     val activeLabel = stringResource(R.string.filter_active)
     IconButton(onClick = onClick) {
-        BadgedBox(badge = { if (active) Badge() }) {
+        BadgedBox(badge = { if (active) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
             Icon(Icons.Outlined.FilterList, if (active) "$label, $activeLabel" else label)
         }
     }
@@ -907,7 +908,7 @@ private fun CalendarFilterButton(calendars: List<to.wim.planner.data.model.Calen
     val label = stringResource(R.string.filter_calendar)
     val activeLabel = stringResource(R.string.filter_active)
     IconButton(onClick = onClick) {
-        BadgedBox(badge = { if (active) Badge() }) {
+        BadgedBox(badge = { if (active) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
             Icon(Icons.Outlined.FilterList, if (active) "$label, $activeLabel" else label)
         }
     }
