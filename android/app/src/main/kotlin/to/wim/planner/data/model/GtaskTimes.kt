@@ -149,6 +149,10 @@ object GtaskTimes {
         val day = if (task.planIn == TaskDates.SERVICE) task.serviceDate else task.gDay ?: task.deadline?.takeIf { Dates.isDateOnly(it) }
         val entry = googleEntry(index, task, day) ?: return task
         val out = task.copy(gDay = day, gRecurring = entry.recurring)
+        // A repeating task keeps the planning Planner gave it: Google's time can't be changed from
+        // Planner, so Planner's own day and time win over it (Wim, 2026-12-04).
+        val own = if (task.planIn == TaskDates.SERVICE && entry.recurring) TaskDates.planOf(task, plans) else null
+        if (own?.ps != null) return out.copy(ps = own.ps, pe = own.pe)
         if (entry.time == null || entry.at == null) return out
         val at = entry.at * 1000
         if (task.planIn == TaskDates.SERVICE) {

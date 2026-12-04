@@ -1126,7 +1126,8 @@ export const useStore = create((set, get) => {
             // Planner's plans document (withPlannerTime). The plan keeps the length either way.
             const inGoogle = ps && (!isDateOnly(ps) || task.gTime) ? await get().writeGoogleTime(task, ps) : false;
             const planning = structuredClone(get().planning);
-            if (ps && !isDateOnly(ps) && !(inGoogle && !pe)) planning.plans[task.id] = { ps, pe: pe || null };
+            // A repeating task keeps its whole planning in Planner, a day too (Google's stays as it is).
+            if (ps && (task.gRecurring || !isDateOnly(ps)) && !(inGoogle && !pe)) planning.plans[task.id] = { ps, pe: pe || null };
             else delete planning.plans[task.id];
             if (JSON.stringify(planning.plans[task.id]) !== JSON.stringify(get().planning.plans[task.id])) {
               set({ planning });
