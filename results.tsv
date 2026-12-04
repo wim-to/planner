@@ -1,0 +1,125 @@
+OK	start	opens	view = week	start-opens.png
+OK	start	date	anchor = 2026-12-14	start-date.png
+OK	start	tasks-sheet	shows Taken after 5 s	start-tasks-sheet.png
+OK	week-swipe	flick-to-2026-12-21	anchor = 2026-12-21	week-swipe-flick-to-2026-12-21.png
+OK	week-swipe	flick-to-2026-12-28	anchor = 2026-12-28	week-swipe-flick-to-2026-12-28.png
+OK	week-swipe	flick-to-2027-01-04	anchor = 2027-01-04	week-swipe-flick-to-2027-01-04.png
+OK	week-swipe	drag-back-to-2026-12-28	anchor = 2026-12-28	week-swipe-drag-back-to-2026-12-28.png
+OK	week-swipe	drag-back-to-2026-12-21	anchor = 2026-12-21	week-swipe-drag-back-to-2026-12-21.png
+OK	week-swipe	drag-back-to-2026-12-14	anchor = 2026-12-14	week-swipe-drag-back-to-2026-12-14.png
+OK	week-swipe	fast-to-2026-12-21	anchor = 2026-12-21	week-swipe-fast-to-2026-12-21.png
+OK	week-swipe	fast-to-2026-12-28	anchor = 2026-12-28	week-swipe-fast-to-2026-12-28.png
+OK	week-swipe	thumb-to-2027-01-04	anchor = 2027-01-04	week-swipe-thumb-to-2027-01-04.png
+OK	week-swipe	thumb-to-2027-01-11	anchor = 2027-01-11	week-swipe-thumb-to-2027-01-11.png
+OK	week-swipe	thumb-back-to-2027-01-04	anchor = 2027-01-04	week-swipe-thumb-back-to-2027-01-04.png
+OK	week-swipe	thumb-back-to-2026-12-28	anchor = 2026-12-28	week-swipe-thumb-back-to-2026-12-28.png
+OK	week-swipe	burst-forward	anchor = 2027-02-01	week-swipe-burst-forward.png
+OK	week-swipe	burst-back	anchor = 2026-12-28	week-swipe-burst-back.png
+OK	week-swipe	busy-week	shows Kerstvakantie after 5 s	week-swipe-busy-week.png
+OK	views	view	tapped Weergave	views-view.png
+OK	views	day	tapped Dag	views-day.png
+OK	views	day-view	view = day	views-day-view.png
+OK	views	day-next	anchor = 2026-12-29	views-day-next.png
+OK	views	view-2	tapped Weergave	views-view-2.png
+OK	views	three-days	tapped 3 dagen	views-three-days.png
+OK	views	three-days-view	view = 3day	views-three-days-view.png
+OK	views	view-3	tapped Weergave	views-view-3.png
+OK	views	month	tapped Maand	views-month.png
+OK	views	month-view	view = month	views-month-view.png
+OK	views	month-next-shows	shows 31 januari after 5 s	views-month-next-shows.png
+OK	views	month-next	anchor = 2027-01-01	views-month-next.png
+OK	views	view-4	tapped Weergave	views-view-4.png
+OK	views	schedule	tapped Planning	views-schedule.png
+OK	views	schedule-view	view = schedule	views-schedule-view.png
+OK	views	schedule-scroll	scrolled down	views-schedule-scrolled.png
+OK	views	view-5	tapped Weergave	views-view-5.png
+OK	views	week	tapped Week	views-week.png
+OK	views	week-view	view = week	views-week-view.png
+OK	views	filter	tapped Agenda	views-filter.png
+OK	views	filter-open	shows Agenda's after 4 s	views-filter-open.png
+OK	views	today	tapped Vandaag	views-today.png
+OK	views	today-date	anchor = 2026-12-04	views-today-date.png
+OK	items	open-event	tapped Stand-up	items-open-event.png
+OK	items	event-details	shows Stand-up after 4 s	items-event-details.png
+OK	items	tasks	tapped Taken	items-tasks.png
+OK	items	tasks-list	shows Offerte uitwerken after 5 s	items-tasks-list.png
+OK	items	open-task	tapped Facturen nakijken	items-open-task.png
+OK	items	task-details	shows Status after 5 s	items-task-details.png
+OK	items	time	tapped Tijd	items-time.png
+OK	items	time-running	shows Offerte uitwerken after 4 s	items-time-running.png
+OK	more	calendar	tapped Kalender	more-calendar.png
+OK	more	new	tapped Nieuw	more-new.png
+OK	more	search	tapped Zoeken	more-search.png
+OK	more	search-result	shows Offerte uitwerken after 5 s	more-search-result.png
+OK	more	settings	tapped Instellingen	more-settings.png
+OK	more	settings-open	shows Accounts after 4 s	more-settings-open.png
+OK	more	settings-gtasktimes	shows Echte uren van Google Tasks (geavanceerd) after 4 s	more-settings-gtasktimes.png
+OK	more	settings-projects	shows Klant Delta after 5 s	more-settings-projects.png
+OK	forms	new	tapped Nieuw	forms-new.png
+OK	forms	new-event	tapped Afspraak	forms-new-event.png
+OK	forms	title	tapped Titel toevoegen	forms-title.png
+OK	forms	typed	shows Rotatietest after 5 s	forms-typed.png
+OK	forms	kept-turned	shows Rotatietest after 5 s	forms-kept-turned.png
+OK	forms	kept-upright	shows Rotatietest after 4 s	forms-kept-upright.png
+OK	forms	close	tapped Sluiten	forms-close.png
+OK	forms	discard-asks	shows Wijzigingen weggooien? after 4 s	forms-discard-asks.png
+OK	forms	keep	tapped Verder bewerken	forms-keep.png
+OK	forms	still-typed	shows Rotatietest after 4 s	forms-still-typed.png
+OK	forms	close-again	tapped Sluiten	forms-close-again.png
+OK	forms	discard	tapped Weggooien	forms-discard.png
+OK	forms	settings	tapped Instellingen	forms-settings.png
+OK	forms	sign-out	tapped Afmelden	forms-sign-out.png
+OK	forms	sign-out-asks	shows Afmelden bij Planner? after 4 s	forms-sign-out-asks.png
+OK	forms	sign-out-cancel	tapped Annuleren	forms-sign-out-cancel.png
+OK	forms	still-signed-in	shows Accounts after 4 s	forms-still-signed-in.png
+OK	block-menu	today	tapped Vandaag	block-menu-today.png
+OK	block-menu	meeting-clone	the menu shows Kopiëren als tijdslot after 3 s	block-menu-meeting-clone.png
+OK	block-menu	meeting-no-convert	the menu doesn't offer Omzetten naar tijdslot	block-menu-meeting-no-convert.png
+OK	block-menu	event-convert	the menu shows Omzetten naar tijdslot after 3 s	block-menu-event-convert.png
+OK	block-menu	event-clone	the menu shows Kopiëren als tijdslot after 2 s	block-menu-event-clone.png
+OK	block-menu	resize-preview	shows 12:30–14: after 5 s	block-menu-resize-preview.png
+OK	block-menu	still-day	view = day	block-menu-still-day.png
+OK	drag-all-day	dropped	the task is in the all-day row (y 469, the row at 427)	drag-all-day-after.png
+OK	offline	online	shows Verjaardag Lies after 4 s	offline-online.png
+OK	offline	kept	shows Verjaardag Lies after 4 s	offline-kept.png
+OK	offline	cloud	shows Offline after 4 s	offline-cloud.png
+OK	offline	kept-again	shows Verjaardag Lies after 5 s	offline-kept-again.png
+OK	widget	placed	the widget shows Verjaardag Lies after 7 s	widget-placed.png
+OK	widget	after-kill	the widget shows Verjaardag Lies after 10 s	widget-after-kill.png
+OK	widget	after-refresh	the widget shows Verjaardag Lies after 11 s	widget-after-refresh.png
+OK	widget	offline-refresh	the widget shows Verjaardag Lies after 10 s	widget-offline-refresh.png
+OK	widget	after-doze	the widget shows Verjaardag Lies after 10 s	widget-after-doze.png
+OK	widget	after-reboot	the widget shows Verjaardag Lies after 11 s	widget-after-reboot.png
+OK	widget	after-reboot-refresh	the widget shows Verjaardag Lies after 10 s	widget-after-reboot-refresh.png
+OK	widget	online-again	the widget shows Verjaardag Lies after 10 s	widget-online-again.png
+OK	widget	after-update	the widget shows Verjaardag Lies after 10 s	widget-after-update.png
+OK	widget	after-reboot-rare	the widget shows Verjaardag Lies after 10 s	widget-after-reboot-rare.png
+OK	widget	after-update-rare	the widget shows Verjaardag Lies after 10 s	widget-after-update-rare.png
+OK	widget	after-reboot-restricted	the widget shows Verjaardag Lies after 10 s	widget-after-reboot-restricted.png
+OK	widget	after-update-restricted	the widget shows Verjaardag Lies after 10 s	widget-after-update-restricted.png
+OK	sheets	tasks	tapped Taken	sheets-tasks.png
+OK	sheets	tasks-filter	tapped Taken filteren	sheets-tasks-filter.png
+OK	sheets	tasks-filter-still	Klaar stays at 941 2211	sheets-tasks-filter-still.png
+OK	sheets	new-task	tapped Nieuwe taak	sheets-new-task.png
+OK	sheets	new-task-still	Sluiten stays at 692 2211	sheets-new-task-still.png
+OK	sheets	new-task-close	tapped Sluiten	sheets-new-task-close.png
+OK	sheets	time	tapped Tijd	sheets-time.png
+OK	sheets	time-filter	tapped Tijd filteren	sheets-time-filter.png
+OK	sheets	time-filter-still	Klaar stays at 941 2211	sheets-time-filter-still.png
+OK	sheets	new-timer	tapped Timer starten	sheets-new-timer.png
+OK	sheets	new-timer-still	Annuleren stays at 552 2211	sheets-new-timer-still.png
+OK	sheets	new-timer-cancel	tapped Annuleren	sheets-new-timer-cancel.png
+OK	sheets	calendar	tapped Kalender	sheets-calendar.png
+OK	sheets	sheet-up	the Taken sheet is up	sheets-sheet-up.png
+OK	sheets	away	tapped Tijd	sheets-away.png
+OK	sheets	back-on-calendar	tapped Kalender	sheets-back-on-calendar.png
+OK	sheets	sheet-down-again	shows Nieuw after 5 s	sheets-sheet-down-again.png
+OK	sheets	sheet-up-again	the Taken sheet is up	
+OK	sheets	calendar-again	tapped Kalender	sheets-calendar-again.png
+OK	sheets	sheet-down-on-tap	shows Nieuw after 5 s	sheets-sheet-down-on-tap.png
+OK	dark	week-of-28-december	anchor = 2026-12-28	dark-week-of-28-december.png
+OK	dark	all-day	shows Oudejaarsavond after 4 s	dark-all-day.png
+OK	empty	opens	view = week	empty-opens.png
+OK	health	offline	no offline notice	
+OK	health	crashes	no crash or freeze in logcat	
+OK	health	running	the app still runs	
