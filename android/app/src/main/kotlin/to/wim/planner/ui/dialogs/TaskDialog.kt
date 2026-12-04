@@ -1,5 +1,7 @@
 package to.wim.planner.ui.dialogs
 
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import to.wim.planner.ui.components.ChipRow
 import to.wim.planner.ui.components.InputSheet
 import androidx.compose.foundation.layout.Arrangement
@@ -446,6 +448,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                             { values[p.name] = it },
                             label = { Text(p.name) },
                             singleLine = p.type != "rich_text",
+                            keyboardOptions = if (p.type == "rich_text") KeyboardOptions(capitalization = KeyboardCapitalization.Sentences) else KeyboardOptions.Default,
                             modifier = Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
@@ -470,6 +473,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     { gtTitle = it },
                     readOnly = gOnly,
                     label = { Text(stringResource(R.string.field_title)) },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 8.dp),
                 )
                 if (!gOnly) {
@@ -477,6 +481,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         gtNotes,
                         { gtNotes = it },
                         label = { Text(stringResource(R.string.field_notes)) },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 8.dp),
                     )

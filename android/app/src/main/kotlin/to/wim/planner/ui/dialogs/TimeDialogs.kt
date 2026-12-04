@@ -1,5 +1,6 @@
 package to.wim.planner.ui.dialogs
 
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.outlined.Label
@@ -487,6 +488,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                 description,
                 { description = it },
                 label = { Text(stringResource(if (required) R.string.field_description_required else R.string.field_description)) },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
@@ -610,6 +612,7 @@ fun TimerRangeSheet(start: Long, model: CalendarModel, vm: PlannerViewModel, onD
             description,
             { description = it },
             label = { Text(stringResource(if (required) R.string.field_description_required else R.string.field_description)) },
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -674,6 +677,7 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
                     text,
                     { text = it },
                     label = { Text(stringResource(R.string.field_description_required)) },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -800,7 +804,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
                 { title = it },
                 label = { Text(stringResource(R.string.field_title)) },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { add() }),
                 modifier = Modifier.weight(1f),
             )
