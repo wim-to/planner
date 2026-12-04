@@ -76,6 +76,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.rememberKept
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -568,7 +569,7 @@ private fun NotifySection(n: NotifySettings, vm: PlannerViewModel) {
     Spacer(Modifier.size(8.dp))
     TileGroup {
         SettingRow(title = stringResource(R.string.notify_google_link), icon = Icons.AutoMirrored.Outlined.OpenInNew, onClick = {
-            context.startActivity(Intent(Intent.ACTION_VIEW, "https://calendar.google.com/calendar/r/settings".toUri()))
+            context.openWeb("https://calendar.google.com/calendar/r/settings")
         })
     }
     SectionTitle(stringResource(R.string.tasks))
@@ -655,7 +656,7 @@ private fun AccountsSection(
     var unlink by rememberKept { mutableStateOf<Pair<Service, AccountInfo>?>(null) }
     var addToggl by rememberSaveable { mutableStateOf(false) }
     var signOut by rememberSaveable { mutableStateOf(false) }
-    val extraGoogle = { context.startActivity(Intent(Intent.ACTION_VIEW, vm.signInUrl(Service.GOOGLE, extra = true).toUri())) }
+    val extraGoogle = { context.openWeb(vm.signInUrl(Service.GOOGLE, extra = true)) }
     val problem by vm.accountsProblem.collectAsState()
     val gtt by vm.gtaskTimes.collectAsState()
     val settings by vm.settings.collectAsState()
@@ -939,7 +940,7 @@ private fun GtaskTimesSheet(vm: PlannerViewModel, googleAccounts: List<AccountIn
         Text(stringResource(R.string.gtt_warning), style = MaterialTheme.typography.bodyMedium)
         Text("1. " + stringResource(R.string.gtt_step1), style = MaterialTheme.typography.bodyMedium)
         OutlinedButton(
-            onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, GtaskTimes.EMBEDDED_SETUP.toUri())) },
+            onClick = { context.openWeb(GtaskTimes.EMBEDDED_SETUP) },
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
             Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))

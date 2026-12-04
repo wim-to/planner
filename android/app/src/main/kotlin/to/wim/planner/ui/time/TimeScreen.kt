@@ -1,6 +1,5 @@
 package to.wim.planner.ui.time
 
-import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +22,7 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import to.wim.planner.ui.components.LoadFailed
+import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.rememberKept
 import to.wim.planner.ui.theme.EmptyState
 import androidx.compose.material.icons.rounded.Check
@@ -52,7 +52,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import to.wim.planner.R
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Facets
@@ -263,7 +262,7 @@ private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, 
         if (model.settings.showNotionLink) {
             val url = if (e.readOnly) Toggl.TIMER_URL else e.url
             if (url != null) {
-                IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }) {
+                IconButton(onClick = { context.openWeb(url) }) {
                     Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(if (e.readOnly) R.string.toggl_edit else R.string.open_in_notion))
                 }
             }

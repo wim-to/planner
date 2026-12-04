@@ -1,7 +1,6 @@
 package to.wim.planner.ui.dialogs
 
 import to.wim.planner.ui.components.InputSheet
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +38,7 @@ import androidx.compose.material3.SuggestionChip
 import to.wim.planner.ui.components.LoadFailed
 import to.wim.planner.ui.components.LocalTileColor
 import to.wim.planner.ui.components.TileGroup
+import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.tile
 import to.wim.planner.ui.components.tileListItemColors
 import to.wim.planner.ui.components.rememberKept
@@ -68,7 +68,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -323,7 +322,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         saving = saving,
         onDismiss = onDismiss,
         onConfirm = ::save,
-        actions = { IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, task.url.toUri())) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(
+        actions = { IconButton(onClick = { context.openWeb(task.url) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(
             when (task.kind) {
                 SourceKind.NOTION -> R.string.open_in_notion
                 SourceKind.CLICKUP -> R.string.open_in_clickup

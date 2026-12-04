@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { handleRequest } from './index.js';
-import { challengeFor, signState, verifyState, parseStart, STATE_TTL_MS, GOOGLE_SCOPES } from './oauth.js';
+import { challengeFor, signState, verifyState, parseStart, STATE_TTL_MS, GOOGLE_SCOPES, GOOGLE_EXTRA_SCOPES } from './oauth.js';
 import { pickLanguage } from './page.js';
 
 const env = {
@@ -231,6 +232,21 @@ test('a token swap answers not_configured while a secret is missing', async () =
   assert.equal(google.status, 503);
 });
 
+test('an extra Google account signs in without profile, so its token is no Planner account', async () => {
+  const challenge = await challengeFor(VERIFIER);
+  const { location, state } = await startState('google', `platform=web&challenge=${challenge}&extra=1`);
+  assert.equal(location.searchParams.get('scope'), GOOGLE_EXTRA_SCOPES.join(' '));
+  assert.ok(!GOOGLE_EXTRA_SCOPES.includes('profile'));
+  assert.deepEqual(GOOGLE_SCOPES.filter((s) => !GOOGLE_EXTRA_SCOPES.includes(s)), ['profile']);
+  // Not the scopes this account was given before as a main account.
+  assert.equal(location.searchParams.get('include_granted_scopes'), null);
+  assert.equal((await verifyState(state, env.STATE_SECRET)).x, 1);
+  // Only Google has extra accounts, and only extra=1 is known.
+  assert.equal(parseStart('notion', new URLSearchParams(`platform=web&challenge=${challenge}&extra=1`)), null);
+  assert.equal(parseStart('google', new URLSearchParams(`platform=web&challenge=${challenge}&extra=yes`)), null);
+  assert.equal(parseStart('google', new URLSearchParams(`platform=web&challenge=${challenge}`)).x, undefined);
+});
+
 test('a state expires after the sign-in window', async () => {
   const data = parseStart('google', new URLSearchParams(`platform=web&challenge=${await challengeFor(VERIFIER)}`), 1000);
   const state = await signState(data, env.STATE_SECRET);
@@ -296,4 +312,14 @@ test('only a real refusal is a 400: rate limits are 429 and every other failure 
   assert.deepEqual(await swap(400, { err: 'Code already used', ECODE: 'OAUTH_014' }), [400, 'invalid_grant']);
   assert.deepEqual(await swap(401, { err: 'Oauth app not authorized', ECODE: 'OAUTH_023' }), [502, 'service_error']);
   assert.deepEqual(await swap(429, { err: 'Rate limit reached' }), [429, 'rate_limited']);
+});
+
+test('the server\'s own pages and the website may not be shown inside another site', async () => {
+  const response = await handleRequest(get('/auth/google/start?platform=nope'), env);
+  assert.equal(response.status, 400);
+  assert.equal(response.headers.get('X-Frame-Options'), 'DENY');
+  assert.match(response.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/);
+  // The website's files are served by Cloudflare itself, with the headers of web/public/_headers.
+  const headers = await readFile(new URL('../../web/public/_headers', import.meta.url), 'utf8');
+  assert.match(headers, /^\/\*\n {2}X-Frame-Options: DENY\n {2}Content-Security-Policy: frame-ancestors 'none'\n/m);
 });

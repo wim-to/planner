@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.ui.draw.clip
 import to.wim.planner.ui.components.ErrorText
+import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.rememberKept
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.key
@@ -102,7 +103,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import to.wim.planner.R
 import to.wim.planner.data.api.EventDraft
 import to.wim.planner.data.auth.Service
@@ -261,7 +261,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         onConfirm = ::save,
         actions = {
             existing?.htmlLink?.let { link ->
-                IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, link.toUri())) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_google)) }
+                IconButton(onClick = { context.openWeb(link) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_google)) }
             }
             if (existing?.onDevice == true) {
                 // A phone calendar's event opens in the phone's calendar app (Planner only reads it).
@@ -380,7 +380,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             if (editGuests) {
                 TileGroup {
                     GuestEditor(guests, { guests = it }, guestText, { guestText = it }, ownAddresses, knownGuests, contacts.reauth) {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, vm.signInUrl(Service.GOOGLE).toUri()))
+                        context.openWeb(vm.signInUrl(Service.GOOGLE))
                     }
                 }
                 FormDivider()
@@ -646,7 +646,7 @@ private fun Invitation(e: CalEvent, vm: PlannerViewModel, context: android.conte
     if (me == null && e.joinUrl == null && (e.guests.isEmpty() || !showGuests)) return
     e.joinUrl?.let { url ->
         FormRow(Icons.Outlined.Videocam) {
-            FilledTonalButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }, modifier = Modifier.heightIn(min = 48.dp)) {
+            FilledTonalButton(onClick = { context.openWeb(url) }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.join_call))
             }
         }

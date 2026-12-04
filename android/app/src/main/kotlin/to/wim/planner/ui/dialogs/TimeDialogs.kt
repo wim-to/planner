@@ -17,6 +17,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.graphics.vector.ImageVector
 import to.wim.planner.data.model.ExtraDef
 import to.wim.planner.ui.components.SheetRow
+import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.rememberKept
 import to.wim.planner.ui.components.ErrorText
 import androidx.compose.runtime.collectAsState
@@ -52,8 +53,6 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.net.toUri
-import android.content.Intent
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -234,7 +233,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
             if (!running) IconButton(onClick = { vm.restartEntry(entry); onDismiss() }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_restart)) }
             val url = entry.url
             if (model.settings.showNotionLink && url != null) {
-                IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_notion)) }
+                IconButton(onClick = { context.openWeb(url) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_notion)) }
             }
             // A running timer is discarded, never blocked by what a stop would require.
             if (model.settings.showArchiveAction) {

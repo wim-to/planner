@@ -48,6 +48,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.rememberKept
 import to.wim.planner.ui.components.LoadFailed
 import to.wim.planner.ui.components.ErrorText
@@ -60,9 +61,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import to.wim.planner.R
-import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.net.toUri
 import to.wim.planner.data.api.CuNode
 import to.wim.planner.data.api.GoogleScope
 import to.wim.planner.data.auth.Service
@@ -856,7 +855,7 @@ private fun GoogleTasksPicker(vm: PlannerViewModel, onPick: (GTaskList, String) 
         onDismiss = onDismiss,
         confirmButton = {
             if (scopeMissing) {
-                Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, vm.signInUrl(Service.GOOGLE).toUri())) }) { Text(stringResource(R.string.action_sign_in_again)) }
+                Button(onClick = { context.openWeb(vm.signInUrl(Service.GOOGLE)) }) { Text(stringResource(R.string.action_sign_in_again)) }
             }
         },
     ) {

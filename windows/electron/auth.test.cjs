@@ -191,12 +191,15 @@ function signInAuth({ tokens, server, answers, flags = memFlags(), onChange, ext
     },
     openBrowser: async (url) => {
       const u = new URL(url);
+      opened.push(u);
       const port = u.searchParams.get('port');
       const service = u.pathname.split('/')[2];
       setTimeout(() => fetch(`http://127.0.0.1:${port}/callback?service=${service}&code=C&state=S`), 10);
     },
   });
 }
+/** The sign-in pages signInAuth opened, newest last. */
+const opened = [];
 
 test('other accounts need the main Google account first', async () => {
   const auth = createAuth({ tokens: memTokens(), flags: memFlags(), openBrowser: () => assert.fail('no browser'), fetchImpl: async () => assert.fail() });
@@ -266,6 +269,7 @@ test('an extra Google account is kept by the server; the main account itself is 
   });
   const added = await auth.signIn('google', { add: true });
   assert.equal(added.acct, '0');
+  assert.equal(opened.at(-1).searchParams.get('extra'), '1', 'the server asks an extra account for fewer scopes');
   assert.equal(tokens.get('google').accessToken, 'g', 'the main account is untouched');
   assert.equal(await auth.token('google'), 'g');
   assert.equal(await auth.token('google', 'main'), 'g');

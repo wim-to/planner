@@ -1149,3 +1149,27 @@ consciously lives in Planner. Google Tasks keeps a day and at most a start, so a
 planning is in Google Tasks shows only its start (the calendar block keeps its length). The repeating
 tasks only the sync service shows have no working link, so Openen in Google Tasks opens
 tasks.google.com itself for them.
+
+## 2026-12-04: Follow-ups of the security and bug check
+
+Wim decided on the open points of the check:
+- **Extra Google accounts are no Planner accounts.** Their sign-in leaves out the `profile` scope
+  and the server refuses a token without it as an identity (`docs/planner-spec.md`, section 3).
+  Chosen over a server-side list of extra tokens: nothing new is stored, and it holds even when an
+  app never hands the token to the server. Extra accounts connected earlier keep working as before
+  until they are connected again.
+- **The website can't be framed.** `web/public/_headers` (Cloudflare serves the files itself) and
+  the server's own pages send `X-Frame-Options: DENY` and `frame-ancestors 'none'`. A rate limit is
+  a Cloudflare dashboard rule, not code.
+- **Android opens web addresses only.** Links from Notion, ClickUp and Google go through
+  `Context.openWeb` (`Links.web`): http(s) only, and a phone without a browser does nothing.
+- **Left as it is:** two devices saving in the same minute (a real fix needs other storage than
+  KV; the 409 merge covers the normal case) and the unsigned Windows installer.
+- Switching to another Google account after an expired sign-in is already refused since
+  "The main account stays the same account" (same day); signing out clears this device's data.
+
+## 2026-12-04: Widgets take the wallpaper tint
+
+Wim: "the theme is different from Assistant's widget (white instead of blue-ish)". The widgets'
+background is the launcher's widget tone on Android 12+ (accent2 50, 800 in the dark, Glance's
+`widgetBackground`) instead of the app's near-white surface, with 28dp corners.

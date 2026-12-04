@@ -1,6 +1,5 @@
 package to.wim.planner.ui.dialogs
 
-import android.content.Intent
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import to.wim.planner.R
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.TimeEntry
@@ -53,6 +51,7 @@ import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.PlainField
 import to.wim.planner.ui.components.TimeText
+import to.wim.planner.ui.components.openWeb
 import to.wim.planner.viewmodel.PlannerViewModel
 import java.time.LocalDate
 
@@ -166,7 +165,7 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
         }
         FormDivider()
         FilledTonalButton(
-            onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Toggl.TIMER_URL.toUri())) },
+            onClick = { context.openWeb(Toggl.TIMER_URL) },
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).heightIn(min = 48.dp),
         ) {
             Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(ButtonDefaults.IconSize))

@@ -49,7 +49,7 @@ async function handleAuth(request, env, service, action, fetchImpl) {
     const data = parseStart(service, url.searchParams);
     if (!data || !env.STATE_SECRET || !SERVICES[service].clientId(env)) return messagePage(400, 'badRequest', language);
     const state = await signState(data, env.STATE_SECRET);
-    return Response.redirect(authorizeUrl(service, env, { redirectUri, state }), 302);
+    return Response.redirect(authorizeUrl(service, env, { redirectUri, state, extra: data.x === 1 }), 302);
   }
 
   if (request.method === 'GET' && action === 'callback') {
