@@ -28,7 +28,7 @@ import { calendarAcct, eventCopyBody, mergeAccountCalendars, transferMode, withB
 import { endSeriesBefore, followingSeriesBody, hasCount, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
 import { buildSchedule, createNotifier, normalizeNotify } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
-import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
+import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
 import { translate } from '../i18n.js';
 import { normalizePeriod, periodQuery, periodRange } from '../lib/timePeriod.js';
 
@@ -1752,7 +1752,7 @@ export const useStore = create((set, get) => {
       try {
         const wsProjects = await get().togglWorkspaceProjects(cfg.workspaceId, { acct }).catch(() => []);
         const pid = togglProjectId !== undefined ? togglProjectId : startProjectId(cfg, wsProjects);
-        const raw = await TG(acct).startEntry(cfg.workspaceId, togglStartBody({ workspaceId: cfg.workspaceId, description, projectId: pid, taskId, billable, start: start || new Date() }));
+        const raw = await TG(acct).startEntry(cfg.workspaceId, togglStartBody({ workspaceId: cfg.workspaceId, description, projectId: pid, taskId, billable: startBillable(billable, pid, wsProjects), start: start || new Date() }));
         const list = get().togglProjects().filter((p) => acctOf(p.toggl) === acct);
         const [entry] = mapTogglEntries([raw], list, { [cfg.workspaceId]: wsProjects }, acct);
         if (entry) {

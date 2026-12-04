@@ -366,7 +366,7 @@ function TimeCard({ e, color }) {
           </IconButton>
         ) : (
           (!isToggl || (project && project.toggl)) && (
-            <IconButton label={t('timer.restart')} onClick={() => (isToggl ? startTogglTimer({ projectId: e.projectId, description: e.description, togglProjectId: e.togglProjectId }) : restartEntry(e))}>
+            <IconButton label={t('timer.restart')} onClick={() => (isToggl ? startTogglTimer({ projectId: e.projectId, description: e.description, togglProjectId: e.togglProjectId, taskId: e.togglTaskId, billable: typeof e.billable === 'boolean' ? e.billable : undefined }) : restartEntry(e))}>
               <Play16Filled />
             </IconButton>
           )
@@ -647,7 +647,7 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
   }, [info]);
   const toggl = !!(project && !project.time && project.toggl);
   // Toggl: its project (by default the one the scope picks), task and billable; reset per Planner project.
-  const blank = { togglProjectId: '', taskId: '', billable: false, touched: false };
+  const blank = { togglProjectId: '', taskId: '', billable: false, touched: false, loaded: false };
   const [tg, setTg] = useState(blank);
   const [tgFor, setTgFor] = useState(projectId);
   if (tgFor !== projectId) {
@@ -659,13 +659,13 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
       if (v.touched) return v;
       const pid = startProjectId(project && project.toggl, list);
       const proj = list.find((x) => x.id === pid);
-      return { ...v, togglProjectId: pid ? String(pid) : '', billable: !!(proj && proj.billable) };
+      return { ...v, loaded: true, togglProjectId: pid ? String(pid) : '', billable: !!(proj && proj.billable) };
     });
   const submit = (e) => {
     e.preventDefault();
     run(async () => {
       if (toggl) {
-        if (await startTogglTimer({ projectId, description, togglProjectId: tg.togglProjectId ? Number(tg.togglProjectId) : null, taskId: tg.taskId ? Number(tg.taskId) : null, billable: tg.billable, start: since ? startAt(since) : undefined })) onDone();
+        if (await startTogglTimer({ projectId, description, togglProjectId: tg.togglProjectId ? Number(tg.togglProjectId) : null, taskId: tg.taskId ? Number(tg.taskId) : null, billable: tg.touched || tg.loaded ? tg.billable : undefined, start: since ? startAt(since) : undefined })) onDone();
         return;
       }
       if (!info) return;
