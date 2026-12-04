@@ -668,6 +668,8 @@ export default {
   'gtt.errRefused': 'Google rifiuta questo accesso. Prendi un nuovo oauth_token e riprova.',
   'gtt.errOtherAccount': 'Planner non usa elenchi di attività di questo account Google. Aggiungi prima uno dei suoi elenchi come fonte.',
   'gtt.matched': '{matched} delle {rows} attività qui sotto riconosciute in Planner.',
+  'gtt.notInPlanner': 'non in Planner',
+  'gtt.samples': 'Struttura delle attività ricorrenti (per Claude, senza testo)',
   'gtt.errExpired': 'Google non accetta più l’accesso. Collega di nuovo.',
   'gtt.errUnreachable': 'L’accesso Google non è raggiungibile. Riprova più tardi.',
   'gtt.errInvalid': 'Inserisci un indirizzo e-mail e l’oauth_token.',

@@ -668,6 +668,8 @@ export default {
   'gtt.errRefused': 'Google lehnt diese Anmeldung ab. Hole ein neues oauth_token und versuche es erneut.',
   'gtt.errOtherAccount': 'Planner nutzt keine Aufgabenlisten dieses Google-Kontos. Füge zuerst eine seiner Listen als Quelle hinzu.',
   'gtt.matched': '{matched} der {rows} Aufgaben unten in Planner erkannt.',
+  'gtt.notInPlanner': 'nicht in Planner',
+  'gtt.samples': 'Aufbau wiederkehrender Aufgaben (für Claude, ohne Text)',
   'gtt.errExpired': 'Google akzeptiert die Anmeldung nicht mehr. Verbinde erneut.',
   'gtt.errUnreachable': 'Die Google-Anmeldung ist nicht erreichbar. Versuche es später erneut.',
   'gtt.errInvalid': 'Gib eine E-Mail-Adresse und das oauth_token ein.',

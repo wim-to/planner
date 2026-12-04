@@ -48,6 +48,9 @@ test('testRows: open tasks with a time or a repeat, with Planner\'s title, by da
   assert.deepEqual(rows.map((r) => r.id), ['c', 'b', 'a']);
   assert.equal(rows[2].title, 'Bellen');
   assert.equal(rows[1].title, null);
+  assert.equal(rows[1].known, false);
+  assert.equal(rows[2].known, true);
+  assert.equal(testRows({ x: { title: 'Sporten', time: '20:00' } }, [])[0].title, 'Sporten');
   assert.equal(rows[0].rule, '[1]');
   assert.deepEqual(testCounts(times), { tasks: 4, timed: 2, recurring: 1 });
 });
