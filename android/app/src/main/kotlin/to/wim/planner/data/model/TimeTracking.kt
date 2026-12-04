@@ -437,6 +437,10 @@ object NotionProps {
         return parts.joinToString("") { (it as? JsonObject).s("plain_text") ?: (it as? JsonObject).o("text").s("content").orEmpty() }
     }
 
+    /** A page's title: the plain text of its title property ("" when it has none). */
+    fun pageTitle(page: JsonObject?): String =
+        page.o("properties")?.values?.firstOrNull { (it as? JsonObject).s("type") == "title" }?.let { plainText(it as JsonObject) }.orEmpty()
+
     fun relationIds(prop: JsonObject?): List<String> =
         prop.a("relation").mapNotNull { (it as? JsonObject).s("id")?.let { id -> Slots.notionId(id) ?: id } }
 }

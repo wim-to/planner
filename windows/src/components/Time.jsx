@@ -18,6 +18,7 @@ import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
 import { mergeLoadErrors, timeBoardState } from '../lib/emptyStates.js';
 import { joinParts } from '../lib/uiHelpers.js';
+import { useLinkedTasks } from './Tasks.jsx';
 
 /** The running timer in the top bar (description, clock, stop). Nothing when no timer runs: "+" starts one. */
 export function TimerChip() {
@@ -365,7 +366,7 @@ function TimeCard({ e, color }) {
           </IconButton>
         ) : (
           (!isToggl || (project && project.toggl)) && (
-            <IconButton label={t('timer.restart')} onClick={() => (isToggl ? startTogglTimer({ projectId: e.projectId, description: e.description, togglProjectId: e.togglProjectId }) : restartEntry(e))}>
+            <IconButton label={t('timer.restart')} onClick={() => (isToggl ? startTogglTimer({ projectId: e.projectId, description: e.description, togglProjectId: e.togglProjectId, taskId: e.togglTaskId, billable: typeof e.billable === 'boolean' ? e.billable : undefined }) : restartEntry(e))}>
               <Play16Filled />
             </IconButton>
           )
@@ -394,6 +395,7 @@ export function TimeBoard() {
   const notionErrors = useStore((s) => s.timeErrors);
   const now = useStore((s) => s.now);
   const loadTimeBoard = useStore((s) => s.loadTimeBoard);
+  const linked = useLinkedTasks();
   // A start, stop, edit or delete reloads "Recent": the period follows.
   useEffect(() => {
     loadTimeBoard();
@@ -403,8 +405,8 @@ export function TimeBoard() {
   const merged = useMemo(() => {
     const byId = new Map(board.entries.map((e) => [e.id, e]));
     for (const e of [...live, ...togglLive]) if (byId.has(e.id) || e.running || (e.start >= from && e.start < to)) byId.set(e.id, e);
-    return [...byId.values()].filter((e) => passes(e, facetFilter, entryFacets));
-  }, [board.entries, live, togglLive, from, to, facetFilter]);
+    return [...byId.values()].filter((e) => passes(e, facetFilter, (x) => entryFacets(x, linked)));
+  }, [board.entries, live, togglLive, from, to, facetFilter, linked]);
   const { columns, total } = timeColumns({ entries: merged, projects, hidden, from, to, now: new Date(now) });
   const errors = { ...notionErrors, ...board.errors };
   const tracked = projects.filter((p) => p.time || p.toggl);
@@ -645,7 +647,7 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
   }, [info]);
   const toggl = !!(project && !project.time && project.toggl);
   // Toggl: its project (by default the one the scope picks), task and billable; reset per Planner project.
-  const blank = { togglProjectId: '', taskId: '', billable: false, touched: false };
+  const blank = { togglProjectId: '', taskId: '', billable: false, touched: false, loaded: false };
   const [tg, setTg] = useState(blank);
   const [tgFor, setTgFor] = useState(projectId);
   if (tgFor !== projectId) {
@@ -657,13 +659,13 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
       if (v.touched) return v;
       const pid = startProjectId(project && project.toggl, list);
       const proj = list.find((x) => x.id === pid);
-      return { ...v, togglProjectId: pid ? String(pid) : '', billable: !!(proj && proj.billable) };
+      return { ...v, loaded: true, togglProjectId: pid ? String(pid) : '', billable: !!(proj && proj.billable) };
     });
   const submit = (e) => {
     e.preventDefault();
     run(async () => {
       if (toggl) {
-        if (await startTogglTimer({ projectId, description, togglProjectId: tg.togglProjectId ? Number(tg.togglProjectId) : null, taskId: tg.taskId ? Number(tg.taskId) : null, billable: tg.billable, start: since ? startAt(since) : undefined })) onDone();
+        if (await startTogglTimer({ projectId, description, togglProjectId: tg.togglProjectId ? Number(tg.togglProjectId) : null, taskId: tg.taskId ? Number(tg.taskId) : null, billable: tg.touched || tg.loaded ? tg.billable : undefined, start: since ? startAt(since) : undefined })) onDone();
         return;
       }
       if (!info) return;

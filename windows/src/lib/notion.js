@@ -39,6 +39,12 @@ export function dateValue(ps, pe) {
   return { date: pe ? { start: ps, end: pe } : { start: ps } };
 }
 
+/** A page's title (the value of its title property). */
+export function pageTitle(page) {
+  const prop = Object.values((page && page.properties) || {}).find((p) => p && p.type === 'title');
+  return (prop && plain(prop.title)) || '';
+}
+
 /** A simple property's display value (for the task panel). */
 export function propText(prop) {
   if (!prop) return '';

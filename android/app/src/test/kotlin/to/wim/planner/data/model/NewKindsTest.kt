@@ -41,12 +41,15 @@ class NewKindsTest {
             TimeFields.Prop("Deadline", "date"),
             TimeFields.Prop("Notitie", "rich_text"),
             TimeFields.Prop("Status", "status", listOf("Te doen")),
-            TimeFields.Prop("Project", "relation"),
+            TimeFields.Prop("Project", "relation", relationDb = "db-projecten"),
             TimeFields.Prop("Aangemaakt", "created_time"),
             TimeFields.Prop("Klaar", "checkbox"),
         )
         val defs = NewKinds.taskFieldDefs(props, setOf("Naam", "Gepland", "Deadline"))
-        assertEquals(listOf("Status", "Prioriteit", "Notitie", "Klaar"), defs.map { it.name })
+        assertEquals(listOf("Status", "Prioriteit", "Notitie", "Project", "Klaar"), defs.map { it.name })
+        // A relation field picks from the related database (its options are loaded by the repository).
+        assertEquals("db-projecten", defs.first { it.name == "Project" }.relationDb)
+        assertTrue(defs.first { it.name == "Project" }.options.isEmpty())
         assertEquals(listOf("Hoog" to "Hoog", "Laag" to "Laag"), defs[1].options)
         assertFalse(defs[0].required)
     }
@@ -65,5 +68,33 @@ class NewKindsTest {
         assertTrue(NewKinds.isToggl(toggl))
         assertFalse(NewKinds.isToggl(notion))
         assertFalse(NewKinds.isToggl(null))
+    }
+
+    @Test
+    fun `a deadline keeps a time for Notion and ClickUp, not for Google Tasks`() {
+        assertTrue(NewKinds.deadlineHasTime(SourceKind.NOTION))
+        assertTrue(NewKinds.deadlineHasTime(SourceKind.CLICKUP))
+        assertFalse(NewKinds.deadlineHasTime(SourceKind.GTASKS))
+        assertFalse(NewKinds.deadlineHasTime(GoogleTasksSource("l", "Lijst")))
+        assertFalse(NewKinds.deadlineHasTime(null as TaskSource?))
+    }
+
+    @Test
+    fun `a deadline value is the day alone or that moment with the offset`() {
+        val zone = java.time.ZoneId.of("Europe/Brussels")
+        val day = java.time.LocalDate.parse("2026-12-05")
+        assertEquals(null, NewKinds.deadlineValue(null, 14 * 60, zone))
+        assertEquals("2026-12-05", NewKinds.deadlineValue(day, null, zone))
+        assertEquals("2026-12-05T14:30:00+01:00", NewKinds.deadlineValue(day, 14 * 60 + 30, zone))
+        assertEquals("2026-07-05T09:00:00+02:00", NewKinds.deadlineValue(java.time.LocalDate.parse("2026-07-05"), 9 * 60, zone))
+    }
+
+    @Test
+    fun `the time of a deadline is read back, none for a day alone`() {
+        val zone = java.time.ZoneId.of("Europe/Brussels")
+        assertEquals(14 * 60 + 30, NewKinds.deadlineMinute("2026-12-05T14:30:00+01:00", zone))
+        assertEquals(14 * 60 + 30, NewKinds.deadlineMinute("2026-12-05T13:30:00.000Z", zone))
+        assertEquals(null, NewKinds.deadlineMinute("2026-12-05", zone))
+        assertEquals(null, NewKinds.deadlineMinute(null, zone))
     }
 }

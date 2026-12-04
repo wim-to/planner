@@ -48,6 +48,8 @@ import to.wim.planner.data.model.GTaskList
 import to.wim.planner.data.model.GoogleTasks
 import to.wim.planner.data.model.GoogleTasksSource
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.Facet
+import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.DeviceCalendar
 import to.wim.planner.data.model.DeviceCalendars
 import to.wim.planner.data.model.EventCopy
@@ -80,6 +82,7 @@ import to.wim.planner.data.model.TaskSource
 import to.wim.planner.data.model.TaskDates
 import to.wim.planner.data.model.ExtraDef
 import to.wim.planner.data.model.NewKinds
+import to.wim.planner.data.model.NotionProps
 import to.wim.planner.data.model.ExtraFields
 import to.wim.planner.data.model.TimeConfig
 import to.wim.planner.data.model.TimeEntry
@@ -99,6 +102,7 @@ import to.wim.planner.data.model.TogglThrottle
 import to.wim.planner.data.model.TogglWorkspace
 import to.wim.planner.data.model.a
 import to.wim.planner.data.model.jsonOf
+import to.wim.planner.data.model.b
 import to.wim.planner.data.model.o
 import to.wim.planner.data.model.runSuspendCatching
 import to.wim.planner.data.model.s
@@ -942,6 +946,34 @@ class PlannerRepository(
         PeriodLoad((notionJobs.awaitAll() + togglJobs.awaitAll()).flatten().distinctBy { it.id }, errors.toMap())
     }
 
+    /**
+     * The Notion tasks the Tijd tab's [entries] are logged on that [known] lacks (complete ones,
+     * other people's): their filter values, read with the time database's account. At most 60
+     * pages a time; one that fails gets no values and is not asked again until a refresh.
+     */
+    suspend fun linkedTaskFacets(entries: List<TimeEntry>, known: Map<String, List<Facet>>): Map<String, List<Facet>> = coroutineScope {
+        if (demo != null) return@coroutineScope emptyMap()
+        val s = _settings.value
+        val missing = Facets.missingLinked(entries, known).take(60)
+        val out = java.util.concurrent.ConcurrentHashMap<String, List<Facet>>()
+        for (chunk in missing.chunked(4)) {
+            chunk.map { id ->
+                async {
+                    val acct = entries.firstOrNull { id in it.taskIds }?.let { s.project(it.projectId)?.time?.acct }
+                    out[Facets.pageKey(id)] = try {
+                        val page = notion.account(acct).page(id)
+                        if (page.b("archived") == true) emptyList() else Facets.notionFacets(page.o("properties"))
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        emptyList()
+                    }
+                }
+            }.awaitAll()
+        }
+        out.toMap()
+    }
+
     /** "Opnieuw proberen" under Recent. */
     suspend fun loadRecent() {
         if (demo != null) return
@@ -1570,9 +1602,10 @@ class PlannerRepository(
 
     /**
      * A new task in a project's Notion database or ClickUp list (quick add, share target).
-     * [link] goes in the page body (Notion) or the description (ClickUp).
+     * [link] goes in the page body (Notion) or the description (ClickUp). [deadlineMinute] is the
+     * deadline's time of day, for the sources that keep one (Notion, ClickUp; Google Tasks keeps the day only).
      */
-    suspend fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: java.time.LocalDate?, plan: Plan?, fields: List<ExtraDef> = emptyList(), fieldValues: Map<String, String> = emptyMap()): Task? {
+    suspend fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: java.time.LocalDate?, plan: Plan?, fields: List<ExtraDef> = emptyList(), fieldValues: Map<String, String> = emptyMap(), deadlineMinute: Int? = null): Task? {
         val p = _settings.value.project(projectId) ?: return null
         val src = p.sources.firstOrNull { it.key == sourceKey } ?: return null
         val z = zone()
@@ -1592,7 +1625,7 @@ class PlannerRepository(
                     val dlProp = dates.deadline
                     val props = LinkedHashMap<String, JsonElement>(ExtraFields.properties(fields, fieldValues, z))
                     props[sc.titleProp] = NotionClient.titleValue(title)
-                    if (deadline != null && dlProp != null) props[dlProp] = NotionClient.dateValue(deadline.toString(), null)
+                    if (deadline != null && dlProp != null) props[dlProp] = NotionClient.dateValue(NewKinds.deadlineValue(deadline, deadlineMinute, z), null)
                     if (plan != null && planProp != null) props[planProp] = NotionClient.dateValue(values.ps, values.pe)
                     val page = client.createPage(src.db, JsonObject(props), link)
                     // No planning property: the plan goes in Planner's plans document.
@@ -1611,7 +1644,7 @@ class PlannerRepository(
                     if (asPlanning) {
                         if (plan != null) fields.putAll(ClickUpClient.planFields(values.ps, cuZone))
                     } else if (deadline != null) {
-                        fields.putAll(ClickUpClient.dueFields(deadline, cuZone))
+                        fields.putAll(ClickUpClient.dueFields(deadline, cuZone, deadlineMinute))
                     }
                     val created = clickup.account(src.acct).createTask(src.id, JsonObject(fields))
                     if (plan != null && !asPlanning) updatePlanning { it.copy(plans = it.plans + (created.s("id").orEmpty() to values)) }
@@ -1652,7 +1685,43 @@ class PlannerRepository(
         val src = _settings.value.project(projectId)?.sources?.firstOrNull { it.key == sourceKey } as? NotionSource ?: return emptyList()
         val sc = _state.value.data.schemas[NotionClient.dashless(src.db)] ?: runCatching { notion.account(src.acct).schema(src.db) }.getOrNull() ?: return emptyList()
         val dates = sc.fields(src)
-        return NewKinds.taskFieldDefs(timeProps(sc), setOf(sc.titleProp, dates.planning, dates.deadline))
+        val client = notion.account(src.acct)
+        // A relation field picks from the related database's open pages (Wim, 2026-12-04).
+        return NewKinds.taskFieldDefs(timeProps(sc), setOf(sc.titleProp, dates.planning, dates.deadline)).map { d ->
+            val db = d.relationDb
+            if (d.type != "relation" || db == null) return@map d
+            try {
+                d.copy(options = cachedOptions("rel:${src.acct}:$db") { client.relationPages(db) })
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                d
+            }
+        }
+    }
+
+    /**
+     * The titles of related Notion pages ([keys]: page key to the Notion account to read it with),
+     * for the relation filters and the task screen. At most 60 pages, 4 at a time; a page that
+     * can't be read is left out (it stays unnamed).
+     */
+    suspend fun pageTitles(keys: Map<String, String?>): Map<String, String> = coroutineScope {
+        if (demo != null) return@coroutineScope emptyMap()
+        val out = java.util.concurrent.ConcurrentHashMap<String, String>()
+        for (chunk in keys.entries.take(60).chunked(4)) {
+            chunk.map { (key, acct) ->
+                async {
+                    try {
+                        out[key] = NotionProps.pageTitle(notion.account(acct).page(key))
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // Stays unnamed.
+                    }
+                }
+            }.awaitAll()
+        }
+        out.toMap()
     }
 
     // ---------------------------------------------------------------- task properties
@@ -2190,7 +2259,7 @@ class PlannerRepository(
             val wsProjects = runCatching { togglProjects(cfg.workspaceId, acct) }.getOrDefault(emptyList())
             val chosen = choice ?: from?.let { TogglChoice(it.togglProjectId, it.togglTaskId, it.billable) }
             val pid = if (chosen != null) chosen.projectId else Toggl.startProjectId(cfg, wsProjects)
-            val body = Toggl.startBody(cfg.workspaceId, description, pid, start ?: clock(), chosen?.taskId, chosen?.billable)
+            val body = Toggl.startBody(cfg.workspaceId, description, pid, start ?: clock(), chosen?.taskId, Toggl.startBillable(chosen?.billable, pid, wsProjects))
             val raw = toggl.account(acct).startEntry(cfg.workspaceId, body, acct)
             _state.update { st ->
                 val d = st.data.copy(togglRaw = Toggl.afterStart(st.data.togglRaw, raw))

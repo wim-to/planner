@@ -1,5 +1,8 @@
 package to.wim.planner.data.model
 
+import java.time.LocalDate
+import java.time.ZoneId
+
 /** What "+" can make: the one place to create anything (as "+" on Windows and the web). */
 enum class NewKind { EVENT, SLOT, TASK, TIMER }
 
@@ -42,7 +45,7 @@ object NewKinds {
     fun pickedRange(start: Long): Pair<Long, Long> = start to start + Dates.HOUR
 
     /** Property types the new-task form offers besides title and deadline: simple ones Notion can write without a lookup. */
-    val TASK_FIELD_TYPES = listOf("status", "select", "multi_select", "checkbox", "number", "rich_text", "url", "email", "phone_number", "date")
+    val TASK_FIELD_TYPES = listOf("status", "select", "multi_select", "checkbox", "number", "rich_text", "url", "email", "phone_number", "date", "relation")
 
     /**
      * The other properties of a Notion task database on the new-task form, as extra fields: the
@@ -52,7 +55,27 @@ object NewKinds {
     fun taskFieldDefs(props: List<TimeFields.Prop>, skip: Set<String?>): List<ExtraDef> {
         val shown = props.filter { it.type in TASK_FIELD_TYPES && it.name !in skip }
         return (shown.filter { it.type == "status" } + shown.filter { it.type != "status" }).map { p ->
-            ExtraDef(p.name, p.type, options = if (p.type in setOf("select", "multi_select", "status")) p.options.map { it to it } else emptyList())
+            // A relation's options (the related database's open pages) are loaded by the repository (relationDb).
+            ExtraDef(p.name, p.type, options = if (p.type in setOf("select", "multi_select", "status")) p.options.map { it to it } else emptyList(), relationDb = if (p.type == "relation") p.relationDb else null)
         }
     }
+
+    /** Whether a task source keeps a time with its deadline: Notion and ClickUp do, Google Tasks keeps the day only. */
+    fun deadlineHasTime(kind: SourceKind): Boolean = kind == SourceKind.NOTION || kind == SourceKind.CLICKUP
+
+    fun deadlineHasTime(source: TaskSource?): Boolean = source is NotionSource || source is ClickUpSource
+
+    /**
+     * A deadline from a [day] and an optional time ([minuteOfDay]): the day alone (`2026-12-05`), or
+     * that moment with [zone]'s offset (`2026-12-05T14:30:00+01:00`). No day: no deadline.
+     */
+    fun deadlineValue(day: LocalDate?, minuteOfDay: Int?, zone: ZoneId): String? = when {
+        day == null -> null
+        minuteOfDay == null -> day.toString()
+        else -> Dates.offsetIso(Dates.at(day, minuteOfDay, zone), zone)
+    }
+
+    /** The time of a deadline value in [zone] as minutes of the day; null for a day alone (or no value). */
+    fun deadlineMinute(value: String?, zone: ZoneId): Int? =
+        value?.takeIf { !Dates.isDateOnly(it) }?.let { Dates.parse(it, zone) }?.let { Dates.minuteOfDay(it, zone) }
 }

@@ -110,6 +110,16 @@ export function startProjectId(cfg, workspaceProjects = []) {
 }
 
 /**
+ * Billable for a new timer: the choice when there is one, else the Toggl project's own "billable
+ * by default" (Toggl's API itself defaults to false), else nothing (Toggl's default).
+ */
+export function startBillable(billable, projectId, workspaceProjects = []) {
+  if (typeof billable === 'boolean') return billable;
+  const proj = projectId ? (workspaceProjects || []).find((p) => p && p.id === projectId) : null;
+  return proj && typeof proj.billable === 'boolean' ? proj.billable : undefined;
+}
+
+/**
  * The Toggl projects a timer of a Planner project can use, by name: the chosen project (project
  * scope), the client's active projects (client scope) or every active project of the workspace,
  * so the entry stays the Planner project's (projectFor).

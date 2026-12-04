@@ -166,7 +166,7 @@ private fun rangeLabel(r: TaskDateRange): Int = when (r) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FacetFilters(choices: List<FacetChoice>, filter: Map<String, List<String>>, onChange: (Map<String, List<String>>) -> Unit) {
+fun FacetFilters(choices: List<FacetChoice>, filter: Map<String, List<String>>, onChange: (Map<String, List<String>>) -> Unit, titles: Map<String, String> = emptyMap()) {
     choices.forEach { c ->
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SectionLabel(facetName(c.id))
@@ -176,7 +176,7 @@ fun FacetFilters(choices: List<FacetChoice>, filter: Map<String, List<String>>, 
                     FilterChip(
                         selected = selected,
                         onClick = { onChange(Facets.toggle(filter, c.id, value, !selected)) },
-                        label = { Text(facetValue(c.id, value) + "  " + count) },
+                        label = { Text(facetValue(c.id, value, titles) + "  " + count) },
                         leadingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
                     )
                 }
@@ -196,11 +196,13 @@ private fun facetName(id: String): String = when (id) {
     Facets.TAGS -> stringResource(R.string.facet_tags)
     Facets.ASSIGNEE -> stringResource(R.string.facet_assignee)
     Facets.BILLABLE -> stringResource(R.string.facet_billable)
-    else -> id.removePrefix(Facets.PROP)
+    else -> id.substringAfter(':')
 }
 
 @Composable
-private fun facetValue(id: String, value: String): String = when {
+private fun facetValue(id: String, value: String, titles: Map<String, String>): String = when {
+    // A relation's value is the related page's key; its title is read from Notion ("…" until then or when it can't be).
+    id.startsWith(Facets.REL) -> titles[value]?.takeIf { it.isNotEmpty() } ?: "…"
     id == Facets.SRC -> when (value) {
         "notion" -> stringResource(R.string.place_notion)
         "clickup" -> stringResource(R.string.place_clickup)
