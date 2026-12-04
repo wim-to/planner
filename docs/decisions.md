@@ -1,5 +1,13 @@
 # Technical decisions
 
+## 2026-12-04: Widgets follow the phone's light or dark mode
+
+Wim compared the widgets of his apps and asked that Planner's match the others. Watchlist's,
+Clauder's and Assistant's widgets go light or dark with the phone; Planner's went with Planner's
+own theme setting, so with Planner set to Licht or Donker its widgets stood out. Now Planner's
+widgets always follow the phone (the launcher's live Material You colours on Android 12+, the
+app's light and dark palettes before that). The app's theme setting still applies to the app.
+
 ## 2026-12-04: Grouped tiles on Android, Settings as pages everywhere, own date and time fields on the desktop
 
 Wim approved a new look for Planner on its canvas and asked to build it in both apps. On Android,
