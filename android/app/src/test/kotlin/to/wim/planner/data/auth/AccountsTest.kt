@@ -187,6 +187,44 @@ class ServerAccountsTest {
     }
 
     @Test
+    fun `another Google account never replaces the main one`() = runBlocking {
+        store.save(Service.GOOGLE, StoredAccount("g", "gr", null, "wim@x.nl", expired = true))
+        val events = mutableListOf<AccountEvent>()
+        val job = CoroutineScope(Dispatchers.Unconfined).launch { accounts.events.collect { events += it } }
+        api.exchangeResult = AuthResult.Success(Tokens("g2", "gr2", now + 3_600_000, "Savoie@X.nl"))
+        accounts.beginSignIn(Service.GOOGLE, "android")
+        accounts.completeSignIn("google", "c", "s", null)
+        assertEquals(AccountEvent.SignInFailed(Service.GOOGLE, "${Accounts.OTHER_MAIN} wim@x.nl"), events.last())
+        assertEquals("gr", store.load(Service.GOOGLE)!!.refreshToken)
+        assertEquals("wim@x.nl", store.load(Service.GOOGLE)!!.label)
+
+        // The same account (other capitals) signs in again and keeps its place.
+        api.exchangeResult = AuthResult.Success(Tokens("g3", "gr3", now + 3_600_000, "WIM@x.nl"))
+        accounts.beginSignIn(Service.GOOGLE, "android")
+        accounts.completeSignIn("google", "c", "s", null)
+        assertEquals(AccountEvent.SignedIn(Service.GOOGLE), events.last())
+        assertEquals("g3", accounts.token(Service.GOOGLE))
+
+        // After signing out, any account may be the main one.
+        accounts.disconnect(Service.GOOGLE)
+        api.exchangeResult = AuthResult.Success(Tokens("g4", "gr4", now + 3_600_000, "savoie@x.nl"))
+        accounts.beginSignIn(Service.GOOGLE, "android")
+        accounts.completeSignIn("google", "c", "s", null)
+        assertEquals(AccountEvent.SignedIn(Service.GOOGLE), events.last())
+        assertEquals("savoie@x.nl", accounts.state(Service.GOOGLE).label)
+        job.cancel()
+    }
+
+    @Test
+    fun `otherMain only refuses a different Google address`() {
+        assertEquals("a@x.nl", Accounts.otherMain(Service.GOOGLE, "a@x.nl", "b@x.nl"))
+        assertNull(Accounts.otherMain(Service.GOOGLE, "a@x.nl", " A@X.nl"))
+        assertNull(Accounts.otherMain(Service.GOOGLE, null, "b@x.nl"))
+        assertNull(Accounts.otherMain(Service.GOOGLE, "a@x.nl", null))
+        assertNull(Accounts.otherMain(Service.NOTION, "Werk", "Thuis"))
+    }
+
+    @Test
     fun `an older sign-in on this phone is uploaded once with its refresh token`() = runBlocking {
         store.save(Service.NOTION, StoredAccount("old", "nr", now + 60_000, "Werk"))
         accounts.syncServer()
@@ -210,13 +248,58 @@ class ServerAccountsTest {
         assertEquals(listOf("0"), accounts.accounts(Service.CLICKUP).map { it.acct })
         assertEquals(AccountStatus.CONNECTED, accounts.state(Service.CLICKUP).status)
 
-        // Disconnected elsewhere: dropped here and never uploaded back.
+        // Disconnected elsewhere: dropped here once two lists in a row leave it out, never uploaded back.
         server.put(Service.NOTION, ServerToken("n1", null))
         accounts.syncServer()
         server.entries.remove(Service.NOTION to "0")
         accounts.syncServer()
+        assertEquals("one list without it keeps it", AccountStatus.CONNECTED, accounts.state(Service.NOTION).status)
+        accounts.syncServer()
         assertEquals(AccountStatus.DISCONNECTED, accounts.state(Service.NOTION).status)
         assertTrue(server.calls.none { it.startsWith("upload") })
+    }
+
+    @Test
+    fun `one list that leaves accounts out keeps them, and a failed list says why`() = runBlocking {
+        server.put(Service.NOTION, ServerToken("n1", null))
+        server.put(Service.TOGGL, ServerToken("t1", null, "Goed", "a0000000001"))
+        assertTrue(accounts.syncServer())
+        assertNull(accounts.serverProblem.value)
+        val all = HashMap(server.entries)
+        server.entries.clear()
+        accounts.syncServer()
+        server.entries.putAll(all)
+        accounts.syncServer()
+        assertEquals(AccountStatus.CONNECTED, accounts.status(Service.NOTION, null))
+        assertEquals(AccountStatus.CONNECTED, accounts.status(Service.TOGGL, "a0000000001"))
+
+        server.offline = true
+        assertTrue(!accounts.syncServer())
+        assertEquals("offline", accounts.serverProblem.value)
+        assertEquals("still here", AccountStatus.CONNECTED, accounts.status(Service.NOTION, null))
+        server.offline = false
+        assertTrue(accounts.syncServer())
+        assertNull(accounts.serverProblem.value)
+        assertEquals(AccountStatus.DISCONNECTED, accounts.status(Service.CLICKUP, null))
+    }
+
+    @Test
+    fun `many new accounts at once never block the sync, even when a screen syncs again on each one`() = runBlocking {
+        repeat(12) { i -> server.put(Service.NOTION, ServerToken("n$i", null, null, if (i == 0) "0" else "a%010d".format(i))) }
+        val screen = launch(Dispatchers.Default) { accounts.events.collect { accounts.syncServer() } }
+        kotlinx.coroutines.delay(50)
+        kotlinx.coroutines.withTimeout(5_000) { assertTrue(accounts.syncServer()) }
+        assertEquals(12, accounts.accounts(Service.NOTION).size)
+        screen.cancel()
+    }
+
+    @Test
+    fun `a list answer without accounts is no list`() {
+        assertNull(to.wim.planner.data.api.TokensClient.parseList(kotlinx.serialization.json.JsonObject(emptyMap())))
+        val ok = to.wim.planner.data.api.TokensClient.parseList(
+            to.wim.planner.data.model.PlannerJson.parseToJsonElement("""{"accounts":{"toggl":[{"acct":"a0000000001","access_token":"t"}]}}""") as kotlinx.serialization.json.JsonObject,
+        )
+        assertEquals("a0000000001", ok!!.accounts[Service.TOGGL]!!.single().acct)
     }
 
     @Test
@@ -417,6 +500,9 @@ class AccountsTest {
     fun `token server answers are parsed`() {
         val ok = AuthClient.parse(200, """{"access_token":"a","refresh_token":"r","expires_in":3600,"workspace_name":"W"}""", 1000)
         assertEquals(AuthResult.Success(Tokens("a", "r", 3_601_000, "W")), ok)
+        // Google's answer names the account by its e-mail.
+        val google = AuthClient.parse(200, """{"access_token":"a","expires_in":3600,"email":"wim@x.nl"}""", 0)
+        assertEquals("wim@x.nl", (google as AuthResult.Success).tokens.workspaceName)
         assertTrue(AuthClient.parse(400, """{"error":"invalid_grant"}""", 0) is AuthResult.Refused)
         assertTrue(AuthClient.parse(502, "oops", 0) is AuthResult.Failed)
     }

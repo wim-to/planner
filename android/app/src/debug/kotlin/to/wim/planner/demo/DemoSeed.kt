@@ -171,7 +171,7 @@ class DemoSeed(
         Task(
             if (cu) "cu:abc$n" else taskId(n), if (cu) SourceKind.CLICKUP else SourceKind.NOTION, "https://www.notion.so/x", p, src, title, status, group, "#888888",
             "Planning", "Deadline", ps, pe, dl,
-            people = if (n % 2 == 0) listOf(Person("u1", "Wim Van Donck")) else emptyList(),
+            people = if (n % 2 == 0) listOf(Person("u1", "Wim")) else emptyList(),
         )
 
     private fun tasks(): List<Task> {

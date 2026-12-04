@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanToken, connectHints, createGtaskTimesClient, errorKey, testCounts, testRows } from './gtasktimes.js';
+import { cleanToken, connectHints, createGtaskTimesClient, errorKey, googleEntry, testCounts, timesIndex, withGoogleTime } from './gtasktimes.js';
 
 test('cleanToken accepts the cookie as copied from the browser', () => {
   assert.equal(cleanToken('  oauth2_4/abc  '), 'oauth2_4/abc');
@@ -11,18 +11,21 @@ test('cleanToken accepts the cookie as copied from the browser', () => {
 
 test('the client calls the three server routes and keeps the error code', async () => {
   const seen = [];
-  const answers = [{ status: 200, data: { lists: 1 } }, { status: 422, data: { error: 'refused', google: 'BadAuthentication' } }, { status: 200, data: { connected: false } }, { status: 200, data: {} }];
+  const answers = [{ status: 200, data: { lists: 1 } }, { status: 422, data: { error: 'refused', google: 'BadAuthentication' } }, { status: 200, data: { connected: false } }, { status: 200, data: {} }, { status: 200, data: { time: '20:00' } }];
   const client = createGtaskTimesClient(async (service, req) => (seen.push([service, req]), answers.shift()));
   assert.deepEqual(await client.connect(' a@b.c ', 'oauth_token=x'), { lists: 1 });
   await assert.rejects(client.connect('a@b.c', 'y'), (e) => e.code === 'refused' && e.google === 'BadAuthentication' && e.status === 422);
   assert.deepEqual(await client.tasks(), { connected: false });
   await client.disconnect();
+  assert.deepEqual(await client.setTime('id1', '2026-12-06', '20:00', 'Europe/Brussels'), { time: '20:00' });
   assert.deepEqual(seen.map(([s, r]) => [s, r.method, r.path]), [
     ['gtasktimes', 'POST', 'connect'],
     ['gtasktimes', 'POST', 'connect'],
     ['gtasktimes', 'GET', 'tasks'],
     ['gtasktimes', 'DELETE', 'connect'],
+    ['gtasktimes', 'PUT', 'time'],
   ]);
+  assert.deepEqual(seen[4][1].body, { id: 'id1', date: '2026-12-06', time: '20:00', tz: 'Europe/Brussels' });
   assert.deepEqual(seen[0][1].body, { email: 'a@b.c', token: 'x', lists: [] });
 });
 
@@ -32,32 +35,8 @@ test('errorKey names every server answer', () => {
   assert.equal(errorKey({ status: 410 }), 'gtt.errExpired');
   assert.equal(errorKey({ code: 'unreachable' }), 'gtt.errUnreachable');
   assert.equal(errorKey({ code: 'invalid_request' }), 'gtt.errInvalid');
+  assert.equal(errorKey({ code: 'unknown_outcome' }), 'gtt.errUnknown');
   assert.equal(errorKey(new Error('x')), 'gtt.errOther');
-});
-
-test('testRows: open tasks with a time or a repeat, with Planner\'s title, by day and time', () => {
-  const times = {
-    a: { date: '2026-12-05', time: '14:30', recurring: false },
-    b: { date: '2026-12-05', time: '09:00', recurring: false },
-    c: { date: '2026-12-04', time: null, recurring: true, rule: '[1]' },
-    d: { date: '2026-12-04', time: null, recurring: false },
-    e: { date: '2026-12-01', time: '08:00', done: true },
-  };
-  const known = [{ src: 'gtasks', id: 'a', title: 'Bellen' }, { src: 'clickup', id: 'b', title: 'Not this one' }];
-  const rows = testRows(times, known);
-  assert.deepEqual(rows.map((r) => r.id), ['c', 'b', 'a']);
-  assert.equal(rows[2].title, 'Bellen');
-  assert.equal(rows[1].title, null);
-  assert.equal(rows[1].known, false);
-  assert.equal(rows[2].known, true);
-  assert.equal(testRows({ x: { title: 'Sporten', time: '20:00' } }, [])[0].title, 'Sporten');
-  assert.equal(rows[0].rule, '[1]');
-  assert.deepEqual(testCounts(times), { tasks: 4, timed: 2, recurring: 1 });
-});
-
-test('testRows also matches the private id the Tasks API may use', () => {
-  const rows = testRows({ cHJpdg: { raw: 'priv', date: '2026-12-06', time: '20:00' } }, [{ src: 'gtasks', id: 'priv', title: 'Sporten' }]);
-  assert.equal(rows[0].title, 'Sporten');
 });
 
 test('connectHints: the lists of Planner\'s Google Tasks sources and the account they use most', () => {
@@ -66,4 +45,44 @@ test('connectHints: the lists of Planner\'s Google Tasks sources and the account
   assert.deepEqual(connectHints(sources, accounts), { lists: ['L1', 'L2', 'L3'], email: 'me@gmail.com' });
   assert.deepEqual(connectHints([], accounts), { lists: [], email: 'work@x.be' });
   assert.deepEqual(connectHints(null, null), { lists: [], email: '' });
+});
+
+const AT = (y, m, d, h, mi) => Math.round(new Date(y, m - 1, d, h, mi).getTime() / 1000);
+const TIMES = {
+  pub1: { raw: 'r1', title: 'Bellen', date: '2026-12-05', time: '14:30', at: AT(2026, 12, 5, 14, 30), recurring: false },
+  occ1: { raw: 'o1', title: 'Afval', date: '2026-12-06', time: '20:00', at: AT(2026, 12, 6, 20, 0), recurring: true, series: 'S' },
+  occ2: { raw: 'o2', title: 'Afval', date: '2026-12-13', time: '20:00', at: AT(2026, 12, 13, 20, 0), recurring: true, series: 'S' },
+  done: { raw: 'd1', title: 'Klaar', date: '2026-12-01', time: '08:00', at: 1, done: true },
+};
+
+test('googleEntry: by id (either form), else by title and day; never another day', () => {
+  const index = timesIndex(TIMES);
+  assert.equal(googleEntry(index, { src: 'gtasks', id: 'pub1', title: 'x' }, '2026-12-05').time, '14:30');
+  assert.equal(googleEntry(index, { src: 'gtasks', id: 'r1', title: 'x' }, '2026-12-05').time, '14:30');
+  assert.equal(googleEntry(index, { src: 'gtasks', id: 'api-id', title: 'Afval' }, '2026-12-13').raw, 'o2');
+  assert.equal(googleEntry(index, { src: 'gtasks', id: 'pub1', title: 'Bellen' }, '2026-12-06'), null);
+  assert.equal(googleEntry(index, { src: 'gtasks', id: 'd1', title: 'Klaar' }, '2026-12-01'), null);
+  assert.equal(googleEntry(index, { src: 'clickup', id: 'pub1' }, '2026-12-05'), null);
+});
+
+test('withGoogleTime: the planning gets Google\'s time with the plan\'s length; a deadline gets the time', () => {
+  const index = timesIndex(TIMES);
+  const planned = withGoogleTime({ src: 'gtasks', id: 'api', title: 'Afval', planWhere: 'service', serviceDate: '2026-12-06', ps: '2026-12-06', pe: null }, index, { api: { ps: '2026-12-06T09:00:00+01:00', pe: '2026-12-06T09:30:00+01:00' } });
+  assert.equal(new Date(planned.ps).getTime(), new Date(2026, 11, 6, 20, 0).getTime());
+  assert.equal((new Date(planned.pe) - new Date(planned.ps)) / 60000, 30);
+  assert.equal(planned.gRecurring, true);
+  assert.equal(planned.gTime, '20:00');
+  const deadline = withGoogleTime({ src: 'gtasks', id: 'pub1', title: 'Bellen', planWhere: 'planner', deadline: '2026-12-05' }, index);
+  assert.equal(new Date(deadline.deadline).getTime(), new Date(2026, 11, 5, 14, 30).getTime());
+  assert.equal(deadline.gDay, '2026-12-05');
+  assert.equal(deadline.gRecurring, false);
+  // Applied again (after a plans change), it still finds the day.
+  assert.equal(withGoogleTime(deadline, index).deadline, deadline.deadline);
+  const plain = { src: 'gtasks', id: 'zz', title: 'Nothing', planWhere: 'planner', deadline: '2026-12-05' };
+  assert.equal(withGoogleTime(plain, index), plain);
+});
+
+test('testCounts: open tasks, with a time, repeating', () => {
+  assert.deepEqual(testCounts(TIMES), { tasks: 3, timed: 3, recurring: 2 });
+  assert.deepEqual(testCounts(null), { tasks: 0, timed: 0, recurring: 0 });
 });

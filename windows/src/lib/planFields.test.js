@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fieldsOf, isDay, planChange, planOf, quickDays, slotChoices, typedDay, withDay, withStart } from './planFields.js';
+import { fieldsOf, isDay, newTaskPlan, planChange, planOf, quickDays, slotChoices, typedDay, withDay, withStart } from './planFields.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -74,4 +74,14 @@ test('typedDay: only a complete date or a cleared field counts while typing', ()
   assert.equal(typedDay('0202-12-04'), null);
   assert.equal(typedDay('', true), null);
   assert.equal(typedDay(''), '');
+});
+
+test('newTaskPlan: nothing, a whole day, a time, a slot, or null while invalid', () => {
+  assert.deepEqual(newTaskPlan({ day: '', start: '', end: '' }), { ps: null, pe: null });
+  assert.deepEqual(newTaskPlan({ day: '2026-12-09', start: '', end: '' }), { ps: '2026-12-09', pe: null });
+  assert.deepEqual(newTaskPlan({ day: '2026-12-09', start: '10:00', end: '11:30' }), { ps: '2026-12-09T10:00:00+01:00', pe: '2026-12-09T11:30:00+01:00' });
+  assert.deepEqual(newTaskPlan({ day: '2026-12-09', start: '23:00', end: '00:00' }), { ps: '2026-12-09T23:00:00+01:00', pe: '2026-12-10T00:00:00+01:00' });
+  assert.equal(newTaskPlan({ day: '2026-12-09', start: '11:00', end: '10:00' }), null);
+  const slot = { start: '2026-12-10T09:00:00+01:00', end: '2026-12-10T11:00:00+01:00' };
+  assert.deepEqual(newTaskPlan({ day: '', start: '', end: '' }, slot), { ps: '2026-12-10T09:00:00+01:00', pe: '2026-12-10T11:00:00+01:00' });
 });

@@ -129,14 +129,13 @@ it. A ClickUp or Google Tasks source has one date; `dateIs` says whether it is t
   neither read nor write a time, so a time set in Google's own app can't reach Planner): a time
   planned in Planner is kept in the `planning` document (`plans`) next to Google's day and goes
   onto that day, also when the day is moved in Google (Wim, 2026-12-03). **Google Tasks times
-  (test, Wim 2026-12-04, desktop and web, off until connected):** Settings › "Google Tasks-tijden
-  (proef)" connects an unofficial Google access on the server (`/gtasktimes/`,
-  `worker/src/gtasktimes.js`, docs/decisions.md) with a temporary `oauth_token` pasted once, and
-  shows what it reads: per task id the day, the time (or a whole day), whether it repeats and the
-  raw repeat field. The sign-in may be any Google account whose lists are Planner sources, also an
-  extra one: the app sends its Google Tasks source ids and the server checks the account's lists
-  against them. A task is matched by its Tasks API id, which is the private Sync id or its base64url
-  form. Reading only for now; the calendar still uses the time from `plans`;
+  (advanced option, Wim 2026-12-04, every platform, off until connected):** Settings › Accounts ›
+  Google › "Echte uren van Google Tasks (geavanceerd)" connects an unofficial Google access on the
+  server (`/gtasktimes/`, `worker/src/gtasktimes.js`, docs/decisions.md) with a temporary
+  `oauth_token` pasted once, for the Google account whose lists are Planner sources (also an extra
+  one). Then Google's real time goes onto the task (the planning, or the deadline), matched by id or,
+  for an occurrence of a repeating task, by title and day; a time changed in Planner is written to
+  Google, except for a repeating task, whose time stays in `plans`;
 - neither: the task has no dates in the service; its planning goes in the `planning` document.
 `openOnly` on every source (Wim, 2026-12-03, "Alleen onvoltooide taken", default true; missing =
 true): off, complete tasks load too (Notion: the complete pages edited in the last 90 days;
@@ -158,6 +157,14 @@ planning documents belong to it and the Planner calendar (`slotCal`) is one of i
 other connection is kept by the server per main account (`worker/src/tokens.js`, sealed with
 AES-GCM, key from `STATE_SECRET` with the label `planner-tokens:`). All calls take
 `Authorization: Bearer <main Google access token>` like `/sync`.
+
+**The main account stays the same account** (2026-12-04, after the phone's main sign-in became an
+extra Google account and every other connection disappeared). Each app remembers the main account's
+e-mail, also after its sign-in expired, and refuses a main sign-in with another Google account
+("This isn't your main Google account, <e-mail>. Choose that account, or sign out first.") without
+touching the current sign-in. Only after signing out of the main account may another account become
+the main one. Android keeps the e-mail as the main account's label, Windows in the flag
+`main.email`, the website in `planner.main.email`.
 
 **Several accounts per connection** (Wim, 2026-11-30). `<service>` is `google` (extra Google
 accounts: only a source of calendars and Google Tasks lists, never the main account), `notion`,
@@ -220,7 +227,14 @@ The apps (web, Windows, Android, the same behaviour):
 - Migration: a device with a Notion or ClickUp sign-in from before the server kept them (with its
   own refresh token) that finds none on the server uploads it once (PUT, refresh token included)
   and then drops the refresh token. An account that came from the server and is gone there was
-  disconnected elsewhere: it is removed, never uploaded back.
+  disconnected elsewhere: it is removed, never uploaded back. Android removes it only when two lists
+  in a row leave it out, so one wrong answer doesn't sign the phone out. An answer without an
+  `accounts` object is no list; the worker answers 500 rather than leave accounts out when it can't
+  read its index.
+- When `GET /tokens` fails, Android says why instead of "sign in again": Settings › Accounts shows
+  "Je verbindingen konden niet opgehaald worden van de Planner-server (<reason>)" and a source whose
+  account is missing shows the same reason in the error bar. "Meld je opnieuw aan bij …" is only for
+  an account marked expired; one the phone doesn't have says "niet verbonden met … op deze telefoon".
 - **Settings › Accounts** lists the main Google account first with the label **Hoofdaccount** and
   only **Afmelden** (signing out of the main account removes this device's copies of every
   account; they come back with the next sign-in. It also clears, on that device only, the local
@@ -766,7 +780,10 @@ running entries as stopped (Toggl stops them itself).
      one's place, guests, colour, reminders, visibility and free/busy.
   4. Undo: after a drag, unplan, delete or status change a snackbar "Ongedaan maken" (6 s) reverts it.
   5. Quick add task: "+" → Taak (choose source Notion DB / ClickUp list of a project, title,
-     optional deadline/planning). Android share target "Delen naar Planner": shared text/link →
+     optional deadline, then Wanneer with the same rules as the task panel (Wim, 2026-12-04):
+     Planning with Vandaag/Morgen/next week's first day, Begin (empty = the whole day), Einde and
+     the project's time slots; a time picked in the calendar fills it in, and a slot picked puts
+     the new task into it). Android share target "Delen naar Planner": shared text/link →
      new task form prefilled (title = text or page title, URL in the task's URL/description).
   6. Invitations: in the Afspraak panel for an event with guests where you are an attendee:
      Ja / Nee / Misschien (writes only your own responseStatus, sendUpdates=all as Google does for

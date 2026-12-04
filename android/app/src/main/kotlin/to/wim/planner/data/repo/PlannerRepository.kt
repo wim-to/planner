@@ -26,6 +26,8 @@ import to.wim.planner.data.api.ClickUpClient
 import to.wim.planner.data.api.GoogleScope
 import to.wim.planner.data.api.GoogleContactsClient
 import to.wim.planner.data.api.GoogleTasksClient
+import to.wim.planner.data.api.GtaskTimesClient
+import to.wim.planner.data.api.GtaskTimesException
 import to.wim.planner.data.api.CuUser
 import to.wim.planner.data.api.EventDraft
 import to.wim.planner.data.api.GoogleCalendarClient
@@ -47,6 +49,10 @@ import to.wim.planner.data.model.ClickUpSource
 import to.wim.planner.data.model.GTaskList
 import to.wim.planner.data.model.GoogleTasks
 import to.wim.planner.data.model.GoogleTasksSource
+import to.wim.planner.data.model.GtaskTimes
+import to.wim.planner.data.model.GttError
+import to.wim.planner.data.model.GttIndex
+import to.wim.planner.data.model.GttState
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Facet
 import to.wim.planner.data.model.Facets
@@ -224,6 +230,8 @@ class PlannerRepository(
     private val demo: DemoServer? = null,
     /** Google Contacts for the guest field (read only). */
     private val contactsClient: GoogleContactsClient? = null,
+    /** Google Tasks times through the Planner server (null: not used, as in demo mode). */
+    private val gtaskTimesClient: GtaskTimesClient? = null,
 ) {
     private val _settings = MutableStateFlow(PlannerSettings())
     val settings: StateFlow<PlannerSettings> = _settings.asStateFlow()
@@ -233,6 +241,13 @@ class PlannerRepository(
 
     private val _state = MutableStateFlow(PlannerState())
     val state: StateFlow<PlannerState> = _state.asStateFlow()
+
+    // Google Tasks times (data/model/GtaskTimes.kt): what the server said, null until read; Google's
+    // tasks indexed for matching, and when they were read. Memory only.
+    private val _gtaskTimes = MutableStateFlow<GttState?>(null)
+    val gtaskTimes: StateFlow<GttState?> = _gtaskTimes.asStateFlow()
+    @Volatile private var gttIndex: GttIndex? = null
+    @Volatile private var gttAt = 0L
 
     // Google Contacts as guest suggestions, every Google account together. Memory only (never in
     // the cache file); see loadContacts.
@@ -545,6 +560,8 @@ class PlannerRepository(
             _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed) }
             cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), data))
         }
+        // Google's real times for Google Tasks tasks, when that option is connected (read every 5 minutes).
+        if (s.projects.any { p -> p.sources.any { it is GoogleTasksSource } }) scope.launch { runSuspendCatching { loadGtaskTimes() } }
         followMovedHosts(from, to)
     }
 
@@ -711,7 +728,7 @@ class PlannerRepository(
                 val oldRaw = old.togglRaw.filter { it.acct == acct }
                 val stamp = old.togglStamps[acct] ?: TogglStamp()
                 if (!accounts.isConnected(Service.TOGGL, acct)) {
-                    for ((p, _) in mine) errors["toggl:${p.id}"] = errorOf(NotSignedInException(Service.TOGGL), Service.TOGGL, p.name)
+                    for ((p, _) in mine) errors["toggl:${p.id}"] = errorOf(NotSignedInException(Service.TOGGL, acct), Service.TOGGL, p.name)
                     return@async Triple(acct, emptyList<TogglRawEntry>(), null)
                 }
                 val myStale = stale.filter { Toggl.accountOf(s.projects, it) == acct }
@@ -772,7 +789,7 @@ class PlannerRepository(
                     try {
                         when (src) {
                             is NotionSource -> {
-                                if (!accounts.isConnected(Service.NOTION, src.acct)) throw NotSignedInException(Service.NOTION)
+                                if (!accounts.isConnected(Service.NOTION, src.acct)) throw NotSignedInException(Service.NOTION, src.acct)
                                 val client = notion.account(src.acct)
                                 val sc = client.schema(src.db)
                                 schemas[sc.id] = sc
@@ -783,7 +800,7 @@ class PlannerRepository(
                                 }
                             }
                             is ClickUpSource -> {
-                                if (!accounts.isConnected(Service.CLICKUP, src.acct)) throw NotSignedInException(Service.CLICKUP)
+                                if (!accounts.isConnected(Service.CLICKUP, src.acct)) throw NotSignedInException(Service.CLICKUP, src.acct)
                                 val team = src.team ?: src.id
                                 val user = cuUsers[src.acct ?: Accounts.FIRST]
                                 val cuZone = zoneOf(user)
@@ -792,9 +809,10 @@ class PlannerRepository(
                                 }
                             }
                             is GoogleTasksSource -> {
-                                if (!accounts.isConnected(Service.GOOGLE, src.acct)) throw NotSignedInException(Service.GOOGLE)
+                                if (!accounts.isConnected(Service.GOOGLE, src.acct)) throw NotSignedInException(Service.GOOGLE, src.acct)
                                 gtasks.account(src.acct).tasks(src.id, src.openOnly).mapNotNull { o ->
                                     GoogleTasks.parseTask(o, src.id, src, p.id, plans[o.s("id")])?.let { TaskDates.withModel(it, TaskDates.model(src), plans) }
+                                        ?.let { GtaskTimes.withGoogleTime(it, gttIndex, plans, zone()) }
                                 }
                             }
                         }
@@ -831,7 +849,7 @@ class PlannerRepository(
             async {
                 val cfg = p.time!!
                 try {
-                    if (!accounts.isConnected(Service.NOTION, cfg.acct)) throw NotSignedInException(Service.NOTION)
+                    if (!accounts.isConnected(Service.NOTION, cfg.acct)) throw NotSignedInException(Service.NOTION, cfg.acct)
                     val client = notion.account(cfg.acct)
                     val sc = client.schema(cfg.db)
                     schemas[sc.id] = sc
@@ -873,7 +891,7 @@ class PlannerRepository(
             async {
                 val cfg = p.time!!
                 try {
-                    if (!accounts.isConnected(Service.NOTION, cfg.acct)) throw NotSignedInException(Service.NOTION)
+                    if (!accounts.isConnected(Service.NOTION, cfg.acct)) throw NotSignedInException(Service.NOTION, cfg.acct)
                     val type = statusType(cfg)
                     notion.account(cfg.acct).query(cfg.db, TimeTracking.recentFilter(cfg, type), TimeTracking.recentSorts(cfg), maxPages = 1).mapNotNull { TimeTracking.parseEntry(it, cfg, p.id, z) }
                 } catch (e: Exception) {
@@ -910,7 +928,7 @@ class PlannerRepository(
             async {
                 val cfg = p.time!!
                 try {
-                    if (!accounts.isConnected(Service.NOTION, cfg.acct)) throw NotSignedInException(Service.NOTION)
+                    if (!accounts.isConnected(Service.NOTION, cfg.acct)) throw NotSignedInException(Service.NOTION, cfg.acct)
                     notion.account(cfg.acct).query(cfg.db, TimePeriods.filter(cfg, firstDay, endDay), TimePeriods.sorts(cfg), maxPages = 10)
                         .mapNotNull { TimeTracking.parseEntry(it, cfg, p.id, z) }
                 } catch (e: Exception) {
@@ -929,7 +947,7 @@ class PlannerRepository(
                 val stamp = togglPeriodStamps[acct] ?: TogglStamp()
                 if (!TogglThrottle.shouldLoad(stamp.at, stamp.from, stamp.to, from, to, now, force)) return@async kept()
                 try {
-                    if (!accounts.isConnected(Service.TOGGL, acct)) throw NotSignedInException(Service.TOGGL)
+                    if (!accounts.isConnected(Service.TOGGL, acct)) throw NotSignedInException(Service.TOGGL, acct)
                     val raw = toggl.account(acct).timeEntries(from, to, acct)
                     togglPeriodStamps[acct] = TogglStamp(now, from, to)
                     Toggl.entries(raw, s.projects, catalog).filter { e -> mine.any { it.id == e.projectId } }
@@ -1090,12 +1108,18 @@ class PlannerRepository(
                 TaskDates.SERVICE -> when (task.kind) {
                     SourceKind.GTASKS -> {
                         task.listId?.let { gtasksFor(task).patch(it, task.rawId, JsonObject(mapOf("due" to GoogleTasks.dueFor(values.ps, z)))) }
-                        // Google keeps the day only: the time stays in Planner's plans document (TaskDates.withPlannerTime).
+                        // Google's API keeps the day only. With Google Tasks times connected, the time goes
+                        // to Google too (not for a repeating task); otherwise, or when that fails, it stays
+                        // in Planner's plans document (TaskDates.withPlannerTime). The plan keeps the length.
+                        val timed = values.ps != null && !Dates.isDateOnly(values.ps)
+                        val inGoogle = values.ps != null && (timed || task.gTime != null) && writeGoogleTime(task, values.ps)
                         val id = TaskDates.planKey(task)
-                        val timed = values.ps != null && values.ps.length > 10
-                        if (timed || _planning.value.plans.containsKey(id)) {
-                            updatePlanning { doc -> doc.copy(plans = if (timed) doc.plans + (id to values) else doc.plans - id) }
+                        val keep = timed && !(inGoogle && values.pe == null)
+                        if (keep || _planning.value.plans.containsKey(id)) {
+                            updatePlanning { doc -> doc.copy(plans = if (keep) doc.plans + (id to values) else doc.plans - id) }
                         }
+                        replaceTask(updated.copy(serviceDate = values.ps?.let { GtaskTimes.dayAndTime(it, z)?.first }))
+                        if (inGoogle) applyGoogleTimes()
                     }
                     else -> clickupFor(task).updateTask(task.rawId, ClickUpClient.planFields(values.ps, clickUpZone(task)))
                 }
@@ -1792,7 +1816,22 @@ class PlannerRepository(
         replaceTask(updated)
         return try {
             gtasksFor(task).patch(list, task.rawId, fields)
-            _notices.emit(Notice.TaskSaved(revert?.let { r -> { updateGoogleTask(updated, r, task) } }))
+            var shown = updated
+            if (updated.deadline != task.deadline || updated.deadlineFull != task.deadlineFull) {
+                // The time goes to Google with Google Tasks times connected; the day alone otherwise.
+                // A day alone also goes there when Google had a time, so the old time doesn't stay.
+                val value = updated.deadlineFull ?: updated.deadline
+                val timed = value != null && !Dates.isDateOnly(value)
+                val wrote = value != null && (timed || task.gTime != null) && writeGoogleTime(task, value)
+                val keep = wrote && timed
+                shown = updated.copy(
+                    deadlineFull = if (keep) value else updated.deadline,
+                    gDay = updated.deadline,
+                    gTime = if (keep) value?.let { GtaskTimes.dayAndTime(it, zone())?.second } else null,
+                )
+                replaceTask(shown)
+            }
+            _notices.emit(Notice.TaskSaved(revert?.let { r -> { updateGoogleTask(shown, r, task) } }))
             true
         } catch (e: Exception) {
             replaceTask(task)
@@ -2333,8 +2372,88 @@ class PlannerRepository(
         followed.clear()
         recentlyStarted.clear()
         recentlyStopped.clear()
+        _gtaskTimes.value = null
+        gttIndex = null
+        gttAt = 0
         _state.value = PlannerState(initial = false)
         cache?.write("")
+    }
+
+    // ---------------------------------------------------------------- Google Tasks times
+
+    private fun setGtaskTimes(next: GttState?) {
+        _gtaskTimes.value = next
+        gttIndex = next?.takeIf { it.connected }?.let { GtaskTimes.index(it.tasks) }
+    }
+
+    /** Reads Google's times (at most every 5 minutes unless [force]) and puts them on the tasks. */
+    suspend fun loadGtaskTimes(force: Boolean = false): GttState? {
+        val client = gtaskTimesClient ?: return null
+        if (demo != null || !accounts.isConnected(Service.GOOGLE)) return null
+        if (!force && clock() - gttAt < GtaskTimes.EVERY_MS) return _gtaskTimes.value
+        gttAt = clock()
+        val session = sessions
+        val next = try {
+            GtaskTimes.stateOf(client.tasks())
+        } catch (e: GtaskTimesException) {
+            // 410: Google no longer accepts the sign-in and the server forgot it.
+            if (e.status == 410) GttState(expired = true) else (_gtaskTimes.value ?: GttState()).copy(error = e.kind, errorDetail = e.google)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            (_gtaskTimes.value ?: GttState()).copy(error = GttError.OTHER, errorDetail = null)
+        }
+        if (session != sessions) return null
+        setGtaskTimes(next)
+        applyGoogleTimes()
+        return next
+    }
+
+    /** Connects Google Tasks times with the pasted sign-in, for Planner's Google Tasks lists. */
+    suspend fun connectGtaskTimes(email: String, token: String, lists: List<String>) =
+        requireNotNull(gtaskTimesClient).connect(email, token, lists)
+
+    suspend fun disconnectGtaskTimes() {
+        requireNotNull(gtaskTimesClient).disconnect()
+    }
+
+    /** Every loaded Google Tasks task again with Google's times as read last. */
+    private fun applyGoogleTimes() {
+        val plans = _planning.value.plans
+        val z = zone()
+        val index = gttIndex
+        _state.update { st ->
+            val tasks = st.data.tasks.map { GtaskTimes.reapply(it, index, plans, z) }
+            if (tasks == st.data.tasks) st else st.data.copy(tasks = tasks).let { d -> st.copy(data = d, membership = membershipOf(d)) }
+        }
+    }
+
+    /**
+     * Writes a Google Tasks task's day and time ([value]: a planning start or deadline; a whole day
+     * for a date) to Google through the Planner server, when Google Tasks times is connected and the
+     * task doesn't repeat. True when Google now holds it; a failure is shown, and the caller keeps
+     * the time in Planner instead.
+     */
+    private suspend fun writeGoogleTime(task: Task, value: String): Boolean {
+        val client = gtaskTimesClient ?: return false
+        val st = _gtaskTimes.value
+        if (st == null || !st.connected || task.gRecurring || task.gDay == null) return false
+        val z = zone()
+        val (day, time) = GtaskTimes.dayAndTime(value, z) ?: return false
+        return try {
+            client.setTime(task.rawId, day, time, z.id)
+            // What Google holds now, so the next match doesn't put the old time back.
+            _gtaskTimes.value?.let { setGtaskTimes(GtaskTimes.written(it, task, day, time, if (time != null) Dates.parse(value, z) else null)) }
+            true
+        } catch (e: GtaskTimesException) {
+            if (e.code != "recurring" && e.code != "not_found") _notices.emit(Notice.GoogleTimeFailed(e.kind))
+            false
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _notices.emit(Notice.GoogleTimeFailed(GttError.OTHER))
+            false
+        }
     }
 
     // ---------------------------------------------------------------- errors
@@ -2346,12 +2465,32 @@ class PlannerRepository(
 
     private fun errorOf(e: Throwable, service: Service?, label: String): LoadError = when (e) {
         is ApiException -> if (GoogleScope.isScopeError(e.code, e.body)) LoadError(Service.GOOGLE, label, false, GOOGLE_SCOPE) else LoadError(e.service ?: service, label, e.offline, if (e.rateLimited) RATE_LIMITED else e.message)
-        is NotSignedInException -> LoadError(e.service, label, false, "signed_out")
+        is NotSignedInException -> LoadError(e.service, label, false, signedOutDetail(accounts.status(e.service, e.acct), accounts.serverProblem.value))
         else -> LoadError(service, label, e is java.io.IOException, e.message)
     }
 
     companion object {
         const val DEBOUNCE_MS = 1000L
+
+        /** [LoadError.detail] of an account that has to sign in again. */
+        const val SIGNED_OUT = "signed_out"
+
+        /** [LoadError.detail] of an account this phone doesn't have (any more). */
+        const val NOT_CONNECTED = "not_connected"
+
+        /** [LoadError.detail] prefix: this phone's accounts could not be fetched from the Planner server; the reason follows. */
+        const val ACCOUNTS_SYNC = "accounts_sync:"
+
+        /**
+         * Why an account can't be used: it has to sign in again only when it is marked expired; one
+         * this phone lacks is "not connected", or the server's list failed (v1.9.0: every connection
+         * said "meld je opnieuw aan" while the phone just couldn't fetch them).
+         */
+        fun signedOutDetail(status: to.wim.planner.data.auth.AccountStatus, serverProblem: String?): String = when {
+            status == to.wim.planner.data.auth.AccountStatus.EXPIRED -> SIGNED_OUT
+            serverProblem != null -> ACCOUNTS_SYNC + serverProblem
+            else -> NOT_CONNECTED
+        }
 
         /** [LoadError.detail] of a Toggl call that was refused for too many calls. */
         const val RATE_LIMITED = "rate_limited"

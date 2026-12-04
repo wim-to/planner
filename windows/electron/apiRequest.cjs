@@ -36,7 +36,7 @@ const METHODS = {
   sync: ['GET', 'PUT'],
   calsync: ['GET', 'PUT', 'POST', 'DELETE'],
   push: ['POST'],
-  gtasktimes: ['GET', 'POST', 'DELETE'],
+  gtasktimes: ['GET', 'POST', 'PUT', 'DELETE'],
 };
 const SYNC_DOCS = ['settings', 'planning'];
 const TOGGL_WRITES = {
@@ -53,8 +53,8 @@ const GOOGLE_ACCOUNT = ['gtasks', 'contacts', ...SERVER_SERVICES];
 const CONTACTS_PATHS = ['people/me/connections', 'people:listDirectoryPeople', 'otherContacts'];
 // The calendar sync calls: [method, path].
 const CALSYNC = ['PUT token', 'DELETE token', 'GET status', 'POST run', 'POST clear'];
-// The Google Tasks times test: connect (the pasted sign-in), read the times, forget.
-const GTASKTIMES = ['POST connect', 'DELETE connect', 'GET tasks'];
+// Google Tasks times: connect (the pasted sign-in), read the times, write one task's time, forget.
+const GTASKTIMES = ['POST connect', 'DELETE connect', 'GET tasks', 'PUT time'];
 const MAX_BODY = 512 * 1024;
 /** An account id: "0" or one the Planner server gave out ("a" + 10 lowercase letters and digits). */
 const ACCT_RE = /^(0|a[a-z0-9]{10})$/;

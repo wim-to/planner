@@ -19,7 +19,6 @@ import {
   PaintBrush20Regular,
   Person20Regular,
   Save20Regular,
-  TaskListSquareLtr20Regular,
 } from '@fluentui/react-icons';
 import { busyOnly, calendarsByAccount, groupCalendars } from '../lib/calendars.js';
 import { useStore } from '../store/useStore.js';
@@ -35,8 +34,7 @@ import { ExtraInput } from './ExtraFields.jsx';
 import { dateProps } from '../lib/notion.js';
 import { TOGGL_SCOPES } from '../lib/toggl.js';
 import { isScopeError } from '../lib/google.js';
-import { EMBEDDED_SETUP, connectHints, errorKey, testCounts, testRows } from '../lib/gtasktimes.js';
-import { parseYMD } from '../lib/dates.js';
+import { EMBEDDED_SETUP, connectHints, errorKey, testCounts } from '../lib/gtasktimes.js';
 import { ColorPicker, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
 
 const GOOGLE_REMINDERS = 'https://calendar.google.com/calendar/r/settings';
@@ -73,7 +71,6 @@ export function Settings({ onClose }) {
     { id: 'projects', title: t('settings.projects'), icon: <Folder20Regular />, summary: projects.names.join(', ') + (projects.more ? ` ${t('cal.more', { n: projects.more })}` : ''), body: <Projects /> },
     { id: 'notify', title: t('notifySet.title'), icon: <Alert20Regular />, summary: notify.length ? notify.join(', ') : t('notifySet.off'), body: <Notifications /> },
     { id: 'display', title: t('settings.display'), icon: <PaintBrush20Regular />, summary: s.lang && s.lang !== 'system' && LANGUAGE_NAMES[s.lang] ? `${theme} · ${LANGUAGE_NAMES[s.lang]}` : theme, body: <Display /> },
-    !phone && google && { id: 'gtt', title: t('gtt.title'), icon: <TaskListSquareLtr20Regular />, summary: '', body: <GtaskTimes /> },
     !phone && { id: 'calsync', title: t('calsync.title'), icon: <ArrowSync20Regular />, summary: '', body: <CalendarSync /> },
     platform.kind === 'windows' && { id: 'windows', title: t('settings.windows'), icon: <Desktop20Regular />, summary: '', body: <WindowsStart /> },
     { id: 'backup', title: t('backup.title'), icon: <Save20Regular />, summary: '', body: <Backup /> },
@@ -286,6 +283,7 @@ function Accounts() {
               {svc !== 'google' && !google && <span className="muted small">{t('account.needsGoogle')}</span>}
               {svc === 'notion' && google && list.length > 0 && <span className="muted small">{t('account.notionPagesHint')}</span>}
             </div>
+            {svc === 'google' && google && <GtaskTimes />}
           </div>
         );
       })}
@@ -1387,118 +1385,76 @@ function Notifications() {
   );
 }
 
-const MAX_TEST_ROWS = 40;
-
-/** Reads what the server finds now; `set` gets the answer (410: the sign-in was refused and removed). */
-function loadGtaskTimes(set, setBusy) {
-  setBusy(true);
-  return useStore
-    .getState()
-    .gtaskTimesApi()
-    .tasks()
-    .then(set, (e) => set((s) => (e.status === 410 ? { connected: false, expired: true } : { ...(s || { connected: true }), error: e })))
-    .finally(() => setBusy(false));
-}
-
-/** Google Tasks times, a test that stays off until connected (lib/gtasktimes.js). Reading only. */
+/**
+ * Google Tasks times, an advanced option under the Google accounts (lib/gtasktimes.js): Planner
+ * reads and writes the real time of Google Tasks tasks through the Planner server.
+ */
 function GtaskTimes() {
   const t = useT();
-  const locale = useLocale();
-  const google = useStore((s) => s.accounts.google.connected);
-  const { gtaskTimesApi, gtasksTasks, ask, toast } = useStore.getState();
-  const [state, setState] = useState(null);
+  const state = useStore((s) => s.gtaskTimes);
+  const { loadGtaskTimes, gtaskTimesChanged, gtaskTimesApi, ask, toast } = useStore.getState();
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState(false);
+  const connected = !!(state && state.connected);
   useEffect(() => {
-    if (google) loadGtaskTimes(setState, setBusy);
-  }, [google]);
-  if (!google) return null;
-  const read = () => loadGtaskTimes(setState, setBusy);
+    loadGtaskTimes(true);
+  }, [loadGtaskTimes]);
   const disconnect = async () => {
     const ok = await ask({ title: t('gtt.disconnectTitle'), body: t('gtt.disconnectBody'), options: [{ value: true, label: t('account.disconnect'), danger: true }], cancel: true });
     if (!ok) return;
+    setBusy(true);
     try {
       await gtaskTimesApi().disconnect();
-      setState({ connected: false });
+      await gtaskTimesChanged();
     } catch (e) {
       toast(t(errorKey(e)), 'error');
+    } finally {
+      setBusy(false);
     }
   };
-  const connected = state && state.connected && state.tasks;
-  const rows = connected ? testRows(state.tasks, gtasksTasks()) : [];
   const counts = connected ? testCounts(state.tasks) : null;
-  const day = (d) => (d ? fmtDate(parseYMD(d), locale) : t('gtt.noDate'));
   return (
-    <Section id="s-gtt" title={t('gtt.title')} place="gtasks">
-      <p className="muted small" style={{ margin: 0 }}>{t('gtt.intro')}</p>
-      {state && state.expired && <p className="error-line" style={{ margin: 0 }}>{t('gtt.errExpired')}</p>}
-      {state && state.error && (
-        <p className="error-line" style={{ margin: 0 }}>
-          {t(errorKey(state.error))}
-          {state.error.google ? ` (${state.error.google})` : ''}
-        </p>
-      )}
-      {!connected ? (
-        <div>
-          <button type="button" className="btn small primary" disabled={!state || busy} onClick={() => setPanel(true)}>
-            {t('gtt.connect')}
-          </button>
-        </div>
-      ) : (
-        <>
-          <p className="small" style={{ margin: 0 }}>
-            {t('gtt.summary', { email: state.email || '', tasks: counts.tasks, timed: counts.timed, recurring: counts.recurring })}
+    <details className="small" open={connected || undefined}>
+      <summary>{t('gtt.title')}</summary>
+      <div className="stack" style={{ gap: 6, marginTop: 6 }}>
+        <p className="muted small" style={{ margin: 0 }}>{t('gtt.intro')}</p>
+        {state && state.expired && <p className="error-line" style={{ margin: 0 }}>{t('gtt.errExpired')}</p>}
+        {state && state.error && (
+          <p className="error-line" style={{ margin: 0 }}>
+            {t(errorKey(state.error))}
+            {state.error.google ? ` (${state.error.google})` : ''}
           </p>
-          {rows.length > 0 && (
-            <p className="muted small" style={{ margin: 0 }}>
-              {t('gtt.matched', { matched: rows.filter((r) => r.known).length, rows: rows.length })}
-            </p>
-          )}
-          <div className="row" style={{ gap: 8 }}>
-            <button type="button" className="btn small" disabled={busy} aria-busy={busy} onClick={read}>
-              {busy ? t('common.loading') : t('gtt.readAgain')}
-            </button>
-            <button type="button" className="btn small subtle" onClick={disconnect}>
+        )}
+        {connected ? (
+          <div className="list-row">
+            <span className="grow ellipsis">
+              <strong>{state.email || ''}</strong>
+              <br />
+              <span className="muted small">{t('gtt.summary', { tasks: counts.tasks, timed: counts.timed, recurring: counts.recurring })}</span>
+            </span>
+            <button type="button" className="btn small" disabled={busy} onClick={disconnect}>
               {t('account.disconnect')}
             </button>
           </div>
-          {rows.length > 0 && (
-            <div className="list">
-              {rows.slice(0, MAX_TEST_ROWS).map((r) => (
-                <div key={r.id} className="list-row">
-                  <span className="grow">
-                    {r.title || t('gtt.unknownTask')}
-                    {!r.known && <span className="muted small">{` · ${t('gtt.notInPlanner')}`}</span>}
-                    <br />
-                    <span className="muted small">
-                      {day(r.date)}, {r.time || t('gtt.allDay')}
-                      {r.recurring ? `, ${t('gtt.repeats')}` : ''}
-                      {r.rule ? ` ${r.rule}` : ''}
-                    </span>
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-          {state.samples && state.samples.length > 0 && (
-            <details className="small">
-              <summary>{t('gtt.samples')}</summary>
-              <pre className="muted" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all', userSelect: 'text' }}>{JSON.stringify(state.samples)}</pre>
-            </details>
-          )}
-        </>
-      )}
+        ) : (
+          <div>
+            <button type="button" className="btn small" disabled={!state || busy} onClick={() => setPanel(true)}>
+              {t('gtt.connect')}
+            </button>
+          </div>
+        )}
+      </div>
       {panel && (
         <GtaskTimesPanel
           onClose={() => setPanel(false)}
-          onConnected={(r) => {
+          onConnected={async (r) => {
             setPanel(false);
             toast(t('gtt.connected', { tasks: r.tasks, timed: r.timed }));
-            read();
+            await gtaskTimesChanged();
           }}
         />
       )}
-    </Section>
+    </details>
   );
 }
 

@@ -404,3 +404,18 @@ test('extra Google accounts: checked with Google, never the main account, renewe
   const after = await call(e, s, '/tokens');
   assert.deepEqual(after.body.accounts.google, []);
 });
+
+test('a KV error while reading the account index fails the list instead of leaving accounts out', async () => {
+  const e = env();
+  const s = services();
+  await call(e, s, '/tokens/toggl', { method: 'POST', body: { access_token: 'tg-1', account_key: 'u1', workspace_name: 'one' } });
+  await call(e, s, '/tokens/toggl', { method: 'POST', body: { access_token: 'tg-2', account_key: 'u2', workspace_name: 'two' } });
+  const ok = await call(e, s, '/tokens');
+  assert.equal(ok.body.accounts.toggl.length, 2);
+  const get = e.SYNC.get;
+  e.SYNC.get = async (key, type) => {
+    if (key === indexKey('a1', 'toggl')) throw new Error('KV GET failed: 500');
+    return get(key, type);
+  };
+  await assert.rejects(() => call(e, s, '/tokens'), /KV GET failed/);
+});

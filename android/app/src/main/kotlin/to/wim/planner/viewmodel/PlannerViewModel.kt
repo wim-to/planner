@@ -18,6 +18,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import to.wim.planner.PlannerApp
 import to.wim.planner.data.api.EventDraft
+import to.wim.planner.data.api.GtaskTimesException
+import to.wim.planner.data.model.runSuspendCatching
 import to.wim.planner.data.auth.AccountEvent
 import to.wim.planner.data.auth.AccountInfo
 import to.wim.planner.data.auth.AccountState
@@ -150,6 +152,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Every account per service (Settings › Accounts, the pickers); Google's main account first. */
     val accountLists: StateFlow<Map<Service, List<AccountInfo>>> = accounts.lists
+
+    /** Why this phone's accounts could not be fetched from the Planner server last time; null when they could. */
+    val accountsProblem: StateFlow<String?> = accounts.serverProblem
 
     /** No answer from Google, Notion, ClickUp or the Planner server (the offline indicator). */
     val offline: StateFlow<Boolean> = repo.offline
@@ -573,6 +578,39 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Google Tasks times: what the server said (null until read). */
+    val gtaskTimes = repo.gtaskTimes
+
+    /** Reads Google's times now (the Settings screen) or when 5 minutes passed. */
+    fun loadGtaskTimes(force: Boolean = false) {
+        viewModelScope.launch { runSuspendCatching { repo.loadGtaskTimes(force) } }
+    }
+
+    /** Connects Google Tasks times; the error when it failed, null when connected. */
+    suspend fun connectGtaskTimes(email: String, token: String, lists: List<String>): GtaskTimesException? = try {
+        val r = repo.connectGtaskTimes(email, token, lists)
+        emit(Notice.GtaskTimesConnected(r.tasks, r.timed))
+        gtaskTimesChanged()
+        null
+    } catch (e: GtaskTimesException) {
+        e
+    }
+
+    /** Disconnects Google Tasks times; the error when it failed. */
+    suspend fun disconnectGtaskTimes(): GtaskTimesException? = try {
+        repo.disconnectGtaskTimes()
+        gtaskTimesChanged()
+        null
+    } catch (e: GtaskTimesException) {
+        e
+    }
+
+    /** After connecting or disconnecting: read again and reload the tasks so no old time stays. */
+    private suspend fun gtaskTimesChanged() {
+        runSuspendCatching { repo.loadGtaskTimes(force = true) }
+        reload(fresh = true)
+    }
+
     fun markOnboarded() {
         _view.value = _view.value.copy(onboarded = true)
         viewModelScope.launch { device.set(KEY_ONBOARDED, "1") }
@@ -670,8 +708,13 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.respond(e, response) }
     }
 
-    fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: LocalDate?, plan: Plan?, fields: List<ExtraDef> = emptyList(), values: Map<String, String> = emptyMap(), deadlineMinute: Int? = null, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.createTask(projectId, sourceKey, title, link, deadline, plan, fields, values, deadlineMinute) != null) }
+    /** Makes a task; with [slotKey] it then goes into that time slot (at [plan], the slot's times). */
+    fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: LocalDate?, plan: Plan?, fields: List<ExtraDef> = emptyList(), values: Map<String, String> = emptyMap(), deadlineMinute: Int? = null, slotKey: String? = null, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val task = repo.createTask(projectId, sourceKey, title, link, deadline, plan, fields, values, deadlineMinute)
+            if (task != null && slotKey != null) repo.planTask(task, plan, slotKey, null)
+            onDone(task != null)
+        }
     }
 
     /** The other properties of a Notion task database for the new-task form. */

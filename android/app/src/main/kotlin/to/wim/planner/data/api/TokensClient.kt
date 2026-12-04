@@ -92,8 +92,9 @@ class TokensClient(private val http: HttpTransport, private val base: String = A
             return ServerToken(access, o.l("expires_at"), o.s("workspace_name"), id)
         }
 
-        fun parseList(o: JsonObject): ServerTokens {
-            val lists = o["accounts"] as? JsonObject ?: JsonObject(emptyMap())
+        /** The server's list, or null for an answer without one (which must not empty this phone's accounts). */
+        fun parseList(o: JsonObject): ServerTokens? {
+            val lists = o["accounts"] as? JsonObject ?: return null
             val accounts = Service.entries.associateWith { service ->
                 (lists[service.id] as? JsonArray).orEmpty()
                     .mapNotNull { e -> (e as? JsonObject)?.takeIf { Accounts.isAcct(it.s("acct")) && it.s("acct") != Accounts.MAIN } }

@@ -131,7 +131,14 @@ async function store(env, sub, service, acct, entry) {
 }
 
 async function loadIndex(env, sub, service) {
-  const ids = await env.SYNC.get(indexKey(sub, service), 'json').catch(() => null);
+  // A KV error is thrown on (a 500), never read as "no accounts": the apps would drop them all.
+  const raw = await env.SYNC.get(indexKey(sub, service));
+  let ids = null;
+  try {
+    ids = raw ? JSON.parse(raw) : null;
+  } catch {
+    ids = null;
+  }
   return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string' && isAcct(id) && id !== '0') : [];
 }
 

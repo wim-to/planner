@@ -2,7 +2,7 @@
 // optional start (none = the whole day) and an end. Picking a day plans the task, clearing the day
 // takes it off the calendar. Android's PlanForm.kt follows the same rules.
 import { addDays, addMinutes, dayStart, hm, parseYMD, weekday, ymd } from './dates.js';
-import { DEFAULT_TASK_MINUTES, parseSlot } from './planning.js';
+import { DEFAULT_TASK_MINUTES, parseSlot, planRange } from './planning.js';
 
 const DAY = /^(\d{4})-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -113,3 +113,16 @@ export function planChange(saved, picked, savedSlot = null, pickedSlot = null) {
  * empty), which must not be saved or shown back.
  */
 export const typedDay = (value, badInput = false) => (value ? (isDay(value) ? value : null) : badInput ? null : '');
+
+/**
+ * The planning a new task is made with ({ps, pe}, both null when not planned): the time slot
+ * picked (it then goes into it), else what the fields ask for. Null while the fields are invalid.
+ */
+export function newTaskPlan(fields, slot = null) {
+  if (slot) return planRange(new Date(slot.start), new Date(slot.end));
+  const p = planOf(fields);
+  if (p.kind === 'invalid') return null;
+  if (p.kind === 'unplan') return { ps: null, pe: null };
+  if (p.kind === 'allDay') return planRange(p.start, null, true);
+  return planRange(p.start, addMinutes(p.start, p.minutes));
+}

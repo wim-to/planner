@@ -126,7 +126,8 @@ class AuthClient(private val http: HttpTransport, private val baseUrl: String = 
                         access,
                         data.s("refresh_token"),
                         expires?.let { now + it * 1000 },
-                        data.s("workspace_name"),
+                        // Google's answer names the account by its e-mail; Notion's by the workspace.
+                        data.s("workspace_name") ?: data.s("email"),
                         data.s("workspace_id"),
                         data.s("bot_id"),
                     ),

@@ -147,7 +147,6 @@
     <string name="open_in_notion">In Notion öffnen</string>
     <string name="open_in_clickup">In ClickUp öffnen</string>
     <string name="quick_add_task">Neue Aufgabe</string>
-    <string name="quick_add_plan">Auch einplanen</string>
     <string name="quick_add_no_source">Füge zuerst einem Projekt eine Notion-Datenbank oder eine ClickUp-Liste hinzu.</string>
 
     <!-- Time tracking -->
@@ -214,6 +213,9 @@
     <string name="error_source">%1$s konnte nicht geladen werden.</string>
     <string name="error_offline_source">%1$s: offline, die zuletzt bekannten Daten werden angezeigt.</string>
     <string name="error_signed_out_source">%1$s: Melde dich erneut bei %2$s an.</string>
+    <string name="error_not_connected_source">%1$s: auf diesem Telefon nicht mit %2$s verbunden.</string>
+    <string name="error_accounts_sync_source">%1$s: Deine Verbindungen konnten nicht vom Planner-Server abgerufen werden (%2$s).</string>
+    <string name="accounts_sync_failed">Deine Verbindungen konnten nicht vom Planner-Server abgerufen werden (%1$s).</string>
 
     <!-- Settings -->
     <string name="settings">Einstellungen</string>
@@ -484,6 +486,7 @@
     <string name="account_disconnect_title">%1$s trennen?</string>
     <string name="account_disconnect_text">Dieses Konto wird auf allen deinen Geräten getrennt. Projekte, die es nutzen, laden es nicht mehr.</string>
     <string name="error_main_account">Das ist bereits dein Hauptkonto</string>
+    <string name="error_other_main_account">Das ist ein anderes Google-Konto als dein Hauptkonto, %1$s. Wähle dieses Konto oder melde dich zuerst ab.</string>
     <string name="error_too_many_accounts">Höchstens 10 Konten pro Dienst</string>
     <string name="toggl_add_title">Toggl-Track-Konto hinzufügen</string>
     <string name="toggl_not_kept">Der Planner-Server konnte diesen Schlüssel nicht speichern. Versuche es später erneut.</string>
@@ -564,4 +567,43 @@
     <string name="source_dates_none">Ohne Datums-Eigenschaft kann Planner diese Aufgaben weder planen noch sortieren.</string>
     <string name="source_dates_deadline_only">Planner speichert die Planung selbst. Die Aufgaben stehen in Aufgaben nach ihrer Frist.</string>
     <string name="source_dates_planning_only">Das Datum ist die Planung: Diese Aufgaben stehen nur im Kalender, nicht in Aufgaben oder der Seitenleiste.</string>
+    <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
+    <string name="gtt_title">Echte Uhrzeiten aus Google Tasks (erweitert)</string>
+    <string name="gtt_intro">Google Tasks gibt Planner nur den Tag einer Aufgabe. Damit liest und schreibt Planner auch die Uhrzeit, über den Planner-Server und einen inoffiziellen Google-Zugang. Wiederkehrende Aufgaben bekommen ihre Uhrzeit von Google, eine geänderte Uhrzeit bleibt aber in Planner.</string>
+    <string name="gtt_connect">Verbinden…</string>
+    <string name="gtt_connect_title">Echte Uhrzeiten aus Google Tasks verbinden</string>
+    <string name="gtt_warning">Dies nutzt einen inoffiziellen Zugang der Google Tasks-App. Google kann ihn jederzeit beenden. Dafür speichert der Planner-Server verschlüsselt einen Schlüssel, der Zugriff auf dein ganzes Google-Konto gibt. Trennen löscht diesen Schlüssel.</string>
+    <string name="gtt_step1">Öffne diese Seite im Browser, melde dich mit dem Google-Konto deiner Aufgabenlisten an und klicke auf „Ich stimme zu“. Die Seite lädt danach manchmal weiter, das ist normal.</string>
+    <string name="gtt_step2">Drücke F12, öffne Anwendung (Application) › Cookies › https://accounts.google.com und kopiere den Wert von oauth_token. Er beginnt mit oauth2_4/.</string>
+    <string name="gtt_step3">Füge ihn unten ein. Er gilt nur wenige Minuten und wird nicht gespeichert.</string>
+    <string name="gtt_email">Google-Konto</string>
+    <string name="gtt_token_hint">Beginnt mit oauth2_4/</string>
+    <string name="gtt_summary">%1$s, %2$s, %3$s.</string>
+    <string name="gtt_connected">Verbunden: %1$s, %2$s.</string>
+    <string name="gtt_disconnect_title">Echte Uhrzeiten aus Google Tasks trennen?</string>
+    <string name="gtt_disconnect_body">Der Planner-Server löscht den Schlüssel. Planner speichert Uhrzeiten dann wieder selbst.</string>
+    <string name="gtt_err_refused">Google lehnt diese Anmeldung ab. Hole ein neues oauth_token und versuche es erneut.</string>
+    <string name="gtt_err_other_account">Planner nutzt keine Aufgabenlisten dieses Google-Kontos. Füge zuerst eine seiner Listen als Quelle hinzu.</string>
+    <string name="gtt_err_expired">Google akzeptiert die Anmeldung nicht mehr. Verbinde erneut.</string>
+    <string name="gtt_err_unreachable">Die Google-Anmeldung ist nicht erreichbar. Versuche es später erneut.</string>
+    <string name="gtt_err_invalid">Gib eine E-Mail-Adresse und das oauth_token ein.</string>
+    <string name="gtt_err_other">Etwas ist schiefgelaufen. Versuche es später erneut.</string>
+    <string name="gtt_write_failed">Die Uhrzeit steht nur in Planner, nicht in Google Tasks: %1$s</string>
+    <string name="gtt_err_unknown">Google zeigt die Änderung nicht. Prüfe es in Google Tasks.</string>
+    <plurals name="gtt_open_tasks">
+        <item quantity="one">%1$d offene Aufgabe</item>
+        <item quantity="other">%1$d offene Aufgaben</item>
+    </plurals>
+    <plurals name="gtt_with_time">
+        <item quantity="one">%1$d mit Uhrzeit</item>
+        <item quantity="other">%1$d mit Uhrzeit</item>
+    </plurals>
+    <plurals name="gtt_repeating">
+        <item quantity="one">%1$d wiederkehrend</item>
+        <item quantity="other">%1$d wiederkehrend</item>
+    </plurals>
+    <plurals name="gtt_tasks_read">
+        <item quantity="one">%1$d Aufgabe gelesen</item>
+        <item quantity="other">%1$d Aufgaben gelesen</item>
+    </plurals>
 </resources>

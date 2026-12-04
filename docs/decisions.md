@@ -1107,6 +1107,18 @@ must match the Tasks API's). First step: reading only, shown in Settings on desk
 the times in the calendar, writing them, and Android follow once the test shows it works. No new
 dependency.
 
+## 2026-12-04: Google Tasks times finished (read, write, Android)
+
+The read test worked (Wim's extra Google account, times at 20:00 coming through). Wim: "Werk alles
+af" and move it under the Google Tasks connection as an advanced option. Findings that shaped it:
+the Tasks API names a task either by the sync id or its base64url form; a repeating task comes as
+one task per future occurrence with its own id and a shared series id (`details[9]`), and the
+repeat rule itself isn't in the data. So the apps match by id, else by title and day. Writing uses
+the Google Tasks app's Sync write (as HA-GTasks' `build_schedule_mutation`) and reads the task back
+to confirm; like HA-GTasks it never changes a repeating task's schedule, so a time changed on a
+repeating task stays in Planner's `plans`. The connect check now uses the list ids of the app's
+Google Tasks sources, so the sign-in can belong to an extra Google account.
+
 ## 2026-12-04: Save live only where it makes sense
 
 Wim: "make sure things only get saved 'live' where it makes sense and is not sensitive, other

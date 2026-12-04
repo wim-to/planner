@@ -13,14 +13,14 @@ import { normalizeDates } from '../lib/taskRange.js';
 import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
-import { addDays, addMinutes, dayStart, isDateOnly, loadWindow, offsetISO, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
+import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, parseAny, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
-import { checkMeetingLink, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
-import { createGtaskTimesClient } from '../lib/gtasktimes.js';
+import { createGtaskTimesClient, errorKey as gttErrorKey, googleEntry, timesIndex, withGoogleTime } from '../lib/gtasktimes.js';
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
@@ -107,6 +107,10 @@ let outbox = null;
 // An older load never overwrites a newer one, or what was written here meanwhile (lib/loadedSpan.js).
 const eventsGuard = createLoadGuard();
 const tasksGuard = createLoadGuard();
+// Google Tasks times (lib/gtasktimes.js): Google's tasks indexed for matching, and when they were read.
+let gttIndex = null;
+let gttAt = 0;
+const GTT_EVERY_MS = 5 * 60 * 1000;
 let cacheTimer = null;
 let reconnecting = false;
 let flushRun = null;
@@ -128,9 +132,11 @@ export const useStore = create((set, get) => {
     const vars = { service: t(`service.${service}`), reason };
     return reason ? t('toast.signInFailedReason', vars) : t('toast.signInFailed', vars);
   };
-  // An extra Google account that is the main account, or an 11th account, gets its own line.
+  // Another Google account as main, an extra Google account that is the main account, or an 11th account, gets its own line.
   const signInErrorText = (service, error) => {
     const text = rawErrText(error);
+    const other = /OTHER_MAIN_ACCOUNT ([^\s)]+)/.exec(text);
+    if (other) return t('account.otherMain', { email: other[1] });
     if (/MAIN_ACCOUNT/.test(text)) return t('account.mainAlready');
     if (/TOO_MANY_ACCOUNTS/.test(text)) return t('account.tooMany');
     return signInFailedText(service, error);
@@ -301,6 +307,8 @@ export const useStore = create((set, get) => {
     // Google Contacts as guest suggestions (lib/contacts.js), every Google account together. Kept
     // in memory only, never in the offline copy. `reauth`: the main sign-in lacks the contacts scopes.
     contacts: { list: [], reauth: false },
+    /** Google Tasks times: the server's answer ({connected, email, tasks}), null before the first read. */
+    gtaskTimes: null,
     tasks: {},
     schemas: {},
     // ClickUp's user and workspaces per ClickUp account: {<acct>: {user, teams}}.
@@ -638,9 +646,12 @@ export const useStore = create((set, get) => {
       recentlyStopped.clear();
       eventsGuard.wrote();
       tasksGuard.wrote();
+      gttIndex = null;
+      gttAt = 0;
       set({
         settings,
         planning,
+        gtaskTimes: null,
         syncStatus: 'saved',
         calendars: [],
         calError: null,
@@ -1013,7 +1024,7 @@ export const useStore = create((set, get) => {
                   list = raw
                     .map((x) => taskFromGoogleTasks(x, { projectId: p.id, listId: src.id, listName: src.title, plans }))
                     .filter((x) => !x.done || src.openOnly === false)
-                    .map((x) => withDateModel(x, sourceDateModel(src), plans));
+                    .map((x) => withGoogleTime(withDateModel(x, sourceDateModel(src), plans), gttIndex, plans));
                 } else {
                   const { user, teams } = await get().ensureClickUp(acct);
                   const raw = await CU(acct).tasks(src, { userId: user.id, teams });
@@ -1037,6 +1048,8 @@ export const useStore = create((set, get) => {
         });
       }
       await Promise.all(jobs);
+      // Google's real times for Google Tasks tasks, when that option is connected (read every 5 minutes).
+      if (settings.projects.some((p) => p.sources.some((x) => x.type === 'gtasks'))) get().loadGtaskTimes();
       const verdict = tasksGuard.verdict(ticket);
       // A newer load answers instead; after a change here, these answers may miss it: load once more.
       if (verdict === 'superseded') return;
@@ -1052,7 +1065,8 @@ export const useStore = create((set, get) => {
       const plans = get().planning.plans;
       set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { ...v, list: v.list.map((x) => {
         if (x.planWhere === 'planner') return { ...x, ps: plans[x.id]?.ps || null, pe: plans[x.id]?.pe || null };
-        if (x.planWhere === 'service' && x.src === 'gtasks' && x.serviceDate !== undefined) return { ...x, ...withPlannerTime(x.serviceDate, plans[x.id]) };
+        if (x.planWhere === 'service' && x.src === 'gtasks' && x.serviceDate !== undefined) return withGoogleTime({ ...x, ...withPlannerTime(x.serviceDate, plans[x.id]) }, gttIndex, plans);
+        if (x.src === 'gtasks') return withGoogleTime(x, gttIndex, plans);
         return x;
       }) }])) }));
     },
@@ -1069,9 +1083,12 @@ export const useStore = create((set, get) => {
           // The service's one date is the planning: a day, or the start moment.
           if (task.src === 'gtasks') {
             await GT(task.acct).patch(task.listId, task.id, { due: dueToGoogle(ps || null) });
-            // Google keeps the day only: the time stays in Planner's plans document (withPlannerTime).
+            // Google's API keeps the day only. With Google Tasks times connected, the time goes to
+            // Google too (not for a repeating task); otherwise, or when that fails, it stays in
+            // Planner's plans document (withPlannerTime). The plan keeps the length either way.
+            const inGoogle = ps && (!isDateOnly(ps) || task.gTime) ? await get().writeGoogleTime(task, ps) : false;
             const planning = structuredClone(get().planning);
-            if (ps && !isDateOnly(ps)) planning.plans[task.id] = { ps, pe: pe || null };
+            if (ps && !isDateOnly(ps) && !(inGoogle && !pe)) planning.plans[task.id] = { ps, pe: pe || null };
             else delete planning.plans[task.id];
             if (JSON.stringify(planning.plans[task.id]) !== JSON.stringify(get().planning.plans[task.id])) {
               set({ planning });
@@ -1148,7 +1165,12 @@ export const useStore = create((set, get) => {
           if (changes.notes !== undefined) body.notes = changes.notes;
           if (changes.deadline !== undefined) body.due = dueToGoogle(changes.deadline || null);
           await GT(task.acct).patch(task.listId, task.id, body);
-          if (changes.deadline !== undefined) changes = { ...changes, deadline: body.due ? body.due.slice(0, 10) : null };
+          // The time goes to Google with Google Tasks times connected; the day alone otherwise.
+          // A day alone also goes there when Google had a time, so the old time doesn't stay.
+          const wrote = !!changes.deadline && (!isDateOnly(changes.deadline) || !!task.gTime) && (await get().writeGoogleTime(task, changes.deadline));
+          const timed = wrote && !isDateOnly(changes.deadline);
+          if (changes.deadline !== undefined && !timed) changes = { ...changes, deadline: body.due ? body.due.slice(0, 10) : null };
+          if (changes.deadline !== undefined) changes = { ...changes, gDay: changes.deadline ? String(changes.deadline).slice(0, 10) : null, ...(timed ? {} : { gTime: null }) };
         } else {
           const body = {};
           if (changes.title !== undefined) body.name = changes.title;
@@ -1212,6 +1234,8 @@ export const useStore = create((set, get) => {
       const sid = sourceId(project, sourceIndex);
       // A task made offline has no list to reload yet: it goes into the list as made here.
       let offlineTask = null;
+      // The new task's key, so the form can put it into a time slot.
+      let made = null;
       try {
         if (src.type === 'notion') {
           const schema = await get().schemaFor(src.db, false, acctOf(src));
@@ -1220,6 +1244,7 @@ export const useStore = create((set, get) => {
           if (deadline && fields.deadline) props[fields.deadline] = dateValue(deadline, null);
           if (ps && fields.planning) props[fields.planning] = dateValue(ps, pe);
           const page = await N(acctOf(src)).create(src.db, props);
+          if (page && page.id) made = taskKey('notion', page.id);
           // No planning property: the plan goes in Planner's plans document.
           if (ps && !fields.planning && page && page.id) planInPlanner(page.id, ps, pe);
           if (page && isTempId(page.id)) offlineTask = { ...withDateModel(taskFromPage(page, { schema, fields, projectId, status: statusInfo(schema) }), sourceDateModel(src, fields), get().planning.plans), acct: acctOf(src) };
@@ -1227,6 +1252,7 @@ export const useStore = create((set, get) => {
           // The one date is the planning (calendar only) or the deadline (the plan in Planner).
           const due = src.dateIs === 'planning' ? ps : deadline;
           const created = await GT(googleAcctOf(src)).create(src.id, { title: title.trim(), ...(due ? { due: dueToGoogle(due) } : {}) });
+          if (created && created.id) made = taskKey('gtasks', created.id);
           if (ps && (src.dateIs !== 'planning' || !isDateOnly(ps)) && created && created.id) planInPlanner(created.id, ps, pe);
           if (created && isTempId(created.id)) offlineTask = withDateModel(taskFromGoogleTasks(created, { projectId, listId: src.id, listName: src.title, plans: get().planning.plans }), sourceDateModel(src), get().planning.plans);
         } else {
@@ -1234,13 +1260,14 @@ export const useStore = create((set, get) => {
           const { user } = await get().ensureClickUp(acctOf(src));
           const due = src.dateIs === 'planning' ? ps : deadline;
           const created = await CU(acctOf(src)).create(src.id, { name: title.trim(), ...(due ? dueToClickUp(due, user.timezone) : {}), ...(src.mine && user.id ? { assignees: [user.id] } : {}) });
+          if (created && created.id) made = taskKey('clickup', created.id);
           if (ps && src.dateIs !== 'planning' && created && created.id) planInPlanner(created.id, ps, pe);
           if (created && isTempId(created.id)) offlineTask = withDateModel(taskFromClickUp({ ...created, list: { id: src.id, name: src.title } }, { projectId, plans: get().planning.plans, tz: user.timezone }), sourceDateModel(src), get().planning.plans);
         }
         if (offlineTask) set((s) => ({ tasks: { ...s.tasks, [sid]: { ...(s.tasks[sid] || { error: null, loading: false }), list: [...(s.tasks[sid]?.list || []), offlineTask] } } }));
         else await get().loadTasks();
         toast(t('quickAdd.done'));
-        return true;
+        return made || true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
         return null;
@@ -2182,6 +2209,56 @@ export const useStore = create((set, get) => {
     },
     calsyncApi: () => api.calsync,
     gtaskTimesApi: () => api.gtasktimes,
+    /** Reads Google's times (at most every 5 minutes unless `force`) and puts them on the tasks. */
+    async loadGtaskTimes(force = false) {
+      if (!api || !get().accounts.google.connected) return null;
+      if (!force && Date.now() - gttAt < GTT_EVERY_MS) return get().gtaskTimes;
+      gttAt = Date.now();
+      try {
+        const answer = await api.gtasktimes.tasks();
+        gttIndex = answer.connected ? timesIndex(answer.tasks) : null;
+        set({ gtaskTimes: answer });
+      } catch (e) {
+        // 410: Google no longer accepts the sign-in and the server forgot it.
+        if (e.status === 410) {
+          gttIndex = null;
+          set({ gtaskTimes: { connected: false, expired: true } });
+        } else {
+          set((s) => ({ gtaskTimes: { ...(s.gtaskTimes || { connected: false }), error: e } }));
+        }
+      }
+      get().applyPlans();
+      return get().gtaskTimes;
+    },
+    /**
+     * Writes a Google Tasks task's day and time (a whole day for a date) to Google through the
+     * Planner server, when Google Tasks times is connected and the task doesn't repeat. True when
+     * Google now holds it; a failure is shown, and the caller keeps the time in Planner instead.
+     */
+    async writeGoogleTime(task, ps) {
+      const answer = get().gtaskTimes;
+      if (!answer || !answer.connected || task.gRecurring || !task.gDay) return false;
+      const day = isDateOnly(ps) ? ps : ymd(parseAny(ps));
+      const time = isDateOnly(ps) ? null : hm(parseAny(ps));
+      try {
+        await api.gtasktimes.setTime(task.id, day, time, Intl.DateTimeFormat().resolvedOptions().timeZone);
+        // What Google holds now, so the next match doesn't put the old time back.
+        const entry = googleEntry(gttIndex, task, task.gDay);
+        if (entry) {
+          Object.assign(entry, { date: day, time, at: time ? Math.round(parseAny(ps).getTime() / 1000) : null });
+          gttIndex = timesIndex(answer.tasks);
+        }
+        return true;
+      } catch (e) {
+        if (e.code !== 'recurring' && e.code !== 'not_found') toast(t('gtt.writeFailed', { error: t(gttErrorKey(e)) }), 'error');
+        return false;
+      }
+    },
+    /** After connecting or disconnecting: read again and reload the tasks so no old time stays. */
+    async gtaskTimesChanged() {
+      await get().loadGtaskTimes(true);
+      return get().loadTasks();
+    },
     gtasksTasks: () => allTasks().filter((x) => x.src === 'gtasks'),
     gtasksSources: () => get().settings.projects.flatMap((p) => p.sources.filter((x) => x.type === 'gtasks')),
     async runCalsync() {

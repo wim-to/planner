@@ -147,7 +147,6 @@
     <string name="open_in_notion">Openen in Notion</string>
     <string name="open_in_clickup">Openen in ClickUp</string>
     <string name="quick_add_task">Nieuwe taak</string>
-    <string name="quick_add_plan">Meteen inplannen</string>
     <string name="quick_add_no_source">Voeg eerst een Notion-database of ClickUp-lijst toe aan een project.</string>
 
     <!-- Time tracking -->
@@ -214,6 +213,9 @@
     <string name="error_source">%1$s kon niet geladen worden.</string>
     <string name="error_offline_source">%1$s: offline, de laatst gekende gegevens worden getoond.</string>
     <string name="error_signed_out_source">%1$s: meld je opnieuw aan bij %2$s.</string>
+    <string name="error_not_connected_source">%1$s: niet verbonden met %2$s op deze telefoon.</string>
+    <string name="error_accounts_sync_source">%1$s: je verbindingen konden niet opgehaald worden van de Planner-server (%2$s).</string>
+    <string name="accounts_sync_failed">Je verbindingen konden niet opgehaald worden van de Planner-server (%1$s).</string>
 
     <!-- Settings -->
     <string name="settings">Instellingen</string>
@@ -484,6 +486,7 @@
     <string name="account_disconnect_title">%1$s loskoppelen?</string>
     <string name="account_disconnect_text">Dit account wordt op al je toestellen losgekoppeld. Projecten die het gebruiken, laden het niet meer.</string>
     <string name="error_main_account">Dit is al je hoofdaccount</string>
+    <string name="error_other_main_account">Dat is een ander Google-account dan je hoofdaccount, %1$s. Kies dat account, of meld je eerst af.</string>
     <string name="error_too_many_accounts">Hoogstens 10 accounts per dienst</string>
     <string name="toggl_add_title">Toggl Track-account toevoegen</string>
     <string name="toggl_not_kept">De Planner-server kon deze sleutel niet bewaren. Probeer het later opnieuw.</string>
@@ -564,4 +567,43 @@
     <string name="source_dates_none">Zonder datum-eigenschap kan Planner deze taken niet plannen of sorteren.</string>
     <string name="source_dates_deadline_only">Planner bewaart de planning zelf. De taken staan in Taken volgens hun deadline.</string>
     <string name="source_dates_planning_only">De datum is de planning: deze taken staan alleen in de kalender, niet in Taken of de zijbalk.</string>
+    <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
+    <string name="gtt_title">Echte uren van Google Tasks (geavanceerd)</string>
+    <string name="gtt_intro">Google Tasks geeft Planner alleen de dag van een taak. Hiermee leest en schrijft Planner ook het uur, via de Planner-server en een onofficiële Google-toegang. Herhalende taken krijgen hun uur van Google, maar een gewijzigd uur blijft in Planner.</string>
+    <string name="gtt_connect">Verbinden…</string>
+    <string name="gtt_connect_title">Echte uren van Google Tasks verbinden</string>
+    <string name="gtt_warning">Dit gebruikt een onofficiële toegang van de Google Tasks-app. Google kan ze altijd stoppen. De Planner-server bewaart daarvoor versleuteld een sleutel die toegang geeft tot je hele Google-account. Verbreken wist die sleutel.</string>
+    <string name="gtt_step1">Open deze pagina in je browser, meld je aan met het Google-account van je takenlijsten en klik op “Ik ga akkoord”. De pagina blijft daarna soms laden, dat is normaal.</string>
+    <string name="gtt_step2">Druk op F12, open Application (Toepassing) › Cookies › https://accounts.google.com en kopieer de waarde van oauth_token. Ze begint met oauth2_4/.</string>
+    <string name="gtt_step3">Plak ze hieronder. Ze werkt maar enkele minuten en wordt niet bewaard.</string>
+    <string name="gtt_email">Google-account</string>
+    <string name="gtt_token_hint">Begint met oauth2_4/</string>
+    <string name="gtt_summary">%1$s, %2$s, %3$s.</string>
+    <string name="gtt_connected">Verbonden: %1$s, %2$s.</string>
+    <string name="gtt_disconnect_title">Echte uren van Google Tasks verbreken?</string>
+    <string name="gtt_disconnect_body">De Planner-server wist de sleutel. Planner bewaart uren dan weer zelf.</string>
+    <string name="gtt_err_refused">Google weigert deze aanmelding. Haal een nieuwe oauth_token op en probeer opnieuw.</string>
+    <string name="gtt_err_other_account">Planner gebruikt geen takenlijsten van dit Google-account. Voeg eerst een lijst ervan toe als bron.</string>
+    <string name="gtt_err_expired">Google aanvaardt de aanmelding niet meer. Verbind opnieuw.</string>
+    <string name="gtt_err_unreachable">De Google-aanmelding is niet bereikbaar. Probeer later opnieuw.</string>
+    <string name="gtt_err_invalid">Vul een e-mailadres en de oauth_token in.</string>
+    <string name="gtt_err_other">Er ging iets mis. Probeer later opnieuw.</string>
+    <string name="gtt_write_failed">Het uur staat niet in Google Tasks, alleen in Planner: %1$s</string>
+    <string name="gtt_err_unknown">Google toont de wijziging niet. Kijk na in Google Tasks.</string>
+    <plurals name="gtt_open_tasks">
+        <item quantity="one">%1$d open taak</item>
+        <item quantity="other">%1$d open taken</item>
+    </plurals>
+    <plurals name="gtt_with_time">
+        <item quantity="one">%1$d met een uur</item>
+        <item quantity="other">%1$d met een uur</item>
+    </plurals>
+    <plurals name="gtt_repeating">
+        <item quantity="one">%1$d herhalend</item>
+        <item quantity="other">%1$d herhalend</item>
+    </plurals>
+    <plurals name="gtt_tasks_read">
+        <item quantity="one">%1$d taak gelezen</item>
+        <item quantity="other">%1$d taken gelezen</item>
+    </plurals>
 </resources>

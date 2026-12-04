@@ -147,7 +147,6 @@
     <string name="open_in_notion">Abrir en Notion</string>
     <string name="open_in_clickup">Abrir en ClickUp</string>
     <string name="quick_add_task">Nueva tarea</string>
-    <string name="quick_add_plan">Planificarla también</string>
     <string name="quick_add_no_source">Primero añade una base de datos de Notion o una lista de ClickUp a un proyecto.</string>
 
     <!-- Time tracking -->
@@ -217,6 +216,9 @@
     <string name="error_source">No se pudo cargar %1$s.</string>
     <string name="error_offline_source">%1$s: sin conexión, se muestran los últimos datos conocidos.</string>
     <string name="error_signed_out_source">%1$s: vuelve a iniciar sesión en %2$s.</string>
+    <string name="error_not_connected_source">%1$s: no conectado a %2$s en este teléfono.</string>
+    <string name="error_accounts_sync_source">%1$s: no se pudieron obtener tus conexiones del servidor de Planner (%2$s).</string>
+    <string name="accounts_sync_failed">No se pudieron obtener tus conexiones del servidor de Planner (%1$s).</string>
 
     <!-- Settings -->
     <string name="settings">Ajustes</string>
@@ -493,6 +495,7 @@
     <string name="account_disconnect_title">¿Desconectar %1$s?</string>
     <string name="account_disconnect_text">Esta cuenta se desconecta en todos tus dispositivos. Los proyectos que la usan dejan de cargarla.</string>
     <string name="error_main_account">Esta ya es tu cuenta principal</string>
+    <string name="error_other_main_account">Esa es otra cuenta de Google distinta de tu cuenta principal, %1$s. Elige esa cuenta o cierra sesión primero.</string>
     <string name="error_too_many_accounts">Como máximo 10 cuentas por servicio</string>
     <string name="toggl_add_title">Añadir una cuenta de Toggl Track</string>
     <string name="toggl_not_kept">El servidor de Planner no pudo guardar esta clave. Inténtalo más tarde.</string>
@@ -573,4 +576,47 @@
     <string name="source_dates_none">Sin una propiedad de fecha, Planner no puede planificar ni ordenar estas tareas.</string>
     <string name="source_dates_deadline_only">Planner guarda la planificación por su cuenta. Las tareas aparecen en Tareas según su fecha límite.</string>
     <string name="source_dates_planning_only">La fecha es la planificación: estas tareas solo aparecen en el calendario, no en Tareas ni en la barra lateral.</string>
+    <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
+    <string name="gtt_title">Horas reales de Google Tasks (avanzado)</string>
+    <string name="gtt_intro">Google Tasks solo da a Planner el día de una tarea. Con esto, Planner también lee y escribe la hora, a través del servidor de Planner y un acceso no oficial de Google. Las tareas repetidas reciben su hora de Google, pero una hora que cambies se queda en Planner.</string>
+    <string name="gtt_connect">Conectar…</string>
+    <string name="gtt_connect_title">Conectar las horas reales de Google Tasks</string>
+    <string name="gtt_warning">Esto usa un acceso no oficial de la app Google Tasks. Google puede detenerlo en cualquier momento. Para ello, el servidor de Planner guarda cifrada una clave que da acceso a toda tu cuenta de Google. Desconectar borra esa clave.</string>
+    <string name="gtt_step1">Abre esta página en el navegador, inicia sesión con la cuenta de Google de tus listas de tareas y haz clic en «Acepto». A veces la página sigue cargando después; es normal.</string>
+    <string name="gtt_step2">Pulsa F12, abre Application › Cookies › https://accounts.google.com y copia el valor de oauth_token. Empieza por oauth2_4/.</string>
+    <string name="gtt_step3">Pégalo abajo. Solo sirve unos minutos y no se guarda.</string>
+    <string name="gtt_email">Cuenta de Google</string>
+    <string name="gtt_token_hint">Empieza por oauth2_4/</string>
+    <string name="gtt_summary">%1$s, %2$s, %3$s.</string>
+    <string name="gtt_connected">Conectado: %1$s, %2$s.</string>
+    <string name="gtt_disconnect_title">¿Desconectar las horas reales de Google Tasks?</string>
+    <string name="gtt_disconnect_body">El servidor de Planner borra la clave. Planner vuelve a guardar las horas por su cuenta.</string>
+    <string name="gtt_err_refused">Google rechaza este inicio de sesión. Consigue un nuevo oauth_token e inténtalo de nuevo.</string>
+    <string name="gtt_err_other_account">Planner no usa ninguna lista de tareas de esta cuenta de Google. Añade primero una de sus listas como fuente.</string>
+    <string name="gtt_err_expired">Google ya no acepta el inicio de sesión. Vuelve a conectar.</string>
+    <string name="gtt_err_unreachable">No se puede contactar con el inicio de sesión de Google. Inténtalo más tarde.</string>
+    <string name="gtt_err_invalid">Indica una dirección de correo y el oauth_token.</string>
+    <string name="gtt_err_other">Algo salió mal. Inténtalo más tarde.</string>
+    <string name="gtt_write_failed">La hora solo está en Planner, no en Google Tasks: %1$s</string>
+    <string name="gtt_err_unknown">Google no muestra el cambio. Compruébalo en Google Tasks.</string>
+    <plurals name="gtt_open_tasks">
+        <item quantity="one">%1$d tarea abierta</item>
+        <item quantity="many">%1$d tareas abiertas</item>
+        <item quantity="other">%1$d tareas abiertas</item>
+    </plurals>
+    <plurals name="gtt_with_time">
+        <item quantity="one">%1$d con hora</item>
+        <item quantity="many">%1$d con hora</item>
+        <item quantity="other">%1$d con hora</item>
+    </plurals>
+    <plurals name="gtt_repeating">
+        <item quantity="one">%1$d repetida</item>
+        <item quantity="many">%1$d repetidas</item>
+        <item quantity="other">%1$d repetidas</item>
+    </plurals>
+    <plurals name="gtt_tasks_read">
+        <item quantity="one">%1$d tarea leída</item>
+        <item quantity="many">%1$d tareas leídas</item>
+        <item quantity="other">%1$d tareas leídas</item>
+    </plurals>
 </resources>

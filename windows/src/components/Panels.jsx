@@ -8,10 +8,10 @@ import { addMinutes, hm, isDateOnly, parseAny, shiftEnd, ymd } from '../lib/date
 import { blockMenu, defaultSlotProject, hostsTasks, meetingTasks, parseSlot, stepItem, taskTimes } from '../lib/planning.js';
 import { propText } from '../lib/notion.js';
 import { pageKey } from '../lib/facets.js';
-import { DateInput, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, capitalize, fmtDate, fmtTime, useBusy, useDuration, useLocale, useMedia, useT } from './ui.jsx';
+import { DateInput, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useMedia, useT } from './ui.jsx';
 import { BlockMenu } from './BlockMenu.jsx';
 import { StopPanel, TimerForm, TogglFields, useOpdrachtOptions } from './Time.jsx';
-import { DeadlineInputs, FilterPanel, TabFilterPanel, TaskForm } from './Tasks.jsx';
+import { DeadlineInputs, FilterPanel, PlanInputs, TabFilterPanel, TaskForm } from './Tasks.jsx';
 import { Settings } from './Settings.jsx';
 import { canTrackTime, deadlineHasTime, deadlineValue, initialKind, offeredKinds, timerMode } from '../lib/newKinds.js';
 import { search } from '../lib/commands.js';
@@ -23,7 +23,7 @@ import { mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, calendarsByAccount } from '../lib/calendars.js';
 import { togglEditProblem } from '../lib/toggl.js';
 import { isMultiDay, lastDay, mergeClean, onDay, rangeProblem } from '../lib/formState.js';
-import { fieldsOf as whenFields, planChange, planOf, quickDays, slotChoices, withDay, withStart } from '../lib/planFields.js';
+import { fieldsOf as whenFields, planChange, planOf, slotChoices, withDay, withStart } from '../lib/planFields.js';
 import { joinParts } from '../lib/uiHelpers.js';
 
 // One empty list for selectors: a new [] on every call would make React render again and again.
@@ -455,11 +455,9 @@ function TaskPanel({ taskKey, onClose }) {
   const { updateTask, unplan, clickupStatuses, platform, projectOfTask } = useStore.getState();
   const [statuses, setStatuses] = useState([]);
   const [busy, run] = useBusy();
-  const locale = useLocale();
   const now = useStore((s) => s.now);
   const events = useStore((s) => s.events);
   const slotCal = useStore((s) => s.settings.slotCal);
-  const weekStart = useStore((s) => s.settings.weekStart);
   const meetingLink = useStore((s) => (task ? s.planning.meetings[task.key] || null : null));
   // Everything here is a draft until "Bewaren" (Wim, 2026-12-04: save live only where that makes
   // sense): title, notes, status, deadline and planning. Nothing goes to Notion, ClickUp, Google or
@@ -515,7 +513,8 @@ function TaskPanel({ taskKey, onClose }) {
   const simpleProps = task.src === 'notion' ? Object.entries(task.properties || {}).filter(([name, p]) => !['title', 'status', 'date', 'relation', 'formula', 'rollup', 'created_by', 'last_edited_by', 'created_time', 'last_edited_time', 'files', 'button', 'unique_id', 'verification'].includes(p.type) && name !== task.planningProp && propText(p)) : [];
   const gtasks = task.src === 'gtasks';
   const hasDeadline = !task.calendarOnly && (task.src !== 'notion' || task.deadlineProp);
-  const deadlineTime = deadlineHasTime({ type: task.src });
+  // Google Tasks: a deadline time only with Google Tasks times connected, and not for a repeating task.
+  const deadlineTime = deadlineHasTime({ type: task.src }) || (gtasks && !!useStore.getState().gtaskTimes?.connected && !task.gRecurring && !!task.gDay);
   const canPlan = !(task.src === 'notion' && (task.planWhere === 'notion' || !task.planWhere) && !task.planningProp);
   const { when, slotId } = draft;
   const meeting = meetingLink ? events.find((ev) => ev.calId === meetingLink.calId && ev.id === meetingLink.id) || null : null;
@@ -560,13 +559,16 @@ function TaskPanel({ taskKey, onClose }) {
     const cur = slotEv(slotId);
     edit({ slotId: '', ...(cur ? { when: whenFields({ start: new Date(cur.start), end: addMinutes(new Date(cur.start), useStore.getState().ownMinutes(task)), allDay: false }) } : {}) });
   };
-  const slotLabel = (ev) => `${fmtDate(new Date(ev.start), locale)}, ${fmtTime(new Date(ev.start))}–${fmtTime(new Date(ev.end))}`;
-  const quickLabel = (q) => (q.key === 'weekday' ? capitalize(parseAny(q.day).toLocaleDateString(locale, { weekday: 'long' })) : t(`task.${q.key}`));
   const remove = async () => {
     const ok = await useStore.getState().ask({ title: t('gtasks.deleteTitle'), options: [{ value: true, label: t('common.delete'), danger: true, primary: true }], cancel: true });
     if (ok && (await useStore.getState().deleteTask(task))) onClose();
   };
   const openLabel = task.src === 'notion' ? 'task.openNotion' : gtasks ? 'task.openGoogleTasks' : 'task.openClickUp';
+  const noTimeDeadline = hasDeadline && !deadlineTime && (
+    <Field label={t('task.deadline')}>
+      <DateInput value={draft.dlDay} onChange={(day) => edit({ dlDay: day })} />
+    </Field>
+  );
   return (
     <SidePanel
       title={t('task.panel')}
@@ -615,83 +617,31 @@ function TaskPanel({ taskKey, onClose }) {
           {hasDeadline && deadlineTime && (
             <DeadlineInputs withTime day={draft.dlDay} time={draft.dlTime} onDay={(day) => edit({ dlDay: day })} onTime={(time) => edit({ dlTime: time })} />
           )}
-          <div className="grid2">
-            {hasDeadline && !deadlineTime && (
-              <Field label={t('task.deadline')}>
-                <DateInput value={draft.dlDay} onChange={(day) => edit({ dlDay: day })} />
-              </Field>
-            )}
-            {canPlan && (
-              <Field label={t('task.planning')}>
-                <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
-                  <DateInput value={when.day} onChange={pickDay} />
-                  {when.day && (
-                    <IconButton label={t('task.unplan')} onClick={() => pickDay('')}>
-                      <Dismiss12Regular />
-                    </IconButton>
-                  )}
-                </span>
-              </Field>
-            )}
-          </div>
-          {canPlan && !when.day && (
-            <div className="row wrap" style={{ gap: 6 }}>
-              {quickDays(new Date(now), weekStart).map((q) => (
-                <button key={q.key} type="button" className="btn small" onClick={() => pickDay(q.day)}>
-                  {quickLabel(q)}
-                </button>
-              ))}
-            </div>
-          )}
-          {canPlan && when.day && !slotId && (
-            <div className="grid2">
-              <Field label={t('task.start')}>
-                <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
-                  <TimeInput value={when.start} onChange={(v) => v && edit({ when: withStart(when, v) })} />
-                  {when.start && (
-                    <IconButton label={t('task.allDay')} onClick={() => edit({ when: withStart(when, '') })}>
-                      <Dismiss12Regular />
-                    </IconButton>
-                  )}
-                </span>
-              </Field>
-              {when.start && (
-                <Field label={t('task.end')}>
-                  <TimeInput value={when.end} aria-invalid={whenPlan.endBeforeStart || undefined} onChange={(v) => v && edit({ when: { ...when, end: v } })} />
-                </Field>
-              )}
-            </div>
-          )}
-          {whenPlan.endBeforeStart && (
-            <p className="error-line" role="alert" style={{ margin: 0 }}>
-              {t('event.endBeforeStart')}
-            </p>
-          )}
-          {canPlan && (slots.length > 0 || (meeting && !draft.leaveMeeting)) && (
-            <div className="grid2">
-              {slots.length > 0 && (
-                <Field label={t('task.slot')}>
-                  <select className="input" value={slotId} onChange={(e) => pickSlot(e.target.value)}>
-                    <option value="">{t('task.noSlot')}</option>
-                    {slots.map((ev) => (
-                      <option key={ev.id} value={ev.id}>
-                        {slotLabel(ev)}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              )}
-              {meeting && !draft.leaveMeeting && (
-                <Field label={t('task.meeting')}>
-                  <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
-                    <span className="input" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{meeting.title}</span>
-                    <IconButton label={t('task.leaveMeeting')} onClick={() => edit({ leaveMeeting: true })}>
-                      <Dismiss12Regular />
-                    </IconButton>
-                  </span>
-                </Field>
-              )}
-            </div>
+          {canPlan ? (
+            <PlanInputs
+              when={when}
+              onDay={pickDay}
+              onWhen={(next) => edit({ when: next })}
+              slots={slots}
+              slotId={slotId}
+              onSlot={pickSlot}
+              beside={noTimeDeadline}
+              extra={
+                meeting &&
+                !draft.leaveMeeting && (
+                  <Field label={t('task.meeting')}>
+                    <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+                      <span className="input" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{meeting.title}</span>
+                      <IconButton label={t('task.leaveMeeting')} onClick={() => edit({ leaveMeeting: true })}>
+                        <Dismiss12Regular />
+                      </IconButton>
+                    </span>
+                  </Field>
+                )
+              }
+            />
+          ) : (
+            noTimeDeadline && <div className="grid2">{noTimeDeadline}</div>
           )}
         </section>
         {statusOptions.length > 0 && (
@@ -1046,7 +996,7 @@ function NewPanel({ start, end, kind: asked, task, onClose }) {
   return (
     <SidePanel title={t('new.title')} onClose={onClose} autoFocus>
       <Segmented label={t('new.kind')} value={kind} options={kinds.map((k) => [k, t(KIND_LABEL[k])])} onChange={setKind} />
-      {kind === 'task' && <TaskForm title={text} onTitle={setText} />}
+      {kind === 'task' && <TaskForm title={text} onTitle={setText} start={start} end={end} />}
       {kind === 'timer' && timerMode(start) === 'now' && <TimerForm key={task ? task.key : 'none'} task={task || null} description={text} onDescription={setText} onDone={onClose} />}
       {(kind === 'event' || kind === 'slot' || (kind === 'timer' && timerMode(start) === 'range')) && <TimeForm kind={kind} start={start} end={end} title={text} onTitle={setText} onClose={onClose} />}
     </SidePanel>

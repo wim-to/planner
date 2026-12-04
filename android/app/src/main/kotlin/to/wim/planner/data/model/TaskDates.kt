@@ -86,7 +86,7 @@ object TaskDates {
             SERVICE -> {
                 val day = task.deadlineFull ?: task.deadline
                 val (ps, pe) = if (task.kind == SourceKind.GTASKS) withPlannerTime(day, planOf(task, plans)) else day to null
-                t.copy(ps = ps, pe = pe, deadline = null, deadlineFull = null)
+                t.copy(ps = ps, pe = pe, deadline = null, deadlineFull = null, serviceDate = if (task.kind == SourceKind.GTASKS) day else null)
             }
             else -> t
         }

@@ -81,3 +81,13 @@ export function signInReason(error) {
   const code = (inParens ? inParens[1] : text).trim();
   return /^[A-Za-z0-9_ .-]{1,40}$/.test(code) ? code : null;
 }
+
+/**
+ * The main Google account's e-mail when a new main sign-in is another account (`signed`: the
+ * address signed in now or before the sign-in expired, `incoming`: the new one), else null. Every
+ * other account hangs off the main one, so another account would leave them all behind.
+ */
+export function otherMain(signed, incoming) {
+  if (!signed || !incoming || !signed.includes('@') || !incoming.includes('@')) return null;
+  return signed.trim().toLowerCase() === incoming.trim().toLowerCase() ? null : signed;
+}

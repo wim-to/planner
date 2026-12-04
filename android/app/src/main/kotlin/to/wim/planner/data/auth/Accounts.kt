@@ -78,7 +78,7 @@ sealed interface AddResult {
 }
 
 /** Thrown when a call needs an account that isn't connected (or has to sign in again). */
-class NotSignedInException(val service: Service) : Exception("Not signed in to ${service.id}")
+class NotSignedInException(val service: Service, val acct: String? = null) : Exception("Not signed in to ${service.id}")
 
 /**
  * Sign-in and keeping tokens fresh (spec sections 1 and 3, "Connections"). The main Google account
@@ -108,13 +108,29 @@ class Accounts(
     private val locks = ConcurrentHashMap<String, Mutex>()
     private val syncLock = Mutex()
 
+    private val _serverProblem = MutableStateFlow<String?>(null)
+    /**
+     * Why the last fetch of the accounts from the Planner server failed (an HTTP status, "unauthorized",
+     * a network error), or null when it worked: the screens say so instead of "sign in again".
+     */
+    val serverProblem: StateFlow<String?> = _serverProblem.asStateFlow()
+
+    @Volatile private var syncing = false
+    private val deferred = mutableListOf<AccountEvent>()
+
+    /** Server accounts ("service:acct") the last list left out: one more list without them drops them here. */
+    private val absent = HashSet<String>()
+
     fun state(service: Service): AccountState = _states.value[service] ?: AccountState()
 
     /** Google: the main account is signed in; the others: at least one account is connected. */
     fun isConnected(service: Service): Boolean = state(service).status == AccountStatus.CONNECTED
 
-    fun isConnected(service: Service, acct: String?): Boolean =
-        accounts(service).any { it.acct == (acct ?: defaultAcct(service)) && it.status == AccountStatus.CONNECTED }
+    fun isConnected(service: Service, acct: String?): Boolean = status(service, acct) == AccountStatus.CONNECTED
+
+    /** One account's status; DISCONNECTED when this phone doesn't have it (any more). */
+    fun status(service: Service, acct: String?): AccountStatus =
+        accounts(service).firstOrNull { it.acct == (acct ?: defaultAcct(service)) }?.status ?: AccountStatus.DISCONNECTED
 
     fun accounts(service: Service): List<AccountInfo> = _lists.value[service].orEmpty()
 
@@ -161,8 +177,16 @@ class Accounts(
                     is AddResult.Failed -> _events.emit(AccountEvent.SignInFailed(service, added.message))
                 }
             } else {
-                save(service, defaultAcct(service), r.tokens, previous = null)
-                _events.emit(AccountEvent.SignedIn(service))
+                val acct = defaultAcct(service)
+                val previous = store.load(service, acct)
+                val other = otherMain(service, previous?.label, r.tokens.workspaceName)
+                if (other != null) {
+                    // Everything else hangs off the main Google account: another one would leave it all behind.
+                    _events.emit(AccountEvent.SignInFailed(service, "$OTHER_MAIN $other"))
+                } else {
+                    save(service, acct, r.tokens, previous)
+                    _events.emit(AccountEvent.SignedIn(service))
+                }
             }
             is AuthResult.Refused -> _events.emit(AccountEvent.SignInFailed(service, r.error))
             is AuthResult.Failed -> _events.emit(AccountEvent.SignInFailed(service, r.message))
@@ -245,18 +269,18 @@ class Accounts(
     suspend fun token(service: Service, acct: String? = null): String {
         val id = acct ?: defaultAcct(service)
         val acc = store.load(service, id)
-        if (acc == null || acc.expired) throw NotSignedInException(service)
+        if (acc == null || acc.expired) throw NotSignedInException(service, id)
         val exp = acc.expiresAt
         val soon = exp != null && exp - clock() < RENEW_BEFORE_MS
         if (soon && server != null && onServer(service, id)) {
             // The server renews Google and Notion when it hands them out.
             runSuspendCatching { syncServer() }
             val now = store.load(service, id)
-            if (now == null || now.expired) throw NotSignedInException(service)
+            if (now == null || now.expired) throw NotSignedInException(service, id)
             return now.accessToken
         }
         if (service.refreshes && soon) {
-            return refresh(service, acc.accessToken, id) ?: throw NotSignedInException(service)
+            return refresh(service, acc.accessToken, id) ?: throw NotSignedInException(service, id)
         }
         return acc.accessToken
     }
@@ -297,19 +321,48 @@ class Accounts(
     /** Takes the accounts of the main Google account from the server. Returns false when it couldn't. */
     suspend fun syncServer(): Boolean {
         val srv = server ?: return false
-        return syncLock.withLock { doSync(srv) }
+        val ok = syncLock.withLock {
+            val google = store.load(Service.GOOGLE, MAIN)
+            if (google == null || google.expired) return@withLock false
+            syncing = true
+            val problem = try {
+                doSync(srv)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.message ?: e.javaClass.simpleName
+            } finally {
+                syncing = false
+            }
+            _serverProblem.value = problem
+            problem == null
+        }
+        val events = synchronized(deferred) { deferred.toList().also { deferred.clear() } }
+        for (e in events) _events.emit(e)
+        return ok
     }
 
-    private suspend fun doSync(srv: TokenServer): Boolean {
-        val google = store.load(Service.GOOGLE, MAIN)
-        if (google == null || google.expired) return false
+    /** What a failed server call says in [serverProblem]. */
+    private fun reason(r: ServerResult<*>): String = when (r) {
+        is ServerResult.Ok -> "ok"
+        ServerResult.Unauthorized -> "unauthorized"
+        ServerResult.Gone -> "gone"
+        is ServerResult.Conflict -> r.error
+        is ServerResult.Failed -> r.message
+    }
+
+    /** One sync with the server: null when it worked, otherwise why not. */
+    private suspend fun doSync(srv: TokenServer): String? {
         for (s in Service.entries) {
             for (acct in store.loadUnlinks(s)) {
-                if (withGoogle { srv.delete(it, s, acct) } !is ServerResult.Ok) return false
+                val r = withGoogle { srv.delete(it, s, acct) }
+                if (r !is ServerResult.Ok) return reason(r)
                 store.saveUnlinks(s, store.loadUnlinks(s) - acct)
             }
         }
-        val answer = (withGoogle { srv.list(it) } as? ServerResult.Ok)?.value ?: return false
+        val listed = withGoogle { srv.list(it) }
+        val answer = (listed as? ServerResult.Ok)?.value ?: return reason(listed)
+        val missing = HashSet<String>()
         for (s in Service.entries) {
             val entries = answer.accounts[s].orEmpty()
             for (entry in entries) {
@@ -326,12 +379,15 @@ class Accounts(
                     (s to acct) in answer.expired -> if (!local.expired) expire(s, acct, local)
                     // Signed in on this phone before the server kept sign-ins: hand it over once.
                     s.linked && !local.server && !local.expired -> upload(srv, s, acct, local)
-                    // Disconnected on another device.
-                    local.server && !local.expired -> remove(s, acct)
+                    // Disconnected on another device: only when two lists in a row leave it out, so
+                    // one answer the server got wrong doesn't sign this phone out (v1.9.0, Wim 2026-12-04).
+                    local.server && !local.expired -> if ("${s.id}:$acct" in absent) remove(s, acct) else missing += "${s.id}:$acct"
                 }
             }
         }
-        return true
+        absent.clear()
+        absent += missing
+        return null
     }
 
     private suspend fun refreshOnServer(srv: TokenServer, service: Service, acct: String, current: StoredAccount, failedToken: String): String? {
@@ -381,8 +437,17 @@ class Accounts(
         )
         store.save(service, acct, acc)
         publish(service)
-        if (announce && (previous == null || previous.expired)) _events.emit(AccountEvent.SignedIn(service, acct))
+        if (announce && (previous == null || previous.expired)) announce(AccountEvent.SignedIn(service, acct))
         return acc.accessToken
+    }
+
+    /**
+     * Tells the screens; during a server sync only after it, because what they do next (a sync of the
+     * documents) waits for the same lock: with many accounts at once the events could fill up and
+     * the sync would never end.
+     */
+    private suspend fun announce(e: AccountEvent) {
+        if (syncing) synchronized(deferred) { deferred += e } else _events.emit(e)
     }
 
     private fun remove(service: Service, acct: String) {
@@ -393,7 +458,7 @@ class Accounts(
     private suspend fun expire(service: Service, acct: String, current: StoredAccount) {
         store.save(service, acct, current.copy(expired = true))
         publish(service)
-        _events.emit(AccountEvent.Expired(service, acct))
+        announce(AccountEvent.Expired(service, acct))
     }
 
     private fun save(service: Service, acct: String, tokens: Tokens, previous: StoredAccount?) {
@@ -444,6 +509,19 @@ class Accounts(
         const val GOOGLE_REQUIRED = "google_required"
         const val MAIN_ACCOUNT = "main_account"
         const val TOO_MANY_ACCOUNTS = "too_many_accounts"
+
+        /** A main Google sign-in with another account than the one already signed in; the detail adds its e-mail. */
+        const val OTHER_MAIN = "other_main_account"
+
+        /**
+         * The e-mail of the main Google account when a new main sign-in is another account ([signed] is
+         * the stored label, [incoming] the new sign-in's e-mail), or null when it may replace it.
+         */
+        fun otherMain(service: Service, signed: String?, incoming: String?): String? {
+            if (service != Service.GOOGLE || signed == null || incoming == null) return null
+            if (!signed.contains('@') || !incoming.contains('@')) return null
+            return signed.takeUnless { it.trim().equals(incoming.trim(), ignoreCase = true) }
+        }
 
         private const val EXTRA_MARK = "+"
 

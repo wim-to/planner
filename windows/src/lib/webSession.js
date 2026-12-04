@@ -11,7 +11,7 @@
 // keeps the access tokens it was last given. The server renews Notion and the extra Google
 // accounts; a Notion or ClickUp sign-in made before the server kept them is uploaded once.
 
-import { sessionFrom } from './pkce.js';
+import { otherMain, sessionFrom } from './pkce.js';
 
 const NOTION_VERSION = '2022-06-28';
 const RENEW_EARLY_MS = 5 * 60 * 1000;
@@ -314,8 +314,12 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     const { status, data } = await postJson(`/auth/${service}/token`, { code, state, verifier });
     if (status !== 200 || !data.access_token) throw new Error(`Sign-in failed (${data.error || `HTTP ${status}`})`);
     if (main) {
-      set('google', sessionFrom('google', data, {}, now()));
+      const session = sessionFrom('google', data, {}, now());
+      const other = otherMain(get('google')?.email || storage.get('planner.main.email'), session.email);
+      if (other) throw new Error(`Sign-in failed (OTHER_MAIN_ACCOUNT ${other})`);
+      set('google', session);
       storage.set('planner.expired.google', false);
+      storage.set('planner.main.email', session.email || null);
       onChange({ service, acct: MAIN, reason: 'signedIn' });
       return accounts().google;
     }
@@ -349,6 +353,7 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
       for (const legacy of LEGACY) if (get(legacy)?.server) set(legacy, null);
       set('google', null);
       storage.set('planner.expired.google', false);
+      storage.set('planner.main.email', null);
       onChange({ service, acct: MAIN, reason: 'signedOut' });
       return;
     }
@@ -370,6 +375,9 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
   function expire(service, acct) {
     const main = isMain(service, acct);
     if (main) {
+      // Signing in again must be the same account; the address stays for that check.
+      const email = get('google')?.email;
+      if (email) storage.set('planner.main.email', email);
       set('google', null);
       storage.set('planner.expired.google', true);
     } else {

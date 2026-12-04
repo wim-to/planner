@@ -1,8 +1,9 @@
-// Google Tasks times, a test that is off until the user connects it (Wim, 2026-12-04; spec section 4,
-// "Google Tasks times (test)"). The Google Tasks API keeps only a task's day. The Planner server can
-// read the real time from Google's internal sync service with a sign-in the user pastes once
-// (worker/src/gtasktimes.js). This first step only reads and shows what it found in Settings.
-// Desktop and web only for now, like the calendar sync.
+// Google Tasks times, an advanced option that is off until the user connects it (Wim, 2026-12-04;
+// spec section 4, "Google Tasks times"). The Google Tasks API keeps only a task's day. The Planner
+// server reads and writes the real time in Google's internal sync service with a sign-in the user
+// pastes once (worker/src/gtasktimes.js). Here: matching Google's times to Planner's tasks.
+
+import { addMinutes, isDateOnly, offsetISO, parseAny } from './dates.js';
 
 /** Where the user gets the temporary sign-in token. */
 export const EMBEDDED_SETUP = 'https://accounts.google.com/EmbeddedSetup';
@@ -24,6 +25,8 @@ export function createGtaskTimesClient(request) {
     connect: (email, token, lists = []) => call('POST', 'connect', { email: String(email).trim(), token: cleanToken(token), lists }),
     disconnect: () => call('DELETE', 'connect'),
     tasks: () => call('GET', 'tasks'),
+    /** Sets a task's day and time in Google (`time` null: a whole day). */
+    setTime: (id, date, time, tz) => call('PUT', 'time', { id, date, time: time || null, tz }),
   };
 }
 
@@ -44,23 +47,58 @@ export function errorKey(e) {
   if (code === 'expired' || (e && e.status === 410)) return 'gtt.errExpired';
   if (code === 'unreachable') return 'gtt.errUnreachable';
   if (code === 'invalid_request') return 'gtt.errInvalid';
+  if (code === 'unknown_outcome') return 'gtt.errUnknown';
   return 'gtt.errOther';
 }
 
 /**
- * What the test found, for Settings: the open tasks of the loaded Google Tasks lists with their
- * time or repeat, matched by id, sorted by day and time. `known` is Planner's task list; a row
- * Planner doesn't know keeps the title Google gave (`known: false`).
+ * Google's tasks (the server's answer) indexed for matching: by id in both forms, and by title and
+ * day for an occurrence of a repeating task, whose own id the Tasks API never shows.
  */
-export function testRows(times, known) {
-  const byId = new Map((known || []).filter((x) => x.src === 'gtasks').map((x) => [x.id, x]));
-  const rows = [];
+export function timesIndex(times) {
+  const byId = new Map();
+  const byTitleDay = new Map();
   for (const [id, t] of Object.entries(times || {})) {
-    if (!t || t.done || !(t.time || t.recurring)) continue;
-    const task = byId.get(id) || (t.raw ? byId.get(t.raw) : undefined);
-    rows.push({ id, known: !!task, title: task ? task.title : t.title || null, date: t.date || null, time: t.time || null, recurring: !!t.recurring, rule: t.rule || null });
+    if (!t || t.done) continue;
+    byId.set(id, t);
+    if (t.raw) byId.set(t.raw, t);
+    if (t.title && t.date) {
+      const key = `${t.title}\u0000${t.date}`;
+      if (!byTitleDay.has(key)) byTitleDay.set(key, t);
+    }
   }
-  return rows.sort((a, b) => String(a.date || '9').localeCompare(String(b.date || '9')) || String(a.time || '').localeCompare(String(b.time || '')));
+  return { byId, byTitleDay };
+}
+
+/** Google's entry for a Planner task on its day, or null. `day` is the task's Google day. */
+export function googleEntry(index, task, day) {
+  if (!index || !task || task.src !== 'gtasks' || !day) return null;
+  const hit = index.byId.get(task.id) || index.byTitleDay.get(`${task.title}\u0000${day}`) || null;
+  return hit && hit.date === day ? hit : null;
+}
+
+/**
+ * A Google Tasks task with Google's real time applied. The day Google's API gives is kept as
+ * `gDay` (for a deadline, which gets the time), so this can be applied again. With the planning model ('service') the time becomes the
+ * planning, as long as the plan's length (1 hour without one); otherwise it becomes the deadline's
+ * time. `gRecurring` says the task repeats: Planner can't write its time to Google.
+ */
+export function withGoogleTime(task, index, plans = {}) {
+  if (!task || task.src !== 'gtasks') return task;
+  const day = task.planWhere === 'service' ? task.serviceDate : task.gDay || (task.deadline && isDateOnly(task.deadline) ? task.deadline : null);
+  const entry = googleEntry(index, task, day);
+  if (!entry) return task;
+  const out = { ...task, gDay: day, gRecurring: !!entry.recurring };
+  if (!entry.time || entry.at == null) return out;
+  const at = new Date(entry.at * 1000);
+  if (task.planWhere === 'service') {
+    const plan = plans[task.id];
+    const start = plan && plan.ps && !isDateOnly(plan.ps) ? parseAny(plan.ps) : null;
+    const end = plan && plan.pe ? parseAny(plan.pe) : null;
+    const minutes = start && end && end > start ? Math.round((end - start) / 60000) : 60;
+    return { ...out, ps: offsetISO(at), pe: offsetISO(addMinutes(at, minutes)), gTime: entry.time };
+  }
+  return { ...out, deadline: offsetISO(at), gTime: entry.time };
 }
 
 /**

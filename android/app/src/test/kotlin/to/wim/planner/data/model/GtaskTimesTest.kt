@@ -1,0 +1,188 @@
+package to.wim.planner.data.model
+
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import to.wim.planner.data.auth.AccountInfo
+import to.wim.planner.data.auth.AccountStatus
+import to.wim.planner.data.auth.Accounts
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/** Google Tasks times: the same cases as Windows' gtasktimes.test.js. */
+class GtaskTimesTest {
+    private val zone = ZoneId.of("Europe/Brussels")
+
+    private fun at(y: Int, m: Int, d: Int, h: Int, mi: Int) = LocalDateTime.of(y, m, d, h, mi).atZone(zone).toEpochSecond()
+
+    private val times = mapOf(
+        "pub1" to GttEntry("pub1", raw = "r1", title = "Bellen", date = "2026-12-05", time = "14:30", at = at(2026, 12, 5, 14, 30)),
+        "occ1" to GttEntry("occ1", raw = "o1", title = "Afval", date = "2026-12-06", time = "20:00", at = at(2026, 12, 6, 20, 0), recurring = true, series = "S"),
+        "occ2" to GttEntry("occ2", raw = "o2", title = "Afval", date = "2026-12-13", time = "20:00", at = at(2026, 12, 13, 20, 0), recurring = true, series = "S"),
+        "done" to GttEntry("done", raw = "d1", title = "Klaar", date = "2026-12-01", time = "08:00", at = 1, done = true),
+    )
+
+    private fun task(id: String, title: String, kind: SourceKind = SourceKind.GTASKS, planWhere: String? = TaskDates.PLANNER, deadline: String? = null) =
+        Task(id = (if (kind == SourceKind.GTASKS) "gtasks:" else "cu:") + id, kind = kind, url = "", projectId = "p", sourceKey = "k", title = title, planWhere = planWhere, deadline = deadline, deadlineFull = deadline)
+
+    @Test
+    fun `cleanToken accepts the cookie as copied from the browser`() {
+        assertEquals("oauth2_4/abc", GtaskTimes.cleanToken("  oauth2_4/abc  "))
+        assertEquals("oauth2_4/abc", GtaskTimes.cleanToken("oauth_token=oauth2_4/abc"))
+        assertEquals("oauth2_4/abc", GtaskTimes.cleanToken("\"oauth2_4/a\nbc\""))
+        assertEquals("oauth2_4/abc", GtaskTimes.cleanToken("'oauth2_4/abc'"))
+        assertEquals("", GtaskTimes.cleanToken(null))
+    }
+
+    @Test
+    fun `errorKey names every server answer`() {
+        assertEquals(GttError.REFUSED, GtaskTimes.errorKey("refused", 422))
+        assertEquals(GttError.OTHER_ACCOUNT, GtaskTimes.errorKey("other_account", 403))
+        assertEquals(GttError.EXPIRED, GtaskTimes.errorKey(null, 410))
+        assertEquals(GttError.EXPIRED, GtaskTimes.errorKey("expired", 400))
+        assertEquals(GttError.UNREACHABLE, GtaskTimes.errorKey("unreachable", 502))
+        assertEquals(GttError.INVALID, GtaskTimes.errorKey("invalid_request", 400))
+        assertEquals(GttError.UNKNOWN, GtaskTimes.errorKey("unknown_outcome", 502))
+        assertEquals(GttError.OTHER, GtaskTimes.errorKey(null, 0))
+    }
+
+    @Test
+    fun `connectHints - the lists of Planner's Google Tasks sources and the account they use most`() {
+        val accounts = listOf(
+            AccountInfo(Accounts.MAIN, AccountStatus.CONNECTED, "work@x.be"),
+            AccountInfo("aextra00001", AccountStatus.CONNECTED, "me@gmail.com"),
+        )
+        val sources = listOf(
+            GoogleTasksSource("L1", "a", acct = "aextra00001"),
+            GoogleTasksSource("L2", "b", acct = "aextra00001"),
+            GoogleTasksSource("L3", "c"),
+            GoogleTasksSource("L3", "c again"),
+        )
+        assertEquals(GttHints(listOf("L1", "L2", "L3"), "me@gmail.com"), GtaskTimes.connectHints(sources, accounts))
+        assertEquals(GttHints(emptyList(), "work@x.be"), GtaskTimes.connectHints(emptyList(), accounts))
+        assertEquals(GttHints(emptyList(), ""), GtaskTimes.connectHints(emptyList(), emptyList()))
+    }
+
+    @Test
+    fun `the server's answer is read`() {
+        val o = PlannerJson.parseToJsonElement(
+            """{"connected":true,"email":"me@gmail.com","tasks":{"a":{"raw":"r","title":"T","list":"L","date":"2026-12-05","time":"09:15","tz":"Europe/Brussels","at":1780000000,"done":false,"recurring":true,"series":"S"},"b":{"date":null,"time":null,"at":null}}}""",
+        ).jsonObject
+        val st = GtaskTimes.stateOf(o)
+        assertTrue(st.connected)
+        assertEquals("me@gmail.com", st.email)
+        assertEquals(GttEntry("a", "r", "T", "L", "2026-12-05", "09:15", "Europe/Brussels", 1780000000, false, true, "S"), st.tasks["a"])
+        assertEquals(GttEntry("b"), st.tasks["b"])
+        assertFalse(GtaskTimes.stateOf(PlannerJson.parseToJsonElement("""{"connected":false}""").jsonObject).connected)
+    }
+
+    @Test
+    fun `googleEntry - by id in either form, else by title and day, never another day`() {
+        val index = GtaskTimes.index(times)
+        assertEquals("14:30", GtaskTimes.googleEntry(index, task("pub1", "x"), "2026-12-05")?.time)
+        assertEquals("14:30", GtaskTimes.googleEntry(index, task("r1", "x"), "2026-12-05")?.time)
+        assertEquals("o2", GtaskTimes.googleEntry(index, task("api-id", "Afval"), "2026-12-13")?.raw)
+        assertNull(GtaskTimes.googleEntry(index, task("pub1", "Bellen"), "2026-12-06"))
+        assertNull(GtaskTimes.googleEntry(index, task("d1", "Klaar"), "2026-12-01"))
+        assertNull(GtaskTimes.googleEntry(index, task("pub1", "Bellen", SourceKind.CLICKUP), "2026-12-05"))
+        assertNull(GtaskTimes.googleEntry(null, task("pub1", "Bellen"), "2026-12-05"))
+    }
+
+    @Test
+    fun `withGoogleTime - the planning gets Google's time with the plan's length, a deadline gets the time`() {
+        val index = GtaskTimes.index(times)
+        val plans = mapOf("api" to PlanValues("2026-12-06T09:00:00+01:00", "2026-12-06T09:30:00+01:00"))
+        val service = task("api", "Afval", planWhere = TaskDates.SERVICE).copy(serviceDate = "2026-12-06", ps = "2026-12-06")
+        val planned = GtaskTimes.withGoogleTime(service, index, plans, zone)
+        assertEquals("2026-12-06T20:00:00+01:00", planned.ps)
+        assertEquals("2026-12-06T20:30:00+01:00", planned.pe)
+        assertTrue(planned.gRecurring)
+        assertEquals("20:00", planned.gTime)
+        assertEquals("2026-12-06", planned.gDay)
+        // Without a plan: an hour.
+        assertEquals("2026-12-06T21:00:00+01:00", GtaskTimes.withGoogleTime(service, index, emptyMap(), zone).pe)
+
+        val deadline = GtaskTimes.withGoogleTime(task("pub1", "Bellen", deadline = "2026-12-05"), index, emptyMap(), zone)
+        assertEquals("2026-12-05", deadline.deadline)
+        assertEquals("2026-12-05T14:30:00+01:00", deadline.deadlineFull)
+        assertEquals("2026-12-05", deadline.gDay)
+        assertFalse(deadline.gRecurring)
+        // Applied again, it still finds the day.
+        assertEquals(deadline, GtaskTimes.withGoogleTime(deadline, index, emptyMap(), zone))
+        val plain = task("zz", "Nothing", deadline = "2026-12-05")
+        assertSame(plain, GtaskTimes.withGoogleTime(plain, index, emptyMap(), zone))
+    }
+
+    @Test
+    fun `a whole day in Google keeps the task's own planning but notes the day`() {
+        val index = GtaskTimes.index(mapOf("x" to GttEntry("x", title = "Day", date = "2026-12-05")))
+        val t = task("x", "Day", deadline = "2026-12-05")
+        val out = GtaskTimes.withGoogleTime(t, index, emptyMap(), zone)
+        assertEquals("2026-12-05", out.deadlineFull)
+        assertEquals("2026-12-05", out.gDay)
+        assertNull(out.gTime)
+    }
+
+    @Test
+    fun `reapply goes back to Google's day and the plan without an index`() {
+        val index = GtaskTimes.index(times)
+        val plans = mapOf("occ1" to PlanValues("2026-12-06T09:00:00+01:00", "2026-12-06T09:30:00+01:00"))
+        val service = task("occ1", "Afval", planWhere = TaskDates.SERVICE).copy(serviceDate = "2026-12-06")
+        val timed = GtaskTimes.reapply(service, index, plans, zone)
+        assertEquals("2026-12-06T20:00:00+01:00", timed.ps)
+        val back = GtaskTimes.reapply(timed, null, plans, zone)
+        assertEquals("2026-12-06T09:00:00+01:00", back.ps)
+        assertEquals("2026-12-06T09:30:00+01:00", back.pe)
+        assertNull(back.gTime)
+        assertFalse(back.gRecurring)
+
+        val deadline = GtaskTimes.reapply(task("pub1", "Bellen", deadline = "2026-12-05"), index, emptyMap(), zone)
+        assertEquals("2026-12-05T14:30:00+01:00", deadline.deadlineFull)
+        val plain = GtaskTimes.reapply(deadline, null, emptyMap(), zone)
+        assertEquals("2026-12-05", plain.deadline)
+        assertEquals("2026-12-05", plain.deadlineFull)
+        assertNull(plain.gDay)
+        // Other tasks stay as they are.
+        val cu = task("pub1", "Bellen", SourceKind.CLICKUP)
+        assertSame(cu, GtaskTimes.reapply(cu, index, emptyMap(), zone))
+    }
+
+    @Test
+    fun `a written time replaces Google's old one for the next match`() {
+        val st = GttState(connected = true, tasks = times)
+        val t = GtaskTimes.withGoogleTime(task("pub1", "Bellen", deadline = "2026-12-05"), GtaskTimes.index(times), emptyMap(), zone)
+        val ms = at(2026, 12, 7, 9, 0) * 1000
+        val next = GtaskTimes.written(st, t, "2026-12-07", "09:00", ms)
+        assertEquals(GttEntry("pub1", raw = "r1", title = "Bellen", date = "2026-12-07", time = "09:00", at = ms / 1000), next.tasks["pub1"])
+        val moved = GtaskTimes.reapply(t.copy(gDay = "2026-12-07"), GtaskTimes.index(next.tasks), emptyMap(), zone)
+        assertEquals("2026-12-07T09:00:00+01:00", moved.deadlineFull)
+        // A task Google doesn't have: nothing changes.
+        assertSame(st, GtaskTimes.written(st, task("zz", "Nothing").copy(gDay = "2026-12-05"), "2026-12-07", null, null))
+    }
+
+    @Test
+    fun `dayAndTime of a planning or deadline value`() {
+        assertEquals("2026-12-05" to null, GtaskTimes.dayAndTime("2026-12-05", zone))
+        assertEquals("2026-12-05" to "14:30", GtaskTimes.dayAndTime("2026-12-05T14:30:00+01:00", zone))
+        assertEquals("2026-12-06" to "00:30", GtaskTimes.dayAndTime("2026-12-05T23:30:00Z", zone))
+        assertNull(GtaskTimes.dayAndTime("nonsense!!!", zone))
+    }
+
+    @Test
+    fun `counts - open tasks, with a time, repeating`() {
+        assertEquals(GttCounts(3, 3, 2), GtaskTimes.counts(times))
+        assertEquals(GttCounts(0, 0, 0), GtaskTimes.counts(emptyMap()))
+    }
+
+    @Test
+    fun `a Google Tasks task with the planning model keeps Google's day`() {
+        val t = task("a", "A", planWhere = null).copy(deadline = "2026-12-05", deadlineFull = "2026-12-05")
+        val out = TaskDates.withModel(t, DateModel(TaskDates.SERVICE, true), emptyMap())
+        assertEquals("2026-12-05", out.serviceDate)
+        assertEquals("2026-12-05", out.ps)
+    }
+}
