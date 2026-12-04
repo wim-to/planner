@@ -198,6 +198,7 @@ export default {
   'task.today': 'Aujourd’hui',
   'task.tomorrow': 'Demain',
   'task.allDay': 'Toute la journée',
+  'task.noEnd': 'Pas de fin',
   'task.unplan': 'Retirer du planning',
   'task.panel': 'Tâche',
   'task.gone': 'Cette tâche est introuvable.',

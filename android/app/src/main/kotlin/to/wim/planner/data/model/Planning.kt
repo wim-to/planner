@@ -5,7 +5,8 @@ import java.time.ZoneId
 import kotlin.math.roundToLong
 
 /** A planned range: [start, end) in epoch ms. For all day, start is 00:00 and end the next day's 00:00. */
-data class Plan(val start: Long, val end: Long, val allDay: Boolean)
+/** [noEnd]: a moment with only a start; [end] is then only where it is drawn, and nothing is stored for it. */
+data class Plan(val start: Long, val end: Long, val allDay: Boolean, val noEnd: Boolean = false)
 
 /** Planning values as stored on a task (`ps`/`pe`, spec section 4). */
 data class PlanValues(val ps: String?, val pe: String?)
@@ -42,8 +43,8 @@ object Planning {
             val last = pe?.takeIf { Dates.isDateOnly(it) }?.let { Dates.parse(it, zone) } ?: start
             Plan(start, Dates.startOfDay(Dates.dayOf(maxOf(last, start), zone).plusDays(1), zone), true)
         } else {
-            val end = Dates.parse(pe, zone)?.takeIf { it > start } ?: (start + Dates.HOUR)
-            Plan(start, end, false)
+            val end = Dates.parse(pe, zone)?.takeIf { it > start }
+            Plan(start, end ?: (start + Dates.HOUR), false, noEnd = end == null)
         }
     }
 
@@ -63,7 +64,7 @@ object Planning {
             val last = Dates.dayOf(plan.end - 1, zone).let { if (it < first) first else it }
             return PlanValues(first.toString(), if (last != first) last.toString() else null)
         }
-        return PlanValues(Dates.offsetIso(plan.start, zone), Dates.offsetIso(plan.end, zone))
+        return PlanValues(Dates.offsetIso(plan.start, zone), if (plan.noEnd) null else Dates.offsetIso(plan.end, zone))
     }
 
     /** Rounds [ms] to the nearest [minutes] step of the local clock (15-min grid when dragging). */

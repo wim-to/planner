@@ -191,8 +191,8 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     val savedSlot = host?.takeIf { model.isSlot(it) }
     val meeting = host?.takeIf { !model.isSlot(it) }
     val planDraft = rememberKept(task.id, task.ps, savedSlot?.key) {
-        val own = Planning.planOf(task, zone) ?: savedSlot?.let { Plan(it.start, it.end, false) }
-        PlanDraft(PlanForm.of(own, zone), savedSlot)
+        val own = Planning.planOf(task, zone)
+        PlanDraft(if (own != null) PlanForm.of(own, zone, Planning.noEnd(task)) else PlanForm.of(savedSlot?.let { Plan(it.start, it.end, false) }, zone), savedSlot)
     }
 
     LaunchedEffect(task.id, attempt) {
@@ -661,11 +661,12 @@ private fun WhenSection(
             if (start != null) IconButton(onClick = { draft.fields = PlanForm.withStart(f, null) }) { Icon(Icons.Rounded.Close, stringResource(R.string.all_day)) }
         }
         if (start != null) {
-            val end = f.end ?: (start + PlanForm.DEFAULT_MINUTES)
+            val end = f.end
             // Planned in Google Tasks: Google has only a start, so no end to show.
             if (!GtaskTimes.startOnly(task)) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.field_end), Modifier.weight(1f))
-                TimePickerButton(stringResource(R.string.field_end), end.coerceAtMost(24 * 60 - 1), { draft.fields = f.copy(end = if (it == 0) 24 * 60 else it) }, text = Format.minuteLabel(end % (24 * 60)))
+                TimePickerButton(stringResource(R.string.field_end), (end ?: (start + PlanForm.DEFAULT_MINUTES)).coerceAtMost(24 * 60 - 1), { draft.fields = f.copy(end = if (it == 0) 24 * 60 else it) }, text = end?.let { Format.minuteLabel(it % (24 * 60)) } ?: stringResource(R.string.no_end))
+                if (end != null) IconButton(onClick = { draft.fields = f.copy(end = null) }) { Icon(Icons.Rounded.Close, stringResource(R.string.no_end)) }
             }
             if (!PlanForm.valid(f)) Text(stringResource(R.string.error_end_before_start), Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.error)
         }

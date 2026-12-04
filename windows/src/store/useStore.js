@@ -1214,8 +1214,9 @@ export const useStore = create((set, get) => {
      * Plans a task at a time or day of its own (a drop on the grid, the task panel): it also
      * leaves the slot and meeting it was in, so it stands on its own (Android: planTask without a host).
      */
+    /** `minutes` null: only a start, no end. */
     async planAt(task, start, minutes, allDay = false) {
-      const r = allDay ? planRange(start, null, true) : planRange(start, addMinutes(start, minutes));
+      const r = allDay ? planRange(start, null, true) : planRange(start, minutes == null ? null : addMinutes(start, minutes));
       const before = get().captureUndo([task.key]);
       const hosts = get().hostsOf(task);
       const ok = await get().setPlanning(task, r.ps, r.pe);

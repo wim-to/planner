@@ -34,11 +34,28 @@ class PlanFormTest {
     }
 
     @Test
-    fun `a start keeps the length, from the whole day it gets an hour, never past midnight`() {
+    fun `a start keeps the length, from the whole day it has no end, never past midnight`() {
         assertEquals(PlanFields(day, 840, 930), PlanForm.withStart(PlanFields(day, 600, 690), 840))
-        assertEquals(PlanFields(day, 540, 600), PlanForm.withStart(PlanFields(day, null, null), 540))
+        assertEquals(PlanFields(day, 540, null), PlanForm.withStart(PlanFields(day, null, null), 540))
+        assertEquals(PlanFields(day, 720, null), PlanForm.withStart(PlanFields(day, 600, null), 720))
         assertEquals(PlanFields(day, 1380, 1440), PlanForm.withStart(PlanFields(day, 1320, 1410), 1380))
         assertEquals(PlanFields(day.plusDays(1), 600, 690), PlanForm.withDay(PlanFields(day, 600, 690), day.plusDays(1)))
+    }
+
+    @Test
+    fun `a start without an end is a moment that stores no end`() {
+        val moment = PlanFields(day, 600, null)
+        assertTrue(PlanForm.valid(moment))
+        val change = PlanForm.change(PlanFields(day, 600, 660), moment, null, null, zone) as PlanChange.At
+        assertTrue(change.plan.noEnd)
+        assertEquals(at(day, 600), change.plan.start)
+        assertEquals(null, Planning.values(change.plan, zone).pe)
+        assertEquals(PlanChange.None, PlanForm.change(moment, moment.copy(), null, null, zone))
+        assertEquals(moment, PlanForm.of(Plan(at(day, 600), at(day, 660), false), zone, noEnd = true))
+        // A stored start without an end reads back as a moment, so undo or a move keeps no end.
+        val stored = Planning.planOf(Dates.offsetIso(at(day, 600), zone), null, zone)!!
+        assertTrue(stored.noEnd)
+        assertEquals(null, Planning.values(stored, zone).pe)
     }
 
     @Test

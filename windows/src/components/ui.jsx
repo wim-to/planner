@@ -355,7 +355,7 @@ export function TimeInput({ value, onChange, step = 900, className = 'input', ..
       className={className}
       type="text"
       autoComplete="off"
-      placeholder={fmt === '12h' ? '09:00 AM' : '09:00'}
+      placeholder={rest.placeholder || (fmt === '12h' ? '09:00 AM' : '09:00')}
       value={typed.text}
       onFocus={typed.onFocus}
       onChange={(e) => typed.type(e.target.value)}

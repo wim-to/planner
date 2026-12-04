@@ -439,7 +439,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             NewKind.EVENT -> eventTarget = EventTarget.New(start, false, end)
             NewKind.SLOT -> eventTarget = EventTarget.New(start, true, end)
             // A time picked in the calendar is the new task's planning, as on the PC.
-            NewKind.TASK -> quickAdd = if (at != null) QuickAdd(start = at, end = end ?: (at + Dates.HOUR)) else QuickAdd()
+            // A tap (no drag) picks a moment: the task has only a start (Wim, 2026-12-04).
+            NewKind.TASK -> quickAdd = if (at != null) QuickAdd(start = at, end = end) else QuickAdd()
             NewKind.TIMER -> if (NewKinds.timerStartsNow(at)) newTimer = true else timerAt = at
         }
     }

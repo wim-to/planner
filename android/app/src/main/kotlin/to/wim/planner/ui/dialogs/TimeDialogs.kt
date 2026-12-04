@@ -727,7 +727,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
     var deadlineMinute by rememberKept { mutableStateOf<Int?>(null) }
     // Wanneer as on the task screen (PlanForm): a day (none = not planned), a start (none = the whole
     // day), an end, or a time slot of the project.
-    val firstFields = start.start?.let { PlanForm.of(Plan(it, start.end ?: (it + Dates.HOUR), false), zone) } ?: PlanFields(null, null, null)
+    val firstFields = start.start?.let { PlanForm.of(Plan(it, start.end ?: (it + Dates.HOUR), false), zone, noEnd = start.end == null) } ?: PlanFields(null, null, null)
     var planFields by rememberKept { mutableStateOf(firstFields) }
     var slot by rememberKept { mutableStateOf<CalEvent?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -892,10 +892,11 @@ private fun PlanRows(f: PlanFields, onFields: (PlanFields) -> Unit, slot: CalEve
             if (start != null) IconButton(onClick = { onFields(PlanForm.withStart(f, null)) }) { Icon(Icons.Rounded.Close, stringResource(R.string.all_day)) }
         }
         if (start != null) {
-            val end = f.end ?: (start + PlanForm.DEFAULT_MINUTES)
+            val end = f.end
             SheetRow(null) {
                 Text(stringResource(R.string.field_end), Modifier.weight(1f))
-                TimePickerButton(stringResource(R.string.field_end), end.coerceAtMost(24 * 60 - 1), { onFields(f.copy(end = if (it == 0) 24 * 60 else it)) }, text = Format.minuteLabel(end % (24 * 60)))
+                TimePickerButton(stringResource(R.string.field_end), (end ?: (start + PlanForm.DEFAULT_MINUTES)).coerceAtMost(24 * 60 - 1), { onFields(f.copy(end = if (it == 0) 24 * 60 else it)) }, text = end?.let { Format.minuteLabel(it % (24 * 60)) } ?: stringResource(R.string.no_end))
+                if (end != null) IconButton(onClick = { onFields(f.copy(end = null)) }) { Icon(Icons.Rounded.Close, stringResource(R.string.no_end)) }
             }
             if (!PlanForm.valid(f)) Text(stringResource(R.string.error_end_before_start), Modifier.padding(start = 40.dp), color = MaterialTheme.colorScheme.error)
         }

@@ -558,10 +558,12 @@ running entries as stopped (Toggl stops them itself).
   simple props, relations by the related pages' titles, then Tijd).
 - **Wanneer** (Wim, 2026-12-04, every platform; the task's side panel or task screen): the deadline
   and the planning together, the deadline working as before (with an optional time for Notion and ClickUp, Wim
-  2026-12-04; Google Tasks keeps a date only). The planning is a day, a start and an
+  2026-12-04; Google Tasks keeps a date only). The planning is a day, a start and an optional
   end (`lib/planFields.js`, Android `data/model/PlanForm.kt`): picking a day plans the task for
-  that whole day, a start makes it a timed planning of an hour (a timed one keeps its length when
-  the start or the day changes), the cross after the start makes it the whole day again, and the
+  that whole day, a start makes it a moment without an end (Wim, 2026-12-04: one row high in the
+  calendar, nothing stored as its end), an end makes it a timed planning (a timed one keeps its
+  length when the start or the day changes), the cross after the end ("Geen einde") takes the end
+  away again, the cross after the start makes it the whole day again, and the
   cross after the day (or clearing it) takes the task off the calendar. A task that is not planned
   shows Vandaag, Morgen and the first day of next week as quick days. "Tijdslot" lists the
   project's time slots that have not ended (soonest first, at most 10, and the one the task is in):
@@ -845,7 +847,8 @@ running entries as stopped (Toggl stops them itself).
   5. Quick add task: "+" → Taak (choose source Notion DB / ClickUp list of a project, title,
      optional deadline, then Wanneer with the same rules as the task panel (Wim, 2026-12-04):
      Planning with Vandaag/Morgen/next week's first day, Begin (empty = the whole day), Einde and
-     the project's time slots; a time picked in the calendar fills it in, and a slot picked puts
+     the project's time slots; a time picked in the calendar fills it in (a click or tap gives only
+     a start, a dragged range a start and an end), and a slot picked puts
      the new task into it). Android share target "Delen naar Planner": shared text/link →
      new task form prefilled (title = text or page title, URL in the task's URL/description).
   6. Invitations: in the Afspraak panel for an event with guests where you are an attendee:

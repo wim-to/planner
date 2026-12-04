@@ -26,11 +26,24 @@ test('half-typed fields are not saved', () => {
   assert.equal(isDay('0002-12-09'), false);
   assert.equal(planOf({ day: '0002-12-09', start: '', end: '' }).kind, 'invalid');
   assert.equal(planOf({ day: '2026-12-09', start: '1', end: '' }).kind, 'invalid');
+  assert.equal(planOf({ day: '2026-12-09', start: '10:00', end: '1' }).kind, 'invalid');
+});
+
+test('planOf and fieldsOf: a start without an end', () => {
+  assert.deepEqual(planOf({ day: '2026-12-09', start: '10:00', end: '' }), { kind: 'timed', start: new Date(2026, 11, 9, 10), minutes: null });
+  assert.deepEqual(fieldsOf({ start: new Date(2026, 11, 9, 10), end: new Date(2026, 11, 9, 11), allDay: false }, true), { day: '2026-12-09', start: '10:00', end: '' });
+  assert.deepEqual(newTaskPlan({ day: '2026-12-09', start: '10:00', end: '' }), { ps: '2026-12-09T10:00:00+01:00', pe: null });
+  // Clearing the end is a change; keeping no end is none.
+  const saved = { day: '2026-12-09', start: '10:00', end: '11:00' };
+  assert.deepEqual(planChange(saved, { ...saved, end: '' }), { kind: 'timed', start: new Date(2026, 11, 9, 10), minutes: null });
+  assert.deepEqual(planChange({ ...saved, end: '' }, { ...saved, end: '' }), { kind: 'none' });
 });
 
 test('a start keeps the length; from the whole day it gets the default hour', () => {
   assert.deepEqual(withStart({ day: '2026-12-09', start: '10:00', end: '11:30' }, '14:00'), { day: '2026-12-09', start: '14:00', end: '15:30' });
-  assert.deepEqual(withStart({ day: '2026-12-09', start: '', end: '' }, '09:00'), { day: '2026-12-09', start: '09:00', end: '10:00' });
+  // From the whole day, or a start without an end: no end (Wim, 2026-12-04).
+  assert.deepEqual(withStart({ day: '2026-12-09', start: '', end: '' }, '09:00'), { day: '2026-12-09', start: '09:00', end: '' });
+  assert.deepEqual(withStart({ day: '2026-12-09', start: '10:00', end: '' }, '14:00'), { day: '2026-12-09', start: '14:00', end: '' });
   assert.deepEqual(withStart({ day: '2026-12-09', start: '22:00', end: '23:30' }, '23:00'), { day: '2026-12-09', start: '23:00', end: '00:00' });
   assert.deepEqual(withStart({ day: '2026-12-09', start: '10:00', end: '11:00' }, ''), { day: '2026-12-09', start: '', end: '' });
   assert.deepEqual(withDay({ day: '2026-12-09', start: '10:00', end: '11:00' }, '2026-12-10'), { day: '2026-12-10', start: '10:00', end: '11:00' });
