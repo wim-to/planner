@@ -8,12 +8,6 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +55,7 @@ import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -182,17 +177,12 @@ fun SettingsScreen(
         back = true,
         pageKey = page,
     ) {
+        val slidePx = with(LocalDensity.current) { Motion.SharedAxisSlide.roundToPx() }
         AnimatedContent(
             targetState = page,
             transitionSpec = {
-                if (reduced) {
-                    fadeIn(snap()) togetherWith fadeOut(snap())
-                } else {
-                    // A page comes in from the side it lies on: forward into a page, back to the list.
-                    val dir = if (targetState != null) 1 else -1
-                    (slideInHorizontally(Motion.enter()) { dir * it / 5 } + fadeIn(Motion.enter())) togetherWith
-                        (slideOutHorizontally(Motion.exit()) { -dir * it / 5 } + fadeOut(Motion.exit()))
-                }
+                // Forward into a page, back to the list (Material 3 "forward and backward").
+                if (reduced) Motion.fadeOnly() else Motion.sharedAxisX(forward = targetState != null, slidePx = slidePx)
             },
             label = "settingsPage",
         ) { shown ->
