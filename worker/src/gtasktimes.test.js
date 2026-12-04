@@ -104,10 +104,11 @@ test('decodeSchedule: a time, midnight and a whole day', () => {
   assert.equal(decodeSchedule([]), null);
 });
 
-test('decodeSync: tasks by public id, with time, repeat and done', () => {
-  const { tasks, lists } = decodeSync(`)]}'\n${SYNC_ANSWER}`);
-  assert.deepEqual([...lists], [publicId('private-list')]);
-  assert.deepEqual(tasks[publicId('private-noon')], { list: publicId('private-list'), date: '2026-11-15', time: '12:00', tz: 'Europe/Brussels', at: 1794740400, done: false, recurring: false, rule: null });
+test('decodeSync: tasks by public id and private id, with time, repeat and done', () => {
+  const { tasks, lists, listCount } = decodeSync(`)]}'\n${SYNC_ANSWER}`);
+  assert.deepEqual([...lists].sort(), [publicId('private-list'), 'private-list'].sort());
+  assert.equal(listCount, 1);
+  assert.deepEqual(tasks[publicId('private-noon')], { raw: 'private-noon', list: publicId('private-list'), date: '2026-11-15', time: '12:00', tz: 'Europe/Brussels', at: 1794740400, done: false, recurring: false, rule: null });
   const weekly = tasks[publicId('private-weekly')];
   assert.equal(weekly.time, null);
   assert.equal(weekly.date, '2026-11-16');
@@ -143,6 +144,16 @@ test('connect refuses another Google account than the signed-in one', async () =
   assert.equal(res.status, 403);
   assert.equal((await res.json()).error, 'other_account');
   assert.equal(e.SYNC.map.size, 0);
+});
+
+test('connect checks the lists the app sends, also by private id (an extra Google account)', async () => {
+  const e = env();
+  const g = google({ lists: ['main-account-list'] });
+  const res = await handleGtaskTimes(req('POST', 'connect', { email: 'x@gmail.com', token: 't', lists: ['private-list'] }), e, g.fetchImpl, { socketImpl: g.socketImpl });
+  assert.equal(res.status, 200);
+  assert.ok(!g.calls.some((c) => c.url.startsWith('https://www.googleapis.com/tasks')));
+  const other = await handleGtaskTimes(req('POST', 'connect', { email: 'x@gmail.com', token: 't', lists: ['not-mine'] }), env(), g.fetchImpl, { socketImpl: g.socketImpl });
+  assert.equal(other.status, 403);
 });
 
 test('connect reports what Google refused and stores nothing', async () => {

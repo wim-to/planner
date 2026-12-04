@@ -133,7 +133,10 @@ it. A ClickUp or Google Tasks source has one date; `dateIs` says whether it is t
   (proef)" connects an unofficial Google access on the server (`/gtasktimes/`,
   `worker/src/gtasktimes.js`, docs/decisions.md) with a temporary `oauth_token` pasted once, and
   shows what it reads: per task id the day, the time (or a whole day), whether it repeats and the
-  raw repeat field. Reading only for now; the calendar still uses the time from `plans`;
+  raw repeat field. The sign-in may be any Google account whose lists are Planner sources, also an
+  extra one: the app sends its Google Tasks source ids and the server checks the account's lists
+  against them. A task is matched by its Tasks API id, which is the private Sync id or its base64url
+  form. Reading only for now; the calendar still uses the time from `plans`;
 - neither: the task has no dates in the service; its planning goes in the `planning` document.
 `openOnly` on every source (Wim, 2026-12-03, "Alleen onvoltooide taken", default true; missing =
 true): off, complete tasks load too (Notion: the complete pages edited in the last 90 days;

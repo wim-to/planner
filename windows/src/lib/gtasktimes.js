@@ -19,7 +19,9 @@ export function createGtaskTimesClient(request) {
     throw e;
   };
   return {
-    connect: (email, token) => call('POST', 'connect', { email: String(email).trim(), token: cleanToken(token) }),
+    // `lists`: the Tasks API ids of Planner's Google Tasks sources, so the server can check the
+    // pasted sign-in belongs to one of them (any of the user's Google accounts).
+    connect: (email, token, lists = []) => call('POST', 'connect', { email: String(email).trim(), token: cleanToken(token), lists }),
     disconnect: () => call('DELETE', 'connect'),
     tasks: () => call('GET', 'tasks'),
   };
@@ -54,10 +56,27 @@ export function testRows(times, known) {
   const rows = [];
   for (const [id, t] of Object.entries(times || {})) {
     if (!t || t.done || !(t.time || t.recurring)) continue;
-    const task = byId.get(id);
+    const task = byId.get(id) || (t.raw ? byId.get(t.raw) : undefined);
     rows.push({ id, title: task ? task.title : null, date: t.date || null, time: t.time || null, recurring: !!t.recurring, rule: t.rule || null });
   }
   return rows.sort((a, b) => String(a.date || '9').localeCompare(String(b.date || '9')) || String(a.time || '').localeCompare(String(b.time || '')));
+}
+
+/**
+ * For the connect panel: the list ids of Planner's Google Tasks sources and the Google account to
+ * suggest, the one those sources use most (an extra account's name is its e-mail address).
+ */
+export function connectHints(sources, googleAccounts) {
+  const gt = (sources || []).filter((s) => s && s.type === 'gtasks' && s.id);
+  const count = new Map();
+  for (const s of gt) {
+    const acct = s.acct || 'main';
+    count.set(acct, (count.get(acct) || 0) + 1);
+  }
+  const top = [...count.entries()].sort((a, b) => b[1] - a[1])[0];
+  const accounts = googleAccounts || [];
+  const account = top ? accounts.find((a) => (top[0] === 'main' ? a.main : a.acct === top[0])) : accounts.find((a) => a.main);
+  return { lists: [...new Set(gt.map((s) => s.id))], email: (account && account.name) || '' };
 }
 
 /** Counts for the summary line. */
