@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
-const { createAuth, createPkce, emailFromIdToken, listenForCallback, mergeExpired, otherMain, sessionFrom } = require('./auth.cjs');
+const { createAuth, createPkce, emailFromIdToken, listenForCallback, mainOwner, mergeExpired, otherMain, sessionFrom } = require('./auth.cjs');
 
 function memTokens() {
   const m = {};
@@ -452,12 +452,39 @@ test('another Google account never replaces the main one, also after the sign-in
   assert.equal(await auth.refresh('google', 'g'), null);
   assert.equal(tokens.get('google'), null);
   await assert.rejects(auth.signIn('google'), /OTHER_MAIN_ACCOUNT wim@example\.com/);
-  assert.equal((await auth.signIn('google')).connected, true);
+  // The same account again: what this PC holds is still its own.
+  const again = await auth.signIn('google');
+  assert.equal(again.connected, true);
+  assert.equal(again.owner, 'same');
   assert.equal(tokens.get('google').refreshToken, 'wr');
-  // After signing out, any account may be the main one.
+  // After signing out, any account may be the main one, and it starts on an empty PC.
   await auth.signOut('google');
-  assert.equal((await auth.signIn('google')).connected, true);
+  const next = await auth.signIn('google');
+  assert.equal(next.connected, true);
+  assert.equal(next.owner, 'new');
   assert.equal(tokens.get('google').email, 'savoie@example.com');
+});
+
+test('signing out of the main account also drops sign-ins the server never got and disconnects that waited', async () => {
+  const tokens = withGoogle();
+  const flags = memFlags();
+  // A Notion sign-in from before the server kept them, and a disconnect that could not be sent.
+  tokens.set('notion', { accessToken: 'old-notion', expiresAt: null });
+  flags.set('unlink.clickup', ['0']);
+  const auth = createAuth({ tokens, flags, openBrowser: () => {}, fetchImpl: tokenServer().fetchImpl });
+  await auth.signOut('google');
+  assert.equal(tokens.get('notion'), null);
+  assert.equal(auth.accounts().notion.connected, false);
+  assert.ok(!flags.get('unlink.clickup'));
+});
+
+test('mainOwner: only a renewed sign-in of the same address keeps what the PC holds', () => {
+  assert.equal(mainOwner(false, null, 'a@x.nl'), 'new');
+  assert.equal(mainOwner(false, 'a@x.nl', 'a@x.nl'), 'new');
+  assert.equal(mainOwner(true, 'a@x.nl', ' A@X.nl '), 'same');
+  assert.equal(mainOwner(true, null, 'a@x.nl'), 'unknown');
+  assert.equal(mainOwner(true, 'a@x.nl', ''), 'unknown');
+  assert.equal(mainOwner(true, 'a@x.nl', undefined), 'unknown');
 });
 
 test('otherMain only refuses a different address', () => {

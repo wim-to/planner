@@ -255,8 +255,12 @@ The apps (web, Windows, Android, the same behaviour):
   only **Afmelden** (signing out of the main account removes this device's copies of every
   account; they come back with the next sign-in. It also clears, on that device only, the local
   copy of the two synced documents with their unsent changes, the offline copy of what was loaded
-  and the writes that waited in the offline queue (2026-12-03), so the next account that signs in
-  never sees or uploads anything of this one. Windows and the website first send the changes of
+  and the writes that waited in the offline queue (2026-12-03), and since 2026-12-04 a sign-in the
+  server never got, a disconnect that still waited and the device's own choices that name the
+  account's projects (left-out projects and filters of Taken and Tijd, the last timer's project,
+  the remembered opdracht), so the next account that signs in never sees or uploads anything of
+  this one. A sign-in after an expired one keeps the device's data only when it is known to be the
+  same e-mail address. Windows and the website first send the changes of
   the last second, where the server can be reached. Nothing is deleted on the server. Every app asks first; Android: "Afmelden
   bij Planner?"). Under it, per service (Google, Notion, ClickUp,
   Toggl Track), every connected account with its label and **Loskoppelen** (a yes/no confirmation;

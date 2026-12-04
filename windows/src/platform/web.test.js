@@ -34,7 +34,8 @@ test('the callback is redeemed with the kept verifier and the address is cleaned
   const posted = [];
   const { p, session, local, replaced } = setup('?service=google&code=C&state=S', async (url, init) => (posted.push(JSON.parse(init.body)), { status: 200, json: async () => ({ access_token: 'tok', expires_in: 60 }) }));
   session.setItem('planner.pkce', JSON.stringify({ service: 'google', verifier: 'V', at: 1_000_000 - 60_000 }));
-  assert.deepEqual(await p.completeSignIn(), { service: 'google' });
+  // A first sign-in: nobody was signed in here, so the store starts it on an empty browser.
+  assert.deepEqual(await p.completeSignIn(), { service: 'google', owner: 'new' });
   assert.deepEqual(posted[0], { code: 'C', state: 'S', verifier: 'V' });
   assert.equal(replaced.length, 1);
   assert.equal(session.getItem('planner.pkce'), null);
@@ -83,6 +84,7 @@ test('the answer for an extra Google account is handed to the server, the main s
   const { p, session, local } = setup('?service=google&code=C&state=S', fetchImpl);
   local.setItem('planner.auth.google', JSON.stringify({ accessToken: 'g', refreshToken: 'r', expiresAt: null }));
   session.setItem('planner.pkce', JSON.stringify({ service: 'google', verifier: 'V', at: 1_000_000, add: true }));
+  // An added account takes nothing over: no owner.
   assert.deepEqual(await p.completeSignIn(), { service: 'google' });
   assert.ok(calls.includes('POST https://planner.wim.to/tokens/google'));
   assert.equal(JSON.parse(local.getItem('planner.auth.google')).accessToken, 'g');
