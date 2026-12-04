@@ -84,6 +84,7 @@ import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.data.model.TaskGrouping
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimeTracking
+import to.wim.planner.data.model.WidgetLine
 import to.wim.planner.data.repo.PlannerState
 import to.wim.planner.notify.Notifications
 import to.wim.planner.notify.TimerReceiver
@@ -327,13 +328,36 @@ private fun AgendaLine(a: AgendaItem, now: Long) {
     val ctx = LocalContext.current
     val target = a.event?.let { "event:${it.key}" } ?: a.task?.let { "task:${it.id}" } ?: ""
     val faded = if (a.end <= now) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface
-    Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp).clickable(Widgets.open(ctx, target)), verticalAlignment = Alignment.Top) {
-        Box(GlanceModifier.width(4.dp).height(32.dp).cornerRadius(2.dp).background(fixed(hexColor(a.color)))) {}
-        Spacer(GlanceModifier.width(8.dp))
-        Column(GlanceModifier.defaultWeight()) {
-            Text(a.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = faded, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-            val time = if (a.allDay) ctx.getString(R.string.all_day) else Format.range(a)
-            Text(if (a.tasks.isEmpty()) time else time + " · " + a.tasks.joinToString(", ") { it.title }, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 2)
+    val title = a.title.ifBlank { ctx.getString(R.string.no_title) }
+    val muted = GlanceTheme.colors.onSurfaceVariant
+    when (WidgetLine.of(a)) {
+        // A task (Wim, 2026-12-04): one small line, its start time first, no "Hele dag".
+        WidgetLine.Kind.TASK -> Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(Widgets.open(ctx, target)), verticalAlignment = Alignment.CenterVertically) {
+            Box(GlanceModifier.width(4.dp).height(14.dp).cornerRadius(2.dp).background(fixed(hexColor(a.color)))) {}
+            Spacer(GlanceModifier.width(8.dp))
+            if (!a.allDay) {
+                Text(Format.range(a), style = TextStyle(color = muted, fontSize = 13.sp), maxLines = 1)
+                Spacer(GlanceModifier.width(6.dp))
+            }
+            Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = faded, fontSize = 13.sp), maxLines = 1)
+        }
+        // An all-day event: its title only.
+        WidgetLine.Kind.ALL_DAY -> Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp).clickable(Widgets.open(ctx, target)), verticalAlignment = Alignment.CenterVertically) {
+            Box(GlanceModifier.width(4.dp).height(18.dp).cornerRadius(2.dp).background(fixed(hexColor(a.color)))) {}
+            Spacer(GlanceModifier.width(8.dp))
+            Column(GlanceModifier.defaultWeight()) {
+                Text(title, style = TextStyle(color = faded, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                if (a.tasks.isNotEmpty()) Text(a.tasks.joinToString(", ") { it.title }, style = TextStyle(color = muted, fontSize = 12.sp), maxLines = 2)
+            }
+        }
+        WidgetLine.Kind.EVENT -> Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp).clickable(Widgets.open(ctx, target)), verticalAlignment = Alignment.Top) {
+            Box(GlanceModifier.width(4.dp).height(32.dp).cornerRadius(2.dp).background(fixed(hexColor(a.color)))) {}
+            Spacer(GlanceModifier.width(8.dp))
+            Column(GlanceModifier.defaultWeight()) {
+                Text(title, style = TextStyle(color = faded, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                val time = Format.range(a)
+                Text(if (a.tasks.isEmpty()) time else time + " · " + a.tasks.joinToString(", ") { it.title }, style = TextStyle(color = muted, fontSize = 12.sp), maxLines = 2)
+            }
         }
     }
 }

@@ -197,7 +197,7 @@ private val SLOT_ROW = 22.dp
 private val ALL_DAY_EMPTY = 20.dp
 
 /** One block in a day column. */
-private data class Block(val key: String, val start: Long, val end: Long, val event: CalEvent? = null, val task: Task? = null)
+private data class Block(val key: String, val start: Long, val end: Long, val event: CalEvent? = null, val task: Task? = null, val noEnd: Boolean = false)
 
 /**
  * How long a dragged task lands: its own length in the slot it is in (kept on its line), else its
@@ -653,7 +653,8 @@ private fun blocks(day: LocalDate, model: CalendarModel): List<Block> {
     val loaded = model.eventsLoaded(day)
     val tasks = model.data.tasks.filter { loaded && model.taskVisible(it) && m.hostOf[it.id] == null }.mapNotNull { t ->
         val p = Planning.planOf(t, zone) ?: return@mapNotNull null
-        if (p.allDay || p.start >= to || p.end <= from) null else Block("task:${t.id}", maxOf(p.start, from), minOf(p.end, to), task = t)
+        val end = Planning.shownEnd(t, p)
+        if (p.allDay || p.start >= to || end <= from) null else Block("task:${t.id}", maxOf(p.start, from), minOf(end, to), task = t, noEnd = Planning.noEnd(t))
     }
     return (events + tasks).sortedBy { it.start }
 }
@@ -778,7 +779,8 @@ private fun DayColumn(
             val top = yOf(b.start, day, from, to, zone, hourPx)
             val selected = b.key == selectedKey
             val bottom = yOf((if (selected) resizeEnd else null) ?: b.end, day, from, to, zone, hourPx)
-            val h = dp(bottom - top).coerceAtLeast(18.dp)
+            // A task with no end is one row high, like a task in a time slot.
+            val h = if (b.noEnd) SLOT_ROW else dp(bottom - top).coerceAtLeast(18.dp)
             val x = width * col / cols
             val past = b.end <= model.now
             // The block a dragged task is about to snap into: lit up in the project's colour.
@@ -800,7 +802,7 @@ private fun DayColumn(
                     onSelect = { onSelect(b.key) },
                     previewEnd = if (selected) resizeEnd else null,
                 )
-                b.task != null -> TaskBlock(b.task, pastColor(model.taskColor(b.task), past), drag, box, grab) { onOpenTask(b.task) }
+                b.task != null -> TaskBlock(b.task, pastColor(model.taskColor(b.task), past), drag, box, grab, startAt = if (b.noEnd) b.start else null) { onOpenTask(b.task) }
             }
             }
         }
@@ -1053,17 +1055,31 @@ private fun InsertionLine(color: Color) {
 }
 
 @Composable
-private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Modifier, grab: (Offset) -> Double, onOpen: () -> Unit) {
+private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Modifier, grab: (Offset) -> Double, startAt: Long? = null, onOpen: () -> Unit) {
     val surface = MaterialTheme.colorScheme.surfaceContainerLowest
     val shape = RoundedCornerShape(BLOCK_RADIUS)
+    // A task with no end ([startAt] set) is one line: title, then its start time.
+    val oneLine = startAt != null
     Row(
         modifier.clip(shape).background(surface).border(1.5.dp, color, shape)
             .clickable(onClick = onOpen)
             .dragSource(drag, grab) { DragItem.TaskItem(t, null) }
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = 4.dp, vertical = if (oneLine) 0.dp else 2.dp),
+        verticalAlignment = if (oneLine) Alignment.CenterVertically else Alignment.Top,
     ) {
-        Icon(Icons.Outlined.TaskAlt, stringResource(R.string.kind_task), tint = blockAccent(color), modifier = Modifier.size(12.dp).padding(top = 1.dp))
+        Icon(Icons.Outlined.TaskAlt, stringResource(R.string.kind_task), tint = blockAccent(color), modifier = Modifier.size(12.dp).padding(top = if (oneLine) 0.dp else 1.dp))
         Spacer(Modifier.width(4.dp))
-        Text(t.title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(
+            t.title,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = if (oneLine) 1 else 3,
+            overflow = TextOverflow.Ellipsis,
+            modifier = if (oneLine) Modifier.weight(1f, fill = false) else Modifier,
+        )
+        if (startAt != null) {
+            Spacer(Modifier.width(4.dp))
+            Text(Format.time(startAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
     }
 }

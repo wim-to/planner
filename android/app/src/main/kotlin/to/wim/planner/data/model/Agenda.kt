@@ -50,8 +50,9 @@ object Agenda {
         }
         val tasks = input.tasks.filter { !it.done && projectVisible(it, settings) && membership.hostOf[it.id] == null }.mapNotNull { t ->
             val p = Planning.planOf(t, zone) ?: return@mapNotNull null
-            if (p.start >= to || p.end <= from) return@mapNotNull null
-            AgendaItem("task:${t.id}", t.title, p.start, p.end, p.allDay, settings.project(t.projectId)?.color, task = t)
+            val end = Planning.shownEnd(t, p)
+            if (p.start >= to || end <= from) return@mapNotNull null
+            AgendaItem("task:${t.id}", t.title, p.start, end, p.allDay, settings.project(t.projectId)?.color, task = t)
         }
         return (events + tasks).sortedWith(compareBy({ !it.allDay }, { it.start }, { it.title.lowercase() }))
     }
