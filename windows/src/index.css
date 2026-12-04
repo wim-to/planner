@@ -492,3 +492,16 @@ kbd { font: 12px var(--font); border: 1px solid var(--border-strong); border-bot
 /* The order numbers take the same width, so the titles line up. */
 .linked-num { min-width: 2.5ch; text-align: right; font-variant-numeric: tabular-nums; flex: none; }
 .tabs > .icon-btn { margin-bottom: 4px; }
+
+/*
+ * A side panel sits inside the area it belongs to (Wim, 2026-12-04): on Mica a rounded card in the
+ * content frame like the calendar, Taken and Tijd, and Taken's filter on the Kalender tab exactly on
+ * top of the tasks sidebar. Covering panels (narrow window, mini timer, onboarding) stay full size.
+ */
+.panel.in-sidebar { width: 340px; box-shadow: none; }
+:root.mica .panel { right: 8px; border: 1px solid var(--layer-border); border-bottom: 0; border-top-left-radius: var(--r-l); border-top-right-radius: var(--r-l); overflow: hidden; }
+:root.mica .mini-app .panel, :root.mica .welcome .panel { right: 0; border: 0; border-radius: 0; }
+@media (max-width: 899px) {
+  :root.mica .panel { right: 0; border: 0; border-radius: 0; }
+  .panel.in-sidebar { width: 100vw; }
+}
