@@ -147,7 +147,6 @@
     <string name="open_in_notion">In Notion öffnen</string>
     <string name="open_in_clickup">In ClickUp öffnen</string>
     <string name="quick_add_task">Neue Aufgabe</string>
-    <string name="quick_add_plan">Auch einplanen</string>
     <string name="quick_add_no_source">Füge zuerst einem Projekt eine Notion-Datenbank oder eine ClickUp-Liste hinzu.</string>
 
     <!-- Time tracking -->

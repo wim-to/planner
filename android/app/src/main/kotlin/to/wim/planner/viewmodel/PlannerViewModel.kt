@@ -708,8 +708,13 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.respond(e, response) }
     }
 
-    fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: LocalDate?, plan: Plan?, fields: List<ExtraDef> = emptyList(), values: Map<String, String> = emptyMap(), deadlineMinute: Int? = null, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.createTask(projectId, sourceKey, title, link, deadline, plan, fields, values, deadlineMinute) != null) }
+    /** Makes a task; with [slotKey] it then goes into that time slot (at [plan], the slot's times). */
+    fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: LocalDate?, plan: Plan?, fields: List<ExtraDef> = emptyList(), values: Map<String, String> = emptyMap(), deadlineMinute: Int? = null, slotKey: String? = null, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val task = repo.createTask(projectId, sourceKey, title, link, deadline, plan, fields, values, deadlineMinute)
+            if (task != null && slotKey != null) repo.planTask(task, plan, slotKey, null)
+            onDone(task != null)
+        }
     }
 
     /** The other properties of a Notion task database for the new-task form. */

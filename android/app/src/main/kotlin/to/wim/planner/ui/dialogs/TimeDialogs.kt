@@ -78,7 +78,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -112,7 +111,11 @@ import to.wim.planner.ui.components.hexColor
 import to.wim.planner.viewmodel.PlannerViewModel
 import to.wim.planner.viewmodel.TimerPrompt
 import java.time.LocalDate
-import androidx.compose.foundation.selection.toggleable
+import to.wim.planner.data.model.PlanForm
+import to.wim.planner.data.model.PlanFields
+import to.wim.planner.data.model.CalEvent
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.material3.SuggestionChip
 
 /**
  * Tijd: edit a time entry, running or logged, laid out like the event form: description, project,
@@ -690,7 +693,7 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
 }
 
 /** What a new task starts with (from "+" or a shared link). */
-data class QuickAdd(val title: String = "", val link: String? = null)
+data class QuickAdd(val title: String = "", val link: String? = null, val start: Long? = null, val end: Long? = null)
 
 /**
  * "+" → Taak, in the web app's order: title, where (a Notion database, ClickUp list or Google Tasks list), deadline
@@ -709,9 +712,11 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
     var deadline by rememberKept { mutableStateOf<LocalDate?>(null) }
     // The deadline's time, only for a source that keeps one (Notion, ClickUp; not Google Tasks).
     var deadlineMinute by rememberKept { mutableStateOf<Int?>(null) }
-    var plan by rememberSaveable { mutableStateOf(false) }
-    var day by rememberKept { mutableStateOf(Dates.dayOf(model.now, zone)) }
-    var startMin by rememberSaveable { mutableIntStateOf(9 * 60) }
+    // Wanneer as on the task screen (PlanForm): a day (none = not planned), a start (none = the whole
+    // day), an end, or a time slot of the project.
+    val firstFields = start.start?.let { PlanForm.of(Plan(it, start.end ?: (it + Dates.HOUR), false), zone) } ?: PlanFields(null, null, null)
+    var planFields by rememberKept { mutableStateOf(firstFields) }
+    var slot by rememberKept { mutableStateOf<CalEvent?>(null) }
     var saving by remember { mutableStateOf(false) }
     var added by rememberSaveable { mutableIntStateOf(0) }
     // The database's other properties; null while they load.
@@ -733,13 +738,15 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         fields = defs
         values = ExtraFields.initialValues(defs)
     }
-    val canAdd = target != null && title.isNotBlank() && !saving && fields != null
+    val slots = PlanForm.slotChoices(model.data.events, model.settings, target?.first?.id, model.now, null)
+    val canAdd = target != null && title.isNotBlank() && !saving && fields != null && PlanForm.valid(planFields)
     val add = add@{
         val (p, src) = target ?: return@add
         if (!canAdd) return@add
         saving = true
-        val pl = if (plan) Plan(Dates.at(day, startMin, zone), Dates.at(day, startMin, zone) + Dates.HOUR, false) else null
-        vm.createTask(p.id, src.key, title.trim(), link.trim().ifEmpty { null }, deadline, pl, fields.orEmpty(), values, deadlineMinute = deadlineMinute.takeIf { NewKinds.deadlineHasTime(src) }) { ok ->
+        val picked = slot
+        val pl = if (picked != null) Plan(picked.start, picked.end, false) else PlanForm.plan(planFields, zone)
+        vm.createTask(p.id, src.key, title.trim(), link.trim().ifEmpty { null }, deadline, pl, fields.orEmpty(), values, deadlineMinute = deadlineMinute.takeIf { NewKinds.deadlineHasTime(src) }, slotKey = picked?.key) { ok ->
             saving = false
             if (!ok) return@createTask
             if (start.link != null) {
@@ -750,7 +757,8 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
                 link = ""
                 deadline = null
                 deadlineMinute = null
-                plan = false
+                planFields = PlanFields(null, null, null)
+                slot = null
                 values = ExtraFields.initialValues(fields.orEmpty())
             }
         }
@@ -761,7 +769,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         confirmButton = { Button(onClick = add, enabled = canAdd) { Text(stringResource(R.string.action_create)) } },
         // The form stays open after adding, for the next task: closing it is no cancel.
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
-        dirty = title.trim() != start.title.trim() || link.trim() != start.link.orEmpty() || deadline != null,
+        dirty = title.trim() != start.title.trim() || link.trim() != start.link.orEmpty() || deadline != null || planFields != firstFields || slot != null,
     ) {
         if (targets.isEmpty()) {
             Text(stringResource(R.string.quick_add_no_source), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -801,6 +809,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
                 DeadlineTimeButton(deadlineMinute, enabled = deadline != null, onChange = { deadlineMinute = it })
             }
         }
+        PlanRows(planFields, { planFields = it }, slot, { slot = it }, slots, model)
         val defs = fields
         if (defs == null) {
             SheetRow(null) { CircularProgressIndicator(Modifier.size(24.dp)) }
@@ -817,24 +826,77 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
                 OutlinedTextField(link, { link = it }, label = { Text(stringResource(R.string.field_link)) }, singleLine = true, modifier = Modifier.weight(1f))
             }
         }
-        SheetRow(Icons.Outlined.Schedule) {
-            Row(Modifier.weight(1f).heightIn(min = 48.dp).toggleable(plan, role = Role.Switch) { plan = it }, verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.quick_add_plan), Modifier.weight(1f))
-                Switch(plan, onCheckedChange = null)
-            }
-        }
-        if (plan) {
-            SheetRow(null) {
-                FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DatePickerButton(stringResource(R.string.field_date), day, Format.dayMedium(day), { day = it })
-                    TimePickerButton(stringResource(R.string.field_start), startMin, { startMin = it })
-                }
-            }
-        }
         // The snackbar is behind the sheet: say here that the last one was added.
         if (added > 0) Text(stringResource(R.string.notice_task_created), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
 }
+
+/**
+ * Wanneer on the new-task form, with the rules of the task screen (PlanForm): Planning (with
+ * Vandaag, Morgen and the next week's first day while there is none), Begin (empty = the whole
+ * day), Einde and the project's time slots.
+ */
+@Composable
+private fun PlanRows(f: PlanFields, onFields: (PlanFields) -> Unit, slot: CalEvent?, onSlot: (CalEvent?) -> Unit, slots: List<CalEvent>, model: CalendarModel) {
+    val zone = model.zone
+    SheetRow(Icons.Outlined.Schedule) {
+        Text(stringResource(R.string.planning), Modifier.weight(1f))
+        DatePickerButton(stringResource(R.string.planning), f.day, f.day?.let(Format::dayMedium) ?: stringResource(R.string.not_planned), { d ->
+            onFields(PlanForm.withDay(f, d))
+            if (slot != null && Dates.dayOf(slot.start, zone) != d) onSlot(null)
+        })
+        if (f.day != null) IconButton(onClick = { onFields(PlanForm.withDay(f, null)); onSlot(null) }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_unplan)) }
+    }
+    if (f.day == null) {
+        val locale = LocalConfiguration.current.locales[0]
+        SheetRow(null) {
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PlanForm.quickDays(Dates.dayOf(model.now, zone), model.settings.weekStart).forEachIndexed { i, day ->
+                    val label = when (i) {
+                        0 -> stringResource(R.string.today)
+                        1 -> stringResource(R.string.group_tomorrow)
+                        else -> day.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, locale).replaceFirstChar { it.titlecase(locale) }
+                    }
+                    SuggestionChip(onClick = { onFields(PlanForm.withDay(f, day)) }, label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp))
+                }
+            }
+        }
+    } else if (slot == null) {
+        val start = f.start
+        SheetRow(null) {
+            Text(stringResource(R.string.field_start), Modifier.weight(1f))
+            TimePickerButton(stringResource(R.string.field_start), start ?: 9 * 60, { onFields(PlanForm.withStart(f, it)) }, text = start?.let(Format::minuteLabel) ?: stringResource(R.string.all_day))
+            if (start != null) IconButton(onClick = { onFields(PlanForm.withStart(f, null)) }) { Icon(Icons.Rounded.Close, stringResource(R.string.all_day)) }
+        }
+        if (start != null) {
+            val end = f.end ?: (start + PlanForm.DEFAULT_MINUTES)
+            SheetRow(null) {
+                Text(stringResource(R.string.field_end), Modifier.weight(1f))
+                TimePickerButton(stringResource(R.string.field_end), end.coerceAtMost(24 * 60 - 1), { onFields(f.copy(end = if (it == 0) 24 * 60 else it)) }, text = Format.minuteLabel(end % (24 * 60)))
+            }
+            if (!PlanForm.valid(f)) Text(stringResource(R.string.error_end_before_start), Modifier.padding(start = 40.dp), color = MaterialTheme.colorScheme.error)
+        }
+    }
+    if (slots.isNotEmpty()) {
+        SheetRow(null) {
+            ChoiceField(
+                label = stringResource(R.string.kind_slot),
+                value = slot?.let { slotText(it, zone) } ?: stringResource(R.string.none),
+                options = listOf<CalEvent?>(null) + slots,
+                optionLabel = { it?.let { e -> slotText(e, zone) } ?: stringResource(R.string.none) },
+                onChoose = { picked ->
+                    onSlot(picked)
+                    if (picked != null) onFields(PlanForm.of(Plan(picked.start, picked.end, false), zone))
+                },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(0.dp),
+            )
+        }
+    }
+}
+
+private fun slotText(e: CalEvent, zone: java.time.ZoneId): String =
+    Format.dayMedium(Dates.dayOf(e.start, zone)) + ", " + Format.minuteLabel(Dates.minuteOfDay(e.start, zone)) + "–" + Format.minuteLabel(Dates.minuteOfDay(e.end, zone).let { if (it == 0) 24 * 60 else it } % (24 * 60))
 
 /** The icon of a property row on the new-task form, by its Notion type. */
 private fun fieldIcon(type: String): ImageVector = when (type) {

@@ -772,7 +772,10 @@ running entries as stopped (Toggl stops them itself).
      one's place, guests, colour, reminders, visibility and free/busy.
   4. Undo: after a drag, unplan, delete or status change a snackbar "Ongedaan maken" (6 s) reverts it.
   5. Quick add task: "+" → Taak (choose source Notion DB / ClickUp list of a project, title,
-     optional deadline/planning). Android share target "Delen naar Planner": shared text/link →
+     optional deadline, then Wanneer with the same rules as the task panel (Wim, 2026-12-04):
+     Planning with Vandaag/Morgen/next week's first day, Begin (empty = the whole day), Einde and
+     the project's time slots; a time picked in the calendar fills it in, and a slot picked puts
+     the new task into it). Android share target "Delen naar Planner": shared text/link →
      new task form prefilled (title = text or page title, URL in the task's URL/description).
   6. Invitations: in the Afspraak panel for an event with guests where you are an attendee:
      Ja / Nee / Misschien (writes only your own responseStatus, sendUpdates=all as Google does for

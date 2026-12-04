@@ -15,7 +15,7 @@ import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, parseAny, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
-import { checkMeetingLink, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations } from '../lib/extraFields.js';
@@ -1232,6 +1232,8 @@ export const useStore = create((set, get) => {
       const sid = sourceId(project, sourceIndex);
       // A task made offline has no list to reload yet: it goes into the list as made here.
       let offlineTask = null;
+      // The new task's key, so the form can put it into a time slot.
+      let made = null;
       try {
         if (src.type === 'notion') {
           const schema = await get().schemaFor(src.db, false, acctOf(src));
@@ -1240,6 +1242,7 @@ export const useStore = create((set, get) => {
           if (deadline && fields.deadline) props[fields.deadline] = dateValue(deadline, null);
           if (ps && fields.planning) props[fields.planning] = dateValue(ps, pe);
           const page = await N(acctOf(src)).create(src.db, props);
+          if (page && page.id) made = taskKey('notion', page.id);
           // No planning property: the plan goes in Planner's plans document.
           if (ps && !fields.planning && page && page.id) planInPlanner(page.id, ps, pe);
           if (page && isTempId(page.id)) offlineTask = { ...withDateModel(taskFromPage(page, { schema, fields, projectId, status: statusInfo(schema) }), sourceDateModel(src, fields), get().planning.plans), acct: acctOf(src) };
@@ -1247,6 +1250,7 @@ export const useStore = create((set, get) => {
           // The one date is the planning (calendar only) or the deadline (the plan in Planner).
           const due = src.dateIs === 'planning' ? ps : deadline;
           const created = await GT(googleAcctOf(src)).create(src.id, { title: title.trim(), ...(due ? { due: dueToGoogle(due) } : {}) });
+          if (created && created.id) made = taskKey('gtasks', created.id);
           if (ps && (src.dateIs !== 'planning' || !isDateOnly(ps)) && created && created.id) planInPlanner(created.id, ps, pe);
           if (created && isTempId(created.id)) offlineTask = withDateModel(taskFromGoogleTasks(created, { projectId, listId: src.id, listName: src.title, plans: get().planning.plans }), sourceDateModel(src), get().planning.plans);
         } else {
@@ -1254,13 +1258,14 @@ export const useStore = create((set, get) => {
           const { user } = await get().ensureClickUp(acctOf(src));
           const due = src.dateIs === 'planning' ? ps : deadline;
           const created = await CU(acctOf(src)).create(src.id, { name: title.trim(), ...(due ? dueToClickUp(due, user.timezone) : {}), ...(src.mine && user.id ? { assignees: [user.id] } : {}) });
+          if (created && created.id) made = taskKey('clickup', created.id);
           if (ps && src.dateIs !== 'planning' && created && created.id) planInPlanner(created.id, ps, pe);
           if (created && isTempId(created.id)) offlineTask = withDateModel(taskFromClickUp({ ...created, list: { id: src.id, name: src.title } }, { projectId, plans: get().planning.plans, tz: user.timezone }), sourceDateModel(src), get().planning.plans);
         }
         if (offlineTask) set((s) => ({ tasks: { ...s.tasks, [sid]: { ...(s.tasks[sid] || { error: null, loading: false }), list: [...(s.tasks[sid]?.list || []), offlineTask] } } }));
         else await get().loadTasks();
         toast(t('quickAdd.done'));
-        return true;
+        return made || true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
         return null;
