@@ -51,6 +51,7 @@
     <string name="schedule_nothing">Niets gepland</string>
     <string name="all_day">Hele dag</string>
     <string name="no_end">Geen einde</string>
+    <string name="no_time">Geen uur</string>
     <string name="day_empty">Niets gepland</string>
     <string name="choose_date">Kies een datum</string>
     <string name="loading">Laden…</string>

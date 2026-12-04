@@ -569,7 +569,10 @@ running entries as stopped (Toggl stops them itself).
   project's time slots that have not ended (soonest first, at most 10, and the one the task is in):
   picking one puts the task into it, "Geen" plans it on its own at the slot's start for its own
   length; while it is in a slot the start and end are not shown. A task linked to a meeting shows
-  "Afspraak" with the meeting's title and a cross that unlinks it. There are no buttons Inplannen,
+  "Afspraak" with the meeting's title and a cross that unlinks it. On Android the deadline and the planning are one row each (Wim, 2026-12-05): a
+  button with the day and times opens one picker with tabs for the day, Begin and Einde (the
+  deadline: the day and its time), each with the date picker or time dial and a button that
+  takes the time away (Hele dag, Geen einde, Geen uur). There are no buttons Inplannen,
   Planning bewaren or Terug naar Taken and no help texts. Every platform keeps the whole task panel
   (title, notes, status, deadline and Wanneer) as a draft and saves it with the one "Bewaren"
   (Wim, 2026-12-04: save live only where that makes sense). A date field that is typed in only

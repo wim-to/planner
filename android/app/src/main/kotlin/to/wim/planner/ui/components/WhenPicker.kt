@@ -1,0 +1,216 @@
+package to.wim.planner.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import to.wim.planner.R
+import to.wim.planner.data.model.PlanFields
+import to.wim.planner.data.model.PlanForm
+import to.wim.planner.ui.Format
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.util.Locale
+
+private const val DAY_END = 24 * 60
+
+/** The part of [WhenPickerDialog] on screen. */
+private enum class WhenPart { DAY, START, END }
+
+/**
+ * "Za 6 dec, 10:00–11:00": a day with its optional start and end, as the Wanneer rows show it.
+ * [noEnd]: the end is not shown (a service that keeps only a start).
+ */
+fun whenText(f: PlanFields, empty: String, noEnd: Boolean = false): String {
+    val day = f.day ?: return empty
+    val start = f.start ?: return Format.dayMedium(day)
+    val end = f.end?.takeIf { !noEnd }?.let { "–" + Format.minuteLabel(it % DAY_END) } ?: ""
+    return Format.dayMedium(day) + ", " + Format.minuteLabel(start) + end
+}
+
+/**
+ * One compact row for a day with an optional time (Wim, 2026-12-05: the Wanneer card took too much
+ * room): the label, a button with the day and times that opens [WhenPickerDialog], and a cross
+ * that clears it. [withStart]/[withEnd]: whether the picker offers a start and an end.
+ */
+@Composable
+fun WhenRow(
+    label: String,
+    f: PlanFields,
+    empty: String,
+    clearLabel: String,
+    withStart: Boolean,
+    withEnd: Boolean,
+    noStart: String,
+    onPick: (PlanFields) -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+    noEnd: Boolean = false,
+    today: LocalDate = LocalDate.now(),
+) {
+    var open by remember { mutableStateOf(false) }
+    val text = whenText(f, empty, noEnd)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        OutlinedButton(
+            onClick = { open = true },
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 16.dp),
+            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $text" },
+        ) {
+            Icon(Icons.Outlined.Event, null, Modifier.size(ButtonDefaults.IconSize))
+            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+            Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (f.day != null) IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, clearLabel) }
+    }
+    if (open) {
+        WhenPickerDialog(f, withStart, withEnd && !noEnd, noStart, today, onPick = onPick, onDismiss = { open = false })
+    }
+}
+
+/**
+ * The day and its times in one picker (Wim, 2026-12-05): segmented tabs for the day, the start and
+ * (for a planning) the end, each showing its value, with Material's date picker or time dial below.
+ * Choosing the start or end tab sets that time (a start keeps the planning's length, PlanForm); the
+ * text button under the dial takes it away again ([noStart]: "Hele dag" for a planning, "Geen" for a
+ * deadline; "Geen einde" for the end). OK applies everything at once.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WhenPickerDialog(
+    initial: PlanFields,
+    withStart: Boolean,
+    withEnd: Boolean,
+    noStart: String,
+    today: LocalDate,
+    onPick: (PlanFields) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var f by remember { mutableStateOf(initial.copy(day = initial.day ?: today)) }
+    var part by remember { mutableStateOf(WhenPart.DAY) }
+    // The picker takes its first weekday from the locale; the "fw" keyword sets Planner's own.
+    val base = LocalConfiguration.current.locales[0]
+    val weekStart = LocalWeekStart.current
+    val locale = remember(base, weekStart) {
+        Locale.Builder().setLocale(base).setUnicodeLocaleKeyword("fw", FIRST_WEEKDAY[(weekStart - 1).coerceIn(0, 6)]).build()
+    }
+    val dateState = remember(locale) {
+        DatePickerState(locale = locale, initialSelectedDateMillis = f.day!!.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    }
+    LaunchedEffect(dateState.selectedDateMillis) {
+        dateState.selectedDateMillis?.let { ms -> f = f.copy(day = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()) }
+    }
+    val parts = listOfNotNull(WhenPart.DAY, WhenPart.START.takeIf { withStart }, WhenPart.END.takeIf { withStart && withEnd && f.start != null })
+    val select = { p: WhenPart ->
+        if (p == WhenPart.START && f.start == null) f = PlanForm.withStart(f, 9 * 60)
+        if (p == WhenPart.END && f.end == null) f.start?.let { s -> f = f.copy(end = (s + PlanForm.DEFAULT_MINUTES).coerceAtMost(DAY_END)) }
+        part = p
+    }
+    val valid = PlanForm.valid(f)
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = {
+                onPick(f)
+                onDismiss()
+            }, enabled = valid) { Text(stringResource(R.string.action_ok)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    ) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (parts.size > 1) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
+                    parts.forEachIndexed { i, p ->
+                        val text = when (p) {
+                            WhenPart.DAY -> Format.dayMedium(f.day!!)
+                            WhenPart.START -> f.start?.let(Format::minuteLabel) ?: noStart
+                            WhenPart.END -> f.end?.let { Format.minuteLabel(it % DAY_END) } ?: stringResource(R.string.no_end)
+                        }
+                        SegmentedButton(
+                            selected = part == p,
+                            onClick = { select(p) },
+                            shape = SegmentedButtonDefaults.itemShape(i, parts.size),
+                            icon = {},
+                            label = { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
+                }
+                // The end tab only while there is a start; an end that is not after the start can't be saved.
+                if (!valid) Text(stringResource(R.string.error_end_before_start), Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            when (part) {
+                WhenPart.DAY -> DatePicker(dateState, title = null, headline = null, showModeToggle = false)
+                WhenPart.START -> key(WhenPart.START) {
+                    val m = f.start ?: (9 * 60)
+                    val ts = rememberTimePickerState(m / 60, m % 60, is24Hour = Format.timeFormat != "12h")
+                    LaunchedEffect(ts.hour, ts.minute) {
+                        val v = ts.hour * 60 + ts.minute
+                        if (f.start != null && v != f.start) f = PlanForm.withStart(f, v)
+                    }
+                    Column(Modifier.padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TimePicker(ts)
+                        TextButton(onClick = {
+                            f = PlanForm.withStart(f, null)
+                            part = WhenPart.DAY
+                        }) { Text(noStart) }
+                    }
+                }
+                WhenPart.END -> key(WhenPart.END) {
+                    val m = (f.end ?: DAY_END) % DAY_END
+                    val ts = rememberTimePickerState(m / 60, m % 60, is24Hour = Format.timeFormat != "12h")
+                    LaunchedEffect(ts.hour, ts.minute) {
+                        val v = (ts.hour * 60 + ts.minute).let { if (it == 0) DAY_END else it }
+                        if (f.end != null && v != f.end) f = f.copy(end = v)
+                    }
+                    Column(Modifier.padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TimePicker(ts)
+                        TextButton(onClick = {
+                            f = f.copy(end = null)
+                            part = WhenPart.START
+                        }) { Text(stringResource(R.string.no_end)) }
+                    }
+                }
+            }
+        }
+    }
+}

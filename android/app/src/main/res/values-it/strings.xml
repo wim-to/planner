@@ -51,6 +51,7 @@
     <string name="schedule_nothing">Niente in programma</string>
     <string name="all_day">Tutto il giorno</string>
     <string name="no_end">Nessuna fine</string>
+    <string name="no_time">Nessun orario</string>
     <string name="day_empty">Niente in programma</string>
     <string name="choose_date">Scegli una data</string>
     <string name="loading">Caricamento…</string>

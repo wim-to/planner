@@ -31,7 +31,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.input.ImeAction
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.ui.components.InputSheet
-import to.wim.planner.ui.components.DeadlineTimeButton
+import to.wim.planner.ui.components.WhenRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -821,16 +821,25 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
                 contentPadding = PaddingValues(0.dp),
             )
         }
+        // Day and time in one row and one picker (Wim, 2026-12-05).
         if (hasDeadline) SheetRow(Icons.Outlined.Flag) {
-            Text(stringResource(R.string.field_deadline), Modifier.weight(1f))
-            DatePickerButton(stringResource(R.string.field_deadline), deadline, deadline?.let(Format::dayMedium) ?: stringResource(R.string.none), { deadline = it })
-            if (deadline != null) IconButton(onClick = { deadline = null; deadlineMinute = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
-        }
-        if (hasDeadline && NewKinds.deadlineHasTime(target?.second)) {
-            SheetRow(null) {
-                Text(stringResource(R.string.field_deadline_time), Modifier.weight(1f))
-                DeadlineTimeButton(deadlineMinute, enabled = deadline != null, onChange = { deadlineMinute = it })
-            }
+            val withTime = NewKinds.deadlineHasTime(target?.second)
+            WhenRow(
+                stringResource(R.string.field_deadline),
+                PlanFields(deadline, deadlineMinute.takeIf { withTime && deadline != null }, null),
+                empty = stringResource(R.string.none),
+                clearLabel = stringResource(R.string.action_clear),
+                withStart = withTime,
+                withEnd = false,
+                noStart = stringResource(R.string.no_time),
+                onPick = { p ->
+                    deadline = p.day
+                    deadlineMinute = p.start.takeIf { withTime }
+                },
+                onClear = { deadline = null; deadlineMinute = null },
+                modifier = Modifier.weight(1f),
+                today = Dates.dayOf(model.now, zone),
+            )
         }
         PlanRows(planFields, { planFields = it }, slot, { slot = it }, slots, model, dayOnly)
         val defs = fields
@@ -855,20 +864,31 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
 }
 
 /**
- * Wanneer on the new-task form, with the rules of the task screen (PlanForm): Planning (with
- * Vandaag, Morgen and the next week's first day while there is none), Begin (empty = the whole
- * day), Einde and the project's time slots.
+ * Wanneer on the new-task form, with the rules of the task screen (PlanForm): Planning as one row
+ * whose picker holds the day, Begin (empty = the whole day) and Einde (empty = only a start), with
+ * Vandaag, Morgen and the next week's first day while there is none; and the project's time slots.
  */
 @Composable
 private fun PlanRows(f: PlanFields, onFields: (PlanFields) -> Unit, slot: CalEvent?, onSlot: (CalEvent?) -> Unit, slots: List<CalEvent>, model: CalendarModel, dayOnly: Boolean = false) {
     val zone = model.zone
+    // The day, start and end in one row and one picker (Wim, 2026-12-05).
     SheetRow(Icons.Outlined.Schedule) {
-        Text(stringResource(R.string.planning), Modifier.weight(1f))
-        DatePickerButton(stringResource(R.string.planning), f.day, f.day?.let(Format::dayMedium) ?: stringResource(R.string.not_planned), { d ->
-            onFields(PlanForm.withDay(f, d))
-            if (slot != null && Dates.dayOf(slot.start, zone) != d) onSlot(null)
-        })
-        if (f.day != null) IconButton(onClick = { onFields(PlanForm.withDay(f, null)); onSlot(null) }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_unplan)) }
+        WhenRow(
+            stringResource(R.string.planning),
+            f,
+            empty = stringResource(R.string.not_planned),
+            clearLabel = stringResource(R.string.action_unplan),
+            withStart = !dayOnly,
+            withEnd = true,
+            noStart = stringResource(R.string.all_day),
+            onPick = { picked ->
+                if (slot != null && picked != f) onSlot(null)
+                onFields(picked)
+            },
+            onClear = { onFields(PlanForm.withDay(f, null)); onSlot(null) },
+            modifier = Modifier.weight(1f),
+            today = Dates.dayOf(model.now, zone),
+        )
     }
     if (f.day == null) {
         val locale = LocalConfiguration.current.locales[0]
@@ -883,22 +903,6 @@ private fun PlanRows(f: PlanFields, onFields: (PlanFields) -> Unit, slot: CalEve
                     SuggestionChip(onClick = { onFields(PlanForm.withDay(f, day)) }, label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp))
                 }
             }
-        }
-    } else if (slot == null && !dayOnly) {
-        val start = f.start
-        SheetRow(null) {
-            Text(stringResource(R.string.field_start), Modifier.weight(1f))
-            TimePickerButton(stringResource(R.string.field_start), start ?: 9 * 60, { onFields(PlanForm.withStart(f, it)) }, text = start?.let(Format::minuteLabel) ?: stringResource(R.string.all_day))
-            if (start != null) IconButton(onClick = { onFields(PlanForm.withStart(f, null)) }) { Icon(Icons.Rounded.Close, stringResource(R.string.all_day)) }
-        }
-        if (start != null) {
-            val end = f.end
-            SheetRow(null) {
-                Text(stringResource(R.string.field_end), Modifier.weight(1f))
-                TimePickerButton(stringResource(R.string.field_end), (end ?: (start + PlanForm.DEFAULT_MINUTES)).coerceAtMost(24 * 60 - 1), { onFields(f.copy(end = if (it == 0) 24 * 60 else it)) }, text = end?.let { Format.minuteLabel(it % (24 * 60)) } ?: stringResource(R.string.no_end))
-                if (end != null) IconButton(onClick = { onFields(f.copy(end = null)) }) { Icon(Icons.Rounded.Close, stringResource(R.string.no_end)) }
-            }
-            if (!PlanForm.valid(f)) Text(stringResource(R.string.error_end_before_start), Modifier.padding(start = 40.dp), color = MaterialTheme.colorScheme.error)
         }
     }
     if (slots.isNotEmpty()) {

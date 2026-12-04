@@ -527,7 +527,7 @@ fun ConfirmDialog(title: String, text: String?, confirm: String, onConfirm: () -
 /** The first day of the week from the settings (1 = Monday … 7 = Sunday), for the date pickers. */
 val LocalWeekStart = staticCompositionLocalOf { 1 }
 
-private val FW = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+internal val FIRST_WEEKDAY = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 /** Material's date picker in a dialog, the dates as UTC midnight as the picker expects. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -537,7 +537,7 @@ fun DatePickerDialogFor(day: LocalDate?, onPick: (LocalDate) -> Unit, onDismiss:
     val base = LocalConfiguration.current.locales[0]
     val weekStart = LocalWeekStart.current
     val locale = remember(base, weekStart) {
-        Locale.Builder().setLocale(base).setUnicodeLocaleKeyword("fw", FW[(weekStart - 1).coerceIn(0, 6)]).build()
+        Locale.Builder().setLocale(base).setUnicodeLocaleKeyword("fw", FIRST_WEEKDAY[(weekStart - 1).coerceIn(0, 6)]).build()
     }
     val state = remember(locale) {
         DatePickerState(

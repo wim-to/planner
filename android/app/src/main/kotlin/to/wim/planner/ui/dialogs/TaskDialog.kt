@@ -107,7 +107,7 @@ import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.DatePickerButton
 import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.SectionTitle
-import to.wim.planner.ui.components.TimePickerButton
+import to.wim.planner.ui.components.WhenRow
 import to.wim.planner.viewmodel.PlannerViewModel
 
 /** What the task screen holds while it is open: the loaded choices and what was changed. Kept over a rotation. */
@@ -616,25 +616,60 @@ private fun WhenSection(
         val minute = NewKinds.deadlineMinute(task.deadlineFull, zone)
         ReadOnlyRow(stringResource(R.string.field_deadline), day?.let { Format.dayMedium(it) + (minute?.let { m -> ", " + Format.minuteLabel(m) } ?: "") } ?: stringResource(R.string.none))
     }
-    if (hasDeadline && deadlineEditable) DateRow(stringResource(R.string.field_deadline), deadline, stringResource(R.string.none), stringResource(R.string.action_clear), onDeadline)
-    if (hasDeadline && deadlineEditable && withTime) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.field_deadline_time), Modifier.weight(1f))
-        DeadlineTimeButton(deadlineMinute, enabled = deadline != null, onChange = onDeadlineMinute)
-    }
+    // Day and time in one row and one picker (Wim, 2026-12-05).
+    if (hasDeadline && deadlineEditable) WhenRow(
+        stringResource(R.string.field_deadline),
+        PlanFields(deadline, deadlineMinute.takeIf { withTime && deadline != null }, null),
+        empty = stringResource(R.string.none),
+        clearLabel = stringResource(R.string.action_clear),
+        withStart = withTime,
+        withEnd = false,
+        noStart = stringResource(R.string.no_time),
+        onPick = { p ->
+            onDeadline(p.day)
+            if (withTime) onDeadlineMinute(p.start)
+        },
+        onClear = {
+            onDeadline(null)
+            if (withTime) onDeadlineMinute(null)
+        },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(start = 16.dp, end = 4.dp),
+        today = Dates.dayOf(model.now, zone),
+    )
     if (!canPlan && f.day != null) {
         val time = f.start?.let { st -> ", " + Format.minuteLabel(st) + if (!GtaskTimes.startOnly(task) && f.end != null) "–" + Format.minuteLabel(f.end!! % (24 * 60)) else "" } ?: ""
         ReadOnlyRow(stringResource(R.string.planning), Format.dayMedium(f.day!!) + time)
     }
     if (canPlan) {
-    DateRow(stringResource(R.string.planning), f.day, stringResource(R.string.not_planned), stringResource(R.string.action_unplan)) { day ->
-        var next = PlanForm.withDay(f, day)
-        // Out of its slot onto a day of its own: it keeps the length it has in the slot.
-        if (draft.slot != null && day != null && next.start != null) {
-            next = PlanForm.withStart(next.copy(end = next.start!! + ownMinutes()), next.start)
-        }
-        if (day == null || draft.slot?.let { Dates.dayOf(it.start, zone) } != day) draft.slot = null
-        draft.fields = next
-    }
+    // The day, start and end in one row and one picker (Wim, 2026-12-05).
+    WhenRow(
+        stringResource(R.string.planning),
+        f,
+        empty = stringResource(R.string.not_planned),
+        clearLabel = stringResource(R.string.action_unplan),
+        withStart = !dayOnly,
+        withEnd = true,
+        noStart = stringResource(R.string.all_day),
+        noEnd = GtaskTimes.startOnly(task),
+        onPick = { picked ->
+            var next = picked
+            val inSlot = draft.slot
+            if (inSlot != null && next != f) {
+                // Out of its slot onto another day at the same hours: it keeps the length it has in the slot.
+                if (next.day != f.day && next.start == f.start && next.end == f.end && next.start != null) {
+                    next = PlanForm.withStart(next.copy(end = next.start!! + ownMinutes()), next.start)
+                }
+                draft.slot = null
+            }
+            draft.fields = next
+        },
+        onClear = {
+            draft.fields = PlanForm.withDay(f, null)
+            draft.slot = null
+        },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(start = 16.dp, end = 4.dp),
+        today = Dates.dayOf(model.now, zone),
+    )
     if (f.day == null) {
         val today = Dates.dayOf(model.now, zone)
         val locale = LocalConfiguration.current.locales[0]
@@ -647,28 +682,6 @@ private fun WhenSection(
                 }
                 SuggestionChip(onClick = { draft.fields = PlanForm.withDay(f, day) }, label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp))
             }
-        }
-    } else if (draft.slot == null && !dayOnly) {
-        val start = f.start
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.field_start), Modifier.weight(1f))
-            TimePickerButton(
-                stringResource(R.string.field_start),
-                start ?: 9 * 60,
-                { draft.fields = PlanForm.withStart(f, it) },
-                text = start?.let(Format::minuteLabel) ?: stringResource(R.string.all_day),
-            )
-            if (start != null) IconButton(onClick = { draft.fields = PlanForm.withStart(f, null) }) { Icon(Icons.Rounded.Close, stringResource(R.string.all_day)) }
-        }
-        if (start != null) {
-            val end = f.end
-            // Planned in Google Tasks: Google has only a start, so no end to show.
-            if (!GtaskTimes.startOnly(task)) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.field_end), Modifier.weight(1f))
-                TimePickerButton(stringResource(R.string.field_end), (end ?: (start + PlanForm.DEFAULT_MINUTES)).coerceAtMost(24 * 60 - 1), { draft.fields = f.copy(end = if (it == 0) 24 * 60 else it) }, text = end?.let { Format.minuteLabel(it % (24 * 60)) } ?: stringResource(R.string.no_end))
-                if (end != null) IconButton(onClick = { draft.fields = f.copy(end = null) }) { Icon(Icons.Rounded.Close, stringResource(R.string.no_end)) }
-            }
-            if (!PlanForm.valid(f)) Text(stringResource(R.string.error_end_before_start), Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.error)
         }
     }
     if (slots.isNotEmpty() && !dayOnly) {
@@ -708,16 +721,6 @@ private fun ReadOnlyRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
         Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-/** A labelled date with its picker and a cross that empties it. */
-@Composable
-private fun DateRow(label: String, day: LocalDate?, empty: String, clearLabel: String, onPick: (LocalDate?) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
-        DatePickerButton(label, day, day?.let(Format::dayMedium) ?: empty, { onPick(it) })
-        if (day != null) IconButton(onClick = { onPick(null) }) { Icon(Icons.Rounded.Close, clearLabel) }
     }
 }
 
