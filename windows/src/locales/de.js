@@ -669,7 +669,7 @@ export default {
   'gtt.errOtherAccount': 'Planner nutzt keine Aufgabenlisten dieses Google-Kontos. Füge zuerst eine seiner Listen als Quelle hinzu.',
   'gtt.matched': '{matched} der {rows} Aufgaben unten in Planner erkannt.',
   'gtt.notInPlanner': 'nicht in Planner',
-  'gtt.samples': 'Aufbau wiederkehrender Aufgaben (für Claude, ohne Text)',
+  'gtt.more': 'noch {count}-mal geplant',
   'gtt.errExpired': 'Google akzeptiert die Anmeldung nicht mehr. Verbinde erneut.',
   'gtt.errUnreachable': 'Die Google-Anmeldung ist nicht erreichbar. Versuche es später erneut.',
   'gtt.errInvalid': 'Gib eine E-Mail-Adresse und das oauth_token ein.',

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { accessForm, decodeSchedule, decodeSync, dechunk, exchangeForm, handleGtaskTimes, parseAuthText, parseHttp, publicId, skeleton, storeKey } from './gtasktimes.js';
+import { accessForm, decodeSchedule, decodeSync, dechunk, exchangeForm, handleGtaskTimes, parseAuthText, parseHttp, publicId, storeKey } from './gtasktimes.js';
 import { unseal } from './tokens.js';
 
 const SECRET = 's'.repeat(40);
@@ -30,7 +30,7 @@ const SYNC_ANSWER = JSON.stringify([
     [
       ['private-list', ['Mijn taken']],
       ['private-noon', [null, 'Noon', null, [2026, 11, 15]], ['1794680001', 0], 'private-list', null, null, null, [null, 7], [[null, [2026, 11, 15], [12], 'Europe/Brussels', null, [1794740400]]], null],
-      ['private-weekly', [null, 'Weekly', null, [2026, 11, 16], null, null, null, null, null, [[1, 'WEEKLY']]], ['1794680001', 0], 'private-list', null, null, null, [null, 3], [[null, [2026, 11, 16], null, 'Europe/Brussels', null, [1794787200]]], null],
+      ['private-weekly', [null, 'Weekly', null, [2026, 11, 16], null, null, null, null, null, 'series-1', 1], ['1794680001', 0], 'private-list', null, null, null, [null, 3], [[null, [2026, 11, 16], null, 'Europe/Brussels', null, [1794787200]]], null],
       ['private-done', [1, 'Done', null, null], ['1794680001', 0], 'private-list', null, null, null, [null, 2], null, null],
     ],
   ],
@@ -108,26 +108,15 @@ test('decodeSync: tasks by public id and private id, with time, repeat and done'
   const { tasks, lists, listCount } = decodeSync(`)]}'\n${SYNC_ANSWER}`);
   assert.deepEqual([...lists].sort(), [publicId('private-list'), 'private-list'].sort());
   assert.equal(listCount, 1);
-  assert.deepEqual(tasks[publicId('private-noon')], { raw: 'private-noon', title: 'Noon', list: publicId('private-list'), date: '2026-11-15', time: '12:00', tz: 'Europe/Brussels', at: 1794740400, done: false, recurring: false, rule: null });
+  assert.deepEqual(tasks[publicId('private-noon')], { raw: 'private-noon', title: 'Noon', list: publicId('private-list'), date: '2026-11-15', time: '12:00', tz: 'Europe/Brussels', at: 1794740400, done: false, recurring: false, series: null });
   const weekly = tasks[publicId('private-weekly')];
   assert.equal(weekly.time, null);
   assert.equal(weekly.date, '2026-11-16');
   assert.equal(weekly.recurring, true);
-  assert.equal(weekly.rule, '[[1,"WEEKLY"]]');
+  assert.equal(weekly.series, 'series-1');
   assert.equal(tasks[publicId('private-done')].done, true);
   assert.equal(tasks[publicId('private-done')].date, null);
   assert.throws(() => decodeSync('<html>'));
-});
-
-test('skeleton keeps the layout and hides the text; samples hold repeating tasks only', () => {
-  const sk = skeleton(['abc', [null, 'abc', 3, ['x']]]);
-  assert.equal(sk[0], sk[1][1]);
-  assert.ok(sk[0].startsWith('#') && !sk[0].includes('abc'));
-  assert.deepEqual(sk[1].slice(2, 3), [3]);
-  assert.notEqual(skeleton('x'), skeleton('y'));
-  const { samples } = decodeSync(`)]}'\n${SYNC_ANSWER}`);
-  assert.equal(samples.length, 1);
-  assert.equal(samples[0][0], skeleton('private-weekly'));
 });
 
 test('connect exchanges the cookie, checks the account and stores the sign-in sealed', async () => {

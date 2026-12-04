@@ -669,7 +669,7 @@ export default {
   'gtt.errOtherAccount': 'Planner uses no task lists of this Google account. Add one of its lists as a source first.',
   'gtt.matched': '{matched} of the {rows} tasks below recognised in Planner.',
   'gtt.notInPlanner': 'not in Planner',
-  'gtt.samples': 'Layout of repeating tasks (for Claude, without text)',
+  'gtt.more': '{count} more planned',
   'gtt.errExpired': 'Google no longer accepts the sign-in. Connect again.',
   'gtt.errUnreachable': 'Google’s sign-in can’t be reached. Try again later.',
   'gtt.errInvalid': 'Fill in an email address and the oauth_token.',
