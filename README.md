@@ -1,0 +1,135 @@
+# Emulator test results
+
+129 of 129 checks passed.
+
+| | Flow | Step | Detail | Screen |
+|---|---|---|---|---|
+| ✅ | start | opens | view = week | [start-opens.png](shots/start-opens.png) |
+| ✅ | start | date | anchor = 2026-12-14 | [start-date.png](shots/start-date.png) |
+| ✅ | start | tasks-sheet | shows Taken after 5 s | [start-tasks-sheet.png](shots/start-tasks-sheet.png) |
+| ✅ | week-swipe | flick-to-2026-12-21 | anchor = 2026-12-21 | [week-swipe-flick-to-2026-12-21.png](shots/week-swipe-flick-to-2026-12-21.png) |
+| ✅ | week-swipe | flick-to-2026-12-28 | anchor = 2026-12-28 | [week-swipe-flick-to-2026-12-28.png](shots/week-swipe-flick-to-2026-12-28.png) |
+| ✅ | week-swipe | flick-to-2027-01-04 | anchor = 2027-01-04 | [week-swipe-flick-to-2027-01-04.png](shots/week-swipe-flick-to-2027-01-04.png) |
+| ✅ | week-swipe | drag-back-to-2026-12-28 | anchor = 2026-12-28 | [week-swipe-drag-back-to-2026-12-28.png](shots/week-swipe-drag-back-to-2026-12-28.png) |
+| ✅ | week-swipe | drag-back-to-2026-12-21 | anchor = 2026-12-21 | [week-swipe-drag-back-to-2026-12-21.png](shots/week-swipe-drag-back-to-2026-12-21.png) |
+| ✅ | week-swipe | drag-back-to-2026-12-14 | anchor = 2026-12-14 | [week-swipe-drag-back-to-2026-12-14.png](shots/week-swipe-drag-back-to-2026-12-14.png) |
+| ✅ | week-swipe | fast-to-2026-12-21 | anchor = 2026-12-21 | [week-swipe-fast-to-2026-12-21.png](shots/week-swipe-fast-to-2026-12-21.png) |
+| ✅ | week-swipe | fast-to-2026-12-28 | anchor = 2026-12-28 | [week-swipe-fast-to-2026-12-28.png](shots/week-swipe-fast-to-2026-12-28.png) |
+| ✅ | week-swipe | thumb-to-2027-01-04 | anchor = 2027-01-04 | [week-swipe-thumb-to-2027-01-04.png](shots/week-swipe-thumb-to-2027-01-04.png) |
+| ✅ | week-swipe | thumb-to-2027-01-11 | anchor = 2027-01-11 | [week-swipe-thumb-to-2027-01-11.png](shots/week-swipe-thumb-to-2027-01-11.png) |
+| ✅ | week-swipe | thumb-back-to-2027-01-04 | anchor = 2027-01-04 | [week-swipe-thumb-back-to-2027-01-04.png](shots/week-swipe-thumb-back-to-2027-01-04.png) |
+| ✅ | week-swipe | thumb-back-to-2026-12-28 | anchor = 2026-12-28 | [week-swipe-thumb-back-to-2026-12-28.png](shots/week-swipe-thumb-back-to-2026-12-28.png) |
+| ✅ | week-swipe | burst-forward | anchor = 2027-02-01 | [week-swipe-burst-forward.png](shots/week-swipe-burst-forward.png) |
+| ✅ | week-swipe | burst-back | anchor = 2026-12-28 | [week-swipe-burst-back.png](shots/week-swipe-burst-back.png) |
+| ✅ | week-swipe | busy-week | shows Kerstvakantie after 5 s | [week-swipe-busy-week.png](shots/week-swipe-busy-week.png) |
+| ✅ | views | view | tapped Weergave | [views-view.png](shots/views-view.png) |
+| ✅ | views | day | tapped Dag | [views-day.png](shots/views-day.png) |
+| ✅ | views | day-view | view = day | [views-day-view.png](shots/views-day-view.png) |
+| ✅ | views | day-next | anchor = 2026-12-29 | [views-day-next.png](shots/views-day-next.png) |
+| ✅ | views | view-2 | tapped Weergave | [views-view-2.png](shots/views-view-2.png) |
+| ✅ | views | three-days | tapped 3 dagen | [views-three-days.png](shots/views-three-days.png) |
+| ✅ | views | three-days-view | view = 3day | [views-three-days-view.png](shots/views-three-days-view.png) |
+| ✅ | views | view-3 | tapped Weergave | [views-view-3.png](shots/views-view-3.png) |
+| ✅ | views | month | tapped Maand | [views-month.png](shots/views-month.png) |
+| ✅ | views | month-view | view = month | [views-month-view.png](shots/views-month-view.png) |
+| ✅ | views | month-next-shows | shows 31 januari after 6 s | [views-month-next-shows.png](shots/views-month-next-shows.png) |
+| ✅ | views | month-next | anchor = 2027-01-01 | [views-month-next.png](shots/views-month-next.png) |
+| ✅ | views | view-4 | tapped Weergave | [views-view-4.png](shots/views-view-4.png) |
+| ✅ | views | schedule | tapped Planning | [views-schedule.png](shots/views-schedule.png) |
+| ✅ | views | schedule-view | view = schedule | [views-schedule-view.png](shots/views-schedule-view.png) |
+| ✅ | views | schedule-scroll | scrolled down | [views-schedule-scrolled.png](shots/views-schedule-scrolled.png) |
+| ✅ | views | view-5 | tapped Weergave | [views-view-5.png](shots/views-view-5.png) |
+| ✅ | views | week | tapped Week | [views-week.png](shots/views-week.png) |
+| ✅ | views | week-view | view = week | [views-week-view.png](shots/views-week-view.png) |
+| ✅ | views | filter | tapped Agenda | [views-filter.png](shots/views-filter.png) |
+| ✅ | views | filter-open | shows Agenda's after 5 s | [views-filter-open.png](shots/views-filter-open.png) |
+| ✅ | views | today | tapped Vandaag | [views-today.png](shots/views-today.png) |
+| ✅ | views | today-date | anchor = 2026-12-04 | [views-today-date.png](shots/views-today-date.png) |
+| ✅ | items | open-event | tapped Stand-up | [items-open-event.png](shots/items-open-event.png) |
+| ✅ | items | event-details | shows Stand-up after 4 s | [items-event-details.png](shots/items-event-details.png) |
+| ✅ | items | tasks | tapped Taken | [items-tasks.png](shots/items-tasks.png) |
+| ✅ | items | tasks-list | shows Offerte uitwerken after 4 s | [items-tasks-list.png](shots/items-tasks-list.png) |
+| ✅ | items | open-task | tapped Facturen nakijken | [items-open-task.png](shots/items-open-task.png) |
+| ✅ | items | task-details | shows Status after 5 s | [items-task-details.png](shots/items-task-details.png) |
+| ✅ | items | time | tapped Tijd | [items-time.png](shots/items-time.png) |
+| ✅ | items | time-running | shows Offerte uitwerken after 5 s | [items-time-running.png](shots/items-time-running.png) |
+| ✅ | more | calendar | tapped Kalender | [more-calendar.png](shots/more-calendar.png) |
+| ✅ | more | new | tapped Nieuw | [more-new.png](shots/more-new.png) |
+| ✅ | more | search | tapped Zoeken | [more-search.png](shots/more-search.png) |
+| ✅ | more | search-result | shows Offerte uitwerken after 5 s | [more-search-result.png](shots/more-search-result.png) |
+| ✅ | more | settings | tapped Instellingen | [more-settings.png](shots/more-settings.png) |
+| ✅ | more | settings-open | shows Accounts after 5 s | [more-settings-open.png](shots/more-settings-open.png) |
+| ✅ | more | settings-accounts-page | tapped Accounts | [more-settings-accounts-page.png](shots/more-settings-accounts-page.png) |
+| ✅ | more | settings-gtasktimes | shows Echte uren van Google Tasks (geavanceerd) after 5 s | [more-settings-gtasktimes.png](shots/more-settings-gtasktimes.png) |
+| ✅ | more | settings-projects-page | tapped Projecten | [more-settings-projects-page.png](shots/more-settings-projects-page.png) |
+| ✅ | more | settings-projects | shows Klant Delta after 4 s | [more-settings-projects.png](shots/more-settings-projects.png) |
+| ✅ | more | settings-overview | shows Meldingen after 4 s | [more-settings-overview.png](shots/more-settings-overview.png) |
+| ✅ | forms | new | tapped Nieuw | [forms-new.png](shots/forms-new.png) |
+| ✅ | forms | new-event | tapped Afspraak | [forms-new-event.png](shots/forms-new-event.png) |
+| ✅ | forms | title | tapped Titel toevoegen | [forms-title.png](shots/forms-title.png) |
+| ✅ | forms | typed | shows Rotatietest after 5 s | [forms-typed.png](shots/forms-typed.png) |
+| ✅ | forms | kept-turned | shows Rotatietest after 6 s | [forms-kept-turned.png](shots/forms-kept-turned.png) |
+| ✅ | forms | kept-upright | shows Rotatietest after 5 s | [forms-kept-upright.png](shots/forms-kept-upright.png) |
+| ✅ | forms | close | tapped Sluiten | [forms-close.png](shots/forms-close.png) |
+| ✅ | forms | discard-asks | shows Wijzigingen weggooien? after 4 s | [forms-discard-asks.png](shots/forms-discard-asks.png) |
+| ✅ | forms | keep | tapped Verder bewerken | [forms-keep.png](shots/forms-keep.png) |
+| ✅ | forms | still-typed | shows Rotatietest after 5 s | [forms-still-typed.png](shots/forms-still-typed.png) |
+| ✅ | forms | close-again | tapped Sluiten | [forms-close-again.png](shots/forms-close-again.png) |
+| ✅ | forms | discard | tapped Weggooien | [forms-discard.png](shots/forms-discard.png) |
+| ✅ | forms | settings | tapped Instellingen | [forms-settings.png](shots/forms-settings.png) |
+| ✅ | forms | accounts-page | tapped Accounts | [forms-accounts-page.png](shots/forms-accounts-page.png) |
+| ✅ | forms | sign-out | tapped Afmelden | [forms-sign-out.png](shots/forms-sign-out.png) |
+| ✅ | forms | sign-out-asks | shows Afmelden bij Planner? after 4 s | [forms-sign-out-asks.png](shots/forms-sign-out-asks.png) |
+| ✅ | forms | sign-out-cancel | tapped Annuleren | [forms-sign-out-cancel.png](shots/forms-sign-out-cancel.png) |
+| ✅ | forms | still-signed-in | shows Afmelden after 4 s | [forms-still-signed-in.png](shots/forms-still-signed-in.png) |
+| ✅ | block-menu | today | tapped Vandaag | [block-menu-today.png](shots/block-menu-today.png) |
+| ✅ | block-menu | meeting-clone | the menu shows Kopiëren als tijdslot after 3 s | [block-menu-meeting-clone.png](shots/block-menu-meeting-clone.png) |
+| ✅ | block-menu | meeting-no-convert | the menu doesn't offer Omzetten naar tijdslot | [block-menu-meeting-no-convert.png](shots/block-menu-meeting-no-convert.png) |
+| ✅ | block-menu | event-convert | the menu shows Omzetten naar tijdslot after 2 s | [block-menu-event-convert.png](shots/block-menu-event-convert.png) |
+| ✅ | block-menu | event-clone | the menu shows Kopiëren als tijdslot after 3 s | [block-menu-event-clone.png](shots/block-menu-event-clone.png) |
+| ✅ | block-menu | resize-preview | shows 12:30–14: after 4 s | [block-menu-resize-preview.png](shots/block-menu-resize-preview.png) |
+| ✅ | block-menu | still-day | view = day | [block-menu-still-day.png](shots/block-menu-still-day.png) |
+| ✅ | drag-all-day | dropped | the task is in the all-day row (y 469, the row at 427) | [drag-all-day-after.png](shots/drag-all-day-after.png) |
+| ✅ | offline | online | shows Verjaardag Lies after 5 s | [offline-online.png](shots/offline-online.png) |
+| ✅ | offline | kept | shows Verjaardag Lies after 5 s | [offline-kept.png](shots/offline-kept.png) |
+| ✅ | offline | cloud | shows Offline after 4 s | [offline-cloud.png](shots/offline-cloud.png) |
+| ✅ | offline | kept-again | shows Verjaardag Lies after 5 s | [offline-kept-again.png](shots/offline-kept-again.png) |
+| ✅ | widget | placed | the widget shows Verjaardag Lies after 7 s | [widget-placed.png](shots/widget-placed.png) |
+| ✅ | widget | after-kill | the widget shows Verjaardag Lies after 10 s | [widget-after-kill.png](shots/widget-after-kill.png) |
+| ✅ | widget | after-refresh | the widget shows Verjaardag Lies after 11 s | [widget-after-refresh.png](shots/widget-after-refresh.png) |
+| ✅ | widget | offline-refresh | the widget shows Verjaardag Lies after 11 s | [widget-offline-refresh.png](shots/widget-offline-refresh.png) |
+| ✅ | widget | after-doze | the widget shows Verjaardag Lies after 10 s | [widget-after-doze.png](shots/widget-after-doze.png) |
+| ✅ | widget | after-reboot | the widget shows Verjaardag Lies after 12 s | [widget-after-reboot.png](shots/widget-after-reboot.png) |
+| ✅ | widget | after-reboot-refresh | the widget shows Verjaardag Lies after 10 s | [widget-after-reboot-refresh.png](shots/widget-after-reboot-refresh.png) |
+| ✅ | widget | online-again | the widget shows Verjaardag Lies after 11 s | [widget-online-again.png](shots/widget-online-again.png) |
+| ✅ | widget | after-update | the widget shows Verjaardag Lies after 11 s | [widget-after-update.png](shots/widget-after-update.png) |
+| ✅ | widget | after-reboot-rare | the widget shows Verjaardag Lies after 11 s | [widget-after-reboot-rare.png](shots/widget-after-reboot-rare.png) |
+| ✅ | widget | after-update-rare | the widget shows Verjaardag Lies after 12 s | [widget-after-update-rare.png](shots/widget-after-update-rare.png) |
+| ✅ | widget | after-reboot-restricted | the widget shows Verjaardag Lies after 11 s | [widget-after-reboot-restricted.png](shots/widget-after-reboot-restricted.png) |
+| ✅ | widget | after-update-restricted | the widget shows Verjaardag Lies after 12 s | [widget-after-update-restricted.png](shots/widget-after-update-restricted.png) |
+| ✅ | sheets | tasks | tapped Taken | [sheets-tasks.png](shots/sheets-tasks.png) |
+| ✅ | sheets | tasks-filter | tapped Taken filteren | [sheets-tasks-filter.png](shots/sheets-tasks-filter.png) |
+| ✅ | sheets | tasks-filter-still | Klaar stays at 941 2211 | [sheets-tasks-filter-still.png](shots/sheets-tasks-filter-still.png) |
+| ✅ | sheets | new-task | tapped Nieuwe taak | [sheets-new-task.png](shots/sheets-new-task.png) |
+| ✅ | sheets | new-task-still | Sluiten stays at 692 2211 | [sheets-new-task-still.png](shots/sheets-new-task-still.png) |
+| ✅ | sheets | new-task-close | tapped Sluiten | [sheets-new-task-close.png](shots/sheets-new-task-close.png) |
+| ✅ | sheets | time | tapped Tijd | [sheets-time.png](shots/sheets-time.png) |
+| ✅ | sheets | time-filter | tapped Tijd filteren | [sheets-time-filter.png](shots/sheets-time-filter.png) |
+| ✅ | sheets | time-filter-still | Klaar stays at 941 2211 | [sheets-time-filter-still.png](shots/sheets-time-filter-still.png) |
+| ✅ | sheets | new-timer | tapped Timer starten | [sheets-new-timer.png](shots/sheets-new-timer.png) |
+| ✅ | sheets | new-timer-still | Annuleren stays at 552 2211 | [sheets-new-timer-still.png](shots/sheets-new-timer-still.png) |
+| ✅ | sheets | new-timer-cancel | tapped Annuleren | [sheets-new-timer-cancel.png](shots/sheets-new-timer-cancel.png) |
+| ✅ | sheets | calendar | tapped Kalender | [sheets-calendar.png](shots/sheets-calendar.png) |
+| ✅ | sheets | sheet-up | the Taken sheet is up | [sheets-sheet-up.png](shots/sheets-sheet-up.png) |
+| ✅ | sheets | away | tapped Tijd | [sheets-away.png](shots/sheets-away.png) |
+| ✅ | sheets | back-on-calendar | tapped Kalender | [sheets-back-on-calendar.png](shots/sheets-back-on-calendar.png) |
+| ✅ | sheets | sheet-down-again | shows Nieuw after 4 s | [sheets-sheet-down-again.png](shots/sheets-sheet-down-again.png) |
+| ✅ | sheets | sheet-up-again | the Taken sheet is up |  |
+| ✅ | sheets | calendar-again | tapped Kalender | [sheets-calendar-again.png](shots/sheets-calendar-again.png) |
+| ✅ | sheets | sheet-down-on-tap | shows Nieuw after 5 s | [sheets-sheet-down-on-tap.png](shots/sheets-sheet-down-on-tap.png) |
+| ✅ | dark | week-of-28-december | anchor = 2026-12-28 | [dark-week-of-28-december.png](shots/dark-week-of-28-december.png) |
+| ✅ | dark | all-day | shows Oudejaarsavond after 5 s | [dark-all-day.png](shots/dark-all-day.png) |
+| ✅ | empty | opens | view = week | [empty-opens.png](shots/empty-opens.png) |
+| ✅ | health | offline | no offline notice |  |
+| ✅ | health | crashes | no crash or freeze in logcat |  |
+| ✅ | health | running | the app still runs |  |
