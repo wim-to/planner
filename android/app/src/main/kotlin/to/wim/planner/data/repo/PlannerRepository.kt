@@ -1127,11 +1127,12 @@ class PlannerRepository(
                         val timed = values.ps != null && !Dates.isDateOnly(values.ps)
                         val inGoogle = values.ps != null && (timed || task.gTime != null) && writeGoogleTime(task, values.ps)
                         val id = TaskDates.planKey(task)
-                        val keep = timed && !(inGoogle && values.pe == null)
+                        // A repeating task keeps its whole planning in Planner, a day too (Google's stays as it is).
+                        val keep = values.ps != null && (timed || task.gRecurring) && !(inGoogle && values.pe == null)
                         if (keep || _planning.value.plans.containsKey(id)) {
                             updatePlanning { doc -> doc.copy(plans = if (keep) doc.plans + (id to values) else doc.plans - id) }
                         }
-                        replaceTask(updated.copy(serviceDate = values.ps?.let { GtaskTimes.dayAndTime(it, z)?.first }))
+                        if (!task.gOnly) replaceTask(updated.copy(serviceDate = values.ps?.let { GtaskTimes.dayAndTime(it, z)?.first }))
                         if (inGoogle) applyGoogleTimes()
                     }
                     else -> clickupFor(task).updateTask(task.rawId, ClickUpClient.planFields(values.ps, clickUpZone(task)))

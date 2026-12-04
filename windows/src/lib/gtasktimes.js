@@ -89,6 +89,10 @@ export function withGoogleTime(task, index, plans = {}) {
   const entry = googleEntry(index, task, day);
   if (!entry) return task;
   const out = { ...task, gDay: day, gRecurring: !!entry.recurring };
+  // A repeating task keeps the planning Planner gave it: Google's time can't be changed from
+  // Planner, so Planner's own day and time win over it (Wim, 2026-12-04).
+  const own = task.planWhere === 'service' && entry.recurring ? plans[task.id] : null;
+  if (own && own.ps) return { ...out, ps: own.ps, pe: own.pe || null };
   if (!entry.time || entry.at == null) return out;
   const at = new Date(entry.at * 1000);
   if (task.planWhere === 'service') {

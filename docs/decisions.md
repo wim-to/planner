@@ -1173,3 +1173,12 @@ Wim decided on the open points of the check:
 Wim: "the theme is different from Assistant's widget (white instead of blue-ish)". The widgets'
 background is the launcher's widget tone on Android 12+ (accent2 50, 800 in the dark, Glance's
 `widgetBackground`) instead of the app's near-white surface, with 28dp corners.
+
+## 2026-12-04: A repeating Google task keeps Planner's own planning
+
+Wim noticed he could change the time of a repeating Google task in Planner. Planner can't write a
+repeating task's time to Google, so the change went to Planner's `plans` but Google's time was put
+back over it on the next read. Now a repeating task with a planning in Planner keeps it (day and
+time), only in Planner; without one it shows Google's day and time. This applies when the source's
+date is the planning; with the date as the deadline, the planning was already Planner's own.
+

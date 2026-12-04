@@ -65,13 +65,23 @@ test('googleEntry: by id (either form), else by title and day; never another day
   assert.equal(googleEntry(index, { src: 'clickup', id: 'pub1' }, '2026-12-05'), null);
 });
 
-test('withGoogleTime: the planning gets Google\'s time with the plan\'s length; a deadline gets the time', () => {
+test('withGoogleTime: the planning gets Google\'s time; a repeating task keeps Planner\'s own; a deadline gets the time', () => {
   const index = timesIndex(TIMES);
-  const planned = withGoogleTime({ src: 'gtasks', id: 'api', title: 'Afval', planWhere: 'service', serviceDate: '2026-12-06', ps: '2026-12-06', pe: null }, index, { api: { ps: '2026-12-06T09:00:00+01:00', pe: '2026-12-06T09:30:00+01:00' } });
+  const task = { src: 'gtasks', id: 'api', title: 'Afval', planWhere: 'service', serviceDate: '2026-12-06', ps: '2026-12-06', pe: null };
+  const planned = withGoogleTime(task, index);
   assert.equal(new Date(planned.ps).getTime(), new Date(2026, 11, 6, 20, 0).getTime());
-  assert.equal((new Date(planned.pe) - new Date(planned.ps)) / 60000, 30);
+  assert.equal((new Date(planned.pe) - new Date(planned.ps)) / 60000, 60);
   assert.equal(planned.gRecurring, true);
   assert.equal(planned.gTime, '20:00');
+  // Planned in Planner (another day and time): Planner's planning stays, Google's can't change.
+  const own = withGoogleTime(task, index, { api: { ps: '2026-12-07T09:00:00+01:00', pe: '2026-12-07T09:30:00+01:00' } });
+  assert.equal(own.ps, '2026-12-07T09:00:00+01:00');
+  assert.equal(own.pe, '2026-12-07T09:30:00+01:00');
+  assert.equal(own.gRecurring, true);
+  // A task that doesn't repeat gets Google's time with the plan's length.
+  const once = withGoogleTime({ src: 'gtasks', id: 'pub1', title: 'Bellen', planWhere: 'service', serviceDate: '2026-12-05', ps: '2026-12-05', pe: null }, index, { pub1: { ps: '2026-12-05T09:00:00+01:00', pe: '2026-12-05T09:30:00+01:00' } });
+  assert.equal(new Date(once.ps).getTime(), new Date(2026, 11, 5, 14, 30).getTime());
+  assert.equal((new Date(once.pe) - new Date(once.ps)) / 60000, 30);
   const deadline = withGoogleTime({ src: 'gtasks', id: 'pub1', title: 'Bellen', planWhere: 'planner', deadline: '2026-12-05' }, index);
   assert.equal(new Date(deadline.deadline).getTime(), new Date(2026, 11, 5, 14, 30).getTime());
   assert.equal(deadline.gDay, '2026-12-05');
