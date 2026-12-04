@@ -59,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -504,12 +505,13 @@ private fun WhenSection(
     }
     if (f.day == null) {
         val today = Dates.dayOf(model.now, zone)
+        val locale = LocalConfiguration.current.locales[0]
         FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PlanForm.quickDays(today, model.settings.weekStart).forEachIndexed { i, day ->
                 val label = when (i) {
                     0 -> stringResource(R.string.today)
                     1 -> stringResource(R.string.group_tomorrow)
-                    else -> day.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault()).replaceFirstChar { it.titlecase() }
+                    else -> day.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, locale).replaceFirstChar { it.titlecase(locale) }
                 }
                 SuggestionChip(onClick = { draft.fields = PlanForm.withDay(f, day) }, label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp))
             }
