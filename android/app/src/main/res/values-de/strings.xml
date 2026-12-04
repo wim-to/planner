@@ -62,7 +62,6 @@
     <string name="kind_task">Aufgabe</string>
     <string name="time">Zeit</string>
     <string name="kind_timer">Timer</string>
-    <string name="new_event">Neuer Termin</string>
     <string name="new_timer">Neuer Timer</string>
     <string name="search">Suchen</string>
     <string name="search_hint">Aufgaben und Termine durchsuchen</string>

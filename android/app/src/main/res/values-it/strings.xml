@@ -62,7 +62,6 @@
     <string name="kind_task">Attività</string>
     <string name="time">Tempo</string>
     <string name="kind_timer">Timer</string>
-    <string name="new_event">Nuovo evento</string>
     <string name="new_timer">Nuovo timer</string>
     <string name="search">Cerca</string>
     <string name="search_hint">Cerca attività ed eventi</string>

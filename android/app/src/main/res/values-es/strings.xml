@@ -62,7 +62,6 @@
     <string name="kind_task">Tarea</string>
     <string name="time">Tiempo</string>
     <string name="kind_timer">Temporizador</string>
-    <string name="new_event">Nuevo evento</string>
     <string name="new_timer">Nuevo temporizador</string>
     <string name="search">Buscar</string>
     <string name="search_hint">Buscar tareas y eventos</string>

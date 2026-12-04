@@ -1288,3 +1288,13 @@ as Android does after 10 minutes in the background. "Out of sight" is minimized 
 tray on Windows (two new main-process events, `hide` and `minimize`, sent as `window:away`) and a
 hidden tab on the website; only losing the focus to another window next to it does not count, so
 a glance at another app keeps the place. An open side panel also keeps it, so nothing typed is lost.
+
+## 2026-12-05: A widget's "+" asks what to make
+
+Wim: "The + on a widget: first choose what to make." The "+" on the Vandaag, Planning and Agenda
+en taken widgets used to open a new appointment straight away. It now opens the app with the same
+choice "+" offers there (Afspraak, Tijdslot, Taak and, with time tracking, Timer), in the Material 3
+bottom sheet that a tap on a free time in the calendar already uses, without a time line; the
+chosen form then starts as from "+" in the app. A bottom sheet and not a dialog, because dialogs
+are only for yes/no/OK. The Timer widget's start button keeps opening the new-timer form at once:
+it is a start button, not a "+".

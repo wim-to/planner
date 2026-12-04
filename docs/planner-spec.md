@@ -598,7 +598,7 @@ running entries as stopped (Toggl stops them itself).
   The only other ones are Taken's "Nieuwe taak" and Tijd's "Timer starten" buttons (Wim,
   2026-12-02), which open the same forms; there are none in the top bar; the play button on a task card or in its panel still starts a timer for that task
   (the panel's opens Timer in "+" with the task filled in). The mini-timer (no "+") keeps a "Nieuwe
-  timer" button, and the tray's "Timer starten", N and the widgets open "+" with the right kind.
+  timer" button, and the tray's "Timer starten" and N open "+" with the right kind; a widget's "+" opens the choice itself (Android).
 - **Pop-ups only for yes / no / OK** (Wim, 2026-11-29: "Popups enkel gebruiken voor ja/nee/ok
   dialogen, niet voor input, daarvoor gebruiken we de zijbalken"): every form opens in the side
   panel on Windows/web (new item, the stop form, Tonen, Zoeken, Settings and its Notion database
@@ -798,7 +798,7 @@ running entries as stopped (Toggl stops them itself).
 - **Android widgets** (Wim, 2026-11-28: as many as useful; Jetpack Glance, M3, dynamic colour,
   resizable, light/dark, all text translated, tap opens the right screen):
   1. **Vandaag**: today's agenda (events, slots with their tasks, planned tasks) with a now marker;
-     header with date and "+" (new appointment). Resizes from 2×2 (next 3 items) to 4×4+.
+     header with date and "+", which opens the app with the same choice as "+" there (Afspraak, Tijdslot, Taak, Timer) in a bottom sheet, then that form (Wim, 2026-12-05; also on Planning and Agenda en taken). Resizes from 2×2 (next 3 items) to 4×4+.
   2. **Volgende**: compact 2×1/3×1 "next item" (title, time, countdown) and the running timer if any.
   3. **Taken**: deadline-ordered list (Te laat, Vandaag, Morgen, …) like the Taken panel; tap a
      task = open it; play button = start timer. Configurable: project filter.
@@ -806,8 +806,8 @@ running entries as stopped (Toggl stops them itself).
      button that opens the new-timer form (as Time Tracker's widget, if any; else new).
   5. **Week**: 4×2+ seven-day overview with dots/bars per day and the day's load.
   6. **Planning** (Wim, 2026-11-28, like Google Agenda's Planning widget): a scrollable list of
-     everything in the next 14 days, per day (only days with something on them), "+" for a new
-     appointment; tap a day heading to open that day.
+     everything in the next 14 days, per day (only days with something on them), "+" (the choice, as
+     on Vandaag); tap a day heading to open that day.
   7. **Agenda en taken**: today's agenda, then the open tasks that are overdue or due today, with
      the play button.
   Colours (Wim, 2026-12-03): on Android 12 and later the phone's Material You colours, from the
