@@ -1,0 +1,148 @@
+# Design of Planner
+
+This app's own design choices. They apply to this app only (see CLAUDE.md, "Decisions stay in this repository"). Everything not covered here follows Material 3 (the material-design-3-ui skill).
+
+- Seed `#F04438` (red), green tertiary (`#16A34A`) for Start when a workspace has no colour.
+- Signature element: the timer. The elapsed time sits on a nine-lobed cookie shape (the
+  Material 3 Expressive shape Snoozer's toggle uses), on both the idle and the running screen:
+  idle it stands still at 00:00:00; running it turns slowly and springs in when the timer
+  starts, over the same slowly breathing glow as Snoozer's snoozing screen. No progress ring:
+  a running timer has no target. Start and Stop are Material 3 Expressive medium buttons
+  (56dp, Title Medium label, 24dp icon), round, tightening to 12dp corners while pressed. They
+  sit on the cookie's bottom edge, overlapping it by half their height, as a FAB anchored to a
+  surface does: labelled, full size, and never over the time. Because they sit on the cookie
+  they are never see-through: busy, they keep their colour with a spinner; unavailable, they
+  take a solid grey.
+- Idle and running share one layout, top to bottom: preset chips; the workspace as the
+  screen's title (Headline Small, its colour dot; idle, a button opening the workspace menu,
+  each workspace with its dot); the cookie with Start or Stop; one card (`AppShapes.Group`)
+  holding every timer field; the lists.
+- Presets are made and changed in one place: the pen after the preset chips opens Manage
+  presets (a list row per preset: its name over its workspace with colour dot, a pen to edit
+  and a drag handle to move it within its workspace), with New preset as a dialog action. New and Edit open a full-screen editor: the name
+  on top on its own, then a card (`AppShapes.Group`) with what the preset fills in (workspace,
+  description, extra fields; required ones marked but not enforced); editing adds Remove
+  preset at the bottom, with a confirmation. A new preset starts from the timer form.
+  Before the first preset, a "New preset" chip stands in for the chips.
+- The card's fields are standard outlined fields with the field's name as its own floating
+  label: description, start time (and end time while running), extra fields. Idle, the start
+  time is empty ("Now") unless the user picks one for a timer they forgot to start.
+- List sections (Active timers, Recent time entries) start with a Title Medium heading and
+  are set apart by space, not dividers. Their entries are list rows (at least 56dp high, icon
+  buttons with full 48dp touch targets), not a card each; a recent entry shows its workspace
+  colour as a dot at the start.
+- Preset chips keep Material's 48dp touch target.
+- Start is green and Stop is red whatever the theme or wallpaper colours (a workspace colour
+  replaces the green), so their meaning never depends on Dynamic color.
+- The icon is a round dial in orange → red → magenta with a white elapsed-time slice (35%
+  opaque), a white hand and a white pivot. On Android it sits on a white background; on
+  Windows (app, taskbar, installer) it stands on its own, bare, with no background. The tray shows
+  the same dial, grey while idle and in the running workspace's colour. The Android launcher
+  shortcuts show it in the workspace colour on white.
+- The launcher icon comes from `windows/scripts/generate-icons.cjs` (`npm run icons`), which
+  also draws the Windows icons. Edit the artwork there, not the generated XML.
+- The Windows app is described in its own section below. Its timer follows the same order in Fluent
+  terms (Subtitle workspace title as a drop-down button, the time in Title Large on a card with
+  Start or Stop as the card's action, a card with every field; presets made and edited from
+  Manage presets), so the two apps are recognisably the same.
+
+### Planner on Windows and the web
+
+The bullets above describe the Time Tracker for Notion Android app still in `android/`. Planner's
+Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
+
+- Segoe UI Variable, 4 to 8 px corner radius, accent `#2D7FF9`; text and fills on the accent use
+  `#1A66D9` (white on it is 5.3:1). Light and dark follow the system unless chosen in Settings.
+  Every text pair in `src/index.css` is checked for 4.5:1.
+- The icon is d-kalender-taart: a calendar page with a pie-chart slice.
+- Layout: a top bar (brand, main tabs, the running timer, search, new, refresh, settings), the
+  calendar with its own toolbar inside its frame (Vandaag, arrows, the period as the page title,
+  views, the Agenda filter; Wim, 2026-12-03), and a Taken / Tijd sidebar from 900 px (the
+  button that opens Taken as a board sits on the tab row); under 900
+  px the sidebar becomes a dock at the bottom that folds away. Under 600 px Vandaag is a calendar icon (as in Google
+  Calendar) and the period and the view list get shorter (ending in …) rather than wrapping.
+- A block takes its calendar's colour, or its project's colour for tasks and time slots. Kinds of
+  appointment are told apart by an icon (plain, meeting with guests, time slot with its tasks), not
+  by colour alone. Past blocks are faded; the current time is a red line; tracked time shows as a
+  thin bar beside each day. The time line on a block is the text colour mixed 85% into the surface,
+  not the lighter secondary text, so it reads on every tint. While events load, a small ring shows
+  in the calendar toolbar, in a place that is always kept free so the toolbar does not jump.
+- A task card has a drag handle (`ReOrderDotsVertical16Regular`) after its colour bar, shown on
+  hover or keyboard focus (always on touch screens); the whole card drags.
+  Task rows inside a time slot or meeting in the calendar show the same handle, small, before
+  the title.
+- Side panels open on the right and close with Esc. Esc closes only what is on top (a menu, a
+  colour palette, a question, then the panel under it; `lib/layers.js`), and a question always
+  shows in front of the panel it came from. The focus moves into a panel or pop-up when it opens
+  and back to where it was when it closes; where a panel covers the page (under 900 px, the mini
+  timer) Tab stays inside it. Anything that changes other people's calendars (guests) or removes
+  data asks first; most changes offer Ongedaan maken.
+- On a touch screen every button, field, menu row and day in the small calendar is at least 44 px
+  high (`pointer: coarse` in `src/index.css`).
+- An empty list says why and offers the way out: no task or time source yet (Naar instellingen),
+  nothing with these filters (Filters wissen), or a failed load (one message for all sources).
+- A required extra field carries "* verplicht" after its name; its error shows under the field.
+- One "+" in the top bar makes everything new (Afspraak · Tijdslot · Taak · Timer as a segmented
+  choice at the top of its side panel); no other "new" buttons elsewhere. A drag on the empty grid
+  opens the same panel for that time. The mini timer, which has no top bar, keeps "Nieuwe timer".
+- Pop-ups only for a yes / no / OK question and the shortcut list; every input (new item, stop
+  form, Tonen, Zoeken, Settings and its Notion and ClickUp pickers) opens in a side panel.
+- One side panel design for all of them, built once (`SidePanel` in `components/ui.jsx`; no
+  panel has its own layout CSS): 420 px wide on the right under the top bar (full width under
+  900 px), a header with the title on the left and Sluiten (×) on the right, a scrolling body with
+  14 px between fields (labels above the fields, `Field`; a form is `PanelForm`), and a footer with
+  the actions (`PanelActions`) on one line: the primary action first on the left, then the other
+  actions, and the icon actions and delete or discard together on the far right. Long labels
+  shorten rather than wrap. A picker opened from a panel (Settings' Notion database or ClickUp
+  list) is the same panel on top of it.
+
+### Planner on Android
+
+Planner's Android app (`android/`) follows Material 3 with its own seed `#2D7FF9`, so it looks
+the same as Windows and the web on every phone. Settings › Weergave offers a Dynamic color
+switch on Android 12+ (device-only, off by default).
+
+- Top app bar: menu, the month as the title (the year only when it isn't this year) as a button
+  that opens a date picker, Vandaag, previous, next, search. On wide windows (840dp and up) the
+  view switch (Dag / 3 dagen / Week / Maand) is a segmented button in the bar; on a phone it is
+  in the drawer, where the chosen view has a filled icon.
+- Calendar blocks are tonal: the calendar or project colour mixed into the surface (20% light,
+  38% dark) with a thin border in the colour and onSurface text, so text reads on any colour.
+  Time slots use a lighter tint and a dashed border; events shown as free have a dashed border;
+  planned tasks are a plain surface with a 1.5dp border in the project colour. Today is a primary
+  circle; the current time is an error-coloured line with a dot.
+- Month: weeks are separated by a hairline, not a box per day; the chosen day is a
+  secondaryContainer tile with 12dp corners.
+- Tasks: rows show a status icon (open, busy, done) in the project colour, the title, then the
+  project's dot and name, the deadline (error colour when late) and the planning. Group headings
+  are Title Small with the number of open tasks. Loading shows still placeholder rows; no
+  projects or no open tasks show the empty state (`EmptyState`).
+- The + button, the one way to make something new, opens a menu of extended FABs over a scrim
+  (Afspraak, Tijdslot, Taak, Timer, each with its icon); it closes with back, a tap outside or
+  the button itself (which turns into a close button). A tap on a free time in the calendar
+  opens the same choice in a bottom sheet, at that time. No other "new task" or "new timer"
+  buttons (Taken, the Tijd screen and the top bar have none). While Taken is pulled up, + rides on
+  the sheet's top edge instead of the sheet sliding under it.
+- The new-task sheet leads each row with an icon, as the event editor (title, where, deadline,
+  the database's other properties with an icon per type, link, planning).
+- A time slot's tasks are list rows (at least 64dp): a drag handle in the icon column, the title
+  over the project's dot and name, and remove; a lifted row takes surfaceContainerHigh.
+- Pop-ups (AlertDialog) only for a yes / no / OK question; input goes in a bottom sheet or a
+  full-screen form. Every bottom sheet is the one `InputSheet` (`ui/components/Common.kt`): a
+  Title Large heading, the fields 8dp apart with 24dp side margins, then the buttons at the end
+  in Material's order (Cancel or Back, then the primary action on the right). The system's date and
+  time pickers stay as they are. The running timer is a secondaryContainer
+  bar with the time in tabular figures.
+- Settings: a large top app bar with back; switches and checkboxes take the whole row; Theme is a
+  segmented button and Language a dropdown (exposed dropdown field, too many options for a row); the chosen colour in the colour picker carries a check.
+- Search: a rounded search field; results start with a 40dp tile in the item's colour with a task
+  or event icon.
+- Closing a form with changes asks first ("Wijzigingen weggooien?": Weggooien or Verder
+  bewerken). A field's error sits under the field in the error colour with an icon
+  (`ErrorText`); a list that failed to load shows the message with Opnieuw proberen.
+- Touch targets are at least 48dp, also the handle that changes a block's length in the day
+  views and the task rows of a time slot in the Planning view.
+- On wide windows the Taken sheet and the Tijd screen keep a readable column of at most 640dp
+  (`readableWidth`, `ui/theme/Layout.kt`), centred.
+- Tijd without a project that keeps time shows the empty state (`EmptyState`) with a button to Settings.
+- Widgets use the app's own light and dark colour schemes on a rounded surface.

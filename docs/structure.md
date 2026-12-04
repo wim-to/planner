@@ -13,7 +13,6 @@ planner/
 │       └── release.yml               Version → Windows installer + Android APK → GitHub Release
 ├── .gitignore                        Build outputs (windows/dist, web/dist, release/), keystores, .env
 ├── CLAUDE.md                         Rules for Claude Code sessions
-├── DESIGN.md                         Design language shared with the sibling apps
 ├── LICENSE                           Copyright notice: all rights reserved, no open-source licence
 ├── PRIVACY.md                        Privacy policy (same text as web/public/privacy.html)
 ├── README.md
