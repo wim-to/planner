@@ -233,9 +233,8 @@ function Accounts() {
             <div className="list">
               {svc === 'google' && (
                 <div className="list-row">
-                  <span className="grow ellipsis">
-                    <strong>{google ? (main && main.name) || primary || t('account.connected') : t(accounts.google?.expired ? 'account.expired' : 'account.notConnected')}</strong>
-                    <br />
+                  <span className="grow">
+                    <strong className="ellipsis" style={{ display: 'block' }}>{google ? (main && main.name) || primary || t('account.connected') : t(accounts.google?.expired ? 'account.expired' : 'account.notConnected')}</strong>
                     <span className={`small ${!google && accounts.google?.expired ? 'text-danger' : 'muted'}`}>{google ? t('account.main') : signingIn === 'google' ? t('settings.signingIn') : t('account.mainHint')}</span>
                   </span>
                   {google ? (

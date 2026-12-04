@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildReport, findByLabel, findOption, labelMatches, normalize, parseSteps, pickPageTarget, shotName, slug, textShown } from './screenshots-lib.mjs';
+import { backdrop, buildReport, findByLabel, findOption, labelMatches, normalize, parseSteps, pickPageTarget, shotName, slug, textShown } from './screenshots-lib.mjs';
 
 // A tiny stand-in for the page: elements with the few properties findByLabel reads.
 const el = (props) => ({ tagName: 'BUTTON', textContent: '', disabled: false, getAttribute: (name) => props.attrs?.[name] ?? null, getClientRects: () => (props.hidden ? [] : [{}]), ...props });
@@ -102,4 +102,9 @@ test('buildReport counts passed steps, links screenshots and keeps cells on one 
   assert.match(report, /\| ✅ \| Dutch\\\|light \| Home \| one two \| \[01-home\.png\]\(shots\/01-home\.png\) \|/);
   assert.match(report, /\| ❌ \| Dutch \| Click \| no button \| {2}\|/);
   assert.match(buildReport([]), /No steps ran\./);
+});
+
+test('backdrop stands in for Mica: dark behind a dark page, light behind a light one', () => {
+  assert.deepEqual(backdrop(true), { r: 32, g: 32, b: 32, a: 1 });
+  assert.deepEqual(backdrop(false), { r: 243, g: 243, b: 243, a: 1 });
 });
