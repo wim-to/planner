@@ -125,24 +125,24 @@ it. A ClickUp or Google Tasks source has one date; `dateIs` says whether it is t
 - both dates: as before, planning and deadline in the service;
 - deadline only: the planning is kept in Planner's `planning` document (`plans`, section 4);
 - planning only: the task is shown in the calendar only (no deadline, not in the Taken deadline
-  buckets) and planning it writes the service's date. Google Tasks keeps a day only (its API can
-  neither read nor write a time, so a time set in Google's own app can't reach Planner): a time
-  planned in Planner is kept in the `planning` document (`plans`) next to Google's day and goes
-  onto that day, also when the day is moved in Google (Wim, 2026-12-03). **Google Tasks times
-  (advanced option, Wim 2026-12-04, every platform, off until connected):** Settings › Accounts ›
-  Google › "Echte uren van Google Tasks (geavanceerd)" connects an unofficial Google access on the
-  server (`/gtasktimes/`, `worker/src/gtasktimes.js`, docs/decisions.md) with a temporary
-  `oauth_token` pasted once, for the Google account whose lists are Planner sources (also an extra
-  one). Then Google's real time goes onto the task (the planning, or the deadline), matched by id or,
-  for an occurrence of a repeating task, by title and day; a time changed in Planner is written to
-  Google, except for a repeating task, whose time stays in `plans`. The option sits under the
-  Google account it reads. Google tasks appear only once Google's times are read (the last ones are
-  cached), never first without their time (Wim, 2026-12-04). Repeating tasks the Tasks API leaves
-  out come from this access: per series its first open occurrence, which Planner plans but doesn't
-  complete, delete or edit (done in Google Tasks; Wim, 2026-12-04); Openen in Google Tasks opens
-  tasks.google.com for them. A Google task planned in Google Tasks shows only its start, never an
-  end (Google keeps none); planned in Planner it keeps its end (Wim, 2026-12-04). A repeating task
-  moved in Planner keeps that day and time in `plans`, over Google's time (Wim, 2026-12-04);
+  buckets) and planning it writes the service's date. The service keeps no end, so such a task shows
+  only its start, never an end (`startOnly`; its block is an hour long). Google Tasks keeps a day
+  only (its API can neither read nor write a time): without Google Tasks times the planning is a
+  day, with no start, end or time slot (Wim, 2026-12-04, see "Read-only where the service can't
+  hold it" below; before, a time was kept in `plans`, which is now ignored and removed when the
+  task is planned again). **Google Tasks times (advanced option, Wim 2026-12-04, every platform,
+  off until connected):** Settings › Accounts › Google › "Echte uren van Google Tasks
+  (geavanceerd)" connects an unofficial Google access on the server (`/gtasktimes/`,
+  `worker/src/gtasktimes.js`, docs/decisions.md) with a temporary `oauth_token` pasted once, for
+  the Google account whose lists are Planner sources (also an extra one). Then Google's real time
+  goes onto the task (the planning, or the deadline), matched by id or, for an occurrence of a
+  repeating task, by title and day; a time changed in Planner is written to Google (day and time
+  together). The option sits under the Google account it reads. Google tasks appear only once
+  Google's times are read (the last ones are cached), never first without their time (Wim,
+  2026-12-04). Repeating tasks the Tasks API leaves out come from this access: per series its first
+  open occurrence, which Planner shows read-only (completed, edited and planned in Google Tasks);
+  Openen in Google Tasks opens tasks.google.com for them. A repeating task's date and time are
+  read-only in Planner;
 - neither: the task has no dates in the service; its planning goes in the `planning` document.
 `openOnly` on every source (Wim, 2026-12-03, "Alleen onvoltooide taken", default true; missing =
 true): off, complete tasks load too (Notion: the complete pages edited in the last 90 days;
@@ -150,6 +150,29 @@ ClickUp `include_closed=true`; Google Tasks `showCompleted=true&showHidden=true`
 `mine` on a Notion source (Wim, 2026-12-03, "Alleen taken die aan mij toegewezen zijn"): only
 pages whose people property `assignee` (the first people property when null) holds the Notion user
 of the connection (`GET users/me` → `bot.owner.user.id`).
+**Read-only where the service can't hold it** (Wim, 2026-12-04: "Als het niet naar de service kan
+geschreven worden, moet het alleen-lezen zijn, punt. Voor alle services. Eén uitzondering: als de
+service geen planner datum veld heeft (notion, clickup) dan mag dat in Planner bewaard worden.").
+Every field Planner offers to change is written to the task's service; what the service can't take
+is shown as text. The only thing Planner keeps of its own is a planning for a source without a
+planning field (a Notion database without a planning property, a ClickUp or Google Tasks source
+whose one date is the deadline): `plans`. Per service (`planAccess` / `deadlineAccess`, Windows
+`lib/gtasktimes.js`, Android `GtaskTimes`):
+- Notion: title, status, deadline (day and time) and the planning property (start and end) are
+  written; the other properties are shown only. Without a planning property: planning in Planner.
+- ClickUp: title, status, people and the due date (day and time) are written; the due date as the
+  planning shows only its start (ClickUp keeps no end).
+- Google Tasks: title, notes, done and delete through the Tasks API; the date's day through the
+  Tasks API, its time only through Google Tasks times. A repeating task (`gRecurring`): its date and
+  time are read-only ("Datum en uur van een herhalende taak wijzig je in Google Tasks."). A task only
+  Google's sync service shows (`gOnly`): everything read-only. Without Google Tasks times, a planning
+  in Google's date is a day only ("Google Tasks bewaart hier alleen de dag.").
+- Google Calendar: an event in a calendar Planner can't write, or an invitation organized by someone
+  else, is shown only; it can't be dragged or resized either.
+- Toggl and the Notion time database: every field shown is written.
+A task whose planning is read-only can't be dropped on the calendar; one that takes only a day can
+be dropped on a day but not on a time, a time slot or a meeting, and isn't offered in a slot's or
+meeting's task picker. The new-task form shows a deadline only where the source keeps one.
 **Time database** (Wim, 2026-12-03): the description is always the database's title property
 (`title` follows the schema, there is no choice). `opdracht` is no longer a separate field: an
 `opdracht` from before moves into `extraProps` as the first entry, a required `relation`, and is

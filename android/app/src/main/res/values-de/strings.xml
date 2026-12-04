@@ -288,6 +288,9 @@
     <string name="gtasks_pick_list">Liste wählen</string>
     <string name="gtasks_no_lists">Keine Listen</string>
     <string name="gtasks_repeating_only">Diese wiederkehrende Aufgabe hakst du in Google Tasks ab oder änderst sie dort.</string>
+    <string name="gtasks_repeating_when">Datum und Uhrzeit einer wiederkehrenden Aufgabe änderst du in Google Tasks.</string>
+    <string name="gtasks_day_only">Google Tasks speichert hier nur den Tag.</string>
+    <string name="notice_read_only_planning">Diese Planung änderst du im Dienst der Aufgabe.</string>
     <string name="field_notes">Notizen</string>
     <string name="action_complete">Erledigen</string>
     <string name="notice_task_completed">Aufgabe erledigt</string>
@@ -570,7 +573,7 @@
     <string name="source_dates_planning_only">Das Datum ist die Planung: Diese Aufgaben stehen nur im Kalender, nicht in Aufgaben oder der Seitenleiste.</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
     <string name="gtt_title">Echte Uhrzeiten aus Google Tasks (erweitert)</string>
-    <string name="gtt_intro">Google Tasks gibt Planner nur den Tag einer Aufgabe. Damit liest und schreibt Planner auch die Uhrzeit, über den Planner-Server und einen inoffiziellen Google-Zugang. Wiederkehrende Aufgaben bekommen ihre Uhrzeit von Google, eine geänderte Uhrzeit bleibt aber in Planner.</string>
+    <string name="gtt_intro">Google Tasks gibt Planner nur den Tag einer Aufgabe. Damit liest und schreibt Planner auch die Uhrzeit, über den Planner-Server und einen inoffiziellen Google-Zugang. Wiederkehrende Aufgaben bekommen ihre Uhrzeit von Google; ändern kannst du sie in Google Tasks.</string>
     <string name="gtt_connect">Verbinden…</string>
     <string name="gtt_connect_title">Echte Uhrzeiten aus Google Tasks verbinden</string>
     <string name="gtt_warning">Dies nutzt einen inoffiziellen Zugang der Google Tasks-App. Google kann ihn jederzeit beenden. Dafür speichert der Planner-Server verschlüsselt einen Schlüssel, der Zugriff auf dein ganzes Google-Konto gibt. Trennen löscht diesen Schlüssel.</string>
@@ -582,14 +585,14 @@
     <string name="gtt_summary">%1$s, %2$s, %3$s.</string>
     <string name="gtt_connected">Verbunden: %1$s, %2$s.</string>
     <string name="gtt_disconnect_title">Echte Uhrzeiten aus Google Tasks trennen?</string>
-    <string name="gtt_disconnect_body">Der Planner-Server löscht den Schlüssel. Planner speichert Uhrzeiten dann wieder selbst.</string>
+    <string name="gtt_disconnect_body">Der Planner-Server löscht den Schlüssel. Aufgaben haben dann nur ihren Tag.</string>
     <string name="gtt_err_refused">Google lehnt diese Anmeldung ab. Hole ein neues oauth_token und versuche es erneut.</string>
     <string name="gtt_err_other_account">Planner nutzt keine Aufgabenlisten dieses Google-Kontos. Füge zuerst eine seiner Listen als Quelle hinzu.</string>
     <string name="gtt_err_expired">Google akzeptiert die Anmeldung nicht mehr. Verbinde erneut.</string>
     <string name="gtt_err_unreachable">Die Google-Anmeldung ist nicht erreichbar. Versuche es später erneut.</string>
     <string name="gtt_err_invalid">Gib eine E-Mail-Adresse und das oauth_token ein.</string>
     <string name="gtt_err_other">Etwas ist schiefgelaufen. Versuche es später erneut.</string>
-    <string name="gtt_write_failed">Die Uhrzeit steht nur in Planner, nicht in Google Tasks: %1$s</string>
+    <string name="gtt_write_failed">Die Uhrzeit wurde nicht in Google Tasks gespeichert: %1$s</string>
     <string name="gtt_err_unknown">Google zeigt die Änderung nicht. Prüfe es in Google Tasks.</string>
     <plurals name="gtt_open_tasks">
         <item quantity="one">%1$d offene Aufgabe</item>

@@ -70,14 +70,12 @@ class TaskDatesTest {
     }
 
     @Test
-    fun `a Google Tasks task keeps the time planned in Planner on Google's day`() {
-        val plan = PlanValues("2026-12-10T14:30:00+01:00", "2026-12-10T16:00:00+01:00")
-        assertEquals("2026-12-10T14:30:00+01:00" to "2026-12-10T16:00:00+01:00", TaskDates.withPlannerTime("2026-12-10", plan, zone))
-        // Moved to another day in Google: the time comes along.
-        assertEquals("2026-12-12T14:30:00+01:00" to "2026-12-12T16:00:00+01:00", TaskDates.withPlannerTime("2026-12-12", plan, zone))
-        // No plan, or a whole-day plan: a whole day.
-        assertEquals("2026-12-12" to null, TaskDates.withPlannerTime("2026-12-12", null, zone))
-        assertEquals("2026-12-12" to null, TaskDates.withPlannerTime("2026-12-12", PlanValues("2026-12-10", null), zone))
-        assertEquals(null to null, TaskDates.withPlannerTime(null, plan, zone))
+    fun `a Google Tasks task planned in Google shows Google's day, never a time of Planner's own`() {
+        // Wim, 2026-12-04: what can't be written to the service is read-only; an old plan is ignored.
+        val plans = mapOf("x" to PlanValues("2026-12-10T14:30:00+01:00", "2026-12-10T16:00:00+01:00"))
+        val t = TaskDates.withModel(task(id = "gtasks:x", kind = SourceKind.GTASKS, deadline = "2026-12-10"), DateModel(TaskDates.SERVICE, true), plans)
+        assertEquals("2026-12-10", t.ps)
+        assertEquals(null, t.pe)
+        assertEquals("2026-12-10", t.serviceDate)
     }
 }

@@ -1182,6 +1182,23 @@ back over it on the next read. Now a repeating task with a planning in Planner k
 time), only in Planner; without one it shows Google's day and time. This applies when the source's
 date is the planning; with the date as the deadline, the planning was already Planner's own.
 
+## 2026-12-04: What can't be written to the service is read-only
+
+Wim: "Als het niet naar de service kan geschreven worden, moet het alleen-lezen zijn, punt. Voor
+alle services. Eén uitzondering: als de service geen planner datum veld heeft (notion, clickup) dan
+mag dat in Planner bewaard worden." This replaces the earlier choices to keep a Google task's time
+in Planner (2026-12-03) and a repeating Google task's planning in Planner (above). Now:
+- Google Tasks with its date as the planning: the day goes to Google; a time only through Google
+  Tasks times (written with the day), otherwise the planning is a day. A failed write keeps nothing
+  in Planner. A repeating task's date and time, and everything of a task only Google's sync service
+  shows, are read-only. Old times in `plans` for these tasks are ignored and removed.
+- ClickUp's due date as the planning shows only its start, as Google's: ClickUp keeps no end.
+- The new-task form shows no deadline where the source has none.
+- An invitation organized by someone else can't be dragged on the Windows calendar (it already
+  couldn't be resized, and couldn't be edited in its panel).
+- With the date as the deadline, Google Tasks and ClickUp have no planning field, so the planning
+  stays in Planner (the exception); a repeating Google task's deadline is read-only.
+
 ## 2026-12-04: Nothing of one account reaches the next
 
 Wim asked for a check that data on a device can't end up in another account (it had happened in

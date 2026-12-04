@@ -57,6 +57,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.ListReorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -469,14 +470,15 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     if (pickingMeeting && existing != null) {
         val linked = model.state.membership.members[existing.key].orEmpty().map { it.id }.toSet()
         TaskPicker(
-            tasks = model.data.tasks.filter { t -> model.taskVisible(t) && t.id !in linked },
+            // A meeting gives the task its time: only tasks whose time Planner can write (Wim, 2026-12-04).
+            tasks = model.data.tasks.filter { t -> model.taskVisible(t) && t.id !in linked && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
             onPick = { t -> pickingMeeting = false; vm.planTask(t, Plan(existing.start, existing.end, false), existing.key) },
             onDismiss = { pickingMeeting = false },
         )
     }
     if (picking) {
         TaskPicker(
-            tasks = model.data.tasks.filter { t -> model.taskVisible(t) && slotTasks.none { it.id == t.id } && (project == null || t.projectId == project) },
+            tasks = model.data.tasks.filter { t -> model.taskVisible(t) && slotTasks.none { it.id == t.id } && (project == null || t.projectId == project) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
             onPick = { slotTasks.add(it); picking = false },
             onDismiss = { picking = false },
         )

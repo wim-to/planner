@@ -232,7 +232,7 @@ export function TaskList({ board = false }) {
   const loading = useStore((s) => Object.values(s.tasks).some((v) => v.loading));
   // A source that failed to load: its error is shown (SourceErrors), not "no open tasks".
   const failed = useStore((s) => Object.values(s.tasks).some((v) => v.error));
-  const ref = useDropTarget({ accepts: (p) => p.type === 'task' && !!p.task.ps, onDrop: (_pt, p) => unplan(p.task) });
+  const ref = useDropTarget({ accepts: (p) => p.type === 'task' && !!p.task.ps && useStore.getState().planAccess(p.task) !== 'none', onDrop: (_pt, p) => unplan(p.task) });
   const hasSources = projects.some((p) => p.sources.length);
   const filtersOn = useStore((s) => filterActive(s.device.tasksHidden, s.settings.projects) || filterOn(s.device.tasksFilter) || datesOn(s.device.tasksDates));
   return (
@@ -485,7 +485,14 @@ export function TaskForm({ title, onTitle: setTitle, start = null, end = null })
     titleRef.current?.focus();
   }, []);
   const target = options.find((o) => o.value === choice);
-  const withTime = !!target && deadlineHasTime(target.src);
+  // Only the fields the service keeps (Wim, 2026-12-04): no deadline where the source's one date is
+  // the planning or a Notion database has no deadline property; for Google Tasks' date as the
+  // planning a time only with Google Tasks times.
+  const [notionDeadline, setNotionDeadline] = useState(true);
+  const gttConnected = useStore((s) => !!s.gtaskTimes?.connected);
+  const hasDeadline = !!target && (target.src.type === 'notion' ? notionDeadline : target.src.dateIs !== 'planning');
+  const planAccess = target && target.src.type === 'gtasks' && target.src.dateIs === 'planning' && !gttConnected ? 'day' : 'all';
+  const withTime = hasDeadline && deadlineHasTime(target.src);
   const db = target && target.src.type === 'notion' ? target.src.db : null;
   const slots = target ? slotChoices(events, { slotCal, projectName: target.project.name, now: new Date(now) }) : [];
   const slot = slotId ? slots.find((ev) => ev.id === slotId) || null : null;
@@ -509,7 +516,9 @@ export function TaskForm({ title, onTitle: setTitle, start = null, end = null })
     schemaFor(db).then(
       (schema) => {
         if (!live) return;
-        const base = taskFieldDefs(schema, sourceFields(src || {}, dateProps(schema)));
+        const dates = sourceFields(src || {}, dateProps(schema));
+        setNotionDeadline(!!dates.deadline);
+        const base = taskFieldDefs(schema, dates);
         setValues(initialExtraValues(base));
         // A relation field picks from the related database's open pages (Wim, 2026-12-04).
         Promise.all(base.map((d) => (d.type === 'relation' && d.relationDb ? relationOptions(acctOf(src), d.relationDb).then((options) => ({ ...d, options }), () => d) : d))).then((defs) => live && setFields({ defs, missing: 0 }));
@@ -526,10 +535,10 @@ export function TaskForm({ title, onTitle: setTitle, start = null, end = null })
     const [projectId, i] = choice.split('#');
     setBusy(true);
     const properties = fields ? extraProperties(fields.defs, values) : {};
-    const range = newTaskPlan(when, slot);
-    const key = await createTask({ projectId, sourceIndex: Number(i), title, deadline: deadlineValue(deadline, withTime ? deadlineTime : ''), ps: range.ps, pe: range.pe, properties });
+    const range = newTaskPlan(planAccess === 'day' && when.day ? { day: when.day, start: '', end: '' } : when, planAccess === 'day' ? null : slot);
+    const key = await createTask({ projectId, sourceIndex: Number(i), title, deadline: hasDeadline ? deadlineValue(deadline, withTime ? deadlineTime : '') : null, ps: range.ps, pe: range.pe, properties });
     // Into the time slot picked, as from the task panel.
-    if (key && slot) {
+    if (key && slot && planAccess !== 'day') {
       const st = useStore.getState();
       const made = st.findTask(key);
       if (made) await st.snapIntoSlot(made, slot);
@@ -579,7 +588,9 @@ export function TaskForm({ title, onTitle: setTitle, start = null, end = null })
           slots={slots}
           slotId={slotId}
           onSlot={pickSlot}
+          access={planAccess}
           beside={
+            hasDeadline &&
             !withTime && (
               <Field label={t('task.deadline')}>
                 <DateInput value={deadline} onChange={setDeadline} />
@@ -629,7 +640,7 @@ export function DeadlineInputs({ day, time, withTime, onDay, onTime, onTimeCommi
  * the whole day) and, where the project has them, a time slot. `beside` goes next to the day (the
  * deadline), `extra` next to the time slot (the meeting).
  */
-export function PlanInputs({ when, onDay, onWhen, slots = [], slotId = '', onSlot, beside = null, extra = null, noEnd = false }) {
+export function PlanInputs({ when, onDay, onWhen, slots = [], slotId = '', onSlot, beside = null, extra = null, noEnd = false, access = 'all' }) {
   const t = useT();
   const locale = useLocale();
   const now = useStore((s) => s.now);
@@ -637,6 +648,23 @@ export function PlanInputs({ when, onDay, onWhen, slots = [], slotId = '', onSlo
   const plan = planOf(when);
   const quickLabel = (q) => (q.key === 'weekday' ? capitalize(parseAny(q.day).toLocaleDateString(locale, { weekday: 'long' })) : t(`task.${q.key}`));
   const slotLabel = (ev) => `${fmtDate(new Date(ev.start), locale)}, ${fmtTime(new Date(ev.start))}–${fmtTime(new Date(ev.end))}`;
+  // Read-only where the service can't take it (Wim, 2026-12-04): the planning as text.
+  if (access === 'none') {
+    const at = (hhmm) => fmtTime(parseAny(`${when.day}T${hhmm}`));
+    const shown = when.day ? `${fmtDate(parseAny(when.day), locale)}${when.start ? `, ${at(when.start)}${when.end && !noEnd ? `–${at(when.end)}` : ''}` : ''}` : '—';
+    return (
+      <div className="grid2">
+        {beside}
+        <Field label={t('task.planning')}>
+          <span className="input" aria-readonly="true">
+            {shown}
+          </span>
+        </Field>
+      </div>
+    );
+  }
+  // Only a day where the service keeps no time: no start, end or time slot.
+  const dayOnly = access === 'day';
   return (
     <>
       <div className="grid2">
@@ -661,7 +689,7 @@ export function PlanInputs({ when, onDay, onWhen, slots = [], slotId = '', onSlo
           ))}
         </div>
       )}
-      {when.day && !slotId && (
+      {when.day && !slotId && !dayOnly && (
         <div className="grid2">
           <Field label={t('task.start')}>
             <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
@@ -685,9 +713,9 @@ export function PlanInputs({ when, onDay, onWhen, slots = [], slotId = '', onSlo
           {t('event.endBeforeStart')}
         </p>
       )}
-      {(slots.length > 0 || extra) && (
+      {((slots.length > 0 && !dayOnly) || extra) && (
         <div className="grid2">
-          {slots.length > 0 && (
+          {slots.length > 0 && !dayOnly && (
             <Field label={t('task.slot')}>
               <select className="input" value={slotId} onChange={(e) => onSlot(e.target.value)}>
                 <option value="">{t('task.noSlot')}</option>

@@ -288,6 +288,9 @@
     <string name="gtasks_pick_list">Kies een lijst</string>
     <string name="gtasks_no_lists">Geen lijsten</string>
     <string name="gtasks_repeating_only">Deze herhalende taak vink je af of wijzig je in Google Tasks.</string>
+    <string name="gtasks_repeating_when">Datum en uur van een herhalende taak wijzig je in Google Tasks.</string>
+    <string name="gtasks_day_only">Google Tasks bewaart hier alleen de dag.</string>
+    <string name="notice_read_only_planning">Deze planning wijzig je in de dienst van de taak.</string>
     <string name="field_notes">Notities</string>
     <string name="action_complete">Voltooien</string>
     <string name="notice_task_completed">Taak voltooid</string>
@@ -570,7 +573,7 @@
     <string name="source_dates_planning_only">De datum is de planning: deze taken staan alleen in de kalender, niet in Taken of de zijbalk.</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
     <string name="gtt_title">Echte uren van Google Tasks (geavanceerd)</string>
-    <string name="gtt_intro">Google Tasks geeft Planner alleen de dag van een taak. Hiermee leest en schrijft Planner ook het uur, via de Planner-server en een onofficiële Google-toegang. Herhalende taken krijgen hun uur van Google, maar een gewijzigd uur blijft in Planner.</string>
+    <string name="gtt_intro">Google Tasks geeft Planner alleen de dag van een taak. Hiermee leest en schrijft Planner ook het uur, via de Planner-server en een onofficiële Google-toegang. Herhalende taken krijgen hun uur van Google; dat wijzig je in Google Tasks.</string>
     <string name="gtt_connect">Verbinden…</string>
     <string name="gtt_connect_title">Echte uren van Google Tasks verbinden</string>
     <string name="gtt_warning">Dit gebruikt een onofficiële toegang van de Google Tasks-app. Google kan ze altijd stoppen. De Planner-server bewaart daarvoor versleuteld een sleutel die toegang geeft tot je hele Google-account. Verbreken wist die sleutel.</string>
@@ -582,14 +585,14 @@
     <string name="gtt_summary">%1$s, %2$s, %3$s.</string>
     <string name="gtt_connected">Verbonden: %1$s, %2$s.</string>
     <string name="gtt_disconnect_title">Echte uren van Google Tasks verbreken?</string>
-    <string name="gtt_disconnect_body">De Planner-server wist de sleutel. Planner bewaart uren dan weer zelf.</string>
+    <string name="gtt_disconnect_body">De Planner-server wist de sleutel. Taken hebben dan alleen hun dag.</string>
     <string name="gtt_err_refused">Google weigert deze aanmelding. Haal een nieuwe oauth_token op en probeer opnieuw.</string>
     <string name="gtt_err_other_account">Planner gebruikt geen takenlijsten van dit Google-account. Voeg eerst een lijst ervan toe als bron.</string>
     <string name="gtt_err_expired">Google aanvaardt de aanmelding niet meer. Verbind opnieuw.</string>
     <string name="gtt_err_unreachable">De Google-aanmelding is niet bereikbaar. Probeer later opnieuw.</string>
     <string name="gtt_err_invalid">Vul een e-mailadres en de oauth_token in.</string>
     <string name="gtt_err_other">Er ging iets mis. Probeer later opnieuw.</string>
-    <string name="gtt_write_failed">Het uur staat niet in Google Tasks, alleen in Planner: %1$s</string>
+    <string name="gtt_write_failed">Het uur is niet bewaard in Google Tasks: %1$s</string>
     <string name="gtt_err_unknown">Google toont de wijziging niet. Kijk na in Google Tasks.</string>
     <plurals name="gtt_open_tasks">
         <item quantity="one">%1$d open taak</item>

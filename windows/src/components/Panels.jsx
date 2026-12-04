@@ -216,7 +216,8 @@ function GuestEditor({ guests, onChange, own }) {
 function TaskPicker({ exclude, onPick, label }) {
   const t = useT();
   const tasks = useStore((s) => s.tasks);
-  const list = useMemo(() => Object.values(tasks).flatMap((v) => v.list).filter((x) => !exclude.includes(x.key)), [tasks, exclude]);
+  // A slot or meeting gives the task its time: only tasks whose time Planner can write.
+  const list = useMemo(() => Object.values(tasks).flatMap((v) => v.list).filter((x) => !exclude.includes(x.key) && useStore.getState().planAccess(x) === 'all'), [tasks, exclude]);
   return (
     <Field label={label}>
       <select className="input" value="" onChange={(e) => e.target.value && onPick(list.find((x) => x.key === e.target.value))}>
@@ -449,6 +450,7 @@ function EventPanel({ calId, id, onClose }) {
 
 function TaskPanel({ taskKey, onClose }) {
   const t = useT();
+  const locale = useLocale();
   const dur = useDuration();
   const task = useStore((s) => s.findTask(taskKey));
   const schemas = useStore((s) => s.schemas);
@@ -513,12 +515,17 @@ function TaskPanel({ taskKey, onClose }) {
   const plannedMin = tt && !tt.allDay ? (tt.end - tt.start) / 60000 : 0;
   const simpleProps = task.src === 'notion' ? Object.entries(task.properties || {}).filter(([name, p]) => !['title', 'status', 'date', 'relation', 'formula', 'rollup', 'created_by', 'last_edited_by', 'created_time', 'last_edited_time', 'files', 'button', 'unique_id', 'verification'].includes(p.type) && name !== task.planningProp && propText(p)) : [];
   const gtasks = task.src === 'gtasks';
-  // A repeating Google task only Google's sync service shows: the Tasks API can't change it, so it is only planned here.
+  // A repeating Google task only Google's sync service shows: the Tasks API can't change it.
   const gOnly = gtasks && !!task.gOnly;
-  const hasDeadline = !task.calendarOnly && !gOnly && (task.src !== 'notion' || task.deadlineProp);
-  // Google Tasks: a deadline time only with Google Tasks times connected, and not for a repeating task.
-  const deadlineTime = deadlineHasTime({ type: task.src }) || (gtasks && !!useStore.getState().gtaskTimes?.connected && !task.gRecurring && !!task.gDay);
-  const canPlan = !(task.src === 'notion' && (task.planWhere === 'notion' || !task.planWhere) && !task.planningProp);
+  // What the service can't hold is read-only (Wim, 2026-12-04): the planning and the deadline
+  // show as text where Planner can't write them, a day without a time where only that goes.
+  const planAccess = useStore.getState().planAccess(task);
+  const dlAccess = useStore.getState().deadlineAccess(task);
+  const hasDeadline = !task.calendarOnly && (task.src !== 'notion' || task.deadlineProp);
+  const dlEditable = hasDeadline && dlAccess !== 'none';
+  const deadlineTime = dlAccess === 'all' && (gtasks || deadlineHasTime({ type: task.src }));
+  const canPlan = planAccess !== 'none';
+  const whenHint = gOnly ? 'gtasks.repeatingOnly' : gtasks && task.gRecurring ? 'gtasks.repeatingWhen' : gtasks && planAccess === 'day' ? 'gtasks.dayOnly' : null;
   const { when, slotId } = draft;
   const meeting = meetingLink ? events.find((ev) => ev.calId === meetingLink.calId && ev.id === meetingLink.id) || null : null;
   const slots = project ? slotChoices(events, { slotCal, projectName: project.name, now: new Date(now), currentId: saved.slotId || null }) : [];
@@ -529,7 +536,7 @@ function TaskPanel({ taskKey, onClose }) {
   if (!gOnly && draft.title.trim() && draft.title !== saved.title) changes.title = draft.title;
   if (gtasks && !gOnly && draft.notes !== saved.notes) changes.notes = draft.notes;
   if (draft.status !== saved.status && draft.status) changes.status = draft.status;
-  if (hasDeadline && (draft.dlDay !== saved.dlDay || (deadlineTime && draft.dlTime !== saved.dlTime))) changes.deadline = deadlineTime ? deadlineValue(draft.dlDay, draft.dlDay ? draft.dlTime : '') : draft.dlDay || null;
+  if (dlEditable && (draft.dlDay !== saved.dlDay || (deadlineTime && draft.dlTime !== saved.dlTime))) changes.deadline = deadlineTime ? deadlineValue(draft.dlDay, draft.dlDay ? draft.dlTime : '') : draft.dlDay || null;
   const changed = Object.keys(changes).length > 0 || planned.kind !== 'none' || (draft.leaveMeeting && !!meetingLink);
   const save = (e) => {
     if (e) e.preventDefault();
@@ -567,11 +574,20 @@ function TaskPanel({ taskKey, onClose }) {
     if (ok && (await useStore.getState().deleteTask(task))) onClose();
   };
   const openLabel = task.src === 'notion' ? 'task.openNotion' : gtasks ? 'task.openGoogleTasks' : 'task.openClickUp';
-  const noTimeDeadline = hasDeadline && !deadlineTime && (
-    <Field label={t('task.deadline')}>
-      <DateInput value={draft.dlDay} onChange={(day) => edit({ dlDay: day })} />
-    </Field>
-  );
+  const noTimeDeadline =
+    hasDeadline &&
+    !deadlineTime &&
+    (dlEditable ? (
+      <Field label={t('task.deadline')}>
+        <DateInput value={draft.dlDay} onChange={(day) => edit({ dlDay: day })} />
+      </Field>
+    ) : (
+      <Field label={t('task.deadline')}>
+        <span className="input" aria-readonly="true">
+          {task.deadline ? `${fmtDate(parseAny(task.deadline), locale)}${isDateOnly(task.deadline) ? '' : `, ${fmtTime(parseAny(task.deadline))}`}` : '—'}
+        </span>
+      </Field>
+    ));
   return (
     <SidePanel
       title={t('task.panel')}
@@ -609,7 +625,6 @@ function TaskPanel({ taskKey, onClose }) {
         <Field label={t('task.title')}>
           <input className="input" value={draft.title} readOnly={gOnly} onChange={(e) => edit({ title: e.target.value })} />
         </Field>
-        {gOnly && <p className="muted small" style={{ margin: 0 }}>{t('gtasks.repeatingOnly')}</p>}
         <div className="row muted small">
           <span className="sq" style={{ '--c': project ? project.color : undefined }} aria-hidden="true" />
           {joinParts([project ? project.name : '', t(`service.${task.src}`)])}
@@ -621,8 +636,10 @@ function TaskPanel({ taskKey, onClose }) {
           {hasDeadline && deadlineTime && (
             <DeadlineInputs withTime day={draft.dlDay} time={draft.dlTime} onDay={(day) => edit({ dlDay: day })} onTime={(time) => edit({ dlTime: time })} />
           )}
-          {canPlan ? (
+          {whenHint && <p className="muted small" style={{ margin: 0 }}>{t(whenHint)}</p>}
+          {canPlan || task.ps ? (
             <PlanInputs
+              access={planAccess}
               when={when}
               onDay={pickDay}
               onWhen={(next) => edit({ when: next })}

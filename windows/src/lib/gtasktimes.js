@@ -3,7 +3,7 @@
 // server reads and writes the real time in Google's internal sync service with a sign-in the user
 // pastes once (worker/src/gtasktimes.js). Here: matching Google's times to Planner's tasks.
 
-import { addMinutes, isDateOnly, offsetISO, parseAny } from './dates.js';
+import { addMinutes, isDateOnly, offsetISO } from './dates.js';
 
 /** Where the user gets the temporary sign-in token. */
 export const EMBEDDED_SETUP = 'https://accounts.google.com/EmbeddedSetup';
@@ -79,38 +79,62 @@ export function googleEntry(index, task, day) {
 
 /**
  * A Google Tasks task with Google's real time applied. The day Google's API gives is kept as
- * `gDay` (for a deadline, which gets the time), so this can be applied again. With the planning model ('service') the time becomes the
- * planning, as long as the plan's length (1 hour without one); otherwise it becomes the deadline's
- * time. `gRecurring` says the task repeats: Planner can't write its time to Google.
+ * `gDay` (for a deadline, which gets the time), so this can be applied again. With the planning
+ * model ('service') the time becomes the planning (shown as its start only, the block an hour
+ * long); otherwise it becomes the deadline's time. `gRecurring` says the task repeats: Planner
+ * can't write its date or time to Google, so they are read-only.
  */
-export function withGoogleTime(task, index, plans = {}) {
+export function withGoogleTime(task, index) {
   if (!task || task.src !== 'gtasks') return task;
   const day = task.planWhere === 'service' ? task.serviceDate : task.gDay || (task.deadline && isDateOnly(task.deadline) ? task.deadline : null);
   const entry = googleEntry(index, task, day);
   if (!entry) return task;
   const out = { ...task, gDay: day, gRecurring: !!entry.recurring };
-  // A repeating task keeps the planning Planner gave it: Google's time can't be changed from
-  // Planner, so Planner's own day and time win over it (Wim, 2026-12-04).
-  const own = task.planWhere === 'service' && entry.recurring ? plans[task.id] : null;
-  if (own && own.ps) return { ...out, ps: own.ps, pe: own.pe || null };
   if (!entry.time || entry.at == null) return out;
   const at = new Date(entry.at * 1000);
-  if (task.planWhere === 'service') {
-    const plan = plans[task.id];
-    const start = plan && plan.ps && !isDateOnly(plan.ps) ? parseAny(plan.ps) : null;
-    const end = plan && plan.pe ? parseAny(plan.pe) : null;
-    const minutes = start && end && end > start ? Math.round((end - start) / 60000) : 60;
-    return { ...out, ps: offsetISO(at), pe: offsetISO(addMinutes(at, minutes)), gTime: entry.time };
-  }
+  if (task.planWhere === 'service') return { ...out, ps: offsetISO(at), pe: offsetISO(addMinutes(at, 60)), gTime: entry.time };
   return { ...out, deadline: offsetISO(at), gTime: entry.time };
 }
 
 /**
- * A Google task planned in Google Tasks itself: Google keeps no end, so Planner shows only the
- * start (Wim, 2026-12-04); its block keeps its length in the calendar. Planned in Planner (a
- * conscious choice), it keeps its end.
+ * A task planned in its service's one date (ClickUp's or Google's due date): the service keeps no
+ * end, so Planner shows only the start (Wim, 2026-12-04); its block is an hour long in the calendar.
  */
-export const startOnly = (task) => !!(task && task.src === 'gtasks' && task.planWhere === 'service');
+export const startOnly = (task) => !!(task && task.planWhere === 'service');
+
+/**
+ * Whether Google's sync service (Google Tasks times) can write this task's time: connected, and
+ * the task is in its last answer. A repeating task never (the server refuses it).
+ */
+export const googleTimeWritable = (task, connected, index) => !!(connected && index && task && task.src === 'gtasks' && !task.gOnly && !task.gRecurring && index.byId.has(task.id));
+
+/**
+ * What Planner can change of a task's planning (Wim, 2026-12-04: "what can't be written to the
+ * service is read-only, for every service"; only a planning the service has no field for lives in
+ * Planner): 'all' (day and time), 'day' (a day without a time) or 'none' (read-only).
+ * - Notion with a planning property, or planning in Planner (no planning field in the service): all.
+ * - ClickUp's due date as the planning: all (a day or a moment).
+ * - Google Tasks' date as the planning: a repeating task none (the Tasks API can't change it); a
+ *   time only where Google Tasks times can write it, else the day.
+ */
+export function planAccess(task, { timesConnected = false, index = null } = {}) {
+  if (!task) return 'none';
+  if (task.src === 'notion' && task.planWhere !== 'planner' && !task.planningProp) return 'none';
+  if (task.src !== 'gtasks' || task.planWhere !== 'service') return 'all';
+  if (task.gOnly || task.gRecurring) return 'none';
+  return googleTimeWritable(task, timesConnected, index) ? 'all' : 'day';
+}
+
+/**
+ * What Planner can change of a task's deadline, by the same rule: Notion and ClickUp the day and
+ * time; Google Tasks the day (a time with Google Tasks times), a repeating task nothing.
+ */
+export function deadlineAccess(task, { timesConnected = false, index = null } = {}) {
+  if (!task) return 'none';
+  if (task.src !== 'gtasks') return 'all';
+  if (task.gOnly || task.gRecurring) return 'none';
+  return googleTimeWritable(task, timesConnected, index) ? 'all' : 'day';
+}
 
 /**
  * The tasks of one Google Tasks list that only Google's sync service shows: the Tasks API leaves
@@ -119,7 +143,7 @@ export const startOnly = (task) => !!(task && task.src === 'gtasks' && task.plan
  * by, the only list Google's answer has. Per repeating series the first open occurrence comes back
  * (as the Google Tasks app shows it), unless the API already gave one of the series; a task without
  * a series only when the API didn't give it. Shaped as the Tasks API's answer, with `gOnly`: the
- * Tasks API can't change these, so Planner only plans them.
+ * Tasks API can't change these, so they are read-only in Planner.
  */
 export function googleOnlyTasks(list, times) {
   const open = Object.entries(times || {}).filter(([, t]) => t && !t.done && t.date);

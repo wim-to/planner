@@ -291,6 +291,9 @@
     <string name="gtasks_pick_list">Choisir une liste</string>
     <string name="gtasks_no_lists">Aucune liste</string>
     <string name="gtasks_repeating_only">Cochez ou modifiez cette tâche récurrente dans Google Tasks.</string>
+    <string name="gtasks_repeating_when">Modifiez la date et l’heure d’une tâche récurrente dans Google Tasks.</string>
+    <string name="gtasks_day_only">Google Tasks ne garde ici que le jour.</string>
+    <string name="notice_read_only_planning">Modifiez cette planification dans le service de la tâche.</string>
     <string name="field_notes">Notes</string>
     <string name="action_complete">Terminer</string>
     <string name="notice_task_completed">Tâche terminée</string>
@@ -579,7 +582,7 @@
     <string name="source_dates_planning_only">La date est la planification : ces tâches n’apparaissent que dans le calendrier, pas dans Tâches ni dans la barre latérale.</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
     <string name="gtt_title">Heures réelles de Google Tasks (avancé)</string>
-    <string name="gtt_intro">Google Tasks ne donne à Planner que le jour d’une tâche. Avec ceci, Planner lit et écrit aussi l’heure, via le serveur Planner et un accès Google non officiel. Les tâches récurrentes reçoivent leur heure de Google, mais une heure que vous modifiez reste dans Planner.</string>
+    <string name="gtt_intro">Google Tasks ne donne à Planner que le jour d’une tâche. Avec ceci, Planner lit et écrit aussi l’heure, via le serveur Planner et un accès Google non officiel. Les tâches récurrentes reçoivent leur heure de Google ; modifiez-la dans Google Tasks.</string>
     <string name="gtt_connect">Connecter…</string>
     <string name="gtt_connect_title">Connecter les heures réelles de Google Tasks</string>
     <string name="gtt_warning">Ceci utilise un accès non officiel de l’app Google Tasks. Google peut l’arrêter à tout moment. Pour cela, le serveur Planner garde, chiffrée, une clé qui donne accès à tout votre compte Google. Déconnecter efface cette clé.</string>
@@ -591,14 +594,14 @@
     <string name="gtt_summary">%1$s, %2$s, %3$s.</string>
     <string name="gtt_connected">Connecté : %1$s, %2$s.</string>
     <string name="gtt_disconnect_title">Déconnecter les heures réelles de Google Tasks ?</string>
-    <string name="gtt_disconnect_body">Le serveur Planner efface la clé. Planner garde alors à nouveau les heures lui-même.</string>
+    <string name="gtt_disconnect_body">Le serveur Planner efface la clé. Les tâches n’ont alors que leur jour.</string>
     <string name="gtt_err_refused">Google refuse cette connexion. Récupérez un nouvel oauth_token et réessayez.</string>
     <string name="gtt_err_other_account">Planner n’utilise aucune liste de tâches de ce compte Google. Ajoutez d’abord une de ses listes comme source.</string>
     <string name="gtt_err_expired">Google n’accepte plus la connexion. Connectez à nouveau.</string>
     <string name="gtt_err_unreachable">La connexion Google est injoignable. Réessayez plus tard.</string>
     <string name="gtt_err_invalid">Indiquez une adresse e-mail et l’oauth_token.</string>
     <string name="gtt_err_other">Une erreur s’est produite. Réessayez plus tard.</string>
-    <string name="gtt_write_failed">L’heure est seulement dans Planner, pas dans Google Tasks : %1$s</string>
+    <string name="gtt_write_failed">L’heure n’a pas été enregistrée dans Google Tasks : %1$s</string>
     <string name="gtt_err_unknown">Google n’affiche pas la modification. Vérifiez dans Google Tasks.</string>
     <plurals name="gtt_open_tasks">
         <item quantity="one">%1$d tâche ouverte</item>

@@ -15,6 +15,11 @@ import { hourLabel } from '../lib/format.js';
 import { defaultView } from '../lib/settings.js';
 import { startOnly } from '../lib/gtasktimes.js';
 
+// What a drop may change of a task (Wim, 2026-12-04: what the service can't hold is read-only):
+// a day needs a writable planning, a time (the grid, a slot or meeting) a writable time too.
+const canDay = (task) => useStore.getState().planAccess(task) !== 'none';
+const canTime = (task) => useStore.getState().planAccess(task) === 'all';
+
 export function useVisibleData() {
   const events = useStore((s) => s.events);
   const tasksMap = useStore((s) => s.tasks);
@@ -187,7 +192,7 @@ function DayHead({ day, today, total, onOpen }) {
 function AllDayCell({ day, items }) {
   const planAt = useStore((s) => s.planAt);
   const ref = useDropTarget({
-    accepts: (p) => p.type === 'task',
+    accepts: (p) => p.type === 'task' && canDay(p.task),
     onDrop: (_pt, p) => planAt(p.task, day, 0, true),
   });
   return (
@@ -248,7 +253,7 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
     return { start, duration, target };
   };
   const ref = useDropTarget({
-    accepts: (p) => p.type === 'task' || p.type === 'event',
+    accepts: (p) => (p.type === 'task' && canTime(p.task)) || p.type === 'event',
     onHover: (pt, p, el) => {
       const { start, duration, target } = landing(pt, p, el);
       if (!target) return setHint({ start, duration });
@@ -386,7 +391,7 @@ function Block({ block, hourH, now, snap }) {
   const projectOf = colors.project;
   const fits = (task) => block.kind !== 'slot' || !block.project || (block.tasks || []).some((x) => x.key === task.key) || String((projectOf(task.projectId) || {}).name || '').toLowerCase() === block.project.toLowerCase();
   const ref = useDropTarget({
-    accepts: (p) => p.type === 'task' && listOk && fits(p.task),
+    accepts: (p) => p.type === 'task' && listOk && fits(p.task) && canTime(p.task),
     onHover: (pt) => {
       if (!listRef.current) return setIns(block.kind === 'slot' ? 0 : null);
       const rows = [...listRef.current.querySelectorAll('li')].map((li) => {
@@ -427,7 +432,8 @@ function Block({ block, hourH, now, snap }) {
     else reorderMeeting(ev, moveItem(items, i, to).map((x) => x.key));
   };
   const open = () => openPanel(isEvent ? { type: 'event', calId: ev.calId, id: ev.id } : { type: 'task', key: block.task.key });
-  const dragOk = isEvent ? writable && !ev.allDay : true;
+  // An invitation's time is the organizer's: it doesn't move (as it doesn't resize).
+  const dragOk = isEvent ? writable && !ev.allDay && (ev.organizerSelf || !ev.hasGuests) : canDay(block.task);
   const onPointerDown = (e) => {
     e.stopPropagation();
     if (!dragOk) return;
@@ -438,7 +444,7 @@ function Block({ block, hourH, now, snap }) {
     startDrag(e, isEvent ? { type: 'event', ev, offset, duration } : { type: 'task', task: block.task, offset }, { label: title, onClick: open, source: e.currentTarget });
   };
   // Drag the bottom edge of an event or slot to change where it ends, in quarter hours.
-  const resizable = isEvent && dragOk && (ev.organizerSelf || !ev.hasGuests);
+  const resizable = isEvent && dragOk;
   const onResizeDown = (e) => {
     if (e.button !== 0) return;
     e.stopPropagation();
@@ -604,7 +610,7 @@ function MonthGrid({ days, anchor }) {
 
 function MonthCell({ day, other, today, data, onOpenDay, t, locale }) {
   const planAt = useStore((s) => s.planAt);
-  const ref = useDropTarget({ accepts: (p) => p.type === 'task', onDrop: (_pt, p) => planAt(p.task, dayStart(day), 0, true) });
+  const ref = useDropTarget({ accepts: (p) => p.type === 'task' && canDay(p.task), onDrop: (_pt, p) => planAt(p.task, dayStart(day), 0, true) });
   const { allDay, timed } = useMemo(() => dayBlocks({ day, ...data }), [day, data]);
   const items = [...allDay, ...timed.sort((a, b) => a.start - b.start)];
   const shown = items.slice(0, 3);
@@ -694,7 +700,7 @@ function ScheduleList({ start }) {
 
 function ScheduleDay({ day, items, today, onOpenDay, t, locale }) {
   const planAt = useStore((s) => s.planAt);
-  const ref = useDropTarget({ accepts: (p) => p.type === 'task', onDrop: (_pt, p) => planAt(p.task, dayStart(day), 0, true) });
+  const ref = useDropTarget({ accepts: (p) => p.type === 'task' && canDay(p.task), onDrop: (_pt, p) => planAt(p.task, dayStart(day), 0, true) });
   return (
     <div className={`sched-day ${today ? 'today' : ''}`} ref={ref}>
       <button type="button" className="sched-date" onClick={onOpenDay} aria-label={day.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}>
