@@ -251,6 +251,9 @@ private val NAV_BAR = 80.dp
 /** Room under a list's last row for "+" (56dp and its 16dp margins). */
 private val FAB_SPACE = 88.dp
 
+/** The timer bar's height with its margins (64 + 8 + 8). */
+private val TIMER_BAR = 80.dp
+
 /** How much of the Taken sheet shows on a phone while it is folded down. */
 private val SHEET_PEEK = 128.dp
 
@@ -696,8 +699,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val fabVisible = !drag.dragging && !sheetUp && !panelOpen && (main != MainTab.TIME || canTime)
             LaunchedEffect(fabVisible, main) { if (!fabVisible || !onCalendar) fabOpen = false }
             // Above the bottom bar and the Taken sheet's peek on a phone, and above the timer bar while a timer runs.
-            val timerShown = running != null
-            val fabBottom = (if (wide) 16.dp else NAV_BAR + 16.dp + (if (onCalendar) SHEET_PEEK else 0.dp)) + (if (timerShown) 64.dp else 0.dp)
+            // The same timer the bar shows, a running Toggl timer too; the bar is 64dp plus 8dp above and below.
+            val timerBoard by vm.timeBoard.collectAsState()
+            val timerShown = Toggl.barTimer(running, timerBoard.entries) != null
+            val fabBottom = (if (wide) 16.dp else NAV_BAR + 16.dp + (if (onCalendar) SHEET_PEEK else 0.dp)) + (if (timerShown) TIMER_BAR else 0.dp)
             FabScrim(fabOpen && fabVisible) { fabOpen = false }
             // On a phone "+" rides on the Taken sheet's top edge while the sheet is pulled up, so the
             // sheet never slides under it (its shadow drawn over the sheet looked broken).
@@ -1073,7 +1078,7 @@ private fun FabMenu(open: Boolean, setOpen: (Boolean) -> Unit, kinds: List<NewKi
 private fun TimerBar(model: CalendarModel, vm: PlannerViewModel, onOpen: (TimeEntry) -> Unit) {
     // Planner's own running timer, else a running Toggl timer (from the Tijd tab's entries).
     val board by vm.timeBoard.collectAsState()
-    val run = model.data.running ?: board.entries.firstOrNull { it.running && Toggl.togglId(it.id) != null } ?: return
+    val run = Toggl.barTimer(model.data.running, board.entries) ?: return
     val tick by vm.now.collectAsState()
     val project = model.settings.project(run.projectId)
     // A card of its own above the navigation bar, in the accent colour: it is the one thing running.

@@ -1,10 +1,10 @@
 package to.wim.planner.ui.tasks
 
+import to.wim.planner.ui.components.ChipRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -127,7 +127,7 @@ fun TaskDatesChoice(dates: TaskDateFilter, onChange: (TaskDateFilter) -> Unit) {
                 )
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ChipRow {
             TaskDateRange.entries.forEach { r ->
                 val selected = dates.range == r
                 FilterChip(
@@ -170,7 +170,7 @@ fun FacetFilters(choices: List<FacetChoice>, filter: Map<String, List<String>>, 
     choices.forEach { c ->
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SectionLabel(facetName(c.id))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChipRow {
                 c.values.forEach { (value, count) ->
                     val selected = value in filter[c.id].orEmpty()
                     FilterChip(

@@ -1,5 +1,6 @@
 package to.wim.planner.ui.dialogs
 
+import to.wim.planner.ui.components.ChipRow
 import to.wim.planner.ui.components.InputSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -402,7 +403,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         )
                         "multi_select" -> Column(Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 8.dp)) {
                             Text(p.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ChipRow {
                                 val chosen = (values[p.name] as? List<*>).orEmpty().map { it.toString() }
                                 p.options.forEach { o ->
                                     FilterChip(

@@ -32,6 +32,9 @@ This app's own design choices. They apply to this app only (see CLAUDE.md, "Deci
   buttons with full 48dp touch targets), not a card each; a recent entry shows its workspace
   colour as a dot at the start.
 - Preset chips keep Material's 48dp touch target.
+- Chips that wrap onto several rows (filters, multi-select fields, guests) sit 8dp apart both
+  ways, with a 40dp touch area (`ChipRow`), so wrapped rows don't drift apart.
+- "+" sits above the timer bar whenever the bar shows, a running Toggl timer included.
 - Start is green and Stop is red whatever the theme or wallpaper colours (a workspace colour
   replaces the green), so their meaning never depends on Dynamic color.
 - The icon is a round dial in orange → red → magenta with a white elapsed-time slice (35%
