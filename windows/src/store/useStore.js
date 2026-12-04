@@ -132,9 +132,11 @@ export const useStore = create((set, get) => {
     const vars = { service: t(`service.${service}`), reason };
     return reason ? t('toast.signInFailedReason', vars) : t('toast.signInFailed', vars);
   };
-  // An extra Google account that is the main account, or an 11th account, gets its own line.
+  // Another Google account as main, an extra Google account that is the main account, or an 11th account, gets its own line.
   const signInErrorText = (service, error) => {
     const text = rawErrText(error);
+    const other = /OTHER_MAIN_ACCOUNT ([^\s)]+)/.exec(text);
+    if (other) return t('account.otherMain', { email: other[1] });
     if (/MAIN_ACCOUNT/.test(text)) return t('account.mainAlready');
     if (/TOO_MANY_ACCOUNTS/.test(text)) return t('account.tooMany');
     return signInFailedText(service, error);

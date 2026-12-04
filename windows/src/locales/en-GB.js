@@ -415,6 +415,7 @@ export default {
   'account.add': '+ Add account',
   'account.notionPagesHint': 'Share other pages? Add the same workspace again.',
   'account.mainAlready': 'This is already your main account',
+  'account.otherMain': 'This isn’t your main Google account, {email}. Choose that account, or sign out first.',
   'account.tooMany': 'Too many accounts are already connected for this service.',
   'account.gone': 'The account of this source is no longer connected.',
   'account.unknown': 'Unknown account',

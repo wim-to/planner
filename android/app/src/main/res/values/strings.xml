@@ -484,6 +484,7 @@
     <string name="account_disconnect_title">Disconnect %1$s?</string>
     <string name="account_disconnect_text">This account is disconnected on all your devices. Projects that use it no longer load it.</string>
     <string name="error_main_account">This is already your main account</string>
+    <string name="error_other_main_account">This isn’t your main Google account, %1$s. Choose that account, or sign out first.</string>
     <string name="error_too_many_accounts">At most 10 accounts per service</string>
     <string name="toggl_add_title">Add a Toggl Track account</string>
     <string name="toggl_not_kept">The Planner server could not keep this key. Try again later.</string>

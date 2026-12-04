@@ -415,6 +415,7 @@ export default {
   'account.add': '+ Añadir cuenta',
   'account.notionPagesHint': '¿Compartir otras páginas? Añade de nuevo el mismo espacio de trabajo.',
   'account.mainAlready': 'Esta ya es tu cuenta principal',
+  'account.otherMain': 'Esa es otra cuenta de Google distinta de tu cuenta principal, {email}. Elige esa cuenta o cierra sesión primero.',
   'account.tooMany': 'Ya hay demasiadas cuentas conectadas para este servicio.',
   'account.gone': 'La cuenta de esta fuente ya no está conectada.',
   'account.unknown': 'Cuenta desconocida',

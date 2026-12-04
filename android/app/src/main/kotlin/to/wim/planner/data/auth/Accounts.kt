@@ -177,8 +177,16 @@ class Accounts(
                     is AddResult.Failed -> _events.emit(AccountEvent.SignInFailed(service, added.message))
                 }
             } else {
-                save(service, defaultAcct(service), r.tokens, previous = null)
-                _events.emit(AccountEvent.SignedIn(service))
+                val acct = defaultAcct(service)
+                val previous = store.load(service, acct)
+                val other = otherMain(service, previous?.label, r.tokens.workspaceName)
+                if (other != null) {
+                    // Everything else hangs off the main Google account: another one would leave it all behind.
+                    _events.emit(AccountEvent.SignInFailed(service, "$OTHER_MAIN $other"))
+                } else {
+                    save(service, acct, r.tokens, previous)
+                    _events.emit(AccountEvent.SignedIn(service))
+                }
             }
             is AuthResult.Refused -> _events.emit(AccountEvent.SignInFailed(service, r.error))
             is AuthResult.Failed -> _events.emit(AccountEvent.SignInFailed(service, r.message))
@@ -501,6 +509,19 @@ class Accounts(
         const val GOOGLE_REQUIRED = "google_required"
         const val MAIN_ACCOUNT = "main_account"
         const val TOO_MANY_ACCOUNTS = "too_many_accounts"
+
+        /** A main Google sign-in with another account than the one already signed in; the detail adds its e-mail. */
+        const val OTHER_MAIN = "other_main_account"
+
+        /**
+         * The e-mail of the main Google account when a new main sign-in is another account ([signed] is
+         * the stored label, [incoming] the new sign-in's e-mail), or null when it may replace it.
+         */
+        fun otherMain(service: Service, signed: String?, incoming: String?): String? {
+            if (service != Service.GOOGLE || signed == null || incoming == null) return null
+            if (!signed.contains('@') || !incoming.contains('@')) return null
+            return signed.takeUnless { it.trim().equals(incoming.trim(), ignoreCase = true) }
+        }
 
         private const val EXTRA_MARK = "+"
 

@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
-const { createAuth, createPkce, emailFromIdToken, listenForCallback, mergeExpired, sessionFrom } = require('./auth.cjs');
+const { createAuth, createPkce, emailFromIdToken, listenForCallback, mergeExpired, otherMain, sessionFrom } = require('./auth.cjs');
 
 function memTokens() {
   const m = {};
@@ -429,4 +429,36 @@ test('Toggl: the typed key is checked with Toggl, kept by the server and never r
 test('Toggl needs Google first', async () => {
   const auth = createAuth({ tokens: memTokens(), flags: memFlags(), openBrowser: () => assert.fail(), fetchImpl: async () => assert.fail('no call') });
   await assert.rejects(auth.connectKey('toggl', 'goodkey123'), /google_required/);
+});
+
+test('another Google account never replaces the main one, also after the sign-in expired', async () => {
+  const tokens = withGoogle();
+  const flags = memFlags();
+  const answers = [
+    { access_token: 'x', refresh_token: 'xr', expires_in: 3600, email: 'savoie@example.com' },
+    { access_token: 'x', refresh_token: 'xr', expires_in: 3600, email: 'savoie@example.com' },
+    { access_token: 'w', refresh_token: 'wr', expires_in: 3600, email: 'Wim@Example.com' },
+    { access_token: 's', refresh_token: 'sr', expires_in: 3600, email: 'savoie@example.com' },
+  ];
+  const refused = async (url) => (url.endsWith('/auth/google/refresh') ? reply(400, { error: 'invalid_grant' }) : null);
+  const auth = signInAuth({ tokens, server: tokenServer(), answers, flags, extra: refused });
+  await assert.rejects(auth.signIn('google'), /OTHER_MAIN_ACCOUNT wim@example\.com/);
+  assert.equal(tokens.get('google').refreshToken, 'gr');
+  // An expired sign-in still remembers who it was.
+  assert.equal(await auth.refresh('google', 'g'), null);
+  assert.equal(tokens.get('google'), null);
+  await assert.rejects(auth.signIn('google'), /OTHER_MAIN_ACCOUNT wim@example\.com/);
+  assert.equal((await auth.signIn('google')).connected, true);
+  assert.equal(tokens.get('google').refreshToken, 'wr');
+  // After signing out, any account may be the main one.
+  await auth.signOut('google');
+  assert.equal((await auth.signIn('google')).connected, true);
+  assert.equal(tokens.get('google').email, 'savoie@example.com');
+});
+
+test('otherMain only refuses a different address', () => {
+  assert.equal(otherMain('a@x.nl', 'b@x.nl'), 'a@x.nl');
+  assert.equal(otherMain('a@x.nl', ' A@X.nl '), null);
+  assert.equal(otherMain(null, 'b@x.nl'), null);
+  assert.equal(otherMain('a@x.nl', ''), null);
 });

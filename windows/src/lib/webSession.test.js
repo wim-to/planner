@@ -353,3 +353,28 @@ test('Toggl: the typed key is checked through the pass-through, kept by the serv
   assert.ok(calls.includes('GET /api/toggl/me/workspaces'));
   assert.ok(!calls.some((c) => c.endsWith('/refresh')));
 });
+
+test('another Google account never replaces the main one, also after the sign-in expired', async () => {
+  const storage = withGoogle();
+  const { server } = tokenServer();
+  server.googleAnswer = [
+    { access_token: 'x', refresh_token: 'xr', expires_in: 3600, email: 'savoie@example.com' },
+    { access_token: 'x', refresh_token: 'xr', expires_in: 3600, email: 'savoie@example.com' },
+    { access_token: 'w', refresh_token: 'wr', expires_in: 3600, email: 'WIM@example.com' },
+    { access_token: 's', refresh_token: 'sr', expires_in: 3600, email: 'savoie@example.com' },
+  ];
+  const fetchImpl = async (url, init) => (String(url).endsWith('/auth/google/refresh') ? reply(400, { error: 'invalid_grant' }) : server.fetchImpl(url, init));
+  const s = createWebSessions({ storage, fetchImpl, origin: ORIGIN });
+  await assert.rejects(s.redeem('google', { code: 'C', state: 'S' }, 'V'), /OTHER_MAIN_ACCOUNT wim@example\.com/);
+  assert.equal(storage.get('planner.auth.google').refreshToken, 'gr');
+  // An expired sign-in still remembers who it was.
+  assert.equal(await s.refresh('google', 'g'), null);
+  assert.equal(storage.get('planner.auth.google'), null);
+  assert.equal(storage.get('planner.main.email'), 'wim@example.com');
+  await assert.rejects(s.redeem('google', { code: 'C', state: 'S' }, 'V'), /OTHER_MAIN_ACCOUNT/);
+  assert.equal((await s.redeem('google', { code: 'C', state: 'S' }, 'V')).connected, true);
+  // After signing out, any account may be the main one.
+  await s.signOut('google');
+  assert.equal((await s.redeem('google', { code: 'C', state: 'S' }, 'V')).connected, true);
+  assert.equal(storage.get('planner.auth.google').email, 'savoie@example.com');
+});
