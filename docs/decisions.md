@@ -1227,3 +1227,12 @@ another one, and closed them on Windows, the website and Android alike:
   read again from the server. A different known address was already refused.
 
 May be useful for the other apps with accounts; that is Wim's call per app.
+
+## 2026-12-04: A quick swipe is never undone by the answer to an earlier one
+
+The emulator check "five quick swipes move five weeks" failed three runs in a row (four weeks).
+The grid moves its own first day at once and tells the view model, which answers a moment later.
+When that answer came while the finger was already dragging the next swipe (no glide runs then),
+the grid took the older week from the answer and lost a swipe. The grid now remembers the days it
+told the view model (`SwipeEchoes`) and treats those coming back as its own, whatever it shows by
+then; a day from elsewhere (Vandaag, the date picker) still takes over.
