@@ -1,8 +1,8 @@
-// Google Tasks times, a test that is off until the user connects it (Wim, 2026-12-04). The Google
+// Google Tasks times, an advanced option that is off until the user connects it (Wim, 2026-12-04). The Google
 // Tasks API keeps only a task's day; the Google Tasks app keeps the time too, in Google's internal
 // sync service. This module reads that service the way the Android app does, so Planner can show the
 // real time. It is undocumented and against Google's terms, and Wim chose to try it knowing that
-// (docs/decisions.md). Reading only: nothing is written to Google Tasks here.
+// (docs/decisions.md). It reads, and writes only a task's day and time (PUT time).
 //
 //   POST   /gtasktimes/connect  {email, token, lists?}  token: the temporary `oauth_token` cookie from
 //                               accounts.google.com/EmbeddedSetup. Exchanged once for an Android
@@ -17,6 +17,11 @@
 //                               raw: the private id, which the Tasks API may use instead,
 //                               title, series: the repeat series, shared by its occurrences}}}
 //                               | 410 when Google no longer accepts the sign-in (it is removed)
+//   PUT    /gtasktimes/time     {id, date, time, tz}  sets a task's day and time in Google Tasks
+//                               (time null: a whole day; date null: none), then reads it back.
+//                               -> 200 {id, date, time, tz} | 404 not_found | 409 recurring (a
+//                               repeating task's schedule is left alone) | 409 not_connected
+//                               | 502 unknown_outcome (Google's answer didn't show the change)
 //   DELETE /gtasktimes/connect  -> 200 {}: forget it
 //
 // Auth is the caller's main Google access token, as /sync. Stored in KV (binding SYNC) under
@@ -236,6 +241,8 @@ export function decodeSync(raw) {
   }
   if (!Array.isArray(data) || !Array.isArray(data[0])) throw new Error('format');
   const tasks = {};
+  // For writing (never answered): each task's record version, by the private id.
+  const versions = {};
   // Both forms of each list id, for the account check; `raws` counts the lists.
   const lists = new Set();
   const raws = new Set();
@@ -262,6 +269,8 @@ export function decodeSync(raw) {
       // The Tasks API names a task either by this private id or by its base64url form (both are
       // seen; HA-GTasks tries both), so the answer keeps both: the key and `raw`.
       const title = slot(details, 1);
+      const version = slot(slot(record, 7), 1);
+      if (version !== undefined && version !== null && Number.isFinite(Number(version))) versions[id] = Number(version);
       tasks[publicId(id)] = {
         raw: id,
         title: typeof title === 'string' ? title.slice(0, 200) : null,
@@ -278,7 +287,80 @@ export function decodeSync(raw) {
       };
     }
   }
-  return { tasks, lists, listCount: raws.size };
+  const cursor = slot(slot(data, 2), 0);
+  return { tasks, lists, listCount: raws.size, versions, cursor: Array.isArray(cursor) && cursor.length ? cursor : null };
+}
+
+/** The task in a decoded Sync answer for an id in either form: [publicKey, task] or null. */
+export function findTask(data, id) {
+  if (!id) return null;
+  if (data.tasks[id]) return [id, data.tasks[id]];
+  const key = publicId(id);
+  return data.tasks[key] ? [key, data.tasks[key]] : null;
+}
+
+/** Minutes east of UTC of `tz` at the instant `ms`. */
+function zoneOffset(ms, tz) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
+      .formatToParts(new Date(ms))
+      .filter((x) => x.type !== 'literal')
+      .map((x) => [x.type, Number(x.value)]),
+  );
+  return (Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - ms) / 60000;
+}
+
+/** The epoch second of a wall-clock day and time (midnight without one) in `tz`, or null. */
+export function epochOf(date, time, tz) {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date || '');
+  const t = time == null ? [0, 0] : /^(\d{2}):(\d{2})$/.exec(time)?.slice(1).map(Number);
+  if (!d || !t) return null;
+  const wall = Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]), t[0], t[1]);
+  try {
+    let at = wall - zoneOffset(wall, tz) * 60000;
+    at = wall - zoneOffset(at, tz) * 60000;
+    // A time that doesn't exist on that day (the clock jumps over it) is refused.
+    if (at + zoneOffset(at, tz) * 60000 !== wall) return null;
+    return Math.round(at / 1000);
+  } catch {
+    return null;
+  }
+}
+
+const recordId = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(12)))).replace(/\+/g, '-').replace(/\//g, '_');
+
+/**
+ * The Sync write that sets (or, with `schedule` null, clears) a task's day and time, as the Google
+ * Tasks app sends it (HA-GTasks, build_schedule_mutation). `schedule`: {date, time|null, tz, at}.
+ */
+export function scheduleMutation({ cursor, rawId, version, schedule, nowMs, makeId = recordId }) {
+  const modified = [Math.floor(nowMs / 1000), (nowMs % 1000) * 1000000];
+  const records = [0, 1].map((index) => {
+    const record = new Array(28).fill(null);
+    record[0] = makeId();
+    record[1] = 3;
+    record[2] = rawId;
+    record[3] = index === 0 ? [1] : [1, 1];
+    record[9] = [...modified];
+    record[25] = 1;
+    record[26] = index === 0 ? null : 1;
+    record[27] = index === 0 ? [null, version] : [1];
+    return record;
+  });
+  let wire = null;
+  if (schedule) {
+    const [y, m, d] = schedule.date.split('-').map(Number);
+    let clock = null;
+    if (schedule.time) {
+      clock = schedule.time.split(':').map(Number);
+      // Google writes noon as [12]: trailing zeros are left out, midnight stays [0].
+      while (clock.length > 1 && clock[clock.length - 1] === 0) clock.pop();
+    }
+    wire = [null, [y, m, d], clock, schedule.tz, null, [schedule.at]];
+  }
+  records[0][6] = [[null, [4]], schedule ? [null, null, null, schedule.date.split('-').map(Number)] : []];
+  records[1][11] = [[null, [1]], wire ? [wire] : []];
+  return [[null, [cursor || [...modified], null, [[records, []]]]], null, null, null, null, []];
 }
 
 const randomHex = (bytes) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -331,7 +413,7 @@ export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socket
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/gtasktimes\//, '');
   const route = `${request.method} ${path}`;
-  if (!['POST connect', 'DELETE connect', 'GET tasks'].includes(route)) return json(404, { error: 'not_found' });
+  if (!['POST connect', 'DELETE connect', 'GET tasks', 'PUT time'].includes(route)) return json(404, { error: 'not_found' });
   if (!env.SYNC || !env.STATE_SECRET) return json(503, { error: 'not_configured' });
   const sub = await googleUser(request, env, fetchImpl);
   if (!sub) return json(401, { error: 'unauthorized' });
@@ -382,10 +464,10 @@ export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socket
     return json(200, { lists: read.data.listCount, tasks: all.length, timed: all.filter((x) => x.time).length });
   }
 
-  // GET tasks
+  // GET tasks, PUT time: both start from a fresh read.
   const sealed = await env.SYNC.get(key);
   const plain = sealed ? await unseal(sealed, env.STATE_SECRET) : null;
-  if (!plain) return json(200, { connected: false });
+  if (!plain) return route === 'GET tasks' ? json(200, { connected: false }) : json(409, { error: 'not_connected' });
   const saved = JSON.parse(plain);
   let access;
   try {
@@ -401,12 +483,54 @@ export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socket
     }
     return json(502, { error: 'refused', google: access.error, via: access.via });
   }
-  let read = await readSync(access.token, fetchImpl).catch(() => ({ status: 0 }));
+  let token = access.token;
+  let read = await readSync(token, fetchImpl).catch(() => ({ status: 0 }));
   if (read.status === 401) {
     accessCache.delete(sub);
     const again = await accessToken(sub, saved, deps, now).catch(() => ({}));
-    if (again.token) read = await readSync(again.token, fetchImpl).catch(() => ({ status: 0 }));
+    if (again.token) {
+      token = again.token;
+      read = await readSync(token, fetchImpl).catch(() => ({ status: 0 }));
+    }
   }
   if (read.status !== 200) return json(502, { error: 'refused', google: `Sync HTTP ${read.status}` });
-  return json(200, { connected: true, email: saved.email, tasks: read.data.tasks });
+  if (route === 'GET tasks') return json(200, { connected: true, email: saved.email, tasks: read.data.tasks });
+
+  // PUT time {id, date, time, tz}: a day without `time` is a whole day; no `date` clears it.
+  const body = await readJson(request);
+  const found = findTask(read.data, text(body.id));
+  if (!found) return json(404, { error: 'not_found' });
+  const [publicKey, task] = found;
+  // Like HA-GTasks: a repeating task's schedule is left alone (the app keeps its own time).
+  if (task.recurring) return json(409, { error: 'recurring' });
+  const version = read.data.versions[task.raw];
+  if (version === undefined) return json(409, { error: 'no_version' });
+  let schedule = null;
+  if (body.date != null) {
+    const date = text(body.date);
+    const time = body.time == null ? null : text(body.time);
+    const tz = text(body.tz) || task.tz || 'UTC';
+    const at = epochOf(date, time, tz);
+    if (at === null) return json(400, { error: 'invalid_request' });
+    schedule = { date, time, tz, at };
+  }
+  const mutation = scheduleMutation({ cursor: read.data.cursor, rawId: task.raw, version, schedule, nowMs: now });
+  let wrote;
+  try {
+    wrote = await fetchImpl(SYNC_URL, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json+protobuf' },
+      body: JSON.stringify(mutation),
+    });
+  } catch {
+    return json(502, { error: 'unknown_outcome' });
+  }
+  if (wrote.status === 429) return json(429, { error: 'rate_limited' });
+  if (!wrote.ok) return json(wrote.status >= 500 ? 502 : 422, { error: wrote.status >= 500 ? 'unknown_outcome' : 'refused', google: `Sync HTTP ${wrote.status}` });
+  // Read again: only what Google now holds counts.
+  const after = await readSync(token, fetchImpl).catch(() => ({ status: 0 }));
+  const now2 = after.status === 200 ? after.data.tasks[publicKey] : null;
+  const want = schedule ? [schedule.date, schedule.time] : [null, null];
+  if (!now2 || [now2.date, now2.time].join() !== want.join()) return json(502, { error: 'unknown_outcome' });
+  return json(200, { id: publicKey, date: now2.date, time: now2.time, tz: now2.tz });
 }

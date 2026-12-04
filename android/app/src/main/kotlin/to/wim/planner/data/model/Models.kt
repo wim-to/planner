@@ -119,6 +119,16 @@ data class Task(
     val tags: List<String> = emptyList(),
     /** Notion: the page's select, multi-select, status, people and checkbox values (for the filters). */
     val propFacets: List<Facet> = emptyList(),
+    /** Google Tasks with the planning model ([TaskDates.SERVICE]): Google's day, which the planning is built on. */
+    val serviceDate: String? = null,
+    /**
+     * Google Tasks times ([GtaskTimes]): the task's day in Google when Google's entry was found
+     * ([gDay]), whether it repeats ([gRecurring]: Planner can't write its time) and Google's time
+     * (`HH:MM`, [gTime]) when it has one.
+     */
+    val gDay: String? = null,
+    val gRecurring: Boolean = false,
+    val gTime: String? = null,
 ) {
     /** [planWhere], or what it was before the model for a task from an older cache. */
     val planIn: String get() = planWhere ?: if (kind == SourceKind.NOTION) TaskDates.NOTION else TaskDates.PLANNER

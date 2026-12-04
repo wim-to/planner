@@ -18,6 +18,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import to.wim.planner.PlannerApp
 import to.wim.planner.data.api.EventDraft
+import to.wim.planner.data.api.GtaskTimesException
+import to.wim.planner.data.model.runSuspendCatching
 import to.wim.planner.data.auth.AccountEvent
 import to.wim.planner.data.auth.AccountInfo
 import to.wim.planner.data.auth.AccountState
@@ -571,6 +573,39 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             accounts.disconnect(service, acct ?: Accounts.defaultAcct(service))
             if (main) repo.clear() else reload(fresh = true)
         }
+    }
+
+    /** Google Tasks times: what the server said (null until read). */
+    val gtaskTimes = repo.gtaskTimes
+
+    /** Reads Google's times now (the Settings screen) or when 5 minutes passed. */
+    fun loadGtaskTimes(force: Boolean = false) {
+        viewModelScope.launch { runSuspendCatching { repo.loadGtaskTimes(force) } }
+    }
+
+    /** Connects Google Tasks times; the error when it failed, null when connected. */
+    suspend fun connectGtaskTimes(email: String, token: String, lists: List<String>): GtaskTimesException? = try {
+        val r = repo.connectGtaskTimes(email, token, lists)
+        emit(Notice.GtaskTimesConnected(r.tasks, r.timed))
+        gtaskTimesChanged()
+        null
+    } catch (e: GtaskTimesException) {
+        e
+    }
+
+    /** Disconnects Google Tasks times; the error when it failed. */
+    suspend fun disconnectGtaskTimes(): GtaskTimesException? = try {
+        repo.disconnectGtaskTimes()
+        gtaskTimesChanged()
+        null
+    } catch (e: GtaskTimesException) {
+        e
+    }
+
+    /** After connecting or disconnecting: read again and reload the tasks so no old time stays. */
+    private suspend fun gtaskTimesChanged() {
+        runSuspendCatching { repo.loadGtaskTimes(force = true) }
+        reload(fresh = true)
     }
 
     fun markOnboarded() {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { accessForm, decodeSchedule, decodeSync, dechunk, exchangeForm, handleGtaskTimes, parseAuthText, parseHttp, publicId, storeKey } from './gtasktimes.js';
+import { accessForm, decodeSchedule, decodeSync, dechunk, epochOf, exchangeForm, findTask, handleGtaskTimes, parseAuthText, parseHttp, publicId, scheduleMutation, storeKey, SYNC_READ_BODY } from './gtasktimes.js';
 import { unseal } from './tokens.js';
 
 const SECRET = 's'.repeat(40);
@@ -218,4 +218,87 @@ test('needs a Planner Google token, and only knows its own routes', async () => 
   assert.equal((await handleGtaskTimes(req('PUT', 'connect'), env(), g.fetchImpl)).status, 404);
   assert.equal((await handleRequest(req('GET', 'nope'), env(), g.fetchImpl)).status, 404);
   assert.equal((await handleRequest(req('GET', 'tasks', null, 'good-u4'), env(), g.fetchImpl)).status, 200);
+});
+
+test('epochOf: wall clock in a time zone, also across summer time; a skipped hour is refused', () => {
+  assert.equal(epochOf('2026-11-15', '12:00', 'Europe/Brussels'), 1794740400);
+  assert.equal(epochOf('2026-07-01', '12:00', 'Europe/Brussels'), Date.UTC(2026, 6, 1, 10) / 1000);
+  assert.equal(epochOf('2026-11-16', null, 'Europe/Brussels'), Date.UTC(2026, 10, 15, 23) / 1000);
+  assert.equal(epochOf('2026-03-29', '02:30', 'Europe/Brussels'), null);
+  assert.equal(epochOf('nope', null, 'UTC'), null);
+});
+
+test('decodeSync keeps versions and the cursor for writing; findTask takes either id', () => {
+  const data = decodeSync(`)]}'\n${SYNC_ANSWER}`);
+  assert.equal(data.versions['private-noon'], 7);
+  assert.deepEqual(data.cursor, ['1794689999', 0]);
+  assert.equal(findTask(data, 'private-noon')[0], publicId('private-noon'));
+  assert.equal(findTask(data, publicId('private-noon'))[1].title, 'Noon');
+  assert.equal(findTask(data, 'unknown'), null);
+});
+
+test('scheduleMutation: the two records of the Google Tasks app, noon as [12]', () => {
+  let n = 0;
+  const m = scheduleMutation({ cursor: ['1', 0], rawId: 'private-noon', version: 7, schedule: { date: '2026-12-06', time: '12:00', tz: 'Europe/Brussels', at: 5 }, nowMs: 1794740400123, makeId: () => `id${(n += 1)}` });
+  const [first, second] = m[0][1][2][0][0];
+  assert.deepEqual(m[0][1][0], ['1', 0]);
+  assert.equal(first.length, 28);
+  assert.deepEqual([first[0], first[1], first[2], first[3], first[27]], ['id1', 3, 'private-noon', [1], [null, 7]]);
+  assert.deepEqual(first[9], [1794740400, 123000000]);
+  assert.deepEqual(first[6], [[null, [4]], [null, null, null, [2026, 12, 6]]]);
+  assert.deepEqual(second[11], [[null, [1]], [[null, [2026, 12, 6], [12], 'Europe/Brussels', null, [5]]]]);
+  assert.deepEqual(second[27], [1]);
+  const cleared = scheduleMutation({ cursor: null, rawId: 'x', version: 1, schedule: null, nowMs: 1000, makeId: () => 'i' });
+  assert.deepEqual(cleared[0][1][2][0][0][1][11], [[null, [1]], []]);
+  assert.deepEqual(cleared[0][1][0], [1, 0]);
+});
+
+/** A Sync service that applies a write to the noon task, as Google would. */
+function writableGoogle(change) {
+  const g = google();
+  let answer = SYNC_ANSWER;
+  const writes = [];
+  const fetchImpl = async (url, init = {}) => {
+    if (String(url).startsWith('https://tasks-pa') && init.body && init.body !== JSON.stringify(SYNC_READ_BODY)) {
+      writes.push(JSON.parse(init.body));
+      if (change) answer = answer.replace(JSON.stringify([[null, [2026, 11, 15], [12], 'Europe/Brussels', null, [1794740400]]]), JSON.stringify(change));
+      return new Response('[]');
+    }
+    if (String(url).startsWith('https://tasks-pa')) return new Response(`)]}'\n${answer}`);
+    return g.fetchImpl(url, init);
+  };
+  return { ...g, fetchImpl, writes };
+}
+
+async function connected(g) {
+  const e = env();
+  await handleGtaskTimes(req('POST', 'connect', { email: 'a@b.c', token: 't' }), e, g.fetchImpl, { socketImpl: g.socketImpl });
+  return e;
+}
+
+test('PUT time writes the day and time and reads it back', async () => {
+  const at = epochOf('2026-12-06', '20:00', 'Europe/Brussels');
+  const g = writableGoogle([[null, [2026, 12, 6], [20], 'Europe/Brussels', null, [at]]]);
+  const e = await connected(g);
+  const res = await handleGtaskTimes(req('PUT', 'time', { id: publicId('private-noon'), date: '2026-12-06', time: '20:00', tz: 'Europe/Brussels' }), e, g.fetchImpl, { socketImpl: g.socketImpl });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { id: publicId('private-noon'), date: '2026-12-06', time: '20:00', tz: 'Europe/Brussels' });
+  assert.equal(g.writes.length, 1);
+  assert.deepEqual(g.writes[0][0][1][2][0][0][1][11][1][0][2], [20]);
+});
+
+test('PUT time: unknown outcome when Google shows no change; repeating tasks are left alone', async () => {
+  const g = writableGoogle(null);
+  const e = await connected(g);
+  const res = await handleGtaskTimes(req('PUT', 'time', { id: 'private-noon', date: '2026-12-06', time: '20:00', tz: 'Europe/Brussels' }), e, g.fetchImpl, { socketImpl: g.socketImpl });
+  assert.equal(res.status, 502);
+  assert.equal((await res.json()).error, 'unknown_outcome');
+  const rec = await handleGtaskTimes(req('PUT', 'time', { id: publicId('private-weekly'), date: '2026-12-06', time: '20:00' }), e, g.fetchImpl, { socketImpl: g.socketImpl });
+  assert.equal(rec.status, 409);
+  assert.equal((await rec.json()).error, 'recurring');
+  const none = await handleGtaskTimes(req('PUT', 'time', { id: 'nope', date: '2026-12-06' }), e, g.fetchImpl, { socketImpl: g.socketImpl });
+  assert.equal(none.status, 404);
+  const off = await handleGtaskTimes(req('PUT', 'time', { id: 'private-noon' }), env(), g.fetchImpl, { socketImpl: g.socketImpl });
+  assert.equal(off.status, 409);
+  assert.equal(g.writes.length, 1);
 });

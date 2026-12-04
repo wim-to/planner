@@ -200,6 +200,8 @@ test('Google Tasks times: only connect, forget and read, on the Planner server w
   await api.request('gtasktimes', { method: 'GET', path: 'tasks' });
   assert.equal(seen[1].url, 'https://planner.wim.to/gtasktimes/tasks');
   await api.request('gtasktimes', { method: 'DELETE', path: 'connect' });
+  await api.request('gtasktimes', { method: 'PUT', path: 'time', body: { id: 'x', date: '2026-12-06', time: '20:00', tz: 'Europe/Brussels' } });
+  assert.throws(() => validate('gtasktimes', { method: 'PUT', path: 'tasks' }));
   assert.throws(() => validate('gtasktimes', { method: 'GET', path: 'connect' }));
   assert.throws(() => validate('gtasktimes', { method: 'POST', path: 'tasks' }));
   assert.throws(() => validate('gtasktimes', { method: 'GET', path: 'tasks', acct: 'a1234567890' }));

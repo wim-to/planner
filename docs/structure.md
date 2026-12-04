@@ -72,7 +72,7 @@ planner/
 │       │   ├── settings.js, syncDoc.js  The synced settings/planning documents, offline copy and merge
 │       │   ├── outbox.js             Offline writes: the queue at the request door, made-up answers, sending again, conflicts
 │       │   ├── calsync.js            Calendar sync settings and server calls
-│       │   ├── gtasktimes.js         Google Tasks times test: server calls and what Settings shows
+│       │   ├── gtasktimes.js         Google Tasks times: server calls and matching Google's times to tasks
 │       │   ├── timerPush.js          Tells the phones about timer actions (POST /push/timer)
 │       │   ├── notify.js             Which reminders to show when
 │       │   ├── commands.js           Search, keyboard shortcuts, undo

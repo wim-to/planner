@@ -1,0 +1,196 @@
+package to.wim.planner.data.repo
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import to.wim.planner.data.api.ClickUpClient
+import to.wim.planner.data.api.FakeHttp
+import to.wim.planner.data.api.GoogleCalendarClient
+import to.wim.planner.data.api.GoogleTasksClient
+import to.wim.planner.data.api.GtaskTimesClient
+import to.wim.planner.data.api.HttpResponse
+import to.wim.planner.data.api.NotionClient
+import to.wim.planner.data.api.PutResult
+import to.wim.planner.data.api.ServiceCaller
+import to.wim.planner.data.api.SyncedDoc
+import to.wim.planner.data.api.TogglClient
+import to.wim.planner.data.auth.Accounts
+import to.wim.planner.data.auth.FakeAuthApi
+import to.wim.planner.data.auth.MemoryTokenStore
+import to.wim.planner.data.auth.Service
+import to.wim.planner.data.auth.StoredAccount
+import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.GttError
+import to.wim.planner.data.model.Plan
+import to.wim.planner.data.model.PlanValues
+import to.wim.planner.data.model.SourceKind
+import to.wim.planner.data.model.Task
+import to.wim.planner.data.model.TaskDates
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/** Google Tasks times in the repository: reading, and writing a planning or deadline's time to Google. */
+class GtaskTimesRepoTest {
+    private val zone = ZoneId.of("Europe/Brussels")
+
+    private class Server : DocApi {
+        var doc: SyncedDoc? = null
+
+        override suspend fun get() = doc
+
+        override suspend fun put(data: JsonObject, baseUpdatedAt: Long): PutResult {
+            val at = (doc?.updatedAt ?: 0) + 1
+            doc = SyncedDoc(at, data)
+            return PutResult.Saved(at)
+        }
+    }
+
+    private class Memory(var state: SyncState = SyncState()) : SyncStateStore {
+        override suspend fun load() = state
+
+        override suspend fun save(state: SyncState) {
+            this.state = state
+        }
+    }
+
+    /** The calls made: "METHOD path body" for the Planner server's times and Google Tasks. */
+    private class Setup(val tasksAnswer: () -> HttpResponse, val timeAnswer: () -> HttpResponse) {
+        val calls = mutableListOf<String>()
+        val notices = mutableListOf<Notice>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val http = FakeHttp { method, url, _, body ->
+            when {
+                url.endsWith("/gtasktimes/tasks") -> tasksAnswer()
+                url.endsWith("/gtasktimes/time") -> {
+                    calls += "$method time $body"
+                    timeAnswer()
+                }
+                url.startsWith(GoogleTasksClient.BASE) -> {
+                    calls += "$method gtasks $body"
+                    HttpResponse(200, "{}")
+                }
+                else -> HttpResponse(200, "{}")
+            }
+        }
+        val repo: PlannerRepository
+
+        init {
+            val store = MemoryTokenStore().apply { save(Service.GOOGLE, Accounts.MAIN, StoredAccount("g", "r", null)) }
+            val accounts = Accounts(store, FakeAuthApi())
+            val google = ServiceCaller(http, accounts, Service.GOOGLE)
+            repo = PlannerRepository(
+                accounts = accounts,
+                google = GoogleCalendarClient(google),
+                notion = NotionClient(ServiceCaller(http, accounts, Service.NOTION)),
+                clickup = ClickUpClient(ServiceCaller(http, accounts, Service.CLICKUP)),
+                gtasks = GoogleTasksClient(google),
+                toggl = TogglClient(http, ServiceCaller(http, accounts, Service.TOGGL)),
+                settingsSync = DocSyncer(Server(), Memory(), PlannerRepository::settingsMerge, PlannerRepository::settingsNormalize, PlannerRepository.settingsDefaults),
+                planningSync = DocSyncer(Server(), Memory(), PlannerRepository::planningMerge, PlannerRepository::planningNormalize, PlannerRepository.planningNormalize(JsonObject(emptyMap()))),
+                cache = null,
+                scope = scope,
+                zone = { ZoneId.of("Europe/Brussels") },
+                gtaskTimesClient = GtaskTimesClient(google),
+            )
+            scope.launch { repo.notices.collect { notices += it } }
+        }
+    }
+
+    private val connected = """{"connected":true,"email":"me@gmail.com","tasks":{"t1":{"title":"Bellen","date":"2026-12-05","time":null,"at":null}}}"""
+
+    private fun ms(d: Int, h: Int, m: Int) = LocalDateTime.of(2026, 12, d, h, m).atZone(zone).toInstant().toEpochMilli()
+
+    private val service = Task(
+        id = "gtasks:t1", kind = SourceKind.GTASKS, url = "", projectId = "p", sourceKey = "gtasks:L", title = "Bellen",
+        listId = "L", planWhere = TaskDates.SERVICE, calendarOnly = true, ps = "2026-12-05", serviceDate = "2026-12-05",
+    )
+
+    private val deadline = Task(
+        id = "gtasks:t1", kind = SourceKind.GTASKS, url = "", projectId = "p", sourceKey = "gtasks:L", title = "Bellen",
+        listId = "L", planWhere = TaskDates.PLANNER, deadline = "2026-12-05", deadlineFull = "2026-12-05",
+    )
+
+    @Test
+    fun `a planned time goes to Google, the plan keeps its length`() = runBlocking {
+        val s = Setup({ HttpResponse(200, connected) }, { HttpResponse(200, "{}") })
+        s.repo.loadGtaskTimes(force = true)
+        assertTrue(s.repo.planTask(service.copy(gDay = "2026-12-05"), Plan(ms(6, 14, 0), ms(6, 14, 45), false), quiet = true))
+        assertEquals(
+            listOf(
+                """PATCH gtasks {"due":"2026-12-06T00:00:00.000Z"}""",
+                """PUT time {"id":"t1","date":"2026-12-06","time":"14:00","tz":"Europe/Brussels"}""",
+            ),
+            s.calls,
+        )
+        assertEquals(PlanValues("2026-12-06T14:00:00+01:00", "2026-12-06T14:45:00+01:00"), s.repo.planning.value.plans["t1"])
+        assertEquals("14:00", s.repo.gtaskTimes.value?.tasks?.get("t1")?.time)
+        assertEquals("2026-12-06", s.repo.gtaskTimes.value?.tasks?.get("t1")?.date)
+        assertTrue(s.notices.isEmpty())
+        s.scope.cancel()
+    }
+
+    @Test
+    fun `without the option, or for a repeating task, the time stays in Planner`() = runBlocking {
+        val s = Setup({ HttpResponse(200, """{"connected":false}""") }, { HttpResponse(200, "{}") })
+        s.repo.loadGtaskTimes(force = true)
+        assertTrue(s.repo.planTask(service.copy(gDay = "2026-12-05"), Plan(ms(6, 14, 0), ms(6, 15, 0), false), quiet = true))
+        assertTrue(s.repo.planTask(service.copy(gDay = "2026-12-05", gRecurring = true), Plan(ms(6, 14, 0), ms(6, 15, 0), false), quiet = true))
+        assertTrue(s.calls.none { it.contains("time") && it.startsWith("PUT") })
+        assertEquals("2026-12-06T14:00:00+01:00", s.repo.planning.value.plans["t1"]?.ps)
+        s.scope.cancel()
+    }
+
+    @Test
+    fun `a failed write is shown and the time stays in Planner`() = runBlocking {
+        val s = Setup({ HttpResponse(200, connected) }, { HttpResponse(502, """{"error":"unknown_outcome"}""") })
+        s.repo.loadGtaskTimes(force = true)
+        assertTrue(s.repo.planTask(service.copy(gDay = "2026-12-05"), Plan(ms(6, 14, 0), ms(6, 15, 0), false), quiet = true))
+        assertEquals(listOf<Notice>(Notice.GoogleTimeFailed(GttError.UNKNOWN)), s.notices)
+        assertEquals("2026-12-06T14:00:00+01:00", s.repo.planning.value.plans["t1"]?.ps)
+        s.scope.cancel()
+    }
+
+    @Test
+    fun `a repeating task's refusal is not shown`() = runBlocking {
+        val s = Setup({ HttpResponse(200, connected) }, { HttpResponse(409, """{"error":"recurring"}""") })
+        s.repo.loadGtaskTimes(force = true)
+        s.repo.planTask(service.copy(gDay = "2026-12-05"), Plan(ms(6, 14, 0), ms(6, 15, 0), false), quiet = true)
+        assertTrue(s.notices.isEmpty())
+        s.scope.cancel()
+    }
+
+    @Test
+    fun `a deadline's time goes to Google, a day alone clears Google's time`() = runBlocking {
+        val s = Setup({ HttpResponse(200, connected) }, { HttpResponse(200, "{}") })
+        s.repo.loadGtaskTimes(force = true)
+        val t = deadline.copy(gDay = "2026-12-05")
+        val full = Dates.offsetIso(ms(7, 9, 30), zone)
+        val due = JsonObject(mapOf("due" to JsonPrimitive("2026-12-07T00:00:00.000Z")))
+        assertTrue(s.repo.updateGoogleTask(t, due, t.copy(deadline = "2026-12-07", deadlineFull = full)))
+        assertEquals("""PUT time {"id":"t1","date":"2026-12-07","time":"09:30","tz":"Europe/Brussels"}""", s.calls.last())
+        assertTrue(s.notices.single() is Notice.TaskSaved)
+
+        // Back to a whole day: Google had a time, so the day goes to Google too and the time is gone.
+        val timed = t.copy(deadline = "2026-12-07", deadlineFull = full, gDay = "2026-12-07", gTime = "09:30")
+        assertTrue(s.repo.updateGoogleTask(timed, due, timed.copy(deadlineFull = "2026-12-07")))
+        assertEquals("""PUT time {"id":"t1","date":"2026-12-07","time":null,"tz":"Europe/Brussels"}""", s.calls.last())
+        s.scope.cancel()
+    }
+
+    @Test
+    fun `an expired sign-in is forgotten`() = runBlocking {
+        val s = Setup({ HttpResponse(410, """{"error":"expired"}""") }, { HttpResponse(200, "{}") })
+        val st = s.repo.loadGtaskTimes(force = true)
+        assertEquals(true, st?.expired)
+        assertEquals(false, st?.connected)
+        s.scope.cancel()
+    }
+}
