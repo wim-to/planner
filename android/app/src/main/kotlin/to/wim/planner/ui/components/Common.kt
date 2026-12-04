@@ -322,7 +322,11 @@ fun FullScreenDialog(
         val barState = rememberTopAppBarState()
         val scroll = if (large) TopAppBarDefaults.exitUntilCollapsedScrollBehavior(barState) else TopAppBarDefaults.pinnedScrollBehavior(barState)
         val scrollState = rememberScrollState()
+        // Only a new page starts at its top; after a rotation the same page keeps its place.
+        var shownPage by rememberSaveable { mutableStateOf(pageKey?.toString()) }
         LaunchedEffect(pageKey) {
+            if (pageKey?.toString() == shownPage) return@LaunchedEffect
+            shownPage = pageKey?.toString()
             scrollState.scrollTo(0)
             barState.heightOffset = 0f
             barState.contentOffset = 0f
