@@ -476,7 +476,7 @@ running entries as stopped (Toggl stops them itself).
   the block's bottom edge (a small bar shows on hover). Android: a long press let go selects the
   block (outlined, with its menu) and puts a round handle on its end; drag the handle. A tap
   elsewhere, Back or a finished drag lets the block go.
-- **Side panel** (Windows/web) or full screen (Android) for an event (Afspraak: title, time, calendar, free/busy; Tijdslot:
+- **Side panel** (Windows/web; on Windows' Mica a rounded card inside the content frame, and Taken's filter on the Kalender tab exactly on top of the tasks sidebar it belongs to, Wim 2026-12-04) or full screen (Android) for an event (Afspraak: title, time, calendar, free/busy; Tijdslot:
   project + ordered tasks; Tijd: time entry edit; Taak: Wanneer first, then status, people, other
   simple props, relations by the related pages' titles, then Tijd).
 - **Wanneer** (Wim, 2026-12-04, every platform; the task's side panel or task screen): the deadline

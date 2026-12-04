@@ -284,7 +284,7 @@ export function TasksBoard() {
  * Taken's or Tijd's own filter (`tab`), in the side panel: which projects the tab lists, kept on
  * this device only (device.tasksHidden / device.timeHidden). Taken also has its grouping and date filter.
  */
-export function TabFilterPanel({ tab, onClose }) {
+export function TabFilterPanel({ tab, onClose, className = '' }) {
   const t = useT();
   const projects = useStore((s) => s.settings.projects);
   const field = tab === 'time' ? 'timeHidden' : 'tasksHidden';
@@ -294,7 +294,7 @@ export function TabFilterPanel({ tab, onClose }) {
   const list = tab === 'time' ? projects.filter((p) => p.time || p.toggl) : projects;
   const group = useStore((s) => s.device.tasksGroup);
   return (
-    <SidePanel title={t(tab === 'time' ? 'filter.time' : 'filter.tasks')} onClose={onClose}>
+    <SidePanel title={t(tab === 'time' ? 'filter.time' : 'filter.tasks')} onClose={onClose} className={className}>
       {tab !== 'time' && (
         <div className="field">
           <span>{t('filter.group')}</span>

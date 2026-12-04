@@ -8,7 +8,7 @@ import { addMinutes, hm, isDateOnly, parseAny, ymd } from '../lib/dates.js';
 import { blockMenu, defaultSlotProject, hostsTasks, meetingTasks, parseSlot, stepItem, taskTimes } from '../lib/planning.js';
 import { propText } from '../lib/notion.js';
 import { pageKey } from '../lib/facets.js';
-import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, capitalize, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
+import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, capitalize, fmtDate, fmtTime, useBusy, useDuration, useLocale, useMedia, useT } from './ui.jsx';
 import { BlockMenu } from './BlockMenu.jsx';
 import { StopPanel, TimerForm, TogglFields, useOpdrachtOptions } from './Time.jsx';
 import { DeadlineInputs, FilterPanel, TabFilterPanel, TaskForm } from './Tasks.jsx';
@@ -1319,6 +1319,9 @@ export function Panel() {
   const panel = useStore((s) => s.panel);
   const close = useStore((s) => s.closePanel);
   const entry = useStore((s) => (panel && panel.type === 'stop' ? s.entries.find((e) => e.id === panel.entryId) : null));
+  const onCalendar = useStore((s) => s.device.main === 'calendar' || !s.device.main);
+  const wide = useMedia('(min-width: 900px)');
+  const inSidebar = onCalendar && wide;
   if (!panel) return null;
   if (panel.type === 'event') return <EventPanel key={`${panel.calId}:${panel.id}`} calId={panel.calId} id={panel.id} onClose={close} />;
   if (panel.type === 'task') return <TaskPanel key={panel.key} taskKey={panel.key} onClose={close} />;
@@ -1331,7 +1334,8 @@ export function Panel() {
   }
   if (panel.type === 'asSlot') return <AsSlotPanel key={`${panel.mode}:${panel.calId}:${panel.id}`} calId={panel.calId} id={panel.id} mode={panel.mode} onClose={close} />;
   if (panel.type === 'filter') return <FilterPanel onClose={close} />;
-  if (panel.type === 'tasksFilter') return <TabFilterPanel tab="tasks" onClose={close} />;
+  // Taken's filter belongs to the tasks sidebar next to the calendar: it opens on top of it (Wim, 2026-12-04).
+  if (panel.type === 'tasksFilter') return <TabFilterPanel tab="tasks" onClose={close} className={inSidebar ? 'in-sidebar' : ''} />;
   if (panel.type === 'timeFilter') return <TabFilterPanel tab="time" onClose={close} />;
   if (panel.type === 'settings') return <Settings onClose={close} />;
   if (panel.type === 'search') return <SearchPanel onClose={close} />;

@@ -128,6 +128,12 @@ class ApiClientsTest {
             """{"or":[$open,{"timestamp":"last_edited_time","last_edited_time":{"on_or_after":"2026-09-04T12:00:00Z"}}]}""",
             NotionClient.taskFilter(NotionSource("db", "Taken", openOnly = false), sc, null, now).toString(),
         )
+        // With "assigned to me" too: the person goes into each branch, as Notion nests two levels at most.
+        val me = """{"property":"Wie","people":{"contains":"me1"}}"""
+        assertEquals(
+            """{"or":[{"and":[$open,$me]},{"and":[{"timestamp":"last_edited_time","last_edited_time":{"on_or_after":"2026-09-04T12:00:00Z"}},$me]}]}""",
+            NotionClient.taskFilter(NotionSource("db", "Taken", openOnly = false, mine = true), sc, "me1", now).toString(),
+        )
         // A chosen people property that no longer exists falls back to the first one.
         assertEquals("Wie", NotionClient.assigneeProp(NotionSource("db", "Taken", assignee = "Weg"), sc))
     }
