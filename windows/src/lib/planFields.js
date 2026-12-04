@@ -1,8 +1,8 @@
 // The "Wanneer" block of a task (spec section "Task panel: Wanneer"): the planning as a day, an
-// optional start (none = the whole day) and an end. Picking a day plans the task, clearing the day
+// optional start (none = the whole day) and an optional end (none = only a start, Wim 2026-12-04). Picking a day plans the task, clearing the day
 // takes it off the calendar. Android's PlanForm.kt follows the same rules.
 import { addDays, addMinutes, dayStart, hm, parseYMD, weekday, ymd } from './dates.js';
-import { DEFAULT_TASK_MINUTES, parseSlot, planRange } from './planning.js';
+import { parseSlot, planRange } from './planning.js';
 
 const DAY = /^(\d{4})-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -17,24 +17,28 @@ const at = (day, time) => {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m);
 };
 
-/** The fields for a task's times (taskTimes): {day, start, end}; empty strings when not planned. */
-export function fieldsOf(tt) {
+/**
+ * The fields for a task's times (taskTimes): {day, start, end}; empty strings when not planned.
+ * `noEnd`: the task has only a start (planning.js `noEnd`), so the end stays empty.
+ */
+export function fieldsOf(tt, noEnd = false) {
   if (!tt) return { day: '', start: '', end: '' };
   if (tt.allDay) return { day: ymd(tt.start), start: '', end: '' };
-  return { day: ymd(tt.start), start: hm(tt.start), end: hm(tt.end) };
+  return { day: ymd(tt.start), start: hm(tt.start), end: noEnd ? '' : hm(tt.end) };
 }
 
 /**
  * What the fields ask for: {kind: 'unplan'}, {kind: 'allDay', start}, {kind: 'timed', start,
  * minutes}, or {kind: 'invalid'} (a half-typed field, or an end that is not after the start).
- * An end at 00:00 means the end of the day.
+ * No end gives minutes null: only a start. An end at 00:00 means the end of the day.
  */
 export function planOf({ day, start, end }) {
   if (!day) return { kind: 'unplan' };
   if (!isDay(day)) return { kind: 'invalid' };
   if (!start) return { kind: 'allDay', start: parseYMD(day) };
-  if (!isTime(start) || !isTime(end)) return { kind: 'invalid' };
+  if (!isTime(start) || (end && !isTime(end))) return { kind: 'invalid' };
   const s = at(day, start);
+  if (!end) return { kind: 'timed', start: s, minutes: null };
   let e = at(day, end);
   if (end === '00:00') e = addDays(e, 1);
   if (e <= s) return { kind: 'invalid', endBeforeStart: true };
@@ -45,17 +49,18 @@ export function planOf({ day, start, end }) {
 export const withDay = (f, day) => (day ? { ...f, day } : { day: '', start: '', end: '' });
 
 /**
- * A start chosen: a timed planning keeps its length; from the whole day (or nothing) it gets the
- * default length. An empty start makes it the whole day again.
+ * A start chosen: a timed planning keeps its length; from the whole day (or nothing), or from a
+ * start without an end, it has no end (Wim, 2026-12-04). An empty start makes it the whole day again.
  */
 export function withStart(f, start) {
   if (!start) return { ...f, start: '', end: '' };
   if (!isTime(start)) return { ...f, start };
-  let minutes = DEFAULT_TASK_MINUTES;
+  let minutes = null;
   if (isTime(f.start) && isTime(f.end)) {
     const p = planOf({ day: f.day || '2000-01-01', start: f.start, end: f.end });
     if (p.kind === 'timed') minutes = p.minutes;
   }
+  if (minutes == null) return { ...f, start, end: '' };
   const base = at('2000-01-01', start);
   const end = addMinutes(base, minutes);
   // Never past the end of the day.
@@ -124,5 +129,5 @@ export function newTaskPlan(fields, slot = null) {
   if (p.kind === 'invalid') return null;
   if (p.kind === 'unplan') return { ps: null, pe: null };
   if (p.kind === 'allDay') return planRange(p.start, null, true);
-  return planRange(p.start, addMinutes(p.start, p.minutes));
+  return planRange(p.start, p.minutes == null ? null : addMinutes(p.start, p.minutes));
 }

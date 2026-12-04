@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarLtr16Regular, ChevronLeft20Regular, ChevronRight20Regular, ErrorCircle16Regular, People16Regular, ReOrderDotsVertical16Regular, TaskListLtr20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { addDays, dayStart, minutesOfDay, sameDay, viewRange, weekday, ymd, parseYMD } from '../lib/dates.js';
-import { DEFAULT_TASK_MINUTES, atMinutes, blockMenu, resizeEnd, dayBlocks, dropStart, insertIndex, minutesAt, moveItem, scheduleDays, scheduleItemHeight, snapTarget, taskMinutes } from '../lib/planning.js';
+import { DEFAULT_TASK_MINUTES, atMinutes, blockMenu, resizeEnd, dayBlocks, dropStart, insertIndex, minutesAt, moveItem, noEnd as startOnlyTask, scheduleDays, scheduleItemHeight, snapTarget, taskMinutes } from '../lib/planning.js';
 import { totalsByDay } from '../lib/timeTracking.js';
 import { dotColorsByDay } from '../lib/dayDots.js';
 import { startDrag, useDropTarget } from '../dnd.js';
@@ -273,7 +273,8 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
       if (p.type === 'event') saveEvent(p.ev, { start: at, end: new Date(at.getTime() + duration * 60000), allDay: false });
       else if (target && target.type === 'task') mergeIntoSlot(p.task, target.task, at, duration);
       else if (target) snapIntoSlot(p.task, target.event);
-      else planAt(p.task, at, duration);
+      // A task with only a start keeps having no end.
+      else planAt(p.task, at, startOnlyTask(p.task) ? null : duration);
     },
   });
   const setRefs = (el) => {
@@ -287,9 +288,12 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
     const el = e.currentTarget;
     const startMin = minutesAt(e.clientY - el.getBoundingClientRect().top, hourH, 0);
     let endMin = startMin + 30;
+    // A click (no drag) picks a moment: a task made from it has only a start (Wim, 2026-12-04).
+    let dragged = false;
     setSel({ start: startMin, end: endMin });
     const move = (ev) => {
       const m = minutesAt(ev.clientY - el.getBoundingClientRect().top, hourH, 0);
+      if (m !== startMin) dragged = true;
       endMin = Math.max(m, startMin + 15);
       setSel({ start: startMin, end: endMin });
     };
@@ -301,7 +305,7 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
     };
     const up = () => {
       done();
-      openPanel({ type: 'new', start: atMinutes(day, startMin).getTime(), end: atMinutes(day, endMin).getTime() });
+      openPanel({ type: 'new', start: atMinutes(day, startMin).getTime(), end: atMinutes(day, endMin).getTime(), moment: !dragged });
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);

@@ -198,6 +198,7 @@ export default {
   'task.today': 'Vandaag',
   'task.tomorrow': 'Morgen',
   'task.allDay': 'Hele dag',
+  'task.noEnd': 'Geen einde',
   'task.unplan': 'Uit de planning halen',
   'task.panel': 'Taak',
   'task.gone': 'Deze taak is niet meer te vinden.',

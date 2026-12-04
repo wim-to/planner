@@ -50,6 +50,8 @@
     <string name="view_schedule">Schedule</string>
     <string name="schedule_nothing">Nothing planned</string>
     <string name="all_day">All day</string>
+    <string name="no_end">No end</string>
+    <string name="no_time">No time</string>
     <string name="day_empty">Nothing planned</string>
     <string name="choose_date">Choose a date</string>
     <string name="loading">Loading…</string>

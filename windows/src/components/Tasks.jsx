@@ -461,7 +461,7 @@ export function FilterPanel({ onClose }) {
  * its other simple properties (status first; lib/newKinds.js taskFieldDefs). Enter adds the task,
  * clears the fields and puts the cursor back in the title, for the next one (a toast confirms).
  */
-export function TaskForm({ title, onTitle: setTitle, start = null, end = null }) {
+export function TaskForm({ title, onTitle: setTitle, start = null, end = null, moment = false }) {
   const t = useT();
   const projects = useStore((s) => s.settings.projects);
   const accounts = useStore((s) => s.accounts);
@@ -472,7 +472,7 @@ export function TaskForm({ title, onTitle: setTitle, start = null, end = null })
   const [deadlineTime, setDeadlineTime] = useState('');
   // Wanneer as in the task panel: a time picked in the calendar is the planning.
   const emptyWhen = { day: '', start: '', end: '' };
-  const [when, setWhen] = useState(() => (start ? fieldsOf({ start: new Date(start), end: new Date(end), allDay: false }) : emptyWhen));
+  const [when, setWhen] = useState(() => (start ? fieldsOf({ start: new Date(start), end: new Date(end), allDay: false }, moment) : emptyWhen));
   const [slotId, setSlotId] = useState('');
   const events = useStore((s) => s.events);
   const slotCal = useStore((s) => s.settings.slotCal);
@@ -703,7 +703,14 @@ export function PlanInputs({ when, onDay, onWhen, slots = [], slotId = '', onSlo
           </Field>
           {when.start && !noEnd && (
             <Field label={t('task.end')}>
-              <TimeInput value={when.end} aria-invalid={plan.endBeforeStart || undefined} onChange={(v) => v && onWhen({ ...when, end: v })} />
+              <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+                <TimeInput value={when.end} placeholder="—" aria-invalid={plan.endBeforeStart || undefined} onChange={(v) => v && onWhen({ ...when, end: v })} />
+                {when.end && (
+                  <IconButton label={t('task.noEnd')} onClick={() => onWhen({ ...when, end: '' })}>
+                    <Dismiss12Regular />
+                  </IconButton>
+                )}
+              </span>
             </Field>
           )}
         </div>

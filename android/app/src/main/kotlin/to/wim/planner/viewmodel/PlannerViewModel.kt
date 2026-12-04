@@ -31,6 +31,7 @@ import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.LoadedSpan
 import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.PlanningDoc
 import to.wim.planner.data.model.SeriesScope
 import to.wim.planner.data.model.Task
@@ -658,7 +659,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch { repo.snapIntoSlot(task, start, length, snapKey) }
             return
         }
-        val plan = if (host != null) Plan(host.start, host.end, false) else Plan(start, start + length, false)
+        // A task with only a start keeps having no end where it lands on its own.
+        val plan = if (host != null) Plan(host.start, host.end, false) else Plan(start, start + length, false, noEnd = Planning.noEnd(task))
         planTask(task, plan, host?.key, index)
     }
 

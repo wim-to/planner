@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowDown16Regular, ArrowUp16Regular, Checkmark16Regular, Delete20Regular, Dismiss12Regular, MoreHorizontal20Regular, Dismiss20Regular, Open16Regular, People16Regular, Play16Filled, Stop16Filled, Video16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { addMinutes, hm, isDateOnly, parseAny, shiftEnd, ymd } from '../lib/dates.js';
-import { blockMenu, defaultSlotProject, hostsTasks, meetingTasks, parseSlot, stepItem, taskTimes } from '../lib/planning.js';
+import { blockMenu, defaultSlotProject, hostsTasks, meetingTasks, noEnd, parseSlot, stepItem, taskTimes } from '../lib/planning.js';
 import { propText } from '../lib/notion.js';
 import { pageKey } from '../lib/facets.js';
 import { DateInput, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useMedia, useT } from './ui.jsx';
@@ -476,7 +476,7 @@ function TaskPanel({ taskKey, onClose }) {
       status: x.status ? x.status.name : '',
       dlDay: x.deadline ? ymd(parseAny(x.deadline)) : '',
       dlTime: x.deadline && !isDateOnly(x.deadline) ? hm(parseAny(x.deadline)) : '',
-      when: whenFields(times),
+      when: whenFields(times, !!own && noEnd(x)),
       slotId: slot ? slot.ev.id : '',
       leaveMeeting: false,
     };
@@ -1008,7 +1008,7 @@ const KIND_LABEL = { event: 'kind.event', slot: 'kind.slot', task: 'kind.task', 
  * "+": the one place to make something new. Afspraak, Tijdslot, Taak and (with time tracking)
  * Timer. A timer starts now, unless a time range was dragged in the calendar: then it records it.
  */
-function NewPanel({ start, end, kind: asked, task, onClose }) {
+function NewPanel({ start, end, moment = false, kind: asked, task, onClose }) {
   const t = useT();
   const canTrack = useStore((s) => canTrackTime(s.settings.projects, s.accounts));
   const kinds = offeredKinds({ canTrack });
@@ -1018,7 +1018,7 @@ function NewPanel({ start, end, kind: asked, task, onClose }) {
   return (
     <SidePanel title={t('new.title')} onClose={onClose} autoFocus>
       <Segmented label={t('new.kind')} value={kind} options={kinds.map((k) => [k, t(KIND_LABEL[k])])} onChange={setKind} />
-      {kind === 'task' && <TaskForm title={text} onTitle={setText} start={start} end={end} />}
+      {kind === 'task' && <TaskForm title={text} onTitle={setText} start={start} end={end} moment={moment} />}
       {kind === 'timer' && timerMode(start) === 'now' && <TimerForm key={task ? task.key : 'none'} task={task || null} description={text} onDescription={setText} onDone={onClose} />}
       {(kind === 'event' || kind === 'slot' || (kind === 'timer' && timerMode(start) === 'range')) && <TimeForm kind={kind} start={start} end={end} title={text} onTitle={setText} onClose={onClose} />}
     </SidePanel>
@@ -1258,7 +1258,7 @@ export function Panel() {
   if (panel.type === 'new' || panel.type === 'newTimer') {
     // "newTimer" (tray, older callers) is "+" with Timer chosen.
     const kind = panel.type === 'newTimer' ? 'timer' : panel.kind;
-    return <NewPanel key={`${kind}:${panel.start || ''}:${panel.task ? panel.task.key : ''}`} start={panel.start} end={panel.end} kind={kind} task={panel.task} onClose={close} />;
+    return <NewPanel key={`${kind}:${panel.start || ''}:${panel.task ? panel.task.key : ''}`} start={panel.start} end={panel.end} moment={!!panel.moment} kind={kind} task={panel.task} onClose={close} />;
   }
   if (panel.type === 'asSlot') return <AsSlotPanel key={`${panel.mode}:${panel.calId}:${panel.id}`} calId={panel.calId} id={panel.id} mode={panel.mode} onClose={close} />;
   if (panel.type === 'filter') return <FilterPanel onClose={close} />;
