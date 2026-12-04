@@ -215,21 +215,23 @@ class NotionClient(private val caller: ServiceCaller, private val base: String =
          * before [now], so years of done work don't load (as Windows).
          */
         fun taskFilter(source: NotionSource, schema: NotionSchema, meId: String?, now: Long = System.currentTimeMillis()): JsonElement? {
-            val parts = mutableListOf<JsonElement>()
             val open = openFilter(schema)
-            if (open != null && source.openOnly) {
-                parts += (open as? JsonObject)?.get("and")?.let { (it as? JsonArray)?.toList() } ?: listOf(open)
-            } else if (open != null) {
-                val since = java.time.Instant.ofEpochMilli(now - RECENT_DONE_DAYS * 86_400_000L).toString()
-                parts += jsonOf("or" to listOf(open, jsonOf("timestamp" to "last_edited_time", "last_edited_time" to mapOf("on_or_after" to since))))
-            }
+            val openParts = open?.let { (it as? JsonObject)?.get("and")?.let { a -> (a as? JsonArray)?.toList() } ?: listOf(it) }.orEmpty()
             val who = if (source.mine && meId != null) assigneeProp(source, schema) else null
-            if (who != null) parts += jsonOf("property" to who, "people" to mapOf("contains" to meId))
-            return when (parts.size) {
+            val mine = who?.let { listOf(jsonOf("property" to it, "people" to mapOf("contains" to meId))) }.orEmpty()
+            fun all(xs: List<JsonElement>): JsonElement? = when (xs.size) {
                 0 -> null
-                1 -> parts[0]
-                else -> JsonObject(mapOf("and" to JsonArray(parts)))
+                1 -> xs[0]
+                else -> JsonObject(mapOf("and" to JsonArray(xs)))
             }
+            if (openParts.isNotEmpty() && !source.openOnly) {
+                // Notion nests compound filters two levels deep at most: the person filter goes into
+                // each branch of the "or" (open, or recently changed), never around it (Wim, 2026-12-04).
+                val since = java.time.Instant.ofEpochMilli(now - RECENT_DONE_DAYS * 86_400_000L).toString()
+                val recent = jsonOf("timestamp" to "last_edited_time", "last_edited_time" to mapOf("on_or_after" to since))
+                return JsonObject(mapOf("or" to JsonArray(listOfNotNull(all(openParts + mine), all(listOf(recent) + mine)))))
+            }
+            return all(openParts + mine)
         }
 
         /** Filter for open tasks: status is none of the "complete" options. */

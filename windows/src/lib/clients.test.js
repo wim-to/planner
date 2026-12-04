@@ -182,9 +182,14 @@ test('Notion tasks: not complete and, with "assigned to me", on the chosen or fi
   assert.deepEqual(taskFilter({}, schema, status, 'me'), { and: [{ property: 'Status', status: { does_not_equal: 'Klaar' } }] });
   // "Alleen onvoltooide taken" off: complete pages too, only the ones changed in the last 90 days.
   const now = new Date('2026-12-03T12:00:00Z');
-  assert.deepEqual(taskFilter({ openOnly: false }, schema, status, null, now), {
-    and: [{ or: [{ and: [{ property: 'Status', status: { does_not_equal: 'Klaar' } }] }, { timestamp: 'last_edited_time', last_edited_time: { on_or_after: '2026-09-04T12:00:00.000Z' } }] }],
-  });
+  // Notion allows two levels of nesting: or > and > condition, never and > or > and (Wim's 2026-12-04 error).
+  const since = { timestamp: 'last_edited_time', last_edited_time: { on_or_after: '2026-09-04T12:00:00.000Z' } };
+  const notDone = { property: 'Status', status: { does_not_equal: 'Klaar' } };
+  assert.deepEqual(taskFilter({ openOnly: false }, schema, status, null, now), { or: [notDone, since] });
+  const two = { name: 'Status', done: ['Klaar', 'Geannuleerd'] };
+  const notCancelled = { property: 'Status', status: { does_not_equal: 'Geannuleerd' } };
+  const me = { property: 'Eigenaar', people: { contains: 'me' } };
+  assert.deepEqual(taskFilter({ openOnly: false, mine: true }, schema, two, 'me', now), { or: [{ and: [notDone, notCancelled, me] }, { and: [since, me] }] });
   assert.equal(assigneeProp({}, schema), 'Eigenaar');
   assert.equal(assigneeProp({ assignee: 'Wie' }, schema), 'Wie');
   assert.deepEqual(taskFilter({ mine: true, assignee: 'Wie' }, schema, status, 'me').and[1], { property: 'Wie', people: { contains: 'me' } });

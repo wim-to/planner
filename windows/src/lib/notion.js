@@ -111,12 +111,17 @@ export function assigneeProp(source, schema) {
 /** The query filter for a source's tasks: not complete and, with `mine`, assigned to the signed-in person. */
 export function taskFilter(source, schema, status, meId, now = new Date()) {
   const open = status && status.done.length ? status.done.map((name) => ({ property: status.name, status: { does_not_equal: name } })) : [];
-  const and = [];
-  if (open.length && source.openOnly !== false) and.push(...open);
-  // Complete tasks too (`openOnly` false): only the ones changed in the last 90 days, so years of done work don't load.
-  else if (open.length) and.push({ or: [{ and: open }, { timestamp: 'last_edited_time', last_edited_time: { on_or_after: new Date(now.getTime() - 90 * 86400000).toISOString() } }] });
   const who = source.mine && meId ? assigneeProp(source, schema) : null;
-  if (who) and.push({ property: who, people: { contains: meId } });
+  const mine = who ? [{ property: who, people: { contains: meId } }] : [];
+  // Complete tasks too (`openOnly` false): only the ones changed in the last 90 days, so years of done
+  // work don't load. Notion nests compound filters two levels deep at most, so the person filter
+  // goes into each branch of the "or" (open, or recently changed) instead of around it.
+  if (open.length && source.openOnly === false) {
+    const recent = { timestamp: 'last_edited_time', last_edited_time: { on_or_after: new Date(now.getTime() - 90 * 86400000).toISOString() } };
+    const branch = (xs) => (xs.length === 1 ? xs[0] : { and: xs });
+    return { or: [branch([...open, ...mine]), branch([recent, ...mine])] };
+  }
+  const and = [...open, ...mine];
   return and.length ? { and } : undefined;
 }
 
