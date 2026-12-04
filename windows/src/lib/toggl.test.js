@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createToggl, isTogglLimit, mapTogglEntries, normalizeToggl, replaceTogglEntry, scopeProjects, shouldLoad, startProjectId, togglEditProblem, togglEntryBody, togglStartBody, TOGGL_EDIT_URL } from './toggl.js';
+import { createToggl, isTogglLimit, mapTogglEntries, normalizeToggl, replaceTogglEntry, scopeProjects, shouldLoad, startBillable, startProjectId, togglEditProblem, togglEntryBody, togglStartBody, TOGGL_EDIT_URL } from './toggl.js';
 
 test('normalizeToggl keeps valid scopes and unknown keys, drops the rest', () => {
   assert.deepEqual(normalizeToggl({ workspaceId: 5, workspaceName: 'W', scope: 'workspace', id: 9, extra: 1 }), { workspaceId: 5, workspaceName: 'W', scope: 'workspace', id: null, name: null, extra: 1 });
@@ -143,4 +143,15 @@ test('a Toggl timer with a task and billable; the projects of the scope', () => 
   assert.deepEqual(scopeProjects({ scope: 'project', id: 1 }, projects).map((p) => p.id), [1]);
   assert.deepEqual(scopeProjects({ scope: 'workspace' }, projects).map((p) => p.id), [2, 1, 3]);
   assert.deepEqual(scopeProjects(null, projects), []);
+});
+
+test('startBillable: the choice, else the Toggl project\'s billable by default, else nothing', () => {
+  const projects = [{ id: 1, billable: true }, { id: 2, billable: false }, { id: 3 }];
+  assert.equal(startBillable(false, 1, projects), false);
+  assert.equal(startBillable(true, 2, projects), true);
+  assert.equal(startBillable(undefined, 1, projects), true);
+  assert.equal(startBillable(null, 2, projects), false);
+  assert.equal(startBillable(undefined, 3, projects), undefined);
+  assert.equal(startBillable(undefined, null, projects), undefined);
+  assert.equal(startBillable(undefined, 9, []), undefined);
 });
