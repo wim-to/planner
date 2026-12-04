@@ -95,6 +95,8 @@ export async function sendToDevice({ account, accessToken: token, deviceToken, d
   if (response.ok) return 'sent';
   const body = await response.json().catch(() => ({}));
   const codes = (body?.error?.details || []).map((d) => d?.errorCode);
-  if (response.status === 404 || codes.includes('UNREGISTERED')) return 'gone';
+  // Only FCM's own "this registration is gone" counts. A bare 404 can also mean a wrong project,
+  // and that must not make the server forget every phone.
+  if (codes.includes('UNREGISTERED')) return 'gone';
   return 'failed';
 }

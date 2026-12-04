@@ -69,6 +69,19 @@ test('the plan creates new copies, patches changed ones, removes leftovers and d
   assert.deepEqual(plan.remove.sort(), ['d3', 'd4']);
 });
 
+test('a meeting that is in two source calendars is copied once', () => {
+  const shared = timed('s', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z');
+  const sources = [
+    { config: full, events: [shared], ok: true },
+    { config: full, events: [shared], ok: true },
+  ];
+  const first = planJob({ SYNC_TAG: TAG }, [], sources);
+  assert.equal(first.create.length, 1);
+  // Next run: the one copy is kept, nothing is created or removed again.
+  const copy = { id: 'd1', ...copyOf(shared, full, TAG) };
+  assert.deepEqual(planJob({ SYNC_TAG: TAG }, [copy], sources), { create: [], patch: [], remove: [] });
+});
+
 test('nothing is removed when a source could not be read', () => {
   const orphan = { id: 'd4', ...copyOf(timed('gone', '2026-12-01T17:00:00Z', '2026-12-01T18:00:00Z'), full, TAG) };
   const plan = planJob({ SYNC_TAG: TAG }, [orphan], [{ config: full, events: [], ok: false }]);
@@ -338,4 +351,18 @@ test('a token that was replaced during a run is kept, and trouble at Google keep
     assert.equal(state.rt, revoked, String(status));
     assert.equal(state.result.error, 'service_error');
   }
+});
+
+test('the cron records a run that broke and carries on', async () => {
+  const e = env();
+  e.SYNC.map.set(storageKey('1', 'settings'), JSON.stringify({ updatedAt: 1, data: { calsync: settings } }));
+  e.SYNC.map.set(stateKey('1'), JSON.stringify({ rt: await seal('refresh', e.STATE_SECRET) }));
+  const broken = async (input) => {
+    if (String(input) === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: 'at', expires_in: 3600 });
+    throw new Error('network down');
+  };
+  assert.deepEqual(await scheduledCalsync(e, broken, NOW), { ran: 0 });
+  const state = JSON.parse(e.SYNC.map.get(stateKey('1')));
+  assert.deepEqual(state.result, { ok: false, error: 'service_error' });
+  assert.ok(state.rt);
 });
