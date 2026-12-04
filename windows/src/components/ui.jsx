@@ -7,6 +7,7 @@ import { GOOGLE_COLORS } from '../lib/settings.js';
 import { formatShortDate, formatTime } from '../lib/format.js';
 import { pushLayer } from '../lib/layers.js';
 import { radioStep, readableOn, tabWrap } from '../lib/uiHelpers.js';
+import { typedDay } from '../lib/planFields.js';
 
 export function useT() {
   const lang = useStore((s) => s.settings.lang);
@@ -228,6 +229,29 @@ export function PanelActions({ children, more = null, danger = null }) {
       )}
     </>,
     node,
+  );
+}
+
+/**
+ * A date field that can be typed in: it reports only a complete date (or '' when cleared), so a
+ * half-typed year (0002 on the way to 2026) is never saved or shown back while typing.
+ */
+export function DateInput({ value, onChange, className = 'input', ...rest }) {
+  const [text, setText] = useState(value || '');
+  useEffect(() => setText(value || ''), [value]);
+  return (
+    <input
+      {...rest}
+      className={className}
+      type="date"
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value);
+        const day = typedDay(e.target.value, e.target.validity && e.target.validity.badInput);
+        if (day !== null && day !== (value || '')) onChange(day);
+      }}
+      onBlur={() => setText(value || '')}
+    />
   );
 }
 

@@ -41,8 +41,8 @@ export function planOf({ day, start, end }) {
   return { kind: 'timed', start: s, minutes: Math.round((e - s) / 60000) };
 }
 
-/** Another day: a timed planning keeps its hours. */
-export const withDay = (f, day) => ({ ...f, day });
+/** Another day: a timed planning keeps its hours; no day clears the hours too. */
+export const withDay = (f, day) => (day ? { ...f, day } : { day: '', start: '', end: '' });
 
 /**
  * A start chosen: a timed planning keeps its length; from the whole day (or nothing) it gets the
@@ -90,3 +90,26 @@ export function slotChoices(events, { slotCal, projectName, now, currentId = nul
   if (cur && !list.includes(cur)) list.unshift(cur);
   return list;
 }
+
+const samePlan = (a, b) => a.kind === b.kind && (a.kind === 'unplan' || (a.start.getTime() === b.start.getTime() && a.minutes === b.minutes));
+
+/**
+ * What "Bewaren" does with the planning (Android's PlanForm.change): {kind: 'none'}, {kind: 'slot',
+ * id} (into that time slot, at its times) or what planOf gives for the fields. The slot picked wins
+ * when it changed; leaving a slot always saves the fields, even when they look the same.
+ */
+export function planChange(saved, picked, savedSlot = null, pickedSlot = null) {
+  if (pickedSlot && pickedSlot !== savedSlot) return { kind: 'slot', id: pickedSlot };
+  const p = planOf(picked);
+  if (p.kind === 'invalid') return { kind: 'none' };
+  const leaves = !!savedSlot && !pickedSlot;
+  if (!leaves && samePlan(p, planOf(saved))) return { kind: 'none' };
+  return p;
+}
+
+/**
+ * What a date field reports while it is typed in: a complete date (`isDay`), '' when it was
+ * cleared, or null for a half-typed one (a year of 0002 while 2026 is typed, or a part still
+ * empty), which must not be saved or shown back.
+ */
+export const typedDay = (value, badInput = false) => (value ? (isDay(value) ? value : null) : badInput ? null : '');

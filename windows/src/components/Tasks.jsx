@@ -13,7 +13,7 @@ import { acctOf, sourceAccount, sourceFields } from '../lib/settings.js';
 import { dateProps } from '../lib/notion.js';
 import { parseAny, isDateOnly } from '../lib/dates.js';
 import { startDrag, useDropTarget } from '../dnd.js';
-import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useBusy, useLocale, useT } from './ui.jsx';
+import { DateInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useBusy, useLocale, useT } from './ui.jsx';
 import { useColors } from './Calendar.jsx';
 import { ExtraFields } from './ExtraFields.jsx';
 import { bucketTasks } from '../lib/taskDates.js';
@@ -342,9 +342,9 @@ function DateFilter() {
       </select>
       {dates.range === 'custom' && (
         <span className="row" style={{ gap: 4 }}>
-          <input className="input" type="date" aria-label={t('period.from')} value={dates.from} max={dates.to || undefined} onChange={(e) => set({ from: e.target.value })} style={{ width: 'auto' }} />
+          <DateInput aria-label={t('period.from')} value={dates.from} max={dates.to || undefined} onChange={(v) => set({ from: v })} style={{ width: 'auto' }} />
           <span aria-hidden="true">–</span>
-          <input className="input" type="date" aria-label={t('period.to')} value={dates.to} min={dates.from || undefined} onChange={(e) => set({ to: e.target.value })} style={{ width: 'auto' }} />
+          <DateInput aria-label={t('period.to')} value={dates.to} min={dates.from || undefined} onChange={(v) => set({ to: v })} style={{ width: 'auto' }} />
         </span>
       )}
     </fieldset>
@@ -554,14 +554,14 @@ export function DeadlineInputs({ day, time, withTime, onDay, onTime, onTimeCommi
   if (!withTime) {
     return (
       <Field label={t('task.deadline')}>
-        <input className="input" type="date" value={day} onChange={(e) => onDay(e.target.value)} />
+        <DateInput value={day} onChange={onDay} />
       </Field>
     );
   }
   return (
     <div className="grid2">
       <Field label={t('task.deadline')}>
-        <input className="input" type="date" value={day} onChange={(e) => onDay(e.target.value)} />
+        <DateInput value={day} onChange={onDay} />
       </Field>
       <Field label={t('task.deadlineTime')}>
         <input className="input" type="time" value={time} disabled={!day} onChange={(e) => onTime(e.target.value)} onBlur={onTimeCommit} />

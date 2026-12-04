@@ -491,9 +491,10 @@ running entries as stopped (Toggl stops them itself).
   picking one puts the task into it, "Geen" plans it on its own at the slot's start for its own
   length; while it is in a slot the start and end are not shown. A task linked to a meeting shows
   "Afspraak" with the meeting's title and a cross that unlinks it. There are no buttons Inplannen,
-  Planning bewaren or Terug naar Taken and no help texts. Windows/web saves each change as soon as
-  it is complete (a time field when it loses the focus), with "Ongedaan maken"; Android saves it
-  with the one "Bewaren". An end at or before the start is refused with an error under the fields.
+  Planning bewaren or Terug naar Taken and no help texts. Every platform keeps the whole task panel
+  (title, notes, status, deadline and Wanneer) as a draft and saves it with the one "Bewaren"
+  (Wim, 2026-12-04: save live only where that makes sense). A date field that is typed in only
+  counts once the date is complete, so a half-typed year is never saved or shown back. An end at or before the start is refused with an error under the fields.
   Without a Notion planning property only the deadline shows.
 - **One "+" to make anything** (Wim, 2026-11-29: "veel manieren om exact hetzelfde te doen"; as
   Google Calendar): the "+" in the top bar (Windows/web) or the + button (Android) is the only
