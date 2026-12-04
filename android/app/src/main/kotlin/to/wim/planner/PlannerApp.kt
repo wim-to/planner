@@ -20,12 +20,15 @@ import to.wim.planner.data.api.SyncClient
 import to.wim.planner.data.api.SyncedDoc
 import to.wim.planner.data.api.TokensClient
 import to.wim.planner.data.auth.AccountEvent
+import to.wim.planner.data.auth.AccountStatus
 import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.AuthClient
+import to.wim.planner.data.auth.MainSignIn
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.repo.CacheFile
 import to.wim.planner.data.repo.DataStoreSyncState
 import to.wim.planner.data.repo.DeviceCalendarStore
+import to.wim.planner.data.repo.DeviceKeys
 import to.wim.planner.data.repo.DevicePrefs
 import to.wim.planner.data.repo.DocApi
 import to.wim.planner.data.repo.DocSyncer
@@ -66,6 +69,7 @@ class PlannerApp : Application() {
     /** True while an activity is in front: the background refresh then leaves the loaded range alone. */
     @Volatile var foreground = false
 
+    private var demoMode = false
     private val startLock = Mutex()
     private var started = false
 
@@ -74,13 +78,37 @@ class PlannerApp : Application() {
         if (!started) {
             repository.start()
             started = true
+            // A sign-out that Android ended halfway is finished first.
+            if (device.get(DeviceKeys.SIGNING_OUT) == "1") finishSignOut()
+            // Without a Google account nothing that was loaded may stay for the next one.
+            else if (!demoMode && accounts.status(Service.GOOGLE, Accounts.MAIN) == AccountStatus.DISCONNECTED && !repository.nothingLoaded()) repository.forgetLoaded()
         }
+    }
+
+    /**
+     * Signs this phone out of the main Google account and leaves nothing of it behind: the phone
+     * leaves the account's list for timer notifications while the sign-in still works, then every
+     * sign-in goes, both documents, what was loaded, the waiting writes and the choices that named
+     * the account's projects.
+     */
+    suspend fun signOutMain() {
+        device.set(DeviceKeys.SIGNING_OUT, "1")
+        runCatching { pushRegistrar.remove() }
+        finishSignOut()
+    }
+
+    private suspend fun finishSignOut() {
+        accounts.disconnect(Service.GOOGLE, Accounts.MAIN)
+        repository.clear()
+        device.clearAccountKeys()
+        device.set(DeviceKeys.SIGNING_OUT, null)
     }
 
     override fun onCreate() {
         super.onCreate()
         // Demo mode for the emulator tests: never in a release build (docs/testing.md).
         val demo = if (BuildConfig.DEBUG) DemoSetup.load(this) else null
+        demoMode = demo != null
         val http = demo?.http ?: OkHttpTransport()
         accounts = Accounts(
             demo?.tokens ?: EncryptedTokenStore(this),
@@ -151,6 +179,12 @@ class PlannerApp : Application() {
             api = PushClient(googleCaller),
             registered = DeviceRegisteredPushToken(device),
         )
+        // Another Google account than this phone had (or one it can't tell): it starts empty.
+        accounts.beforeMainSignIn = { kind ->
+            ensureStarted()
+            if (kind == MainSignIn.UNKNOWN) repository.clear() else repository.forgetLoaded()
+            if (kind == MainSignIn.UNKNOWN) device.clearAccountKeys()
+        }
         // Registered while signed in with Google (settings sync); again after every Google sign-in.
         // Demo mode has no real account to register with the Planner server.
         if (demo == null) {

@@ -66,6 +66,15 @@ sealed interface AccountEvent {
     data class Expired(val service: Service, val acct: String = Accounts.defaultAcct(service)) : AccountEvent
 }
 
+/** A main Google sign-in that is not known to be the account this phone had. */
+enum class MainSignIn {
+    /** No main account was signed in. */
+    NEW,
+
+    /** A sign-in had expired and one of the two e-mail addresses is unknown: it may be another account. */
+    UNKNOWN,
+}
+
 /** What adding an account came to. */
 sealed interface AddResult {
     data class Added(val acct: String) : AddResult
@@ -93,6 +102,12 @@ class Accounts(
     private val identity: AccountIdentity? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    /**
+     * Called just before a main Google sign-in is kept, unless it is the same account signing in
+     * again after its sign-in expired: what this phone still holds must not reach the new account.
+     */
+    var beforeMainSignIn: suspend (MainSignIn) -> Unit = {}
+
     private val _lists = MutableStateFlow(Service.entries.associateWith(::infosOf))
     /** Every account per service; for Google the main account ([MAIN]) first. */
     val lists: StateFlow<Map<Service, List<AccountInfo>>> = _lists.asStateFlow()
@@ -184,6 +199,10 @@ class Accounts(
                     // Everything else hangs off the main Google account: another one would leave it all behind.
                     _events.emit(AccountEvent.SignInFailed(service, "$OTHER_MAIN $other"))
                 } else {
+                    if (service == Service.GOOGLE) {
+                        val known = previous?.label?.contains('@') == true && r.tokens.workspaceName?.contains('@') == true
+                        if (previous == null) beforeMainSignIn(MainSignIn.NEW) else if (!known) beforeMainSignIn(MainSignIn.UNKNOWN)
+                    }
                     save(service, acct, r.tokens, previous)
                     _events.emit(AccountEvent.SignedIn(service))
                 }
@@ -239,13 +258,17 @@ class Accounts(
     /**
      * Disconnects one account. Server accounts are deleted on the server, so every device loses
      * them; if the server can't be reached, that happens on the next sync. Signing out of the main
-     * Google account drops the server's accounts here only: they come back with the next sign-in.
+     * Google account drops every other account here only: the server's come back with the next
+     * sign-in of that Google account. A sign-in the server never got and a disconnect that still
+     * waited go too, so the next Google account on this phone neither gets the one nor loses an
+     * account of its own to the other.
      */
     suspend fun disconnect(service: Service, acct: String = defaultAcct(service)) {
         val srv = server
         if (service == Service.GOOGLE && acct == MAIN) {
             for (s in Service.entries) {
-                for (a in store.accts(s)) if (a != MAIN && store.load(s, a)?.server == true) remove(s, a)
+                for (a in store.accts(s)) if (a != MAIN) remove(s, a)
+                store.saveUnlinks(s, emptySet())
             }
         } else if (srv != null && onServer(service, acct)) {
             val done = runSuspendCatching { withGoogle { srv.delete(it, service, acct) } }.getOrNull() is ServerResult.Ok

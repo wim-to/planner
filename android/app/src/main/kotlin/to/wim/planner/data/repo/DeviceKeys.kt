@@ -1,0 +1,23 @@
+package to.wim.planner.data.repo
+
+/**
+ * Which device-only values (the DataStore `planner_device`) point into the signed-in account:
+ * projects left out of Taken and Tijd, their filters, the project of the last timer and the
+ * opdracht remembered per task. They go when the main Google account signs out; the view, the
+ * date and the phone's own choices stay.
+ */
+object DeviceKeys {
+    const val TASKS_HIDDEN = "tasks_hidden"
+    const val TIME_HIDDEN = "time_hidden"
+    const val TASKS_FILTER = "tasks_filter"
+    const val TIME_FILTER = "time_filter"
+    const val LAST_PROJECT = "last_time_project"
+    const val OPDRACHT = "opdracht_"
+
+    /** Set while a sign-out of the main account runs, so a start after an interruption finishes it. */
+    const val SIGNING_OUT = "signing_out"
+
+    private val exact = setOf(TASKS_HIDDEN, TIME_HIDDEN, TASKS_FILTER, TIME_FILTER, LAST_PROJECT)
+
+    fun accountBound(key: String): Boolean = key in exact || key.startsWith(OPDRACHT)
+}

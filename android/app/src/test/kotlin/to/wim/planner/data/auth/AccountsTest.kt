@@ -191,6 +191,8 @@ class ServerAccountsTest {
         store.save(Service.GOOGLE, StoredAccount("g", "gr", null, "wim@x.nl", expired = true))
         val events = mutableListOf<AccountEvent>()
         val job = CoroutineScope(Dispatchers.Unconfined).launch { accounts.events.collect { events += it } }
+        val taken = mutableListOf<MainSignIn>()
+        accounts.beforeMainSignIn = { taken += it }
         api.exchangeResult = AuthResult.Success(Tokens("g2", "gr2", now + 3_600_000, "Savoie@X.nl"))
         accounts.beginSignIn(Service.GOOGLE, "android")
         accounts.completeSignIn("google", "c", "s", null)
@@ -204,15 +206,43 @@ class ServerAccountsTest {
         accounts.completeSignIn("google", "c", "s", null)
         assertEquals(AccountEvent.SignedIn(Service.GOOGLE), events.last())
         assertEquals("g3", accounts.token(Service.GOOGLE))
+        // The same account: what this phone holds stays.
+        assertTrue(taken.isEmpty())
 
-        // After signing out, any account may be the main one.
+        // After signing out, any account may be the main one, and it starts on an empty phone.
         accounts.disconnect(Service.GOOGLE)
         api.exchangeResult = AuthResult.Success(Tokens("g4", "gr4", now + 3_600_000, "savoie@x.nl"))
         accounts.beginSignIn(Service.GOOGLE, "android")
         accounts.completeSignIn("google", "c", "s", null)
         assertEquals(AccountEvent.SignedIn(Service.GOOGLE), events.last())
         assertEquals("savoie@x.nl", accounts.state(Service.GOOGLE).label)
+        assertEquals(listOf(MainSignIn.NEW), taken)
         job.cancel()
+    }
+
+    @Test
+    fun `a renewed sign-in that can't be told from another account starts on an empty phone`() = runBlocking {
+        // The sign-in expired before this phone knew its address.
+        store.save(Service.GOOGLE, StoredAccount("g", "gr", null, null, expired = true))
+        val taken = mutableListOf<MainSignIn>()
+        accounts.beforeMainSignIn = { taken += it }
+        api.exchangeResult = AuthResult.Success(Tokens("g2", "gr2", now + 3_600_000, "savoie@x.nl"))
+        accounts.beginSignIn(Service.GOOGLE, "android")
+        accounts.completeSignIn("google", "c", "s", null)
+        assertEquals(listOf(MainSignIn.UNKNOWN), taken)
+        assertEquals("g2", accounts.token(Service.GOOGLE))
+    }
+
+    @Test
+    fun `signing out of the main Google account also drops sign-ins the server never got and disconnects that waited`() = runBlocking {
+        // A Notion sign-in from before the server kept them, and a disconnect that could not be sent.
+        store.save(Service.NOTION, StoredAccount("old", "nr", null, "Werk"))
+        store.saveUnlinks(Service.CLICKUP, setOf("0"))
+        accounts.disconnect(Service.GOOGLE)
+        assertNull(store.load(Service.NOTION))
+        assertEquals(AccountStatus.DISCONNECTED, accounts.state(Service.NOTION).status)
+        assertTrue(store.loadUnlinks(Service.CLICKUP).isEmpty())
+        assertTrue(server.calls.none { it.startsWith("upload") || it.startsWith("delete") })
     }
 
     @Test

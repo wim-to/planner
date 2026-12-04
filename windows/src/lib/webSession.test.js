@@ -372,9 +372,27 @@ test('another Google account never replaces the main one, also after the sign-in
   assert.equal(storage.get('planner.auth.google'), null);
   assert.equal(storage.get('planner.main.email'), 'wim@example.com');
   await assert.rejects(s.redeem('google', { code: 'C', state: 'S' }, 'V'), /OTHER_MAIN_ACCOUNT/);
-  assert.equal((await s.redeem('google', { code: 'C', state: 'S' }, 'V')).connected, true);
-  // After signing out, any account may be the main one.
+  // The same account again: what this browser holds is still its own.
+  const again = await s.redeem('google', { code: 'C', state: 'S' }, 'V');
+  assert.equal(again.connected, true);
+  assert.equal(again.owner, 'same');
+  // After signing out, any account may be the main one, and it starts on an empty browser.
   await s.signOut('google');
-  assert.equal((await s.redeem('google', { code: 'C', state: 'S' }, 'V')).connected, true);
+  const next = await s.redeem('google', { code: 'C', state: 'S' }, 'V');
+  assert.equal(next.connected, true);
+  assert.equal(next.owner, 'new');
   assert.equal(storage.get('planner.auth.google').email, 'savoie@example.com');
+});
+
+test('signing out of the main account also drops sign-ins the server never got and disconnects that waited', async () => {
+  const storage = withGoogle();
+  // A Notion sign-in from before the server kept them, and a disconnect that could not be sent.
+  storage.set('planner.auth.notion', { accessToken: 'old-notion', expiresAt: null });
+  storage.set('planner.unlink.clickup', ['0']);
+  const { server } = tokenServer();
+  const s = createWebSessions({ storage, fetchImpl: server.fetchImpl, origin: ORIGIN });
+  await s.signOut('google');
+  assert.equal(storage.get('planner.auth.notion'), null);
+  assert.equal(s.accounts().notion.connected, false);
+  assert.ok(!storage.get('planner.unlink.clickup'));
 });
