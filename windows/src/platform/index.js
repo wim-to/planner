@@ -28,9 +28,10 @@
 import { createElectronPlatform } from './electron.js';
 import { createWebPlatform } from './web.js';
 import { localJson } from './storage.js';
+import { withTimeout } from '../lib/timeoutFetch.js';
 
 export function createPlatform() {
   const storage = localJson(window.localStorage);
   if (window.plannerAPI) return createElectronPlatform(window.plannerAPI, storage);
-  return createWebPlatform({ storage, pending: window.localStorage, location: window.location, history: window.history, fetchImpl: window.fetch.bind(window) });
+  return createWebPlatform({ storage, pending: window.localStorage, location: window.location, history: window.history, fetchImpl: withTimeout(window.fetch.bind(window)) });
 }

@@ -1571,9 +1571,9 @@ class PlannerRepository(
                     // Keep the series' own first date: shift its master by as much as this instance moved.
                     val master = cal(e.calendarId).raw(e.calendarId, series)
                     val ms = Dates.parse(master.o("start").s("dateTime") ?: master.o("start").s("date"), z) ?: e.start
-                    val shift = draft.start - e.start
+                    val moved = Dates.shiftOnClock(ms, e.start, draft.start, z)
                     val all = LinkedHashMap(fields)
-                    all.putAll(GoogleCalendarClient.times(ms + shift, ms + shift + (draft.end - draft.start), draft.allDay, z))
+                    all.putAll(GoogleCalendarClient.times(moved, moved + (draft.end - draft.start), draft.allDay, z))
                     cal(e.calendarId).patch(e.calendarId, series, JsonObject(all), z, send)
                 }
                 else -> splitSeries(e, JsonObject(fields), send)

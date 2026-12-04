@@ -135,13 +135,19 @@ export function followingSeriesBody(series, { changes = {}, start, end, allDay =
   };
 }
 
+/** The date and time on the clock, as if it were UTC: differences between two of these ignore clock changes. */
+const onClock = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds());
+
 /**
  * For scope 'all' with a time change: shift the series' own start/end by the same amount the
- * instance moved (Google keeps the series' first date).
+ * instance moved (Google keeps the series' first date). The amount is measured on the clock, not
+ * in elapsed time: an instance dragged from Saturday 10:00 to Sunday 10:00 over a clock change
+ * moved a day, not 23 or 25 hours.
  */
 export function shiftSeriesTimes(series, instance, newStart, newEnd) {
-  const delta = newStart.getTime() - instance.start.getTime();
+  const delta = onClock(newStart) - onClock(instance.start);
   const length = newEnd.getTime() - newStart.getTime();
-  const s = new Date(series.start.getTime() + delta);
+  const from = series.start;
+  const s = new Date(from.getFullYear(), from.getMonth(), from.getDate(), from.getHours(), from.getMinutes(), from.getSeconds(), from.getMilliseconds() + delta);
   return { start: s, end: new Date(s.getTime() + length) };
 }

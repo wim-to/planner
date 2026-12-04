@@ -1,5 +1,39 @@
 # Technical decisions
 
+## 2026-12-04: Time limits everywhere, a sign-in survives one refused renewal, one writer per account on the server
+
+Three proposals from the audit (`docs/audit/report.md`, F5, F3, F4), approved by Wim.
+
+**Time limits (F5).** Windows, the website and the server's own calls to Google, Notion, ClickUp,
+Toggl and Firebase give up after 30 seconds (`electron/timeoutFetch.cjs`, `src/lib/timeoutFetch.js`,
+`worker/src/timeout.js`); Android already did (20 s to connect, 30 s to read). A request that ran
+out of time is handled exactly like one without a connection, as on Android: the last known data
+with the offline line, and a change waits in the outbox and is sent again. The server answers 504.
+Rejected: a separate "the service is slow" message (Android has none, and the two must behave the
+same); a retry inside the request (the outbox and the next refresh already retry).
+
+**A refused renewal (F3).** Notion gives a new refresh token on every renewal, so when two renewals
+cross, the slower one is refused, and Workers KV can take up to a minute to show the other one's
+token everywhere. The server waited 1.5 s and then deleted the sign-in. Now the first refusal only
+notes its time (KV key `tkr:<sub>:<service>[:<acct>]`, a timestamp, removed by KV after a day) and
+the sign-in is deleted when the service refuses the same sign-in again at least 5 minutes later.
+The price: a sign-in that really was withdrawn shows an error for about 5 minutes before the app
+asks to sign in again. The note is a separate key so that writing it can never overwrite a token
+another renewal just stored. Rejected: keeping the note inside the sealed sign-in (that write could
+overwrite a freshly rotated token); never deleting (the app would never ask to sign in again).
+
+**One writer per account (F4).** A save of the settings or planning document is "read, compare,
+write", which Workers KV can't do in one step, so two devices saving at the same moment could both
+be accepted and one change was lost. The saves of one Google account now go through a Durable
+Object (`AccountWriter`, binding `WRITER`), one after the other. It keeps nothing in its own
+storage: the documents stay in KV under the same keys, in the same format, at the same addresses,
+so nothing is migrated and removing the binding gives back the old behaviour. `wrangler.toml`
+carries the migration (`new_sqlite_classes`, the kind the Free plan allows), so a deploy from
+`main` creates it; nothing to do in the Cloudflare dashboard. When the writer can't be reached a
+save goes straight to KV as before. It could only be tested with a stand-in for Cloudflare here.
+Rejected: moving the documents into the Durable Object as Time Tracker does (a migration of stored
+data); doing the same for the sign-in index and the phone list (Low in the audit, not asked).
+
 ## 2026-12-04: Widgets follow the phone's light or dark mode
 
 Wim compared the widgets of his apps and asked that Planner's match the others. Watchlist's,

@@ -136,13 +136,23 @@ export function stopBlocker(cfg, { description, opdrachtId, missingExtra = [] })
 
 const plain = (rich) => (rich || []).map((r) => r.plain_text ?? r.text?.content ?? '').join('');
 
+/**
+ * A Notion date as a moment. A value without a time ('2026-12-04') is that day's start here, as the
+ * Android app reads it (Dates.parse); `new Date('2026-12-04')` would be midnight in UTC, which is
+ * 01:00 in Brussels and the evening before in New York.
+ */
+export function notionMoment(value) {
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
+  return day ? new Date(+day[1], +day[2] - 1, +day[3]) : new Date(value);
+}
+
 /** A time entry from a Notion page. */
 export function entryFromPage(page, cfg, projectId) {
   const p = page.properties || {};
   const date = p[cfg.date]?.date;
   const statusName = p[cfg.status]?.status?.name ?? p[cfg.status]?.select?.name ?? '';
   const ids = (name) => (name && p[name]?.relation ? p[name].relation.map((r) => r.id) : []);
-  const start = date?.start ? new Date(date.start) : null;
+  const start = date?.start ? notionMoment(date.start) : null;
   const title = plain(p[cfg.title]?.title);
   return {
     id: page.id,
@@ -150,7 +160,7 @@ export function entryFromPage(page, cfg, projectId) {
     url: page.url,
     description: isFallbackTitle(title, start) ? '' : title,
     start,
-    end: date?.end ? new Date(date.end) : null,
+    end: date?.end ? notionMoment(date.end) : null,
     running: statusName === cfg.running && !!date?.start,
     taskIds: ids(cfg.taskRelation),
     opdrachtIds: ids(cfg.opdracht),

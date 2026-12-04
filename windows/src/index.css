@@ -352,6 +352,8 @@ body.dragging-task .block.takes-tasks.drop-target { outline: 2px solid var(--acc
 .section-title { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; margin: 4px 0 0; }
 .list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--r-m); }
 .list > * + * { border-top: 1px solid var(--border); }
+/* A service without accounts has no rows: no empty box under its heading. */
+.list:empty { display: none; }
 .list-row { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; min-height: 40px; }
 /* Google Tasks times, under the Google account it reads. */
 .gtt-sub { padding: 2px 4px 8px 26px; }

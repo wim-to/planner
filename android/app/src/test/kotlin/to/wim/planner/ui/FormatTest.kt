@@ -46,6 +46,15 @@ class FormatTest {
         assertEquals("Jan 2027", Format.monthTitle(LocalDate.of(2027, 1, 10), LocalDate.of(2026, 11, 28), short = true))
     }
 
+    @Test
+    fun `the month is cut short when the bar's buttons leave no room for it`() {
+        // A 411 dp phone: "December" fits beside five buttons, not beside six (offline sign); a year never fits.
+        assertEquals(false, Format.titleNeedsShort("December", 411f, 5))
+        assertEquals(true, Format.titleNeedsShort("December", 411f, 6))
+        assertEquals(true, Format.titleNeedsShort("Januari 2027", 411f, 5))
+        assertEquals(false, Format.titleNeedsShort("Mei", 411f, 6))
+    }
+
     private fun at(day: LocalDate, h: Int, m: Int) = day.atTime(h, m).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     private fun next(start: Long, end: Long, now: Long) = Format.nextWhen(start, end, now, "nu", { "over $it" }, "Morgen")

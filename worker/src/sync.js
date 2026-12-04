@@ -10,6 +10,11 @@
 // `Authorization: Bearer …`. The worker asks Google whose token it is and that it was issued to
 // Planner's own client, and stores the document under that Google account id in Workers KV
 // (binding SYNC). Tasks, events, time entries and tokens are never stored here.
+//
+// Saves of one account go one at a time through that account's writer (the Durable Object
+// AccountWriter, binding WRITER). Workers KV has no "save only if unchanged", so without it two
+// devices saving at the same moment could both pass the check below and one change would be lost.
+// The writer stores nothing itself: the documents stay in KV, where they always were.
 
 import { PROFILE_SCOPE } from './oauth.js';
 
@@ -58,6 +63,65 @@ export async function googleUser(request, env, fetchImpl, now = Date.now()) {
 
 export const storageKey = (sub, doc) => `u:${sub}:${doc}`;
 
+/**
+ * One save: refused with the stored document when that is newer than what the device started from,
+ * stored otherwise. `recent` (the writer's memory) holds what was just saved, for the moment KV
+ * still answers with the version before it.
+ */
+export async function saveDoc(env, key, data, base, now, recent = null) {
+  let stored = await env.SYNC.get(key, 'json');
+  const last = recent && recent.get(key);
+  if (last && (!stored || last.updatedAt > stored.updatedAt)) stored = last;
+  if (stored && stored.updatedAt > base) return { status: 409, body: stored };
+  const next = { updatedAt: Math.max(now, (stored && stored.updatedAt + 1) || 0), data };
+  await env.SYNC.put(key, JSON.stringify(next));
+  if (recent) recent.set(key, next);
+  return { status: 200, body: { updatedAt: next.updatedAt } };
+}
+
+/**
+ * The single writer of one Google account's documents: a Durable Object that lets the saves of that
+ * account in one after the other. It keeps nothing in its own storage; `recent` is memory only and
+ * is gone when Cloudflare puts the object to sleep.
+ */
+export class AccountWriter {
+  constructor(ctx, env) {
+    this.env = env;
+    this.recent = new Map();
+    this.queue = Promise.resolve();
+  }
+
+  async fetch(request) {
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body.key !== 'string' || !body.data || typeof body.data !== 'object') return json(400, { error: 'invalid_request' });
+    const run = this.queue.then(() => saveDoc(this.env, body.key, body.data, Number(body.base) || 0, Number(body.now) || Date.now(), this.recent));
+    this.queue = run.catch(() => {});
+    try {
+      const result = await run;
+      return json(result.status, result.body);
+    } catch {
+      return json(500, { error: 'storage_error' });
+    }
+  }
+}
+
+/** A save through the account's writer, or null when there is none or it can't be reached. */
+async function saveThroughWriter(env, sub, key, data, base, now) {
+  if (!env.WRITER) return null;
+  try {
+    const stub = env.WRITER.get(env.WRITER.idFromName(sub));
+    const response = await stub.fetch('https://writer/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key, data, base, now }),
+    });
+    const body = await response.json();
+    return response.status === 200 || response.status === 409 ? { status: response.status, body } : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function handleSync(request, env, fetchImpl = fetch, now = Date.now()) {
   const url = new URL(request.url);
   const match = /^\/sync\/([a-z-]+)$/.exec(url.pathname);
@@ -67,9 +131,11 @@ export async function handleSync(request, env, fetchImpl = fetch, now = Date.now
   const sub = await googleUser(request, env, fetchImpl, now);
   if (!sub) return json(401, { error: 'unauthorized' });
   const key = storageKey(sub, match[1]);
-  const stored = await env.SYNC.get(key, 'json');
 
-  if (request.method === 'GET') return stored ? json(200, stored) : json(404, { error: 'not_found' });
+  if (request.method === 'GET') {
+    const stored = await env.SYNC.get(key, 'json');
+    return stored ? json(200, stored) : json(404, { error: 'not_found' });
+  }
 
   const text = await request.text();
   if (text.length > MAX_BYTES) return json(413, { error: 'too_large' });
@@ -81,8 +147,7 @@ export async function handleSync(request, env, fetchImpl = fetch, now = Date.now
   }
   if (!body || typeof body !== 'object' || !body.data || typeof body.data !== 'object' || Array.isArray(body.data)) return json(400, { error: 'invalid_request' });
   const base = Number(body.baseUpdatedAt) || 0;
-  if (stored && stored.updatedAt > base) return json(409, stored);
-  const updatedAt = Math.max(now, (stored && stored.updatedAt + 1) || 0);
-  await env.SYNC.put(key, JSON.stringify({ updatedAt, data: body.data }));
-  return json(200, { updatedAt });
+  // Without the writer (or when it can't be reached) the save goes straight to KV, as it always did.
+  const result = (await saveThroughWriter(env, sub, key, body.data, base, now)) || (await saveDoc(env, key, body.data, base, now));
+  return json(result.status, result.body);
 }

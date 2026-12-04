@@ -9,6 +9,7 @@ const Store = require('electron-store');
 const { createTokenStore } = require('./tokens.cjs');
 const { createAuth } = require('./auth.cjs');
 const { ACCT_RE, createApi } = require('./apiRequest.cjs');
+const { withTimeout } = require('./timeoutFetch.cjs');
 const { MIN, miniBounds, restoreBounds } = require('./windowState.cjs');
 const { LANGUAGES, cleanNotification, cleanTimerState, menuItems, tooltip } = require('./tray.cjs');
 const { DEFAULT_COLOR, encodePNG, tint } = require('./trayIcon.cjs');
@@ -35,8 +36,10 @@ const auth = createAuth({
   openBrowser: (url) => shell.openExternal(url),
   locale: () => store.get('locale') || app.getLocale(),
   onChange: (change) => mainWindow?.webContents.send('auth:changed', { ...change, accounts: auth.accounts() }),
+  // Every request gives up after 30 seconds instead of waiting forever (timeoutFetch.cjs).
+  fetchImpl: withTimeout((...args) => fetch(...args)),
 });
-const api = createApi({ auth, fetchImpl: (...args) => net.fetch(...args) });
+const api = createApi({ auth, fetchImpl: withTimeout((...args) => net.fetch(...args)) });
 
 // The UI is served from app://bundle/ instead of file:// (Electron security checklist).
 protocol.registerSchemesAsPrivileged([

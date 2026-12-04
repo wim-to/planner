@@ -62,7 +62,10 @@ when another device saved since `baseUpdatedAt` (then merge and PUT again with t
 Header `Authorization: Bearer <Google access token>` (renew first if expired; 401 = renew and
 retry once). Same for `/sync/planning`. Max 256 KB per document. `data` must be a JSON object: an
 array, or anything else, is refused with `400 invalid_request`. An app sends one sync of a document
-at a time (Android: a lock in `DocSyncer`), so two saves never push from the same base.
+at a time (Android: a lock in `DocSyncer`), so two saves never push from the same base. On the
+server the saves of one Google account go through one writer (a Durable Object that stores nothing
+itself), one after the other, so two devices saving at the same moment can't both pass the
+`baseUpdatedAt` check: the second gets the 409.
 Each device keeps a local copy (works offline), saves debounced (~1 s) after a change, pulls on
 start, on window focus/app resume and every 60 s. Merge on 409: take the remote document and
 re-apply the local keys changed since the last successful sync (top-level keys for settings,
@@ -229,16 +232,21 @@ working with it) or `a` + 10 lowercase letters/digits given by the server (KV ke
   workspace_name, workspace_id}`, account 0 first, plus, for older apps, `notion`, `clickup`,
   `toggl` (account 0 without `acct`, or null) and `expired` (services whose account 0 expired).
   Refresh tokens never leave the server. Notion and Google tokens that expire within 5 minutes are
-  renewed by the server first (at most 8 renewals per call); a refused renewal deletes the account
-  and lists it in `expiredAccounts`. Refused means the service answered `invalid_grant` and no
-  other device renewed meanwhile: two devices can renew at once, and the one that comes second is
+  renewed by the server first (at most 8 renewals per call); a renewal refused twice deletes the
+  account and lists it in `expiredAccounts`. Refused means the service answered `invalid_grant` and
+  no other device renewed meanwhile: two devices can renew at once, and the one that comes second is
   refused because the refresh token was already used. So after a refusal the server reads the
   stored sign-in again, at once and once more after about 1.5 s, and hands out the other device's
-  token when it finds one. A 429 or other trouble at the service keeps the account.
+  token when it finds one. When it finds none, one refusal is still not proof (the other renewal's
+  token can take up to a minute to show up everywhere): the server notes the time (KV key
+  `tkr:<sub>:<service>[:<acct>]`, kept a day at most) and keeps the account; it deletes the account
+  when the service refuses the same sign-in again at least 5 minutes after that note. A 429 or
+  other trouble at the service keeps the account.
 - `POST /tokens/<service>[/<acct>]/refresh` `{access_token: <the token that got a 401>}` → `200`
   with a fresh token (or the one another device already renewed), `410` when it can't be renewed
-  (deleted; ClickUp and Toggl tokens can't be renewed), `429 rate_limited` when the service asks
-  to slow down and `502` when it has other trouble (the account is kept in both cases).
+  (deleted; ClickUp and Toggl tokens can't be renewed; Notion and Google only after the second
+  refusal, above), `429 rate_limited` when the service asks to slow down and `502` when it has
+  other trouble or refused for the first time (`refused`); the account is kept in both cases.
 - `DELETE /tokens/<service>[/<acct>]` → `200`: that account is disconnected on every device.
 
 Which account a thing uses: sources, time databases and Toggl settings carry an optional `acct`

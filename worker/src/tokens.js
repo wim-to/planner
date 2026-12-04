@@ -12,14 +12,16 @@
 //                                       account_key is replaced instead of added twice.
 //   PUT    /tokens/<service>[/<acct>]    replace account <acct> (default 0) -> 200 | 404 unknown <acct>
 //   POST   /tokens/<service>[/<acct>]/refresh  {access_token?: the token that got a 401} -> 200 the
-//                                       fresh token | 410 when it can't be renewed (it is removed)
+//                                       fresh token | 410 when it can't be renewed (it is removed;
+//                                       only after the service refused twice, minutes apart) | 502
 //   DELETE /tokens/<service>[/<acct>]    disconnect on every device (default account 0)
 //
 // <service> is `google` (extra Google accounts only, never the main one), `notion`, `clickup` or
 // `toggl` (the user's API token, which never expires). Auth is the caller's main Google access token,
 // as /sync. Stored in KV (binding SYNC) under `tk:<googleSub>:<service>[:<acct>]`, sealed with AES-GCM;
 // the index `tki:<googleSub>:<service>` lists the ids other than 0. Refresh tokens never leave the
-// server: Notion rotates them on every renewal, so only the server renews.
+// server: Notion rotates them on every renewal, so only the server renews. `tkr:<googleSub>:<service>[:<acct>]`
+// holds only the time of a first refused renewal (for a day at most), see `renew`.
 
 import { exchangeToken } from './oauth.js';
 import { googleUser } from './sync.js';
@@ -36,11 +38,16 @@ const MAX_TOKEN = 4096;
 const MAX_TEXT = 300;
 /** How long a refused renewal waits for another device's renewal to show up in KV. */
 export const RACE_WAIT_MS = 1500;
+/** A refused renewal only removes the sign-in when an earlier refusal is at least this old. */
+export const REFUSAL_RETRY_MS = 5 * 60 * 1000;
+/** How long the time of a first refusal is remembered (Workers KV removes it after this). */
+const REFUSAL_TTL_S = 24 * 60 * 60;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const TOKENINFO = 'https://oauth2.googleapis.com/tokeninfo?access_token=';
 
 export const tokenKey = (sub, service, acct = '0') => (acct === '0' ? `tk:${sub}:${service}` : `tk:${sub}:${service}:${acct}`);
 export const indexKey = (sub, service) => `tki:${sub}:${service}`;
+export const refusalKey = (sub, service, acct = '0') => (acct === '0' ? `tkr:${sub}:${service}` : `tkr:${sub}:${service}:${acct}`);
 const isAcct = (value) => value === '0' || /^a[a-z0-9]{10}$/.test(value);
 const newAcct = () => `a${Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('')}`;
 
@@ -161,6 +168,7 @@ async function loadAll(env, sub, service) {
 
 async function remove(env, sub, service, acct) {
   await env.SYNC.delete(tokenKey(sub, service, acct));
+  await env.SYNC.delete(refusalKey(sub, service, acct));
   if (acct !== '0') {
     const ids = await loadIndex(env, sub, service);
     if (ids.includes(acct)) await saveIndex(env, sub, service, ids.filter((id) => id !== acct));
@@ -171,8 +179,14 @@ const expiresSoon = (entry, now) => entry.expires_at != null && entry.expires_at
 
 /**
  * Renews a stored entry with its refresh token. Returns {entry} (renewed or, after a race with
- * another device, the one that device stored), {gone: true} when the service refused (the entry is
- * deleted) or {error} when the service had trouble or asked to slow down (the entry is kept).
+ * another device, the one that device stored), {gone: true} when the service refused twice (the
+ * entry is deleted) or {error} when the service had trouble, asked to slow down or refused for the
+ * first time (the entry is kept).
+ *
+ * One refusal is not proof: two renewals that cross make Notion refuse the slower one, and Workers
+ * KV can take up to a minute to show the other one's new token in another part of the world. So the
+ * first refusal only notes its time; the sign-in goes when the service still refuses the same
+ * sign-in REFUSAL_RETRY_MS later.
  */
 async function renew(env, sub, service, acct, entry, fetchImpl, now, wait) {
   if (!RENEWS.includes(service) || !entry.refresh_token) {
@@ -196,8 +210,17 @@ async function renew(env, sub, service, acct, entry, fetchImpl, now, wait) {
       latest = await load(env, sub, service, acct);
     }
     if (renewedElsewhere(latest)) return { entry: latest };
-    await remove(env, sub, service, acct);
-    return { gone: true };
+    if (!latest) return { gone: true };
+    const key = refusalKey(sub, service, acct);
+    const first = Number(await env.SYNC.get(key)) || 0;
+    // A note from before this sign-in was last stored is about an older token.
+    const counts = first > 0 && first >= (entry.updated_at || 0) && first <= now;
+    if (counts && now - first >= REFUSAL_RETRY_MS) {
+      await remove(env, sub, service, acct);
+      return { gone: true };
+    }
+    if (!counts) await env.SYNC.put(key, String(now), { expirationTtl: REFUSAL_TTL_S });
+    return { error: 'refused' };
   }
   return { error: result.body.error || 'service_error' };
 }

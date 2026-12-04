@@ -471,6 +471,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     },
                 )
             }
+            // The month is cut short when the buttons beside it leave no room for it in full
+            // (a phone shows five, six with the offline sign; a wide window has its own layout).
+            val barIcons = if (offline || waiting > 0) 6 else 5
+            val shortTitle = narrow || (!wide && Format.titleNeedsShort(Format.monthTitle(view.anchor, today), maxWidth.value, barIcons))
             val calendarBar: @Composable () -> Unit = {
                 TopAppBar(
                     title = {
@@ -481,7 +485,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = choose) { monthOpen = !monthOpen }.padding(end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(Format.monthTitle(view.anchor, today, short = narrow), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            Text(Format.monthTitle(view.anchor, today, short = shortTitle), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                             Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.graphicsLayer { rotationZ = turn })
                         }
                     },
