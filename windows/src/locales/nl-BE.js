@@ -669,7 +669,7 @@ export default {
   'gtt.errOtherAccount': 'Planner gebruikt geen takenlijsten van dit Google-account. Voeg eerst een lijst ervan toe als bron.',
   'gtt.matched': '{matched} van de {rows} taken hieronder herkend in Planner.',
   'gtt.notInPlanner': 'niet in Planner',
-  'gtt.samples': 'Opbouw van herhalende taken (voor Claude, zonder tekst)',
+  'gtt.more': 'nog {count} keer gepland',
   'gtt.errExpired': 'Google aanvaardt de aanmelding niet meer. Verbind opnieuw.',
   'gtt.errUnreachable': 'De Google-aanmelding is niet bereikbaar. Probeer later opnieuw.',
   'gtt.errInvalid': 'Vul een e-mailadres en de oauth_token in.',

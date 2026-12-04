@@ -49,18 +49,40 @@ export function errorKey(e) {
 
 /**
  * What the test found, for Settings: the open tasks of the loaded Google Tasks lists with their
- * time or repeat, matched by id, sorted by day and time. `known` is Planner's task list; a row
- * Planner doesn't know keeps the title Google gave (`known: false`).
+ * time or repeat, sorted by day and time. `known` is Planner's task list. A task is matched by id
+ * (either form, see the worker); an occurrence of a repeating task has its own id that the Tasks
+ * API doesn't show, so it is matched by title and day instead (`via: 'title'`). A repeat series
+ * shows once, at its first occurrence, with the number of later ones in `more`. A row Planner
+ * doesn't know keeps the title Google gave (`known: false`).
  */
 export function testRows(times, known) {
-  const byId = new Map((known || []).filter((x) => x.src === 'gtasks').map((x) => [x.id, x]));
-  const rows = [];
+  const mine = (known || []).filter((x) => x.src === 'gtasks');
+  const byId = new Map(mine.map((x) => [x.id, x]));
+  const byTitleDay = new Map(mine.map((x) => [`${x.title}\u0000${x.deadline || ''}`, x]));
+  const all = [];
   for (const [id, t] of Object.entries(times || {})) {
     if (!t || t.done || !(t.time || t.recurring)) continue;
-    const task = byId.get(id) || (t.raw ? byId.get(t.raw) : undefined);
-    rows.push({ id, known: !!task, title: task ? task.title : t.title || null, date: t.date || null, time: t.time || null, recurring: !!t.recurring, rule: t.rule || null });
+    let task = byId.get(id) || (t.raw ? byId.get(t.raw) : undefined);
+    let via = task ? 'id' : null;
+    if (!task && t.title && t.date) {
+      task = byTitleDay.get(`${t.title}\u0000${t.date}`);
+      if (task) via = 'title';
+    }
+    all.push({ id, known: !!task, via, title: task ? task.title : t.title || null, date: t.date || null, time: t.time || null, recurring: !!t.recurring, series: t.series || null, more: 0 });
   }
-  return rows.sort((a, b) => String(a.date || '9').localeCompare(String(b.date || '9')) || String(a.time || '').localeCompare(String(b.time || '')));
+  all.sort((a, b) => String(a.date || '9').localeCompare(String(b.date || '9')) || String(a.time || '').localeCompare(String(b.time || '')));
+  const first = new Map();
+  const rows = [];
+  for (const row of all) {
+    const head = row.series ? first.get(row.series) : null;
+    if (head) {
+      head.more += 1;
+      continue;
+    }
+    if (row.series) first.set(row.series, row);
+    rows.push(row);
+  }
+  return rows;
 }
 
 /**

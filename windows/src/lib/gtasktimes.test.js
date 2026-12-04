@@ -39,7 +39,7 @@ test('testRows: open tasks with a time or a repeat, with Planner\'s title, by da
   const times = {
     a: { date: '2026-12-05', time: '14:30', recurring: false },
     b: { date: '2026-12-05', time: '09:00', recurring: false },
-    c: { date: '2026-12-04', time: null, recurring: true, rule: '[1]' },
+    c: { date: '2026-12-04', time: null, recurring: true, series: 's1' },
     d: { date: '2026-12-04', time: null, recurring: false },
     e: { date: '2026-12-01', time: '08:00', done: true },
   };
@@ -51,8 +51,19 @@ test('testRows: open tasks with a time or a repeat, with Planner\'s title, by da
   assert.equal(rows[1].known, false);
   assert.equal(rows[2].known, true);
   assert.equal(testRows({ x: { title: 'Sporten', time: '20:00' } }, [])[0].title, 'Sporten');
-  assert.equal(rows[0].rule, '[1]');
+  assert.equal(rows[0].series, 's1');
   assert.deepEqual(testCounts(times), { tasks: 4, timed: 2, recurring: 1 });
+});
+
+test('testRows: a repeat series shows once, matched to Planner by title and day', () => {
+  const times = {
+    x1: { title: 'Afval', date: '2026-12-06', time: '20:00', recurring: true, series: 'S' },
+    x2: { title: 'Afval', date: '2026-12-13', time: '20:00', recurring: true, series: 'S' },
+    x3: { title: 'Afval', date: '2026-12-20', time: '20:00', recurring: true, series: 'S' },
+    y1: { title: 'Box', date: '2026-12-07', time: '20:00', recurring: true, series: 'T' },
+  };
+  const rows = testRows(times, [{ src: 'gtasks', id: 'pub-1', title: 'Afval', deadline: '2026-12-06' }]);
+  assert.deepEqual(rows.map((r) => [r.id, r.known, r.via, r.more]), [['x1', true, 'title', 2], ['y1', false, null, 0]]);
 });
 
 test('testRows also matches the private id the Tasks API may use', () => {

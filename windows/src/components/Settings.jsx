@@ -1378,18 +1378,12 @@ function GtaskTimes() {
                     <span className="muted small">
                       {day(r.date)}, {r.time || t('gtt.allDay')}
                       {r.recurring ? `, ${t('gtt.repeats')}` : ''}
-                      {r.rule ? ` ${r.rule}` : ''}
+                      {r.more ? `, ${t('gtt.more', { count: r.more })}` : ''}
                     </span>
                   </span>
                 </div>
               ))}
             </div>
-          )}
-          {state.samples && state.samples.length > 0 && (
-            <details className="small">
-              <summary>{t('gtt.samples')}</summary>
-              <pre className="muted" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all', userSelect: 'text' }}>{JSON.stringify(state.samples)}</pre>
-            </details>
           )}
         </>
       )}
