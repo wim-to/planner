@@ -76,6 +76,12 @@ object Format {
     }
 
     /**
+     * Whether the app bar has no room for [title] in full: the bar is [widthDp] wide and holds [icons]
+     * buttons of 48 dp next to the title and its arrow. A letter of the title takes about 13 dp.
+     */
+    fun titleNeedsShort(title: String, widthDp: Float, icons: Int): Boolean = title.length * 13f > widthDp - 16f - icons * 48f - 36f
+
+    /**
      * When the next item happens, for the "Volgende" widget: the time with "nu" while it runs or a countdown in its
      * last hour, the time alone later today, "Morgen" or the day before the time on a later day.
      */
