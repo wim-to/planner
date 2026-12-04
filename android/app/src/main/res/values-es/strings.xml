@@ -226,6 +226,8 @@
     <string name="settings_notifications">Notificaciones</string>
     <string name="settings_display">Visualización</string>
     <string name="settings_backup">Copia de seguridad</string>
+    <string name="settings_calendars_summary">%1$d de %2$d visibles</string>
+    <string name="settings_language_time">Idioma y hora</string>
     <string name="account_connected">Conectado</string>
     <string name="account_disconnected">No conectado</string>
     <string name="account_expired">Sesión caducada</string>

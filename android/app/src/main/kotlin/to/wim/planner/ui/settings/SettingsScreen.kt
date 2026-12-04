@@ -7,30 +7,58 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.WbTwilight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import to.wim.planner.BuildConfig
+import to.wim.planner.ui.components.ChoiceRow
+import to.wim.planner.ui.components.ConnectedChoice
+import to.wim.planner.ui.components.MainSwitchRow
+import to.wim.planner.ui.components.Tile
+import to.wim.planner.ui.components.TileGroup
+import to.wim.planner.ui.components.TimePickerDialogFor
+import to.wim.planner.ui.theme.AppShapes
+import to.wim.planner.ui.theme.Motion
+import to.wim.planner.ui.theme.rememberReducedMotion
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Smartphone
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -86,7 +114,6 @@ import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.repo.Notice
 import to.wim.planner.ui.Format
-import to.wim.planner.ui.components.ChoiceField
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.Place
@@ -94,7 +121,6 @@ import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.SettingRow
 import to.wim.planner.ui.components.SwitchRow
-import to.wim.planner.ui.components.TimePickerButton
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.viewmodel.PlannerViewModel
 import java.util.UUID
@@ -125,161 +151,60 @@ fun SettingsScreen(
         vm.emit(if (text != null && vm.repo.importSettings(text)) Notice.SettingsImported else Notice.ImportFailed)
     }
 
-    FullScreenDialog(title = stringResource(R.string.settings), confirm = null, onDismiss = onDismiss, onConfirm = {}, large = true, back = true) {
-        SectionTitle(stringResource(R.string.settings_accounts))
-        AccountsSection(vm, accounts, accountLists, onSignIn)
-
-        SectionTitle(stringResource(R.string.settings_calendars))
-        if (calendars.isEmpty()) Text(stringResource(R.string.calendars_none), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        @Composable
-        fun calendarRow(c: CalendarInfo) {
-            val pref = settings.cal[c.id] ?: CalendarPref()
-            val colorLabel = stringResource(R.string.color) + ": " + c.name
-            val role = when {
-                DeviceCalendars.isDevice(c.id) -> stringResource(R.string.device_calendar_label)
-                SharedCalendars.busyOnly(c) -> stringResource(R.string.calendar_busy_only)
-                !c.writable -> stringResource(R.string.calendar_read_only)
-                else -> null
-            }
-            SwitchRow(
-                title = c.name,
-                subtitle = role,
-                checked = pref.on,
-                onChange = { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } },
-                leading = {
-                    IconButton(onClick = { colorFor = c.id }, modifier = Modifier.semantics { contentDescription = colorLabel }) {
-                        ColorDot(hexColor(pref.color ?: c.color), size = 20)
-                    }
-                },
-            )
-        }
-        // With extra Google accounts: a group per account, headed by its e-mail (the main account first).
-        val googleAccounts = accountLists[Service.GOOGLE].orEmpty()
-        val (phoneCals, googleCals) = calendars.partition { DeviceCalendars.isDevice(it.id) }
-        if (googleAccounts.size <= 1) {
-            val (mine, other) = SharedCalendars.group(calendars)
-            if (other.isEmpty()) {
-                mine.forEach { calendarRow(it) }
-            } else {
-                GroupLabel(stringResource(R.string.calendars_mine))
-                mine.forEach { calendarRow(it) }
-                GroupLabel(stringResource(R.string.calendars_other))
-                other.forEach { calendarRow(it) }
-            }
-        } else {
-            AccountGroups.group(googleCals, googleAccounts.map { it.acct }) { it.acct }.forEach { (acct, list) ->
-                GroupLabel(googleAccounts.firstOrNull { it.acct == acct }?.label ?: Format.service(LocalResources.current, Service.GOOGLE))
-                val (mine, other) = SharedCalendars.group(list)
-                (mine + other).forEach { calendarRow(it) }
-            }
-            if (phoneCals.isNotEmpty()) {
-                GroupLabel(stringResource(R.string.device_calendar_label))
-                phoneCals.forEach { calendarRow(it) }
-            }
-        }
-        DeviceCalendarsSwitch(vm)
-        SectionTitle(stringResource(R.string.slot_calendar))
-        ChoiceField(
-            label = stringResource(R.string.field_calendar),
-            value = calendars.firstOrNull { it.id == settings.slotCal }?.name ?: stringResource(R.string.none),
-            options = listOf<CalendarInfo?>(null) + calendars.filter { it.writable },
-            optionLabel = { it?.name ?: stringResource(R.string.none) },
-            onChoose = { c -> vm.updateSettings { it.copy(slotCal = c?.id) } },
-        )
-
-        SectionTitle(stringResource(R.string.settings_projects))
-        settings.projects.forEachIndexed { i, p ->
-            SettingRow(
-                title = p.name.ifBlank { stringResource(R.string.no_title) },
-                subtitle = p.sources.joinToString(", ") { it.title }.ifEmpty { null },
-                onClick = { editing = p },
-                // The colour leads, as for the calendars above.
-                leading = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(p.color), size = 20) } },
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { vm.updateSettings { s -> s.copy(projects = s.projects.toMutableList().apply { add(i - 1, removeAt(i)) }) } }, enabled = i > 0) {
-                        Icon(Icons.Outlined.ArrowUpward, stringResource(R.string.move_up))
-                    }
-                    IconButton(onClick = { vm.updateSettings { s -> s.copy(projects = s.projects.toMutableList().apply { add(i + 1, removeAt(i)) }) } }, enabled = i < settings.projects.size - 1) {
-                        Icon(Icons.Outlined.ArrowDownward, stringResource(R.string.move_down))
-                    }
-                    // The row opens the project editor.
-                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    val reduced = rememberReducedMotion()
+    FullScreenDialog(
+        title = stringResource(
+            when (page) {
+                SettingsPage.ACCOUNTS -> R.string.settings_accounts
+                SettingsPage.CALENDARS -> R.string.settings_calendars
+                SettingsPage.PROJECTS -> R.string.settings_projects
+                SettingsPage.NOTIFICATIONS -> R.string.settings_notifications
+                SettingsPage.DISPLAY -> R.string.settings_display
+                null -> R.string.settings
+            },
+        ),
+        confirm = null,
+        // Back on a page returns to the list of pages; on the list it closes Settings.
+        onDismiss = { if (page != null) page = null else onDismiss() },
+        onConfirm = {},
+        large = true,
+        back = true,
+        pageKey = page,
+    ) {
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = {
+                if (reduced) {
+                    fadeIn(snap()) togetherWith fadeOut(snap())
+                } else {
+                    // A page comes in from the side it lies on: forward into a page, back to the list.
+                    val dir = if (targetState != null) 1 else -1
+                    (slideInHorizontally(Motion.enter()) { dir * it / 5 } + fadeIn(Motion.enter())) togetherWith
+                        (slideOutHorizontally(Motion.exit()) { -dir * it / 5 } + fadeOut(Motion.exit()))
+                }
+            },
+            label = "settingsPage",
+        ) { shown ->
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                when (shown) {
+                    null -> SettingsHub(
+                        settings = settings,
+                        calendars = calendars,
+                        accounts = accounts,
+                        accountLists = accountLists,
+                        onOpen = { page = it },
+                        onExport = { export.launch("planner-settings.json") },
+                        onImport = { import.launch(arrayOf("application/json", "text/plain")) },
+                    )
+                    SettingsPage.ACCOUNTS -> AccountsSection(vm, accounts, accountLists, onSignIn)
+                    SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), onColor = { colorFor = it })
+                    SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onEdit = { editing = it })
+                    SettingsPage.NOTIFICATIONS -> NotifySection(settings.notify, vm)
+                    SettingsPage.DISPLAY -> DisplayPage(vm, settings, view.dynamicColor)
                 }
             }
         }
-        TextButton(onClick = { editing = newProject(settings) }, modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp)) {
-            Icon(Icons.Outlined.Add, null)
-            Text(stringResource(R.string.project_add), Modifier.padding(start = 8.dp))
-        }
-
-        NotifySection(settings.notify, vm)
-
-        SectionTitle(stringResource(R.string.settings_display))
-        SegmentedChoice(
-            label = stringResource(R.string.theme),
-            options = listOf("system", "light", "dark"),
-            selected = settings.theme.takeIf { it == "light" || it == "dark" } ?: "system",
-            optionLabel = { stringResource(themeLabel(it)) },
-            onChoose = { t -> vm.updateSettings { it.copy(theme = t) } },
-        )
-        val languageLabel: @Composable (String) -> String = { l -> AppLanguage.NAMES[l] ?: stringResource(R.string.language_system) }
-        ChoiceField(
-            label = stringResource(R.string.language),
-            value = languageLabel(AppLanguage.normalize(settings.lang)),
-            options = AppLanguage.CHOICES,
-            optionLabel = languageLabel,
-            onChoose = { l -> vm.updateSettings { it.copy(lang = l) } },
-        )
-        val locale = LocalConfiguration.current.locales[0]
-        ChoiceField(
-            label = stringResource(R.string.week_start),
-            value = java.time.DayOfWeek.of(settings.weekStart).getDisplayName(java.time.format.TextStyle.FULL, locale),
-            options = (1..7).toList(),
-            optionLabel = { java.time.DayOfWeek.of(it).getDisplayName(java.time.format.TextStyle.FULL, locale) },
-            onChoose = { d -> vm.updateSettings { it.copy(weekStart = d) } },
-        )
-        // The grid always shows the whole day; this is the hour it opens at (an hour before now on
-        // today). The end hour stays in the synced settings for the PC, which fits its rows to it.
-        ChoiceField(
-            label = stringResource(R.string.hours_from),
-            value = Format.hourLabel(settings.hoursFrom),
-            options = (0..22).toList(),
-            optionLabel = { Format.hourLabel(it) },
-            onChoose = { h -> vm.updateSettings { it.copy(hoursFrom = h, hoursTo = maxOf(it.hoursTo, h + 1)) } },
-        )
-        ChoiceField(
-            label = stringResource(R.string.date_format),
-            value = settings.dateFormat,
-            options = DisplayFormat.DATE_FORMATS,
-            optionLabel = { it },
-            onChoose = { f -> vm.updateSettings { it.copy(dateFormat = f) } },
-        )
-        SegmentedChoice(
-            label = stringResource(R.string.time_format),
-            options = DisplayFormat.TIME_FORMATS,
-            selected = settings.timeFormat,
-            optionLabel = { stringResource(if (it == "12h") R.string.time_12h else R.string.time_24h) },
-            onChoose = { f -> vm.updateSettings { it.copy(timeFormat = f) } },
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Kept on this device only (as Time Tracker), off by default so the app's own colours show.
-            SwitchRow(
-                title = stringResource(R.string.dynamic_color),
-                subtitle = stringResource(R.string.dynamic_color_help),
-                checked = view.dynamicColor,
-                onChange = vm::setDynamicColor,
-            )
-        }
-        // "Tijdregistratie": its own heading in the display section, as on the PC.
-        GroupLabel(stringResource(R.string.time_tracking))
-        SwitchRow(title = stringResource(R.string.show_notion_link), checked = settings.showNotionLink, onChange = { v -> vm.updateSettings { it.copy(showNotionLink = v) } })
-        SwitchRow(title = stringResource(R.string.show_archive_action), checked = settings.showArchiveAction, onChange = { v -> vm.updateSettings { it.copy(showArchiveAction = v) } })
-
-        SectionTitle(stringResource(R.string.settings_backup))
-        SettingRow(title = stringResource(R.string.action_export), icon = Icons.Outlined.FileUpload, onClick = { export.launch("planner-settings.json") })
-        SettingRow(title = stringResource(R.string.action_import), icon = Icons.Outlined.FileDownload, onClick = { import.launch(arrayOf("application/json", "text/plain")) })
-        Spacer(Modifier.size(24.dp))
     }
 
     editing?.let { p ->
@@ -304,6 +229,262 @@ fun SettingsScreen(
             vm.updateSettings { s -> s.copy(cal = s.cal + (id to (s.cal[id] ?: CalendarPref()).copy(color = color))) }
             colorFor = null
         }, onDismiss = { colorFor = null })
+    }
+}
+
+/** The list of settings pages: each with what is set there, then the backup of all of it. */
+@Composable
+private fun SettingsHub(
+    settings: PlannerSettings,
+    calendars: List<CalendarInfo>,
+    accounts: Map<Service, AccountState>,
+    accountLists: Map<Service, List<AccountInfo>>,
+    onOpen: (SettingsPage) -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+) {
+    val res = LocalResources.current
+    val connected = SettingsOverview.connected(accounts, accountLists)
+    val (shown, all) = SettingsOverview.calendarsShown(calendars, settings.cal)
+    val (names, more) = SettingsOverview.projectNames(settings.projects)
+    val notify = SettingsOverview.notifyParts(settings.notify).map {
+        stringResource(
+            when (it) {
+                SettingsOverview.NotifyPart.EVENTS -> R.string.events
+                SettingsOverview.NotifyPart.PLANNING -> R.string.planning
+                SettingsOverview.NotifyPart.DEADLINE -> R.string.field_deadline
+            },
+        )
+    }
+    val theme = stringResource(themeLabel(settings.theme.takeIf { it == "light" || it == "dark" } ?: "system"))
+    val language = AppLanguage.NAMES[AppLanguage.normalize(settings.lang)]
+    TileGroup {
+        SettingRow(
+            title = stringResource(R.string.settings_accounts),
+            subtitle = if (connected.isEmpty()) stringResource(R.string.account_disconnected) else connected.joinToString(", ") { Format.service(res, it) },
+            icon = Icons.Outlined.Person,
+            onClick = { onOpen(SettingsPage.ACCOUNTS) },
+        )
+        SettingRow(
+            title = stringResource(R.string.settings_calendars),
+            subtitle = if (all == 0) null else stringResource(R.string.settings_calendars_summary, shown, all),
+            icon = Icons.Outlined.CalendarMonth,
+            onClick = { onOpen(SettingsPage.CALENDARS) },
+        )
+        SettingRow(
+            title = stringResource(R.string.settings_projects),
+            subtitle = when {
+                names.isEmpty() -> null
+                more > 0 -> names.joinToString(", ") + " " + pluralStringResource(R.plurals.month_more, more, more)
+                else -> names.joinToString(", ")
+            },
+            icon = Icons.Outlined.Folder,
+            onClick = { onOpen(SettingsPage.PROJECTS) },
+        )
+        SettingRow(
+            title = stringResource(R.string.settings_notifications),
+            subtitle = if (notify.isEmpty()) stringResource(R.string.off) else notify.joinToString(", "),
+            icon = Icons.Outlined.Notifications,
+            onClick = { onOpen(SettingsPage.NOTIFICATIONS) },
+        )
+        SettingRow(
+            title = stringResource(R.string.settings_display),
+            subtitle = if (language != null) "$theme \u00b7 $language" else theme,
+            icon = Icons.Outlined.Palette,
+            onClick = { onOpen(SettingsPage.DISPLAY) },
+        )
+    }
+    SectionTitle(stringResource(R.string.settings_backup))
+    TileGroup {
+        SettingRow(title = stringResource(R.string.action_export), icon = Icons.Outlined.FileUpload, onClick = onExport)
+        SettingRow(title = stringResource(R.string.action_import), icon = Icons.Outlined.FileDownload, onClick = onImport)
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleSmall)
+        Text(BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Calendars: which ones show and in what colour, the phone's own calendars, and where time slots go. */
+@Composable
+private fun CalendarsPage(vm: PlannerViewModel, settings: PlannerSettings, calendars: List<CalendarInfo>, googleAccounts: List<AccountInfo>, onColor: (String) -> Unit) {
+    @Composable
+    fun calendarRow(c: CalendarInfo) {
+        val pref = settings.cal[c.id] ?: CalendarPref()
+        val colorLabel = stringResource(R.string.color) + ": " + c.name
+        val role = when {
+            DeviceCalendars.isDevice(c.id) -> stringResource(R.string.device_calendar_label)
+            SharedCalendars.busyOnly(c) -> stringResource(R.string.calendar_busy_only)
+            !c.writable -> stringResource(R.string.calendar_read_only)
+            else -> null
+        }
+        SwitchRow(
+            title = c.name,
+            subtitle = role,
+            checked = pref.on,
+            onChange = { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } },
+            leading = {
+                IconButton(onClick = { onColor(c.id) }, modifier = Modifier.semantics { contentDescription = colorLabel }) {
+                    ColorDot(hexColor(pref.color ?: c.color), size = 20)
+                }
+            },
+        )
+    }
+
+    @Composable
+    fun group(label: String?, list: List<CalendarInfo>) {
+        if (list.isEmpty()) return
+        if (label != null) SectionTitle(label)
+        TileGroup { list.forEach { calendarRow(it) } }
+    }
+    if (calendars.isEmpty()) {
+        Text(stringResource(R.string.calendars_none), Modifier.padding(horizontal = 32.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    // With extra Google accounts: a group per account, headed by its e-mail (the main account first).
+    val (phoneCals, googleCals) = calendars.partition { DeviceCalendars.isDevice(it.id) }
+    if (googleAccounts.size <= 1) {
+        val (mine, other) = SharedCalendars.group(calendars)
+        if (other.isEmpty()) {
+            group(null, mine)
+        } else {
+            group(stringResource(R.string.calendars_mine), mine)
+            group(stringResource(R.string.calendars_other), other)
+        }
+    } else {
+        AccountGroups.group(googleCals, googleAccounts.map { it.acct }) { it.acct }.forEach { (acct, list) ->
+            val (mine, other) = SharedCalendars.group(list)
+            group(googleAccounts.firstOrNull { it.acct == acct }?.label ?: Format.service(LocalResources.current, Service.GOOGLE), mine + other)
+        }
+        group(stringResource(R.string.device_calendar_label), phoneCals)
+    }
+    Spacer(Modifier.size(16.dp))
+    TileGroup { DeviceCalendarsSwitch(vm) }
+    SectionTitle(stringResource(R.string.slot_calendar))
+    TileGroup {
+        val slot = calendars.firstOrNull { it.id == settings.slotCal }
+        ChoiceRow(
+            title = stringResource(R.string.field_calendar),
+            value = slot?.name ?: stringResource(R.string.none),
+            options = listOf<CalendarInfo?>(null) + calendars.filter { it.writable },
+            optionLabel = { it?.name ?: stringResource(R.string.none) },
+            onChoose = { c -> vm.updateSettings { it.copy(slotCal = c?.id) } },
+            icon = Icons.Outlined.CalendarMonth,
+            selected = slot,
+        )
+    }
+}
+
+/** Projects: in the order of the task list, each opening its editor, and a row to add one. */
+@Composable
+private fun ProjectsPage(vm: PlannerViewModel, settings: PlannerSettings, onEdit: (Project) -> Unit) {
+    TileGroup {
+        settings.projects.forEachIndexed { i, p ->
+            SettingRow(
+                title = p.name.ifBlank { stringResource(R.string.no_title) },
+                subtitle = p.sources.joinToString(", ") { it.title }.ifEmpty { null },
+                onClick = { onEdit(p) },
+                // The colour leads, as for the calendars.
+                leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(p.color), size = 20) } },
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { vm.updateSettings { s -> s.copy(projects = s.projects.toMutableList().apply { add(i - 1, removeAt(i)) }) } }, enabled = i > 0) {
+                        Icon(Icons.Outlined.ArrowUpward, stringResource(R.string.move_up))
+                    }
+                    IconButton(onClick = { vm.updateSettings { s -> s.copy(projects = s.projects.toMutableList().apply { add(i + 1, removeAt(i)) }) } }, enabled = i < settings.projects.size - 1) {
+                        Icon(Icons.Outlined.ArrowDownward, stringResource(R.string.move_down))
+                    }
+                }
+            }
+        }
+        SettingRow(title = stringResource(R.string.project_add), icon = Icons.Outlined.Add, onClick = { onEdit(newProject(settings)) })
+    }
+}
+
+/** Display: theme and colours, language and how dates and times read, and what the Time screen shows. */
+@Composable
+private fun DisplayPage(vm: PlannerViewModel, settings: PlannerSettings, dynamicColor: Boolean) {
+    val theme = settings.theme.takeIf { it == "light" || it == "dark" } ?: "system"
+    SectionTitle(stringResource(R.string.theme), padding = PaddingValues(start = 32.dp, end = 32.dp, bottom = 8.dp))
+    TileGroup {
+        Tile(padding = PaddingValues(16.dp)) {
+            ThemePreview(theme, dynamicColor, Modifier.padding(bottom = 16.dp))
+            ConnectedChoice(
+                options = listOf("system", "light", "dark"),
+                selected = theme,
+                optionLabel = { stringResource(themeLabel(it)) },
+                onChoose = { t -> vm.updateSettings { it.copy(theme = t) } },
+            )
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Kept on this device only, off by default so the app's own colours show.
+            SwitchRow(
+                title = stringResource(R.string.dynamic_color),
+                subtitle = stringResource(R.string.dynamic_color_help),
+                checked = dynamicColor,
+                onChange = vm::setDynamicColor,
+            )
+        }
+    }
+
+    SectionTitle(stringResource(R.string.settings_language_time))
+    TileGroup {
+        val languageLabel: @Composable (String) -> String = { l -> AppLanguage.NAMES[l] ?: stringResource(R.string.language_system) }
+        val lang = AppLanguage.normalize(settings.lang)
+        ChoiceRow(
+            title = stringResource(R.string.language),
+            value = languageLabel(lang),
+            options = AppLanguage.CHOICES,
+            optionLabel = languageLabel,
+            onChoose = { l -> vm.updateSettings { it.copy(lang = l) } },
+            icon = Icons.Outlined.Language,
+            selected = lang,
+        )
+        val locale = LocalConfiguration.current.locales[0]
+        ChoiceRow(
+            title = stringResource(R.string.week_start),
+            value = java.time.DayOfWeek.of(settings.weekStart).getDisplayName(java.time.format.TextStyle.FULL, locale),
+            options = (1..7).toList(),
+            optionLabel = { java.time.DayOfWeek.of(it).getDisplayName(java.time.format.TextStyle.FULL, locale) },
+            onChoose = { d -> vm.updateSettings { it.copy(weekStart = d) } },
+            icon = Icons.Outlined.DateRange,
+            selected = settings.weekStart,
+        )
+        // The grid always shows the whole day; this is the hour it opens at (an hour before now on
+        // today). The end hour stays in the synced settings for the PC, which fits its rows to it.
+        ChoiceRow(
+            title = stringResource(R.string.hours_from),
+            value = Format.hourLabel(settings.hoursFrom),
+            options = (0..22).toList(),
+            optionLabel = { Format.hourLabel(it) },
+            onChoose = { h -> vm.updateSettings { it.copy(hoursFrom = h, hoursTo = maxOf(it.hoursTo, h + 1)) } },
+            icon = Icons.Outlined.WbTwilight,
+            selected = settings.hoursFrom,
+        )
+        ChoiceRow(
+            title = stringResource(R.string.date_format),
+            value = settings.dateFormat,
+            options = DisplayFormat.DATE_FORMATS,
+            optionLabel = { it },
+            onChoose = { f -> vm.updateSettings { it.copy(dateFormat = f) } },
+            icon = Icons.Outlined.Event,
+            selected = settings.dateFormat,
+        )
+        Tile {
+            Text(stringResource(R.string.time_format), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 12.dp))
+            ConnectedChoice(
+                options = DisplayFormat.TIME_FORMATS,
+                selected = settings.timeFormat,
+                optionLabel = { stringResource(if (it == "12h") R.string.time_12h else R.string.time_24h) },
+                onChoose = { f -> vm.updateSettings { it.copy(timeFormat = f) } },
+            )
+        }
+    }
+
+    // "Tijdregistratie": its own heading in the display section, as on the PC.
+    SectionTitle(stringResource(R.string.time_tracking))
+    TileGroup {
+        SwitchRow(title = stringResource(R.string.show_notion_link), checked = settings.showNotionLink, onChange = { v -> vm.updateSettings { it.copy(showNotionLink = v) } })
+        SwitchRow(title = stringResource(R.string.show_archive_action), checked = settings.showArchiveAction, onChange = { v -> vm.updateSettings { it.copy(showArchiveAction = v) } })
     }
 }
 
@@ -351,23 +532,6 @@ fun newProject(settings: PlannerSettings) = Project(
     color = SettingsCodec.nextProjectColor(settings.projects.size),
 )
 
-/** A short set of exclusive options shown at once: a label above a segmented button row. */
-@Composable
-private fun <T> SegmentedChoice(label: String, options: List<T>, selected: T, optionLabel: @Composable (T) -> String, onChoose: (T) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 8.dp))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            options.forEachIndexed { i, o ->
-                SegmentedButton(
-                    selected = o == selected,
-                    onClick = { onChoose(o) },
-                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                ) { Text(optionLabel(o), maxLines = 1) }
-            }
-        }
-    }
-}
-
 private fun themeLabel(t: String) = when (t) {
     "light" -> R.string.theme_light
     "dark" -> R.string.theme_dark
@@ -379,42 +543,77 @@ private fun themeLabel(t: String) = when (t) {
 private fun NotifySection(n: NotifySettings, vm: PlannerViewModel) {
     val context = LocalContext.current
     fun set(t: (NotifySettings) -> NotifySettings) = vm.updateSettings { it.copy(notify = t(it.notify)) }
-    SectionTitle(stringResource(R.string.settings_notifications))
-    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
-        SettingRow(title = stringResource(R.string.notifications_off), subtitle = stringResource(R.string.notifications_off_help), onClick = {
+    val notificationsOff = !NotificationManagerCompat.from(context).areNotificationsEnabled()
+    val alarmsOff = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !vm.exactAlarmsAllowed()
+    if (notificationsOff) {
+        WarningTile(stringResource(R.string.notifications_off), stringResource(R.string.notifications_off_help)) {
             context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-        })
+        }
     }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !vm.exactAlarmsAllowed()) {
-        SettingRow(title = stringResource(R.string.exact_alarms_off), subtitle = stringResource(R.string.exact_alarms_help), onClick = {
+    if (alarmsOff) {
+        WarningTile(stringResource(R.string.exact_alarms_off), stringResource(R.string.exact_alarms_help)) {
             context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri()))
+        }
+    }
+    MainSwitchRow(title = stringResource(R.string.notify_events), checked = n.events, onChange = { v -> set { it.copy(events = v) } }, subtitle = stringResource(R.string.notify_events_help))
+    Spacer(Modifier.size(8.dp))
+    TileGroup {
+        SettingRow(title = stringResource(R.string.notify_google_link), icon = Icons.AutoMirrored.Outlined.OpenInNew, onClick = {
+            context.startActivity(Intent(Intent.ACTION_VIEW, "https://calendar.google.com/calendar/r/settings".toUri()))
         })
     }
-    SwitchRow(title = stringResource(R.string.notify_events), checked = n.events, onChange = { v -> set { it.copy(events = v) } }, subtitle = stringResource(R.string.notify_events_help))
-    SettingRow(title = stringResource(R.string.notify_google_link), icon = Icons.AutoMirrored.Outlined.OpenInNew, onClick = {
-        context.startActivity(Intent(Intent.ACTION_VIEW, "https://calendar.google.com/calendar/r/settings".toUri()))
-    })
-    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-    SwitchRow(title = stringResource(R.string.notify_planning), checked = n.taskPlanning, onChange = { v -> set { it.copy(taskPlanning = v) } })
-    SwitchRow(title = stringResource(R.string.notify_deadline), checked = n.taskDeadline, onChange = { v -> set { it.copy(taskDeadline = v) } })
-    ChoiceField(
-        label = stringResource(R.string.notify_lead),
-        value = leadLabel(n.lead),
-        options = NotifySettings.LEADS,
-        optionLabel = { leadLabel(it) },
-        onChoose = { v -> set { it.copy(lead = v) } },
-    )
-    SettingRow(title = stringResource(R.string.notify_all_day_at)) {
-        TimePickerButton(stringResource(R.string.notify_all_day_at), n.allDayMinute, { m -> set { it.copy(allDayTime = Format.minuteText(m)) } })
+    SectionTitle(stringResource(R.string.tasks))
+    TileGroup {
+        SwitchRow(title = stringResource(R.string.notify_planning), checked = n.taskPlanning, onChange = { v -> set { it.copy(taskPlanning = v) } })
+        SwitchRow(title = stringResource(R.string.notify_deadline), checked = n.taskDeadline, onChange = { v -> set { it.copy(taskDeadline = v) } })
+        ChoiceRow(
+            title = stringResource(R.string.notify_lead),
+            value = leadLabel(n.lead),
+            options = NotifySettings.LEADS,
+            optionLabel = { leadLabel(it) },
+            onChoose = { v -> set { it.copy(lead = v) } },
+            selected = n.lead,
+        )
+        var pickAllDay by rememberSaveable { mutableStateOf(false) }
+        SettingRow(title = stringResource(R.string.notify_all_day_at), subtitle = Format.minuteLabel(n.allDayMinute), onClick = { pickAllDay = true })
+        if (pickAllDay) {
+            TimePickerDialogFor(stringResource(R.string.notify_all_day_at), n.allDayMinute, { m -> set { it.copy(allDayTime = Format.minuteText(m)) } }, onDismiss = { pickAllDay = false })
+        }
     }
-    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-    ChoiceField(
-        label = stringResource(R.string.notify_long_running),
-        value = longLabel(n.longRunningHours),
-        options = NotifySettings.LONG_RUNNING,
-        optionLabel = { longLabel(it) },
-        onChoose = { v -> set { it.copy(longRunningHours = v) } },
-    )
+    SectionTitle(stringResource(R.string.kind_timer))
+    TileGroup {
+        ChoiceRow(
+            title = stringResource(R.string.notify_long_running),
+            value = longLabel(n.longRunningHours),
+            options = NotifySettings.LONG_RUNNING,
+            optionLabel = { longLabel(it) },
+            onChoose = { v -> set { it.copy(longRunningHours = v) } },
+            selected = n.longRunningHours,
+        )
+    }
+}
+
+/** Something on the phone keeps notifications from working: what, and a tap to put it right. */
+@Composable
+private fun WarningTile(title: String, text: String, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+            .clip(AppShapes.Tiles)
+            .background(scheme.errorContainer)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.WarningAmber, null, tint = scheme.onErrorContainer)
+        Spacer(Modifier.size(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = scheme.onErrorContainer)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = scheme.onErrorContainer)
+        }
+    }
 }
 
 @Composable
@@ -449,61 +648,67 @@ private fun AccountsSection(
     var signOut by rememberSaveable { mutableStateOf(false) }
     val extraGoogle = { context.startActivity(Intent(Intent.ACTION_VIEW, vm.signInUrl(Service.GOOGLE, extra = true).toUri())) }
 
-    SettingRow(
-        title = main.label ?: Format.service(res, Service.GOOGLE),
-        subtitle = when (main.status) {
-            AccountStatus.CONNECTED -> stringResource(R.string.account_main)
-            AccountStatus.EXPIRED -> stringResource(R.string.account_expired)
-            AccountStatus.DISCONNECTED -> stringResource(R.string.account_disconnected)
-        },
-        leading = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { PlaceIcon(Place.GOOGLE) } },
-    ) {
-        when (main.status) {
-            AccountStatus.CONNECTED -> TextButton(onClick = { signOut = true }) { Text(stringResource(R.string.action_sign_out)) }
-            AccountStatus.EXPIRED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }) { Text(stringResource(R.string.action_sign_in_again)) }
-            AccountStatus.DISCONNECTED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }) { Text(stringResource(R.string.action_connect)) }
-        }
-    }
-    for (service in listOf(Service.GOOGLE, Service.NOTION, Service.CLICKUP, Service.TOGGL)) {
-        GroupLabel(Format.service(res, service))
-        val list = lists[service].orEmpty().filter { it.acct != Accounts.MAIN }
-        list.forEach { a ->
-            SettingRow(
-                title = a.label ?: Format.service(res, service),
-                subtitle = stringResource(if (a.status == AccountStatus.EXPIRED) R.string.account_expired else R.string.account_connected),
-            ) {
-                Row {
-                    val again = when (service) {
-                        Service.GOOGLE -> extraGoogle
-                        Service.TOGGL -> ({ addToggl = true })
-                        else -> ({ onSignIn(service) })
-                    }
-                    when {
-                        a.status == AccountStatus.EXPIRED -> TextButton(onClick = again) { Text(stringResource(R.string.action_sign_in_again)) }
-                        // As Time Tracker: Notion's own page picker again, to share more (or fewer) pages with Planner.
-                        service == Service.NOTION -> TextButton(onClick = again) { Text(stringResource(R.string.action_choose_pages)) }
-                    }
-                    TextButton(onClick = { unlink = service to a }) { Text(stringResource(R.string.action_disconnect)) }
-                }
-            }
-        }
-        TextButton(
-            onClick = {
-                when (service) {
-                    Service.GOOGLE -> extraGoogle()
-                    Service.TOGGL -> addToggl = true
-                    else -> onSignIn(service)
-                }
+    TileGroup {
+        SettingRow(
+            title = main.label ?: Format.service(res, Service.GOOGLE),
+            subtitle = when (main.status) {
+                AccountStatus.CONNECTED -> stringResource(R.string.account_main)
+                AccountStatus.EXPIRED -> stringResource(R.string.account_expired)
+                AccountStatus.DISCONNECTED -> stringResource(R.string.account_disconnected)
             },
-            enabled = signedIn,
-            modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp),
+            leading = { PlaceIcon(Place.GOOGLE) },
         ) {
-            Icon(Icons.Outlined.Add, null)
-            Text(stringResource(R.string.account_add), Modifier.padding(start = 8.dp))
+            when (main.status) {
+                AccountStatus.CONNECTED -> TextButton(onClick = { signOut = true }) { Text(stringResource(R.string.action_sign_out)) }
+                AccountStatus.EXPIRED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }) { Text(stringResource(R.string.action_sign_in_again)) }
+                AccountStatus.DISCONNECTED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }) { Text(stringResource(R.string.action_connect)) }
+            }
         }
     }
     if (!signedIn) {
-        Text(stringResource(R.string.account_needs_google), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.account_needs_google), Modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    for (service in listOf(Service.GOOGLE, Service.NOTION, Service.CLICKUP, Service.TOGGL)) {
+        SectionTitle(Format.service(res, service))
+        val list = lists[service].orEmpty().filter { it.acct != Accounts.MAIN }
+        TileGroup {
+            list.forEach { a ->
+                val again = when (service) {
+                    Service.GOOGLE -> extraGoogle
+                    Service.TOGGL -> ({ addToggl = true })
+                    else -> ({ onSignIn(service) })
+                }
+                // The account's name on a line of its own, its actions under it: an e-mail address needs the width.
+                Tile(padding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+                    Text(a.label ?: Format.service(res, service), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        stringResource(if (a.status == AccountStatus.EXPIRED) R.string.account_expired else R.string.account_connected),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (a.status == AccountStatus.EXPIRED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        when {
+                            a.status == AccountStatus.EXPIRED -> TextButton(onClick = again) { Text(stringResource(R.string.action_sign_in_again)) }
+                            // As Time Tracker: Notion's own page picker again, to share more (or fewer) pages with Planner.
+                            service == Service.NOTION -> TextButton(onClick = again) { Text(stringResource(R.string.action_choose_pages)) }
+                        }
+                        TextButton(onClick = { unlink = service to a }) { Text(stringResource(R.string.action_disconnect)) }
+                    }
+                }
+            }
+            SettingRow(
+                title = stringResource(R.string.account_add),
+                icon = Icons.Outlined.Add,
+                enabled = signedIn,
+                onClick = {
+                    when (service) {
+                        Service.GOOGLE -> extraGoogle()
+                        Service.TOGGL -> addToggl = true
+                        else -> onSignIn(service)
+                    }
+                },
+            )
+        }
     }
     unlink?.let { (service, a) ->
         ConfirmDialog(
@@ -584,15 +789,4 @@ internal fun togglError(result: TogglConnect): Int? = when (result) {
     TogglConnect.RateLimited -> R.string.error_toggl_rate_limited
     TogglConnect.NotKept -> R.string.toggl_not_kept
     is TogglConnect.Failed -> R.string.toggl_connect_failed
-}
-
-/** A small label above a group of rows inside a section. */
-@Composable
-private fun GroupLabel(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-    )
 }

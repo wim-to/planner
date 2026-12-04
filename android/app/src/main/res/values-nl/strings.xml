@@ -223,6 +223,8 @@
     <string name="settings_notifications">Meldingen</string>
     <string name="settings_display">Weergave</string>
     <string name="settings_backup">Back-up</string>
+    <string name="settings_calendars_summary">%1$d van %2$d zichtbaar</string>
+    <string name="settings_language_time">Taal en tijd</string>
     <string name="account_connected">Verbonden</string>
     <string name="account_disconnected">Niet verbonden</string>
     <string name="account_expired">Aanmelding verlopen</string>

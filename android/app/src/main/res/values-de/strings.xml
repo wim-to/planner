@@ -223,6 +223,8 @@
     <string name="settings_notifications">Benachrichtigungen</string>
     <string name="settings_display">Darstellung</string>
     <string name="settings_backup">Sicherung</string>
+    <string name="settings_calendars_summary">%1$d von %2$d sichtbar</string>
+    <string name="settings_language_time">Sprache und Zeit</string>
     <string name="account_connected">Verbunden</string>
     <string name="account_disconnected">Nicht verbunden</string>
     <string name="account_expired">Anmeldung abgelaufen</string>

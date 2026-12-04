@@ -6,12 +6,14 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.core.view.WindowCompat
 
 // Material 3 tonal palette from the brand seed #2D7FF9 (the blue of the app icon). Dynamic
@@ -90,6 +92,17 @@ internal val DarkColors = darkColorScheme(
     surfaceContainerHighest = Color(0xFF33353A),
 )
 
+private val Base = Typography()
+
+/** Material's type scale with heavier titles: a screen's name and its big numbers read first. */
+internal val PlannerTypography = Typography(
+    displaySmall = Base.displaySmall.copy(fontWeight = FontWeight.SemiBold),
+    headlineLarge = Base.headlineLarge.copy(fontWeight = FontWeight.SemiBold),
+    headlineMedium = Base.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
+    headlineSmall = Base.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+    titleLarge = Base.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+)
+
 /** [theme] is the synced setting: "system", "light" or "dark". */
 @Composable
 fun PlannerTheme(theme: String = "system", dynamicColor: Boolean = false, content: @Composable () -> Unit) {
@@ -113,7 +126,7 @@ fun PlannerTheme(theme: String = "system", dynamicColor: Boolean = false, conten
         dark -> DarkColors
         else -> LightColors
     }
-    MaterialTheme(colorScheme = colors, content = content)
+    MaterialTheme(colorScheme = colors, typography = PlannerTypography, content = content)
 }
 
 /**

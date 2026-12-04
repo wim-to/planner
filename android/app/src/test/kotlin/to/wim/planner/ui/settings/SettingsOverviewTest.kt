@@ -1,0 +1,57 @@
+package to.wim.planner.ui.settings
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import to.wim.planner.data.auth.AccountInfo
+import to.wim.planner.data.auth.AccountState
+import to.wim.planner.data.auth.AccountStatus
+import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.CalendarInfo
+import to.wim.planner.data.model.CalendarPref
+import to.wim.planner.data.model.NotifySettings
+import to.wim.planner.data.model.Project
+import to.wim.planner.ui.settings.SettingsOverview.NotifyPart
+
+class SettingsOverviewTest {
+    @Test
+    fun `connected services come in the order of the Accounts page`() {
+        val states = mapOf(
+            Service.TOGGL to AccountState(AccountStatus.CONNECTED),
+            Service.GOOGLE to AccountState(AccountStatus.CONNECTED, "me@example.com"),
+            Service.NOTION to AccountState(AccountStatus.EXPIRED),
+        )
+        assertEquals(listOf(Service.GOOGLE, Service.TOGGL), SettingsOverview.connected(states, emptyMap()))
+    }
+
+    @Test
+    fun `a service counts when one of its accounts is connected`() {
+        val lists = mapOf(
+            Service.CLICKUP to listOf(AccountInfo("a", AccountStatus.EXPIRED, null), AccountInfo("b", AccountStatus.CONNECTED, null)),
+            Service.NOTION to listOf(AccountInfo("a", AccountStatus.EXPIRED, null)),
+        )
+        assertEquals(listOf(Service.CLICKUP), SettingsOverview.connected(emptyMap(), lists))
+    }
+
+    @Test
+    fun `a calendar without a choice counts as shown`() {
+        val calendars = listOf(CalendarInfo("a", "Work"), CalendarInfo("b", "Home"), CalendarInfo("c", "Holidays"))
+        val prefs = mapOf("a" to CalendarPref(on = true), "b" to CalendarPref(on = false))
+        assertEquals(2 to 3, SettingsOverview.calendarsShown(calendars, prefs))
+        assertEquals(0 to 0, SettingsOverview.calendarsShown(emptyList(), prefs))
+    }
+
+    @Test
+    fun `project names stop at three and say how many are left`() {
+        val projects = listOf("Planner", " ", "Website", "Admin", "Garden", "Books").mapIndexed { i, n -> Project("p$i", n, "#2D7FF9") }
+        assertEquals(listOf("Planner", "Website", "Admin") to 2, SettingsOverview.projectNames(projects))
+        assertEquals(listOf("Planner") to 0, SettingsOverview.projectNames(projects.take(2)))
+        assertEquals(emptyList<String>() to 0, SettingsOverview.projectNames(emptyList()))
+    }
+
+    @Test
+    fun `only the notifications that are on are named`() {
+        assertEquals(listOf(NotifyPart.EVENTS, NotifyPart.PLANNING, NotifyPart.DEADLINE), SettingsOverview.notifyParts(NotifySettings()))
+        assertEquals(listOf(NotifyPart.DEADLINE), SettingsOverview.notifyParts(NotifySettings(events = false, taskPlanning = false)))
+        assertEquals(emptyList<NotifyPart>(), SettingsOverview.notifyParts(NotifySettings(events = false, taskPlanning = false, taskDeadline = false)))
+    }
+}

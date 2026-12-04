@@ -223,6 +223,8 @@
     <string name="settings_notifications">Notifications</string>
     <string name="settings_display">Display</string>
     <string name="settings_backup">Backup</string>
+    <string name="settings_calendars_summary">%1$d of %2$d shown</string>
+    <string name="settings_language_time">Language and time</string>
     <string name="account_connected">Connected</string>
     <string name="account_disconnected">Not connected</string>
     <string name="account_expired">Sign-in expired</string>
@@ -450,8 +452,8 @@
     <string name="time_12h">12-hour</string>
     <string name="show_notion_link">Show \"Open in Notion\" on time entries</string>
     <string name="show_archive_action">Show the delete button on time entries</string>
-    <string name="dynamic_color">Dynamic colour</string>
-    <string name="dynamic_color_help">Use colours from your wallpaper (this device only)</string>
+    <string name="dynamic_color">Dynamic color</string>
+    <string name="dynamic_color_help">Use colors from your wallpaper (this device only)</string>
     <string name="action_choose_pages">Choose pages</string>
     <string name="opdracht_later">Choose when stopping</string>
     <string name="slot_no_tasks_saved">No tasks yet. Add one below, or drag a task onto this time slot in the calendar.</string>

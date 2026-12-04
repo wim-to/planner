@@ -226,6 +226,8 @@
     <string name="settings_notifications">Notifications</string>
     <string name="settings_display">Affichage</string>
     <string name="settings_backup">Sauvegarde</string>
+    <string name="settings_calendars_summary">%1$d sur %2$d affichés</string>
+    <string name="settings_language_time">Langue et heure</string>
     <string name="account_connected">Connecté</string>
     <string name="account_disconnected">Non connecté</string>
     <string name="account_expired">Connexion expirée</string>

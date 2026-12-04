@@ -226,6 +226,8 @@
     <string name="settings_notifications">Notifiche</string>
     <string name="settings_display">Aspetto</string>
     <string name="settings_backup">Backup</string>
+    <string name="settings_calendars_summary">%1$d di %2$d visibili</string>
+    <string name="settings_language_time">Lingua e ora</string>
     <string name="account_connected">Collegato</string>
     <string name="account_disconnected">Non collegato</string>
     <string name="account_expired">Accesso scaduto</string>
