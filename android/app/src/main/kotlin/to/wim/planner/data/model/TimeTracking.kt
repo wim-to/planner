@@ -195,7 +195,7 @@ object TimeTracking {
     fun deleteConfirm(entry: TimeEntry): DeleteConfirm = if (entry.running) DeleteConfirm.DISCARD_TIMER else DeleteConfirm.DELETE_ENTRY
 
     /**
-     * "Begonnen om" of a new timer: the latest moment at [minuteOfDay] not after [now]. Null (left
+     * "Starttijd" of a new timer: the latest moment at [minuteOfDay] not after [now]. Null (left
      * empty) means now; a time later than now is yesterday (the timer started before midnight).
      */
     fun startAt(minuteOfDay: Int?, now: Long, zone: ZoneId): Long {

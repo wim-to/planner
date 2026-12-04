@@ -158,8 +158,8 @@
     <string name="timer_start">Timer starten</string>
     <string name="timer_start_for">Timer für %1$s starten</string>
     <string name="timer_stop">Stoppen</string>
-    <string name="timer_started_at">Beginn</string>
-    <string name="timer_stop_at">Ende</string>
+    <string name="timer_started_at">Startzeit</string>
+    <string name="timer_stop_at">Endzeit</string>
     <string name="timer_stop_at_hint">Leer: jetzt.</string>
     <string name="timer_switch_title">Timer wechseln?</string>
     <string name="timer_switch_body">„%1$s“ läuft. Stoppen und „%2$s“ starten?</string>

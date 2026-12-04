@@ -391,7 +391,7 @@ private fun CancelOrDiscard(entry: TimeEntry, vm: PlannerViewModel) {
 private fun timeProjects(model: CalendarModel) = model.settings.projects.filter { it.time?.ready == true }
 
 /**
- * "+" → Timer, no time picked: "Nu starten" with omschrijving, project, "Begonnen om" and the
+ * "+" → Timer, no time picked: "Nu starten" with omschrijving, project, "Starttijd" and the
  * extra fields (opdracht is asked at Stop when needed). A bottom sheet, as every form.
  */
 @Composable
@@ -403,7 +403,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
     var description by rememberSaveable { mutableStateOf(fromTask?.title.orEmpty()) }
     var project by rememberSaveable { mutableStateOf(fromTask?.projectId ?: projects.firstOrNull()?.id) }
     var chosen by rememberSaveable { mutableStateOf(fromTask != null) }
-    // "Begonnen om" as chosen; null shows the current time and starts now.
+    // "Starttijd" as chosen; null shows the current time and starts now.
     var since by rememberSaveable { mutableStateOf<Int?>(null) }
     var info by rememberKept { mutableStateOf<PlannerRepository.ExtraInfo?>(null) }
     var extras by rememberKept { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -519,7 +519,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                 withIcons = true,
             )
         }
-        // "Begonnen om" shows the current time until it is changed; untouched, the timer starts now.
+        // "Starttijd" shows the current time until it is changed; untouched, the timer starts now.
         SheetRow(Icons.Outlined.Schedule) {
             val label = stringResource(R.string.timer_started_at)
             Text(label, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge)

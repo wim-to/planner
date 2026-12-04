@@ -158,8 +158,8 @@
     <string name="timer_start">Iniciar temporizador</string>
     <string name="timer_start_for">Iniciar temporizador para %1$s</string>
     <string name="timer_stop">Detener</string>
-    <string name="timer_started_at">Inicio</string>
-    <string name="timer_stop_at">Fin</string>
+    <string name="timer_started_at">Hora de inicio</string>
+    <string name="timer_stop_at">Hora de fin</string>
     <string name="timer_stop_at_hint">Vacío: ahora.</string>
     <string name="timer_switch_title">¿Cambiar de temporizador?</string>
     <string name="timer_switch_body">\"%1$s\" está en marcha. ¿Detenerlo e iniciar \"%2$s\"?</string>

@@ -1966,7 +1966,7 @@ class PlannerRepository(
 
     /**
      * Starts a timer (the running one, if any, has to be stopped first by the caller), now or at
-     * [start] ("Begonnen om"), with its [extraValues].
+     * [start] ("Starttijd"), with its [extraValues].
      */
     suspend fun startTimer(projectId: String, description: String, task: Task?, opdrachtId: String?, start: Long? = null, extraValues: Map<String, String> = emptyMap(), taskPageId: String? = null): TimeEntry? {
         val p = _settings.value.project(projectId)
