@@ -19,7 +19,6 @@
     <string name="action_new">Nuovo</string>
     <string name="action_next">Avanti</string>
     <string name="action_ok">OK</string>
-    <string name="action_plan">Pianifica</string>
     <string name="action_retry">Riprova</string>
     <string name="action_save">Salva</string>
     <string name="discard_title">Annullare le modifiche?</string>
@@ -28,7 +27,7 @@
     <string name="action_sign_in_again">Accedi di nuovo</string>
     <string name="action_skip">Salta</string>
     <string name="action_undo">Annulla</string>
-    <string name="action_unplan">Torna ad Attività</string>
+    <string name="action_unplan">Togli dalla pianificazione</string>
     <string name="none">Nessuno</string>
     <string name="off">Disattivato</string>
     <string name="no_title">(senza titolo)</string>
@@ -138,6 +137,9 @@
     <string name="group_none">Senza scadenza</string>
     <string name="group_done">Completate</string>
     <string name="not_planned">Non pianificata</string>
+    <string name="section_when">Quando</string>
+    <string name="field_meeting">Appuntamento</string>
+    <string name="leave_meeting">Scollega dall\'appuntamento</string>
     <string name="planning">Pianificazione</string>
     <string name="task_properties">Proprietà</string>
     <string name="task_load_failed">Impossibile caricare l’attività.</string>

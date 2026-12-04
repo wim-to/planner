@@ -19,7 +19,6 @@
     <string name="action_new">Nouveau</string>
     <string name="action_next">Suivant</string>
     <string name="action_ok">OK</string>
-    <string name="action_plan">Planifier</string>
     <string name="action_retry">Réessayer</string>
     <string name="action_save">Enregistrer</string>
     <string name="discard_title">Abandonner les modifications ?</string>
@@ -28,7 +27,7 @@
     <string name="action_sign_in_again">Se reconnecter</string>
     <string name="action_skip">Passer</string>
     <string name="action_undo">Annuler</string>
-    <string name="action_unplan">Retour aux tâches</string>
+    <string name="action_unplan">Retirer du planning</string>
     <string name="none">Aucun</string>
     <string name="off">Désactivé</string>
     <string name="no_title">(sans titre)</string>
@@ -138,6 +137,9 @@
     <string name="group_none">Sans échéance</string>
     <string name="group_done">Terminées</string>
     <string name="not_planned">Non planifiée</string>
+    <string name="section_when">Quand</string>
+    <string name="field_meeting">Rendez-vous</string>
+    <string name="leave_meeting">Détacher du rendez-vous</string>
     <string name="planning">Planification</string>
     <string name="task_properties">Propriétés</string>
     <string name="task_load_failed">Impossible de charger la tâche.</string>

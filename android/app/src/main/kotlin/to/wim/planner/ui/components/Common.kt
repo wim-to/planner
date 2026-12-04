@@ -480,9 +480,8 @@ fun DatePickerButton(label: String, day: LocalDate?, text: String, onPick: (Loca
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TimePickerButton(label: String, minute: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun TimePickerButton(label: String, minute: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, text: String = Format.minuteLabel(minute)) {
     var open by remember { mutableStateOf(false) }
-    val text = Format.minuteLabel(minute)
     OutlinedButton(
         onClick = { open = true },
         contentPadding = PickerPadding,

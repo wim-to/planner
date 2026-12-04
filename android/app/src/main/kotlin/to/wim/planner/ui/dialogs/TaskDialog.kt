@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.SuggestionChip
 import to.wim.planner.ui.components.LoadFailed
 import to.wim.planner.ui.components.rememberKept
 import java.time.LocalDate
@@ -59,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -77,6 +79,10 @@ import to.wim.planner.data.api.NotionSchema
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Person
 import to.wim.planner.data.model.Plan
+import to.wim.planner.data.model.PlanChange
+import to.wim.planner.data.model.PlanFields
+import to.wim.planner.data.model.PlanForm
+import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.Task
@@ -118,19 +124,14 @@ private class TaskForm(task: Task, cuDueMinute: Int?) {
     var gtDue by mutableStateOf(Dates.parseDay(task.deadline))
 }
 
-/** The planning fields of the task screen; [touched] once the person changed one. */
-private class PlanDraft(plan: Plan?, today: LocalDate, zone: ZoneId) {
-    var day by mutableStateOf(plan?.let { Dates.dayOf(it.start, zone) } ?: today)
-    var allDay by mutableStateOf(plan?.allDay ?: false)
-    var startMin by mutableIntStateOf(plan?.takeIf { !it.allDay }?.let { Dates.minuteOfDay(it.start, zone) } ?: 9 * 60)
-    var endMin by mutableIntStateOf(plan?.takeIf { !it.allDay }?.let { Dates.minuteOfDay(it.end, zone).let { m -> if (m == 0) 24 * 60 else m } } ?: 10 * 60)
-    var touched by mutableStateOf(false)
-
-    fun picked(zone: ZoneId): Plan =
-        if (allDay) Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), true) else Plan(Dates.at(day, startMin, zone), Dates.at(day, endMin, zone), false)
+/** The "Wanneer" card while the screen is open: the planning fields, the time slot and the meeting link. */
+private class PlanDraft(val saved: PlanFields, val savedSlot: CalEvent?) {
+    var fields by mutableStateOf(saved)
+    var slot by mutableStateOf(savedSlot)
+    var leaveMeeting by mutableStateOf(false)
 }
 
-/** Taak: status, deadline, people and other simple properties, then Planning, then Tijd. */
+/** Taak: Wanneer (deadline and planning), then status, people and other simple properties, then Tijd. */
 @Composable
 fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry) -> Unit, onStartTimer: (Task) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -157,7 +158,13 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     var pickPeople by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
-    val planDraft = rememberKept(task.id, task.ps) { PlanDraft(Planning.planOf(task, zone), Dates.dayOf(model.now, zone), zone) }
+    val host = model.state.membership.hostOf[task.id]?.let { k -> model.data.events.firstOrNull { it.key == k } }
+    val savedSlot = host?.takeIf { model.isSlot(it) }
+    val meeting = host?.takeIf { !model.isSlot(it) }
+    val planDraft = rememberKept(task.id, task.ps, savedSlot?.key) {
+        val own = Planning.planOf(task, zone) ?: savedSlot?.let { Plan(it.start, it.end, false) }
+        PlanDraft(PlanForm.of(own, zone), savedSlot)
+    }
 
     LaunchedEffect(task.id, attempt) {
         // After a rotation the loaded choices are still here, and so is what was typed.
@@ -197,16 +204,22 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
 
     val types = schema?.props?.filter { it.name in values.keys }?.associate { it.name to it.type }.orEmpty()
 
-    val pendingPlan = PlanEdit.pending(Planning.planOf(task, zone), planDraft.picked(zone), planDraft.touched)
-    val dirty = pendingPlan != null || when (task.kind) {
+    val planChange = PlanForm.change(planDraft.saved, planDraft.fields, planDraft.savedSlot?.key, planDraft.slot, zone)
+    val dirty = planChange != PlanChange.None || planDraft.leaveMeeting || when (task.kind) {
         SourceKind.NOTION -> before.toMap() != values.toMap()
         SourceKind.GTASKS -> gtTitle != task.title || gtNotes != task.notes.orEmpty() || gtDue != Dates.parseDay(task.deadline)
         SourceKind.CLICKUP -> cuStatus != task.status || cuDue != Dates.parseDay(task.deadline) || cuDueMin != NewKinds.deadlineMinute(task.deadlineFull, cuZone) || cuPeople != task.people.map { it.id }.toSet()
     }
 
     // "Bewaren" saves the whole form: a planning changed here goes along, on the task as just saved.
+    // Planning it anew also takes it out of its slot and meeting (spec "Plan by dragging").
     fun done(updated: Task) {
-        pendingPlan?.let { vm.planTask(updated, it) }
+        when (val c = planChange) {
+            PlanChange.None -> if (planDraft.leaveMeeting) vm.leaveMeeting(updated)
+            PlanChange.Unplan -> vm.unplan(updated)
+            is PlanChange.At -> vm.planTask(updated, c.plan)
+            is PlanChange.IntoSlot -> vm.planTask(updated, c.plan, c.key)
+        }
         onDismiss()
     }
 
@@ -282,7 +295,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     FullScreenDialog(
         title = "",
         confirm = stringResource(R.string.action_save),
-        confirmEnabled = loaded && !failed,
+        confirmEnabled = loaded && !failed && PlanForm.valid(planDraft.fields),
         filledConfirm = true,
         dirty = dirty,
         saving = saving,
@@ -308,13 +321,37 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             }
             Text(task.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
         }
+        if (loaded && !failed) {
+            val slots = PlanForm.slotChoices(model.data.events, model.settings, task.projectId, model.now, savedSlot?.key)
+            when (task.kind) {
+                SourceKind.NOTION -> {
+                    // The deadline keeps an optional time (Notion does).
+                    val dlProp = task.deadlineProp?.takeIf { it in values.keys }
+                    val dl = dlProp?.let { values[it] as? String }
+                    val dlMin = NewKinds.deadlineMinute(dl, zone)
+                    val dlDay = Dates.localDay(dl, zone)
+                    WhenSection(
+                        task, model, planDraft, slots, meeting,
+                        deadline = dlDay,
+                        hasDeadline = dlProp != null,
+                        onDeadline = { d -> dlProp?.let { values[it] = NewKinds.deadlineValue(d, dlMin, zone) } },
+                        ownMinutes = { vm.repo.ownMinutes(task) },
+                        deadlineMinute = dlMin,
+                        withTime = true,
+                        onDeadlineMinute = { m -> dlProp?.let { values[it] = NewKinds.deadlineValue(dlDay, m, zone) } },
+                    )
+                }
+                SourceKind.GTASKS -> WhenSection(task, model, planDraft, slots, meeting, gtDue, !task.calendarOnly, { gtDue = it }, { vm.repo.ownMinutes(task) })
+                SourceKind.CLICKUP -> WhenSection(task, model, planDraft, slots, meeting, cuDue, !task.calendarOnly, { cuDue = it; if (it == null) cuDueMin = null }, { vm.repo.ownMinutes(task) }, cuDueMin, true, { cuDueMin = it })
+            }
+        }
         when {
             !loaded -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             failed -> LoadFailed(stringResource(R.string.task_load_failed), onRetry = { attempt++ }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             task.kind == SourceKind.NOTION -> schema?.let { sc ->
                 SectionTitle(stringResource(R.string.task_properties))
                 // Status and deadline first, then the rest in schema order.
-                val order = sc.props.filter { it.name in values.keys }.sortedBy {
+                val order = sc.props.filter { it.name in values.keys && it.name != task.deadlineProp }.sortedBy {
                     when (it.name) {
                         sc.statusProp -> 0
                         task.deadlineProp -> 1
@@ -404,11 +441,6 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 )
                 // A calendar-only task's one date is its planning (below), not a deadline.
-                if (!task.calendarOnly) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.field_deadline), Modifier.weight(1f))
-                    DatePickerButton(stringResource(R.string.field_deadline), gtDue, gtDue?.let(Format::dayMedium) ?: stringResource(R.string.none), { gtDue = it })
-                    if (gtDue != null) IconButton(onClick = { gtDue = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
-                }
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Completing closes the task screen: the task leaves the lists and "Ongedaan maken" brings it back.
                     FilledTonalButton(onClick = { saving = true; vm.completeGoogleTask(task) { ok -> saving = false; if (ok) onDismiss() } }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -428,19 +460,9 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     optionLabel = { it.name },
                     onChoose = { cuStatus = it.name },
                 )
-                if (!task.calendarOnly) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.field_deadline), Modifier.weight(1f))
-                    DatePickerButton(stringResource(R.string.field_deadline), cuDue, cuDue?.let(Format::dayMedium) ?: stringResource(R.string.none), { cuDue = it })
-                    if (cuDue != null) IconButton(onClick = { cuDue = null; cuDueMin = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
-                }
-                if (!task.calendarOnly) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.field_deadline_time), Modifier.weight(1f))
-                    DeadlineTimeButton(cuDueMin, enabled = cuDue != null, onChange = { cuDueMin = it })
-                }
                 PeopleRow(stringResource(R.string.field_people), cuPeople.toList(), users.ifEmpty { task.people }) { pickPeople = "" }
             }
         }
-        PlanningSection(task, model, vm, planDraft)
         TimeSection(task, model, onOpenEntry, onStartTimer)
     }
 
@@ -495,55 +517,125 @@ private fun PeoplePicker(users: List<Person>, chosen: Set<String>, onDone: (Set<
     }
 }
 
-/** Planning: day, start and end (or all day); "Inplannen" writes it, "Terug naar Taken" clears it. */
+/**
+ * Wanneer: the deadline, then the planning as a day (none = not planned), a start (none = the
+ * whole day) and an end; the project's time slots; the meeting it is linked to. Saved with Bewaren.
+ */
 @Composable
-private fun PlanningSection(task: Task, model: CalendarModel, vm: PlannerViewModel, draft: PlanDraft) {
+private fun WhenSection(
+    task: Task,
+    model: CalendarModel,
+    draft: PlanDraft,
+    slots: List<CalEvent>,
+    meeting: CalEvent?,
+    deadline: LocalDate?,
+    hasDeadline: Boolean,
+    onDeadline: (LocalDate?) -> Unit,
+    ownMinutes: () -> Int,
+    deadlineMinute: Int? = null,
+    withTime: Boolean = false,
+    onDeadlineMinute: (Int?) -> Unit = {},
+) {
     val zone = model.zone
-    val plan = Planning.planOf(task, zone)
-    var day by draft::day
-    var allDay by draft::allDay
-    var startMin by draft::startMin
-    var endMin by draft::endMin
+    val f = draft.fields
+    val canPlan = !(task.planIn == TaskDates.NOTION && task.planProp == null)
     // Where the planning is kept: Planner itself, or the task's service (its one date).
-    val place = when (task.planIn) {
+    val planPlace = when (task.planIn) {
         TaskDates.PLANNER -> Place.PLANNER
         TaskDates.SERVICE -> if (task.kind == SourceKind.GTASKS) Place.GTASKS else Place.CLICKUP
         else -> null
     }
-    SectionTitle(stringResource(R.string.planning), place = place)
-    if (task.planIn == TaskDates.NOTION && task.planProp == null) {
-        Text(stringResource(R.string.notice_no_planning), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        return
+    SectionTitle(stringResource(R.string.section_when), place = planPlace)
+    if (hasDeadline) DateRow(stringResource(R.string.field_deadline), deadline, stringResource(R.string.none), stringResource(R.string.action_clear), onDeadline)
+    if (hasDeadline && withTime) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.field_deadline_time), Modifier.weight(1f))
+        DeadlineTimeButton(deadlineMinute, enabled = deadline != null, onChange = onDeadlineMinute)
     }
-    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // The buttons below show the planning; only say so when there is none yet.
-        if (plan == null) Text(stringResource(R.string.not_planned), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            DatePickerButton(stringResource(R.string.field_date), day, Format.dayMedium(day), { day = it; draft.touched = true })
-            if (!allDay) {
-                TimePickerButton(stringResource(R.string.field_start), startMin, { m -> val len = endMin - startMin; startMin = m; endMin = (m + len).coerceAtMost(24 * 60); draft.touched = true })
-                TimePickerButton(stringResource(R.string.field_end), endMin.coerceAtMost(24 * 60 - 1), { endMin = it; draft.touched = true })
+    if (!canPlan) return
+    DateRow(stringResource(R.string.planning), f.day, stringResource(R.string.not_planned), stringResource(R.string.action_unplan)) { day ->
+        var next = PlanForm.withDay(f, day)
+        // Out of its slot onto a day of its own: it keeps the length it has in the slot.
+        if (draft.slot != null && day != null && next.start != null) {
+            next = PlanForm.withStart(next.copy(end = next.start!! + ownMinutes()), next.start)
+        }
+        if (day == null || draft.slot?.let { Dates.dayOf(it.start, zone) } != day) draft.slot = null
+        draft.fields = next
+    }
+    if (f.day == null) {
+        val today = Dates.dayOf(model.now, zone)
+        val locale = LocalConfiguration.current.locales[0]
+        FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PlanForm.quickDays(today, model.settings.weekStart).forEachIndexed { i, day ->
+                val label = when (i) {
+                    0 -> stringResource(R.string.today)
+                    1 -> stringResource(R.string.group_tomorrow)
+                    else -> day.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, locale).replaceFirstChar { it.titlecase(locale) }
+                }
+                SuggestionChip(onClick = { draft.fields = PlanForm.withDay(f, day) }, label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp))
             }
         }
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(allDay, role = Role.Switch) { allDay = it; draft.touched = true }, verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.all_day), Modifier.weight(1f))
-            Switch(allDay, onCheckedChange = null)
+    } else if (draft.slot == null) {
+        val start = f.start
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.field_start), Modifier.weight(1f))
+            TimePickerButton(
+                stringResource(R.string.field_start),
+                start ?: 9 * 60,
+                { draft.fields = PlanForm.withStart(f, it) },
+                text = start?.let(Format::minuteLabel) ?: stringResource(R.string.all_day),
+            )
+            if (start != null) IconButton(onClick = { draft.fields = PlanForm.withStart(f, null) }) { Icon(Icons.Rounded.Close, stringResource(R.string.all_day)) }
         }
-        val picked = draft.picked(zone)
-        // A planned task only offers "Inplannen" once its planning is changed here.
-        val changed = plan == null || picked.start != plan.start || picked.end != plan.end || picked.allDay != plan.allDay
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (changed) {
-                FilledTonalButton(
-                    onClick = { vm.planTask(task, picked) },
-                    enabled = allDay || endMin > startMin,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text(stringResource(R.string.action_plan)) }
+        if (start != null) {
+            val end = f.end ?: (start + PlanForm.DEFAULT_MINUTES)
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.field_end), Modifier.weight(1f))
+                TimePickerButton(stringResource(R.string.field_end), end.coerceAtMost(24 * 60 - 1), { draft.fields = f.copy(end = if (it == 0) 24 * 60 else it) }, text = Format.minuteLabel(end % (24 * 60)))
             }
-            if (plan != null) OutlinedButton(onClick = { vm.unplan(task) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_unplan)) }
+            if (!PlanForm.valid(f)) Text(stringResource(R.string.error_end_before_start), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
+        }
+    }
+    if (slots.isNotEmpty()) {
+        ChoiceField(
+            label = stringResource(R.string.kind_slot),
+            value = draft.slot?.let { slotLabel(it, zone) } ?: stringResource(R.string.none),
+            options = listOf<CalEvent?>(null) + slots,
+            optionLabel = { it?.let { e -> slotLabel(e, zone) } ?: stringResource(R.string.none) },
+            onChoose = { picked ->
+                val was = draft.slot
+                draft.slot = picked
+                draft.fields = when {
+                    picked != null -> PlanForm.of(Plan(picked.start, picked.end, false), zone)
+                    // Out of the slot: planned at its start for the task's own length.
+                    was != null -> PlanForm.of(Plan(was.start, was.start + ownMinutes() * Dates.MINUTE, false), zone)
+                    else -> f
+                }
+            },
+        )
+    }
+    if (meeting != null && !draft.leaveMeeting) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.field_meeting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(meeting.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = { draft.leaveMeeting = true }) { Icon(Icons.Rounded.Close, stringResource(R.string.leave_meeting)) }
         }
     }
 }
+
+/** A labelled date with its picker and a cross that empties it. */
+@Composable
+private fun DateRow(label: String, day: LocalDate?, empty: String, clearLabel: String, onPick: (LocalDate?) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        DatePickerButton(label, day, day?.let(Format::dayMedium) ?: empty, { onPick(it) })
+        if (day != null) IconButton(onClick = { onPick(null) }) { Icon(Icons.Rounded.Close, clearLabel) }
+    }
+}
+
+private fun slotLabel(e: CalEvent, zone: ZoneId): String =
+    Format.dayMedium(Dates.dayOf(e.start, zone)) + ", " + Format.minuteLabel(Dates.minuteOfDay(e.start, zone)) + "–" + Format.minuteLabel(Dates.minuteOfDay(e.end, zone).let { if (it == 0) 24 * 60 else it } % (24 * 60))
 
 /** Tijd: logged time for this task against what is planned, its entries, and a play button that opens the new-timer form with the task filled in (as on the PC). */
 @Composable
