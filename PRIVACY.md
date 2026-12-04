@@ -38,7 +38,7 @@ A small Cloudflare Worker run for this app (`worker/`).
   - **Loskoppelen** (disconnect) in Settings deletes a sign-in; for extra Google accounts, Notion, ClickUp and Toggl also on the server and every other device. You can also revoke access at any time: Google in your Google Account, Notion under Settings > Connections, ClickUp under Settings > Apps, Toggl by resetting your API token in Toggl's profile settings.
 - **Your settings and a copy of what was last loaded**, so the app opens quickly and works offline: in the same place. This includes the project you last started a timer for, your recent time entries and which running timer you chose to continue here, which stay on this device.
 - **Changes made without a connection**, until they are sent to Google, Notion or ClickUp (then they are removed): in the same place, on this device only.
-- **Signing out of your main Google account** on a device removes that account's copy of the two synced documents, the copy of what was last loaded and the changes that still waited to be sent from that device. The documents on the server stay, for your other devices and your next sign-in.
+- **Signing out of your main Google account** on a device removes that account's copy of the two synced documents, the copy of what was last loaded, the changes that still waited to be sent from that device and the device's own choices that name that account's projects (such as the project you last started a timer for). The documents on the server stay, for your other devices and your next sign-in.
 - **Reminders** (Meldingen) are worked out and shown on your own device. They send nothing.
 
 The Windows uninstaller keeps your settings folder, so a reinstall picks up where you left off; delete the folder above to remove them.

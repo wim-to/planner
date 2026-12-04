@@ -89,6 +89,10 @@ const SCHEDULE_DAYS = 28;
 const SCHEDULE_MAX_DAYS = 3650;
 /** The project of the last timer started on this device (device-only, never synced). */
 export const LAST_TIME_PROJECT_KEY = 'planner.lastTimeProject';
+// The last 'opdracht' picked per task (this device).
+const OPDRACHT_KEY = 'planner.opdracht';
+// Set while signing out of the main account, until its data is gone from this device too.
+export const SIGNING_OUT_KEY = 'planner.signingOut';
 /** The running timer chosen with "Hier verdergaan" when several run (device-only, never synced). */
 const ACTIVE_TIMER_KEY = 'planner.activeTimer';
 // What this device just started or stopped, against Notion's query lag (lib/timeTracking.js reconcileEntries).
@@ -499,8 +503,14 @@ export const useStore = create((set, get) => {
       set({ settings: docs.settings.get(), planning: docs.planning.get() });
       platform.setTheme(get().settings.theme);
 
+      // A sign-out that was cut short (the window closed in between) is finished first.
+      if (platform.storage.get(SIGNING_OUT_KEY)) await get().signOut('google');
+      // Nobody signed in and no sign-in to renew: whatever is still loaded here belongs to no one.
+      const before = await platform.accounts();
+      if (!before.google.connected && !before.google.expired) get().forgetLoaded();
       const signIn = await platform.completeSignIn();
       if (signIn && signIn.error) toast(signInErrorText(signIn.service, signIn.error), 'error');
+      else if (signIn) get().claimDevice(signIn.owner);
       set({ accounts: await platform.accounts() });
       platform.onAuthChanged(async (change) => {
         const accounts = await platform.accounts();
@@ -579,7 +589,8 @@ export const useStore = create((set, get) => {
       const main = service === 'google' && !add;
       set({ signingIn: service });
       try {
-        await platform.signIn(service, main ? undefined : { add: true });
+        const signed = await platform.signIn(service, main ? undefined : { add: true });
+        if (main) get().claimDevice(signed && signed.owner);
         set({ accounts: await platform.accounts() });
         if (main) await get().afterGoogle();
         else if (service === 'google') {
@@ -616,6 +627,8 @@ export const useStore = create((set, get) => {
       const main = service === 'google' && (acct == null || acct === 'main');
       // Changes of the last second still go to the account they were made with.
       if (main) await Promise.all([docs.settings.flush(), docs.planning.flush()]).catch(() => {});
+      // Marked until the data is gone too, so a sign-out that is cut short is finished at the next start.
+      if (main) get().platform.storage.set(SIGNING_OUT_KEY, true);
       await get().platform.signOut(service, main ? undefined : acct);
       const accounts = await get().platform.accounts();
       set({ accounts });
@@ -629,6 +642,7 @@ export const useStore = create((set, get) => {
       }
       if (main) {
         get().forgetAccountData();
+        get().platform.storage.set(SIGNING_OUT_KEY, null);
         return;
       }
       // Tasks of the sources that used the account that is gone now.
@@ -643,14 +657,34 @@ export const useStore = create((set, get) => {
     /**
      * After signing out of the main Google account: everything that belongs to it leaves this
      * device (the synced documents with their unsent changes, the offline copy, the writes that
-     * waited and what is in memory), so the next account starts empty and uploads none of it.
+     * waited, what is in memory and this device's choices that name its projects), so the next
+     * account starts empty and uploads none of it.
      */
     forgetAccountData() {
       const { platform } = get();
-      clearTimeout(cacheTimer);
-      cacheTimer = null;
       const settings = docs.settings.reset();
       const planning = docs.planning.reset();
+      set({ settings, planning, syncStatus: 'saved' });
+      platform.setTheme(settings.theme);
+      get().forgetLoaded();
+      for (const key of [LAST_TIME_PROJECT_KEY, OPDRACHT_KEY]) platform.storage.set(key, null);
+      set((s) => ({ device: { ...s.device, tasksHidden: [], timeHidden: [], tasksFilter: normalizeFilter(null), timeFilter: normalizeFilter(null) } }));
+      saveDevice();
+    },
+    /**
+     * A main Google sign-in takes over this device (`owner` from the sign-in, see `mainOwner`):
+     * a first sign-in after a sign-out drops what is still loaded, a renewed sign-in that is not
+     * known to be the same account drops everything, and the same account keeps what is here.
+     */
+    claimDevice(owner) {
+      if (owner === 'new') get().forgetLoaded();
+      else if (owner === 'unknown') get().forgetAccountData();
+    },
+    /** Drops what was loaded with the accounts: the offline copy, the writes that waited and what is in memory. */
+    forgetLoaded() {
+      const { platform } = get();
+      clearTimeout(cacheTimer);
+      cacheTimer = null;
       outbox.clear();
       for (const key of [CACHE_KEY, OPTIONS_KEY, ACTIVE_TIMER_KEY]) platform.storage.set(key, null);
       clientCache.clear();
@@ -666,10 +700,7 @@ export const useStore = create((set, get) => {
       gttTimes = null;
       gttAt = 0;
       set({
-        settings,
-        planning,
         gtaskTimes: null,
-        syncStatus: 'saved',
         calendars: [],
         calError: null,
         events: [],
@@ -689,7 +720,6 @@ export const useStore = create((set, get) => {
         panel: null,
         undoEntry: null,
       });
-      platform.setTheme(settings.theme);
     },
     sourceOf(sid) {
       const [pid, i] = sid.split('#');
@@ -2128,7 +2158,7 @@ export const useStore = create((set, get) => {
           const rel = schema.props.find((x) => x.name === cfg.opdracht);
           if (rel && rel.relationDb) {
             const options = await get().notionOptions(rel.relationDb, acctOf(project.time));
-            const remembered = (get().platform.storage.get('planner.opdracht') || {})[entry.taskIds[0] || 'none'];
+            const remembered = (get().platform.storage.get(OPDRACHT_KEY) || {})[entry.taskIds[0] || 'none'];
             opdracht = pickOpdracht(options, remembered);
           }
         } catch {
@@ -2161,9 +2191,9 @@ export const useStore = create((set, get) => {
         const extra = extraValues ? extraProperties(defs, extraValues, { clear: true }) : {};
         await timeN(project).update(entry.id, stopProperties(cfg, get().timeStatusType[project.id] || 'status', { start: entry.start, end: stopEnd, description: desc, opdrachtId: opdracht, extra, dateFormat: get().settings.dateFormat }));
         if (opdracht) {
-          const mem = get().platform.storage.get('planner.opdracht') || {};
+          const mem = get().platform.storage.get(OPDRACHT_KEY) || {};
           mem[entry.taskIds[0] || 'none'] = opdracht;
-          get().platform.storage.set('planner.opdracht', mem);
+          get().platform.storage.set(OPDRACHT_KEY, mem);
         }
         const r = roundEntry(entry.start, stopEnd, cfg.roundingMinutes);
         const stopped = { ...entry, description: desc, start: r.start, end: r.end, running: false, opdrachtIds: opdracht ? [opdracht] : entry.opdrachtIds, extraValues: { ...entry.extraValues, ...(extraValues || {}) } };

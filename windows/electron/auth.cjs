@@ -178,6 +178,18 @@ function otherMain(signed, incoming) {
   return signed.trim().toLowerCase() === incoming.trim().toLowerCase() ? null : signed;
 }
 
+/**
+ * What a main Google sign-in is to the data this PC still holds: 'new' when no main account was
+ * here (signed out before), 'same' when the sign-in that expired was this e-mail address, and
+ * 'unknown' when a sign-in had expired and one of the two addresses is not known. Only 'same'
+ * may keep what the PC holds; another account is refused before this (otherMain).
+ */
+function mainOwner(hadMain, signed, incoming) {
+  if (!hadMain) return 'new';
+  const known = (x) => typeof x === 'string' && x.includes('@');
+  return known(signed) && known(incoming) && signed.trim().toLowerCase() === incoming.trim().toLowerCase() ? 'same' : 'unknown';
+}
+
 /** A local account entry for a server answer ({acct, access_token, expires_at, workspace_*}). */
 function accountFrom(entry, acct = entry.acct) {
   return {
@@ -445,13 +457,16 @@ function createAuth({
       if (status !== 200 || !data.access_token) throw new Error(`Sign-in failed (${data.error || `HTTP ${status}`})`);
       if (main) {
         const session = sessionFrom('google', data, {}, now());
-        const other = otherMain(tokens.get('google')?.email || flags.get('main.email'), session.email);
+        const signed = tokens.get('google')?.email || flags.get('main.email');
+        const other = otherMain(signed, session.email);
         if (other) throw new Error(`Sign-in failed (OTHER_MAIN_ACCOUNT ${other})`);
+        // Whether what this PC still holds is this account's (the store clears it otherwise).
+        const owner = mainOwner(!!tokens.get('google') || flags.get('expired.google') === true, signed, session.email);
         tokens.set('google', session);
         flags.set('expired.google', false);
         flags.set('main.email', session.email || null);
         onChange({ service, acct: MAIN, reason: 'signedIn' });
-        return accounts().google;
+        return { ...accounts().google, owner };
       }
       const body = { ...data };
       if (service === 'clickup') Object.assign(body, await clickUpWho(data.access_token));
@@ -500,8 +515,13 @@ function createAuth({
   async function signOut(service, acct) {
     if (!SERVICES.includes(service)) throw new Error('Unknown service');
     if (isMain(service, acct)) {
-      for (const linked of LINKED) tokens.setList(linked, null);
-      for (const legacy of LEGACY) if (tokens.get(legacy)?.server) tokens.set(legacy, null);
+      // Every other sign-in goes, also one the server never got, and a disconnect that still
+      // waited: the next main account must not get the one or lose an account to the other.
+      for (const linked of LINKED) {
+        tokens.setList(linked, null);
+        flags.set(`unlink.${linked}`, null);
+      }
+      for (const legacy of LEGACY) tokens.set(legacy, null);
       tokens.set('google', null);
       flags.set('expired.google', false);
       flags.set('main.email', null);
@@ -644,4 +664,4 @@ function createAuth({
   return { accounts, signIn, connectKey, cancelSignIn, signOut, token, refresh, refreshToken, sync };
 }
 
-module.exports = { AUTH_SERVER_URL, KEYED, LINKED, MAIN, SIGN_IN_CANCELLED, accountFrom, createAuth, createPkce, emailFromIdToken, isAcct, listenForCallback, mergeExpired, otherMain, sessionFrom, togglAuthorization, uploadBody };
+module.exports = { AUTH_SERVER_URL, KEYED, LINKED, MAIN, SIGN_IN_CANCELLED, accountFrom, createAuth, createPkce, emailFromIdToken, isAcct, listenForCallback, mainOwner, mergeExpired, otherMain, sessionFrom, togglAuthorization, uploadBody };

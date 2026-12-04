@@ -11,7 +11,7 @@
 // keeps the access tokens it was last given. The server renews Notion and the extra Google
 // accounts; a Notion or ClickUp sign-in made before the server kept them is uploaded once.
 
-import { otherMain, sessionFrom } from './pkce.js';
+import { mainOwner, otherMain, sessionFrom } from './pkce.js';
 
 const NOTION_VERSION = '2022-06-28';
 const RENEW_EARLY_MS = 5 * 60 * 1000;
@@ -315,13 +315,16 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     if (status !== 200 || !data.access_token) throw new Error(`Sign-in failed (${data.error || `HTTP ${status}`})`);
     if (main) {
       const session = sessionFrom('google', data, {}, now());
-      const other = otherMain(get('google')?.email || storage.get('planner.main.email'), session.email);
+      const signed = get('google')?.email || storage.get('planner.main.email');
+      const other = otherMain(signed, session.email);
       if (other) throw new Error(`Sign-in failed (OTHER_MAIN_ACCOUNT ${other})`);
+      // Whether what this browser still holds is this account's (the store clears it otherwise).
+      const owner = mainOwner(!!get('google') || storage.get('planner.expired.google') === true, signed, session.email);
       set('google', session);
       storage.set('planner.expired.google', false);
       storage.set('planner.main.email', session.email || null);
       onChange({ service, acct: MAIN, reason: 'signedIn' });
-      return accounts().google;
+      return { ...accounts().google, owner };
     }
     const body = { ...data };
     if (service === 'clickup') Object.assign(body, await clickUpWho(data.access_token));
@@ -349,8 +352,13 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
   async function signOut(service, acct) {
     if (!SERVICES.includes(service)) throw new Error('Unknown service');
     if (isMain(service, acct)) {
-      for (const linked of LINKED) storage.set(`planner.accounts.${linked}`, null);
-      for (const legacy of LEGACY) if (get(legacy)?.server) set(legacy, null);
+      // Every other sign-in goes, also one the server never got, and a disconnect that still
+      // waited: the next main account must not get the one or lose an account to the other.
+      for (const linked of LINKED) {
+        storage.set(`planner.accounts.${linked}`, null);
+        storage.set(`planner.unlink.${linked}`, null);
+      }
+      for (const legacy of LEGACY) set(legacy, null);
       set('google', null);
       storage.set('planner.expired.google', false);
       storage.set('planner.main.email', null);

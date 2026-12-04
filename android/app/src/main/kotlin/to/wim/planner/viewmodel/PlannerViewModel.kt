@@ -49,6 +49,7 @@ import to.wim.planner.data.model.TaskRange
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.model.TimePeriod
 import to.wim.planner.data.model.TimePeriods
+import to.wim.planner.data.repo.DeviceKeys
 import to.wim.planner.data.repo.LoadError
 import to.wim.planner.data.repo.Notice
 import to.wim.planner.data.repo.PlannerState
@@ -570,11 +571,14 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun disconnect(service: Service, acct: String? = null) {
         val main = service == Service.GOOGLE && (acct == null || acct == Accounts.MAIN)
         viewModelScope.launch {
-            // This phone leaves the Google account's list for timer notifications while the
-            // Google sign-in still works.
-            if (main) runCatching { container.pushRegistrar.remove() }
-            accounts.disconnect(service, acct ?: Accounts.defaultAcct(service))
-            if (main) repo.clear() else reload(fresh = true)
+            if (main) {
+                container.signOutMain()
+                // The filters named projects of the account that left.
+                _view.value = _view.value.copy(tasksHidden = emptySet(), timeHidden = emptySet(), tasksFilter = emptyMap(), timeFilter = emptyMap())
+            } else {
+                accounts.disconnect(service, acct ?: Accounts.defaultAcct(service))
+                reload(fresh = true)
+            }
         }
     }
 
@@ -984,11 +988,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         const val KEY_VIEW = "view"
-        private const val KEY_TASKS_HIDDEN = "tasks_hidden"
-        private const val KEY_TIME_HIDDEN = "time_hidden"
+        private const val KEY_TASKS_HIDDEN = DeviceKeys.TASKS_HIDDEN
+        private const val KEY_TIME_HIDDEN = DeviceKeys.TIME_HIDDEN
         private const val KEY_TIME_PERIOD = "time_period"
-        private const val KEY_TASKS_FILTER = "tasks_filter"
-        private const val KEY_TIME_FILTER = "time_filter"
+        private const val KEY_TASKS_FILTER = DeviceKeys.TASKS_FILTER
+        private const val KEY_TIME_FILTER = DeviceKeys.TIME_FILTER
         private const val KEY_TASKS_GROUP = "tasks_group"
         private const val KEY_TASKS_DATES = "tasks_dates"
         const val KEY_ANCHOR = "anchor"
@@ -996,8 +1000,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         /** Debug builds' demo mode only: the day the app opens on instead of today (docs/testing.md). */
         const val KEY_OPEN_ON = "open_on"
         const val KEY_ONBOARDED = "onboarded"
-        private const val KEY_OPDRACHT = "opdracht_"
-        private const val KEY_LAST_PROJECT = "last_time_project"
+        private const val KEY_OPDRACHT = DeviceKeys.OPDRACHT
+        private const val KEY_LAST_PROJECT = DeviceKeys.LAST_PROJECT
         private const val KEY_NOTIFY_ASKED = "notify_asked"
         private const val AHEAD_MAX_AGE_MS = 10 * 60_000L
 

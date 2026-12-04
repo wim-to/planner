@@ -88,7 +88,7 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
     onMiniChanged: () => () => {},
     getAlwaysOnTop: async () => null,
     setAlwaysOnTop: () => {},
-    /** Redeems ?service=&code=&state= after the sign-in; returns {service} or {service, error}, or null. */
+    /** Redeems ?service=&code=&state= after the sign-in; returns {service, owner?} or {service, error}, or null. */
     async completeSignIn() {
       const answer = readCallback(location.search);
       if (!answer) return null;
@@ -104,8 +104,9 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
       const fresh = saved && typeof saved.at === 'number' && now() - saved.at >= 0 && now() - saved.at < VERIFIER_TTL;
       if (!fresh || saved.service !== answer.service) return { service: answer.service, error: 'verifier_missing' };
       try {
-        await sessions.redeem(answer.service, answer, saved.verifier, { add: saved.add === true });
-        return { service: answer.service };
+        const signed = await sessions.redeem(answer.service, answer, saved.verifier, { add: saved.add === true });
+        // `owner`: whose data this browser still holds, for a main sign-in (see `mainOwner`).
+        return { service: answer.service, ...(signed && signed.owner ? { owner: signed.owner } : {}) };
       } catch (e) {
         return { service: answer.service, error: String(e.message || e) };
       }

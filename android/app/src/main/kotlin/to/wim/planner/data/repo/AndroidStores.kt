@@ -91,6 +91,11 @@ class DevicePrefs(private val context: Context) {
     suspend fun set(key: String, value: String?) {
         context.deviceStore.edit { p -> if (value == null) p.remove(stringPreferencesKey(key)) else p[stringPreferencesKey(key)] = value }
     }
+
+    /** Removes what points into the account that signs out ([DeviceKeys.accountBound]). */
+    suspend fun clearAccountKeys() {
+        context.deviceStore.edit { p -> p.asMap().keys.map { it.name }.filter(DeviceKeys::accountBound).forEach { p.remove(stringPreferencesKey(it)) } }
+    }
 }
 
 /** The offline cache: one JSON file in the no-backup folder. */

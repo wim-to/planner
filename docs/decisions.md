@@ -1198,3 +1198,32 @@ in Planner (2026-12-03) and a repeating Google task's planning in Planner (above
   couldn't be resized, and couldn't be edited in its panel).
 - With the date as the deadline, Google Tasks and ClickUp have no planning field, so the planning
   stays in Planner (the exception); a repeating Google task's deadline is read-only.
+
+## 2026-12-04: Nothing of one account reaches the next
+
+Wim asked for a check that data on a device can't end up in another account (it had happened in
+another app). The server keeps everything per Google account and needed no change; a timer push for
+another account is ignored because its project isn't in this account's settings. On the devices
+the check found these gaps, all around signing out of the main Google account and signing in with
+another one, and closed them on Windows, the website and Android alike:
+
+- A Notion or ClickUp sign-in the server never got (from before the server kept them) stayed on
+  the device and would have been uploaded as the next account's. A disconnect that still waited to
+  be sent stayed too and would have removed the next account's connection with the same number.
+  Both go with the sign-out now.
+- On Android a load that was still running when the account signed out put its events, tasks and
+  time entries back on screen and in the offline copy. A load now checks that the account is still
+  the one it started for before it keeps anything (`PlannerRepository.sessions`).
+- Device-only choices that name the old account's projects stayed: the projects left out of Taken
+  and Tijd and their filters, the project of the last timer, the opdracht remembered per task.
+  They go with the sign-out; the view, the date and the theme of the device stay.
+- A sign-out that was cut short (the app closed between removing the sign-in and removing the
+  data) is finished at the next start (a `signing out` mark on the device). As a second net, a
+  start without a main Google account, and a first sign-in after one, drop whatever is still
+  loaded.
+- A sign-in after an expired one is the same account only when both e-mail addresses are known
+  and equal (`mainOwner`, Android `MainSignIn`). When one is unknown it can't be told from another
+  account, so the device starts empty: both documents with their unsent changes are dropped and
+  read again from the server. A different known address was already refused.
+
+May be useful for the other apps with accounts; that is Wim's call per app.

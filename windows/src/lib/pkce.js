@@ -93,3 +93,15 @@ export function otherMain(signed, incoming) {
   if (!signed || !incoming || !signed.includes('@') || !incoming.includes('@')) return null;
   return signed.trim().toLowerCase() === incoming.trim().toLowerCase() ? null : signed;
 }
+
+/**
+ * What a main Google sign-in is to the data this device still holds: 'new' when no main account
+ * was here (signed out before), 'same' when the sign-in that expired was this e-mail address, and
+ * 'unknown' when a sign-in had expired and one of the two addresses is not known. Only 'same'
+ * may keep what the device holds; another account is refused before this (otherMain).
+ */
+export function mainOwner(hadMain, signed, incoming) {
+  if (!hadMain) return 'new';
+  const known = (x) => typeof x === 'string' && x.includes('@');
+  return known(signed) && known(incoming) && signed.trim().toLowerCase() === incoming.trim().toLowerCase() ? 'same' : 'unknown';
+}

@@ -278,7 +278,9 @@ class PlannerRepository(
             val key = accts.joinToString(",")
             val now = clock()
             if (key == contactsKey && !_contacts.value.reauth && now - contactsAt < Contacts.TTL_MS) return
+            val session = sessions
             val results = coroutineScope { accts.map { acct -> async { acct to runCatching { client.account(acct).load() }.getOrDefault(Contacts.State()) } }.awaitAll() }
+            if (session != sessions) return
             contactsKey = key
             contactsAt = now
             _contacts.value = Contacts.State(
@@ -512,6 +514,8 @@ class PlannerRepository(
     suspend fun refresh(from: Long, to: Long, manual: Boolean = false, keepRest: Boolean = true) = loadMutex.withLock {
         if (demo != null) return@withLock demoRefresh(demo, from, to, keepRest)
         if (!accounts.isConnected(Service.GOOGLE)) return@withLock
+        // A sign-out while this load runs: what it read belongs to the account that left.
+        val session = sessions
         lastWindow = from to to
         _state.update { it.copy(loading = true) }
         // Changes made offline first, so what is loaded has them.
@@ -521,7 +525,8 @@ class PlannerRepository(
         val z = zone()
         val (calendars, phone) = loadCalendars(old, errors)
         val email = calendars.firstOrNull { it.primary && it.acct == Accounts.MAIN }?.id ?: old.email
-        email?.let { accounts.setLabel(Service.GOOGLE, it) }
+        // Not after a sign-out: the address is the old account's, the sign-in may be the next one's.
+        if (session == sessions) email?.let { accounts.setLabel(Service.GOOGLE, it) }
 
         val s = _settings.value
         coroutineScope {
@@ -569,10 +574,13 @@ class PlannerRepository(
                 onlineAt = if (errors.values.none { it.offline }) clock() else old.onlineAt,
                 gtt = _state.value.data.gtt,
             )
-            if (writes == 0) setData(data, initial = false)
-            _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed) }
-            cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), data))
+            if (session == sessions) {
+                if (writes == 0) setData(data, initial = false)
+                _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed) }
+                cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), data))
+            }
         }
+        if (session != sessions) return@withLock
         followMovedHosts(from, to)
     }
 
@@ -628,6 +636,7 @@ class PlannerRepository(
     suspend fun refreshAhead(maxAgeMs: Long = 0) = loadMutex.withLock {
         if (demo != null) return@withLock
         if (!accounts.isConnected(Service.GOOGLE)) return@withLock
+        val session = sessions
         flushOutbox()
         val old = _state.value.data
         if (maxAgeMs > 0 && clock() - old.aheadAt < maxAgeMs) return@withLock
@@ -638,6 +647,7 @@ class PlannerRepository(
         val events = outbox?.takeIf { it.count() > 0 }?.let { ob ->
             Outbox.keepLocal(loaded, old.eventsAhead, ob.targets("google")) { if (it.onDevice) null else it.id }
         } ?: loaded
+        if (session != sessions) return@withLock
         _state.update { st -> st.copy(data = st.data.copy(ahead = events, aheadAt = clock())) }
         cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), _state.value.data))
     }
@@ -1007,7 +1017,9 @@ class PlannerRepository(
     /** "Opnieuw proberen" under Recent. */
     suspend fun loadRecent() {
         if (demo != null) return
+        val session = sessions
         val (recent, failed) = loadRecentEntries(_settings.value, _state.value.data.recent)
+        if (session != sessions) return
         _state.update { st -> st.copy(data = st.data.copy(recent = recent), recentError = failed) }
     }
 
@@ -2443,18 +2455,37 @@ class PlannerRepository(
         planningJob?.cancel()
         settingsSync.clear()
         planningSync.clear()
-        outbox?.clear()
         _settings.value = PlannerSettings()
         _planning.value = PlanningDoc()
+        forgetLoaded()
+    }
+
+    /**
+     * Forgets what was loaded with the accounts (events, tasks, time entries, contacts, the choices
+     * of extra fields, Google's task times), the offline copy and the writes that wait, and keeps
+     * the two documents. Also on a start without a Google account: nothing loaded can belong to
+     * the account that signs in next.
+     */
+    suspend fun forgetLoaded() {
+        sessions++
+        outbox?.clear()
         followed.clear()
         recentlyStarted.clear()
         recentlyStopped.clear()
+        optionCache.clear()
+        contactsKey = null
+        contactsAt = 0
+        _contacts.value = Contacts.State()
+        lastWindow = null
         _gtaskTimes.value = null
         gttIndex = null
         gttAt = 0
         _state.value = PlannerState(initial = false)
         cache?.write("")
     }
+
+    /** True when nothing loaded is kept: [forgetLoaded] would change nothing on screen. */
+    fun nothingLoaded(): Boolean = _state.value.data == PlannerData() && (outbox?.count() ?: 0) == 0 && _gtaskTimes.value == null
 
     // ---------------------------------------------------------------- Google Tasks times
 

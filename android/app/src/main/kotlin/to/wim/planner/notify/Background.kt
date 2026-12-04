@@ -104,7 +104,7 @@ object Background {
         if (cfg?.opdracht != null && entry.opdrachtIds.isEmpty()) {
             val task = entry.taskIds.firstOrNull()?.let { id -> repo.state.value.data.tasks.firstOrNull { it.id == id } }
             val options = repo.opdrachtOptions(entry.projectId, task).map { it.first }
-            opdracht = TimeTracking.pickOpdracht(options, task?.let { app.device.get("opdracht_" + it.id) })
+            opdracht = TimeTracking.pickOpdracht(options, task?.let { app.device.get(to.wim.planner.data.repo.DeviceKeys.OPDRACHT + it.id) })
             if (opdracht == null && options.isNotEmpty()) {
                 problem = entry.id to app.getString(R.string.timer_needs_opdracht)
                 Notifications.showTimer(app, entry, projectName, problem?.second)
