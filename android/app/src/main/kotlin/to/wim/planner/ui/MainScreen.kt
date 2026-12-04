@@ -304,6 +304,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     // The filter sheet open for Taken (0) or Tijd (1), or none.
     var panelFilter by rememberSaveable { mutableStateOf<Int?>(null) }
     var fabOpen by rememberSaveable { mutableStateOf(false) }
+    // A widget's "+": the choice what to make, with no time picked.
+    var chooseNew by rememberSaveable { mutableStateOf(false) }
     var monthOpen by rememberSaveable { mutableStateOf(false) }
     // The block menu's actions, from a long press in the calendar or the event's own screen.
     val blockAction = { e: CalEvent, a: BlockMenu.Action ->
@@ -325,10 +327,13 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             "time" -> state.data.entries.firstOrNull { it.id == id }?.let { entryOpen = it }
             "play" -> state.data.tasks.firstOrNull { it.id == id }?.let { vm.startTimer(it.projectId, it.title, it) }
             "day" -> runCatching { java.time.LocalDate.parse(id) }.getOrNull()?.let { vm.openDay(it) }
-            "new" -> when (id) {
-                "event" -> eventTarget = EventTarget.New(Dates.at(Dates.dayOf(now, zone), Dates.minuteOfDay(now, zone) / 60 * 60 + 60, zone), false)
-                "timer" -> newTimer = true
-                "task" -> quickAdd = QuickAdd()
+            // A widget's "+" asks first what to make, as "+" in the app.
+            "new" -> if (id == NewKinds.CHOOSE) chooseNew = true else when (NewKinds.ofTarget(id)) {
+                NewKind.EVENT -> eventTarget = EventTarget.New(Dates.at(Dates.dayOf(now, zone), Dates.minuteOfDay(now, zone) / 60 * 60 + 60, zone), false)
+                NewKind.SLOT -> eventTarget = EventTarget.New(Dates.at(Dates.dayOf(now, zone), Dates.minuteOfDay(now, zone) / 60 * 60 + 60, zone), true)
+                NewKind.TIMER -> newTimer = true
+                NewKind.TASK -> quickAdd = QuickAdd()
+                null -> Unit
             }
         }
         if (kind == "new" || kind == "day" || state.data.updatedAt != null) vm.consumeTarget()
@@ -431,6 +436,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     // "+" (no time: the next hour, a timer starts now) or the choice at a time picked in the calendar.
     val onNew = { kind: NewKind, at: Long? ->
         fabOpen = false
+        chooseNew = false
         val end = newEnd.takeIf { at != null }
         newAt = null
         newEnd = null
@@ -700,7 +706,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // Hidden while dragging, while Taken is pulled up and while a panel covers the screen.
             val onCalendar = main == MainTab.CALENDAR
             val sheetUp = !wide && onCalendar && (sheet.bottomSheetState.targetValue == SheetValue.Expanded || sheet.bottomSheetState.currentValue == SheetValue.Expanded)
-            val panelOpen = eventTarget != null || taskOpen != null || entryOpen != null || newTimer || newAt != null || timerAt != null || quickAdd != null || showSettings || search
+            val panelOpen = eventTarget != null || taskOpen != null || entryOpen != null || newTimer || newAt != null || chooseNew || timerAt != null || quickAdd != null || showSettings || search
             val fabVisible = !drag.dragging && !sheetUp && !panelOpen && (main != MainTab.TIME || canTime)
             LaunchedEffect(fabVisible, main) { if (!fabVisible || !onCalendar) fabOpen = false }
             // Above the bottom bar and the Taken sheet's peek on a phone, and above the timer bar while a timer runs.
@@ -776,6 +782,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     }
     if (newTimer) NewTimerSheet(model, vm, task = newTimerTask, onDismiss = { newTimer = false; newTimerTask = null })
     newAt?.let { at -> NewAtSheet(at, newEnd, kinds, zone, onPick = { onNew(it, at) }, onDismiss = { newAt = null; newEnd = null }) }
+    if (chooseNew) NewAtSheet(null, null, kinds, zone, onPick = { onNew(it, null) }, onDismiss = { chooseNew = false })
     timerAt?.let { at -> TimerRangeSheet(at, model, vm, onDismiss = { timerAt = null }) }
     if (pageGone) {
         // As Time Tracker: the time entry's page was deleted in Notion (or is no longer shared).
@@ -1009,16 +1016,19 @@ private fun kindLook(kind: NewKind): Pair<Int, ImageVector> = when (kind) {
 
 /**
  * A tap on a free time in the calendar: what to make there (the "+" choice, at that time). A
- * timer here records an hour from that time instead of starting now.
+ * timer here records an hour from that time instead of starting now. With no time ([at] null) it
+ * is the choice a widget's "+" opens: the forms start as "+" in the app.
  */
 @Composable
-private fun NewAtSheet(at: Long, end: Long?, kinds: List<NewKind>, zone: ZoneId, onPick: (NewKind) -> Unit, onDismiss: () -> Unit) {
+private fun NewAtSheet(at: Long?, end: Long?, kinds: List<NewKind>, zone: ZoneId, onPick: (NewKind) -> Unit, onDismiss: () -> Unit) {
     InputSheet(title = stringResource(R.string.action_new), onDismiss = onDismiss) {
-        Text(
-            Format.dayMedium(Dates.dayOf(at, zone)) + " · " + (if (end != null) Format.range(at, end) else Format.minuteLabel(Dates.minuteOfDay(at, zone))),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (at != null) {
+            Text(
+                Format.dayMedium(Dates.dayOf(at, zone)) + " · " + (if (end != null) Format.range(at, end) else Format.minuteLabel(Dates.minuteOfDay(at, zone))),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Column {
             kinds.forEach { kind ->
                 val (label, icon) = kindLook(kind)

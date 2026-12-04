@@ -62,7 +62,6 @@
     <string name="kind_task">Tâche</string>
     <string name="time">Temps</string>
     <string name="kind_timer">Minuteur</string>
-    <string name="new_event">Nouvel événement</string>
     <string name="new_timer">Nouveau minuteur</string>
     <string name="search">Rechercher</string>
     <string name="search_hint">Rechercher des tâches et des événements</string>

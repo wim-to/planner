@@ -10,6 +10,18 @@ object NewKinds {
     /** The kinds "+" offers, in this order: Timer only when time tracking is set up. */
     fun offered(canTime: Boolean): List<NewKind> = NewKind.entries.filter { it != NewKind.TIMER || canTime }
 
+    /** What "+" on a widget opens: the same choice as "+" in the app, then the chosen form (Wim, 2026-12-05). */
+    const val CHOOSE = "choose"
+
+    /** The kind a "new:<id>" target (a widget, a notification) opens at once; null for [CHOOSE] and unknown ids. */
+    fun ofTarget(id: String): NewKind? = when (id) {
+        "event" -> NewKind.EVENT
+        "slot" -> NewKind.SLOT
+        "task" -> NewKind.TASK
+        "timer" -> NewKind.TIMER
+        else -> null
+    }
+
     /**
      * Where "+" → Taak can put a task: every Notion database, ClickUp list and Google Tasks list of
      * every project, in the order of the projects and their sources.

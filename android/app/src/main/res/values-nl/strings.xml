@@ -62,7 +62,6 @@
     <string name="kind_task">Taak</string>
     <string name="time">Tijd</string>
     <string name="kind_timer">Timer</string>
-    <string name="new_event">Nieuwe afspraak</string>
     <string name="new_timer">Nieuwe timer</string>
     <string name="search">Zoeken</string>
     <string name="search_hint">Zoek taken en afspraken</string>

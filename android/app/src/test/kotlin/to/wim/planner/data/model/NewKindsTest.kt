@@ -13,6 +13,16 @@ class NewKindsTest {
     }
 
     @Test
+    fun `a widget's plus asks first, other targets open their form at once`() {
+        assertEquals(null, NewKinds.ofTarget(NewKinds.CHOOSE))
+        assertEquals(NewKind.EVENT, NewKinds.ofTarget("event"))
+        assertEquals(NewKind.SLOT, NewKinds.ofTarget("slot"))
+        assertEquals(NewKind.TASK, NewKinds.ofTarget("task"))
+        assertEquals(NewKind.TIMER, NewKinds.ofTarget("timer"))
+        assertEquals(null, NewKinds.ofTarget("other"))
+    }
+
+    @Test
     fun `a timer starts now unless a time was picked`() {
         assertTrue(NewKinds.timerStartsNow(null))
         assertFalse(NewKinds.timerStartsNow(0L))

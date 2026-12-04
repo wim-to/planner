@@ -78,6 +78,7 @@ import java.util.Locale
 import to.wim.planner.data.model.AgendaItem
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.DeadlineGroup
+import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.ScheduleInput
@@ -294,7 +295,7 @@ internal fun TodayContent(st: PlannerState, settings: PlannerSettings, now: Long
     val small = LocalSize.current.height < 180.dp
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Header(dayTitle(today), Widgets.open(ctx, "new:event"), ctx.getString(R.string.new_event))
+            Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new))
             Spacer(GlanceModifier.height(6.dp))
             if (items.isEmpty()) {
                 Muted(ctx.getString(R.string.day_empty))
@@ -634,7 +635,7 @@ internal fun PlanningContent(st: PlannerState, settings: PlannerSettings, now: L
     val days = Agenda.upcoming(now, PLANNING_DAYS, input(st), st.membership, settings, zone)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Header(dayTitle(today), Widgets.open(ctx, "new:event"), ctx.getString(R.string.new_event))
+            Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new))
             Spacer(GlanceModifier.height(6.dp))
             if (days.isEmpty()) {
                 Muted(ctx.getString(R.string.widget_planning_empty))
@@ -676,7 +677,7 @@ internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: L
     val due = TaskGrouping.dueToday(tasks, today, settings.weekStart, settings.projects.map { it.id })
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Header(dayTitle(today), Widgets.open(ctx, "new:event"), ctx.getString(R.string.new_event))
+            Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new))
             Spacer(GlanceModifier.height(6.dp))
             LazyColumn {
                 if (items.isEmpty()) item { Muted(ctx.getString(R.string.day_empty)) }
