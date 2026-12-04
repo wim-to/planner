@@ -125,7 +125,8 @@ Planner's Android app (`android/`) follows Material 3 with its own seed `#2D7FF9
 the same as Windows and the web on every phone. Settings › Weergave offers a Dynamic color
 switch on Android 12+ (device-only, off by default).
 
-- Home-screen widgets (Glance) follow the app's light, dark or system setting. On Android 12+
+- Home-screen widgets (Glance) follow the phone's light or dark mode, whatever the app's own
+  theme setting says (Wim, 2026-12-04: like his other widgets). On Android 12+
   their background is the launcher's wallpaper-tinted widget tone (accent2 50, 800 in the dark;
   Wim, 2026-12-04: as Assistant's widget, not the near-white app surface), with 28dp corners
   and a bold 16sp title, like the app's heavier titles.
