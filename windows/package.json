@@ -3,7 +3,7 @@
   "productName": "Planner",
   "version": "1.0.0",
   "description": "Plans Notion and ClickUp tasks into Google Calendar and tracks time in Notion",
-  "author": "Wim Vandonck",
+  "author": "Wim",
   "license": "UNLICENSED",
   "private": true,
   "type": "module",
