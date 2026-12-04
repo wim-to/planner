@@ -55,6 +55,7 @@ object GoogleTasks {
             deadlineFull = deadline,
             listId = listId,
             notes = o.s("notes").orEmpty(),
+            gOnly = o.b("gOnly") == true,
         )
     }
 }

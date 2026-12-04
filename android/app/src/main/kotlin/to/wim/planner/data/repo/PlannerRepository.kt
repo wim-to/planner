@@ -1,6 +1,7 @@
 package to.wim.planner.data.repo
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -50,6 +51,8 @@ import to.wim.planner.data.model.GTaskList
 import to.wim.planner.data.model.GoogleTasks
 import to.wim.planner.data.model.GoogleTasksSource
 import to.wim.planner.data.model.GtaskTimes
+import to.wim.planner.data.model.GttCache
+import to.wim.planner.data.model.GttEntry
 import to.wim.planner.data.model.GttError
 import to.wim.planner.data.model.GttIndex
 import to.wim.planner.data.model.GttState
@@ -69,6 +72,7 @@ import to.wim.planner.data.model.Outbox
 import to.wim.planner.data.model.OutboxRequest
 import to.wim.planner.data.model.OutboxWrite
 import to.wim.planner.data.model.Plan
+import to.wim.planner.data.model.PlanValues
 import to.wim.planner.data.model.PlannerJson
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Planning
@@ -147,6 +151,8 @@ data class PlannerData(
     val togglProjects: Map<Long, TogglProjectsCache> = emptyMap(),
     /** When a refresh last reached every service (the offline indicator's "Last updated at"). */
     val onlineAt: Long? = null,
+    /** Google Tasks times as read last while connected, so the next start has Google's times at once. */
+    val gtt: GttCache? = null,
 ) {
     /** The app's events plus the coming days outside its range (widgets, reminders). */
     val eventsAhead: List<CalEvent> get() = Agenda.withAhead(events, rangeFrom, rangeTo, ahead)
@@ -243,7 +249,8 @@ class PlannerRepository(
     val state: StateFlow<PlannerState> = _state.asStateFlow()
 
     // Google Tasks times (data/model/GtaskTimes.kt): what the server said, null until read; Google's
-    // tasks indexed for matching, and when they were read. Memory only.
+    // tasks indexed for matching, and when they were read. The last connected answer is also kept in
+    // the data cache ([PlannerData.gtt]) and restored on start, without counting as a read.
     private val _gtaskTimes = MutableStateFlow<GttState?>(null)
     val gtaskTimes: StateFlow<GttState?> = _gtaskTimes.asStateFlow()
     @Volatile private var gttIndex: GttIndex? = null
@@ -423,6 +430,9 @@ class PlannerRepository(
         cache?.read()?.let { text ->
             runCatching { PlannerJson.decodeFromString(PlannerData.serializer(), text) }.getOrNull()?.let { d ->
                 setData(d, initial = false)
+                // Google's times as read last: the first frames show Google tasks with their time;
+                // gttAt stays 0, so the first refresh reads them again.
+                d.gtt?.let { setGtaskTimes(GttState(connected = true, email = it.email, tasks = it.tasks)) }
             }
         }
     }
@@ -515,8 +525,10 @@ class PlannerRepository(
 
         val s = _settings.value
         coroutineScope {
+            // Google's real times first (at most every 5 minutes), so a Google task never shows without its time first.
+            val gttReady = if (s.projects.any { p -> p.sources.any { it is GoogleTasksSource } }) async { runSuspendCatching { loadGtaskTimes() } } else null
             val evJob = async { loadEvents(calendars, phone, s, from, to, old, errors) }
-            val taskJob = async { loadTasks(s, old, errors) }
+            val taskJob = async { loadTasks(s, old, errors, gttReady) }
             val timeJob = async { loadEntries(s, from, to, old, errors) }
             val recentJob = async { loadRecentEntries(s, old.recent) }
             val togglJob = async { loadToggl(s, from, to, old, errors, manual) }
@@ -555,13 +567,12 @@ class PlannerRepository(
                 togglStamps = togglLoad.stamps,
                 togglProjects = togglLoad.projects,
                 onlineAt = if (errors.values.none { it.offline }) clock() else old.onlineAt,
+                gtt = _state.value.data.gtt,
             )
             if (writes == 0) setData(data, initial = false)
             _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed) }
             cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), data))
         }
-        // Google's real times for Google Tasks tasks, when that option is connected (read every 5 minutes).
-        if (s.projects.any { p -> p.sources.any { it is GoogleTasksSource } }) scope.launch { runSuspendCatching { loadGtaskTimes() } }
         followMovedHosts(from, to)
     }
 
@@ -771,7 +782,7 @@ class PlannerRepository(
         return runCatching { notion.account(acct).me() }.getOrNull()?.also { notionMeCache[key] = it }
     }
 
-    private suspend fun loadTasks(s: PlannerSettings, old: PlannerData, errors: MutableMap<String, LoadError>): TaskLoad = coroutineScope {
+    private suspend fun loadTasks(s: PlannerSettings, old: PlannerData, errors: MutableMap<String, LoadError>, gttReady: Deferred<*>? = null): TaskLoad = coroutineScope {
         val schemas = java.util.concurrent.ConcurrentHashMap<String, NotionSchema>()
         // The user of each ClickUp account in use ("mine", its time zone), asked once per load.
         val cuAccts = s.projects.flatMap { it.sources }.filterIsInstance<ClickUpSource>().map { it.acct ?: Accounts.FIRST }.distinct()
@@ -810,10 +821,11 @@ class PlannerRepository(
                             }
                             is GoogleTasksSource -> {
                                 if (!accounts.isConnected(Service.GOOGLE, src.acct)) throw NotSignedInException(Service.GOOGLE, src.acct)
-                                gtasks.account(src.acct).tasks(src.id, src.openOnly).mapNotNull { o ->
-                                    GoogleTasks.parseTask(o, src.id, src, p.id, plans[o.s("id")])?.let { TaskDates.withModel(it, TaskDates.model(src), plans) }
-                                        ?.let { GtaskTimes.withGoogleTime(it, gttIndex, plans, zone()) }
-                                }
+                                val raw = gtasks.account(src.acct).tasks(src.id, src.openOnly)
+                                // Google's times are read first (errors don't matter here), so gttIndex is set.
+                                gttReady?.await()
+                                val list = raw.mapNotNull { o -> gtaskOf(o, src, p.id, plans) }
+                                list + googleOnlyOf(list, src, p.id, plans)
                             }
                         }
                     } catch (e: Exception) {
@@ -1107,7 +1119,8 @@ class PlannerRepository(
                 // The service's one date is the planning: a day, or the start moment.
                 TaskDates.SERVICE -> when (task.kind) {
                     SourceKind.GTASKS -> {
-                        task.listId?.let { gtasksFor(task).patch(it, task.rawId, JsonObject(mapOf("due" to GoogleTasks.dueFor(values.ps, z)))) }
+                        // A task only Google's sync service shows can't be changed through the Tasks API.
+                        if (!task.gOnly) task.listId?.let { gtasksFor(task).patch(it, task.rawId, JsonObject(mapOf("due" to GoogleTasks.dueFor(values.ps, z)))) }
                         // Google's API keeps the day only. With Google Tasks times connected, the time goes
                         // to Google too (not for a repeating task); otherwise, or when that fails, it stays
                         // in Planner's plans document (TaskDates.withPlannerTime). The plan keeps the length.
@@ -1815,7 +1828,7 @@ class PlannerRepository(
         writes++
         replaceTask(updated)
         return try {
-            gtasksFor(task).patch(list, task.rawId, fields)
+            if (!task.gOnly) gtasksFor(task).patch(list, task.rawId, fields)
             var shown = updated
             if (updated.deadline != task.deadline || updated.deadlineFull != task.deadlineFull) {
                 // The time goes to Google with Google Tasks times connected; the day alone otherwise.
@@ -1844,6 +1857,8 @@ class PlannerRepository(
 
     /** Marks a Google Tasks task completed: it leaves the lists; "Ongedaan maken" sets it back to needsAction and reloads. */
     suspend fun completeGoogleTask(task: Task): Boolean {
+        // Only Google's sync service shows it: completed in Google Tasks itself.
+        if (task.gOnly) return false
         val list = task.listId ?: return false
         writes++
         removeTask(task)
@@ -1882,6 +1897,7 @@ class PlannerRepository(
 
     /** Deletes a Google Tasks task (and its planning). */
     suspend fun deleteGoogleTask(task: Task): Boolean {
+        if (task.gOnly) return false
         val list = task.listId ?: return false
         writes++
         removeTask(task)
@@ -2384,6 +2400,9 @@ class PlannerRepository(
     private fun setGtaskTimes(next: GttState?) {
         _gtaskTimes.value = next
         gttIndex = next?.takeIf { it.connected }?.let { GtaskTimes.index(it.tasks) }
+        // Kept with the data cache (device only), written with the next load.
+        val keep = next?.takeIf { it.connected }?.let { GttCache(it.email, it.tasks) }
+        _state.update { st -> if (st.data.gtt == keep) st else st.copy(data = st.data.copy(gtt = keep)) }
     }
 
     /** Reads Google's times (at most every 5 minutes unless [force]) and puts them on the tasks. */
@@ -2406,6 +2425,7 @@ class PlannerRepository(
         if (session != sessions) return null
         setGtaskTimes(next)
         applyGoogleTimes()
+        applyGoogleOnly()
         return next
     }
 
@@ -2415,6 +2435,41 @@ class PlannerRepository(
 
     suspend fun disconnectGtaskTimes() {
         requireNotNull(gtaskTimesClient).disconnect()
+    }
+
+    /** Google's tasks as read last, while connected. */
+    private fun gttTasks(): Map<String, GttEntry>? = _gtaskTimes.value?.takeIf { it.connected }?.tasks
+
+    /** A task of the Tasks API's answer (or shaped as one) as Planner's task, with its date model and Google's time. */
+    private fun gtaskOf(o: JsonObject, src: GoogleTasksSource, projectId: String, plans: Map<String, PlanValues>): Task? =
+        GoogleTasks.parseTask(o, src.id, src, projectId, o.s("id")?.let { plans[it] })?.let { TaskDates.withModel(it, TaskDates.model(src), plans) }
+            ?.let { GtaskTimes.withGoogleTime(it, gttIndex, plans, zone()) }
+
+    /** A Google Tasks source's tasks that the Tasks API leaves out (repeating ones), as Planner tasks. */
+    private fun googleOnlyOf(list: List<Task>, src: GoogleTasksSource, projectId: String, plans: Map<String, PlanValues>): List<Task> {
+        val times = gttTasks() ?: return emptyList()
+        return GtaskTimes.googleOnlyTasks(list, times).mapNotNull { gtaskOf(it, src, projectId, plans) }
+    }
+
+    /** The Google Tasks tasks only Google's sync service shows, again after reading Google's times. */
+    private fun applyGoogleOnly() {
+        val plans = _planning.value.plans
+        val projects = _settings.value.projects
+        _state.update { st ->
+            var tasks = st.data.tasks
+            for (p in projects) {
+                for (src in p.sources.filterIsInstance<GoogleTasksSource>()) {
+                    // A source that failed to load keeps what it had.
+                    if (st.errors.containsKey("src:${p.id}:${src.key}")) continue
+                    val mine: (Task) -> Boolean = { it.projectId == p.id && it.sourceKey == src.key }
+                    val base = tasks.filter { mine(it) && !it.gOnly }
+                    val ids = base.map { it.id }.toSet()
+                    val fresh = googleOnlyOf(base, src, p.id, plans).filter { it.id !in ids }
+                    tasks = tasks.filterNot { mine(it) && it.gOnly } + fresh
+                }
+            }
+            if (tasks == st.data.tasks) st else st.data.copy(tasks = tasks).let { d -> st.copy(data = d, membership = membershipOf(d)) }
+        }
     }
 
     /** Every loaded Google Tasks task again with Google's times as read last. */

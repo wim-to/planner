@@ -358,7 +358,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         onDeadlineMinute = { m -> dlProp?.let { values[it] = NewKinds.deadlineValue(dlDay, m, zone) } },
                     )
                 }
-                SourceKind.GTASKS -> WhenSection(task, model, planDraft, slots, meeting, gtDue, !task.calendarOnly, { gtDue = it; if (it == null) gtDueMin = null }, { vm.repo.ownMinutes(task) }, gtDueMin, gtTime, { gtDueMin = it })
+                SourceKind.GTASKS -> WhenSection(task, model, planDraft, slots, meeting, gtDue, !task.calendarOnly && !task.gOnly, { gtDue = it; if (it == null) gtDueMin = null }, { vm.repo.ownMinutes(task) }, gtDueMin, gtTime, { gtDueMin = it })
                 SourceKind.CLICKUP -> WhenSection(task, model, planDraft, slots, meeting, cuDue, !task.calendarOnly, { cuDue = it; if (it == null) cuDueMin = null }, { vm.repo.ownMinutes(task) }, cuDueMin, true, { cuDueMin = it })
             }
         }
@@ -444,21 +444,33 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             }
             task.kind == SourceKind.GTASKS -> {
                 SectionTitle(stringResource(R.string.task_properties), place = Place.GTASKS)
+                // A repeating task only Google's sync service shows: the Tasks API can't change it, so it is only planned here.
+                val gOnly = task.gOnly
                 OutlinedTextField(
                     gtTitle,
                     { gtTitle = it },
+                    readOnly = gOnly,
                     label = { Text(stringResource(R.string.field_title)) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 )
-                OutlinedTextField(
-                    gtNotes,
-                    { gtNotes = it },
-                    label = { Text(stringResource(R.string.field_notes)) },
-                    minLines = 3,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                )
+                if (gOnly) {
+                    Text(
+                        stringResource(R.string.gtasks_repeating_only),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                } else {
+                    OutlinedTextField(
+                        gtNotes,
+                        { gtNotes = it },
+                        label = { Text(stringResource(R.string.field_notes)) },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
                 // A calendar-only task's one date is its planning (below), not a deadline.
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!gOnly) Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Completing closes the task screen: the task leaves the lists and "Ongedaan maken" brings it back.
                     FilledTonalButton(onClick = { saving = true; vm.completeGoogleTask(task) { ok -> saving = false; if (ok) onDismiss() } }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.action_complete))

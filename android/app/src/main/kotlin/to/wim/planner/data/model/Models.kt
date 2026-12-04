@@ -129,6 +129,11 @@ data class Task(
     val gDay: String? = null,
     val gRecurring: Boolean = false,
     val gTime: String? = null,
+    /**
+     * Google Tasks: a repeating task only Google's sync service shows ([GtaskTimes.googleOnlyTasks]).
+     * The Tasks API can't change it, so Planner only plans it.
+     */
+    val gOnly: Boolean = false,
 ) {
     /** [planWhere], or what it was before the model for a task from an older cache. */
     val planIn: String get() = planWhere ?: if (kind == SourceKind.NOTION) TaskDates.NOTION else TaskDates.PLANNER

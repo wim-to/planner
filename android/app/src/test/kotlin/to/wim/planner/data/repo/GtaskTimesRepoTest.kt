@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import to.wim.planner.data.api.ClickUpClient
@@ -28,9 +29,12 @@ import to.wim.planner.data.auth.MemoryTokenStore
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.auth.StoredAccount
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.GoogleTasksSource
 import to.wim.planner.data.model.GttError
 import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.PlanValues
+import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TaskDates
@@ -191,6 +195,43 @@ class GtaskTimesRepoTest {
         val st = s.repo.loadGtaskTimes(force = true)
         assertEquals(true, st?.expired)
         assertEquals(false, st?.connected)
+        s.scope.cancel()
+    }
+
+    private val repeating get() = """{"connected":true,"email":"me@gmail.com","tasks":{""" +
+        """"a1":{"title":"Afval","list":"L","date":"2026-12-13","time":"20:00","recurring":true,"series":"S"},""" +
+        """"a2":{"title":"Afval","list":"L","date":"2026-12-06","time":"20:00","at":${ms(6, 20, 0) / 1000},"recurring":true,"series":"S"}}}"""
+
+    @Test
+    fun `google-only tasks appear after Google's times are read`() = runBlocking {
+        val s = Setup({ HttpResponse(200, repeating) }, { HttpResponse(200, "{}") })
+        s.repo.updateSettings { PlannerSettings(projects = listOf(Project("p", "Thuis", "#3366ff", sources = listOf(GoogleTasksSource("L", "Lijst"))))) }
+        assertTrue(s.repo.state.value.data.tasks.isEmpty())
+        s.repo.loadGtaskTimes(force = true)
+        val t = s.repo.state.value.data.tasks.single()
+        assertEquals("gtasks:a2", t.id)
+        assertEquals("Afval", t.title)
+        assertTrue(t.gOnly)
+        assertEquals("p", t.projectId)
+        assertEquals("gtasks:L", t.sourceKey)
+        // Google's time is on it, and the times are kept for the next start.
+        assertEquals("20:00", t.gTime)
+        assertEquals("me@gmail.com", s.repo.state.value.data.gtt?.email)
+        // Read again: replaced, not added twice.
+        s.repo.loadGtaskTimes(force = true)
+        assertEquals(1, s.repo.state.value.data.tasks.size)
+        s.scope.cancel()
+    }
+
+    @Test
+    fun `a google-only task is never completed, deleted or changed through the Tasks API`() = runBlocking {
+        val s = Setup({ HttpResponse(200, repeating) }, { HttpResponse(200, "{}") })
+        val t = deadline.copy(id = "gtasks:a2", title = "Afval", gOnly = true, gRecurring = true, gDay = "2026-12-06")
+        assertFalse(s.repo.completeGoogleTask(t))
+        assertFalse(s.repo.deleteGoogleTask(t))
+        assertTrue(s.repo.updateGoogleTask(t, JsonObject(emptyMap()), t))
+        assertTrue(s.repo.planTask(t.copy(planWhere = TaskDates.SERVICE, serviceDate = "2026-12-06"), Plan(ms(6, 14, 0), ms(6, 15, 0), false), quiet = true))
+        assertTrue(s.calls.none { it.contains("gtasks") })
         s.scope.cancel()
     }
 }

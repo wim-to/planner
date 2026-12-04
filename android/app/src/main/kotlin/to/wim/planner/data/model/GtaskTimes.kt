@@ -1,11 +1,14 @@
 package to.wim.planner.data.model
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import to.wim.planner.data.auth.AccountInfo
 import to.wim.planner.data.auth.Accounts
 import java.time.ZoneId
 
 /** One task of Google's internal sync service, as the Planner server gives it (`GET /gtasktimes/tasks`). */
+@Serializable
 data class GttEntry(
     val id: String,
     val raw: String? = null,
@@ -39,6 +42,13 @@ data class GttState(
     val error: GttError? = null,
     val errorDetail: String? = null,
 )
+
+/**
+ * The last connected answer, kept in the device's data cache (never backed up) so the next start
+ * shows Google tasks with their time at once.
+ */
+@Serializable
+data class GttCache(val email: String? = null, val tasks: Map<String, GttEntry> = emptyMap())
 
 /** Google's tasks indexed for matching: by id in both forms, and by title and day. */
 class GttIndex(val byId: Map<String, GttEntry>, val byTitleDay: Map<String, GttEntry>)
@@ -190,6 +200,72 @@ object GtaskTimes {
         val top = count.entries.maxByOrNull { it.value }?.key ?: Accounts.MAIN
         val account = googleAccounts.firstOrNull { it.acct == top } ?: googleAccounts.firstOrNull { it.acct == Accounts.MAIN }
         return GttHints(sources.map { it.id }.filter { it.isNotEmpty() }.distinct(), account?.label.orEmpty())
+    }
+
+    /**
+     * The tasks of one Google Tasks list that only Google's sync service shows: the Tasks API leaves
+     * most repeating tasks out. [list] is what the Tasks API gave for the list. Google's list for it
+     * is the one holding those tasks; with none of them to go by, the only list Google's answer has.
+     * Per repeating series the first open occurrence comes back (as the Google Tasks app shows it),
+     * unless the API already gave one of the series; a task without a series only when the API
+     * didn't give it. Shaped as the Tasks API's answer, with `gOnly`: the Tasks API can't change
+     * these, so Planner only plans them. The same rules as Windows' googleOnlyTasks.
+     */
+    fun googleOnlyTasks(list: List<Task>, times: Map<String, GttEntry>?): List<JsonObject> {
+        val open = times.orEmpty().filter { (_, t) -> !t.done && t.date != null }
+        if (open.isEmpty()) return emptyList()
+        val byId = HashMap<String, GttEntry>()
+        for ((id, t) in open) {
+            byId[id] = t
+            t.raw?.let { byId[it] = t }
+        }
+        val seen = list.map { titleDay(it.title, it.serviceDate ?: it.gDay ?: it.deadline?.take(10).orEmpty()) }.toSet()
+        val matched = list.mapNotNull { byId[it.rawId] }
+        val matchedIds = matched.map { it.id }.toSet()
+        val lists = matched.mapNotNull { it.list }.toMutableSet<String?>()
+        if (lists.isEmpty()) {
+            val all = open.values.map { it.list }.toSet()
+            if (all.size != 1) return emptyList()
+            lists += all.first()
+        }
+        val shown = matched.mapNotNull { it.series }.toMutableSet()
+        val first = LinkedHashMap<String, GttEntry>()
+        for ((id, t) in open) {
+            if (t.list !in lists) continue
+            val date = t.date ?: continue
+            if (id in matchedIds || titleDay(t.title.orEmpty(), date) in seen) {
+                t.series?.let { shown += it }
+                continue
+            }
+            val group = t.series ?: "id:$id"
+            val cur = first[group]
+            if (cur == null || date < cur.date.orEmpty()) first[group] = t
+        }
+        return first.filterKeys { it !in shown }.values
+            .sortedBy { it.date }
+            .map { t ->
+                JsonObject(
+                    mapOf(
+                        "id" to JsonPrimitive(t.id),
+                        "title" to JsonPrimitive(t.title.orEmpty()),
+                        "due" to JsonPrimitive("${t.date}T00:00:00.000Z"),
+                        "status" to JsonPrimitive("needsAction"),
+                        "gOnly" to JsonPrimitive(true),
+                    ),
+                )
+            }
+    }
+
+    /**
+     * Under which Google account Settings shows Google Tasks times: the connected one (by its
+     * e-mail), else the account Planner's Google Tasks lists use most, else the main one.
+     * [Accounts.MAIN] or an extra account's id.
+     */
+    fun gttHost(googleAccounts: List<AccountInfo>, sources: List<GoogleTasksSource>, state: GttState?): String {
+        val email = if (state?.connected == true) state.email else connectHints(sources, googleAccounts).email
+        if (email.isNullOrEmpty()) return Accounts.MAIN
+        val host = googleAccounts.firstOrNull { !it.label.isNullOrEmpty() && it.label.equals(email, ignoreCase = true) }
+        return host?.acct ?: Accounts.MAIN
     }
 
     fun counts(tasks: Map<String, GttEntry>): GttCounts {

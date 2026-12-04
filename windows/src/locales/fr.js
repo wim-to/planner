@@ -673,6 +673,7 @@ export default {
   'gtasks.signInAgain': 'Se reconnecter',
   'gtasks.empty': 'Aucune liste trouvée.',
   'gtasks.notes': 'Notes',
+  'gtasks.repeatingOnly': 'Cochez ou modifiez cette tâche récurrente dans Google Tasks.',
   'gtasks.complete': 'Terminée',
   'gtasks.completed': 'Tâche terminée',
   'gtasks.deleted': 'Tâche supprimée',

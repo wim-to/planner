@@ -42,6 +42,8 @@ export function taskFromGoogleTasks(t, { projectId, listId, listName = '', plans
     status: null,
     done: t.status === 'completed' || !!t.deleted,
     parent: t.parent || null,
+    // Only Google's sync service shows it (gtasktimes.js googleOnlyTasks): the Tasks API can't change it.
+    ...(t.gOnly ? { gOnly: true } : {}),
   };
 }
 

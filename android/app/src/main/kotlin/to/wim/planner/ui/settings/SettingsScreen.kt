@@ -457,6 +457,14 @@ private fun AccountsSection(
     var signOut by rememberSaveable { mutableStateOf(false) }
     val extraGoogle = { context.startActivity(Intent(Intent.ACTION_VIEW, vm.signInUrl(Service.GOOGLE, extra = true).toUri())) }
     val problem by vm.accountsProblem.collectAsState()
+    val gtt by vm.gtaskTimes.collectAsState()
+    val settings by vm.settings.collectAsState()
+    val googleAccounts = lists[Service.GOOGLE].orEmpty()
+    // Google Tasks times sits under the Google account it reads (often an extra one).
+    val gttAt = if (signedIn) GtaskTimes.gttHost(googleAccounts, settings.projects.flatMap { it.sources }.filterIsInstance<GoogleTasksSource>(), gtt) else null
+    val gttUnder: @Composable () -> Unit = {
+        Column(Modifier.padding(start = 16.dp)) { GtaskTimesSetting(vm, googleAccounts) }
+    }
 
     SettingRow(
         title = main.label ?: Format.service(res, Service.GOOGLE),
@@ -473,6 +481,7 @@ private fun AccountsSection(
             AccountStatus.DISCONNECTED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }) { Text(stringResource(R.string.action_connect)) }
         }
     }
+    if (gttAt == Accounts.MAIN) gttUnder()
     // The other accounts come from the Planner server: say so when fetching them failed, rather than
     // showing them as gone without a reason.
     if (signedIn) {
@@ -507,6 +516,7 @@ private fun AccountsSection(
                     TextButton(onClick = { unlink = service to a }) { Text(stringResource(R.string.action_disconnect)) }
                 }
             }
+            if (service == Service.GOOGLE && gttAt == a.acct) gttUnder()
         }
         TextButton(
             onClick = {
@@ -522,7 +532,6 @@ private fun AccountsSection(
             Icon(Icons.Outlined.Add, null)
             Text(stringResource(R.string.account_add), Modifier.padding(start = 8.dp))
         }
-        if (service == Service.GOOGLE && signedIn) GtaskTimesSetting(vm, lists[Service.GOOGLE].orEmpty())
     }
     if (!signedIn) {
         Text(stringResource(R.string.account_needs_google), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -600,7 +609,7 @@ internal fun TogglKeySheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
 }
 
 /**
- * Google Tasks times, an advanced option under the Google accounts (data/model/GtaskTimes.kt):
+ * Google Tasks times, an advanced option under the Google account it reads (data/model/GtaskTimes.kt):
  * Planner reads and writes the real time of Google Tasks tasks through the Planner server. Folded
  * away until opened (open by itself while connected), as on Windows.
  */
