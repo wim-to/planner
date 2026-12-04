@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanToken, connectHints, createGtaskTimesClient, errorKey, googleEntry, googleOnlyTasks, gttHost, startOnly, testCounts, timesIndex, withGoogleTime } from './gtasktimes.js';
+import { cleanToken, connectHints, createGtaskTimesClient, deadlineAccess, errorKey, googleEntry, googleOnlyTasks, googleTimeWritable, gttHost, planAccess, startOnly, testCounts, timesIndex, withGoogleTime } from './gtasktimes.js';
 
 test('cleanToken accepts the cookie as copied from the browser', () => {
   assert.equal(cleanToken('  oauth2_4/abc  '), 'oauth2_4/abc');
@@ -65,7 +65,7 @@ test('googleEntry: by id (either form), else by title and day; never another day
   assert.equal(googleEntry(index, { src: 'clickup', id: 'pub1' }, '2026-12-05'), null);
 });
 
-test('withGoogleTime: the planning gets Google\'s time; a repeating task keeps Planner\'s own; a deadline gets the time', () => {
+test('withGoogleTime: the planning gets Google\'s time (an hour long); a deadline gets the time', () => {
   const index = timesIndex(TIMES);
   const task = { src: 'gtasks', id: 'api', title: 'Afval', planWhere: 'service', serviceDate: '2026-12-06', ps: '2026-12-06', pe: null };
   const planned = withGoogleTime(task, index);
@@ -73,15 +73,10 @@ test('withGoogleTime: the planning gets Google\'s time; a repeating task keeps P
   assert.equal((new Date(planned.pe) - new Date(planned.ps)) / 60000, 60);
   assert.equal(planned.gRecurring, true);
   assert.equal(planned.gTime, '20:00');
-  // Planned in Planner (another day and time): Planner's planning stays, Google's can't change.
-  const own = withGoogleTime(task, index, { api: { ps: '2026-12-07T09:00:00+01:00', pe: '2026-12-07T09:30:00+01:00' } });
-  assert.equal(own.ps, '2026-12-07T09:00:00+01:00');
-  assert.equal(own.pe, '2026-12-07T09:30:00+01:00');
-  assert.equal(own.gRecurring, true);
-  // A task that doesn't repeat gets Google's time with the plan's length.
-  const once = withGoogleTime({ src: 'gtasks', id: 'pub1', title: 'Bellen', planWhere: 'service', serviceDate: '2026-12-05', ps: '2026-12-05', pe: null }, index, { pub1: { ps: '2026-12-05T09:00:00+01:00', pe: '2026-12-05T09:30:00+01:00' } });
+  // A plan Planner kept before (Wim, 2026-12-04: no Planner-only planning) doesn't count.
+  const once = withGoogleTime({ src: 'gtasks', id: 'pub1', title: 'Bellen', planWhere: 'service', serviceDate: '2026-12-05', ps: '2026-12-05', pe: null }, index);
   assert.equal(new Date(once.ps).getTime(), new Date(2026, 11, 5, 14, 30).getTime());
-  assert.equal((new Date(once.pe) - new Date(once.ps)) / 60000, 30);
+  assert.equal((new Date(once.pe) - new Date(once.ps)) / 60000, 60);
   const deadline = withGoogleTime({ src: 'gtasks', id: 'pub1', title: 'Bellen', planWhere: 'planner', deadline: '2026-12-05' }, index);
   assert.equal(new Date(deadline.deadline).getTime(), new Date(2026, 11, 5, 14, 30).getTime());
   assert.equal(deadline.gDay, '2026-12-05');
@@ -90,6 +85,34 @@ test('withGoogleTime: the planning gets Google\'s time; a repeating task keeps P
   assert.equal(withGoogleTime(deadline, index).deadline, deadline.deadline);
   const plain = { src: 'gtasks', id: 'zz', title: 'Nothing', planWhere: 'planner', deadline: '2026-12-05' };
   assert.equal(withGoogleTime(plain, index), plain);
+});
+
+test('planAccess and deadlineAccess: what the service can\'t hold is read-only', () => {
+  const index = timesIndex(TIMES);
+  const on = { timesConnected: true, index };
+  const g = (x) => ({ src: 'gtasks', id: 'pub1', title: 'Bellen', ...x });
+  // Notion with a planning property, or planning in Planner: everything.
+  assert.equal(planAccess({ src: 'notion', planWhere: 'notion', planningProp: 'Gepland' }), 'all');
+  assert.equal(planAccess({ src: 'notion', planWhere: 'notion', planningProp: null }), 'none');
+  assert.equal(planAccess({ src: 'notion', planWhere: 'planner' }), 'all');
+  assert.equal(planAccess({ src: 'clickup', planWhere: 'service' }), 'all');
+  assert.equal(planAccess(g({ planWhere: 'planner' })), 'all');
+  assert.equal(planAccess(g({ planWhere: 'planner', gOnly: true })), 'all');
+  // Google's date as the planning: a time only through Google Tasks times.
+  assert.equal(planAccess(g({ planWhere: 'service' })), 'day');
+  assert.equal(planAccess(g({ planWhere: 'service' }), on), 'all');
+  assert.equal(planAccess(g({ planWhere: 'service', id: 'unknown' }), on), 'day');
+  assert.equal(planAccess(g({ planWhere: 'service', gRecurring: true }), on), 'none');
+  assert.equal(planAccess(g({ planWhere: 'service', gOnly: true }), on), 'none');
+  assert.equal(planAccess(null), 'none');
+  assert.equal(deadlineAccess({ src: 'clickup' }), 'all');
+  assert.equal(deadlineAccess({ src: 'notion' }), 'all');
+  assert.equal(deadlineAccess(g({ planWhere: 'planner' })), 'day');
+  assert.equal(deadlineAccess(g({ planWhere: 'planner' }), on), 'all');
+  assert.equal(deadlineAccess(g({ planWhere: 'planner', gRecurring: true }), on), 'none');
+  assert.equal(deadlineAccess(g({ planWhere: 'planner', gOnly: true })), 'none');
+  assert.equal(googleTimeWritable(g({}), false, index), false);
+  assert.equal(googleTimeWritable(g({}), true, index), true);
 });
 
 test('testCounts: open tasks, with a time, repeating', () => {
@@ -135,9 +158,10 @@ test('gttHost: under the connected account, else the account the lists use, else
   assert.equal(gttHost(null, sources, null), 'main');
 });
 
-test('startOnly: a Google task planned in Google shows no end time', () => {
+test('startOnly: a task planned in its service\'s one date shows no end time', () => {
   assert.equal(startOnly({ src: 'gtasks', planWhere: 'service' }), true);
   assert.equal(startOnly({ src: 'gtasks', planWhere: 'planner' }), false);
-  assert.equal(startOnly({ src: 'clickup', planWhere: 'service' }), false);
+  assert.equal(startOnly({ src: 'clickup', planWhere: 'service' }), true);
+  assert.equal(startOnly({ src: 'notion', planWhere: 'notion' }), false);
   assert.equal(startOnly(null), false);
 });

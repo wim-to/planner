@@ -53,6 +53,12 @@ sealed interface Notice {
 
     data object NoPlanningProperty : Notice
 
+    /** The planning or deadline can't be written to the task's service, so it is read-only (Wim, 2026-12-04). */
+    data object ReadOnlyPlanning : Notice
+
+    /** Google Tasks keeps only the day here: a time can't be written without Google Tasks times. */
+    data object GoogleDayOnly : Notice
+
     data object ReadOnlyCalendar : Notice
 
 

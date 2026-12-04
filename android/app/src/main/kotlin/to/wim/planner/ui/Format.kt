@@ -168,6 +168,8 @@ object Format {
         Notice.PageGone -> res.getString(R.string.page_gone_title)
         is Notice.StopFailed -> res.getString(R.string.timer_stop_failed)
         Notice.NoPlanningProperty -> res.getString(R.string.notice_no_planning)
+        Notice.ReadOnlyPlanning -> res.getString(R.string.notice_read_only_planning)
+        Notice.GoogleDayOnly -> res.getString(R.string.gtasks_day_only)
         Notice.ReadOnlyCalendar -> res.getString(R.string.notice_read_only)
         Notice.OrganizerOnly -> res.getString(R.string.notice_organizer_only)
         Notice.NoSlotCalendar -> res.getString(R.string.notice_no_slot_calendar)

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
-import { bucketTasks, sourceDateModel, withDateModel, withPlannerTime } from './taskDates.js';
+import { bucketTasks, sourceDateModel, withDateModel } from './taskDates.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -32,17 +32,9 @@ test('calendar-only tasks stay out of the buckets', () => {
   assert.deepEqual(bucketTasks([{ key: 'a' }, { key: 'b', calendarOnly: true }]).map((x) => x.key), ['a']);
 });
 
-test('a Google Tasks task keeps the time planned in Planner on Google\'s day', () => {
-  const at = new Date(2026, 11, 10, 14, 30);
-  const end = new Date(2026, 11, 10, 16, 0);
-  const plans = { x: { ps: offsetISO(at), pe: offsetISO(end) } };
+test('a Google Tasks task planned in Google shows Google\'s day, never a time of Planner\'s own', () => {
+  // Wim, 2026-12-04: what can't be written to the service is read-only; an old plan is ignored.
+  const plans = { x: { ps: offsetISO(new Date(2026, 11, 10, 14, 30)), pe: offsetISO(new Date(2026, 11, 10, 16, 0)) } };
   const task = withDateModel({ id: 'x', src: 'gtasks', deadline: '2026-12-10' }, { planWhere: 'service', calendarOnly: true }, plans);
-  assert.deepEqual([task.ps, task.pe, task.serviceDate], [offsetISO(at), offsetISO(end), '2026-12-10']);
-  // Moved to another day in Google: the time comes along.
-  const moved = withPlannerTime('2026-12-12', plans.x);
-  assert.deepEqual([moved.ps, moved.pe], [offsetISO(new Date(2026, 11, 12, 14, 30)), offsetISO(new Date(2026, 11, 12, 16, 0))]);
-  // No plan, or a whole-day plan: a whole day.
-  assert.deepEqual(withPlannerTime('2026-12-12', null), { ps: '2026-12-12', pe: null });
-  assert.deepEqual(withPlannerTime('2026-12-12', { ps: '2026-12-10', pe: null }), { ps: '2026-12-12', pe: null });
-  assert.deepEqual(withPlannerTime(null, plans.x), { ps: null, pe: null });
+  assert.deepEqual([task.ps, task.pe, task.serviceDate], ['2026-12-10', null, '2026-12-10']);
 });

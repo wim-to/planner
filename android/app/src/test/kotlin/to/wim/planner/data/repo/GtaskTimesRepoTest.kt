@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import to.wim.planner.data.api.ClickUpClient
@@ -123,18 +124,13 @@ class GtaskTimesRepoTest {
     )
 
     @Test
-    fun `a planned time goes to Google, the plan keeps its length`() = runBlocking {
+    fun `a planned time goes to Google, nothing stays in Planner`() = runBlocking {
         val s = Setup({ HttpResponse(200, connected) }, { HttpResponse(200, "{}") })
         s.repo.loadGtaskTimes(force = true)
         assertTrue(s.repo.planTask(service.copy(gDay = "2026-12-05"), Plan(ms(6, 14, 0), ms(6, 14, 45), false), quiet = true))
-        assertEquals(
-            listOf(
-                """PATCH gtasks {"due":"2026-12-06T00:00:00.000Z"}""",
-                """PUT time {"id":"t1","date":"2026-12-06","time":"14:00","tz":"Europe/Brussels"}""",
-            ),
-            s.calls,
-        )
-        assertEquals(PlanValues("2026-12-06T14:00:00+01:00", "2026-12-06T14:45:00+01:00"), s.repo.planning.value.plans["t1"])
+        // Google Tasks times writes the day and the time together.
+        assertEquals(listOf("""PUT time {"id":"t1","date":"2026-12-06","time":"14:00","tz":"Europe/Brussels"}"""), s.calls)
+        assertNull(s.repo.planning.value.plans["t1"])
         assertEquals("14:00", s.repo.gtaskTimes.value?.tasks?.get("t1")?.time)
         assertEquals("2026-12-06", s.repo.gtaskTimes.value?.tasks?.get("t1")?.date)
         assertTrue(s.notices.isEmpty())
@@ -142,32 +138,27 @@ class GtaskTimesRepoTest {
     }
 
     @Test
-    fun `without the option, or for a repeating task, the time stays in Planner`() = runBlocking {
+    fun `without the option only the day goes to Google, a repeating task is read-only`() = runBlocking {
+        // Wim, 2026-12-04: what can't be written to the service is read-only, nothing is kept in Planner.
         val s = Setup({ HttpResponse(200, """{"connected":false}""") }, { HttpResponse(200, "{}") })
         s.repo.loadGtaskTimes(force = true)
         assertTrue(s.repo.planTask(service.copy(gDay = "2026-12-05"), Plan(ms(6, 14, 0), ms(6, 15, 0), false), quiet = true))
-        assertTrue(s.repo.planTask(service.copy(gDay = "2026-12-05", gRecurring = true), Plan(ms(6, 14, 0), ms(6, 15, 0), false), quiet = true))
-        assertTrue(s.calls.none { it.contains("time") && it.startsWith("PUT") })
-        assertEquals("2026-12-06T14:00:00+01:00", s.repo.planning.value.plans["t1"]?.ps)
+        assertEquals(listOf("""PATCH gtasks {"due":"2026-12-06T00:00:00.000Z"}"""), s.calls)
+        assertNull(s.repo.planning.value.plans["t1"])
+        assertFalse(s.repo.planTask(service.copy(gDay = "2026-12-05", gRecurring = true), Plan(ms(7, 14, 0), ms(7, 15, 0), false), quiet = true))
+        assertEquals(1, s.calls.size)
+        assertEquals(listOf<Notice>(Notice.ReadOnlyPlanning), s.notices)
         s.scope.cancel()
     }
 
     @Test
-    fun `a failed write is shown and the time stays in Planner`() = runBlocking {
+    fun `a failed write is shown and nothing is kept in Planner`() = runBlocking {
         val s = Setup({ HttpResponse(200, connected) }, { HttpResponse(502, """{"error":"unknown_outcome"}""") })
         s.repo.loadGtaskTimes(force = true)
-        assertTrue(s.repo.planTask(service.copy(gDay = "2026-12-05"), Plan(ms(6, 14, 0), ms(6, 15, 0), false), quiet = true))
+        assertFalse(s.repo.planTask(service.copy(gDay = "2026-12-05"), Plan(ms(6, 14, 0), ms(6, 15, 0), false), quiet = true))
         assertEquals(listOf<Notice>(Notice.GoogleTimeFailed(GttError.UNKNOWN)), s.notices)
-        assertEquals("2026-12-06T14:00:00+01:00", s.repo.planning.value.plans["t1"]?.ps)
-        s.scope.cancel()
-    }
-
-    @Test
-    fun `a repeating task's refusal is not shown`() = runBlocking {
-        val s = Setup({ HttpResponse(200, connected) }, { HttpResponse(409, """{"error":"recurring"}""") })
-        s.repo.loadGtaskTimes(force = true)
-        s.repo.planTask(service.copy(gDay = "2026-12-05"), Plan(ms(6, 14, 0), ms(6, 15, 0), false), quiet = true)
-        assertTrue(s.notices.isEmpty())
+        assertNull(s.repo.planning.value.plans["t1"])
+        assertTrue(s.calls.none { it.startsWith("PATCH") })
         s.scope.cancel()
     }
 
@@ -229,9 +220,10 @@ class GtaskTimesRepoTest {
         val t = deadline.copy(id = "gtasks:a2", title = "Afval", gOnly = true, gRecurring = true, gDay = "2026-12-06")
         assertFalse(s.repo.completeGoogleTask(t))
         assertFalse(s.repo.deleteGoogleTask(t))
-        assertTrue(s.repo.updateGoogleTask(t, JsonObject(emptyMap()), t))
-        assertTrue(s.repo.planTask(t.copy(planWhere = TaskDates.SERVICE, serviceDate = "2026-12-06"), Plan(ms(6, 14, 0), ms(6, 15, 0), false), quiet = true))
-        assertTrue(s.calls.none { it.contains("gtasks") })
+        assertFalse(s.repo.updateGoogleTask(t, JsonObject(mapOf("title" to JsonPrimitive("X"))), t.copy(title = "X")))
+        // Its planning in Google's date is read-only too (Wim, 2026-12-04).
+        assertFalse(s.repo.planTask(t.copy(planWhere = TaskDates.SERVICE, serviceDate = "2026-12-06"), Plan(ms(6, 14, 0), ms(6, 15, 0), false), quiet = true))
+        assertTrue(s.calls.none { it.contains("gtasks") || it.startsWith("PUT") })
         s.scope.cancel()
     }
 }

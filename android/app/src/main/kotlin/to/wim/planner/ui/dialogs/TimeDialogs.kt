@@ -96,6 +96,8 @@ import androidx.compose.ui.unit.dp
 import to.wim.planner.R
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.NotionSource
+import to.wim.planner.data.model.GoogleTasksSource
+import to.wim.planner.data.model.TaskSource
 import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TimeEntry
@@ -745,15 +747,25 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         fields = defs
         values = ExtraFields.initialValues(defs)
     }
-    val slots = PlanForm.slotChoices(model.data.events, model.settings, target?.first?.id, model.now, null)
+    // Only the fields the service keeps (Wim, 2026-12-04): no deadline where the source's one date
+    // is the planning or the Notion database has none; for Google Tasks' date as the planning a time
+    // only with Google Tasks times.
+    var hasDeadline by remember { mutableStateOf(true) }
+    LaunchedEffect(target?.first?.id, target?.second?.key) {
+        val (p, src) = target ?: return@LaunchedEffect
+        hasDeadline = vm.repo.newTaskHasDeadline(p.id, src.key)
+    }
+    val gtt by vm.gtaskTimes.collectAsState()
+    val dayOnly = (target?.second as? GoogleTasksSource)?.dateIs == TaskSource.PLANNING && gtt?.connected != true
+    val slots = if (dayOnly) emptyList() else PlanForm.slotChoices(model.data.events, model.settings, target?.first?.id, model.now, null)
     val canAdd = target != null && title.isNotBlank() && !saving && fields != null && PlanForm.valid(planFields)
     val add = add@{
         val (p, src) = target ?: return@add
         if (!canAdd) return@add
         saving = true
         val picked = slot
-        val pl = if (picked != null) Plan(picked.start, picked.end, false) else PlanForm.plan(planFields, zone)
-        vm.createTask(p.id, src.key, title.trim(), link.trim().ifEmpty { null }, deadline, pl, fields.orEmpty(), values, deadlineMinute = deadlineMinute.takeIf { NewKinds.deadlineHasTime(src) }, slotKey = picked?.key) { ok ->
+        val pl = if (picked != null) Plan(picked.start, picked.end, false) else PlanForm.plan(if (dayOnly) planFields.copy(start = null, end = null) else planFields, zone)
+        vm.createTask(p.id, src.key, title.trim(), link.trim().ifEmpty { null }, deadline.takeIf { hasDeadline }, pl, fields.orEmpty(), values, deadlineMinute = deadlineMinute.takeIf { hasDeadline && NewKinds.deadlineHasTime(src) }, slotKey = picked?.key) { ok ->
             saving = false
             if (!ok) return@createTask
             if (start.link != null) {
@@ -805,18 +817,18 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
                 contentPadding = PaddingValues(0.dp),
             )
         }
-        SheetRow(Icons.Outlined.Flag) {
+        if (hasDeadline) SheetRow(Icons.Outlined.Flag) {
             Text(stringResource(R.string.field_deadline), Modifier.weight(1f))
             DatePickerButton(stringResource(R.string.field_deadline), deadline, deadline?.let(Format::dayMedium) ?: stringResource(R.string.none), { deadline = it })
             if (deadline != null) IconButton(onClick = { deadline = null; deadlineMinute = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
         }
-        if (NewKinds.deadlineHasTime(target?.second)) {
+        if (hasDeadline && NewKinds.deadlineHasTime(target?.second)) {
             SheetRow(null) {
                 Text(stringResource(R.string.field_deadline_time), Modifier.weight(1f))
                 DeadlineTimeButton(deadlineMinute, enabled = deadline != null, onChange = { deadlineMinute = it })
             }
         }
-        PlanRows(planFields, { planFields = it }, slot, { slot = it }, slots, model)
+        PlanRows(planFields, { planFields = it }, slot, { slot = it }, slots, model, dayOnly)
         val defs = fields
         if (defs == null) {
             SheetRow(null) { CircularProgressIndicator(Modifier.size(24.dp)) }
@@ -844,7 +856,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
  * day), Einde and the project's time slots.
  */
 @Composable
-private fun PlanRows(f: PlanFields, onFields: (PlanFields) -> Unit, slot: CalEvent?, onSlot: (CalEvent?) -> Unit, slots: List<CalEvent>, model: CalendarModel) {
+private fun PlanRows(f: PlanFields, onFields: (PlanFields) -> Unit, slot: CalEvent?, onSlot: (CalEvent?) -> Unit, slots: List<CalEvent>, model: CalendarModel, dayOnly: Boolean = false) {
     val zone = model.zone
     SheetRow(Icons.Outlined.Schedule) {
         Text(stringResource(R.string.planning), Modifier.weight(1f))
@@ -868,7 +880,7 @@ private fun PlanRows(f: PlanFields, onFields: (PlanFields) -> Unit, slot: CalEve
                 }
             }
         }
-    } else if (slot == null) {
+    } else if (slot == null && !dayOnly) {
         val start = f.start
         SheetRow(null) {
             Text(stringResource(R.string.field_start), Modifier.weight(1f))

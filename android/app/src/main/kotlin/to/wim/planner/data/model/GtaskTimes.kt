@@ -67,10 +67,50 @@ data class GttHints(val lists: List<String>, val email: String)
  */
 object GtaskTimes {
     /**
-     * A Google task planned in Google Tasks itself: Google keeps no end, so Planner shows only the
-     * start (Wim, 2026-12-04). Planned in Planner (a conscious choice), it keeps its end.
+     * A task planned in its service's one date (ClickUp's or Google's due date): the service keeps
+     * no end, so Planner shows only the start (Wim, 2026-12-04); its block is an hour long.
      */
-    fun startOnly(task: Task?): Boolean = task != null && task.kind == SourceKind.GTASKS && task.planIn == TaskDates.SERVICE
+    fun startOnly(task: Task?): Boolean = task != null && task.planIn == TaskDates.SERVICE
+
+    /** What Planner can change of a planning or deadline: day and time, a day, or nothing. */
+    enum class Access { ALL, DAY, NONE }
+
+    /**
+     * Whether Google's sync service (Google Tasks times) can write this task's time: connected, and
+     * the task is in its last answer. A repeating task never (the server refuses it).
+     */
+    fun timeWritable(task: Task?, connected: Boolean, index: GttIndex?): Boolean =
+        connected && index != null && task != null && task.kind == SourceKind.GTASKS && !task.gOnly && !task.gRecurring && index.byId.containsKey(task.rawId)
+
+    /**
+     * What Planner can change of a task's planning (Wim, 2026-12-04: "what can't be written to the
+     * service is read-only, for every service"; only a planning the service has no field for lives
+     * in Planner). The same rule as Windows' planAccess:
+     * - Notion with a planning property, or planning in Planner: everything.
+     * - ClickUp's due date as the planning: everything (a day or a moment).
+     * - Google Tasks' date as the planning: a repeating task nothing (the Tasks API can't change
+     *   it); a time only where Google Tasks times can write it, else the day.
+     */
+    fun planAccess(task: Task?, connected: Boolean = false, index: GttIndex? = null): Access = when {
+        task == null -> Access.NONE
+        task.kind == SourceKind.NOTION && task.planIn == TaskDates.NOTION && task.planProp == null -> Access.NONE
+        task.kind != SourceKind.GTASKS || task.planIn != TaskDates.SERVICE -> Access.ALL
+        task.gOnly || task.gRecurring -> Access.NONE
+        timeWritable(task, connected, index) -> Access.ALL
+        else -> Access.DAY
+    }
+
+    /**
+     * What Planner can change of a task's deadline, by the same rule: Notion and ClickUp the day
+     * and time; Google Tasks the day (a time with Google Tasks times), a repeating task nothing.
+     */
+    fun deadlineAccess(task: Task?, connected: Boolean = false, index: GttIndex? = null): Access = when {
+        task == null -> Access.NONE
+        task.kind != SourceKind.GTASKS -> Access.ALL
+        task.gOnly || task.gRecurring -> Access.NONE
+        timeWritable(task, connected, index) -> Access.ALL
+        else -> Access.DAY
+    }
 
     /** Where the user gets the temporary sign-in token. */
     const val EMBEDDED_SETUP = "https://accounts.google.com/EmbeddedSetup"
@@ -142,44 +182,34 @@ object GtaskTimes {
     /**
      * A Google Tasks task with Google's real time applied. Google's day is kept as [Task.gDay] so this
      * can be applied again. With the planning model ([TaskDates.SERVICE]) the time becomes the
-     * planning, as long as the plan's length (1 hour without one); otherwise the deadline gets it.
+     * planning (shown as its start only, the block an hour long); otherwise the deadline gets it.
+     * [Task.gRecurring]: the task repeats, so its date and time are read-only in Planner.
      */
-    fun withGoogleTime(task: Task, index: GttIndex?, plans: Map<String, PlanValues>, zone: ZoneId): Task {
+    fun withGoogleTime(task: Task, index: GttIndex?, zone: ZoneId): Task {
         if (task.kind != SourceKind.GTASKS) return task
         val day = if (task.planIn == TaskDates.SERVICE) task.serviceDate else task.gDay ?: task.deadline?.takeIf { Dates.isDateOnly(it) }
         val entry = googleEntry(index, task, day) ?: return task
         val out = task.copy(gDay = day, gRecurring = entry.recurring)
-        // A repeating task keeps the planning Planner gave it: Google's time can't be changed from
-        // Planner, so Planner's own day and time win over it (Wim, 2026-12-04).
-        val own = if (task.planIn == TaskDates.SERVICE && entry.recurring) TaskDates.planOf(task, plans) else null
-        if (own?.ps != null) return out.copy(ps = own.ps, pe = own.pe)
         if (entry.time == null || entry.at == null) return out
         val at = entry.at * 1000
         if (task.planIn == TaskDates.SERVICE) {
-            val plan = TaskDates.planOf(task, plans)
-            val start = plan?.ps?.takeIf { !Dates.isDateOnly(it) }?.let { Dates.parse(it, zone) }
-            val end = plan?.pe?.let { Dates.parse(it, zone) }
-            val minutes = if (start != null && end != null && end > start) (end - start) / Dates.MINUTE else 60L
-            return out.copy(ps = Dates.offsetIso(at, zone), pe = Dates.offsetIso(at + minutes * Dates.MINUTE, zone), gTime = entry.time)
+            return out.copy(ps = Dates.offsetIso(at, zone), pe = Dates.offsetIso(at + 60 * Dates.MINUTE, zone), gTime = entry.time)
         }
         return out.copy(deadline = Dates.dayOf(at, zone).toString(), deadlineFull = Dates.offsetIso(at, zone), gTime = entry.time)
     }
 
     /**
      * A loaded Google Tasks task applied again with a newer [index] (or none): first back to what
-     * Google's API and Planner's plans give, then Google's time.
+     * Google's API gives, then Google's time.
      */
-    fun reapply(task: Task, index: GttIndex?, plans: Map<String, PlanValues>, zone: ZoneId): Task {
+    fun reapply(task: Task, index: GttIndex?, zone: ZoneId): Task {
         if (task.kind != SourceKind.GTASKS) return task
         val base = when {
-            task.planIn == TaskDates.SERVICE && task.serviceDate != null -> {
-                val (ps, pe) = TaskDates.withPlannerTime(task.serviceDate, TaskDates.planOf(task, plans), zone)
-                task.copy(ps = ps, pe = pe)
-            }
+            task.planIn == TaskDates.SERVICE && task.serviceDate != null -> task.copy(ps = task.serviceDate, pe = null)
             task.planIn != TaskDates.SERVICE && task.gDay != null -> task.copy(deadline = task.gDay, deadlineFull = task.gDay)
             else -> task
         }.copy(gDay = null, gRecurring = false, gTime = null)
-        return withGoogleTime(base, index, plans, zone)
+        return withGoogleTime(base, index, zone)
     }
 
     /** The day and time (`HH:MM`, null for a whole day) to write for a planning or deadline [value]. */
@@ -192,7 +222,7 @@ object GtaskTimes {
 
     /** [state] after Google took [day] and [time] for [task]: the old time doesn't come back on the next match. */
     fun written(state: GttState, task: Task, day: String, time: String?, at: Long?): GttState {
-        val entry = googleEntry(index(state.tasks), task, task.gDay) ?: return state
+        val entry = index(state.tasks).byId[task.rawId] ?: return state
         val updated = entry.copy(date = day, time = time, at = at?.let { it / 1000 })
         return state.copy(tasks = state.tasks + (entry.id to updated))
     }

@@ -151,9 +151,19 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             if (task.kind == SourceKind.GTASKS) NewKinds.deadlineMinute(task.deadlineFull, zone) else null,
         )
     }
-    // Google Tasks keeps a deadline's time only with Google Tasks times connected, and not for a repeating task.
+    // What can't be written to the service is read-only (Wim, 2026-12-04). Google Tasks keeps a time
+    // only through Google Tasks times, and nothing of a repeating task can change here.
     val gtt by vm.gtaskTimes.collectAsState()
-    val gtTime = task.kind == SourceKind.GTASKS && gtt?.connected == true && !task.gRecurring && task.gDay != null
+    val planAccess = remember(task, gtt) { vm.repo.planAccess(task) }
+    val dlAccess = remember(task, gtt) { vm.repo.deadlineAccess(task) }
+    val gtTime = task.kind == SourceKind.GTASKS && dlAccess == GtaskTimes.Access.ALL
+    val whenHint = when {
+        task.kind != SourceKind.GTASKS -> null
+        task.gOnly -> stringResource(R.string.gtasks_repeating_only)
+        task.gRecurring -> stringResource(R.string.gtasks_repeating_when)
+        planAccess == GtaskTimes.Access.DAY -> stringResource(R.string.gtasks_day_only)
+        else -> null
+    }
     var schema by form::schema
     var loaded by form::loaded
     var failed by form::failed
@@ -360,10 +370,11 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         deadlineMinute = dlMin,
                         withTime = true,
                         onDeadlineMinute = { m -> dlProp?.let { values[it] = NewKinds.deadlineValue(dlDay, m, zone) } },
+                        planAccess = planAccess,
                     )
                 }
-                SourceKind.GTASKS -> WhenSection(task, model, planDraft, slots, meeting, gtDue, !task.calendarOnly && !task.gOnly, { gtDue = it; if (it == null) gtDueMin = null }, { vm.repo.ownMinutes(task) }, gtDueMin, gtTime, { gtDueMin = it })
-                SourceKind.CLICKUP -> WhenSection(task, model, planDraft, slots, meeting, cuDue, !task.calendarOnly, { cuDue = it; if (it == null) cuDueMin = null }, { vm.repo.ownMinutes(task) }, cuDueMin, true, { cuDueMin = it })
+                SourceKind.GTASKS -> WhenSection(task, model, planDraft, slots, meeting, gtDue, !task.calendarOnly, { gtDue = it; if (it == null) gtDueMin = null }, { vm.repo.ownMinutes(task) }, gtDueMin, gtTime, { gtDueMin = it }, planAccess, dlAccess != GtaskTimes.Access.NONE, whenHint)
+                SourceKind.CLICKUP -> WhenSection(task, model, planDraft, slots, meeting, cuDue, !task.calendarOnly, { cuDue = it; if (it == null) cuDueMin = null }, { vm.repo.ownMinutes(task) }, cuDueMin, true, { cuDueMin = it }, planAccess)
             }
         }
         when {
@@ -450,7 +461,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             }
             task.kind == SourceKind.GTASKS -> {
                 SectionTitle(stringResource(R.string.task_properties), place = Place.GTASKS)
-                // A repeating task only Google's sync service shows: the Tasks API can't change it, so it is only planned here.
+                // A repeating task only Google's sync service shows: the Tasks API can't change it (read-only).
                 val gOnly = task.gOnly
                 TileGroup {
                 OutlinedTextField(
@@ -460,14 +471,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     label = { Text(stringResource(R.string.field_title)) },
                     modifier = Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 8.dp),
                 )
-                if (gOnly) {
-                    Text(
-                        stringResource(R.string.gtasks_repeating_only),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 12.dp),
-                    )
-                } else {
+                if (!gOnly) {
                     OutlinedTextField(
                         gtNotes,
                         { gtNotes = it },
@@ -575,10 +579,16 @@ private fun WhenSection(
     deadlineMinute: Int? = null,
     withTime: Boolean = false,
     onDeadlineMinute: (Int?) -> Unit = {},
+    planAccess: GtaskTimes.Access = GtaskTimes.Access.ALL,
+    deadlineEditable: Boolean = true,
+    hint: String? = null,
 ) {
     val zone = model.zone
     val f = draft.fields
-    val canPlan = !(task.planIn == TaskDates.NOTION && task.planProp == null)
+    // What the service can't hold is read-only (Wim, 2026-12-04): shown as text; where only a day
+    // can be written, no start, end or time slot.
+    val canPlan = planAccess != GtaskTimes.Access.NONE
+    val dayOnly = planAccess == GtaskTimes.Access.DAY
     // Where the planning is kept: Planner itself, or the task's service (its one date).
     val planPlace = when (task.planIn) {
         TaskDates.PLANNER -> Place.PLANNER
@@ -587,10 +597,27 @@ private fun WhenSection(
     }
     SectionTitle(stringResource(R.string.section_when), place = planPlace)
     TileGroup {
-    if (hasDeadline) DateRow(stringResource(R.string.field_deadline), deadline, stringResource(R.string.none), stringResource(R.string.action_clear), onDeadline)
-    if (hasDeadline && withTime) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (hint != null) {
+        Text(
+            hint,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 12.dp),
+        )
+    }
+    if (hasDeadline && !deadlineEditable) {
+        val day = Dates.parseDay(task.deadline)
+        val minute = NewKinds.deadlineMinute(task.deadlineFull, zone)
+        ReadOnlyRow(stringResource(R.string.field_deadline), day?.let { Format.dayMedium(it) + (minute?.let { m -> ", " + Format.minuteLabel(m) } ?: "") } ?: stringResource(R.string.none))
+    }
+    if (hasDeadline && deadlineEditable) DateRow(stringResource(R.string.field_deadline), deadline, stringResource(R.string.none), stringResource(R.string.action_clear), onDeadline)
+    if (hasDeadline && deadlineEditable && withTime) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.field_deadline_time), Modifier.weight(1f))
         DeadlineTimeButton(deadlineMinute, enabled = deadline != null, onChange = onDeadlineMinute)
+    }
+    if (!canPlan && f.day != null) {
+        val time = f.start?.let { st -> ", " + Format.minuteLabel(st) + if (!GtaskTimes.startOnly(task) && f.end != null) "–" + Format.minuteLabel(f.end!! % (24 * 60)) else "" } ?: ""
+        ReadOnlyRow(stringResource(R.string.planning), Format.dayMedium(f.day!!) + time)
     }
     if (canPlan) {
     DateRow(stringResource(R.string.planning), f.day, stringResource(R.string.not_planned), stringResource(R.string.action_unplan)) { day ->
@@ -615,7 +642,7 @@ private fun WhenSection(
                 SuggestionChip(onClick = { draft.fields = PlanForm.withDay(f, day) }, label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp))
             }
         }
-    } else if (draft.slot == null) {
+    } else if (draft.slot == null && !dayOnly) {
         val start = f.start
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.field_start), Modifier.weight(1f))
@@ -637,7 +664,7 @@ private fun WhenSection(
             if (!PlanForm.valid(f)) Text(stringResource(R.string.error_end_before_start), Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.error)
         }
     }
-    if (slots.isNotEmpty()) {
+    if (slots.isNotEmpty() && !dayOnly) {
         ChoiceField(
             label = stringResource(R.string.kind_slot),
             value = draft.slot?.let { slotLabel(it, zone) } ?: stringResource(R.string.none),
@@ -665,6 +692,15 @@ private fun WhenSection(
         }
     }
     }
+    }
+}
+
+/** A label with a value that can't be changed here. */
+@Composable
+private fun ReadOnlyRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

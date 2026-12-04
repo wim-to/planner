@@ -5,9 +5,9 @@
 import { create } from 'zustand';
 import { createGoogle, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
 import { accountKnown, createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
-import { createGoogleTasks, dueFromGoogle, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
+import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
 import { createNotion, dateProps, dateValue, pageTitle, statusInfo, taskFromPage } from '../lib/notion.js';
-import { sourceDateModel, withDateModel, withPlannerTime } from '../lib/taskDates.js';
+import { sourceDateModel, withDateModel } from '../lib/taskDates.js';
 import { linkedMap, missingLinked, normalizeFilter, notionFacets, pageKey } from '../lib/facets.js';
 import { normalizeDates } from '../lib/taskRange.js';
 import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
@@ -20,7 +20,7 @@ import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPag
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
-import { createGtaskTimesClient, errorKey as gttErrorKey, googleEntry, googleOnlyTasks, timesIndex, withGoogleTime } from '../lib/gtasktimes.js';
+import { createGtaskTimesClient, deadlineAccess, errorKey as gttErrorKey, googleOnlyTasks, googleTimeWritable, planAccess, timesIndex, withGoogleTime } from '../lib/gtasktimes.js';
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
@@ -117,7 +117,7 @@ function googleOnlyOf(list, src, p, plans) {
   if (!gttTimes) return [];
   return googleOnlyTasks(list, gttTimes)
     .map((x) => taskFromGoogleTasks(x, { projectId: p.id, listId: src.id, listName: src.title, plans }))
-    .map((x) => withGoogleTime(withDateModel(x, sourceDateModel(src), plans), gttIndex, plans));
+    .map((x) => withGoogleTime(withDateModel(x, sourceDateModel(src), plans), gttIndex));
 }
 let gttAt = 0;
 const GTT_EVERY_MS = 5 * 60 * 1000;
@@ -1045,7 +1045,7 @@ export const useStore = create((set, get) => {
                   list = raw
                     .map((x) => taskFromGoogleTasks(x, { projectId: p.id, listId: src.id, listName: src.title, plans }))
                     .filter((x) => !x.done || src.openOnly === false)
-                    .map((x) => withGoogleTime(withDateModel(x, sourceDateModel(src), plans), gttIndex, plans));
+                    .map((x) => withGoogleTime(withDateModel(x, sourceDateModel(src), plans), gttIndex));
                   list = [...list, ...googleOnlyOf(list, src, p, plans)];
                 } else {
                   const { user, teams } = await get().ensureClickUp(acct);
@@ -1102,14 +1102,28 @@ export const useStore = create((set, get) => {
       const plans = get().planning.plans;
       set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { ...v, list: v.list.map((x) => {
         if (x.planWhere === 'planner') return { ...x, ps: plans[x.id]?.ps || null, pe: plans[x.id]?.pe || null };
-        if (x.planWhere === 'service' && x.src === 'gtasks' && x.serviceDate !== undefined) return withGoogleTime({ ...x, ...withPlannerTime(x.serviceDate, plans[x.id]) }, gttIndex, plans);
-        if (x.src === 'gtasks') return withGoogleTime(x, gttIndex, plans);
+        if (x.src === 'gtasks') return withGoogleTime(x, gttIndex);
         return x;
       }) }])) }));
     },
 
+    /** What Planner can change of a task's planning: 'all', 'day' or 'none' (lib/gtasktimes.js). */
+    planAccess: (task) => planAccess(task, { timesConnected: !!get().gtaskTimes?.connected, index: gttIndex }),
+    /** What Planner can change of a task's deadline: 'all', 'day' or 'none'. */
+    deadlineAccess: (task) => deadlineAccess(task, { timesConnected: !!get().gtaskTimes?.connected, index: gttIndex }),
     /** Writes a task's planning where it lives: Notion's planning property or Planner's plan. */
     async setPlanning(task, ps, pe) {
+      // What the service can't hold is read-only (Wim, 2026-12-04): a read-only planning stays as
+      // it is, and where only a day can be written a time is left off.
+      const access = get().planAccess(task);
+      if (access === 'none') {
+        toast(t('task.readOnlyPlanning'), 'error');
+        return false;
+      }
+      if (access === 'day' && ps && !isDateOnly(ps)) {
+        ps = ymd(parseAny(ps));
+        pe = null;
+      }
       const prev = { ps: task.ps, pe: task.pe };
       patchTask(task.key, { ps, pe });
       try {
@@ -1119,21 +1133,22 @@ export const useStore = create((set, get) => {
         } else if (task.planWhere === 'service') {
           // The service's one date is the planning: a day, or the start moment.
           if (task.src === 'gtasks') {
-            // A task only Google's sync service shows keeps Google's day; its time goes in the plans.
-            if (!task.gOnly) await GT(task.acct).patch(task.listId, task.id, { due: dueToGoogle(ps || null) });
-            // Google's API keeps the day only. With Google Tasks times connected, the time goes to
-            // Google too (not for a repeating task); otherwise, or when that fails, it stays in
-            // Planner's plans document (withPlannerTime). The plan keeps the length either way.
-            const inGoogle = ps && (!isDateOnly(ps) || task.gTime) ? await get().writeGoogleTime(task, ps) : false;
-            const planning = structuredClone(get().planning);
-            // A repeating task keeps its whole planning in Planner, a day too (Google's stays as it is).
-            if (ps && (task.gRecurring || !isDateOnly(ps)) && !(inGoogle && !pe)) planning.plans[task.id] = { ps, pe: pe || null };
-            else delete planning.plans[task.id];
-            if (JSON.stringify(planning.plans[task.id]) !== JSON.stringify(get().planning.plans[task.id])) {
+            // Google's API keeps the day; the time goes to Google through Google Tasks times
+            // (planAccess 'all'), or not at all. A plan left from before goes.
+            // Google Tasks times writes the day and time together (also a day that drops a time).
+            if (ps && (!isDateOnly(ps) || task.gTime)) {
+              if (!(await get().writeGoogleTime(task, ps))) {
+                patchTask(task.key, prev);
+                return false;
+              }
+            } else await GT(task.acct).patch(task.listId, task.id, { due: dueToGoogle(ps || null) });
+            if (get().planning.plans[task.id]) {
+              const planning = structuredClone(get().planning);
+              delete planning.plans[task.id];
               set({ planning });
               docs.planning.change(planning);
             }
-            if (!task.gOnly) patchTask(task.key, { serviceDate: ps ? dueFromGoogle(dueToGoogle(ps)) : null });
+            patchTask(task.key, !ps || isDateOnly(ps) ? { serviceDate: ps || null, pe: null, gTime: null } : { serviceDate: ymd(parseAny(ps)), pe: offsetISO(addMinutes(parseAny(ps), 60)), gTime: hm(parseAny(ps)) });
           }
           else await CU(task.acct).update(task.id, dueToClickUp(ps || null, get().cu[task.acct || '0']?.user?.timezone));
         } else {
@@ -1202,14 +1217,20 @@ export const useStore = create((set, get) => {
           const body = {};
           if (changes.title !== undefined) body.title = changes.title;
           if (changes.notes !== undefined) body.notes = changes.notes;
-          if (changes.deadline !== undefined) body.due = dueToGoogle(changes.deadline || null);
-          if (!task.gOnly) await GT(task.acct).patch(task.listId, task.id, body);
-          // The time goes to Google with Google Tasks times connected; the day alone otherwise.
-          // A day alone also goes there when Google had a time, so the old time doesn't stay.
-          const wrote = !!changes.deadline && (!isDateOnly(changes.deadline) || !!task.gTime) && (await get().writeGoogleTime(task, changes.deadline));
-          const timed = wrote && !isDateOnly(changes.deadline);
-          if (changes.deadline !== undefined && !timed) changes = { ...changes, deadline: body.due ? body.due.slice(0, 10) : null };
-          if (changes.deadline !== undefined) changes = { ...changes, gDay: changes.deadline ? String(changes.deadline).slice(0, 10) : null, ...(timed ? {} : { gTime: null }) };
+          // Nothing of a task the Tasks API can't change, nor a read-only deadline, is written
+          // (Wim, 2026-12-04: what can't be written to the service is read-only).
+          if (task.gOnly || (changes.deadline !== undefined && get().deadlineAccess(task) === 'none')) throw new Error(t('gtasks.repeatingOnly'));
+          const dl = changes.deadline;
+          // A time goes to Google through Google Tasks times (day and time together); so does a
+          // day that drops the time Google had. A day alone goes through the Tasks API.
+          const viaTimes = !!dl && (!isDateOnly(dl) || !!task.gTime);
+          if (dl !== undefined && !viaTimes) body.due = dueToGoogle(dl || null);
+          if (Object.keys(body).length) await GT(task.acct).patch(task.listId, task.id, body);
+          if (viaTimes && !(await get().writeGoogleTime(task, dl))) return false;
+          if (dl !== undefined) {
+            const timed = viaTimes && !isDateOnly(dl);
+            changes = { ...changes, deadline: dl ? (timed ? dl : String(dl).slice(0, 10)) : null, gDay: dl ? String(dl).slice(0, 10) : null, gTime: timed ? hm(parseAny(dl)) : null };
+          }
         } else {
           const body = {};
           if (changes.title !== undefined) body.name = changes.title;
@@ -1294,7 +1315,14 @@ export const useStore = create((set, get) => {
           const due = src.dateIs === 'planning' ? ps : deadline;
           const created = await GT(googleAcctOf(src)).create(src.id, { title: title.trim(), ...(due ? { due: dueToGoogle(due) } : {}) });
           if (created && created.id) made = taskKey('gtasks', created.id);
-          if (ps && (src.dateIs !== 'planning' || !isDateOnly(ps)) && created && created.id) planInPlanner(created.id, ps, pe);
+          if (ps && src.dateIs !== 'planning' && created && created.id) planInPlanner(created.id, ps, pe);
+          // A planned time goes to Google through Google Tasks times, never into Planner's plans.
+          if (ps && src.dateIs === 'planning' && !isDateOnly(ps) && created && created.id && !isTempId(created.id)) {
+            if (get().gtaskTimes?.connected) {
+              await api.gtasktimes.setTime(created.id, ymd(parseAny(ps)), hm(parseAny(ps)), Intl.DateTimeFormat().resolvedOptions().timeZone).catch((e) => toast(t('gtt.writeFailed', { error: t(gttErrorKey(e)) }), 'error'));
+              await get().loadGtaskTimes(true);
+            } else toast(t('gtt.timeNotSaved'), 'error');
+          }
           if (created && isTempId(created.id)) offlineTask = withDateModel(taskFromGoogleTasks(created, { projectId, listId: src.id, listName: src.title, plans: get().planning.plans }), sourceDateModel(src), get().planning.plans);
         } else {
           if (src.level !== 'list') throw new Error(t('quickAdd.needList'));
@@ -2277,24 +2305,28 @@ export const useStore = create((set, get) => {
     /**
      * Writes a Google Tasks task's day and time (a whole day for a date) to Google through the
      * Planner server, when Google Tasks times is connected and the task doesn't repeat. True when
-     * Google now holds it; a failure is shown, and the caller keeps the time in Planner instead.
+     * Google now holds it; a failure is shown, and nothing is kept in Planner instead (read-only
+     * rule, Wim 2026-12-04).
      */
     async writeGoogleTime(task, ps) {
       const answer = get().gtaskTimes;
-      if (!answer || !answer.connected || task.gRecurring || !task.gDay) return false;
+      if (!answer || !googleTimeWritable(task, answer.connected, gttIndex)) {
+        toast(t('gtt.timeNotSaved'), 'error');
+        return false;
+      }
       const day = isDateOnly(ps) ? ps : ymd(parseAny(ps));
       const time = isDateOnly(ps) ? null : hm(parseAny(ps));
       try {
         await api.gtasktimes.setTime(task.id, day, time, Intl.DateTimeFormat().resolvedOptions().timeZone);
         // What Google holds now, so the next match doesn't put the old time back.
-        const entry = googleEntry(gttIndex, task, task.gDay);
+        const entry = gttIndex.byId.get(task.id);
         if (entry) {
           Object.assign(entry, { date: day, time, at: time ? Math.round(parseAny(ps).getTime() / 1000) : null });
           gttIndex = timesIndex(answer.tasks);
         }
         return true;
       } catch (e) {
-        if (e.code !== 'recurring' && e.code !== 'not_found') toast(t('gtt.writeFailed', { error: t(gttErrorKey(e)) }), 'error');
+        toast(t('gtt.writeFailed', { error: t(gttErrorKey(e)) }), 'error');
         return false;
       }
     },

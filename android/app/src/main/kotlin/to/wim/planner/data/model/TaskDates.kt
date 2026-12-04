@@ -85,28 +85,12 @@ object TaskDates {
             PLANNER -> planOf(task, plans).let { p -> t.copy(ps = p?.ps, pe = p?.pe) }
             SERVICE -> {
                 val day = task.deadlineFull ?: task.deadline
-                val (ps, pe) = if (task.kind == SourceKind.GTASKS) withPlannerTime(day, planOf(task, plans)) else day to null
-                t.copy(ps = ps, pe = pe, deadline = null, deadlineFull = null, serviceDate = if (task.kind == SourceKind.GTASKS) day else null)
+                // Google keeps a day here (a time only through Google Tasks times): never a time of
+                // Planner's own (Wim, 2026-12-04: what can't be written to the service is read-only).
+                t.copy(ps = day, pe = null, deadline = null, deadlineFull = null, serviceDate = if (task.kind == SourceKind.GTASKS) day else null)
             }
             else -> t
         }
-    }
-
-    /**
-     * Google Tasks keeps only a day (its API can't read or write a time, Wim 2026-12-03), so a time
-     * planned in Planner is kept in the plans document next to Google's day. The time goes onto
-     * Google's day, also when the day was moved in Google; without a plan, or a plan for a whole
-     * day, the task stays a whole day. The same rule as Windows' withPlannerTime.
-     */
-    fun withPlannerTime(day: String?, plan: PlanValues?, zone: ZoneId = ZoneId.systemDefault()): Pair<String?, String?> {
-        if (day == null || day.length != 10 || plan?.ps == null || plan.ps.length == 10) return day to null
-        val start = runCatching { OffsetDateTime.parse(plan.ps) }.getOrNull() ?: return day to null
-        val end = plan.pe?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() }
-        val date = runCatching { LocalDate.parse(day) }.getOrNull() ?: return day to null
-        val at = date.atTime(start.atZoneSameInstant(zone).toLocalTime().withSecond(0).withNano(0)).atZone(zone)
-        val minutes = end?.let { Duration.between(start, it).toMinutes() }?.takeIf { it > 0 } ?: 60L
-        val ms = at.toInstant().toEpochMilli()
-        return Dates.offsetIso(ms, zone) to Dates.offsetIso(ms + minutes * 60_000L, zone)
     }
 
     /** The tasks that belong in Taken and the sidebar (not the calendar-only ones). */

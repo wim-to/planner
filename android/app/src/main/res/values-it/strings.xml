@@ -291,6 +291,9 @@
     <string name="gtasks_pick_list">Scegli un elenco</string>
     <string name="gtasks_no_lists">Nessun elenco</string>
     <string name="gtasks_repeating_only">Completa o modifica questa attività ricorrente in Google Tasks.</string>
+    <string name="gtasks_repeating_when">Data e ora di un’attività ricorrente si modificano in Google Tasks.</string>
+    <string name="gtasks_day_only">Google Tasks qui conserva solo il giorno.</string>
+    <string name="notice_read_only_planning">Modifica questa pianificazione nel servizio dell’attività.</string>
     <string name="field_notes">Note</string>
     <string name="action_complete">Completa</string>
     <string name="notice_task_completed">Attività completata</string>
@@ -579,7 +582,7 @@
     <string name="source_dates_planning_only">La data è la pianificazione: queste attività compaiono solo nel calendario, non in Attività né nella barra laterale.</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
     <string name="gtt_title">Orari reali da Google Tasks (avanzato)</string>
-    <string name="gtt_intro">Google Tasks dà a Planner solo il giorno di un’attività. Con questo, Planner legge e scrive anche l’orario, tramite il server di Planner e un accesso Google non ufficiale. Le attività ricorrenti prendono l’orario da Google, ma un orario che cambi resta in Planner.</string>
+    <string name="gtt_intro">Google Tasks dà a Planner solo il giorno di un’attività. Con questo, Planner legge e scrive anche l’orario, tramite il server di Planner e un accesso Google non ufficiale. Le attività ricorrenti prendono l’orario da Google; lo modifichi in Google Tasks.</string>
     <string name="gtt_connect">Collega…</string>
     <string name="gtt_connect_title">Collega gli orari reali di Google Tasks</string>
     <string name="gtt_warning">Questo usa un accesso non ufficiale dell’app Google Tasks. Google può fermarlo in qualsiasi momento. Per farlo, il server di Planner conserva cifrata una chiave che dà accesso a tutto il tuo account Google. Scollegare cancella la chiave.</string>
@@ -591,14 +594,14 @@
     <string name="gtt_summary">%1$s, %2$s, %3$s.</string>
     <string name="gtt_connected">Collegato: %1$s, %2$s.</string>
     <string name="gtt_disconnect_title">Scollegare gli orari reali di Google Tasks?</string>
-    <string name="gtt_disconnect_body">Il server di Planner cancella la chiave. Planner torna a salvare gli orari da solo.</string>
+    <string name="gtt_disconnect_body">Il server di Planner cancella la chiave. Le attività avranno solo il giorno.</string>
     <string name="gtt_err_refused">Google rifiuta questo accesso. Prendi un nuovo oauth_token e riprova.</string>
     <string name="gtt_err_other_account">Planner non usa elenchi di attività di questo account Google. Aggiungi prima uno dei suoi elenchi come fonte.</string>
     <string name="gtt_err_expired">Google non accetta più l’accesso. Collega di nuovo.</string>
     <string name="gtt_err_unreachable">L’accesso Google non è raggiungibile. Riprova più tardi.</string>
     <string name="gtt_err_invalid">Inserisci un indirizzo e-mail e l’oauth_token.</string>
     <string name="gtt_err_other">Qualcosa è andato storto. Riprova più tardi.</string>
-    <string name="gtt_write_failed">L’orario è solo in Planner, non in Google Tasks: %1$s</string>
+    <string name="gtt_write_failed">L’orario non è stato salvato in Google Tasks: %1$s</string>
     <string name="gtt_err_unknown">Google non mostra la modifica. Controlla in Google Tasks.</string>
     <plurals name="gtt_open_tasks">
         <item quantity="one">%1$d attività aperta</item>
