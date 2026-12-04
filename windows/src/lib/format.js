@@ -133,3 +133,20 @@ export function stepClock(hm, minutes) {
   const kept = Math.min(24 * 60 - 1, Math.max(0, next));
   return `${pad(Math.floor(kept / 60))}:${pad(kept % 60)}`;
 }
+
+/**
+ * Whether a date being typed is finished, so it can be used before the field is left. The year
+ * comes last except in YYYY-MM-DD, where the day does: "2026-12-1" may still become the 15th.
+ */
+export function dayTyped(raw, fmt) {
+  const text = String(raw || '').trim();
+  if (!text) return true;
+  return fmt === 'YYYY-MM-DD' ? /^\d{4}\D\d{1,2}\D\d{2}$/.test(text) : /\D\d{4}$/.test(text);
+}
+
+/** The same for a time: with the 12-hour clock "02:30" still waits for AM or PM. */
+export function clockTyped(raw, fmt) {
+  const text = String(raw || '').trim();
+  if (!text) return true;
+  return fmt === '12h' ? /^\d{1,2}:\d{2}\s*[ap]m$/i.test(text) : /^\d{1,2}:\d{2}$/.test(text);
+}

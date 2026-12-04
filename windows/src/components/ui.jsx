@@ -4,7 +4,7 @@ import { ArrowLeft20Regular, CalendarLtr16Regular, Checkmark16Filled, Cloud16Reg
 import { useStore } from '../store/useStore.js';
 import { intlLocale, translate } from '../i18n.js';
 import { GOOGLE_COLORS } from '../lib/settings.js';
-import { clockText, datePlaceholder, dayText, formatShortDate, formatTime, parseClock, parseDay, stepClock } from '../lib/format.js';
+import { clockText, clockTyped, datePlaceholder, dayText, dayTyped, formatShortDate, formatTime, parseClock, parseDay, stepClock } from '../lib/format.js';
 import { pushLayer } from '../lib/layers.js';
 import { radioStep, readableOn, tabWrap } from '../lib/uiHelpers.js';
 import { isDay } from '../lib/planFields.js';
@@ -258,9 +258,12 @@ function useTyped(value, onChange, show, read, complete) {
   const [text, setText] = useState(show(value));
   const focused = useRef(false);
   const shown = show(value);
+  // `left` counts the times the field was left: the text then goes back to what the form really
+  // holds, also when the form did not take what was typed (an emptied field it has no use for).
+  const [left, setLeft] = useState(0);
   useEffect(() => {
     if (!focused.current) setText(shown);
-  }, [shown]);
+  }, [shown, left]);
   const report = (v) => {
     if (v !== null && v !== (value || '')) onChange(v);
     return v;
@@ -275,7 +278,10 @@ function useTyped(value, onChange, show, read, complete) {
     },
     /** Leaving the field or Enter: take what was typed, then show it the way Planner writes it. */
     settle: (leaving) => {
-      if (leaving) focused.current = false;
+      if (leaving) {
+        focused.current = false;
+        setLeft((n) => n + 1);
+      }
       const v = report(read(text));
       setText(show(v === null ? value : v));
     },
@@ -295,7 +301,7 @@ export function DateInput({ value, onChange, className = 'input', min, max, styl
     onChange,
     (day) => dayText(day, fmt),
     (raw) => parseDay(raw, fmt),
-    (raw) => !raw.trim() || /\d{4}/.test(raw),
+    (raw) => dayTyped(raw, fmt),
   );
   const open = () => {
     const el = picker.current;
@@ -341,7 +347,7 @@ export function TimeInput({ value, onChange, step = 900, className = 'input', ..
     onChange,
     (hm) => clockText(hm, fmt),
     parseClock,
-    (raw) => !raw.trim() || /^\s*\d{1,2}:\d{2}(\s*[ap]m)?\s*$/i.test(raw),
+    (raw) => clockTyped(raw, fmt),
   );
   return (
     <input

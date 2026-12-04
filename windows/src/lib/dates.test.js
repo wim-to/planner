@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, clock, hhmm, offsetISO, parseAny, loadWindow, periodTitle, rangeInside, shiftAnchor, viewRange, weekday, ymd } from './dates.js';
+import { addDays, clock, hhmm, offsetISO, parseAny, loadWindow, periodTitle, rangeInside, shiftAnchor, shiftEnd, viewRange, weekday, ymd } from './dates.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -107,4 +107,17 @@ test('schedule view: four weeks from the chosen day, a step moves four weeks', (
 test('hhmm gives the 24-hour time of a moment for a time field', () => {
   assert.equal(hhmm(new Date(2026, 11, 3, 9, 5)), '09:05');
   assert.equal(hhmm(new Date(2026, 11, 3, 21, 47)), '21:47');
+});
+
+test('moving an item keeps its length on the clock, also over a clock change', () => {
+  // A one-day all-day event moved onto the day the clock goes back (31 Oct 2027) ends at midnight.
+  const end = shiftEnd(new Date(2027, 9, 20), new Date(2027, 9, 21), new Date(2027, 9, 31));
+  assert.equal(ymd(end), '2027-11-01');
+  assert.equal(end.getHours(), 0);
+  // And moved off the day the clock goes forward.
+  assert.equal(ymd(shiftEnd(new Date(2027, 2, 28), new Date(2027, 2, 29), new Date(2027, 3, 2))), '2027-04-03');
+  // A timed event keeps its duration and may run past midnight.
+  const late = shiftEnd(new Date(2026, 11, 4, 22, 0), new Date(2026, 11, 5, 1, 30), new Date(2026, 11, 7, 23, 0));
+  assert.equal(ymd(late), '2026-12-08');
+  assert.equal(hhmm(late), '02:30');
 });

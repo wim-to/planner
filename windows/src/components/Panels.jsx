@@ -4,7 +4,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowDown16Regular, ArrowUp16Regular, Checkmark16Regular, Delete20Regular, Dismiss12Regular, MoreHorizontal20Regular, Dismiss20Regular, Open16Regular, People16Regular, Play16Filled, Stop16Filled, Video16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { addMinutes, hm, isDateOnly, parseAny, ymd } from '../lib/dates.js';
+import { addMinutes, hm, isDateOnly, parseAny, shiftEnd, ymd } from '../lib/dates.js';
 import { blockMenu, defaultSlotProject, hostsTasks, meetingTasks, parseSlot, stepItem, taskTimes } from '../lib/planning.js';
 import { propText } from '../lib/notion.js';
 import { pageKey } from '../lib/facets.js';
@@ -75,7 +75,7 @@ function TimeFields({ value, onChange, allowAllDay = true, open = false, fromLab
             onChange={(v) => {
               if (!v) return;
               const s = join(v, hm(start));
-              set({ start: s, end: new Date(s.getTime() + (end - start)) });
+              set({ start: s, end: shiftEnd(start, end, s) });
             }}
           />
         </Field>
@@ -926,6 +926,8 @@ function TimePanel({ id, onClose }) {
   };
   const changeExtra = (name, value) => {
     setForm((f) => ({ ...f, extra: { ...f.extra, [name]: value } }));
+    // Leaving the field saves at once, before React has the new form: keep the reference current.
+    if (formRef.current) formRef.current = { ...formRef.current, extra: { ...formRef.current.extra, [name]: value } };
     dirty.current.add(`x:${name}`);
     later(`x:${name}`, EXTRA_AUTOSAVE_DELAY_MS);
   };

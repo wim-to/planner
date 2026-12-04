@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clockText, datePlaceholder, dayText, formatDate, formatShortDate, formatTime, hourLabel, parseClock, parseDay, stepClock } from './format.js';
+import { clockText, clockTyped, datePlaceholder, dayTyped, dayText, formatDate, formatShortDate, formatTime, hourLabel, parseClock, parseDay, stepClock } from './format.js';
 
 const d = new Date(2026, 10, 9, 14, 5);
 
@@ -108,4 +108,16 @@ test('stepClock: the arrow keys move to the next step and stay within the day', 
   assert.equal(stepClock('23:50', 15), '23:59');
   assert.equal(stepClock('00:05', -15), '00:00');
   assert.equal(stepClock('', 15), '');
+});
+
+test('a date or time being typed is only used once it is finished', () => {
+  assert.equal(dayTyped('', 'DD/MM/YYYY'), true);
+  assert.equal(dayTyped('4/12/2026', 'DD/MM/YYYY'), true);
+  assert.equal(dayTyped('4/12/20', 'DD/MM/YYYY'), false);
+  assert.equal(dayTyped('2026-12-1', 'YYYY-MM-DD'), false);
+  assert.equal(dayTyped('2026-12-15', 'YYYY-MM-DD'), true);
+  assert.equal(clockTyped('02:30', '12h'), false);
+  assert.equal(clockTyped('02:30 PM', '12h'), true);
+  assert.equal(clockTyped('14:30', '24h'), true);
+  assert.equal(clockTyped('14:3', '24h'), false);
 });

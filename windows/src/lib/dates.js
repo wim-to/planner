@@ -93,3 +93,14 @@ export function periodTitle(view, anchor, days, locale, short = false, now = new
   const sameYear = first.getFullYear() === last.getFullYear();
   return `${first.toLocaleDateString(locale, { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) })} – ${end}`;
 }
+
+/**
+ * The end of an item whose start moves to `newStart`, the item staying as long as it was. Counted
+ * in days and minutes on the clock, not in elapsed time: an all-day event moved onto the day the
+ * clock changes still ends at midnight, not an hour before or after it.
+ */
+export function shiftEnd(start, end, newStart) {
+  const days = Math.round((new Date(end.getFullYear(), end.getMonth(), end.getDate()) - new Date(start.getFullYear(), start.getMonth(), start.getDate())) / 86400000);
+  const minutes = end.getHours() * 60 + end.getMinutes() - (start.getHours() * 60 + start.getMinutes());
+  return new Date(newStart.getFullYear(), newStart.getMonth(), newStart.getDate() + days, newStart.getHours(), newStart.getMinutes() + minutes);
+}

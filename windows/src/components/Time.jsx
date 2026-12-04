@@ -13,7 +13,7 @@ import { filterActive } from '../lib/projectFilter.js';
 import { entryFacets, filterOn, passes } from '../lib/facets.js';
 import { periodRange, timeColumns } from '../lib/timePeriod.js';
 import { TOGGL_EDIT_URL, scopeProjects, startProjectId } from '../lib/toggl.js';
-import { ymd } from '../lib/dates.js';
+import { addDays, ymd } from '../lib/dates.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
 import { mergeLoadErrors, timeBoardState } from '../lib/emptyStates.js';
@@ -278,7 +278,7 @@ function TimeBar({ total }) {
     if (kind !== 'custom') return setTimePeriod({ kind });
     // Aangepast starts from the days shown now, so the dates only need a small change.
     const r = periodRange(period, new Date(), weekStart);
-    return setTimePeriod({ kind: 'custom', from: ymd(r.from), to: ymd(new Date(r.to.getTime() - 86400000)) });
+    return setTimePeriod({ kind: 'custom', from: ymd(r.from), to: ymd(addDays(r.to, -1)) });
   };
   const setDay = (key, value) => value && setTimePeriod({ ...period, [key]: value });
   return (
