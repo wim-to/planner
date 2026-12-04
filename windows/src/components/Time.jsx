@@ -2,10 +2,10 @@
 // mini timer's list (running timers and recent entries), the new-timer form (shown by "+" and the
 // Tijd tab) and the stop panel when Notion needs an opdracht or a description first.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled } from '@fluentui/react-icons';
+import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled, Filter24Regular, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, hhmm, sameDay } from '../lib/dates.js';
-import { DateInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtShortDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
+import { DateInput, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtShortDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
 import { currentRunning, recentList, runningTimers, startAt } from '../lib/timeTracking.js';
 import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime } from '../lib/newKinds.js';
@@ -80,6 +80,9 @@ function TimeSetupHint() {
   const t = useT();
   return (
     <div className="empty">
+      <span className="empty-icon" aria-hidden="true">
+        <Timer24Regular />
+      </span>
       <p>{t('time.notSetUp')}</p>
       <button type="button" className="btn" onClick={() => useStore.getState().openPanel({ type: 'settings' })}>
         {t('settings.go')}
@@ -422,6 +425,9 @@ export function TimeBoard() {
           <TimeSetupHint />
         ) : state === 'filtered' ? (
           <div className="empty">
+            <span className="empty-icon" aria-hidden="true">
+              <Filter24Regular />
+            </span>
             <p>{t('time.filtered')}</p>
             <button type="button" className="btn" onClick={() => useStore.getState().setDevice({ timeHidden: [], timeFilter: {} })}>
               {t('filter.clear')}
@@ -688,7 +694,7 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
         </Field>
         {toggl && <TogglFields key={projectId} cfg={project.toggl} acct={project.toggl.acct || '0'} value={tg} onChange={(v) => setTg({ ...v, touched: true })} onProjects={defaultTg} />}
         <Field label={t('timer.startedAt')}>
-          <input className="input" style={{ width: 'auto', alignSelf: 'flex-start' }} type="time" step="60" value={since || clockNow} onChange={(e) => setSince(e.target.value)} />
+          <TimeInput style={{ width: 'auto', alignSelf: 'flex-start' }} size={10} step={60} value={since || clockNow} onChange={setSince} />
         </Field>
         {project && project.time && project.time.opdracht && (
           <Field label={t('time.opdracht')}>

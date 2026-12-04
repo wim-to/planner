@@ -8,7 +8,7 @@ import { addMinutes, hm, isDateOnly, parseAny, ymd } from '../lib/dates.js';
 import { blockMenu, defaultSlotProject, hostsTasks, meetingTasks, parseSlot, stepItem, taskTimes } from '../lib/planning.js';
 import { propText } from '../lib/notion.js';
 import { pageKey } from '../lib/facets.js';
-import { DateInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, capitalize, fmtDate, fmtTime, useBusy, useDuration, useLocale, useMedia, useT } from './ui.jsx';
+import { DateInput, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, capitalize, fmtDate, fmtTime, useBusy, useDuration, useLocale, useMedia, useT } from './ui.jsx';
 import { BlockMenu } from './BlockMenu.jsx';
 import { StopPanel, TimerForm, TogglFields, useOpdrachtOptions } from './Time.jsx';
 import { DeadlineInputs, FilterPanel, TabFilterPanel, TaskForm } from './Tasks.jsx';
@@ -82,21 +82,18 @@ function TimeFields({ value, onChange, allowAllDay = true, open = false, fromLab
         {!allDay && (
           <div className="row" style={{ alignItems: 'flex-end' }}>
             <Field label={fromLabel || t('event.from')}>
-              <input
-                className="input"
-                type="time"
-                step="900"
+              <TimeInput
                 value={hm(start)}
-                onChange={(e) => {
-                  if (!e.target.value) return;
-                  const s = join(ymd(start), e.target.value);
+                onChange={(v) => {
+                  if (!v) return;
+                  const s = join(ymd(start), v);
                   set({ start: s, end: new Date(s.getTime() + (end - start)) });
                 }}
               />
             </Field>
             {!open && (
               <Field label={toLabel || t('event.to')}>
-                <input className="input" type="time" step="900" value={hm(end)} aria-invalid={!!problem || undefined} aria-describedby={described} onChange={(e) => e.target.value && set({ end: join(ymd(multi ? end : start), e.target.value) })} />
+                <TimeInput value={hm(end)} aria-invalid={!!problem || undefined} aria-describedby={described} onChange={(v) => v && set({ end: join(ymd(multi ? end : start), v) })} />
               </Field>
             )}
           </div>
@@ -650,7 +647,7 @@ function TaskPanel({ taskKey, onClose }) {
             <div className="grid2">
               <Field label={t('task.start')}>
                 <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
-                  <input className="input" type="time" step="900" value={when.start} onChange={(e) => e.target.value && edit({ when: withStart(when, e.target.value) })} />
+                  <TimeInput value={when.start} onChange={(v) => v && edit({ when: withStart(when, v) })} />
                   {when.start && (
                     <IconButton label={t('task.allDay')} onClick={() => edit({ when: withStart(when, '') })}>
                       <Dismiss12Regular />
@@ -660,7 +657,7 @@ function TaskPanel({ taskKey, onClose }) {
               </Field>
               {when.start && (
                 <Field label={t('task.end')}>
-                  <input className="input" type="time" step="900" value={when.end} aria-invalid={whenPlan.endBeforeStart || undefined} onChange={(e) => e.target.value && edit({ when: { ...when, end: e.target.value } })} />
+                  <TimeInput value={when.end} aria-invalid={whenPlan.endBeforeStart || undefined} onChange={(v) => v && edit({ when: { ...when, end: v } })} />
                 </Field>
               )}
             </div>
@@ -1023,7 +1020,7 @@ function TimePanel({ id, onClose }) {
       <TimeFields value={form} onChange={(v) => change({ start: v.start, end: v.end })} allowAllDay={false} open={running} fromLabel={t('timer.startedAt')} toLabel={t('timer.stopAt')} />
       {running && (
         <Field label={t('timer.stopAt')} hint={t('timer.stopAtHint')}>
-          <input className="input" style={{ width: 'auto', alignSelf: 'flex-start' }} type="time" step="300" value={form.stopAt} onChange={(e) => setForm({ ...form, stopAt: e.target.value })} />
+          <TimeInput style={{ width: 'auto', alignSelf: 'flex-start' }} size={10} step={300} value={form.stopAt} onChange={(v) => setForm({ ...form, stopAt: v })} />
         </Field>
       )}
       <ExtraFields info={info} values={form.extra} onChange={changeExtra} onCommit={(name) => running && pending.current.has(`x:${name}`) && saveNow(`x:${name}`)} invalid={running ? missing : []} showAll={tried} />

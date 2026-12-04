@@ -95,6 +95,24 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   actions, and the icon actions and delete or discard together on the far right. Long labels
   shorten rather than wrap. A picker opened from a panel (Settings' Notion database or ClickUp
   list) is the same panel on top of it.
+- Settings is a list of its pages in that side panel (Wim, 2026-12-04, the look approved on the
+  Planner canvas): a card per page with an icon, the page's name, what is set there now
+  (`lib/settingsOverview.js`, the same lines as on the phone) and a chevron. A page replaces the
+  list; its name is the panel's title, with an arrow before it that goes back to the list. Esc
+  goes back to the list first and closes the panel from there; the focus returns to the page's card.
+- A setting that is on or off is a row with its name, a line of help where the name does not say
+  it, and a switch at the end. A checkbox stays for picking items in a list (calendars, a
+  project's sources) and for a choice inside a form.
+- Date and time fields are Planner's own (`DateInput` and `TimeInput` in `components/ui.jsx`), not
+  the system's: they show and read the date and time format chosen in Settings › Weergave,
+  whatever Windows or the browser use. A date can be typed or picked from the calendar behind the
+  button in the field; a time is typed (9, 930, 9:30, 2 pm) and moved with the up and down arrows.
+  What is typed is taken when it is complete, on Enter or on leaving the field; anything that is
+  not a date or time falls back to the last value.
+- An empty screen shows an icon in a round surface above its one line and its one way out.
+- The desktop stays Fluent. What it shares with the phone is the structure (Settings as pages
+  with the same summaries, switches for on and off, the same order of fields), not Material's
+  shapes or colours.
 
 ### Planner on Android
 
@@ -131,10 +149,31 @@ switch on Android 12+ (device-only, off by default).
   full-screen form. Every bottom sheet is the one `InputSheet` (`ui/components/Common.kt`): a
   Title Large heading, the fields 8dp apart with 24dp side margins, then the buttons at the end
   in Material's order (Cancel or Back, then the primary action on the right). The system's date and
-  time pickers stay as they are. The running timer is a secondaryContainer
-  bar with the time in tabular figures.
-- Settings: a large top app bar with back; switches and checkboxes take the whole row; Theme is a
-  segmented button and Language a dropdown (exposed dropdown field, too many options for a row); the chosen colour in the colour picker carries a check.
+  time pickers stay as they are. The running timer is a primaryContainer
+  bar with 24dp corners and the time in tabular figures.
+- Grouped tiles (Wim, 2026-12-04, the look approved on the Planner canvas): rows that belong
+  together sit in one group on `surfaceContainer` with 20dp outer corners, 4dp corners between
+  the rows and 2dp gaps (`TileGroup`, `Tile`, `Modifier.tile` and `tileShape` for lazy lists, in
+  `ui/components/Common.kt` and `ui/theme/Shapes.kt`). The shared rows (`SettingRow`, `SwitchRow`,
+  `ChoiceRow`, `FormRow`, `CheckRow`, `ChoiceField`) turn into tiles by themselves inside a group.
+  Groups have 16dp side margins; a section title and a form's title line up with the text inside
+  the tiles, at 32dp. Settings, the task list, Tijd, search results and every full-screen form use
+  them; bottom sheets stay flat.
+- Titles are heavier than Material's default (`PlannerTypography`: Display Small to Title Large
+  in SemiBold), and a screen's main number (the total on Tijd) is Display Small in tabular figures.
+- Settings is a list of its pages (Accounts, Agenda's, Projecten, Meldingen, Weergave), each row
+  with an icon and what is set there now (`SettingsOverview`), then Back-up and the version. A
+  page slides in from the side (no slide with reduced motion) and back returns to the list. The
+  top bar has a round tonal back button.
+- A page's main switch is a pill in primaryContainer when on (`MainSwitchRow`): only "Afspraken
+  en tijdsloten" on Meldingen. Other switches are rows with a check in the thumb when on.
+- A choice of two or three is a connected row of buttons, the chosen one filled with a check
+  (`ConnectedChoice`: theme, time format, the period on Tijd); a longer choice is a row that opens
+  a menu (`ChoiceRow`). Theme shows a small light and dark calendar above it (`ThemePreview`), the
+  one in use outlined.
+- A warning that needs an action (notifications or exact alarms not allowed) is a tile in
+  errorContainer at the top of its page, with its button.
+- The colour picker's chosen colour carries a check.
 - Search: a rounded search field; results start with a 40dp tile in the item's colour with a task
   or event icon.
 - Closing a form with changes asks first ("Wijzigingen weggooien?": Weggooien or Verder

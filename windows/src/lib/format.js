@@ -51,3 +51,85 @@ export function hourLabel(hour, timeFormat = TIME_FORMATS[0]) {
   const h = ((hour % 24) + 24) % 24;
   return `${h % 12 || 12} ${h >= 12 ? 'PM' : 'AM'}`;
 }
+
+/** What an empty date field shows, in the language-neutral letters of the format: 31/12/2026 reads DD/MM/YYYY. */
+export const datePlaceholder = (dateFormat = DATE_FORMATS[0]) => (DATE_FORMATS.includes(dateFormat) ? dateFormat : DATE_FORMATS[0]);
+
+/** A day "YYYY-MM-DD" in the chosen date format ('' stays ''). */
+export function dayText(day, dateFormat = DATE_FORMATS[0]) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day || '');
+  if (!m) return '';
+  if (dateFormat === 'MM/DD/YYYY') return `${m[2]}/${m[3]}/${m[1]}`;
+  if (dateFormat === 'YYYY-MM-DD') return `${m[1]}-${m[2]}-${m[3]}`;
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+/**
+ * What was typed in a date field, as "YYYY-MM-DD": '' for an empty field, null for anything that
+ * is not a real day. The parts are read in the order of the date format, split by any of / - . or
+ * a space; a year of two digits is this century, and a missing year is the year of `now`.
+ */
+export function parseDay(text, dateFormat = DATE_FORMATS[0], now = new Date()) {
+  const raw = String(text ?? '').trim();
+  if (!raw) return '';
+  const parts = raw.split(/[/\-.\s]+/).filter(Boolean);
+  if (parts.length < 2 || parts.length > 3 || parts.some((p) => !/^\d{1,4}$/.test(p))) return null;
+  let y;
+  let m;
+  let d;
+  if (dateFormat === 'YYYY-MM-DD' && parts.length === 3) [y, m, d] = parts;
+  else if (dateFormat === 'YYYY-MM-DD') [m, d] = parts;
+  else if (dateFormat === 'MM/DD/YYYY') [m, d, y] = parts;
+  else [d, m, y] = parts;
+  if (m.length > 2 || d.length > 2) return null;
+  let year = y === undefined ? now.getFullYear() : Number(y);
+  if (y !== undefined && y.length === 2) year += 2000;
+  else if (y !== undefined && y.length !== 4) return null;
+  const month = Number(m);
+  const date = Number(d);
+  const real = new Date(year, month - 1, date);
+  if (year < 1900 || real.getFullYear() !== year || real.getMonth() !== month - 1 || real.getDate() !== date) return null;
+  return `${year}-${pad(month)}-${pad(date)}`;
+}
+
+/** A time "HH:MM" in the chosen time format: 14:05 or 02:05 PM ('' stays ''). */
+export function clockText(hm, timeFormat = TIME_FORMATS[0]) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hm || '');
+  if (!m) return '';
+  const h = Number(m[1]);
+  if (timeFormat === '12h') return `${pad(h % 12 || 12)}:${m[2]} ${h >= 12 ? 'PM' : 'AM'}`;
+  return `${pad(h)}:${m[2]}`;
+}
+
+/**
+ * What was typed in a time field, as "HH:MM": '' for an empty field, null for anything that is not
+ * a time. Reads 9, 930, 9:30, 9.30, 9u30, 14h05 and, in either format, a trailing am or pm.
+ */
+export function parseClock(text) {
+  let raw = String(text ?? '').trim().toLowerCase();
+  if (!raw) return '';
+  const half = /\s*([ap])\.?m?\.?$/.exec(raw);
+  if (half) raw = raw.slice(0, half.index);
+  const m = /^(\d{1,2})(?:\s*[:.uh]\s*(\d{2})?|(\d{2}))?$/.exec(raw);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = Number(m[2] ?? m[3] ?? 0);
+  if (min > 59) return null;
+  if (half) {
+    if (h < 1 || h > 12) return null;
+    h = (h % 12) + (half[1] === 'p' ? 12 : 0);
+  }
+  if (h > 23) return null;
+  return `${pad(h)}:${pad(min)}`;
+}
+
+/** "HH:MM" moved by `minutes` (the arrow keys of a time field), snapped to that step and kept within the day. */
+export function stepClock(hm, minutes) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hm || '');
+  if (!m || !minutes) return hm || '';
+  const size = Math.abs(minutes);
+  const at = Number(m[1]) * 60 + Number(m[2]);
+  const next = minutes > 0 ? Math.floor(at / size) * size + size : Math.ceil(at / size) * size - size;
+  const kept = Math.min(24 * 60 - 1, Math.max(0, next));
+  return `${pad(Math.floor(kept / 60))}:${pad(kept % 60)}`;
+}

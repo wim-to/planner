@@ -1,5 +1,24 @@
 # Technical decisions
 
+## 2026-12-04: Grouped tiles on Android, Settings as pages everywhere, own date and time fields on the desktop
+
+Wim approved a new look for Planner on its canvas and asked to build it in both apps. On Android,
+rows that belong together are grouped tiles (20dp outside, 4dp between, 2dp gaps), titles are
+heavier, and Settings is a list of pages with a summary each; on Windows and the website Settings
+is the same list of pages in Fluent's settings cards, with switches for on and off. Details in
+`docs/design.md`. Nothing about the synced settings or the stored sign-ins changes, and there is
+no new dependency.
+
+The desktop's date and time fields were the system's (`<input type="date">`, `type="time"`,
+`datetime-local`), which follow Windows or the browser and ignored Settings › Weergave ›
+Datumnotatie and Tijdnotatie. They are now Planner's own text fields (`DateInput`, `TimeInput`;
+reading and writing in `src/lib/format.js`). The system's date picker is kept behind the button in
+the field, because a calendar to pick from is worth having and it only returns a day. A date
+property of a time entry's extra fields is now a date field and a time field side by side; the
+time may stay empty, which writes a day without a time.
+Rejected: a date picker library (a new dependency for one field); keeping the system's fields and
+changing the app's language to steer them (the format setting is separate from the language).
+
 ## 2026-12-04: No shared DESIGN.md; this app's decisions stay in this app
 
 `DESIGN.md` was a copy of design rules shared with the sibling apps, and choices made while

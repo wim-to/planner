@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ErrorCircle16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { useT } from './ui.jsx';
+import { DateInput, TimeInput, useT } from './ui.jsx';
 
 /** {defs, missing, optionsFailed} for a project's extra fields, null while loading. */
 export function useExtraDefs(projectId) {
@@ -41,7 +41,13 @@ export function ExtraInput({ def, value, onChange, onCommit, invalid, id, descri
     case 'number':
       return text('number', { step: 'any' });
     case 'date':
-      return text('datetime-local');
+      // A day with an optional time, each in Planner's own format ("YYYY-MM-DD" or "YYYY-MM-DDTHH:MM").
+      return (
+        <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+          <DateInput {...common} value={String(value ?? '').slice(0, 10)} onChange={(day) => onChange(day ? day + String(value ?? '').slice(10) : '')} />
+          <TimeInput {...common} id={undefined} aria-label={t('extra.time')} style={{ width: 'auto' }} size={9} step={300} disabled={!value} value={String(value ?? '').slice(11, 16)} onChange={(hm) => onChange(String(value).slice(0, 10) + (hm ? `T${hm}` : ''))} />
+        </span>
+      );
     case 'url':
     case 'files':
       return text('url', { placeholder: 'https://' });

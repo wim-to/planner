@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatDate, formatShortDate, formatTime, hourLabel } from './format.js';
+import { clockText, datePlaceholder, dayText, formatDate, formatShortDate, formatTime, hourLabel, parseClock, parseDay, stepClock } from './format.js';
 
 const d = new Date(2026, 10, 9, 14, 5);
 
@@ -35,4 +35,77 @@ test('formatShortDate: weekday, day and month in the chosen order, the year only
   assert.equal(formatShortDate(new Date(2025, 11, 31), 'DD/MM/YYYY', 'nl-BE', now), 'wo 31/12/2025');
   assert.equal(formatShortDate(new Date(2025, 11, 31), 'YYYY-MM-DD', 'en-GB', now), 'Wed 2025-12-31');
   assert.equal(formatShortDate(null), '');
+});
+
+test('dayText: a day in the chosen date format', () => {
+  assert.equal(dayText('2026-12-04'), '04/12/2026');
+  assert.equal(dayText('2026-12-04', 'MM/DD/YYYY'), '12/04/2026');
+  assert.equal(dayText('2026-12-04', 'YYYY-MM-DD'), '2026-12-04');
+  assert.equal(dayText(''), '');
+  assert.equal(dayText('4 December'), '');
+  assert.equal(datePlaceholder('MM/DD/YYYY'), 'MM/DD/YYYY');
+  assert.equal(datePlaceholder('something else'), 'DD/MM/YYYY');
+});
+
+test('parseDay: typed dates are read in the order of the date format', () => {
+  const now = new Date(2026, 11, 4);
+  assert.equal(parseDay('04/12/2026', 'DD/MM/YYYY', now), '2026-12-04');
+  assert.equal(parseDay('4-12-26', 'DD/MM/YYYY', now), '2026-12-04');
+  assert.equal(parseDay('4.12', 'DD/MM/YYYY', now), '2026-12-04');
+  assert.equal(parseDay('12/04/2026', 'MM/DD/YYYY', now), '2026-12-04');
+  assert.equal(parseDay('12/4', 'MM/DD/YYYY', now), '2026-12-04');
+  assert.equal(parseDay('2026-12-04', 'YYYY-MM-DD', now), '2026-12-04');
+  assert.equal(parseDay('12-04', 'YYYY-MM-DD', now), '2026-12-04');
+  assert.equal(parseDay('  ', 'DD/MM/YYYY', now), '');
+});
+
+test('parseDay: what is not a real day is refused', () => {
+  const now = new Date(2026, 11, 4);
+  assert.equal(parseDay('31/02/2026', 'DD/MM/YYYY', now), null);
+  assert.equal(parseDay('13/13/2026', 'MM/DD/YYYY', now), null);
+  assert.equal(parseDay('04/12/202', 'DD/MM/YYYY', now), null);
+  assert.equal(parseDay('tomorrow', 'DD/MM/YYYY', now), null);
+  assert.equal(parseDay('4', 'DD/MM/YYYY', now), null);
+  assert.equal(parseDay('29/02/2028', 'DD/MM/YYYY', now), '2028-02-29');
+});
+
+test('clockText: a time in the chosen time format', () => {
+  assert.equal(clockText('14:05'), '14:05');
+  assert.equal(clockText('14:05', '12h'), '02:05 PM');
+  assert.equal(clockText('00:30', '12h'), '12:30 AM');
+  assert.equal(clockText('9:00'), '09:00');
+  assert.equal(clockText(''), '');
+});
+
+test('parseClock: typed times in either format', () => {
+  assert.equal(parseClock('9'), '09:00');
+  assert.equal(parseClock('930'), '09:30');
+  assert.equal(parseClock('1430'), '14:30');
+  assert.equal(parseClock('9:30'), '09:30');
+  assert.equal(parseClock('9.30'), '09:30');
+  assert.equal(parseClock('9u30'), '09:30');
+  assert.equal(parseClock('14h'), '14:00');
+  assert.equal(parseClock('02:05 PM'), '14:05');
+  assert.equal(parseClock('12 am'), '00:00');
+  assert.equal(parseClock('12pm'), '12:00');
+  assert.equal(parseClock('9p'), '21:00');
+  assert.equal(parseClock(''), '');
+});
+
+test('parseClock: what is not a time is refused', () => {
+  assert.equal(parseClock('24:00'), null);
+  assert.equal(parseClock('9:75'), null);
+  assert.equal(parseClock('13 pm'), null);
+  assert.equal(parseClock('noon'), null);
+  assert.equal(parseClock('9:3'), null);
+});
+
+test('stepClock: the arrow keys move to the next step and stay within the day', () => {
+  assert.equal(stepClock('09:00', 15), '09:15');
+  assert.equal(stepClock('09:07', 15), '09:15');
+  assert.equal(stepClock('09:07', -15), '09:00');
+  assert.equal(stepClock('09:00', -15), '08:45');
+  assert.equal(stepClock('23:50', 15), '23:59');
+  assert.equal(stepClock('00:05', -15), '00:00');
+  assert.equal(stepClock('', 15), '');
 });
