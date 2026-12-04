@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanToken, connectHints, createGtaskTimesClient, errorKey, googleEntry, testCounts, timesIndex, withGoogleTime } from './gtasktimes.js';
+import { cleanToken, connectHints, createGtaskTimesClient, errorKey, googleEntry, googleOnlyTasks, gttHost, testCounts, timesIndex, withGoogleTime } from './gtasktimes.js';
 
 test('cleanToken accepts the cookie as copied from the browser', () => {
   assert.equal(cleanToken('  oauth2_4/abc  '), 'oauth2_4/abc');
@@ -85,4 +85,42 @@ test('withGoogleTime: the planning gets Google\'s time with the plan\'s length; 
 test('testCounts: open tasks, with a time, repeating', () => {
   assert.deepEqual(testCounts(TIMES), { tasks: 3, timed: 3, recurring: 2 });
   assert.deepEqual(testCounts(null), { tasks: 0, timed: 0, recurring: 0 });
+});
+
+test('googleOnlyTasks: per repeating series its first open occurrence the Tasks API left out', () => {
+  const times = {
+    pubTest: { raw: 'r0', title: 'Test', list: 'L', date: '2026-12-04', time: '14:00', recurring: false },
+    a1: { title: 'Afval', list: 'L', date: '2026-12-13', time: '20:00', recurring: true, series: 'S1' },
+    a2: { title: 'Afval', list: 'L', date: '2026-12-06', time: '20:00', recurring: true, series: 'S1' },
+    t1: { title: 'Tandarts', list: 'L', date: '2027-09-01', recurring: true, series: 'S2' },
+    t2: { title: 'Tandarts', list: 'L', date: '2028-09-01', recurring: true, series: 'S2' },
+    done: { title: 'Klaar', list: 'L', date: '2026-12-01', done: true, recurring: true, series: 'S3' },
+    solo: { title: 'Los', list: 'L', date: '2026-12-08' },
+    other: { title: 'Elders', list: 'M', date: '2026-12-08', recurring: true, series: 'S4' },
+  };
+  // The Tasks API gave Test (by id) and Tandarts (no id of Google's sync service, found by title and day).
+  const list = [
+    { src: 'gtasks', id: 'pubTest', title: 'Test', serviceDate: '2026-12-04' },
+    { src: 'gtasks', id: 'apiT', title: 'Tandarts', deadline: '2027-09-01' },
+  ];
+  const out = googleOnlyTasks(list, times);
+  assert.deepEqual(out.map((x) => [x.id, x.title, x.due]), [
+    ['a2', 'Afval', '2026-12-06T00:00:00.000Z'],
+    ['solo', 'Los', '2026-12-08T00:00:00.000Z'],
+  ]);
+  assert.ok(out.every((x) => x.gOnly && x.status === 'needsAction'));
+  // Nothing the API gave to go by: the only list Google has, else nothing.
+  assert.equal(googleOnlyTasks([], { a: { title: 'A', list: 'L', date: '2026-12-06' } }).length, 1);
+  assert.equal(googleOnlyTasks([], times).length, 0);
+  assert.deepEqual(googleOnlyTasks(list, null), []);
+});
+
+test('gttHost: under the connected account, else the account the lists use, else the main one', () => {
+  const accounts = [{ main: true, name: 'wim@work.be' }, { acct: '0', name: 'wim@gmail.com' }];
+  const sources = [{ type: 'gtasks', id: 'L', acct: '0' }];
+  assert.equal(gttHost(accounts, sources, { connected: true, email: 'WIM@gmail.com' }), '0');
+  assert.equal(gttHost(accounts, sources, { connected: false }), '0');
+  assert.equal(gttHost(accounts, [], null), 'main');
+  assert.equal(gttHost(accounts, sources, { connected: true, email: 'wim@work.be' }), 'main');
+  assert.equal(gttHost(null, sources, null), 'main');
 });

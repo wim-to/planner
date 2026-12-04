@@ -512,7 +512,9 @@ function TaskPanel({ taskKey, onClose }) {
   const plannedMin = tt && !tt.allDay ? (tt.end - tt.start) / 60000 : 0;
   const simpleProps = task.src === 'notion' ? Object.entries(task.properties || {}).filter(([name, p]) => !['title', 'status', 'date', 'relation', 'formula', 'rollup', 'created_by', 'last_edited_by', 'created_time', 'last_edited_time', 'files', 'button', 'unique_id', 'verification'].includes(p.type) && name !== task.planningProp && propText(p)) : [];
   const gtasks = task.src === 'gtasks';
-  const hasDeadline = !task.calendarOnly && (task.src !== 'notion' || task.deadlineProp);
+  // A repeating Google task only Google's sync service shows: the Tasks API can't change it, so it is only planned here.
+  const gOnly = gtasks && !!task.gOnly;
+  const hasDeadline = !task.calendarOnly && !gOnly && (task.src !== 'notion' || task.deadlineProp);
   // Google Tasks: a deadline time only with Google Tasks times connected, and not for a repeating task.
   const deadlineTime = deadlineHasTime({ type: task.src }) || (gtasks && !!useStore.getState().gtaskTimes?.connected && !task.gRecurring && !!task.gDay);
   const canPlan = !(task.src === 'notion' && (task.planWhere === 'notion' || !task.planWhere) && !task.planningProp);
@@ -523,8 +525,8 @@ function TaskPanel({ taskKey, onClose }) {
   const whenPlan = planOf(when);
   const planned = canPlan ? planChange(saved.when, when, saved.slotId || null, slotId || null) : { kind: 'none' };
   const changes = {};
-  if (draft.title.trim() && draft.title !== saved.title) changes.title = draft.title;
-  if (gtasks && draft.notes !== saved.notes) changes.notes = draft.notes;
+  if (!gOnly && draft.title.trim() && draft.title !== saved.title) changes.title = draft.title;
+  if (gtasks && !gOnly && draft.notes !== saved.notes) changes.notes = draft.notes;
   if (draft.status !== saved.status && draft.status) changes.status = draft.status;
   if (hasDeadline && (draft.dlDay !== saved.dlDay || (deadlineTime && draft.dlTime !== saved.dlTime))) changes.deadline = deadlineTime ? deadlineValue(draft.dlDay, draft.dlDay ? draft.dlTime : '') : draft.dlDay || null;
   const changed = Object.keys(changes).length > 0 || planned.kind !== 'none' || (draft.leaveMeeting && !!meetingLink);
@@ -581,7 +583,7 @@ function TaskPanel({ taskKey, onClose }) {
           </IconButton>
         }
         danger={
-          gtasks && (
+          gtasks && !gOnly && (
             <IconButton label={t('common.delete')} className="icon-btn danger" onClick={remove}>
               <Delete20Regular />
             </IconButton>
@@ -591,7 +593,7 @@ function TaskPanel({ taskKey, onClose }) {
         <button type="submit" form="task-form" className="btn primary" disabled={busy || !changed || whenPlan.kind === 'invalid'} aria-busy={busy || undefined}>
           {t('common.save')}
         </button>
-        {gtasks && (
+        {gtasks && !gOnly && (
           <button type="button" className="btn" onClick={() => useStore.getState().completeTask(task).then((ok) => ok && onClose())}>
             <Checkmark16Regular /> {t('gtasks.complete')}
           </button>
@@ -604,8 +606,9 @@ function TaskPanel({ taskKey, onClose }) {
       </PanelActions>
       <PanelForm id="task-form" onSubmit={save}>
         <Field label={t('task.title')}>
-          <input className="input" value={draft.title} onChange={(e) => edit({ title: e.target.value })} />
+          <input className="input" value={draft.title} readOnly={gOnly} onChange={(e) => edit({ title: e.target.value })} />
         </Field>
+        {gOnly && <p className="muted small" style={{ margin: 0 }}>{t('gtasks.repeatingOnly')}</p>}
         <div className="row muted small">
           <span className="sq" style={{ '--c': project ? project.color : undefined }} aria-hidden="true" />
           {joinParts([project ? project.name : '', t(`service.${task.src}`)])}
@@ -658,7 +661,7 @@ function TaskPanel({ taskKey, onClose }) {
             </Field>
           </div>
         )}
-        {gtasks && (
+        {gtasks && !gOnly && (
           <Field label={t('gtasks.notes')}>
             <textarea className="input" rows={4} value={draft.notes} onChange={(e) => edit({ notes: e.target.value })} />
           </Field>

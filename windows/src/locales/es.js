@@ -677,6 +677,7 @@ export default {
   'gtasks.signInAgain': 'Volver a iniciar sesión',
   'gtasks.empty': 'No se han encontrado listas.',
   'gtasks.notes': 'Notas',
+  'gtasks.repeatingOnly': 'Esta tarea repetida se completa o se cambia en Google Tasks.',
   'gtasks.complete': 'Completada',
   'gtasks.completed': 'Tarea completada',
   'gtasks.deleted': 'Tarea eliminada',

@@ -287,6 +287,7 @@
     <string name="source_add_gtasks">Add Google Tasks</string>
     <string name="gtasks_pick_list">Choose a list</string>
     <string name="gtasks_no_lists">No lists</string>
+    <string name="gtasks_repeating_only">Complete or change this repeating task in Google Tasks.</string>
     <string name="field_notes">Notes</string>
     <string name="action_complete">Complete</string>
     <string name="notice_task_completed">Task completed</string>

@@ -1,7 +1,7 @@
 // Instellingen: accounts, calendars, projects (task sources and time tracking), display,
 // notifications, the Google Tasks times test and calendar sync (desktop and web), Windows start-up and the JSON backup.
 // Everything except accounts and "Start bij aanmelden" is in the synced settings document.
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { Fragment, createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   Alert20Regular,
   ArrowDown16Regular,
@@ -34,7 +34,7 @@ import { ExtraInput } from './ExtraFields.jsx';
 import { dateProps } from '../lib/notion.js';
 import { TOGGL_SCOPES } from '../lib/toggl.js';
 import { isScopeError } from '../lib/google.js';
-import { EMBEDDED_SETUP, connectHints, errorKey, testCounts } from '../lib/gtasktimes.js';
+import { EMBEDDED_SETUP, connectHints, errorKey, gttHost, testCounts } from '../lib/gtasktimes.js';
 import { ColorPicker, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
 
 const GOOGLE_REMINDERS = 'https://calendar.google.com/calendar/r/settings';
@@ -206,6 +206,9 @@ function Accounts() {
   const { signIn, signOut, cancelSignIn, ask } = useStore.getState();
   const [togglKey, setTogglKey] = useState(false);
   const google = !!accounts.google?.connected;
+  const gtt = useStore((s) => s.gtaskTimes);
+  // Google Tasks times sits under the Google account it reads (often an extra one).
+  const gttAt = google ? gttHost(accounts.list?.google, useStore.getState().gtasksSources(), gtt) : null;
   const signOutMain = async () => {
     const ok = await ask({ title: t('account.signOutTitle'), body: t('account.disconnectBody'), options: [{ value: true, label: t('account.signOut'), danger: true }], cancel: true });
     if (ok) signOut('google');
@@ -248,8 +251,10 @@ function Accounts() {
                   )}
                 </div>
               )}
+              {svc === 'google' && gttAt === 'main' && <GtaskTimes />}
               {list.map((a) => (
-                <div key={a.acct} className="list-row">
+                <Fragment key={a.acct}>
+                <div className="list-row">
                   <span className="grow ellipsis">
                     <strong>{accountLabel(t, svc, a)}</strong>
                     {a.expired && (
@@ -263,6 +268,8 @@ function Accounts() {
                     {t('account.disconnect')}
                   </button>
                 </div>
+                {svc === 'google' && gttAt === a.acct && <GtaskTimes />}
+                </Fragment>
               ))}
             </div>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -283,7 +290,6 @@ function Accounts() {
               {svc !== 'google' && !google && <span className="muted small">{t('account.needsGoogle')}</span>}
               {svc === 'notion' && google && list.length > 0 && <span className="muted small">{t('account.notionPagesHint')}</span>}
             </div>
-            {svc === 'google' && google && <GtaskTimes />}
           </div>
         );
       })}
@@ -1414,7 +1420,7 @@ function GtaskTimes() {
   };
   const counts = connected ? testCounts(state.tasks) : null;
   return (
-    <details className="small" open={connected || undefined}>
+    <details className="small gtt-sub" open={connected || undefined}>
       <summary>{t('gtt.title')}</summary>
       <div className="stack" style={{ gap: 6, marginTop: 6 }}>
         <p className="muted small" style={{ margin: 0 }}>{t('gtt.intro')}</p>

@@ -290,6 +290,7 @@
     <string name="source_add_gtasks">Aggiungi Google Tasks</string>
     <string name="gtasks_pick_list">Scegli un elenco</string>
     <string name="gtasks_no_lists">Nessun elenco</string>
+    <string name="gtasks_repeating_only">Completa o modifica questa attività ricorrente in Google Tasks.</string>
     <string name="field_notes">Note</string>
     <string name="action_complete">Completa</string>
     <string name="notice_task_completed">Attività completata</string>

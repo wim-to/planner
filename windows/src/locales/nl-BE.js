@@ -677,6 +677,7 @@ export default {
   'gtasks.signInAgain': 'Opnieuw aanmelden',
   'gtasks.empty': 'Geen lijsten gevonden.',
   'gtasks.notes': 'Notities',
+  'gtasks.repeatingOnly': 'Deze herhalende taak vink je af of wijzig je in Google Tasks.',
   'gtasks.complete': 'Voltooid',
   'gtasks.completed': 'Taak voltooid',
   'gtasks.deleted': 'Taak verwijderd',

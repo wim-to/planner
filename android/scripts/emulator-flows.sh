@@ -302,8 +302,24 @@ front
 # Settings sit behind the gear at the end of the top bar (there is no side menu).
 check_tap settings Instellingen
 check_text settings-open Accounts
-# Settings open on an overview; the projects have a page of their own, and back returns to the overview.
+# Settings open on an overview; every part has a page of its own, and back returns to the overview.
+# Google Tasks times sit under the Google accounts, as an advanced option.
+check_tap settings-accounts-page Accounts
+for i in 1 2; do
+  dump
+  $UI find "$OUT/ui.xml" "Echte uren van Google Tasks (geavanceerd)" > /dev/null && break
+  adb shell input swipe 540 1600 540 1000 400
+  sleep 1.5
+done
+check_text settings-gtasktimes "Echte uren van Google Tasks (geavanceerd)"
+back
 check_tap settings-projects-page Projecten
+for i in 1 2 3; do
+  dump
+  $UI find "$OUT/ui.xml" "Klant Delta" > /dev/null && break
+  adb shell input swipe 540 1800 540 600 400
+  sleep 1.5
+done
 check_text settings-projects "Klant Delta"
 back
 check_text settings-overview Meldingen

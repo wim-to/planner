@@ -102,6 +102,49 @@ export function withGoogleTime(task, index, plans = {}) {
 }
 
 /**
+ * The tasks of one Google Tasks list that only Google's sync service shows: the Tasks API leaves
+ * most repeating tasks out. `list` is what the Tasks API gave for the list (Planner's tasks, ids
+ * in the API's form). Google's list for it is the one holding those tasks; with none of them to go
+ * by, the only list Google's answer has. Per repeating series the first open occurrence comes back
+ * (as the Google Tasks app shows it), unless the API already gave one of the series; a task without
+ * a series only when the API didn't give it. Shaped as the Tasks API's answer, with `gOnly`: the
+ * Tasks API can't change these, so Planner only plans them.
+ */
+export function googleOnlyTasks(list, times) {
+  const open = Object.entries(times || {}).filter(([, t]) => t && !t.done && t.date);
+  if (!open.length) return [];
+  const byId = new Map();
+  for (const [id, t] of open) {
+    byId.set(id, t);
+    if (t.raw) byId.set(t.raw, t);
+  }
+  const seen = new Set((list || []).map((x) => `${x.title}\u0000${x.serviceDate || x.gDay || (x.deadline ? String(x.deadline).slice(0, 10) : '')}`));
+  const matched = (list || []).map((x) => byId.get(x.id) || null).filter(Boolean);
+  const lists = new Set(matched.map((t) => t.list).filter(Boolean));
+  if (!lists.size) {
+    const all = new Set(open.map(([, t]) => t.list));
+    if (all.size !== 1) return [];
+    lists.add([...all][0]);
+  }
+  const shown = new Set(matched.map((t) => t.series).filter(Boolean));
+  const first = new Map();
+  for (const [id, t] of open) {
+    if (!lists.has(t.list)) continue;
+    if (matched.includes(t) || seen.has(`${t.title}\u0000${t.date}`)) {
+      if (t.series) shown.add(t.series);
+      continue;
+    }
+    const group = t.series || `id:${id}`;
+    const cur = first.get(group);
+    if (!cur || t.date < cur.t.date) first.set(group, { id, t });
+  }
+  return [...first.entries()]
+    .filter(([group]) => !shown.has(group))
+    .sort((a, b) => (a[1].t.date < b[1].t.date ? -1 : 1))
+    .map(([, { id, t }]) => ({ id, title: t.title || '', due: `${t.date}T00:00:00.000Z`, status: 'needsAction', gOnly: true }));
+}
+
+/**
  * For the connect panel: the list ids of Planner's Google Tasks sources and the Google account to
  * suggest, the one those sources use most (an extra account's name is its e-mail address).
  */
@@ -116,6 +159,19 @@ export function connectHints(sources, googleAccounts) {
   const accounts = googleAccounts || [];
   const account = top ? accounts.find((a) => (top[0] === 'main' ? a.main : a.acct === top[0])) : accounts.find((a) => a.main);
   return { lists: [...new Set(gt.map((s) => s.id))], email: (account && account.name) || '' };
+}
+
+/**
+ * Under which Google account Settings shows Google Tasks times: the connected one (by its e-mail),
+ * else the account Planner's Google Tasks lists use most, else the main one. `'main'` or an
+ * extra account's `acct`.
+ */
+export function gttHost(googleAccounts, sources, state) {
+  const accounts = googleAccounts || [];
+  const same = (a, email) => !!email && !!a.name && a.name.toLowerCase() === String(email).toLowerCase();
+  const email = state && state.connected ? state.email : connectHints(sources, accounts).email;
+  const host = accounts.find((a) => same(a, email));
+  return host && !host.main ? host.acct : 'main';
 }
 
 /** Counts for the summary line. */

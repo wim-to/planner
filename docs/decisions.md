@@ -1119,6 +1119,16 @@ to confirm; like HA-GTasks it never changes a repeating task's schedule, so a ti
 repeating task stays in Planner's `plans`. The connect check now uses the list ids of the app's
 Google Tasks sources, so the sign-in can belong to an extra Google account.
 
+## 2026-12-04: Repeating Google tasks from Google Tasks times
+
+The Tasks API shows only 6 of Wim's 89 open Google tasks: it leaves most repeating tasks out. With
+Google Tasks times connected, the apps add them from the server's sync answer, per series the
+first open occurrence, as the Google Tasks app shows them. Completing or deleting one would need an
+unofficial write HA-GTasks doesn't do either, and a wrong guess could damage the series, so these
+are planned in Planner and completed in Google Tasks (Wim agreed). Google tasks now wait for
+Google's times (cached between starts) so they never show without their time first, and the option
+moved under the Google account it reads (Wim's requests).
+
 ## 2026-12-04: Save live only where it makes sense
 
 Wim: "make sure things only get saved 'live' where it makes sense and is not sensitive, other

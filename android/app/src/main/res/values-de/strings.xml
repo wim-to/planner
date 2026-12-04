@@ -287,6 +287,7 @@
     <string name="source_add_gtasks">Google Tasks hinzufügen</string>
     <string name="gtasks_pick_list">Liste wählen</string>
     <string name="gtasks_no_lists">Keine Listen</string>
+    <string name="gtasks_repeating_only">Diese wiederkehrende Aufgabe hakst du in Google Tasks ab oder änderst sie dort.</string>
     <string name="field_notes">Notizen</string>
     <string name="action_complete">Erledigen</string>
     <string name="notice_task_completed">Aufgabe erledigt</string>

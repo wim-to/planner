@@ -657,6 +657,12 @@ private fun AccountsSection(
     var signOut by rememberSaveable { mutableStateOf(false) }
     val extraGoogle = { context.startActivity(Intent(Intent.ACTION_VIEW, vm.signInUrl(Service.GOOGLE, extra = true).toUri())) }
     val problem by vm.accountsProblem.collectAsState()
+    val gtt by vm.gtaskTimes.collectAsState()
+    val settings by vm.settings.collectAsState()
+    val googleAccounts = lists[Service.GOOGLE].orEmpty()
+    // Google Tasks times sits under the Google account it reads (often an extra one).
+    val gttAt = if (signedIn) GtaskTimes.gttHost(googleAccounts, settings.projects.flatMap { it.sources }.filterIsInstance<GoogleTasksSource>(), gtt) else null
+    val gttUnder: @Composable () -> Unit = { GtaskTimesSetting(vm, googleAccounts) }
 
     TileGroup {
         SettingRow(
@@ -678,6 +684,7 @@ private fun AccountsSection(
     if (!signedIn) {
         Text(stringResource(R.string.account_needs_google), Modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    if (gttAt == Accounts.MAIN) gttUnder()
     // The other accounts come from the Planner server: say so when fetching them failed, rather than
     // showing them as gone without a reason.
     if (signedIn) {
@@ -693,31 +700,31 @@ private fun AccountsSection(
     for (service in listOf(Service.GOOGLE, Service.NOTION, Service.CLICKUP, Service.TOGGL)) {
         SectionTitle(Format.service(res, service))
         val list = lists[service].orEmpty().filter { it.acct != Accounts.MAIN }
-        TileGroup {
-            list.forEach { a ->
-                val again = when (service) {
-                    Service.GOOGLE -> extraGoogle
-                    Service.TOGGL -> ({ addToggl = true })
-                    else -> ({ onSignIn(service) })
-                }
-                // The account's name on a line of its own, its actions under it: an e-mail address needs the width.
-                Tile(padding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
-                    Text(a.label ?: Format.service(res, service), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        stringResource(if (a.status == AccountStatus.EXPIRED) R.string.account_expired else R.string.account_connected),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (a.status == AccountStatus.EXPIRED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        when {
-                            a.status == AccountStatus.EXPIRED -> TextButton(onClick = again) { Text(stringResource(R.string.action_sign_in_again)) }
-                            // As Time Tracker: Notion's own page picker again, to share more (or fewer) pages with Planner.
-                            service == Service.NOTION -> TextButton(onClick = again) { Text(stringResource(R.string.action_choose_pages)) }
-                        }
-                        TextButton(onClick = { unlink = service to a }) { Text(stringResource(R.string.action_disconnect)) }
+        val accountTile: @Composable (AccountInfo) -> Unit = { a ->
+            val again = when (service) {
+                Service.GOOGLE -> extraGoogle
+                Service.TOGGL -> ({ addToggl = true })
+                else -> ({ onSignIn(service) })
+            }
+            // The account's name on a line of its own, its actions under it: an e-mail address needs the width.
+            Tile(padding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+                Text(a.label ?: Format.service(res, service), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    stringResource(if (a.status == AccountStatus.EXPIRED) R.string.account_expired else R.string.account_connected),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (a.status == AccountStatus.EXPIRED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    when {
+                        a.status == AccountStatus.EXPIRED -> TextButton(onClick = again) { Text(stringResource(R.string.action_sign_in_again)) }
+                        // As Time Tracker: Notion's own page picker again, to share more (or fewer) pages with Planner.
+                        service == Service.NOTION -> TextButton(onClick = again) { Text(stringResource(R.string.action_choose_pages)) }
                     }
+                    TextButton(onClick = { unlink = service to a }) { Text(stringResource(R.string.action_disconnect)) }
                 }
             }
+        }
+        val addRow: @Composable () -> Unit = {
             SettingRow(
                 title = stringResource(R.string.account_add),
                 icon = Icons.Outlined.Add,
@@ -731,7 +738,17 @@ private fun AccountsSection(
                 },
             )
         }
-        if (service == Service.GOOGLE && signedIn) GtaskTimesSetting(vm, lists[Service.GOOGLE].orEmpty())
+        // Google Tasks times sits right under its account, so that account closes a group of its own.
+        val cut = if (service == Service.GOOGLE) list.indexOfFirst { it.acct == gttAt } else -1
+        if (cut >= 0) {
+            TileGroup { list.take(cut + 1).forEach { accountTile(it) } }
+            gttUnder()
+            Spacer(Modifier.height(12.dp))
+        }
+        TileGroup {
+            list.drop(cut + 1).forEach { accountTile(it) }
+            addRow()
+        }
     }
     unlink?.let { (service, a) ->
         ConfirmDialog(
@@ -806,7 +823,7 @@ internal fun TogglKeySheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
 }
 
 /**
- * Google Tasks times, an advanced option under the Google accounts (data/model/GtaskTimes.kt):
+ * Google Tasks times, an advanced option under the Google account it reads (data/model/GtaskTimes.kt):
  * Planner reads and writes the real time of Google Tasks tasks through the Planner server. Folded
  * away until opened (open by itself while connected), as on Windows.
  */
