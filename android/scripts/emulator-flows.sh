@@ -302,6 +302,14 @@ front
 # Settings sit behind the gear at the end of the top bar (there is no side menu).
 check_tap settings Instellingen
 check_text settings-open Accounts
+# Google Tasks times sit under the Google accounts, as an advanced option.
+for i in 1 2; do
+  dump
+  $UI find "$OUT/ui.xml" "Echte uren van Google Tasks (geavanceerd)" > /dev/null && break
+  adb shell input swipe 540 1600 540 1000 400
+  sleep 1.5
+done
+check_text settings-gtasktimes "Echte uren van Google Tasks (geavanceerd)"
 # The projects are further down the settings page.
 for i in 1 2 3; do
   dump
