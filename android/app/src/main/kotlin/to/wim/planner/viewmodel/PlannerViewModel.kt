@@ -699,7 +699,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun running(): TimeEntry? = state.value.data.running
 
-    /** Starts a timer, now or at [start] ("Begonnen om"); asks "Timer wisselen?" when another one runs. */
+    /** Starts a timer, now or at [start] ("Starttijd"); asks "Timer wisselen?" when another one runs. */
     fun startTimer(projectId: String, description: String, task: Task?, start: Long? = null, extraValues: Map<String, String> = emptyMap(), opdrachtId: String? = null) {
         val run = running()
         if (run != null) {

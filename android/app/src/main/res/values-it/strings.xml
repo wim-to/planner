@@ -156,8 +156,8 @@
     <string name="timer_start">Avvia timer</string>
     <string name="timer_start_for">Avvia timer per %1$s</string>
     <string name="timer_stop">Ferma</string>
-    <string name="timer_started_at">Inizio</string>
-    <string name="timer_stop_at">Fine</string>
+    <string name="timer_started_at">Ora di inizio</string>
+    <string name="timer_stop_at">Ora di fine</string>
     <string name="timer_stop_at_hint">Vuoto: adesso.</string>
     <string name="timer_switch_title">Cambiare timer?</string>
     <string name="timer_switch_body">\"%1$s\" è in corso. Fermarlo e avviare \"%2$s\"?</string>

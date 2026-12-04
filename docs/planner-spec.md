@@ -489,7 +489,7 @@ running entries as stopped (Toggl stops them itself).
   planning, after them, and the link only for a link shared to Planner, Wim 2026-12-04; each row
   led by an icon as in the event editor);
   adding keeps the form open with empty fields for the next task, and confirms it. Timer: without a
-  chosen time it starts now (omschrijving, project (also Toggl projects), "Begonnen om" (shows the current time until changed), extra
+  chosen time it starts now (omschrijving, project (also Toggl projects), "Starttijd" (shows the current time until changed), extra
   fields (not for Toggl), filled with their default values; the same on every platform); with a
   chosen time it records that range as a stopped entry (omschrijving, project, date, start, end).
   The only other ones are Taken's "Nieuwe taak" and Tijd's "Timer starten" buttons (Wim,

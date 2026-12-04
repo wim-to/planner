@@ -37,7 +37,7 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 
 ## 4. Tracking time
 
-- Press ▶ next to a task to start a timer for it at once, ▶ in a task's panel to open the new-timer form with the task filled in, or **+ › Timer** for a new one. Forgot to start it? Change **Begonnen om**, which shows the current time (a time later than now is yesterday). It is a row in the project's Notion time-tracking database, the same as Time Tracker for Notion, so a timer started in either app shows in both.
+- Press ▶ next to a task to start a timer for it at once, ▶ in a task's panel to open the new-timer form with the task filled in, or **+ › Timer** for a new one. Forgot to start it? Change **Starttijd**, which shows the current time (a time later than now is yesterday). It is a row in the project's Notion time-tracking database, the same as Time Tracker for Notion, so a timer started in either app shows in both.
 - The running timer is shown at the top; ■ stops it. Click it to change its description, start time or extra fields, or fill in **Einde** to stop it at an earlier time (empty: now; a time before the start is the next day). The stop is rounded the same way as a normal stop. If the project asks for a description, Planner asks for it at stop. **Timer verwijderen** cancels a running timer, also when required fields are empty.
 - Changes to a running timer save by themselves: the description shortly after you stop typing (Enter or clicking elsewhere saves at once), the start time and the extra fields a moment after a change. If **Einde** is before the start, Planner asks **Bedoel je de volgende dag?**
 - Without a description, the Notion page is named after the start date (for example 28/11/2026); Planner shows such a timer without a description.
@@ -93,7 +93,7 @@ The Android app works like the website and Windows, with these differences:
 - **New:** the + button offers Afspraak, Tijdslot and Timer. Tapping an empty spot in the calendar
   makes a new event there. In the month view, a day without events has **Afspraak toevoegen**. The
   timer button at the top starts a new timer. Pull down to refresh.
-- **Timer:** a new timer shows the current time as **Begonnen om**; change it if you started earlier. Tap the timer bar to change the
+- **Timer:** a new timer shows the current time as **Starttijd**; change it if you started earlier. Tap the timer bar to change the
   description, extra fields, date or **Start**, or to set **Einde** (empty: now) to stop it at that time;
   **Stoppen** saves and stops, **Timer verwijderen** throws the timer away without recording it.
   The project's extra fields show in the same places as on the PC.

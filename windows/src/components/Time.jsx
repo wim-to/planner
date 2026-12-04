@@ -616,7 +616,7 @@ export function TogglFields({ cfg, acct = '0', value, onChange, own = null, onPr
 }
 
 /**
- * "Nu starten": description, project, optional "Begonnen om", opdracht and extra fields. Used by
+ * "Nu starten": description, project, optional "Starttijd", opdracht and extra fields. Used by
  * "+" (Timer, no time chosen) and by a task's "Timer starten" (the task filled in).
  */
 export function TimerForm({ onDone, task = null, description, onDescription: setDescription }) {
@@ -634,7 +634,7 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
   });
   const [opdracht, setOpdracht] = useState('');
   const [busy, run] = useBusy();
-  // "Begonnen om" shows the current time until it is changed; untouched, the timer starts now.
+  // "Starttijd" shows the current time until it is changed; untouched, the timer starts now.
   const [since, setSince] = useState('');
   const now = useStore((s) => s.now);
   const clockNow = hhmm(new Date(now));
