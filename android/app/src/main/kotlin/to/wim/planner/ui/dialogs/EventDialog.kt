@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -65,7 +67,6 @@ import to.wim.planner.data.model.BlockMenu
 import to.wim.planner.ui.calendar.blockActionLabel
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -116,7 +117,14 @@ import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.Task
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
+import to.wim.planner.ui.components.CheckSwitch
 import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.components.LocalTileColor
+import to.wim.planner.ui.components.Tile
+import to.wim.planner.ui.components.TileGroup
+import to.wim.planner.ui.components.tile
+import to.wim.planner.ui.components.tileListItemColors
+import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.DateText
 import to.wim.planner.ui.components.FormIndent
@@ -299,7 +307,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         },
     ) {
         val heading = MaterialTheme.typography.headlineSmall
-        if (isSlot) {
+        if (isSlot) TileGroup {
             // A time slot is named after its project: the project is its title.
             val p = model.settings.project(project)
             MenuRow(
@@ -315,16 +323,17 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 Text(p?.name ?: stringResource(R.string.field_project), style = heading, color = if (p == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         } else {
-            PlainField(title, { title = it }, stringResource(R.string.event_title_hint), Modifier.fillMaxWidth().padding(start = FormIndent, end = 16.dp), style = heading, enabled = canEdit, singleLine = false)
+            PlainField(title, { title = it }, stringResource(R.string.event_title_hint), Modifier.fillMaxWidth().padding(horizontal = 32.dp), style = heading, enabled = canEdit, singleLine = false)
         }
         FormDivider()
+        TileGroup {
         if (!isSlot) {
             FormRow(Icons.Outlined.Schedule, Modifier.toggleable(allDay, enabled = canEdit, role = Role.Switch) { on ->
                 allDay = on
                 if (ed < d) endDay = day
             }) {
                 Text(stringResource(R.string.all_day), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Switch(allDay, onCheckedChange = null, enabled = canEdit)
+                CheckSwitch(allDay, enabled = canEdit)
             }
         }
         FormRow(if (isSlot) Icons.Outlined.Schedule else null) {
@@ -336,12 +345,14 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             if (!allDay) TimeText(stringResource(R.string.field_end), endMin, { endMin = it }, enabled = canEdit)
         }
         if (!valid && cal.isNotEmpty()) {
-            ErrorText(stringResource(R.string.error_end_before_start), Modifier.padding(start = FormIndent, end = 16.dp, bottom = 8.dp))
+            Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
+        }
         }
         FormDivider()
         if (isSlot) {
             SlotTasks(slotTasks, saved = existing != null, model = model, onOpenTask = onOpenTask, onAdd = { picking = true })
         } else {
+            TileGroup {
             if (writable.isNotEmpty() && (existing == null || canEdit)) {
                 val c = model.data.calendars.firstOrNull { it.id == cal }
                 MenuRow(
@@ -364,13 +375,17 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 onChoose = { free = it },
                 enabled = canEdit,
             ) { Text(stringResource(if (free) R.string.availability_free else R.string.availability_busy), style = MaterialTheme.typography.bodyLarge) }
+            }
             FormDivider()
             if (editGuests) {
-                GuestEditor(guests, { guests = it }, guestText, { guestText = it }, ownAddresses, knownGuests, contacts.reauth) {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, vm.signInUrl(Service.GOOGLE).toUri()))
+                TileGroup {
+                    GuestEditor(guests, { guests = it }, guestText, { guestText = it }, ownAddresses, knownGuests, contacts.reauth) {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, vm.signInUrl(Service.GOOGLE).toUri()))
+                    }
                 }
                 FormDivider()
             }
+            TileGroup {
             FormRow(Icons.Outlined.Place) {
                 PlainField(location, { location = it }, stringResource(R.string.location_hint), Modifier.weight(1f), enabled = canEdit)
             }
@@ -378,17 +393,20 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 PlainField(description, { description = it }, stringResource(R.string.description_hint), Modifier.weight(1f), enabled = canEdit, singleLine = false)
             }
             if (existing != null) Invitation(existing, vm, context, showGuests = !editGuests)
+            }
             if (existing != null && !existing.allDay && !model.isSlot(existing)) {
-                FormDivider()
                 // The tasks linked to this event live in Planner's own synced storage (any timed event, as a meeting).
-                SectionTitle(stringResource(R.string.meeting_tasks), Modifier.padding(start = FormIndent - 16.dp), place = Place.PLANNER)
+                SectionTitle(stringResource(R.string.meeting_tasks), place = Place.PLANNER)
                 val kids = model.state.membership.members[existing.key].orEmpty()
-                if (kids.isEmpty()) Text(stringResource(R.string.meeting_no_tasks), Modifier.padding(start = FormIndent, end = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (kids.isEmpty()) Text(stringResource(R.string.meeting_no_tasks), Modifier.padding(horizontal = 32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val up = stringResource(R.string.move_up)
                 val down = stringResource(R.string.move_down)
                 var dragging by remember { mutableIntStateOf(-1) }
                 var offset by remember { mutableFloatStateOf(0f) }
-                val rowPx = with(LocalDensity.current) { 56.dp.toPx() }
+                // A row and the 2dp gap to the next one.
+                val rowPx = with(LocalDensity.current) { 58.dp.toPx() }
+                if (kids.isNotEmpty()) TileGroup {
+                val tile = LocalTileColor.current
                 kids.forEachIndexed { i, t ->
                     key(t.id) {
                         // Dragging the handle or TalkBack's up and down, as a slot's tasks: they write
@@ -401,7 +419,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                                 .graphicsLayer { translationY = if (lifted) offset else 0f }
                                 .fillMaxWidth()
                                 .heightIn(min = 56.dp)
-                                .background(if (lifted) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent, MaterialTheme.shapes.medium)
+                                .background(if (lifted) MaterialTheme.colorScheme.surfaceContainerHighest else tile, AppShapes.Tile)
                                 .clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpenTask(t) }
                                 .semantics {
                                     customActions = listOfNotNull(
@@ -437,8 +455,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                         }
                     }
                 }
+                }
                 // Linking here does what dropping a task on the meeting does.
-                TextButton(onClick = { pickingMeeting = true }, modifier = Modifier.padding(start = FormIndent - 12.dp).heightIn(min = 48.dp)) {
+                TextButton(onClick = { pickingMeeting = true }, modifier = Modifier.padding(start = 20.dp).heightIn(min = 48.dp)) {
                     Icon(Icons.Rounded.Add, null, Modifier.size(ButtonDefaults.IconSize))
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text(stringResource(R.string.meeting_link_task))
@@ -495,8 +514,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     }
 }
 
+/** The room between two groups of tiles in a form (a divider line before the tiles). */
 @Composable
-internal fun FormDivider() = HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+internal fun FormDivider() = Spacer(Modifier.height(12.dp))
 
 /** A form row that opens a menu of [options] (calendar, project, busy/free). */
 @Composable
@@ -536,20 +556,23 @@ internal fun <T> MenuRow(
  */
 @Composable
 private fun SlotTasks(slotTasks: MutableList<Task>, saved: Boolean, model: CalendarModel, onOpenTask: (Task) -> Unit, onAdd: () -> Unit) {
-    SectionTitle(stringResource(R.string.slot_tasks), Modifier.padding(start = FormIndent - 16.dp))
+    SectionTitle(stringResource(R.string.slot_tasks))
     if (slotTasks.isEmpty()) {
         Text(
             stringResource(if (saved) R.string.slot_no_tasks_saved else R.string.slot_no_tasks_new),
-            Modifier.padding(start = FormIndent, end = 16.dp, bottom = 8.dp),
+            Modifier.padding(start = 32.dp, end = 32.dp, bottom = 8.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
     var dragging by remember { mutableIntStateOf(-1) }
     var offset by remember { mutableFloatStateOf(0f) }
-    val rowPx = with(LocalDensity.current) { 64.dp.toPx() }
+    // A row and the 2dp gap to the next one.
+    val rowPx = with(LocalDensity.current) { 66.dp.toPx() }
     val up = stringResource(R.string.move_up)
     val down = stringResource(R.string.move_down)
+    if (slotTasks.isNotEmpty()) TileGroup {
+    val tile = LocalTileColor.current
     slotTasks.forEachIndexed { i, t ->
         key(t.id) {
             val lifted = dragging == i
@@ -560,7 +583,7 @@ private fun SlotTasks(slotTasks: MutableList<Task>, saved: Boolean, model: Calen
                     .graphicsLayer { translationY = if (lifted) offset else 0f }
                     .fillMaxWidth()
                     .heightIn(min = 64.dp)
-                    .background(if (lifted) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent, MaterialTheme.shapes.medium)
+                    .background(if (lifted) MaterialTheme.colorScheme.surfaceContainerHighest else tile, AppShapes.Tile)
                     .clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpenTask(t) }
                     .semantics {
                         customActions = listOfNotNull(
@@ -608,7 +631,8 @@ private fun SlotTasks(slotTasks: MutableList<Task>, saved: Boolean, model: Calen
             }
         }
     }
-    TextButton(onClick = onAdd, modifier = Modifier.padding(start = FormIndent - 12.dp).heightIn(min = 48.dp)) {
+    }
+    TextButton(onClick = onAdd, modifier = Modifier.padding(start = 20.dp).heightIn(min = 48.dp)) {
         Icon(Icons.Rounded.Add, null, Modifier.size(ButtonDefaults.IconSize))
         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
         Text(stringResource(R.string.slot_add_task))
@@ -620,7 +644,6 @@ private fun SlotTasks(slotTasks: MutableList<Task>, saved: Boolean, model: Calen
 private fun Invitation(e: CalEvent, vm: PlannerViewModel, context: android.content.Context, showGuests: Boolean) {
     val me = e.selfAttendee
     if (me == null && e.joinUrl == null && (e.guests.isEmpty() || !showGuests)) return
-    FormDivider()
     e.joinUrl?.let { url ->
         FormRow(Icons.Outlined.Videocam) {
             FilledTonalButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -707,10 +730,10 @@ private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, te
         }
     }
     if (invalid.isNotEmpty()) {
-        ErrorText(stringResource(R.string.guest_invalid, invalid), Modifier.padding(start = FormIndent, end = 16.dp, bottom = 8.dp))
+        Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.guest_invalid, invalid)) }
     }
     if (reauth) {
-        Row(Modifier.padding(start = FormIndent, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(start = FormIndent, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.guests_contacts_reauth), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onSignIn, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_sign_in_again)) }
         }
@@ -719,7 +742,8 @@ private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, te
         ListItem(
             headlineContent = { Text(g.name.ifEmpty { g.email }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             supportingContent = if (g.name.isNotEmpty()) ({ Text(g.email, maxLines = 1, overflow = TextOverflow.Ellipsis) }) else null,
-            modifier = Modifier.padding(start = FormIndent - 16.dp).selectable(false, onClick = { commit(g.email) }, role = Role.Button),
+            colors = tileListItemColors(),
+            modifier = Modifier.tile(LocalTileColor.current).padding(start = FormIndent - 16.dp).selectable(false, onClick = { commit(g.email) }, role = Role.Button),
         )
     }
 }

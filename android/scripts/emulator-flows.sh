@@ -302,14 +302,11 @@ front
 # Settings sit behind the gear at the end of the top bar (there is no side menu).
 check_tap settings Instellingen
 check_text settings-open Accounts
-# The projects are further down the settings page.
-for i in 1 2 3; do
-  dump
-  $UI find "$OUT/ui.xml" "Klant Delta" > /dev/null && break
-  adb shell input swipe 540 1800 540 600 400
-  sleep 1.5
-done
+# Settings open on an overview; the projects have a page of their own, and back returns to the overview.
+check_tap settings-projects-page Projecten
 check_text settings-projects "Klant Delta"
+back
+check_text settings-overview Meldingen
 back
 
 # ------------------------------------------------------------------ forms: rotation, discard, sign-out
@@ -337,10 +334,12 @@ check_text still-typed Rotatietest
 check_tap close-again Sluiten
 check_tap discard Weggooien
 check_tap settings Instellingen
+check_tap accounts-page Accounts
 check_tap sign-out Afmelden
 check_text sign-out-asks "Afmelden bij Planner?"
 check_tap sign-out-cancel Annuleren
-check_text still-signed-in Accounts
+check_text still-signed-in Afmelden
+back
 back
 
 # ------------------------------------------------------------------ block menu

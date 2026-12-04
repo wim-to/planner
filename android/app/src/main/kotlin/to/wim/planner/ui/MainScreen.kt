@@ -197,6 +197,7 @@ import to.wim.planner.ui.components.BaseSnackbarHost
 import to.wim.planner.ui.components.LocalSnackbars
 import to.wim.planner.ui.components.rememberKept
 import to.wim.planner.ui.theme.readableWidth
+import to.wim.planner.ui.theme.AppShapes
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -571,7 +572,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload,
                             filter = view.tasksPanelFilter, group = view.tasksGroup,
                             // A readable column on a tablet; the last rows scroll clear of "+".
-                            modifier = Modifier.fillMaxHeight().readableWidth(), containerColor = MaterialTheme.colorScheme.surface, draggable = false,
+                            modifier = Modifier.fillMaxHeight().readableWidth(), containerColor = MaterialTheme.colorScheme.surface,
+                            tileColor = MaterialTheme.colorScheme.surfaceContainer, draggable = false,
                             bottomSpace = FAB_SPACE,
                         )
                     }
@@ -1073,9 +1075,15 @@ private fun TimerBar(model: CalendarModel, vm: PlannerViewModel, onOpen: (TimeEn
     val run = model.data.running ?: board.entries.firstOrNull { it.running && Toggl.togglId(it.id) != null } ?: return
     val tick by vm.now.collectAsState()
     val project = model.settings.project(run.projectId)
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.fillMaxWidth()) {
+    // A card of its own above the navigation bar, in the accent colour: it is the one thing running.
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        shape = AppShapes.Group,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpen(run) }.padding(start = 16.dp, end = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpen(run) }.padding(start = 20.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ColorDot(hexColor(project?.color), size = 12)

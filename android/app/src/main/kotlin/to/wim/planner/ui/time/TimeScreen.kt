@@ -66,6 +66,11 @@ import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
+import to.wim.planner.ui.components.ConnectedChoice
+import to.wim.planner.ui.components.tile
+import to.wim.planner.ui.theme.AppShapes
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.ColumnScope
 import to.wim.planner.ui.components.DatePickerButton
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
@@ -150,42 +155,41 @@ fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpe
 @Composable
 private fun PeriodBar(period: TimePeriod, first: java.time.LocalDate, last: java.time.LocalDate, total: String, vm: PlannerViewModel) {
     val kinds = listOf(TimePeriod.Kind.WEEK to R.string.period_week, TimePeriod.Kind.MONTH to R.string.period_month, TimePeriod.Kind.CUSTOM to R.string.period_custom)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            kinds.forEach { (kind, label) ->
-                val selected = period.kind == kind
-                FilterChip(
-                    selected = selected,
-                    onClick = {
-                        // Aangepast starts from the days shown now, so the dates only need a small change.
-                        vm.setTimePeriod(if (kind == TimePeriod.Kind.CUSTOM) TimePeriod(kind, first, last) else TimePeriod(kind))
-                    },
-                    label = { Text(stringResource(label)) },
-                    leadingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
-                )
-            }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // The total leads: it is what this screen is opened for. The days it covers sit under it.
+        val totalLabel = stringResource(R.string.period_total)
+        Column(Modifier.padding(start = 16.dp, top = 8.dp)) {
+            Text(
+                total,
+                style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                modifier = Modifier.semantics { contentDescription = "$totalLabel: $total" },
+            )
+            Text(
+                Format.dayMedium(first) + " – " + Format.dayMedium(last),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
+        ConnectedChoice(
+            options = kinds,
+            selected = kinds.first { it.first == period.kind },
+            optionLabel = { stringResource(it.second) },
+            // Aangepast starts from the days shown now, so the dates only need a small change.
+            onChoose = { (kind, _) -> vm.setTimePeriod(if (kind == TimePeriod.Kind.CUSTOM) TimePeriod(kind, first, last) else TimePeriod(kind)) },
+        )
         if (period.kind == TimePeriod.Kind.CUSTOM) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 DatePickerButton(stringResource(R.string.period_from), first, Format.dayMedium(first), { d -> vm.setTimePeriod(period.copy(from = d)) })
                 DatePickerButton(stringResource(R.string.period_to), last, Format.dayMedium(last), { d -> vm.setTimePeriod(period.copy(to = d)) })
             }
         }
-        val totalLabel = stringResource(R.string.period_total)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                Format.dayMedium(first) + " – " + Format.dayMedium(last),
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                total,
-                style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
-                modifier = Modifier.semantics { contentDescription = "$totalLabel: $total" },
-            )
-        }
     }
+}
+
+/** Rows of one block as tiles: large outer corners, a 2dp gap between the rows. */
+@Composable
+private fun Tiles(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(AppShapes.Tiles), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
 }
 
 /** A project's block: colour dot, name and total, then its entries of the period. */
@@ -199,23 +203,23 @@ private fun ProjectBlock(
     onOpenEntry: (TimeEntry) -> Unit,
     onDelete: (TimeEntry) -> Unit,
 ) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(vertical = 8.dp)) {
-            val name = c.project?.name ?: stringResource(R.string.time_no_project)
-            val total = Format.duration(c.minutes, hour)
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp).semantics(mergeDescendants = true) { heading() },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ColorDot(hexColor(c.project?.color), size = 12)
-                Spacer(Modifier.width(12.dp))
-                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(total, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
-            }
+    Column(Modifier.fillMaxWidth()) {
+        val name = c.project?.name ?: stringResource(R.string.time_no_project)
+        val total = Format.duration(c.minutes, hour)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp).semantics(mergeDescendants = true) { heading() },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ColorDot(hexColor(c.project?.color), size = 12)
+            Spacer(Modifier.width(12.dp))
+            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(total, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
+        }
+        Tiles {
             if (c.entries.isEmpty()) {
                 Text(
                     stringResource(if (loading) R.string.loading else R.string.period_none),
-                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().tile(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -234,13 +238,13 @@ private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, 
     val minutes = end?.let { ((it - e.start).coerceAtLeast(0)) / Dates.MINUTE } ?: 0
     val times = Format.time(e.start) + "–" + (if (e.running) stringResource(R.string.time_now) else e.end?.let(Format::time).orEmpty())
     val project = model.settings.project(e.projectId)
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().tile(MaterialTheme.colorScheme.surfaceContainer).heightIn(min = 64.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).heightIn(min = 56.dp).clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpenEntry(e) }.padding(start = 16.dp, end = 8.dp),
+            Modifier.weight(1f).heightIn(min = 64.dp).clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpenEntry(e) }.padding(start = 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PlaceIcon(if (e.readOnly) Place.TOGGL else Place.NOTION, Modifier.size(20.dp))
                     Spacer(Modifier.width(4.dp))
@@ -284,20 +288,20 @@ private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, 
 @Composable
 private fun RunningTimers(model: CalendarModel, vm: PlannerViewModel, running: List<TimeEntry>, onDelete: (TimeEntry) -> Unit) {
     val here = model.data.running?.id
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(vertical = 8.dp)) {
-            Text(
-                stringResource(R.string.time_running_list),
-                Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-            )
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            stringResource(R.string.time_running_list),
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Tiles {
             running.forEach { e ->
                 val project = model.settings.project(e.projectId)
                 val title = e.description.ifBlank { project?.name.orEmpty() }
                 val subtitle = listOfNotNull(project?.name, Format.shortDate(Dates.dayOf(e.start, model.zone)) + " " + Format.time(e.start), if (e.id == here) stringResource(R.string.timer_this_device) else null).joinToString(" · ")
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().tile(MaterialTheme.colorScheme.surfaceContainer).heightIn(min = 64.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(
-                        Modifier.weight(1f).heightIn(min = 56.dp).clickable(onClickLabel = stringResource(R.string.timer_continue_here)) { vm.continueHere(e) }.padding(start = 16.dp, end = 8.dp),
+                        Modifier.weight(1f).heightIn(min = 64.dp).clickable(onClickLabel = stringResource(R.string.timer_continue_here)) { vm.continueHere(e) }.padding(start = 16.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ColorDot(hexColor(project?.color), size = 12)

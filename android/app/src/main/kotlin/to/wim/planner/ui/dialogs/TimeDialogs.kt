@@ -66,6 +66,8 @@ import androidx.compose.ui.semantics.semantics
 import to.wim.planner.ui.components.DateText
 import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
+import to.wim.planner.ui.components.Tile
+import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.data.model.Toggl
 import to.wim.planner.data.model.TogglChoice
 import to.wim.planner.ui.components.PlainField
@@ -245,11 +247,11 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                 if ("description" !in dirty) dirty += "description"
             },
             stringResource(if (required) R.string.field_description_required else R.string.description_hint),
-            Modifier.fillMaxWidth().padding(start = FormIndent, end = 16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 32.dp),
             style = MaterialTheme.typography.headlineSmall,
             singleLine = false,
         )
-        if (running) {
+        if (running) TileGroup {
             FormRow(Icons.Outlined.Timer) {
                 Text(
                     TimeTracking.clock(tick - start),
@@ -269,6 +271,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
             }
         }
         FormDivider()
+        TileGroup {
         FormRow(null, leading = { ColorDot(hexColor(project?.color), size = 14) }) {
             Text(project?.name.orEmpty(), style = MaterialTheme.typography.bodyLarge)
         }
@@ -294,7 +297,9 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                 )
             }
         }
+        }
         FormDivider()
+        TileGroup {
         FormRow(Icons.Outlined.Schedule) {
             DateText(stringResource(R.string.field_date), d, Format.dayMedium(d), {
                 day = it.toString()
@@ -319,10 +324,12 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                 TimeText(stringResource(R.string.field_end), endMin, { endMin = it })
             }
         }
-        if (!valid) ErrorText(stringResource(R.string.error_end_before_start), Modifier.padding(start = FormIndent, end = 16.dp))
+        if (!valid) Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
+        }
         info?.let { i ->
             if (i.defs.isNotEmpty() || i.missing > 0) {
                 FormDivider()
+                TileGroup { Tile(padding = PaddingValues(vertical = 8.dp)) {
                 ExtraFieldInputs(
                     i.defs,
                     extras,
@@ -333,8 +340,9 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                     invalid = if (running) missing else emptyList(),
                     missing = i.missing,
                     optionsFailed = i.optionsFailed,
-                    contentPadding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 4.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
                 )
+                } }
             }
         }
     }

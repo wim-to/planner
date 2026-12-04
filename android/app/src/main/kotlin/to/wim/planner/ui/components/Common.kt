@@ -191,6 +191,13 @@ fun TileGroup(
     }
 }
 
+/** A Material [androidx.compose.material3.ListItem]'s colours: the tile's inside a [TileGroup], Material's own outside one. */
+@Composable
+fun tileListItemColors(): androidx.compose.material3.ListItemColors {
+    val tile = LocalTileColor.current
+    return if (tile.isSpecified) androidx.compose.material3.ListItemDefaults.colors(containerColor = tile) else androidx.compose.material3.ListItemDefaults.colors()
+}
+
 /** A tile of a [TileGroup] for content that is not one of the rows: a field, chips, a few lines of text. */
 @Composable
 fun Tile(modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp), content: @Composable ColumnScope.() -> Unit) {
@@ -239,7 +246,7 @@ fun <T> ChoiceField(
     groupOf: ((T) -> String?)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { if (enabled) open = it }, modifier = modifier.padding(contentPadding)) {
+    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { if (enabled) open = it }, modifier = modifier.tile(LocalTileColor.current).padding(contentPadding)) {
         OutlinedTextField(
             value = value,
             onValueChange = {},

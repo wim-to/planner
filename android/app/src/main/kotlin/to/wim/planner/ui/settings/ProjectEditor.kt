@@ -93,6 +93,8 @@ import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.SectionTitle
+import to.wim.planner.ui.components.Tile
+import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.components.SettingRow
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.viewmodel.PlannerViewModel
@@ -151,13 +153,13 @@ fun ProjectEditor(
         onConfirm = { onSave(project.copy(name = name.trim(), color = color, sources = sources.toList(), time = tracking.time, toggl = tracking.toggl)) },
         actions = { if (!isNew) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_delete)) } },
     ) {
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.field_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        TileGroup {
+            Tile { OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.field_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+            SettingRow(title = stringResource(R.string.color), onClick = { pickColor = true }) { ColorDot(hexColor(color), size = 24) }
         }
-        SettingRow(title = stringResource(R.string.color), onClick = { pickColor = true }) { ColorDot(hexColor(color), size = 24) }
 
         SectionTitle(stringResource(R.string.sources))
-        if (sources.isEmpty()) Text(stringResource(R.string.sources_none), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (sources.isEmpty()) Text(stringResource(R.string.sources_none), Modifier.padding(horizontal = 32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         sources.forEachIndexed { i, src ->
             when (src) {
                 is NotionSource -> NotionSourceRow(src, vm, accountLabel(Service.NOTION, src.acct), onChange = { sources[i] = it }, onRemove = { sources.removeAt(i) })
@@ -171,7 +173,7 @@ fun ProjectEditor(
             AddButton(stringResource(R.string.source_add_gtasks), enabled = googleConnected) { addGoogleTasks = true }
         }
         if (!notionConnected || !clickUpConnected) {
-            Text(stringResource(R.string.sources_connect_first), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.sources_connect_first), Modifier.padding(horizontal = 32.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         // Time entries are pages in a Notion database, or read from Toggl Track.
@@ -187,7 +189,7 @@ fun ProjectEditor(
                 AddButton(stringResource(R.string.place_toggl), enabled = true) { choosingToggl = true }
             }
         }
-        notTimeDb?.let { Text(stringResource(R.string.time_not_time_db, it), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        notTimeDb?.let { Text(stringResource(R.string.time_not_time_db, it), Modifier.padding(horizontal = 32.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }
 
     if (pickColor) ColorPicker(color, onPick = { c -> c?.let { color = it }; pickColor = false }, onDismiss = { pickColor = false }, allowDefault = false)
@@ -385,7 +387,7 @@ private fun scopeLabel(scope: String) = when (scope) {
 /** A task source or the time database: a card with its place, name and actions on top, its fields below. */
 @Composable
 private fun SourceCard(place: Place, title: String, subtitle: String?, actions: @Composable () -> Unit, content: @Composable () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = AppShapes.Item, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = AppShapes.Tiles, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Column(Modifier.padding(bottom = 8.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 PlaceIcon(place)

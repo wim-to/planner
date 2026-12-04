@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Contrast
@@ -30,7 +30,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.Button
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,6 +63,9 @@ import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.theme.EmptyState
 import to.wim.planner.ui.theme.SkeletonLine
+import to.wim.planner.ui.theme.tileShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import to.wim.planner.ui.theme.loadingSemantics
 import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragItem
@@ -90,6 +93,8 @@ fun TasksPanel(
     modifier: Modifier = Modifier,
     group: TasksGroup = TasksGroup.DEADLINE,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    /** The task rows are tiles in this colour, a step off [containerColor]. */
+    tileColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     header: @Composable () -> Unit = {},
     /** False on the Taken tab: there is no calendar to drag a task to. */
     draggable: Boolean = true,
@@ -127,7 +132,7 @@ fun TasksPanel(
                         stickyHeader(key = "p:${g.projectId}") {
                             GroupHeader(g.project?.name ?: noProject, g.tasks.size, late = false, color = containerColor, dot = hexColor(g.project?.color))
                         }
-                        items(g.tasks, key = { "t:${it.id}" }) { t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable) }
+                        itemsIndexed(g.tasks, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.tasks.size)) }
                     }
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace)) {
@@ -136,7 +141,7 @@ fun TasksPanel(
                         stickyHeader(key = "h:$key") {
                             GroupHeader(Format.group(res, g.group), g.open.size, late = g.group == DeadlineGroup.Late, color = containerColor)
                         }
-                        items(g.open, key = { "t:${it.id}" }) { t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable) }
+                        itemsIndexed(g.open, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.open.size)) }
                     }
                 }
             }
@@ -190,7 +195,7 @@ private fun EmptyTasks(model: CalendarModel, onSetup: () -> Unit, onRetry: () ->
 private fun GroupHeader(title: String, count: Int, late: Boolean, color: Color, dot: Color? = null) {
     // Same colour as the list behind it: the sticky header covers rows, it is not a band of its own.
     Surface(color = color, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (dot != null) {
                 ColorDot(dot, size = 10)
                 Spacer(Modifier.width(8.dp))
@@ -198,7 +203,7 @@ private fun GroupHeader(title: String, count: Int, late: Boolean, color: Color, 
             Text(
                 title,
                 style = MaterialTheme.typography.titleSmall,
-                color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f, fill = false),
             )
             if (count > 0) {
@@ -206,8 +211,10 @@ private fun GroupHeader(title: String, count: Int, late: Boolean, color: Color, 
                 Text(
                     count.toString(),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
+                    color = if (late) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .background(if (late) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
                 )
             }
         }
@@ -220,7 +227,7 @@ private fun LoadingRows() {
     val label = stringResource(R.string.loading)
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).loadingSemantics(label)) {
         repeat(4) { i ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 32.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(20.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(10.dp)))
                 Spacer(Modifier.width(16.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -244,7 +251,16 @@ private fun statusIcon(group: String) = when (group) {
  * late) and planning; play starts a timer for the task.
  */
 @Composable
-fun TaskRow(t: Task, model: CalendarModel, drag: DragController, onOpenTask: (Task) -> Unit, onPlay: (Task) -> Unit, draggable: Boolean = true) {
+fun TaskRow(
+    t: Task,
+    model: CalendarModel,
+    drag: DragController,
+    onOpenTask: (Task) -> Unit,
+    onPlay: (Task) -> Unit,
+    draggable: Boolean = true,
+    tileColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    shape: Shape = tileShape(0, 1),
+) {
     val project = model.settings.project(t.projectId)
     val color = hexColor(project?.color)
     val plan = Planning.planOf(t, model.zone)
@@ -252,10 +268,11 @@ fun TaskRow(t: Task, model: CalendarModel, drag: DragController, onOpenTask: (Ta
     val late = !t.done && t.deadline?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }?.isBefore(today) == true
     val playable = project?.time?.ready == true
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp)
+        // A tile: 16dp from the edges, a 2dp gap to the next row of its group.
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp).clip(shape).background(tileColor).heightIn(min = 64.dp)
             .clickable { onOpenTask(t) }
             .then(if (draggable) Modifier.dragSource(drag) { DragItem.TaskItem(t, model.state.membership.hostOf[t.id]) } else Modifier)
-            .padding(start = 4.dp, end = if (playable) 4.dp else 16.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 4.dp, end = if (playable) 8.dp else 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Shows the row can be dragged (press and hold) onto the calendar.
@@ -297,7 +314,7 @@ fun TaskRow(t: Task, model: CalendarModel, drag: DragController, onOpenTask: (Ta
             }
         }
         if (playable) {
-            IconButton(onClick = { onPlay(t) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start_for, t.title), tint = MaterialTheme.colorScheme.primary) }
+            FilledTonalIconButton(onClick = { onPlay(t) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start_for, t.title)) }
         }
     }
 }
