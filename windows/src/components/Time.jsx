@@ -2,7 +2,7 @@
 // mini timer's list (running timers and recent entries), the new-timer form (shown by "+" and the
 // Tijd tab) and the stop panel when Notion needs an opdracht or a description first.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, Folder16Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
+import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, hhmm, parseYMD, sameDay, ymd } from '../lib/dates.js';
 import { DateInput, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
@@ -18,6 +18,7 @@ import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
 import { mergeLoadErrors, timeBoardState } from '../lib/emptyStates.js';
 import { joinParts } from '../lib/uiHelpers.js';
 import { useLinkedTasks } from './Tasks.jsx';
+import { FIELD_ICON } from './fieldIcons.jsx';
 
 /** The running timer in the top bar (description, clock, stop). Nothing when no timer runs: "+" starts one. */
 export function TimerChip() {
@@ -571,7 +572,7 @@ export function TogglFields({ cfg, acct = '0', value, onChange, own = null, onPr
   };
   return (
     <>
-      <Field label={t('toggl.togglProject')}>
+      <Field icon={FIELD_ICON.project} label={t('toggl.togglProject')}>
         <select className="input" value={value.togglProjectId} onChange={(e) => pick(e.target.value)}>
           {scope !== 'project' && <option value="">{t('toggl.noProject')}</option>}
           {[...extra, ...known].map((x) => (
@@ -582,7 +583,7 @@ export function TogglFields({ cfg, acct = '0', value, onChange, own = null, onPr
         </select>
       </Field>
       {tasks.length > 0 && (
-        <Field label={t('toggl.task')}>
+        <Field icon={FIELD_ICON.task} label={t('toggl.task')}>
           <select className="input" value={value.taskId} onChange={(e) => onChange({ ...value, taskId: e.target.value })}>
             <option value="">{t('toggl.noTask')}</option>
             {tasks.map((x) => (
@@ -675,10 +676,10 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
   };
   return (
     <PanelForm id="timer-form" onSubmit={submit}>
-        <Field label={t('time.description')}>
+        <Field icon={FIELD_ICON.description} label={t('time.description')}>
           <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
-        <Field label={t('task.project')} icon={<Folder16Regular />}>
+        <Field icon={FIELD_ICON.project} label={t('task.project')}>
           <select className="input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
@@ -688,7 +689,7 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
           </select>
         </Field>
         {!toggl && (linkable.length > 0 || linked) && (
-          <Field label={t('kind.task')}>
+          <Field icon={FIELD_ICON.task} label={t('kind.task')}>
             <select className="input" value={linked ? linked.key : ''} onChange={(e) => pickTask(e.target.value)}>
               <option value="">{t('toggl.noTask')}</option>
               {linked && !linkable.includes(linked) && <option value={linked.key}>{linked.title}</option>}
@@ -702,7 +703,7 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
         )}
         {toggl && <TogglFields key={projectId} cfg={project.toggl} acct={project.toggl.acct || '0'} value={tg} onChange={(v) => setTg({ ...v, touched: true })} onProjects={defaultTg} />}
         {project && project.time && project.time.opdracht && (
-          <Field label={t('time.opdracht')}>
+          <Field icon={FIELD_ICON.opdracht} label={t('time.opdracht')}>
             <select className="input" value={opdracht} onChange={(e) => setOpdracht(e.target.value)} disabled={!options}>
               <option value="">{options ? t('time.opdrachtLater') : t('common.loading')}</option>
               {(options || []).map((o) => (
@@ -714,10 +715,10 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
           </Field>
         )}
         <div className="grid2">
-          <Field label={t('event.date')}>
+          <Field icon={FIELD_ICON.date} label={t('event.date')}>
             <DateInput value={day || today} max={today} onChange={(v) => setDay(v && v !== today ? v : '')} />
           </Field>
-          <Field label={t('timer.startedAt')}>
+          <Field icon={FIELD_ICON.time} label={t('timer.startedAt')}>
             <TimeInput style={{ width: 'auto', alignSelf: 'flex-start' }} size={10} step={60} value={since || clockNow} onChange={setSince} />
           </Field>
         </div>
@@ -764,11 +765,11 @@ export function StopPanel({ entry, end = null, onClose }) {
     <SidePanel title={t('timer.stopTitle')} onClose={onClose} autoFocus>
       <PanelForm id="stop-form" onSubmit={submit}>
         <p className="muted" style={{ margin: 0 }}>{t('timer.stopNeeds')}</p>
-        <Field label={t('time.description')}>
+        <Field icon={FIELD_ICON.description} label={t('time.description')}>
           <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} required={needDesc} />
         </Field>
         {project && project.time.opdracht && (
-          <Field label={t('time.opdracht')}>
+          <Field icon={FIELD_ICON.opdracht} label={t('time.opdracht')}>
             <select className="input" value={opdracht} onChange={(e) => setOpdracht(e.target.value)} required>
               <option value="">{options ? t('time.chooseOpdracht') : t('common.loading')}</option>
               {(options || []).map((o) => (

@@ -31,7 +31,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -323,7 +323,8 @@ fun TaskRow(
             }
         }
         if (playable) {
-            FilledTonalIconButton(onClick = { onPlay(t) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start_for, t.title)) }
+            // The same plain icon button as Start on a Tijd row (docs/ui-rules.md).
+            IconButton(onClick = { onPlay(t) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start_for, t.title)) }
         }
     }
 }

@@ -16,7 +16,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -107,34 +106,36 @@ fun ExtraFieldInputs(
                     val day = ExtraFields.dayOf(value)
                     val minute = if (value.length >= 16) runCatching { LocalDateTime.parse(value.take(16)).let { it.hour * 60 + it.minute } }.getOrNull() else null
                     Row(Modifier.fillMaxWidth().padding(contentPadding).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(label, Modifier.weight(1f), color = labelColor)
-                        DatePickerButton(label, day, day?.let(Format::dayMedium) ?: stringResource(R.string.none), { d2 -> onChange(d.name, joinDate(d2, minute ?: 9 * 60)) })
+                        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = if (bad) labelColor else MaterialTheme.colorScheme.onSurface)
+                        DateText(label, day, day?.let(Format::dayMedium) ?: stringResource(R.string.none), { d2 -> onChange(d.name, joinDate(d2, minute ?: 9 * 60)) }, end = true)
                         if (day != null) {
-                            TimePickerButton(label, minute ?: 9 * 60, { m -> onChange(d.name, joinDate(day, m)) })
+                            TimeText(label, minute ?: 9 * 60, { m -> onChange(d.name, joinDate(day, m)) })
                             IconButton(onClick = { onChange(d.name, "") }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
                         }
                     }
                 }
-                else -> OutlinedTextField(
-                    value,
-                    { onChange(d.name, it) },
-                    label = { Text(label) },
-                    isError = bad,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = when (d.type) {
-                            "number" -> KeyboardType.Decimal
-                            "url", "files" -> KeyboardType.Uri
-                            "email" -> KeyboardType.Email
-                            "phone_number" -> KeyboardType.Phone
-                            else -> KeyboardType.Text
-                        },
-                        capitalization = if (d.type in setOf("text", "rich_text", "title")) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { onDone(d.name) }),
-                    modifier = Modifier.fillMaxWidth().padding(contentPadding).onFocusChanged { if (!it.isFocused) onDone(d.name) },
-                )
+                // Free text as in every form: no box, the name as the placeholder and, once there is a value, small above it.
+                else -> Column(Modifier.fillMaxWidth().padding(contentPadding)) {
+                    if (value.isNotEmpty() || bad) Text(label, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = labelColor)
+                    PlainField(
+                        value,
+                        { onChange(d.name, it) },
+                        label,
+                        Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) onDone(d.name) },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = when (d.type) {
+                                "number" -> KeyboardType.Decimal
+                                "url", "files" -> KeyboardType.Uri
+                                "email" -> KeyboardType.Email
+                                "phone_number" -> KeyboardType.Phone
+                                else -> KeyboardType.Text
+                            },
+                            capitalization = if (d.type in setOf("text", "rich_text", "title")) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { onDone(d.name) }),
+                    )
+                }
             }
         }
         if (missing > 0) ErrorText(stringResource(R.string.extra_missing), Modifier.padding(contentPadding))

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.UnfoldMore
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.ToggleButtonDefaults
@@ -60,10 +61,6 @@ import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
@@ -238,8 +235,13 @@ fun ColorDot(color: Color, modifier: Modifier = Modifier, size: Int = 12, hollow
     Box(modifier.size(size.dp).then(if (hollow) Modifier.border(2.dp, color, CircleShape) else Modifier.background(color, CircleShape)))
 }
 
-/** A labelled value that opens a menu of options: Material's exposed dropdown menu, read-only. [isError]: a required choice still empty, in red. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * The one look of a choice in a form (Wim, 2026-12-05: every screen the same): the field's [label]
+ * small above the chosen [value], a dropdown arrow at the end, and the whole row opens the menu of
+ * options. [icon]: the field's icon in the form's icon column (a [FormRow] lines up with it).
+ * [isError]: a required choice still empty: the label in the error colour. [groupOf]: a heading
+ * above the options of each group (an account, when there are several).
+ */
 @Composable
 fun <T> ChoiceField(
     label: String,
@@ -253,28 +255,13 @@ fun <T> ChoiceField(
     trailing: (@Composable () -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
     isError: Boolean = false,
-    // A heading above the options of each group (an account, when there are several).
     groupOf: ((T) -> String?)? = null,
+    icon: ImageVector? = null,
 ) {
     var open by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { if (enabled) open = it }, modifier = modifier.tile(LocalTileColor.current).padding(contentPadding)) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = {},
-            readOnly = true,
-            enabled = enabled,
-            isError = isError,
-            singleLine = true,
-            label = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    trailing?.invoke()
-                }
-            },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
-            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled),
-        )
-        ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+    Box(modifier.fillMaxWidth()) {
+        ChoiceFace(label, value, enabled, isError, icon, trailing, contentPadding) { open = true }
+        DropdownMenu(open, onDismissRequest = { open = false }) {
             options.forEachIndexed { i, o ->
                 val group = groupOf?.invoke(o)
                 if (group != null && (i == 0 || groupOf.invoke(options[i - 1]) != group)) {
@@ -282,7 +269,7 @@ fun <T> ChoiceField(
                         group,
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(ExposedDropdownMenuDefaults.ItemContentPadding).padding(top = 8.dp, bottom = 4.dp).semantics { heading() },
+                        modifier = Modifier.padding(horizontal = 12.dp).padding(top = 8.dp, bottom = 4.dp).semantics { heading() },
                     )
                 }
                 DropdownMenuItem(
@@ -292,7 +279,6 @@ fun <T> ChoiceField(
                         open = false
                         onChoose(o)
                     },
-                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
                 )
             }
         }
@@ -303,7 +289,6 @@ fun <T> ChoiceField(
  * [ChoiceField] for a choice of several (a multi-select): the chosen values joined with ", ", and a
  * menu with a check box per option that stays open while they are ticked (Wim, 2026-12-05).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MultiChoiceField(
     label: String,
@@ -314,27 +299,18 @@ fun MultiChoiceField(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
     isError: Boolean = false,
+    icon: ImageVector? = null,
 ) {
     var open by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }, modifier = modifier.tile(LocalTileColor.current).padding(contentPadding)) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = {},
-            readOnly = true,
-            isError = isError,
-            singleLine = true,
-            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
-            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true),
-        )
-        ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+    Box(modifier.fillMaxWidth()) {
+        ChoiceFace(label, value, true, isError, icon, null, contentPadding) { open = true }
+        DropdownMenu(open, onDismissRequest = { open = false }) {
             options.forEach { o ->
                 val on = o in chosen
                 DropdownMenuItem(
                     text = { Text(o) },
                     leadingIcon = { Checkbox(on, null) },
                     onClick = { onChange(if (on) chosen - o else chosen + o) },
-                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
                     modifier = Modifier.semantics {
                         role = Role.Checkbox
                         toggleableState = ToggleableState(on)
@@ -342,6 +318,54 @@ fun MultiChoiceField(
                 )
             }
         }
+    }
+}
+
+/** What [ChoiceField] and [MultiChoiceField] show: the name small over the value, and the arrow. One tap target, read as "name: value". */
+@Composable
+private fun ChoiceFace(
+    label: String,
+    value: String,
+    enabled: Boolean,
+    isError: Boolean,
+    icon: ImageVector?,
+    trailing: (@Composable () -> Unit)?,
+    contentPadding: PaddingValues,
+    onOpen: () -> Unit,
+) {
+    val faded = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .tile(LocalTileColor.current)
+            .heightIn(min = 56.dp)
+            .clickable(enabled = enabled, onClickLabel = label, role = Role.DropdownList, onClick = onOpen)
+            .padding(contentPadding)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(16.dp))
+        }
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = when {
+                        isError -> MaterialTheme.colorScheme.error
+                        enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+                        else -> faded
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                trailing?.invoke()
+            }
+            Text(value, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else faded, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (enabled) Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -776,14 +800,14 @@ fun PlainField(
     )
 }
 
-/** A date as text that opens the date picker (a form row's date). */
+/** A date as text that opens the date picker (a form row's date; [end]: at the end of the row after its label). Every date in a form looks like this, never a button. */
 @Composable
-fun DateText(label: String, day: LocalDate, text: String, onPick: (LocalDate) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun DateText(label: String, day: LocalDate?, text: String, onPick: (LocalDate) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, end: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     Box(
-        modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { open = true }.semantics { contentDescription = "$label: $text" },
-        contentAlignment = Alignment.CenterStart,
-    ) { Text(text, style = MaterialTheme.typography.bodyLarge) }
+        modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { open = true }.then(if (end) Modifier.padding(horizontal = 8.dp) else Modifier).semantics { contentDescription = "$label: $text" },
+        contentAlignment = if (end) Alignment.CenterEnd else Alignment.CenterStart,
+    ) { Text(text, style = MaterialTheme.typography.bodyLarge, color = if (day == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface) }
     if (open) DatePickerDialogFor(day, onPick, onDismiss = { open = false })
 }
 
@@ -800,21 +824,19 @@ fun TimeText(label: String, minute: Int, onPick: (Int) -> Unit, modifier: Modifi
 }
 
 /**
- * An optional time in a form row: [label] with [hint] below it, and the time (or "--:--" while
- * empty) that opens the time picker at [suggest]. A set time has a clear button to empty it again.
+ * An optional time in a form row: [label], then the time, or [empty] (what an empty time means,
+ * "Nu") in the placeholder colour, which opens the time picker at [suggest]. A set time has a
+ * clear button to empty it again. No help line under the label (docs/ui-rules.md).
  */
 @Composable
-fun RowScope.OptionalTime(label: String, hint: String, minute: Int?, suggest: Int, onPick: (Int?) -> Unit) {
-    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-        Text(label, style = MaterialTheme.typography.bodyLarge)
-        Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+fun RowScope.OptionalTime(label: String, empty: String, minute: Int?, suggest: Int, onPick: (Int?) -> Unit) {
+    Text(label, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge)
     if (minute == null) {
         var open by remember { mutableStateOf(false) }
         Box(
-            Modifier.heightIn(min = 48.dp).clickable(onClickLabel = label) { open = true }.padding(horizontal = 8.dp).semantics { contentDescription = "$label: $hint" },
+            Modifier.heightIn(min = 48.dp).clickable(onClickLabel = label) { open = true }.padding(horizontal = 8.dp).semantics { contentDescription = "$label: $empty" },
             contentAlignment = Alignment.CenterEnd,
-        ) { Text(stringResource(R.string.time_empty), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        ) { Text(empty, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (open) TimePickerDialogFor(label, suggest, { onPick(it) }, onDismiss = { open = false })
     } else {
         TimeText(label, minute, { onPick(it) })

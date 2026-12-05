@@ -1,21 +1,21 @@
 package to.wim.planner.ui.components
 
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -34,17 +34,15 @@ fun DeadlineTimeButton(minute: Int?, enabled: Boolean, onChange: (Int?) -> Unit,
     var open by remember { mutableStateOf(false) }
     val none = stringResource(R.string.none)
     if (minute != null && enabled) {
-        TimePickerButton(label, minute, { onChange(it) }, modifier)
+        TimeText(label, minute, { onChange(it) }, modifier)
         IconButton(onClick = { onChange(null) }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
     } else {
-        OutlinedButton(
-            onClick = { open = true },
-            enabled = enabled,
-            modifier = modifier.semantics { contentDescription = "$label: $none" },
+        // The value as text at the end of the row, as every time in a form (docs/ui-rules.md).
+        Box(
+            modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { open = true }.padding(horizontal = 8.dp).semantics { contentDescription = "$label: $none" },
+            contentAlignment = Alignment.CenterEnd,
         ) {
-            Icon(Icons.Outlined.Schedule, null, Modifier.size(ButtonDefaults.IconSize))
-            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-            Text(none)
+            Text(none, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f))
         }
         if (open) TimePickerDialogFor(label, 9 * 60, { onChange(it) }, onDismiss = { open = false })
     }

@@ -2,6 +2,7 @@ package to.wim.planner.ui.dialogs
 
 import to.wim.planner.ui.components.PanelAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,7 +48,6 @@ import kotlinx.coroutines.delay
 import to.wim.planner.data.model.ExtraFields
 import to.wim.planner.data.repo.PlannerRepository
 import to.wim.planner.ui.components.ExtraFieldInputs
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -85,7 +85,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -116,9 +115,7 @@ import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.components.ChoiceField
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
-import to.wim.planner.ui.components.DatePickerButton
 import to.wim.planner.ui.components.FullScreenDialog
-import to.wim.planner.ui.components.TimePickerButton
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.viewmodel.PlannerViewModel
 import to.wim.planner.viewmodel.TimerPrompt
@@ -333,7 +330,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
             }, modifier = Modifier.weight(1f))
         }
         FormRow(null) {
-            Text(stringResource(R.string.timer_started_at), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.timer_started_at), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             TimeText(stringResource(R.string.timer_started_at), startMin, {
                 startMin = it
                 if ("start" !in dirty) dirty += "start"
@@ -341,12 +338,12 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
         }
         if (running) {
             FormRow(null) {
-                OptionalTime(stringResource(R.string.timer_stop_at), stringResource(R.string.timer_stop_at_hint), stopMin, Dates.minuteOfDay(model.now, zone)) { stopMin = it }
+                OptionalTime(stringResource(R.string.timer_stop_at), stringResource(R.string.time_now).replaceFirstChar { it.uppercase() }, stopMin, Dates.minuteOfDay(model.now, zone)) { stopMin = it }
             }
         }
         if (!running) {
             FormRow(null) {
-                Text(stringResource(R.string.field_end), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.field_end), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 TimeText(stringResource(R.string.field_end), endMin, { endMin = it })
             }
         }
@@ -507,14 +504,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
             return@InputSheet
         }
         SheetRow(Icons.AutoMirrored.Outlined.Notes) {
-            OutlinedTextField(
-                description,
-                { description = it },
-                label = { Text(stringResource(if (required) R.string.field_description_required else R.string.field_description)) },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
+            PlainField(description, { description = it }, stringResource(if (required) R.string.field_description_required else R.string.field_description), Modifier.weight(1f))
         }
         SheetRow(Icons.Outlined.FolderOpen) {
             ChoiceField(
@@ -671,30 +661,30 @@ fun TimerRangeSheet(start: Long, model: CalendarModel, vm: PlannerViewModel, onD
             Text(stringResource(R.string.notice_time_not_set_up))
             return@InputSheet
         }
-        OutlinedTextField(
-            description,
-            { description = it },
-            label = { Text(stringResource(if (required) R.string.field_description_required else R.string.field_description)) },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        ChoiceField(
-            label = stringResource(R.string.field_project),
-            value = model.settings.project(project)?.name.orEmpty(),
-            options = projects,
-            optionLabel = { it.name },
-            onChoose = {
-                project = it.id
-                chosen = true
-            },
-            leading = { ColorDot(hexColor(it.color)) },
-            contentPadding = PaddingValues(vertical = 4.dp),
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            DatePickerButton(stringResource(R.string.field_date), day, Format.dayMedium(day), { day = it })
-            TimePickerButton(stringResource(R.string.field_start), startMin, { m -> val len = endMin - startMin; startMin = m; endMin = (m + len).coerceAtMost(24 * 60) })
-            TimePickerButton(stringResource(R.string.field_end), endMin, { endMin = it })
+        SheetRow(Icons.AutoMirrored.Outlined.Notes) {
+            PlainField(description, { description = it }, stringResource(if (required) R.string.field_description_required else R.string.field_description), Modifier.weight(1f))
+        }
+        SheetRow(Icons.Outlined.FolderOpen) {
+            ChoiceField(
+                label = stringResource(R.string.field_project),
+                value = model.settings.project(project)?.name.orEmpty(),
+                options = projects,
+                optionLabel = { it.name },
+                onChoose = {
+                    project = it.id
+                    chosen = true
+                },
+                leading = { ColorDot(hexColor(it.color)) },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(0.dp),
+            )
+        }
+        // The day and its times as text, as every date and time in a form.
+        SheetRow(Icons.Outlined.Schedule) {
+            DateText(stringResource(R.string.field_date), day, Format.dayMedium(day), { day = it }, Modifier.weight(1f))
+            TimeText(stringResource(R.string.field_start), startMin, { m -> val len = endMin - startMin; startMin = m; endMin = (m + len).coerceAtMost(24 * 60) })
+            Text("–", style = MaterialTheme.typography.bodyLarge)
+            TimeText(stringResource(R.string.field_end), endMin, { endMin = it })
         }
     }
 }
@@ -736,14 +726,9 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
                 primary = PanelAction(stringResource(R.string.timer_stop), enabled = text.isNotBlank()) { vm.stopWithDescription(text) },
                 destructive = discardAction(prompt.entry, vm),
             ) {
-                OutlinedTextField(
-                    text,
-                    { text = it },
-                    label = { Text(stringResource(R.string.field_description_required)) },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                SheetRow(Icons.AutoMirrored.Outlined.Notes) {
+                    PlainField(text, { text = it }, stringResource(R.string.field_description_required), Modifier.weight(1f))
+                }
             }
         }
         is TimerPrompt.NeedExtras -> {
@@ -850,17 +835,16 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
             Text(stringResource(R.string.quick_add_no_source), color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@InputSheet
         }
-        SheetRow(Icons.Outlined.TaskAlt) {
-            OutlinedTextField(
-                title,
-                { title = it },
-                label = { Text(stringResource(R.string.field_title)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { add() }),
-                modifier = Modifier.weight(1f),
-            )
-        }
+        // The title is the form's heading, as on the task and event screens (docs/ui-rules.md).
+        PlainField(
+            title,
+            { title = it },
+            stringResource(R.string.event_title_hint),
+            Modifier.fillMaxWidth().padding(start = FormIndent - 16.dp),
+            style = MaterialTheme.typography.headlineSmall,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { add() }),
+        )
         SheetRow(Icons.Outlined.FolderOpen) {
             ChoiceField(
                 label = stringResource(R.string.field_project),
@@ -907,7 +891,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         // Notion and Google Tasks have no link field: it is kept in the page body or the notes, so the row shows only for a shared link.
         if (start.link != null) {
             SheetRow(Icons.Outlined.Link) {
-                OutlinedTextField(link, { link = it }, label = { Text(stringResource(R.string.field_link)) }, singleLine = true, modifier = Modifier.weight(1f))
+                PlainField(link, { link = it }, stringResource(R.string.field_link), Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
             }
         }
     }
