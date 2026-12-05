@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Event
@@ -115,6 +118,7 @@ import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.CalendarPref
 import to.wim.planner.data.model.DeviceCalendars
+import to.wim.planner.data.model.BirthdayAlert
 import to.wim.planner.data.model.NotifySettings
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Project
@@ -202,7 +206,7 @@ fun SettingsScreen(
                     SettingsPage.ACCOUNTS -> AccountsSection(vm, accounts, accountLists, onSignIn)
                     SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), onColor = { colorFor = it })
                     SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onEdit = { editing = it })
-                    SettingsPage.NOTIFICATIONS -> NotifySection(settings.notify, vm)
+                    SettingsPage.NOTIFICATIONS -> NotifySection(settings.notify, vm, birthdaysShown = calendars.any { it.birthdays && settings.cal[it.id]?.on != false })
                     SettingsPage.DISPLAY -> DisplayPage(vm, settings, view.dynamicColor)
                 }
             }
@@ -546,7 +550,7 @@ private fun themeLabel(t: String) = when (t) {
 
 /** Meldingen: events follow Google's reminders; tasks at planning and deadline; long timers. */
 @Composable
-private fun NotifySection(n: NotifySettings, vm: PlannerViewModel) {
+private fun NotifySection(n: NotifySettings, vm: PlannerViewModel, birthdaysShown: Boolean) {
     val context = LocalContext.current
     fun set(t: (NotifySettings) -> NotifySettings) = vm.updateSettings { it.copy(notify = t(it.notify)) }
     val notificationsOff = !NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -560,6 +564,29 @@ private fun NotifySection(n: NotifySettings, vm: PlannerViewModel) {
         WarningTile(stringResource(R.string.exact_alarms_off), stringResource(R.string.exact_alarms_help)) {
             context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri()))
         }
+    }
+    // Google's birthdays: Planner's own setting, only while a birthdays calendar is shown (Wim, 2026-12-05).
+    if (birthdaysShown) {
+        SectionTitle(stringResource(R.string.calendar_birthdays))
+        TileGroup {
+            SwitchRow(title = stringResource(R.string.notify_birthdays), checked = n.birthdays, onChange = { v -> set { it.copy(birthdays = v) } })
+            if (n.birthdays) {
+                n.birthdayAlerts.forEachIndexed { i, a ->
+                    BirthdayAlertRow(
+                        alert = a,
+                        canRemove = n.birthdayAlerts.size > 1,
+                        onChange = { b -> set { it.copy(birthdayAlerts = NotifySettings.cleanAlerts(it.birthdayAlerts.mapIndexed { j, x -> if (j == i) b else x })) } },
+                        onRemove = { set { it.copy(birthdayAlerts = it.birthdayAlerts.filterIndexed { j, _ -> j != i }) } },
+                    )
+                }
+                if (n.birthdayAlerts.size < NotifySettings.BIRTHDAY_MAX) {
+                    SettingRow(title = stringResource(R.string.birthday_add), icon = Icons.Outlined.Add, onClick = {
+                        set { it.copy(birthdayAlerts = it.birthdayAlerts + NotifySettings.nextAlert(it.birthdayAlerts)) }
+                    })
+                }
+            }
+        }
+        Spacer(Modifier.size(8.dp))
     }
     MainSwitchRow(title = stringResource(R.string.notify_events), checked = n.events, onChange = { v -> set { it.copy(events = v) } }, subtitle = stringResource(R.string.notify_events_help))
     Spacer(Modifier.size(8.dp))
@@ -597,6 +624,46 @@ private fun NotifySection(n: NotifySettings, vm: PlannerViewModel) {
             selected = n.longRunningHours,
         )
     }
+}
+
+/**
+ * One birthday notification as one row, "1 dag ervoor om 09:00": a tap picks the day from a menu,
+ * then the time.
+ */
+@Composable
+private fun BirthdayAlertRow(alert: BirthdayAlert, canRemove: Boolean, onChange: (BirthdayAlert) -> Unit, onRemove: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    var pickDays by rememberSaveable { mutableStateOf<Int?>(null) }
+    Box {
+        SettingRow(
+            title = stringResource(R.string.birthday_alert, birthdayDaysLabel(alert.days), Format.minuteLabel(alert.minute)),
+            icon = Icons.Outlined.Notifications,
+            onClick = { menu = true },
+        ) {
+            if (canRemove) {
+                IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.birthday_remove)) }
+            }
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, offset = androidx.compose.ui.unit.DpOffset(16.dp, 0.dp)) {
+            NotifySettings.BIRTHDAY_DAYS.forEach { d ->
+                DropdownMenuItem(text = { Text(birthdayDaysLabel(d)) }, onClick = {
+                    menu = false
+                    pickDays = d
+                })
+            }
+        }
+    }
+    pickDays?.let { d ->
+        TimePickerDialogFor(birthdayDaysLabel(d), alert.minute, { m -> onChange(BirthdayAlert(d, Format.minuteText(m))) }, onDismiss = { pickDays = null })
+    }
+}
+
+@Composable
+private fun birthdayDaysLabel(days: Int): String = when (days) {
+    0 -> stringResource(R.string.birthday_on_the_day)
+    1 -> stringResource(R.string.birthday_day_before)
+    7 -> stringResource(R.string.birthday_week_before)
+    else -> stringResource(R.string.birthday_days_before, days)
 }
 
 /** Something on the phone keeps notifications from working: what, and a tap to put it right. */

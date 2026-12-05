@@ -9,6 +9,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import to.wim.planner.MainActivity
 import to.wim.planner.R
+import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Reminder
 import to.wim.planner.data.model.ReminderKind
 import to.wim.planner.data.model.TimeEntry
@@ -50,15 +51,24 @@ object Notifications {
             ReminderKind.EVENT, ReminderKind.PLANNING -> if (r.allDay) ctx.getString(R.string.all_day) else Format.time(r.whenMs)
             ReminderKind.DEADLINE -> ctx.getString(R.string.notify_deadline_text, if (r.allDay) Format.dayMedium(java.time.Instant.ofEpochMilli(r.whenMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate()) else Format.time(r.whenMs))
             ReminderKind.LONG_RUNNING -> ctx.resources.getQuantityString(R.plurals.notify_long_running_text, r.hours, r.hours)
+            ReminderKind.BIRTHDAY -> {
+                val zone = java.time.ZoneId.systemDefault()
+                val days = java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(zone), Dates.dayOf(r.whenMs, zone)).toInt()
+                when {
+                    days <= 0 -> ctx.getString(R.string.today)
+                    days == 1 -> ctx.getString(R.string.group_tomorrow)
+                    else -> ctx.resources.getQuantityString(R.plurals.notify_birthday_in, days, days)
+                }
+            }
         }
         val channel = when (r.kind) {
-            ReminderKind.EVENT -> CH_EVENTS
+            ReminderKind.EVENT, ReminderKind.BIRTHDAY -> CH_EVENTS
             ReminderKind.LONG_RUNNING -> CH_TIMER_ALERT
             else -> CH_TASKS
         }
         // The status bar shows what it is about with the tab's icon: Kalender, Taken or Tijd.
         val icon = when (r.kind) {
-            ReminderKind.EVENT -> R.drawable.ic_notify_event
+            ReminderKind.EVENT, ReminderKind.BIRTHDAY -> R.drawable.ic_notify_event
             ReminderKind.LONG_RUNNING -> R.drawable.ic_notify_timer
             else -> R.drawable.ic_notify_task
         }
@@ -67,7 +77,7 @@ object Notifications {
             .setContentTitle(r.title.ifBlank { ctx.getString(R.string.no_title) })
             .setContentText(text)
             .setWhen(r.whenMs)
-            .setShowWhen(r.kind != ReminderKind.LONG_RUNNING)
+            .setShowWhen(r.kind != ReminderKind.LONG_RUNNING && r.kind != ReminderKind.BIRTHDAY)
             .setCategory(if (r.kind == ReminderKind.EVENT) NotificationCompat.CATEGORY_EVENT else NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(openIntent(ctx, r.target, r.id.hashCode()))
             .setAutoCancel(true)

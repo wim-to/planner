@@ -15,6 +15,8 @@ data class CalendarInfo(
     val defaultReminders: List<Int> = emptyList(),
     /** The Google account that lists it first (main first): its events are read and written with that account. */
     val acct: String = "main",
+    /** Google's birthdays of this account, shown as a calendar of their own (read only). */
+    val birthdays: Boolean = false,
 ) {
     val writable: Boolean get() = accessRole == "owner" || accessRole == "writer"
 }

@@ -1,5 +1,6 @@
 package to.wim.planner.ui.tasks
 
+import to.wim.planner.ui.components.ConnectedChoice
 import to.wim.planner.ui.components.ChipRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,9 +17,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -93,16 +91,12 @@ fun PanelFilterSheet(
 fun TasksGroupChoice(group: TasksGroup, onChoose: (TasksGroup) -> Unit) {
     val options = listOf(TasksGroup.DEADLINE to R.string.filter_group_deadline, TasksGroup.PROJECT to R.string.filter_group_project)
     FilterSection(stringResource(R.string.filter_group)) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            options.forEachIndexed { i, (g, label) ->
-                SegmentedButton(
-                    selected = group == g,
-                    onClick = { onChoose(g) },
-                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                    label = { Text(stringResource(label), maxLines = 1) },
-                )
-            }
-        }
+        ConnectedChoice(
+            options = options,
+            selected = options.first { it.first == group },
+            optionLabel = { stringResource(it.second) },
+            onChoose = { onChoose(it.first) },
+        )
     }
 }
 
@@ -115,16 +109,12 @@ fun TasksGroupChoice(group: TasksGroup, onChoose: (TasksGroup) -> Unit) {
 fun TaskDatesChoice(dates: TaskDateFilter, onChange: (TaskDateFilter) -> Unit) {
     val fields = listOf(TaskDateField.DEADLINE to R.string.filter_date_deadline, TaskDateField.PLANNING to R.string.filter_date_planning)
     FilterSection(stringResource(R.string.filter_dates)) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            fields.forEachIndexed { i, (f, label) ->
-                SegmentedButton(
-                    selected = dates.field == f,
-                    onClick = { onChange(dates.copy(field = f)) },
-                    shape = SegmentedButtonDefaults.itemShape(i, fields.size),
-                    label = { Text(stringResource(label), maxLines = 1) },
-                )
-            }
-        }
+        ConnectedChoice(
+            options = fields,
+            selected = fields.first { it.first == dates.field },
+            optionLabel = { stringResource(it.second) },
+            onChoose = { onChange(dates.copy(field = it.first)) },
+        )
         ChipRow {
             TaskDateRange.entries.forEach { r ->
                 val selected = dates.range == r

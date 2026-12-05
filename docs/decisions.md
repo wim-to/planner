@@ -1,5 +1,27 @@
 # Technical decisions
 
+## 2026-12-05: Material 3 Expressive on Android, experimental APIs included
+
+Wim's choice, for all Android apps: use the newest Material 3 Expressive components,
+experimental ones included. This replaces the kit's earlier rule of stable Compose Material 3 APIs
+only. Android only: Windows and the web keep Fluent.
+
+- Compose BOM 2026.09.00 → 2026.12.00 (Material3 1.4.0 → 1.5.0, the first stable release with the
+  Expressive components, behind `@ExperimentalMaterial3ExpressiveApi`), and compileSdk 37 → 37.2,
+  which the new Compose needs (targetSdk and minSdk stay).
+- The theme is `MaterialExpressiveTheme` with `MotionScheme.expressive()`.
+- `ConnectedChoice` was a hand-built look-alike of the connected button group (the 1.4.0 library had
+  none); it is now the real one (`ToggleButton` with `ButtonGroupDefaults` connected shapes), and
+  the remaining segmented buttons use it too.
+- "+" is Expressive's `FloatingActionButtonMenu` with a `ToggleFloatingActionButton` instead of the
+  hand-built stack of extended FABs.
+- Pull to refresh shows the Expressive loading indicator (`ui/theme/RefreshBox.kt`).
+- `ExposedDropdownMenu` moved from the box's scope to an extension in 1.5.0: only an import changed.
+- Not done: a split button for starting a timer (it needs a list of recent tasks the app doesn't keep
+  yet).
+- Risk accepted: experimental APIs may change name in a later Compose update; CI catches that at the
+  update.
+
 ## 2026-12-05: Delete Notion and ClickUp tasks; the Windows app may send one ClickUp DELETE
 
 Wim asked for a delete button for tasks of every source. Notion has no delete in its API: Planner
@@ -1437,3 +1459,14 @@ lists its columns in order. Wim asked to take the order from the database's defa
 apps read the first view (the first tab) and keep that order for 30 minutes per database. Only those
 two calls use the newer Notion-Version: the other calls stay on 2022-06-28, because moving them all
 would change how databases and data sources are addressed. Same host, no new network access.
+
+## 2026-12-05: Google's birthdays as a calendar of their own
+
+Wim asked for Google's built-in birthdays in Planner. Google moved them out of the old "Birthdays"
+calendar into each account's primary calendar as events of type `birthday`, so Planner reads them
+from there (`eventTypes=birthday`) and shows them as a separate, read-only calendar "Verjaardagen"
+with its own colour and switch, made by the app (id `<primary id>#birthdays`), not stored anywhere.
+No new scope, host or stored data. Google's own birthday notification setting can't be read through
+the API (birthdays come without reminders), so Planner has its own setting in Meldingen; a reminder
+set on one birthday in Google is still followed. Two keys were added to `notify` in the synced
+settings (`birthdays`, `birthdayAlerts`); older app versions keep them untouched.

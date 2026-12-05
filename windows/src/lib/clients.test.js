@@ -1,7 +1,7 @@
 // The Google, Notion and ClickUp clients against a recorded fake `request`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGoogle, fromGoogle, isNetworkError, withAccount } from './google.js';
+import { createGoogle, fromGoogle, isBirthdays, isNetworkError, sourceCalendar, withAccount, withBirthdays } from './google.js';
 import { VIEW_TTL_MS, assigneeProp, createNotion, parseSchema, statusInfo, taskFilter, taskFromPage } from './notion.js';
 import { createClickUp, dueFromClickUp, dueToClickUp, taskFromClickUp } from './clickup.js';
 
@@ -177,7 +177,8 @@ test('Google: calendars keep their access role', async () => {
   ]);
   const g = createGoogle(request);
   const cals = await g.calendars();
-  assert.deepEqual(cals.map((c) => [c.accessRole, c.writable]), [['owner', true], ['writer', true], ['freeBusyReader', false], ['reader', false]]);
+  // The primary calendar brings its birthdays calendar, read only.
+  assert.deepEqual(cals.map((c) => [c.accessRole, c.writable]), [['owner', true], ['reader', false], ['writer', true], ['freeBusyReader', false], ['reader', false]]);
 });
 
 test('Google: each account has its own calendar list; events go with the calendar’s account', async () => {
@@ -236,4 +237,30 @@ test('deleting a task: ClickUp deletes it, Notion archives the page', async () =
   assert.equal(calls[1].method, 'PATCH');
   assert.equal(calls[1].path, 'pages/pg');
   assert.deepEqual(calls[1].body, { archived: true });
+});
+
+test('Google: birthdays are a read-only calendar of their own, read from the primary calendar', async () => {
+  const calls = [];
+  const request = async (service, req) => {
+    calls.push(req);
+    if (req.path === 'users/me/calendarList') return { status: 200, data: { items: [{ id: 'me@x', summary: 'Me', primary: true, accessRole: 'owner' }, { id: 'o@x', accessRole: 'reader' }] } };
+    if (req.path.endsWith('/events')) return { status: 200, data: { items: [{ id: 'b1', eventType: 'birthday', summary: 'Jan', start: { date: '2026-12-09' }, end: { date: '2026-12-10' }, reminders: { useDefault: false } }] } };
+    return { status: 200, data: { id: 'b1', eventType: 'birthday', start: { date: '2026-12-09' }, end: { date: '2026-12-10' } } };
+  };
+  const g = createGoogle(request);
+  const cals = await g.calendars('x');
+  assert.deepEqual(cals.map((c) => [c.id, c.birthdays || false, c.writable, c.acct]), [['me@x', false, true, 'x'], ['me@x#birthdays', true, false, 'x'], ['o@x', false, false, 'x']]);
+  const list = await g.events('me@x#birthdays', new Date(2026, 11, 1), new Date(2026, 11, 31));
+  assert.equal(calls.at(-1).path, 'calendars/me%40x/events');
+  assert.deepEqual(calls.at(-1).query.eventTypes, ['birthday']);
+  assert.equal(list[0].calId, 'me@x#birthdays');
+  await g.events('me@x', new Date(2026, 11, 1), new Date(2026, 11, 31));
+  assert.ok(!calls.at(-1).query.eventTypes.includes('birthday'));
+  assert.equal((await g.event('me@x#birthdays', 'b1')).calId, 'me@x#birthdays');
+  assert.equal(calls.at(-1).path, 'calendars/me%40x/events/b1');
+  // The same id asked as an ordinary event of the primary calendar is not one.
+  assert.equal(await g.event('me@x', 'b1'), null);
+  assert.ok(isBirthdays('me@x#birthdays') && !isBirthdays('nl#holiday@group.v.calendar.google.com'));
+  assert.equal(sourceCalendar('me@x#birthdays'), 'me@x');
+  assert.deepEqual(withBirthdays([{ id: 's', primary: false, accessRole: 'owner' }]).length, 1);
 });

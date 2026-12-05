@@ -50,7 +50,16 @@ data class PlannerSettings(
  * [lead] in minutes (1440 = a day before), [allDayTime] "HH:MM" for date-only items,
  * [longRunningHours] 0 = off.
  */
+/** One birthday notification: [days] before the birthday (0 = on the day) at [time] "HH:MM". */
+data class BirthdayAlert(val days: Int = 0, val time: String = "09:00") {
+    val minute: Int get() = time.substringBefore(':').toInt() * 60 + time.substringAfter(':').toInt()
+}
+
 data class NotifySettings(
+    /** Google's birthdays: Planner's own notification (Google does not share its birthday setting). */
+    val birthdays: Boolean = true,
+    /** When to notify for a birthday; at least one, at most [BIRTHDAY_MAX]. */
+    val birthdayAlerts: List<BirthdayAlert> = listOf(BirthdayAlert()),
     val events: Boolean = true,
     val taskPlanning: Boolean = true,
     val taskDeadline: Boolean = true,
@@ -62,9 +71,22 @@ data class NotifySettings(
     /** Minute of the day of [allDayTime]. */
     val allDayMinute: Int get() = allDayTime.substringBefore(':').toInt() * 60 + allDayTime.substringAfter(':').toInt()
 
+
     companion object {
         val LEADS = listOf(0, 5, 10, 15, 30, 60, 1440)
         val LONG_RUNNING = listOf(0, 4, 8, 10)
+        val BIRTHDAY_DAYS = listOf(0, 1, 2, 7)
+        const val BIRTHDAY_MAX = 5
+
+        /** Valid ones, each once, at most [BIRTHDAY_MAX], in the user's order; none valid gives the default one. Windows: notify.js birthdayAlerts. */
+        fun cleanAlerts(list: List<BirthdayAlert>): List<BirthdayAlert> =
+            list.filter { it.days in BIRTHDAY_DAYS && isTime(it.time) }.distinct().take(BIRTHDAY_MAX).ifEmpty { listOf(BirthdayAlert()) }
+
+        /** What "Melding toevoegen" adds: the first lead not used yet, at the time of the last one. */
+        fun nextAlert(list: List<BirthdayAlert>): BirthdayAlert {
+            val time = list.lastOrNull()?.time ?: "09:00"
+            return BirthdayAlert(BIRTHDAY_DAYS.firstOrNull { d -> list.none { it.days == d && it.time == time } } ?: 0, time)
+        }
         private val TIME = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
 
         fun isTime(v: String) = TIME.matches(v)
@@ -254,6 +276,13 @@ object SettingsCodec {
     private fun decodeNotify(o: JsonObject?): NotifySettings {
         val n = o ?: JsonObject(emptyMap())
         return NotifySettings(
+            birthdays = n.b("birthdays") ?: true,
+            birthdayAlerts = NotifySettings.cleanAlerts(
+                n.a("birthdayAlerts").mapNotNull { e ->
+                    val x = e as? JsonObject ?: return@mapNotNull null
+                    BirthdayAlert(x.i("days") ?: return@mapNotNull null, x.s("time") ?: return@mapNotNull null)
+                },
+            ),
             events = n.b("events") ?: true,
             taskPlanning = n.b("taskPlanning") ?: true,
             taskDeadline = n.b("taskDeadline") ?: true,
@@ -267,6 +296,8 @@ object SettingsCodec {
     private fun encodeNotify(n: NotifySettings): JsonObject = overlay(
         n.raw,
         mapOf(
+            "birthdays" to JsonPrimitive(n.birthdays),
+            "birthdayAlerts" to JsonArray(n.birthdayAlerts.map { jsonOf("days" to it.days, "time" to it.time) }),
             "events" to JsonPrimitive(n.events),
             "taskPlanning" to JsonPrimitive(n.taskPlanning),
             "taskDeadline" to JsonPrimitive(n.taskDeadline),
