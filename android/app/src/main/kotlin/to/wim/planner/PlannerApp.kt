@@ -6,6 +6,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.map
 import androidx.glance.appwidget.updateAll
 import to.wim.planner.viewmodel.PanelFilter
@@ -19,6 +20,7 @@ import to.wim.planner.data.api.GoogleTasksClient
 import to.wim.planner.data.api.GtaskTimesClient
 import to.wim.planner.data.api.NotionClient
 import to.wim.planner.data.api.OkHttpTransport
+import to.wim.planner.data.api.CalendarWatchApi
 import to.wim.planner.data.api.PushClient
 import to.wim.planner.data.api.PutResult
 import to.wim.planner.data.api.ServiceCaller
@@ -32,6 +34,11 @@ import to.wim.planner.data.auth.AuthClient
 import to.wim.planner.data.auth.MainSignIn
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.repo.CacheFile
+import to.wim.planner.data.repo.CalendarWatcher
+import to.wim.planner.data.repo.DeviceWatchStore
+import to.wim.planner.data.repo.DeviceHookStore
+import to.wim.planner.data.repo.HookWatcher
+import to.wim.planner.data.api.ServiceHookApi
 import to.wim.planner.data.repo.DataStoreSyncState
 import to.wim.planner.data.repo.DeviceCalendarStore
 import to.wim.planner.data.repo.DeviceKeys
@@ -71,6 +78,20 @@ class PlannerApp : Application() {
     /** Timer notifications pushed from Windows and the website (notify/TimerPushService.kt). */
     lateinit var pushRegistrar: PushRegistrar
         private set
+
+    /** Push channels on the shown Google calendars (null in demo mode: no real account). */
+    var calendarWatcher: CalendarWatcher? = null
+        private set
+
+    /** Webhooks at ClickUp and Toggl on the projects' sources (null in demo mode). */
+    var hookWatcher: HookWatcher? = null
+        private set
+
+    /**
+     * Something changed elsewhere while the app is in front: the open screen loads again
+     * (PlannerViewModel). True when Toggl time changed, so Toggl is asked at once.
+     */
+    val refreshRequests = MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
 
     /** True while an activity is in front: the background refresh then leaves the loaded range alone. */
     @Volatile var foreground = false
@@ -179,6 +200,11 @@ class PlannerApp : Application() {
             contactsClient = GoogleContactsClient(googleCaller),
             gtaskTimesClient = if (demo == null) GtaskTimesClient(googleCaller) else null,
         )
+        val watchApi = CalendarWatchApi(googleCaller, GoogleCalendarClient(googleCaller))
+        calendarWatcher = if (demo == null) CalendarWatcher(watchApi, DeviceWatchStore(device)) else null
+        // Its own ClickUp caller: webhook calls never go through the outbox.
+        val hookClickUp = ClickUpClient(ServiceCaller(http, accounts, Service.CLICKUP, authHeader = { "Authorization" to it }))
+        hookWatcher = if (demo == null) HookWatcher(ServiceHookApi(watchApi, hookClickUp, TogglClient(http, togglCaller)), DeviceHookStore(device)) else null
         pushRegistrar = PushRegistrar(
             wanted = { accounts.isConnected(Service.GOOGLE) },
             tokens = FirebasePushTokens(),
@@ -194,7 +220,11 @@ class PlannerApp : Application() {
         // Registered while signed in with Google (settings sync); again after every Google sign-in.
         // Demo mode has no real account to register with the Planner server.
         if (demo == null) {
-            appScope.launch { runCatching { pushRegistrar.update() } }
+            appScope.launch {
+                runCatching { pushRegistrar.update() }
+                // The calendars' push channels, made or renewed now and at every background refresh.
+                Background.watchCalendars(this@PlannerApp)
+            }
             appScope.launch {
                 accounts.events.collect { e ->
                     if (e is AccountEvent.SignedIn && e.service == Service.GOOGLE) runCatching { pushRegistrar.update() }

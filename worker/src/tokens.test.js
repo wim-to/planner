@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { indexKey, MAX_ACCOUNTS, RACE_WAIT_MS, REFUSAL_RETRY_MS, refusalKey, seal, tokenKey, unseal } from './tokens.js';
+import { indexKey, MAX_ACCOUNTS, notionAccounts, notionIndexKey, RACE_WAIT_MS, REFUSAL_RETRY_MS, refusalKey, seal, tokenKey, unseal } from './tokens.js';
 import { seal as calsyncSeal } from './calsync.js';
 
 const ORIGIN = 'https://planner.example.dev';
@@ -450,4 +450,27 @@ test('a KV error while reading the account index fails the list instead of leavi
     return get(key, type);
   };
   await assert.rejects(() => call(e, s, '/tokens'), /KV GET failed/);
+});
+
+test('a Notion sign-in files its Google account under the Notion workspace, and signing out takes it off', async () => {
+  const e = env();
+  const s = services();
+  const ws = '1b2c3d4e-0000-4000-8000-00000000abcd';
+  await call(e, s, '/tokens/notion', { method: 'PUT', body: { ...notionAnswer, workspace_id: ws } });
+  await call(e, s, '/tokens/notion', { method: 'PUT', token: 'good-b2', body: { ...notionAnswer, workspace_id: ws } });
+  assert.deepEqual(await notionAccounts(e, ws), ['a1', 'b2']);
+  await call(e, s, '/tokens/notion', { method: 'DELETE' });
+  assert.deepEqual(await notionAccounts(e, ws), ['b2']);
+  await call(e, s, '/tokens/notion', { method: 'DELETE', token: 'good-b2' });
+  assert.equal(e.SYNC.map.has(notionIndexKey(ws)), false);
+});
+
+test('a Notion sign-in from before the index is filed when an app lists its sign-ins', async () => {
+  const e = env();
+  const s = services();
+  const ws = '1b2c3d4e-0000-4000-8000-00000000abcd';
+  await call(e, s, '/tokens/notion', { method: 'PUT', body: { ...notionAnswer, workspace_id: ws } });
+  e.SYNC.map.delete(notionIndexKey(ws));
+  await call(e, s, '/tokens');
+  assert.deepEqual(await notionAccounts(e, ws), ['a1']);
 });

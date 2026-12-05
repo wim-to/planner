@@ -64,14 +64,15 @@ class BootReceiver : BroadcastReceiver() {
     }
 }
 
-/** The periodic background refresh (~30 min). */
+/** The periodic background refresh (~15 min) and the one-off refresh after a calendar changed elsewhere. */
 class RefreshJob : JobService() {
     private var job: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
         val app = applicationContext as PlannerApp
         job = app.appScope.launch {
-            val ok = runCatching { Background.refresh(app) }.isSuccess
+            val toggl = params.extras.getBoolean(Alarms.EXTRA_TOGGL)
+            val ok = runCatching { Background.refresh(app, toggl) }.isSuccess
             jobFinished(params, !ok)
         }
         return true

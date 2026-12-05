@@ -1366,3 +1366,40 @@ own subscribe page: the Calendar API can't subscribe to a URL and fetching the f
 host. Imported events get no guests (sending invitations for someone else's meeting would be
 wrong); their repeat rule is kept. No new dependency, permission or host.
 
+## 2026-12-05: Google calendar changes are pushed to the phone
+
+Wim added an event and five minutes later it still wasn't in the widget: the phone loaded in the
+background only every 30 minutes, and Doze stretches that. Polling more often costs battery for
+nothing most of the time, so the calendars now come by push: the phone makes a Google Calendar push
+channel (`events.watch`) on each shown Google calendar, Google tells the Planner server when one
+changes, and the server sends the phone a small Firebase message (`{type: 'calendar'}`, normal
+priority, one collapse key) so it loads the coming days and redraws the widgets. No new setup at
+Google or Firebase: the channel uses the app's own Google sign-in and the server's existing
+Firebase key, and Google no longer asks to verify the address's domain. The server stores nothing
+new: the channel token is the Google account id with a signature. Firebase Cloud Messaging, so far
+for the timer only, now also carries this message.
+
+Considered and left out: running the channels from the server (it would need every user's Google
+refresh token, which it only keeps for calendar sync), watching Android's own calendar store (only
+with the "Agenda's op dit toestel" permission, and its sync writes would wake the app often), and
+push for Google Tasks (it has none; ClickUp, Toggl and Notion: see the next entry). Those stay on
+the 60-second refresh while open; the background refresh went from 30 to
+15 minutes, the shortest Android allows. Windows and the website keep their 60-second refresh while
+in sight, now with the tasks too, and slow down to every 5 minutes, calendars and time only, when
+out of sight.
+
+## 2026-12-05: ClickUp, Toggl and Notion changes are pushed too
+
+Wim asked whether the push could cover the other services as well. Google Tasks has no push of any
+kind and stays on the refresh. ClickUp and Toggl let an account make webhooks through their API, so
+the phone makes them itself with the sign-ins it already has: no setup for Wim, no new host (the
+webhook calls go to `api.clickup.com` and `api.track.toggl.com`). Their address carries the same
+signed token as the calendar channels, so the server stores nothing for them. Notion only offers
+webhooks on the connection itself, set up once by hand in its integration settings, and an event
+only names the Notion workspace. Wim agreed (decision card) that the server keeps a small list of
+which Google accounts' Notion sign-ins reach which workspace, so it knows whose phones to tell; Notion's
+signature is checked with its verification code, kept as a Cloudflare secret. For pasting that code
+back into Notion the server shows it at `/push/notion` for half an hour after Notion sends it.
+Considered and left out: having the server make the ClickUp and Toggl webhooks (it would have to read
+the synced settings for every account on its 15-minute run, which the Free plan's limits don't
+leave room for), and a webhook per Notion database (Notion doesn't offer it).

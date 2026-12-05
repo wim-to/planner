@@ -7,7 +7,7 @@ import org.junit.Test
 class DeviceKeysTest {
     @Test
     fun `what names the account's projects and tasks goes with the account`() {
-        for (key in listOf("tasks_hidden", "time_hidden", "tasks_filter", "time_filter", "last_time_project", "opdracht_task-1")) {
+        for (key in listOf("tasks_hidden", "time_hidden", "tasks_filter", "time_filter", "last_time_project", "opdracht_task-1", "calendar_watch", "service_hooks")) {
             assertTrue(key, DeviceKeys.accountBound(key))
         }
     }

@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.PersistableBundle
 import androidx.core.content.edit
 import to.wim.planner.data.model.PlannerJson
 import to.wim.planner.data.model.Reminder
@@ -23,7 +24,12 @@ object Alarms {
     private const val KEY_IDS = "ids"
     /** Far above the ids WorkManager (used by Glance) hands out, which count up from 0. */
     const val REFRESH_JOB = 0x504C4E52
-    private const val REFRESH_MINUTES = 30L
+    /** A one-off refresh soon after a calendar changed elsewhere (push from the Planner server). */
+    const val REFRESH_SOON_JOB = 0x504C4E53
+    /** The shortest period Android allows; the system still groups it with other apps' work. */
+    private const val REFRESH_MINUTES = 15L
+    /** Several changes in a row (a moved series, a busy morning) become one load. */
+    private const val SOON_DELAY_MS = 5_000L
 
     fun exactAllowed(ctx: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
@@ -59,10 +65,12 @@ object Alarms {
         prefs.edit { putStringSet(KEY_IDS, now) }
     }
 
-    /** Every ~30 minutes with a network: sync, load, reschedule, refresh the widgets. */
+    /** Every ~15 minutes with a network: sync, load, reschedule, refresh the widgets. */
     fun scheduleRefresh(ctx: Context) {
         val js = ctx.getSystemService(JobScheduler::class.java) ?: return
-        if (js.getPendingJob(REFRESH_JOB) != null) return
+        // A job left from an older version with the old period is replaced once.
+        val pending = js.getPendingJob(REFRESH_JOB)
+        if (pending != null && pending.intervalMillis <= REFRESH_MINUTES * 60_000) return
         js.schedule(
             JobInfo.Builder(REFRESH_JOB, ComponentName(ctx, RefreshJob::class.java))
                 .setPeriodic(REFRESH_MINUTES * 60_000)
@@ -71,6 +79,26 @@ object Alarms {
                 .build(),
         )
     }
+
+    /**
+     * One refresh a few seconds from now, once there is a network. Asking again before it ran
+     * starts the wait over, so a burst of changes is loaded once.
+     */
+    fun refreshSoon(ctx: Context, toggl: Boolean = false) {
+        val js = ctx.getSystemService(JobScheduler::class.java) ?: return
+        // A waiting refresh that already asks Toggl keeps asking it.
+        val askToggl = toggl || js.getPendingJob(REFRESH_SOON_JOB)?.extras?.getBoolean(EXTRA_TOGGL) == true
+        js.schedule(
+            JobInfo.Builder(REFRESH_SOON_JOB, ComponentName(ctx, RefreshJob::class.java))
+                .setMinimumLatency(SOON_DELAY_MS)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setExtras(PersistableBundle().apply { putBoolean(EXTRA_TOGGL, askToggl) })
+                .build(),
+        )
+    }
+
+    /** The refresh-soon job's extra: Toggl time changed, so ask Toggl at once. */
+    const val EXTRA_TOGGL = "toggl"
 
     fun encode(r: Reminder): String = PlannerJson.encodeToString(Stored.serializer(), Stored(r.id, r.at, r.kind.name, r.title, r.whenMs, r.allDay, r.target, r.hours))
 

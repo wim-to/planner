@@ -1,6 +1,7 @@
 package to.wim.planner.data.api
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -8,11 +9,13 @@ import to.wim.planner.data.auth.AccountIdentity
 import to.wim.planner.data.auth.Identity
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.ClickUpSource
+import to.wim.planner.data.model.CuHook
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.TaskSource
 import to.wim.planner.data.model.PlannerJson
 import to.wim.planner.data.model.PlanValues
 import to.wim.planner.data.model.Person
+import to.wim.planner.data.model.ServiceHooks
 import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.a
@@ -91,10 +94,44 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
 
     suspend fun updateTask(id: String, fields: JsonObject): JsonObject = caller.obj("PUT", "$base/task/$id", fields)
 
+    /** The webhooks this account made in a workspace (ClickUp shows no one else's). */
+    suspend fun webhooks(team: String): List<CuHook> =
+        caller.obj("GET", "$base/team/$team/webhook").a("webhooks").mapNotNull { parseHook(it as? JsonObject) }
+
+    suspend fun createWebhook(team: String, endpoint: String, location: Pair<String, String>?) {
+        caller.call("POST", "$base/team/$team/webhook", hookBody(endpoint, location))
+    }
+
+    /** ClickUp suspends a hook after many failed sends; this switches it on again. */
+    suspend fun reactivateWebhook(hook: CuHook) {
+        caller.call("PUT", "$base/webhook/${hook.id}", hookBody(hook.endpoint, null, status = "active"))
+    }
+
+    suspend fun deleteWebhook(id: String) {
+        caller.call("DELETE", "$base/webhook/$id")
+    }
+
     companion object {
         const val BASE = "https://api.clickup.com/api/v2"
 
         private fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
+
+        fun parseHook(o: JsonObject?): CuHook? {
+            val id = o.s("id") ?: return null
+            val endpoint = o.s("endpoint") ?: return null
+            val status = o.o("health").s("status")
+            return CuHook(id, endpoint, o.s("space_id"), o.s("folder_id"), o.s("list_id"), active = status == null || status == "active")
+        }
+
+        fun hookBody(endpoint: String, location: Pair<String, String>?, status: String? = null): JsonObject {
+            val m = linkedMapOf<String, JsonElement>(
+                "endpoint" to JsonPrimitive(endpoint),
+                "events" to JsonArray(ServiceHooks.CLICKUP_EVENTS.map(::JsonPrimitive)),
+            )
+            location?.let { (key, id) -> m[key] = id.toLongOrNull()?.let(::JsonPrimitive) ?: JsonPrimitive(id) }
+            status?.let { m["status"] = JsonPrimitive(it) }
+            return JsonObject(m)
+        }
 
         fun parseUser(u: JsonObject?): CuUser =
             CuUser(u.s("id") ?: u.l("id")?.toString().orEmpty(), u.s("username").orEmpty(), u.s("timezone"), u.s("email"))

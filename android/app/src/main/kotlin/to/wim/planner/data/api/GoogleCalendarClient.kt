@@ -14,6 +14,7 @@ import to.wim.planner.data.model.a
 import to.wim.planner.data.model.b
 import to.wim.planner.data.model.i
 import to.wim.planner.data.model.jsonOf
+import to.wim.planner.data.model.l
 import to.wim.planner.data.model.o
 import to.wim.planner.data.model.s
 import java.net.URLEncoder
@@ -137,6 +138,25 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
     suspend fun delete(calendarId: String, eventId: String, sendUpdates: String = "none") {
         try {
             caller.call("DELETE", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}?sendUpdates=${enc(sendUpdates)}")
+        } catch (e: ApiException) {
+            if (!e.notFound) throw e
+        }
+    }
+
+    /**
+     * Asks Google to tell [address] (the Planner server) whenever the events of [calendarId]
+     * change, until [expiration] (Google may end it sooner). Answers the channel's resource id and expiration.
+     */
+    suspend fun watch(calendarId: String, channelId: String, address: String, token: String, expiration: Long): Pair<String?, Long?> {
+        val body = jsonOf("id" to channelId, "type" to "web_hook", "address" to address, "token" to token, "expiration" to expiration.toString())
+        val r = caller.obj("POST", "$base/calendars/${enc(calendarId)}/events/watch", body)
+        return r.s("resourceId") to r.l("expiration")
+    }
+
+    /** Ends a channel made with [watch]; one that is gone already is fine. */
+    suspend fun stopChannel(channelId: String, resourceId: String) {
+        try {
+            caller.call("POST", "$base/channels/stop", jsonOf("id" to channelId, "resourceId" to resourceId))
         } catch (e: ApiException) {
             if (!e.notFound) throw e
         }

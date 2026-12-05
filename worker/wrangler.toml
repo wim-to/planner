@@ -3,7 +3,8 @@
 # this repository (Workers Builds, root directory worker/) on every push to main. The name must match
 # there. Secrets (GOOGLE_CLIENT_SECRET, NOTION_CLIENT_SECRET, CLICKUP_CLIENT_SECRET, STATE_SECRET and,
 # for the timer notifications on the phones, FCM_SERVICE_ACCOUNT: the Firebase service account key of
-# project planner-wim) are set in the Cloudflare dashboard, never here. See docs/sign-in-setup.md.
+# project planner-wim, and for Notion's change notifications, NOTION_WEBHOOK_SECRET: the verification code
+# of the webhook in Planner's Notion connection) are set in the Cloudflare dashboard, never here. See docs/sign-in-setup.md.
 name = "planner"
 main = "src/index.js"
 compatibility_date = "2026-10-01"
@@ -37,7 +38,7 @@ NOTION_CLIENT_ID = "426d872b-594c-8113-aa33-0037aff02d71"
 CLICKUP_CLIENT_ID = "I1G28CD2NR11YWRLHOXNXPZ7G8X5W1XN"
 
 # Settings and planning per Google account (src/sync.js), the encrypted Notion and ClickUp
-# sign-ins (src/tokens.js), the sealed Google Tasks times sign-in (src/gtasktimes.js) and the phones' push tokens for the timer notifications (src/push.js). Wrangler creates the namespace on
+# sign-ins (src/tokens.js), the sealed Google Tasks times sign-in (src/gtasktimes.js) and the phones' push tokens for the timer notifications and the Notion workspace list for change messages (src/push.js, src/tokens.js). Wrangler creates the namespace on
 # the first deploy and keeps using it.
 [[kv_namespaces]]
 binding = "SYNC"

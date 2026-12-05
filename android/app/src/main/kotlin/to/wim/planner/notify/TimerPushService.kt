@@ -18,12 +18,18 @@ import kotlin.coroutines.resume
 /**
  * Push messages from the Planner server (worker/src/push.js): a timer started, changed or stopped
  * on Windows or the website shows, updates or removes the running-timer notification here and
- * refreshes the widgets (RemoteTimer decides). Nothing is written to Notion.
+ * refreshes the widgets (RemoteTimer decides). Nothing is written to Notion. A Google calendar, a
+ * ClickUp task, a Notion page or a Toggl entry that changed elsewhere makes the app and the widgets
+ * load again ([Background.changedElsewhere]).
  */
 class TimerPushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
-        val event = RemoteTimer.parse(message.data) ?: return
         val app = application as PlannerApp
+        when (message.data["type"]) {
+            CALENDAR, TASKS -> return Background.changedElsewhere(app)
+            TIME -> return Background.changedElsewhere(app, toggl = true)
+        }
+        val event = RemoteTimer.parse(message.data) ?: return
         // Runs on Firebase's own background thread, which waits for this to return.
         runBlocking {
             withTimeoutOrNull(8_000) {
@@ -37,6 +43,15 @@ class TimerPushService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         val app = application as PlannerApp
         app.appScope.launch { runCatching { app.pushRegistrar.onNewToken(token) } }
+    }
+
+    private companion object {
+        /** A watched Google calendar changed (worker/src/push.js, /push/calendar). */
+        const val CALENDAR = "calendar"
+        /** A ClickUp task or a Notion page changed (/push/hook, /push/notion). */
+        const val TASKS = "tasks"
+        /** A Toggl time entry changed (/push/hook). */
+        const val TIME = "time"
     }
 }
 

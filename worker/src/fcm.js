@@ -84,12 +84,12 @@ export async function accessToken(account, fetchImpl = fetch, now = Date.now()) 
  * Sends `data` (string values only) to one phone. Returns 'sent', 'gone' (the phone's
  * registration no longer exists: forget it) or 'failed'.
  */
-export async function sendToDevice({ account, accessToken: token, deviceToken, data, priority }, fetchImpl = fetch) {
+export async function sendToDevice({ account, accessToken: token, deviceToken, data, priority, collapseKey }, fetchImpl = fetch) {
   const response = await fetchImpl(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      message: { token: deviceToken, data, android: { priority, ttl: '600s' } },
+      message: { token: deviceToken, data, android: { priority, ttl: '600s', ...(collapseKey ? { collapse_key: collapseKey } : {}) } },
     }),
   });
   if (response.ok) return 'sent';

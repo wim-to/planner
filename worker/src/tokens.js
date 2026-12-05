@@ -47,6 +47,34 @@ const TOKENINFO = 'https://oauth2.googleapis.com/tokeninfo?access_token=';
 
 export const tokenKey = (sub, service, acct = '0') => (acct === '0' ? `tk:${sub}:${service}` : `tk:${sub}:${service}:${acct}`);
 export const indexKey = (sub, service) => `tki:${sub}:${service}`;
+/** The Google accounts whose Notion sign-in reaches a Notion workspace (push.js, /push/notion). */
+export const notionIndexKey = (workspaceId) => `nw:${workspaceId}`;
+const MAX_NOTION_SUBS = 20;
+const isWorkspaceId = (value) => typeof value === 'string' && /^[0-9a-f-]{32,36}$/i.test(value);
+
+/** The Google accounts filed under a Notion workspace. */
+export async function notionAccounts(env, workspaceId) {
+  if (!isWorkspaceId(workspaceId)) return [];
+  const list = await env.SYNC.get(notionIndexKey(workspaceId), 'json');
+  return Array.isArray(list) ? list.filter((s) => typeof s === 'string') : [];
+}
+
+async function fileNotion(env, sub, workspaceId) {
+  if (!isWorkspaceId(workspaceId)) return;
+  const list = await notionAccounts(env, workspaceId);
+  if (list.includes(sub)) return;
+  await env.SYNC.put(notionIndexKey(workspaceId), JSON.stringify([...list, sub].slice(-MAX_NOTION_SUBS)));
+}
+
+async function unfileNotion(env, sub, workspaceId) {
+  if (!isWorkspaceId(workspaceId)) return;
+  const list = await notionAccounts(env, workspaceId);
+  if (!list.includes(sub)) return;
+  const rest = list.filter((s) => s !== sub);
+  if (rest.length) await env.SYNC.put(notionIndexKey(workspaceId), JSON.stringify(rest));
+  else await env.SYNC.delete(notionIndexKey(workspaceId));
+}
+
 export const refusalKey = (sub, service, acct = '0') => (acct === '0' ? `tkr:${sub}:${service}` : `tkr:${sub}:${service}:${acct}`);
 const isAcct = (value) => value === '0' || /^a[a-z0-9]{10}$/.test(value);
 const newAcct = () => `a${Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('')}`;
@@ -167,11 +195,15 @@ async function loadAll(env, sub, service) {
 }
 
 async function remove(env, sub, service, acct) {
+  const gone = service === 'notion' ? await load(env, sub, service, acct) : null;
   await env.SYNC.delete(tokenKey(sub, service, acct));
   await env.SYNC.delete(refusalKey(sub, service, acct));
   if (acct !== '0') {
     const ids = await loadIndex(env, sub, service);
     if (ids.includes(acct)) await saveIndex(env, sub, service, ids.filter((id) => id !== acct));
+  }
+  if (gone && gone.workspace_id && !(await loadAll(env, sub, 'notion')).some((item) => item.entry.workspace_id === gone.workspace_id)) {
+    await unfileNotion(env, sub, gone.workspace_id);
   }
 }
 
@@ -285,6 +317,8 @@ export async function handleTokens(request, env, fetchImpl = fetch, now = Date.n
           // On a service error the current token is returned; it may still work for a while.
         }
         if (entry) list.push(publicEntry(entry, item.acct));
+        // Sign-ins from before the index: filed on the next start of an app.
+        if (entry && name === 'notion') await fileNotion(env, sub, entry.workspace_id);
       }
       out.accounts[name] = list;
       if (LEGACY_SERVICES.includes(name)) {
@@ -334,6 +368,7 @@ export async function handleTokens(request, env, fetchImpl = fetch, now = Date.n
       }
     }
     await store(env, sub, service, target, entry);
+    if (service === 'notion') await fileNotion(env, sub, entry.workspace_id);
     return json(200, publicEntry(entry, target));
   }
 

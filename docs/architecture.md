@@ -91,7 +91,7 @@ The mini timer is the same window in a compact mode, not a second window: one re
 
 ### Timer notifications on the phone (Firebase Cloud Messaging)
 
-Each device sees the others' timers by loading Notion (every 60 seconds while open, every 30
+Each device sees the others' timers by loading Notion (every 60 seconds while open, every 15
 minutes in the background on Android). So that a timer started on the PC shows on the phone at once,
 the timer actions go through the Planner server to the phone as a push message:
 
@@ -123,6 +123,53 @@ the timer actions go through the Planner server to the phone as a push message:
 
 Only Windows and the website send; the phone sends no pushes (the PC sees a phone's timer at its
 60-second refresh). See [decisions.md](decisions.md) (2026-11-29).
+
+### How fast changes from elsewhere show (2026-12-05)
+
+- **Google calendars on Android: pushed.** The phone keeps a Google Calendar push channel
+  (`events.watch`) on every Google calendar the app shows and on the slot calendar
+  (`data/repo/CalendarWatcher.kt`, rules in `data/model/CalendarWatch.kt`, calls in
+  `data/api/PushClient.kt` `CalendarWatchApi`). The channel's address and token come from
+  `GET /push/watch`: the token is the Google account id signed with `STATE_SECRET`, so the server
+  stores nothing for it. A channel lives 7 days and is renewed on its last day (the old one is
+  stopped after the new one exists); the channel id is a hash of the token, account, calendar and
+  day, so a second phone of the same account that day gets Google's refusal instead of a duplicate
+  channel. A refused attempt waits 6 hours. Checked at start and at every background refresh; the
+  channels are device-only (`calendar_watch` in `planner_device`, gone with the account). When a
+  calendar changes, Google posts to `POST /push/calendar`; the worker checks the token and sends the
+  account's phones `{type: 'calendar'}` at normal priority with collapse key `calendar` (a dozing
+  phone gets one message, not one per change). The phone (`TimerPushService` →
+  `Background.changedElsewhere`) loads at once when the app is in front, else schedules a one-off job
+  5 seconds later with a network (`Alarms.refreshSoon`, asking again restarts the wait), which loads
+  the coming days, reschedules the reminders and redraws the widgets.
+- **ClickUp and Toggl on Android: pushed.** The phone keeps a webhook at ClickUp on every ClickUp
+  source of the projects (workspace, space, folder or list, with that source's account) and one at
+  Toggl on every Toggl workspace a project uses (`data/repo/HookWatcher.kt`, rules in
+  `data/model/ServiceHooks.kt`, calls in `ClickUpClient`/`TogglClient`). Their address is
+  `/push/hook?s=<clickup|toggl>&t=<the same signed token>`, so the server knows whose phones to tell
+  and every phone of the account recognizes the same hooks as its own. Checked twice a day, or at
+  once when the sources change; a source taken away loses its hook, a hook ClickUp suspended is
+  switched on again, Toggl's validation ping is answered by the server. The worker sends
+  `{type: 'tasks'}` (ClickUp) or `{type: 'time'}` (Toggl, which also makes the phone ask Toggl at
+  once instead of after its usual wait). Toggl's free plan allows one webhook per workspace; if
+  another one is already there, the phone keeps polling Toggl.
+- **Notion on Android: pushed, after a one-time step in Notion.** Planner's Notion connection has a
+  webhook (Notion's integration settings, Webhooks) to `https://planner.wim.to/push/notion`, set up by
+  hand (`docs/sign-in-setup.md`, section 6). Notion signs every event with its verification code,
+  kept as the `NOTION_WEBHOOK_SECRET` secret. An event only names the workspace; the worker keeps
+  which Google accounts' Notion sign-ins reach a workspace (`nw:<workspaceId>`, filed when a Notion
+  sign-in is stored or listed, removed with it) and sends those accounts' phones `{type: 'tasks'}`.
+  Notion bundles its events, so a change arrives within about a minute.
+- **Everything else on Android:** every 60 s while the app is in front, every 15 minutes in the
+  background (JobScheduler, the shortest period Android allows; it batches it with other work).
+  Google Tasks offers no push at all.
+- **Changes made in Planner** redraw the widgets a second after the change (`Background.watch`);
+  an edit, move or delete also updates the widgets' coming days when the event lies outside the
+  range the app loaded.
+- **Windows and the website:** everything on focus and when the window comes back in sight, and every
+  60 s while in sight (calendars, time entries and tasks; the tasks quietly, without a loading
+  state). Minimized, closed to the tray or in a background tab only the calendars and time entries,
+  every 5 minutes, for the reminders (`src/lib/poll.js`).
 
 ### Offline
 
