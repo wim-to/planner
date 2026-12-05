@@ -562,3 +562,7 @@ kbd { font: 12px var(--font); border: 1px solid var(--border-strong); border-bot
 .title-edit:hover:not([readonly]) { border-color: var(--border-strong); }
 .title-edit:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .title-edit[readonly] { cursor: default; }
+/* ---- events from a calendar file ---- */
+.import-list { list-style: none; margin: 0; padding: 0; gap: 2px; }
+.import-list li { gap: 8px; }
+.import-list .result { flex: 1; min-width: 0; }

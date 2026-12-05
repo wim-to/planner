@@ -79,6 +79,7 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
     requestNotifyPermission: async () => (N ? N.requestPermission() : 'unsupported'),
     onNotificationClick: (cb) => (clickListeners.add(cb), () => clickListeners.delete(cb)),
     onTrayAction: () => () => {},
+    launchAction: async () => null,
     getAutostart: async () => null,
     setAutostart: () => {},
     // The website is always the newest version; only the Windows app updates itself.
@@ -89,6 +90,9 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
     getMini: async () => false,
     setMini: () => {},
     onMiniChanged: () => () => {},
+    // Only the Windows app is opened with calendar files; the website takes them by drop or paste.
+    takeCalendarOpen: async () => [],
+    onCalendarPending: () => () => {},
     getAlwaysOnTop: async () => null,
     setAlwaysOnTop: () => {},
     /** Redeems ?service=&code=&state= after the sign-in; returns {service, owner?} or {service, error}, or null. */

@@ -182,6 +182,11 @@
     <string name="notice_planned">%1$s planifiée le %2$s</string>
     <string name="notice_read_only">Cet agenda est en lecture seule.</string>
     <string name="notice_responded">Réponse envoyée</string>
+    <string name="notice_import_none">Aucun événement trouvé</string>
+    <string name="notice_event_not_found">Événement introuvable</string>
+    <string name="event_repeats">Se répète</string>
+    <string name="import_title">Ajouter des événements</string>
+    <string name="import_add">Ajouter %1$d</string>
     <string name="notice_sign_in_expired">Reconnectez-vous à %1$s.</string>
     <string name="notice_sign_in_failed">La connexion à %1$s a échoué.</string>
     <string name="notice_signed_in">Connecté à %1$s</string>
@@ -359,8 +364,13 @@
     <string name="widget_overview_name">Agenda et tâches</string>
     <string name="widget_overview_description">L’agenda du jour et les tâches qui arrivent à échéance aujourd’hui</string>
     <string name="widget_planning_empty">Rien de prévu dans les deux prochaines semaines</string>
+    <string name="widget_planning_columns_name">Planning sur deux colonnes</string>
+    <string name="widget_planning_columns_description">Aujourd’hui à côté des prochains jours</string>
+    <string name="widget_nothing_left_today">Plus rien aujourd’hui</string>
     <string name="widget_due_tasks">Échéance aujourd’hui</string>
     <string name="widget_no_due">Aucune tâche à échéance aujourd’hui</string>
+    <string name="widget_agenda_tasks_name">Agenda à côté des tâches</string>
+    <string name="widget_agenda_tasks_description">Les prochains jours à côté des tâches à échéance aujourd’hui</string>
     <string name="widget_in">dans %1$s</string>
     <string name="widget_now_busy">maintenant</string>
     <string name="widget_nothing_next">Plus rien aujourd’hui</string>
@@ -622,5 +632,14 @@
         <item quantity="one">%1$d tâche lue</item>
         <item quantity="many">%1$d tâches lues</item>
         <item quantity="other">%1$d tâches lues</item>
+    </plurals>
+    <!-- Launcher shortcuts (long press on the app icon). -->
+    <string name="shortcut_new_event">Nouvel événement</string>
+    <string name="shortcut_new_task">Nouvelle tâche</string>
+    <string name="shortcut_timer_stop">Arrêter le minuteur</string>
+    <plurals name="notice_events_added">
+        <item quantity="one">%1$d événement ajouté</item>
+        <item quantity="many">%1$d événements ajoutés</item>
+        <item quantity="other">%1$d événements ajoutés</item>
     </plurals>
 </resources>

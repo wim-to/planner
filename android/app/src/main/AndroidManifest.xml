@@ -45,11 +45,48 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="${authScheme}" android:host="auth" />
             </intent-filter>
-            <!-- Share a link or text from another app: it becomes a new task. -->
+            <!-- Share a link or text from another app: it becomes a new task (a calendar link a new
+                 or existing event). A shared calendar file is read as below. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+                <data android:mimeType="text/calendar" />
+                <data android:mimeType="text/x-vcalendar" />
+                <data android:mimeType="application/ics" />
+            </intent-filter>
+            <!-- Calendar files (.ics) opened with Planner: offered next to other calendar apps, never
+                 made the default. One event opens the new-event form filled in, several a list to add. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="text/calendar" />
+                <data android:mimeType="text/x-vcalendar" />
+                <data android:mimeType="application/ics" />
+            </intent-filter>
+            <!-- A webcal:// feed: Google Calendar's own page to subscribe to it. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="webcal" />
+                <data android:scheme="webcals" />
+            </intent-filter>
+            <!-- Google Calendar links (an event, "add to calendar"). Android opens them in the browser
+                 or Google Calendar unless the user turns these links on for Planner in its app info. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="calendar.google.com" />
+                <data android:pathPrefix="/calendar/event" />
+                <data android:pathPrefix="/calendar/render" />
+                <data android:pathPrefix="/calendar/r/event" />
+                <data android:pathPrefix="/calendar/u/" />
             </intent-filter>
         </activity>
 
@@ -158,6 +195,17 @@
                 android:resource="@xml/widget_planning" />
         </receiver>
         <receiver
+            android:name=".widget.PlanningColumnsWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_planning_columns_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_planning_columns" />
+        </receiver>
+        <receiver
             android:name=".widget.OverviewWidgetReceiver"
             android:exported="false"
             android:label="@string/widget_overview_name">
@@ -167,6 +215,17 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_overview" />
+        </receiver>
+        <receiver
+            android:name=".widget.AgendaTasksWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_agenda_tasks_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_agenda_tasks" />
         </receiver>
     </application>
 

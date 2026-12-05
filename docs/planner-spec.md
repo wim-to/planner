@@ -820,8 +820,14 @@ running entries as stopped (Toggl stops them itself).
   6. **Planning** (Wim, 2026-11-28, like Google Agenda's Planning widget): a scrollable list of
      everything in the next 14 days, per day (only days with something on them), "+" (the choice, as
      on Vandaag); tap a day heading to open that day.
+  6b. **Planning in twee kolommen** (Wim, 2026-12-05): the same, with today on the left (its
+     items still to come, with the now marker) and the coming days on the right, each scrolling on
+     its own. Narrower than 260dp it is one list, as Planning.
   7. **Agenda en taken**: today's agenda, then the open tasks that are overdue or due today, with
      the play button.
+  7b. **Agenda naast taken** (Wim, 2026-12-05): the coming 14 days (as Planning) on the left, the
+     open tasks overdue or due today (as Agenda en taken, with the play button) on the right, each
+     scrolling on its own. Narrower than 260dp the tasks go under the days.
   Colours (Wim, 2026-12-03): on Android 12 and later the phone's Material You colours, from the
   wallpaper; before that the app's palette. Light or dark follows the app's theme setting
   (Systeem follows the phone and switches with it at once, the running timer's text too).
@@ -845,7 +851,7 @@ running entries as stopped (Toggl stops them itself).
   never writes to the phone's calendars. Offline, a Google calendar without a cached copy falls
   back to the phone's copy. The switch is per phone; showing or hiding such a calendar and its
   colour are normal calendar settings.
-- **Also in this release** (Wim, 2026-11-28: all except the Android tile/shortcuts):
+- **Also in this release** (Wim, 2026-11-28: all except the Android tile/shortcuts; shortcuts added 2026-12-05):
   1. Search tasks and events (desktop Ctrl+K / Cmd+K or / opens Zoeken in the side panel; Android search bar in the top app bar).
   2. Desktop keyboard shortcuts like Google Calendar: D/X/W/M views, T today, J/K or arrows
      prev/next, N new appointment, / or Ctrl+K search, Esc closes the panel, ? shows the list.
@@ -869,10 +875,43 @@ running entries as stopped (Toggl stops them itself).
   6. Invitations: in the Afspraak panel for an event with guests where you are an attendee:
      Ja / Nee / Misschien (writes only your own responseStatus, sendUpdates=all as Google does for
      RSVPs) and an "Deelnemen" button for hangoutLink / conferenceData entry points.
-  7. Windows: tray icon with the running timer (start/stop, open; the icon takes the running
-     project's colour, as in Time Tracker), "Start bij aanmelden" setting,
-     automatic updates (electron-updater from GitHub releases, as Time Tracker).
-  8. (dropped by Wim: no Quick Settings tile, no app-icon shortcuts.)
+  7. Windows: tray icon with the running timer (the icon takes the running project's colour, as
+     in Time Tracker), "Start bij aanmelden" setting, automatic updates (electron-updater from
+     GitHub releases, as Time Tracker). Left click opens Planner. The menu (Wim, 2026-12-05):
+     the running timer as a greyed line ("Offerte · 1:05", its description or "Timer loopt") with
+     Timer stoppen, or Timer starten; then Nieuwe afspraak, Nieuwe taak, Taken; then Planner
+     openen, Mini-timer, Starten bij aanmelden; then Afsluiten.
+  8. Shortcuts (Wim, 2026-12-05; no Quick Settings tile): the same four actions on the Android
+     launcher (long press on the app icon) and in the Windows taskbar's jump list (right click):
+     Nieuwe afspraak, Nieuwe taak, Timer starten (Timer stoppen while one runs; on Android only
+     with time tracking set up, as "+"), Taken. Each opens what "+" or the tab opens (the new-item
+     form with that kind, the Taken tab); Timer stoppen works as Stop in the app (required fields
+     are asked first). A jump list task started while Planner is closed opens Planner and then
+     does it; Timer stoppen waits until the timer is loaded.
+  9. Calendar files and links (Wim, 2026-12-05: "make sure the app captures calendar links and
+     files"). Planner offers itself for them next to other calendar apps and never makes itself the
+     default. What it takes, on every platform:
+     - an .ics file (Android: opened or shared; Windows: opened with Planner, the installer adds
+       Planner to "Open with" for .ics; web and Windows: dropped on the window). One event opens
+       "+" → Afspraak filled in (title, date and times, all day, location, description, its repeat
+       rule shown as "Herhaalt"), with the primary calendar chosen; several open a list "Afspraken
+       toevoegen" with a checkbox per event (all on), the calendar and "N toevoegen", which adds
+       them as they are; tapping an event's title opens it alone in the form. Guests and the
+       organizer are never copied (an invitation stays Google's own). A cancellation
+       (METHOD:CANCEL, STATUS:CANCELLED) and a changed occurrence of a series in the same file are
+       left out; none left gives "Geen afspraken gevonden".
+     - a Google Calendar "add to calendar" link (`calendar.google.com/calendar/render?action=TEMPLATE`,
+       `…/r/eventedit?…`) or an Outlook compose link (`outlook.live.com|outlook.office.com/calendar/…/compose`):
+       the same filled-in form.
+     - a Google Calendar event link (`…/calendar/event?eid=…`): opens that event in Planner (loaded,
+       or read from its calendar or a primary calendar), else "Afspraak niet gevonden".
+     - a webcal:// link: Google Calendar's own subscribe page (`calendar.google.com/calendar/r?cid=…`)
+       in the browser; Planner fetches no feed. Windows offers itself for webcal only when no other
+       app has it.
+     Android takes links when shared to Planner (a calendar link in shared text wins over a new
+     task) and, once the user allows Planner for calendar.google.com in its app info, when tapped.
+     Windows and the website take a link dropped on the window or pasted outside a text field.
+     Parsing: `windows/src/lib/calendarImport.js` and `android/…/data/model/CalendarImport.kt`.
   9. First run: a short guided setup (sign in to Google → choose calendars → choose or note the
      time-slot calendar → connect Notion/ClickUp → first project). Skippable ("Instellen overslaan"
      on Windows and the website; "Overslaan" on Android, not on its welcome step, because the phone

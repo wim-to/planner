@@ -182,6 +182,11 @@
     <string name="notice_planned">%1$s planificada el %2$s</string>
     <string name="notice_read_only">Este calendario es de solo lectura.</string>
     <string name="notice_responded">Respuesta enviada</string>
+    <string name="notice_import_none">No se han encontrado eventos</string>
+    <string name="notice_event_not_found">Evento no encontrado</string>
+    <string name="event_repeats">Se repite</string>
+    <string name="import_title">Añadir eventos</string>
+    <string name="import_add">Añadir %1$d</string>
     <string name="notice_sign_in_expired">Vuelve a iniciar sesión en %1$s.</string>
     <string name="notice_sign_in_failed">No se pudo iniciar sesión en %1$s.</string>
     <string name="notice_signed_in">Conectado a %1$s</string>
@@ -359,8 +364,13 @@
     <string name="widget_overview_name">Agenda y tareas</string>
     <string name="widget_overview_description">La agenda de hoy y las tareas que vencen hoy</string>
     <string name="widget_planning_empty">Nada planificado en las próximas dos semanas</string>
+    <string name="widget_planning_columns_name">Planificación en dos columnas</string>
+    <string name="widget_planning_columns_description">Hoy junto a los próximos días</string>
+    <string name="widget_nothing_left_today">Nada más hoy</string>
     <string name="widget_due_tasks">Vencen hoy</string>
     <string name="widget_no_due">No hay tareas que venzan hoy</string>
+    <string name="widget_agenda_tasks_name">Agenda junto a tareas</string>
+    <string name="widget_agenda_tasks_description">Los próximos días junto a las tareas que vencen hoy</string>
     <string name="widget_in">en %1$s</string>
     <string name="widget_now_busy">ahora</string>
     <string name="widget_nothing_next">Nada más por hoy</string>
@@ -622,5 +632,14 @@
         <item quantity="one">%1$d tarea leída</item>
         <item quantity="many">%1$d tareas leídas</item>
         <item quantity="other">%1$d tareas leídas</item>
+    </plurals>
+    <!-- Launcher shortcuts (long press on the app icon). -->
+    <string name="shortcut_new_event">Nuevo evento</string>
+    <string name="shortcut_new_task">Nueva tarea</string>
+    <string name="shortcut_timer_stop">Detener temporizador</string>
+    <plurals name="notice_events_added">
+        <item quantity="one">%1$d evento añadido</item>
+        <item quantity="many">%1$d eventos añadidos</item>
+        <item quantity="other">%1$d eventos añadidos</item>
     </plurals>
 </resources>

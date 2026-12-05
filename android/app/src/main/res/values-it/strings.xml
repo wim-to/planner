@@ -182,6 +182,11 @@
     <string name="notice_planned">%1$s pianificata il %2$s</string>
     <string name="notice_read_only">Questo calendario è di sola lettura.</string>
     <string name="notice_responded">Risposta inviata</string>
+    <string name="notice_import_none">Nessun evento trovato</string>
+    <string name="notice_event_not_found">Evento non trovato</string>
+    <string name="event_repeats">Si ripete</string>
+    <string name="import_title">Aggiungi eventi</string>
+    <string name="import_add">Aggiungi %1$d</string>
     <string name="notice_sign_in_expired">Accedi di nuovo a %1$s.</string>
     <string name="notice_sign_in_failed">Accesso a %1$s non riuscito.</string>
     <string name="notice_signed_in">Collegato a %1$s</string>
@@ -359,8 +364,13 @@
     <string name="widget_overview_name">Agenda e attività</string>
     <string name="widget_overview_description">L’agenda di oggi e le attività in scadenza oggi</string>
     <string name="widget_planning_empty">Niente in programma nelle prossime due settimane</string>
+    <string name="widget_planning_columns_name">Programma su due colonne</string>
+    <string name="widget_planning_columns_description">Oggi accanto ai prossimi giorni</string>
+    <string name="widget_nothing_left_today">Nient’altro oggi</string>
     <string name="widget_due_tasks">In scadenza oggi</string>
     <string name="widget_no_due">Nessuna attività in scadenza oggi</string>
+    <string name="widget_agenda_tasks_name">Agenda accanto alle attività</string>
+    <string name="widget_agenda_tasks_description">I prossimi giorni accanto alle attività in scadenza oggi</string>
     <string name="widget_in">tra %1$s</string>
     <string name="widget_now_busy">adesso</string>
     <string name="widget_nothing_next">Nient’altro oggi</string>
@@ -622,5 +632,14 @@
         <item quantity="one">%1$d attività letta</item>
         <item quantity="many">%1$d attività lette</item>
         <item quantity="other">%1$d attività lette</item>
+    </plurals>
+    <!-- Launcher shortcuts (long press on the app icon). -->
+    <string name="shortcut_new_event">Nuovo evento</string>
+    <string name="shortcut_new_task">Nuova attività</string>
+    <string name="shortcut_timer_stop">Ferma timer</string>
+    <plurals name="notice_events_added">
+        <item quantity="one">%1$d evento aggiunto</item>
+        <item quantity="many">%1$d eventi aggiunti</item>
+        <item quantity="other">%1$d eventi aggiunti</item>
     </plurals>
 </resources>

@@ -182,6 +182,11 @@
     <string name="notice_planned">%1$s eingeplant am %2$s</string>
     <string name="notice_read_only">Dieser Kalender ist schreibgeschützt.</string>
     <string name="notice_responded">Antwort gesendet</string>
+    <string name="notice_import_none">Keine Termine gefunden</string>
+    <string name="notice_event_not_found">Termin nicht gefunden</string>
+    <string name="event_repeats">Wiederholt sich</string>
+    <string name="import_title">Termine hinzufügen</string>
+    <string name="import_add">%1$d hinzufügen</string>
     <string name="notice_sign_in_expired">Melde dich erneut bei %1$s an.</string>
     <string name="notice_sign_in_failed">Die Anmeldung bei %1$s hat nicht geklappt.</string>
     <string name="notice_signed_in">Mit %1$s verbunden</string>
@@ -356,8 +361,13 @@
     <string name="widget_overview_name">Kalender und Aufgaben</string>
     <string name="widget_overview_description">Der Kalender von heute und die heute fälligen Aufgaben</string>
     <string name="widget_planning_empty">In den nächsten zwei Wochen nichts geplant</string>
+    <string name="widget_planning_columns_name">Planung in zwei Spalten</string>
+    <string name="widget_planning_columns_description">Heute neben den nächsten Tagen</string>
+    <string name="widget_nothing_left_today">Heute nichts mehr</string>
     <string name="widget_due_tasks">Heute fällig</string>
     <string name="widget_no_due">Heute keine fälligen Aufgaben</string>
+    <string name="widget_agenda_tasks_name">Kalender neben Aufgaben</string>
+    <string name="widget_agenda_tasks_description">Die nächsten Tage neben den heute fälligen Aufgaben</string>
     <string name="widget_in">in %1$s</string>
     <string name="widget_now_busy">jetzt</string>
     <string name="widget_nothing_next">Heute nichts mehr</string>
@@ -609,5 +619,13 @@
     <plurals name="gtt_tasks_read">
         <item quantity="one">%1$d Aufgabe gelesen</item>
         <item quantity="other">%1$d Aufgaben gelesen</item>
+    </plurals>
+    <!-- Launcher shortcuts (long press on the app icon). -->
+    <string name="shortcut_new_event">Neuer Termin</string>
+    <string name="shortcut_new_task">Neue Aufgabe</string>
+    <string name="shortcut_timer_stop">Timer stoppen</string>
+    <plurals name="notice_events_added">
+        <item quantity="one">%1$d Termin hinzugefügt</item>
+        <item quantity="other">%1$d Termine hinzugefügt</item>
     </plurals>
 </resources>

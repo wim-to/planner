@@ -182,6 +182,11 @@
     <string name="notice_planned">%1$s planned on %2$s</string>
     <string name="notice_read_only">This calendar is read-only.</string>
     <string name="notice_responded">Answer sent</string>
+    <string name="notice_import_none">No events found</string>
+    <string name="notice_event_not_found">Event not found</string>
+    <string name="event_repeats">Repeats</string>
+    <string name="import_title">Add events</string>
+    <string name="import_add">Add %1$d</string>
     <string name="notice_sign_in_expired">Sign in to %1$s again.</string>
     <string name="notice_sign_in_failed">Signing in to %1$s did not work.</string>
     <string name="notice_signed_in">Connected to %1$s</string>
@@ -356,8 +361,13 @@
     <string name="widget_overview_name">Agenda and tasks</string>
     <string name="widget_overview_description">Today\'s agenda and the tasks due today</string>
     <string name="widget_planning_empty">Nothing planned in the next two weeks</string>
+    <string name="widget_planning_columns_name">Planning in two columns</string>
+    <string name="widget_planning_columns_description">Today next to the coming days</string>
+    <string name="widget_nothing_left_today">Nothing else today</string>
     <string name="widget_due_tasks">Due today</string>
     <string name="widget_no_due">No tasks due today</string>
+    <string name="widget_agenda_tasks_name">Agenda next to tasks</string>
+    <string name="widget_agenda_tasks_description">The coming days next to the tasks due today</string>
     <string name="widget_in">in %1$s</string>
     <string name="widget_now_busy">now</string>
     <string name="widget_nothing_next">Nothing else today</string>
@@ -610,5 +620,13 @@
     <plurals name="gtt_tasks_read">
         <item quantity="one">%1$d task read</item>
         <item quantity="other">%1$d tasks read</item>
+    </plurals>
+    <!-- Launcher shortcuts (long press on the app icon). -->
+    <string name="shortcut_new_event">New event</string>
+    <string name="shortcut_new_task">New task</string>
+    <string name="shortcut_timer_stop">Stop timer</string>
+    <plurals name="notice_events_added">
+        <item quantity="one">%1$d event added</item>
+        <item quantity="other">%1$d events added</item>
     </plurals>
 </resources>
