@@ -10,7 +10,9 @@ import to.wim.planner.data.model.AgendaItem
 import to.wim.planner.data.model.DisplayFormat
 import to.wim.planner.data.model.GttError
 import to.wim.planner.data.model.Outbox
+import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.Planning
+import to.wim.planner.data.model.Task
 import to.wim.planner.data.repo.LoadError
 import to.wim.planner.data.repo.Notice
 import to.wim.planner.data.repo.PlannerRepository
@@ -57,6 +59,19 @@ object Format {
 
     /** An agenda item's time: only the start for a task planned in Google Tasks, which has no end. */
     fun range(a: AgendaItem): String = if (Planning.noEnd(a.task)) time(a.start) else range(a.start, a.end)
+
+    /**
+     * A task's planning in a list row: "za 5 dec 10:00–11:00" (Wim: end times, not durations), the
+     * day alone when it is all day, only the start when the task keeps no end ([Planning.noEnd]).
+     */
+    fun planned(task: Task, plan: Plan): String {
+        val day = dayMedium(Dates.dayOf(plan.start, zone))
+        return when {
+            plan.allDay -> day
+            plan.noEnd || Planning.noEnd(task) -> day + " " + time(plan.start)
+            else -> day + " " + range(plan.start, plan.end)
+        }
+    }
 
     fun dayShort(day: LocalDate): String = day.dayOfWeek.getDisplayName(TextStyle.SHORT, locale).removeSuffix(".")
 
