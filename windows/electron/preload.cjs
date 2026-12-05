@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('plannerAPI', {
   notify: (notification) => ipcRenderer.send('notify:show', notification),
   onNotificationClick: subscribe('notify:click'),
   onTrayAction: subscribe('tray:action'),
+  launchAction: () => ipcRenderer.invoke('tray:launchAction'),
   getAutostart: () => ipcRenderer.invoke('app:getAutostart'),
   setAutostart: (value) => ipcRenderer.send('app:setAutostart', value),
   updateReady: () => ipcRenderer.invoke('update:ready'),
@@ -36,6 +37,8 @@ contextBridge.exposeInMainWorld('plannerAPI', {
   getMini: () => ipcRenderer.invoke('window:getMini'),
   setMini: (value) => ipcRenderer.invoke('window:setMini', value),
   onMiniChanged: subscribe('window:mini'),
+  takeCalendarOpen: () => ipcRenderer.invoke('calendar:take'),
+  onCalendarPending: subscribe('calendar:pending'),
   getAlwaysOnTop: () => ipcRenderer.invoke('window:getAlwaysOnTop'),
   setAlwaysOnTop: (value) => ipcRenderer.invoke('window:setAlwaysOnTop', value),
 });

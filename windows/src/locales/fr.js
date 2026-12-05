@@ -139,6 +139,13 @@ export default {
   'invite.bodyNew': 'Google doit-il envoyer une invitation par e-mail aux invités ?',
   'invite.bodyChanged': 'Vous avez ajouté ou retiré des invités. Google doit-il leur envoyer un e-mail (une invitation aux nouveaux invités, une annulation aux invités retirés) ?',
   'event.description': 'Description',
+  'event.location': 'Lieu',
+  'event.repeats': 'Se répète',
+  'import.title': 'Ajouter des événements',
+  'import.add': 'Ajouter {n}',
+  'import.none': 'Aucun événement trouvé',
+  'import.notFound': 'Événement introuvable',
+  'import.added': 'Événements ajoutés : {n}',
   'event.openGoogle': 'Ouvrir dans Google Agenda',
 
   'rsvp.yes': 'Oui',

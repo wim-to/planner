@@ -358,7 +358,8 @@ The Android app is rebuilt as Planner (application ID `to.wim.planner`, Dev buil
   adapters. The running timer in a widget is a RemoteViews `Chronometer`, so it ticks without
   updates.
 - **No Quick Settings tile and no app-icon shortcuts** (the owner dropped them from this release).
-  Keyboard shortcuts and the tray are desktop features.
+  Keyboard shortcuts and the tray are desktop features. *App-icon shortcuts came back on
+  2026-12-05, see that entry.*
 
 ## 2026-11-28: Planner: one worker for sign-in, the API pass-through and the web version
 
@@ -1331,3 +1332,37 @@ Wim deleted a single task in Planner and it came back as a read-only "repeating"
 no longer gave it, so the sync service's answer (cached for up to five minutes) brought it back. The
 Tasks API decides which tasks exist; the sync service only adds the repeating occurrences the API
 leaves out, and times and the deadline.
+
+## 2026-12-05: Launcher shortcuts, jump list and a fuller tray menu
+
+Wim asked for app shortcuts after all (he had dropped them on 2026-11-28), and approved a longer
+tray menu. The same four actions everywhere: Nieuwe afspraak, Nieuwe taak, Timer starten or
+stoppen, Taken (`AppShortcuts` on Android, `jumpTasks` and `menuItems` in `electron/tray.cjs`).
+
+- **Android: dynamic shortcuts only** (`ShortcutManagerCompat`, already in `androidx.core`; no new
+  dependency). Static shortcuts in XML can't name the Dev build's package (`.debug` suffix) and
+  can't switch between Timer starten and Timer stoppen. They are published from `Background.update`
+  (the same place as the timer notification and widgets) and only when the list changes, because
+  Android limits how often an app in the background may change them. The icons are adaptive
+  icons with a monochrome layer, so themed launchers draw them in the wallpaper's colours.
+- **Windows: jump list through `app.setUserTasks`.** A task starts `Planner.exe --open=<action>`;
+  the single-instance lock hands it to the running Planner, or the new window takes it once through
+  `tray:launchAction`. Only the five known actions are accepted from the command line (`openAction`).
+  The tasks use the app's own icon.
+- Every action opens what already exists ("+" with a kind, the Taken tab, Stop), so there is still
+  one form per action.
+
+## 2026-12-05: Calendar files and links open in Planner
+
+Wim asked that Planner "captures calendar links and files" on Android and Windows. Planner offers
+itself, it doesn't take over: Android lists it next to other apps for .ics files, webcal links and
+shared text; Google Calendar links only reach it when the user turns them on in Planner's app info
+(the domain isn't Planner's, so it can't be verified). The Windows installer adds Planner to "Open
+with" for .ics (electron-builder `fileAssociations`; a choice made before in Windows stays); webcal
+is registered at start only when no other app has it, because electron-builder's `protocols` is
+macOS-only and `setAsDefaultProtocolClient` would otherwise take it from Outlook. The Dev build has
+its own file type name so removing it leaves the real app's. A webcal feed opens Google Calendar's
+own subscribe page: the Calendar API can't subscribe to a URL and fetching the feed would be a new
+host. Imported events get no guests (sending invitations for someone else's meeting would be
+wrong); their repeat rule is kept. No new dependency, permission or host.
+

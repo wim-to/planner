@@ -45,6 +45,15 @@ sealed interface Notice {
 
     data object Responded : Notice
 
+    /** A calendar file or link held no event to add. */
+    data object ImportNone : Notice
+
+    /** A Google Calendar event link pointed to an event none of the calendars has. */
+    data object EventNotFound : Notice
+
+    /** Events of a calendar file were added. */
+    data class EventsAdded(val count: Int) : Notice
+
     data object TimerStopped : Notice
 
     data object TimerSaved : Notice

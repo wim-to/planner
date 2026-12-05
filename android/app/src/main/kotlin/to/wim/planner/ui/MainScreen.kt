@@ -187,6 +187,11 @@ import to.wim.planner.ui.components.CheckRow
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.dialogs.EventDialog
+import androidx.compose.ui.platform.LocalContext
+import to.wim.planner.data.model.ImportedEvent
+import to.wim.planner.ui.components.openWeb
+import to.wim.planner.ui.dialogs.ImportSheet
+import to.wim.planner.viewmodel.CalendarOpen
 import to.wim.planner.ui.dialogs.EventTarget
 import to.wim.planner.ui.dialogs.NewTimerSheet
 import to.wim.planner.ui.dialogs.QuickAdd
@@ -273,6 +278,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val prompt by vm.prompt.collectAsState()
     val target by vm.openTarget.collectAsState()
     val shared by vm.shared.collectAsState()
+    val calendarOpen by vm.calendarOpen.collectAsState()
+    val context = LocalContext.current
     val zone = ZoneId.systemDefault()
     val model = remember(state, settings, now, zone) { CalendarModel(state, settings, now, zone) }
     val days = CalendarRange.days(view.view, view.anchor, settings.weekStart, view.scheduleWeeks)
@@ -285,6 +292,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     // Which panel is open is kept through a rotation (rememberKept), so an open form stays open.
     var eventTarget by rememberKept { mutableStateOf<EventTarget?>(null) }
     var taskOpen by rememberKept { mutableStateOf<Task?>(null) }
+    // Several events from a calendar file, to pick from.
+    var importList by rememberKept { mutableStateOf<List<ImportedEvent>?>(null) }
     var entryOpen by rememberKept { mutableStateOf<TimeEntry?>(null) }
     // "+" → Timer (start now), a time picked in the calendar (the "+" choice at that time) and Timer at that time.
     var newTimer by rememberSaveable { mutableStateOf(false) }
@@ -317,7 +326,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     }
     var moveAsk by rememberKept { mutableStateOf<Triple<CalEvent, Long, Long>?>(null) }
 
-    // Notifications, widgets and the share sheet open a panel here.
+    // Notifications, widgets, launcher shortcuts and the share sheet open a panel here.
     LaunchedEffect(target, state.data) {
         val t = target ?: return@LaunchedEffect
         val (kind, id) = t.substringBefore(':') to t.substringAfter(':', "")
@@ -326,6 +335,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             "task" -> state.data.tasks.firstOrNull { it.id == id }?.let { taskOpen = it }
             "time" -> state.data.entries.firstOrNull { it.id == id }?.let { entryOpen = it }
             "play" -> state.data.tasks.firstOrNull { it.id == id }?.let { vm.startTimer(it.projectId, it.title, it) }
+            // The launcher shortcuts (notify/Shortcuts.kt): Taken, and Stop as the timer bar's.
+            "tab" -> if (id == MainTab.TASKS.id) vm.setMain(MainTab.TASKS)
+            "timer" -> if (id == "stop") state.data.running?.let { run -> if (Toggl.togglId(run.id) != null) vm.stopTogglTimer(run) else vm.stopTimer(run) }
             "day" -> runCatching { java.time.LocalDate.parse(id) }.getOrNull()?.let { vm.openDay(it) }
             // A widget's "+" asks first what to make, as "+" in the app.
             "new" -> if (id == NewKinds.CHOOSE) chooseNew = true else when (NewKinds.ofTarget(id)) {
@@ -336,11 +348,23 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 null -> Unit
             }
         }
-        if (kind == "new" || kind == "day" || state.data.updatedAt != null) vm.consumeTarget()
+        if (kind == "new" || kind == "day" || kind == "tab" || state.data.updatedAt != null) vm.consumeTarget()
     }
     LaunchedEffect(shared) {
         shared?.let { quickAdd = QuickAdd(it.first, it.second) }
         vm.consumeShared()
+    }
+    // A calendar file or link opened with or shared to Planner.
+    LaunchedEffect(calendarOpen) {
+        when (val o = calendarOpen ?: return@LaunchedEffect) {
+            is CalendarOpen.New -> {
+                val one = o.events.singleOrNull()
+                if (one != null) eventTarget = EventTarget.New(one.start, false, one.end, imported = one) else importList = o.events
+            }
+            is CalendarOpen.Event -> eventTarget = EventTarget.Existing(o.event)
+            is CalendarOpen.Subscribe -> context.openWeb(o.url)
+        }
+        vm.consumeCalendarOpen()
     }
     LaunchedEffect(Unit) {
         // Counts the messages, so one that was replaced knows a newer one took its place.
@@ -765,6 +789,17 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         }
     }
 
+    importList?.let { list ->
+        ImportSheet(
+            events = list,
+            calendars = state.data.calendars.filter { it.writable },
+            colorOf = { settings.cal[it.id]?.color ?: it.color },
+            zone = zone,
+            onOpen = { e -> importList = null; eventTarget = EventTarget.New(e.start, false, e.end, imported = e) },
+            onAdd = { calId, chosen -> vm.addImported(calId, chosen) { importList = null } },
+            onDismiss = { importList = null },
+        )
+    }
     eventTarget?.let { EventDialog(it, model, vm, onOpenTask = { t -> taskOpen = t }, onAction = blockAction, onDismiss = { eventTarget = null }) }
     taskOpen?.let { t ->
         val live = state.data.tasks.firstOrNull { it.id == t.id } ?: t

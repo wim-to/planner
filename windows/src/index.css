@@ -545,3 +545,8 @@ kbd { font: 12px var(--font); border: 1px solid var(--border-strong); border-bot
 @media (max-width: 899px) { .setting-card { min-height: 64px; } .switch { width: 44px; height: 24px; border-radius: 12px; } .switch::after { top: 4px; left: 4px; width: 14px; height: 14px; } .switch:checked::after { transform: translateX(20px); } }
 /* What an empty screen is about, above its one line and its one way out. */
 .empty-icon { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; background: var(--surface-2); color: var(--text-2); }
+
+/* ---- events from a calendar file ---- */
+.import-list { list-style: none; margin: 0; padding: 0; gap: 2px; }
+.import-list li { gap: 8px; }
+.import-list .result { flex: 1; min-width: 0; }

@@ -185,6 +185,11 @@
     <string name="notice_planned">%1$s ingepland op %2$s</string>
     <string name="notice_read_only">Deze agenda is alleen-lezen.</string>
     <string name="notice_responded">Antwoord verstuurd</string>
+    <string name="notice_import_none">Geen afspraken gevonden</string>
+    <string name="notice_event_not_found">Afspraak niet gevonden</string>
+    <string name="event_repeats">Herhaalt</string>
+    <string name="import_title">Afspraken toevoegen</string>
+    <string name="import_add">%1$d toevoegen</string>
     <string name="notice_sign_in_expired">Meld je opnieuw aan bij %1$s.</string>
     <string name="notice_sign_in_failed">Aanmelden bij %1$s lukte niet.</string>
     <string name="notice_signed_in">Verbonden met %1$s</string>
@@ -359,8 +364,13 @@
     <string name="widget_overview_name">Agenda en taken</string>
     <string name="widget_overview_description">De agenda van vandaag en de taken die vandaag af moeten</string>
     <string name="widget_planning_empty">Niets gepland de komende twee weken</string>
+    <string name="widget_planning_columns_name">Planning in twee kolommen</string>
+    <string name="widget_planning_columns_description">Vandaag naast de komende dagen</string>
+    <string name="widget_nothing_left_today">Verder niets vandaag</string>
     <string name="widget_due_tasks">Taken voor vandaag</string>
     <string name="widget_no_due">Geen taken voor vandaag</string>
+    <string name="widget_agenda_tasks_name">Agenda naast taken</string>
+    <string name="widget_agenda_tasks_description">De komende dagen naast de taken voor vandaag</string>
     <string name="widget_in">over %1$s</string>
     <string name="widget_now_busy">nu</string>
     <string name="widget_nothing_next">Niets meer vandaag</string>
@@ -612,5 +622,13 @@
     <plurals name="gtt_tasks_read">
         <item quantity="one">%1$d taak gelezen</item>
         <item quantity="other">%1$d taken gelezen</item>
+    </plurals>
+    <!-- Launcher shortcuts (long press on the app icon). -->
+    <string name="shortcut_new_event">Nieuwe afspraak</string>
+    <string name="shortcut_new_task">Nieuwe taak</string>
+    <string name="shortcut_timer_stop">Timer stoppen</string>
+    <plurals name="notice_events_added">
+        <item quantity="one">%1$d afspraak toegevoegd</item>
+        <item quantity="other">%1$d afspraken toegevoegd</item>
     </plurals>
 </resources>

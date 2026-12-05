@@ -139,6 +139,13 @@ export default {
   'invite.bodyNew': 'Moet Google de gasten een uitnodiging mailen?',
   'invite.bodyChanged': 'Je hebt gasten toegevoegd of verwijderd. Moet Google hen mailen (een uitnodiging voor nieuwe gasten, een annulering voor wie weg is)?',
   'event.description': 'Beschrijving',
+  'event.location': 'Locatie',
+  'event.repeats': 'Herhaalt',
+  'import.title': 'Afspraken toevoegen',
+  'import.add': '{n} toevoegen',
+  'import.none': 'Geen afspraken gevonden',
+  'import.notFound': 'Afspraak niet gevonden',
+  'import.added': 'Afspraken toegevoegd: {n}',
   'event.openGoogle': 'Openen in Google Agenda',
 
   'rsvp.yes': 'Ja',

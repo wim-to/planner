@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="window_background">#FFF9F9FF</color>
+    <!-- Launcher shortcuts: the app icon's blue on a light tint of it. -->
+    <color name="shortcut_background">#FFE3ECFF</color>
+    <color name="shortcut_glyph">#FF1F4FD1</color>
 </resources>

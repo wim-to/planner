@@ -1032,25 +1032,28 @@ const KIND_LABEL = { event: 'kind.event', slot: 'kind.slot', task: 'kind.task', 
  * "+": the one place to make something new. Afspraak, Tijdslot, Taak and (with time tracking)
  * Timer. A timer starts now, unless a time range was dragged in the calendar: then it records it.
  */
-function NewPanel({ start, end, moment = false, kind: asked, task, onClose }) {
+function NewPanel({ start, end, moment = false, kind: asked, task, prefill, onClose }) {
   const t = useT();
   const canTrack = useStore((s) => canTrackTime(s.settings.projects, s.accounts));
   const kinds = offeredKinds({ canTrack });
   const [kind, setKind] = useState(() => initialKind(asked, kinds));
   // The title (or a timer's description) is typed once: it stays when another kind is chosen.
-  const [text, setText] = useState(task ? task.title : '');
+  const [text, setText] = useState(task ? task.title : prefill ? prefill.title : '');
   return (
     <SidePanel title={t('new.title')} onClose={onClose} autoFocus>
       <Segmented label={t('new.kind')} value={kind} options={kinds.map((k) => [k, t(KIND_LABEL[k])])} onChange={setKind} />
       {kind === 'task' && <TaskForm title={text} onTitle={setText} start={start} end={end} moment={moment} onDone={onClose} />}
       {kind === 'timer' && timerMode(start) === 'now' && <TimerForm key={task ? task.key : 'none'} task={task || null} description={text} onDescription={setText} onDone={onClose} />}
-      {(kind === 'event' || kind === 'slot' || (kind === 'timer' && timerMode(start) === 'range')) && <TimeForm kind={kind} start={start} end={end} title={text} onTitle={setText} onClose={onClose} />}
+      {(kind === 'event' || kind === 'slot' || (kind === 'timer' && timerMode(start) === 'range')) && <TimeForm kind={kind} start={start} end={end} prefill={prefill} title={text} onTitle={setText} onClose={onClose} />}
     </SidePanel>
   );
 }
 
-/** Afspraak, Tijdslot, or a timer entry for the chosen range, at a chosen (or the next) time. */
-function TimeForm({ kind, start, end, title, onTitle: setTitle, onClose }) {
+/**
+ * Afspraak, Tijdslot, or a timer entry for the chosen range, at a chosen (or the next) time.
+ * `prefill`: an event from a calendar file or link, with its place, description and repeat rule.
+ */
+function TimeForm({ kind, start, end, prefill, title, onTitle: setTitle, onClose }) {
   const t = useT();
   const calendars = useStore((s) => s.calendars);
   const settings = useStore((s) => s.settings);
@@ -1058,11 +1061,20 @@ function TimeForm({ kind, start, end, title, onTitle: setTitle, onClose }) {
   const writable = calendars.filter((c) => c.writable);
   const timeProjects = settings.projects.filter((p) => p.time);
   const [busy, run] = useBusy();
-  const [calId, setCalId] = useState((writable.find((c) => c.primary) || writable[0] || {}).id || '');
+  const firstCal = (writable.find((c) => c.primary) || writable[0] || {}).id || '';
+  const [calId, setCalId] = useState(firstCal);
+  // The calendars can arrive after the form opened (Planner started with a calendar file).
+  useEffect(() => {
+    if (!calId && firstCal) setCalId(firstCal);
+  }, [calId, firstCal]);
+  const [location, setLocation] = useState(prefill ? prefill.location : '');
+  const [description, setDescription] = useState(prefill ? prefill.description : '');
+  const recurrence = (kind === 'event' && prefill && prefill.recurrence) || [];
   const [projectName, setProjectName] = useState((settings.projects[0] || {}).name || '');
   const [timeProject, setTimeProject] = useState((timeProjects[0] || {}).id || '');
   const [guests, setGuests] = useState([]);
   const [when, setWhen] = useState(() => {
+    if (prefill) return { start: new Date(prefill.start), end: new Date(prefill.end), allDay: !!prefill.allDay };
     if (start) return { start: new Date(start), end: new Date(end), allDay: false };
     const s = new Date();
     s.setMinutes(Math.ceil(s.getMinutes() / 15) * 15, 0, 0);
@@ -1079,7 +1091,7 @@ function TimeForm({ kind, start, end, title, onTitle: setTitle, onClose }) {
       // With guests, ask first whether Google should email them an invitation.
       const sendUpdates = guests.length ? await askInvite(true) : 'none';
       if (!sendUpdates) return;
-      made = await createEvent({ calId, title: title || t('event.untitled'), ...when, guests, sendUpdates });
+      made = await createEvent({ calId, title: title || t('event.untitled'), ...when, guests, sendUpdates, location: location.trim() || undefined, description: description.trim() || undefined, recurrence });
     }
     if (kind === 'slot') made = await createSlot({ start: when.start, end: when.end, projectName });
     if (kind === 'timer') made = await createEntry({ projectId: timeProject, description: title, start: when.start, end: when.end });
@@ -1121,6 +1133,7 @@ function TimeForm({ kind, start, end, title, onTitle: setTitle, onClose }) {
         </Field>
       )}
       <TimeFields value={when} onChange={setWhen} allowAllDay={kind === 'event'} fromLabel={kind === 'timer' ? t('timer.startedAt') : undefined} toLabel={kind === 'timer' ? t('timer.stopAt') : undefined} />
+      {recurrence.length > 0 && <p className="muted small">{t('event.repeats')}</p>}
       {kind === 'event' && (
         <Field label={t('event.calendar')}>
           <select className="input" value={calId} onChange={(e) => setCalId(e.target.value)}>
@@ -1129,12 +1142,79 @@ function TimeForm({ kind, start, end, title, onTitle: setTitle, onClose }) {
         </Field>
       )}
       {kind === 'event' && <GuestEditor guests={guests} onChange={setGuests} own={ownAddresses(calId)} />}
+      {kind === 'event' && prefill && (
+        <>
+          <Field label={t('event.location')}>
+            <input className="input" value={location} onChange={(e) => setLocation(e.target.value)} />
+          </Field>
+          <Field label={t('event.description')}>
+            <textarea className="input" rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
+          </Field>
+        </>
+      )}
       <PanelActions>
         <button type="submit" form="time-form" className="btn primary" disabled={busy || !!problem || (kind === 'event' && !calId) || (kind === 'slot' && !settings.slotCal)} aria-busy={busy || undefined}>
           {t('new.create')}
         </button>
       </PanelActions>
     </PanelForm>
+  );
+}
+
+/** Several events from a calendar file: pick which ones go to which calendar; a title opens one in "+". */
+function ImportPanel({ events, onClose }) {
+  const t = useT();
+  const locale = useLocale();
+  const calendars = useStore((s) => s.calendars);
+  const { addImported, openPanel } = useStore.getState();
+  const writable = calendars.filter((c) => c.writable);
+  const firstCal = (writable.find((c) => c.primary) || writable[0] || {}).id || '';
+  const [calId, setCalId] = useState(firstCal);
+  useEffect(() => {
+    if (!calId && firstCal) setCalId(firstCal);
+  }, [calId, firstCal]);
+  const [chosen, setChosen] = useState(() => new Set(events.map((_, i) => i)));
+  const [busy, run] = useBusy();
+  const toggle = (i) =>
+    setChosen((c) => {
+      const next = new Set(c);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      return next;
+    });
+  const submit = (e) => {
+    e.preventDefault();
+    run(async () => {
+      if (await addImported(calId, events.filter((_, i) => chosen.has(i)))) onClose();
+    });
+  };
+  const when = (ev) => (ev.allDay ? fmtDate(ev.start, locale) : `${fmtDate(ev.start, locale)} ${fmtTime(ev.start)}`);
+  return (
+    <SidePanel title={t('import.title')} onClose={onClose} autoFocus>
+      <PanelForm id="import-form" onSubmit={submit}>
+        <Field label={t('event.calendar')}>
+          <select className="input" value={calId} onChange={(e) => setCalId(e.target.value)}>
+            <CalendarOptions calendars={writable} />
+          </select>
+        </Field>
+        <ul className="stack import-list">
+          {events.map((ev, i) => (
+            <li key={i} className="row" style={{ alignItems: 'center' }}>
+              <input type="checkbox" checked={chosen.has(i)} onChange={() => toggle(i)} aria-label={ev.title || t('event.untitled')} />
+              <button type="button" className="result" onClick={() => openPanel({ type: 'new', kind: 'event', prefill: ev, seq: Date.now() })}>
+                <span className="grow ellipsis">{ev.title || t('event.untitled')}</span>
+                <span className="muted small">{when(ev)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <PanelActions>
+          <button type="submit" form="import-form" className="btn primary" disabled={busy || !calId || !chosen.size} aria-busy={busy || undefined}>
+            {t('import.add', { n: chosen.size })}
+          </button>
+        </PanelActions>
+      </PanelForm>
+    </SidePanel>
   );
 }
 
@@ -1284,8 +1364,9 @@ export function Panel() {
   if (panel.type === 'new' || panel.type === 'newTimer') {
     // "newTimer" (tray, older callers) is "+" with Timer chosen.
     const kind = panel.type === 'newTimer' ? 'timer' : panel.kind;
-    return <NewPanel key={`${kind}:${panel.start || ''}:${panel.task ? panel.task.key : ''}`} start={panel.start} end={panel.end} moment={!!panel.moment} kind={kind} task={panel.task} onClose={close} />;
+    return <NewPanel key={`${kind}:${panel.start || ''}:${panel.task ? panel.task.key : ''}:${panel.seq || ''}`} start={panel.start} end={panel.end} moment={!!panel.moment} kind={kind} task={panel.task} prefill={panel.prefill} onClose={close} />;
   }
+  if (panel.type === 'import') return <ImportPanel key={panel.seq || ''} events={panel.events} onClose={close} />;
   if (panel.type === 'asSlot') return <AsSlotPanel key={`${panel.mode}:${panel.calId}:${panel.id}`} calId={panel.calId} id={panel.id} mode={panel.mode} onClose={close} />;
   if (panel.type === 'filter') return <FilterPanel onClose={close} />;
   // Taken's filter belongs to the tasks sidebar next to the calendar: it opens on top of it (Wim, 2026-12-04).

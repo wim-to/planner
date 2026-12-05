@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.HowToReg
 import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.WorkOutline
@@ -107,6 +108,7 @@ import to.wim.planner.R
 import to.wim.planner.data.api.EventDraft
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.ImportedEvent
 import to.wim.planner.data.model.Contacts
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Guest
@@ -143,7 +145,8 @@ import java.time.LocalDate
 sealed interface EventTarget {
     data class Existing(val event: CalEvent) : EventTarget
 
-    data class New(val start: Long, val slot: Boolean, val end: Long? = null) : EventTarget
+    /** [imported]: an event from a calendar file or link, filled in (with its place, description and repeat rule). */
+    data class New(val start: Long, val slot: Boolean, val end: Long? = null, val imported: ImportedEvent? = null) : EventTarget
 }
 
 /**
@@ -159,7 +162,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val isSlot = existing?.let(model::isSlot) ?: (target as EventTarget.New).slot
     val start0 = existing?.start ?: (target as EventTarget.New).start
     val end0 = existing?.end ?: (target as EventTarget.New).end?.takeIf { it > start0 } ?: (start0 + Dates.HOUR)
-    val allDay0 = existing?.allDay ?: false
+    val imported = (target as? EventTarget.New)?.imported
+    val allDay0 = existing?.allDay ?: imported?.allDay ?: false
+    val recurrence = imported?.recurrence.orEmpty()
     val slotInfo = existing?.let { Slots.parse(it.description, it.title, model.settings) }
     val writable = model.data.calendars.filter { it.writable }
     val canEdit = existing == null || (model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true && existing.organizerSelf)
@@ -167,7 +172,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val editGuests = canEdit && !isSlot && Guests.canEdit(existing == null, existing?.organizerSelf ?: true, existing?.guests?.isNotEmpty() == true)
     val context = LocalContext.current
 
-    var title by rememberSaveable { mutableStateOf(existing?.title.orEmpty()) }
+    var title by rememberSaveable { mutableStateOf(existing?.title ?: imported?.title.orEmpty()) }
     var day by rememberSaveable { mutableStateOf(Dates.dayOf(start0, zone).toString()) }
     // An all-day end is exclusive in Google; the form shows the last day itself.
     var endDay by rememberSaveable { mutableStateOf(Dates.dayOf(if (allDay0) end0 - 1 else end0, zone).toString()) }
@@ -178,8 +183,12 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         mutableStateOf(existing?.calendarId ?: if (isSlot) model.settings.slotCal.orEmpty() else (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.id.orEmpty())
     }
     var free by rememberSaveable { mutableStateOf(existing?.free ?: false) }
-    var location by rememberSaveable { mutableStateOf(existing?.location.orEmpty()) }
-    var description by rememberSaveable { mutableStateOf(existing?.description.orEmpty()) }
+    var location by rememberSaveable { mutableStateOf(existing?.location ?: imported?.location.orEmpty()) }
+    var description by rememberSaveable { mutableStateOf(existing?.description ?: imported?.description.orEmpty()) }
+    // The calendars can arrive after the form opened (Planner started with a calendar file).
+    LaunchedEffect(writable.isEmpty()) {
+        if (cal.isEmpty() && !isSlot) (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.let { cal = it.id }
+    }
     var project by rememberSaveable { mutableStateOf(slotInfo?.projectId ?: model.settings.projects.firstOrNull { !it.hidden }?.id) }
     val slotTasks = rememberKept { mutableStateListOf<Task>().apply { existing?.let { addAll(model.state.membership.members[it.key].orEmpty()) } } }
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -241,6 +250,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             location = location.takeIf { existing == null || it != existing.location },
             free = free,
             guests = if (changedGuests) finalGuests else null,
+            recurrence = if (existing == null) recurrence else emptyList(),
         )
         withChoices(changedGuests) { notify, scope ->
             saving = true
@@ -344,6 +354,11 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         FormRow(null) {
             DateText(stringResource(R.string.field_end_date), ed, Format.dayMedium(ed), { endDay = it.toString() }, enabled = canEdit, modifier = Modifier.weight(1f))
             if (!allDay) TimeText(stringResource(R.string.field_end), endMin, { endMin = it }, enabled = canEdit)
+        }
+        if (recurrence.isNotEmpty()) {
+            FormRow(Icons.Outlined.Repeat) {
+                Text(stringResource(R.string.event_repeats), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            }
         }
         if (!valid && cal.isNotEmpty()) {
             Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
