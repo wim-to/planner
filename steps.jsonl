@@ -1,0 +1,31 @@
+{"status":"OK","flow":"Dutch, light","step":"First-run setup","detail":"Shows \"Welkom bij Planner\" and \"Stap 1 van 5\"","shot":"01-dutch-light-first-run-setup.png"}
+{"status":"OK","flow":"Dutch, light","step":"Skip the setup","detail":"Shows the sign-in card \"Meld je aan bij Google\" and the top bar (search, settings; the calendar buttons come with the calendar)","shot":"02-dutch-light-skip-the-setup.png"}
+{"status":"OK","flow":"Dutch, light","step":"Search","detail":"Search opens; a search without results says \"Niets gevonden.\"","shot":"03-dutch-light-search.png"}
+{"status":"OK","flow":"Dutch, light","step":"Close search","detail":"The panel closes again","shot":"04-dutch-light-close-search.png"}
+{"status":"OK","flow":"Dutch, light","step":"Keyboard shortcuts","detail":"The \"?\" key opens the list \"Sneltoetsen\", with Esc and the keys of a block and the small calendar","shot":"05-dutch-light-keyboard-shortcuts.png"}
+{"status":"OK","flow":"Dutch, light","step":"Close the shortcuts","detail":"The list closes again","shot":"06-dutch-light-close-the-shortcuts.png"}
+{"status":"OK","flow":"Dutch, light","step":"Settings","detail":"Settings open on the list of their pages, Accounts to Back-up (Calendars appear after Google sign-in)","shot":"07-dutch-light-settings.png"}
+{"status":"OK","flow":"Dutch, light","step":"Settings: Accounts","detail":"The page is on screen, with an arrow back to the list","shot":"08-dutch-light-settings-accounts.png"}
+{"status":"OK","flow":"Dutch, light","step":"Settings: Projects","detail":"The page is on screen, with an arrow back to the list","shot":"09-dutch-light-settings-projects.png"}
+{"status":"OK","flow":"Dutch, light","step":"Settings: Display","detail":"The page is on screen, with an arrow back to the list","shot":"10-dutch-light-settings-display.png"}
+{"status":"OK","flow":"Dutch, light","step":"Settings: Notifications","detail":"The page is on screen, with an arrow back to the list","shot":"11-dutch-light-settings-notifications.png"}
+{"status":"OK","flow":"Dutch, light","step":"Settings: Windows start-up","detail":"The page is on screen, with an arrow back to the list","shot":"12-dutch-light-settings-windows-start-up.png"}
+{"status":"OK","flow":"Dutch, light","step":"Settings: Back-up","detail":"The page is on screen, with an arrow back to the list","shot":"13-dutch-light-settings-back-up.png"}
+{"status":"OK","flow":"Dutch, light","step":"Notification order","detail":"Meldingen starts with \"Afspraken\", then \"Taken\" and \"Timer\" (Verjaardagen comes second once a birthdays calendar is on)","shot":"14-dutch-light-notification-order.png"}
+{"status":"OK","flow":"Dutch, light","step":"Back to the list","detail":"The arrow in the header returns to the list of pages","shot":"15-dutch-light-back-to-the-list.png"}
+{"status":"OK","flow":"Dutch, light","step":"Add a project","detail":"The name box has the label \"Nieuw project\"; a project \"Demo\" appears in the list and opens","shot":"16-dutch-light-add-a-project.png"}
+{"status":"OK","flow":"Dutch, light","step":"Sources need an account","detail":"Under the greyed-out buttons: \"Nog niet verbonden: Notion, ClickUp, Google.\"","shot":"17-dutch-light-sources-need-an-account.png"}
+{"status":"OK","flow":"Dutch, light","step":"Toggl for time tracking","detail":"One way to add a Toggl account: the button \"Toggl-account toevoegen\", no second key box","shot":"18-dutch-light-toggl-for-time-tracking.png"}
+{"status":"OK","flow":"Dutch, light","step":"Question above the settings","detail":"The question \"Demo verwijderen?\" is in front of the settings, not behind them","shot":"19-dutch-light-question-above-the-settings.png"}
+{"status":"OK","flow":"Dutch, light","step":"Escape closes the question only","detail":"After Esc the question is gone and the settings are still open, with the project","shot":"20-dutch-light-escape-closes-the-question-only.png"}
+{"status":"OK","flow":"Dutch, dark","step":"Dark theme","detail":"The whole app turns dark","shot":"21-dutch-dark-dark-theme.png"}
+{"status":"OK","flow":"Dutch, dark","step":"Sign-in card in dark","detail":"Esc goes back to the list, Esc again closes the settings; the sign-in card is readable in dark","shot":"22-dutch-dark-sign-in-card-in-dark.png"}
+{"status":"OK","flow":"Dutch, dark","step":"Mini timer","detail":"The mini timer shows its own small screen","shot":"23-dutch-dark-mini-timer.png"}
+{"status":"OK","flow":"Dutch, dark","step":"Back to the full window","detail":"The sign-in card is back","shot":"24-dutch-dark-back-to-the-full-window.png"}
+{"status":"OK","flow":"English, dark","step":"Switch the language to English","detail":"The settings are now in English","shot":"25-english-dark-switch-the-language-to-english.png"}
+{"status":"OK","flow":"English, light","step":"Light theme","detail":"The whole app turns light","shot":"26-english-light-light-theme.png"}
+{"status":"OK","flow":"English, light","step":"Sign-in card","detail":"Shows \"Sign in with Google\"","shot":"27-english-light-sign-in-card.png"}
+{"status":"OK","flow":"English, light","step":"Keyboard shortcuts","detail":"The list is in English: \"Keyboard shortcuts\"","shot":"28-english-light-keyboard-shortcuts.png"}
+{"status":"OK","flow":"Narrow window (English, light)","step":"Sign-in card","detail":"Nothing is cut off in a narrow window","shot":"29-narrow-window-english-light-sign-in-card.png"}
+{"status":"OK","flow":"Narrow window (English, light)","step":"Settings","detail":"Settings fill the narrow window","shot":"30-narrow-window-english-light-settings.png"}
+{"status":"OK","flow":"Narrow window (English, light)","step":"Projects in a narrow window","detail":"The project row shows its name and \"0 sources\" in full, nothing is wider than the window","shot":"31-narrow-window-english-light-projects-in-a-narrow-window.png"}
