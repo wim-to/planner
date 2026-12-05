@@ -195,6 +195,17 @@
                 android:resource="@xml/widget_planning" />
         </receiver>
         <receiver
+            android:name=".widget.PlanningColumnsWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_planning_columns_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_planning_columns" />
+        </receiver>
+        <receiver
             android:name=".widget.OverviewWidgetReceiver"
             android:exported="false"
             android:label="@string/widget_overview_name">
@@ -204,6 +215,17 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_overview" />
+        </receiver>
+        <receiver
+            android:name=".widget.AgendaTasksWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_agenda_tasks_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_agenda_tasks" />
         </receiver>
     </application>
 

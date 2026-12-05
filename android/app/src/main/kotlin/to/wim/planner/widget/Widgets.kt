@@ -75,8 +75,10 @@ import to.wim.planner.data.model.DeadlineGroup
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.PanelTaskFilter
+import to.wim.planner.data.model.PlanningColumns
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.ScheduleInput
+import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TaskGrouping
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimeTracking
@@ -113,7 +115,9 @@ object Widgets {
         TimerWidget() to TimerWidgetReceiver::class.java,
         WeekWidget() to WeekWidgetReceiver::class.java,
         PlanningWidget() to PlanningWidgetReceiver::class.java,
+        PlanningColumnsWidget() to PlanningColumnsWidgetReceiver::class.java,
         OverviewWidget() to OverviewWidgetReceiver::class.java,
+        AgendaTasksWidget() to AgendaTasksWidgetReceiver::class.java,
     )
 
     private suspend fun draw(ctx: Context, widget: GlanceAppWidget, receiver: Class<*>) {
@@ -297,7 +301,7 @@ internal fun TodayContent(st: PlannerState, settings: PlannerSettings, now: Long
                 Muted(ctx.getString(R.string.day_empty))
             } else {
                 val shown = if (small) items.take(3) else items
-                val nowIndex = shown.indexOfFirst { !it.allDay && it.start > now }.let { if (it < 0) shown.size else it }
+                val nowIndex = PlanningColumns.nowIndex(shown, now)
                 LazyColumn {
                     items(shown.size + 1) { i ->
                         when {
@@ -603,13 +607,80 @@ internal fun PlanningContent(st: PlannerState, settings: PlannerSettings, now: L
         Column(GlanceModifier.fillMaxSize()) {
             Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new))
             Spacer(GlanceModifier.height(6.dp))
-            if (days.isEmpty()) {
-                Muted(ctx.getString(R.string.widget_planning_empty))
+            DayList(days, today, now)
+        }
+    }
+}
+
+/** Days with their items under a heading each, or a line saying nothing is planned. */
+@Composable
+private fun DayList(days: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalDate, now: Long) {
+    val ctx = LocalContext.current
+    if (days.isEmpty()) {
+        Muted(ctx.getString(R.string.widget_planning_empty))
+    } else {
+        LazyColumn {
+            days.forEachIndexed { i, (d, items) ->
+                item { DayHeading(d, today, i == 0) }
+                items(items.size) { j -> AgendaLine(items[j], now) }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ 6b. Planning in twee kolommen
+
+class PlanningColumnsWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Exact
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val app = started(context)
+        provideContent {
+            val st by app.repository.state.collectAsState()
+            val settings by app.repository.settings.collectAsState()
+            InAppLanguage(settings.lang) { PlanningColumnsContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
+        }
+    }
+}
+
+/**
+ * Today (with the now marker) on the left, the coming days on the right (Wim, 2026-12-05);
+ * one list like the Planning widget when the widget is narrow.
+ */
+@Composable
+internal fun PlanningColumnsContent(st: PlannerState, settings: PlannerSettings, now: Long) {
+    val ctx = LocalContext.current
+    val today = Dates.dayOf(now, zone)
+    val days = Agenda.upcoming(now, PLANNING_DAYS, input(st), st.membership, settings, zone)
+    val two = PlanningColumns.twoColumns(LocalSize.current.width.value)
+    Frame {
+        Column(GlanceModifier.fillMaxSize()) {
+            Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new))
+            Spacer(GlanceModifier.height(6.dp))
+            if (!two) {
+                DayList(days, today, now)
             } else {
-                LazyColumn {
-                    days.forEachIndexed { i, (d, items) ->
-                        item { DayHeading(d, today, i == 0) }
-                        items(items.size) { j -> AgendaLine(items[j], now) }
+                val split = PlanningColumns.split(days, today)
+                Row(GlanceModifier.fillMaxSize()) {
+                    Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
+                        DayHeading(today, today, true)
+                        if (split.today.isEmpty()) {
+                            Muted(ctx.getString(R.string.widget_nothing_left_today))
+                        } else {
+                            val nowIndex = PlanningColumns.nowIndex(split.today, now)
+                            LazyColumn {
+                                items(split.today.size + 1) { i ->
+                                    when {
+                                        i == nowIndex -> NowMarker(ctx.getString(R.string.now))
+                                        else -> AgendaLine(split.today[if (i > nowIndex) i - 1 else i], now)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ColumnDivider()
+                    Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
+                        DayList(split.later, today, now)
                     }
                 }
             }
@@ -639,8 +710,7 @@ internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: L
     val today = Dates.dayOf(now, zone)
     val items = Agenda.day(today, input(st), st.membership, settings, zone).filter { it.allDay || it.end > now }
     val running = st.data.running != null
-    val tasks = st.data.tasks.filter { !it.done && settings.project(it.projectId)?.hidden != true }
-    val due = TaskGrouping.dueToday(tasks, today, settings.weekStart, settings.projects.map { it.id })
+    val due = dueTasks(st, settings, today)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
             Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new))
@@ -648,29 +718,94 @@ internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: L
             LazyColumn {
                 if (items.isEmpty()) item { Muted(ctx.getString(R.string.day_empty)) }
                 items(items.size) { i -> AgendaLine(items[i], now) }
-                item {
-                    Text(
-                        ctx.getString(R.string.widget_due_tasks),
-                        GlanceModifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
-                        style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
-                    )
-                }
+                item { DueHeading(top = false) }
                 if (due.isEmpty()) item { Muted(ctx.getString(R.string.widget_no_due)) }
                 due.forEach { g ->
-                    items(g.open, itemId = { it.id.hashCode().toLong() }) { t ->
-                        val project = settings.project(t.projectId)
-                        Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(Widgets.open(ctx, "task:${t.id}")), verticalAlignment = Alignment.CenterVertically) {
-                            Box(GlanceModifier.width(4.dp).height(28.dp).cornerRadius(2.dp).background(fixed(hexColor(project?.color)))) {}
-                            Spacer(GlanceModifier.width(8.dp))
-                            Column(GlanceModifier.defaultWeight()) {
-                                Text(t.title, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp), maxLines = 1)
-                                if (g.group == DeadlineGroup.Late) {
-                                    Text(ctx.getString(R.string.group_late), style = TextStyle(color = GlanceTheme.colors.error, fontSize = 12.sp), maxLines = 1)
-                                }
-                            }
-                            if (project?.time?.ready == true) {
-                                val play = if (running) Widgets.open(ctx, "play:${t.id}") else actionRunCallback<StartTimerAction>(actionParametersOf(TASK to t.id))
-                                Image(ImageProvider(R.drawable.ic_w_play), ctx.getString(R.string.timer_start_for, t.title), GlanceModifier.size(40.dp).padding(8.dp).clickable(play), colorFilter = ColorFilter.tint(GlanceTheme.colors.primary))
+                    items(g.open, itemId = { it.id.hashCode().toLong() }) { t -> DueTaskRow(t, g.group, settings, running) }
+                }
+            }
+        }
+    }
+}
+
+/** The open tasks that are overdue or due today, grouped (Agenda en taken, Agenda | taken). */
+private fun dueTasks(st: PlannerState, settings: PlannerSettings, today: LocalDate) =
+    TaskGrouping.dueToday(st.data.tasks.filter { !it.done && settings.project(it.projectId)?.hidden != true }, today, settings.weekStart, settings.projects.map { it.id })
+
+/** A due task: its project colour, title, "Te laat" when overdue, and play when it can be timed. */
+@Composable
+private fun DueTaskRow(t: Task, group: DeadlineGroup, settings: PlannerSettings, running: Boolean) {
+    val ctx = LocalContext.current
+    val project = settings.project(t.projectId)
+    Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(Widgets.open(ctx, "task:${t.id}")), verticalAlignment = Alignment.CenterVertically) {
+        Box(GlanceModifier.width(4.dp).height(28.dp).cornerRadius(2.dp).background(fixed(hexColor(project?.color)))) {}
+        Spacer(GlanceModifier.width(8.dp))
+        Column(GlanceModifier.defaultWeight()) {
+            Text(t.title, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp), maxLines = 1)
+            if (group == DeadlineGroup.Late) {
+                Text(ctx.getString(R.string.group_late), style = TextStyle(color = GlanceTheme.colors.error, fontSize = 12.sp), maxLines = 1)
+            }
+        }
+        if (project?.time?.ready == true) {
+            val play = if (running) Widgets.open(ctx, "play:${t.id}") else actionRunCallback<StartTimerAction>(actionParametersOf(TASK to t.id))
+            Image(ImageProvider(R.drawable.ic_w_play), ctx.getString(R.string.timer_start_for, t.title), GlanceModifier.size(40.dp).padding(8.dp).clickable(play), colorFilter = ColorFilter.tint(GlanceTheme.colors.primary))
+        }
+    }
+}
+
+// ------------------------------------------------------------------ 7b. Agenda | taken
+
+class AgendaTasksWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Exact
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val app = started(context)
+        provideContent {
+            val st by app.repository.state.collectAsState()
+            val settings by app.repository.settings.collectAsState()
+            InAppLanguage(settings.lang) { AgendaTasksContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
+        }
+    }
+}
+
+/**
+ * The coming days on the left, the tasks due today or overdue on the right (Wim, 2026-12-05);
+ * narrow, the tasks go under the days.
+ */
+@Composable
+internal fun AgendaTasksContent(st: PlannerState, settings: PlannerSettings, now: Long) {
+    val ctx = LocalContext.current
+    val today = Dates.dayOf(now, zone)
+    val days = Agenda.upcoming(now, PLANNING_DAYS, input(st), st.membership, settings, zone)
+    val due = dueTasks(st, settings, today)
+    val running = st.data.running != null
+    val two = PlanningColumns.twoColumns(LocalSize.current.width.value)
+    Frame {
+        Column(GlanceModifier.fillMaxSize()) {
+            Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new))
+            Spacer(GlanceModifier.height(6.dp))
+            if (!two) {
+                LazyColumn {
+                    if (days.isEmpty()) item { Muted(ctx.getString(R.string.widget_planning_empty)) }
+                    days.forEachIndexed { i, (d, items) ->
+                        item { DayHeading(d, today, i == 0) }
+                        items(items.size) { j -> AgendaLine(items[j], now) }
+                    }
+                    item { DueHeading(top = false) }
+                    if (due.isEmpty()) item { Muted(ctx.getString(R.string.widget_no_due)) }
+                    due.forEach { g -> items(g.open, itemId = { it.id.hashCode().toLong() }) { t -> DueTaskRow(t, g.group, settings, running) } }
+                }
+            } else {
+                Row(GlanceModifier.fillMaxSize()) {
+                    Column(GlanceModifier.defaultWeight().fillMaxHeight()) { DayList(days, today, now) }
+                    ColumnDivider()
+                    Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
+                        DueHeading(top = true)
+                        if (due.isEmpty()) {
+                            Muted(ctx.getString(R.string.widget_no_due))
+                        } else {
+                            LazyColumn {
+                                due.forEach { g -> items(g.open, itemId = { it.id.hashCode().toLong() }) { t -> DueTaskRow(t, g.group, settings, running) } }
                             }
                         }
                     }
@@ -680,8 +815,34 @@ internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: L
     }
 }
 
+@Composable
+private fun DueHeading(top: Boolean) {
+    Text(
+        LocalContext.current.getString(R.string.widget_due_tasks),
+        GlanceModifier.fillMaxWidth().padding(top = if (top) 0.dp else 10.dp, bottom = 2.dp),
+        style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+        maxLines = 1,
+    )
+}
+
+/** The thin line between a two-column widget's columns. */
+@Composable
+private fun ColumnDivider() {
+    Spacer(GlanceModifier.width(8.dp))
+    Box(GlanceModifier.width(1.dp).fillMaxHeight().background(GlanceTheme.colors.outline)) {}
+    Spacer(GlanceModifier.width(8.dp))
+}
+
+class AgendaTasksWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = AgendaTasksWidget()
+}
+
 class PlanningWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = PlanningWidget()
+}
+
+class PlanningColumnsWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = PlanningColumnsWidget()
 }
 
 class OverviewWidgetReceiver : GlanceAppWidgetReceiver() {

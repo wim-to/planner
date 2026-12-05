@@ -820,8 +820,14 @@ running entries as stopped (Toggl stops them itself).
   6. **Planning** (Wim, 2026-11-28, like Google Agenda's Planning widget): a scrollable list of
      everything in the next 14 days, per day (only days with something on them), "+" (the choice, as
      on Vandaag); tap a day heading to open that day.
+  6b. **Planning in twee kolommen** (Wim, 2026-12-05): the same, with today on the left (its
+     items still to come, with the now marker) and the coming days on the right, each scrolling on
+     its own. Narrower than 260dp it is one list, as Planning.
   7. **Agenda en taken**: today's agenda, then the open tasks that are overdue or due today, with
      the play button.
+  7b. **Agenda naast taken** (Wim, 2026-12-05): the coming 14 days (as Planning) on the left, the
+     open tasks overdue or due today (as Agenda en taken, with the play button) on the right, each
+     scrolling on its own. Narrower than 260dp the tasks go under the days.
   Colours (Wim, 2026-12-03): on Android 12 and later the phone's Material You colours, from the
   wallpaper; before that the app's palette. Light or dark follows the app's theme setting
   (Systeem follows the phone and switches with it at once, the running timer's text too).
