@@ -1719,14 +1719,12 @@ class PlannerRepository(
                         ?.let { TaskDates.withModel(it, TaskDates.model(src), _planning.value.plans) }
                 }
                 is GoogleTasksSource -> {
-                    val asPlanning = src.dateIs == TaskSource.PLANNING
-                    val due = if (asPlanning) (if (plan != null) GoogleTasks.dueFor(values.ps, z) else JsonNull) else GoogleTasks.dueFor(deadline)
+                    // Google's date is the planning; its deadline can't be written (Wim, 2026-12-05).
+                    val due = if (plan != null) GoogleTasks.dueFor(values.ps, z) else JsonNull
                     val created = gtasks.account(src.acct).create(src.id, title, link, due)
                     val id = created.s("id").orEmpty()
-                    // The date as the deadline: the planning lives in Planner (Google has no field for it).
-                    if (plan != null && !asPlanning) updatePlanning { it.copy(plans = it.plans + (id to values)) }
                     // A planned time goes to Google through Google Tasks times, never into Planner's plans.
-                    val timed = asPlanning && values.ps != null && !Dates.isDateOnly(values.ps)
+                    val timed = values.ps != null && !Dates.isDateOnly(values.ps)
                     val client = gtaskTimesClient
                     if (timed && id.isNotEmpty()) {
                         if (client != null && _gtaskTimes.value?.connected == true) {
@@ -1772,7 +1770,8 @@ class PlannerRepository(
         val src = _settings.value.project(projectId)?.sources?.firstOrNull { it.key == sourceKey } ?: return false
         when (src) {
             is ClickUpSource -> return src.dateIs != TaskSource.PLANNING
-            is GoogleTasksSource -> return src.dateIs != TaskSource.PLANNING
+            // Google's deadline can't be written (Wim, 2026-12-05): its date is the planning.
+            is GoogleTasksSource -> return false
             is NotionSource -> Unit
         }
         val sc = _state.value.data.schemas[NotionClient.dashless(src.db)] ?: runCatching { notion.account(src.acct).schema(src.db) }.getOrNull() ?: return true
@@ -1881,7 +1880,7 @@ class PlannerRepository(
     }
 
     /**
-     * Saves a Google Tasks task's title, notes and deadline ([fields] as Google wants them) and
+     * Saves a Google Tasks task's title and notes ([fields] as Google wants them) and
      * shows [updated] at once; [revert] undoes it from the snackbar.
      */
     suspend fun updateGoogleTask(task: Task, fields: JsonObject, updated: Task, revert: JsonObject? = null): Boolean {
@@ -1889,34 +1888,17 @@ class PlannerRepository(
         writes++
         replaceTask(updated)
         return try {
-            // Nothing of a task the Tasks API can't change, nor a read-only deadline, is written
-            // (Wim, 2026-12-04: what can't be written to the service is read-only).
-            val dlChanged = updated.deadline != task.deadline || updated.deadlineFull != task.deadlineFull
-            if (task.gOnly || (dlChanged && deadlineAccess(task) == GtaskTimes.Access.NONE)) {
+            // Nothing of a task the Tasks API can't change is written, and Google's deadline is
+            // read-only (Wim, 2026-12-04: what can't be written to the service is read-only).
+            if (task.gOnly) {
                 replaceTask(task)
                 _notices.emit(Notice.ReadOnlyPlanning)
                 return false
             }
-            var shown = updated
-            val value = updated.deadlineFull ?: updated.deadline
-            // A time goes to Google through Google Tasks times (day and time together); so does a
-            // day that drops the time Google had. A day alone goes through the Tasks API.
-            val viaTimes = dlChanged && value != null && (!Dates.isDateOnly(value) || task.gTime != null)
-            val body = if (viaTimes) JsonObject(fields - "due") else fields
+            val shown = updated.copy(deadline = task.deadline, deadlineFull = task.deadlineFull)
+            replaceTask(shown)
+            val body = JsonObject(fields - "due")
             if (body.isNotEmpty()) gtasksFor(task).patch(list, task.rawId, body)
-            if (viaTimes && !writeGoogleTime(task, value!!)) {
-                replaceTask(task)
-                return false
-            }
-            if (dlChanged) {
-                val timed = viaTimes && !Dates.isDateOnly(value!!)
-                shown = updated.copy(
-                    deadlineFull = if (timed) value else updated.deadline,
-                    gDay = updated.deadline,
-                    gTime = if (timed) value?.let { GtaskTimes.dayAndTime(it, zone())?.second } else null,
-                )
-                replaceTask(shown)
-            }
             _notices.emit(Notice.TaskSaved(revert?.let { r -> { updateGoogleTask(shown, r, task) } }))
             true
         } catch (e: Exception) {
@@ -2579,7 +2561,7 @@ class PlannerRepository(
     fun planAccess(task: Task?): GtaskTimes.Access = GtaskTimes.planAccess(task, _gtaskTimes.value?.connected == true, gttIndex)
 
     /** What Planner can change of [task]'s deadline (GtaskTimes.deadlineAccess). */
-    fun deadlineAccess(task: Task?): GtaskTimes.Access = GtaskTimes.deadlineAccess(task, _gtaskTimes.value?.connected == true, gttIndex)
+    fun deadlineAccess(task: Task?): GtaskTimes.Access = GtaskTimes.deadlineAccess(task)
 
     /**
      * Writes a Google Tasks task's day and time ([value]: a planning start or deadline; a whole day

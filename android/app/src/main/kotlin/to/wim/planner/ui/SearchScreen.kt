@@ -107,7 +107,7 @@ fun SearchScreen(model: CalendarModel, onOpenTask: (Task) -> Unit, onOpenEvent: 
                     itemsIndexed(tasks, key = { _, t -> "t" + t.id }) { i, t ->
                         ListItem(
                             headlineContent = { Text(t.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = { Text(listOfNotNull(model.settings.project(t.projectId)?.name, t.deadline?.let { Format.value(it) }).joinToString(" · ")) },
+                            supportingContent = { Text(listOfNotNull(model.settings.project(t.projectId)?.name, (t.deadlineFull ?: t.deadline)?.let { Format.value(it) }).joinToString(" · ")) },
                             leadingContent = { ResultTile(Icons.Outlined.TaskAlt, hexColor(model.settings.project(t.projectId)?.color)) },
                             colors = tileColors,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp).clip(tileShape(i, tasks.size)).heightIn(min = 56.dp).clickable { onOpenTask(t) },

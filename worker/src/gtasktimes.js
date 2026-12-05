@@ -231,6 +231,34 @@ export function decodeSchedule(value) {
   };
 }
 
+const isDay = (v) =>
+  Array.isArray(v) && v.length === 3 && Number.isInteger(v[0]) && v[0] >= 2000 && v[0] <= 2200 && Number.isInteger(v[1]) && v[1] >= 1 && v[1] <= 12 && Number.isInteger(v[2]) && v[2] >= 1 && v[2] <= 31;
+
+/**
+ * A task's deadline (Google Tasks' own field next to the date, a day without a time; Wim,
+ * 2026-12-05), or null. Its place in the record isn't documented anywhere: it is the one day
+ * ([year, month, day]) in the record outside the date (details[3]) and the date's schedule
+ * (record[8]). Two different days: none (never a wrong deadline).
+ */
+export function findDeadline(record) {
+  const found = new Set();
+  const walk = (v, depth) => {
+    if (!Array.isArray(v) || depth > 8) return;
+    if (isDay(v)) {
+      found.add(`${v[0]}-${pad(v[1])}-${pad(v[2])}`);
+      return;
+    }
+    for (const x of v) walk(x, depth + 1);
+  };
+  if (!Array.isArray(record)) return null;
+  record.forEach((v, i) => {
+    if (i === 8) return;
+    if (i === 1 && Array.isArray(v)) v.forEach((x, j) => j !== 3 && walk(x, 1));
+    else walk(v, 0);
+  });
+  return found.size === 1 ? [...found][0] : null;
+}
+
 /** The tasks and lists in a Sync answer, by the ids the Tasks API uses. */
 export function decodeSync(raw) {
   let data = raw;
@@ -280,6 +308,7 @@ export function decodeSync(raw) {
         tz: schedule ? schedule.tz : null,
         at: schedule ? schedule.at : null,
         done: slot(details, 0) === 1,
+        deadline: findDeadline(record),
         recurring: !!rule,
         // details[9] is the id of the repeat series (Wim's data, 2026-12-04): every future
         // occurrence is its own task carrying it. The rule itself isn't in the data.

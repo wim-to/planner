@@ -12,6 +12,17 @@ data class Plan(val start: Long, val end: Long, val allDay: Boolean, val noEnd: 
 data class PlanValues(val ps: String?, val pe: String?)
 
 object Planning {
+    /**
+     * Whether an open task's deadline has passed: a day once that day is over, a deadline with a
+     * time once that moment is (Windows: isLate in lib/planning.js).
+     */
+    fun isLate(task: Task, now: Long, zone: ZoneId): Boolean {
+        if (task.done) return false
+        val value = task.deadlineFull ?: task.deadline ?: return false
+        if (Dates.isDateOnly(value)) return Dates.parseDay(value)?.isBefore(Dates.dayOf(now, zone)) == true
+        return (Dates.parse(value, zone) ?: return false) < now
+    }
+
     const val SNAP_MINUTES = 15
 
     /**

@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Add20Regular, CalendarCheckmark16Regular, Dismiss12Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Play16Filled, ReOrderDotsVertical16Regular, Filter24Regular, TaskListLtr24Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { deadlineBuckets } from '../lib/planning.js';
+import { deadlineBuckets, isLate } from '../lib/planning.js';
 import { calendarsByAccount } from '../lib/calendars.js';
 import { deadlineHasTime, deadlineValue, taskFieldDefs, taskTargets } from '../lib/newKinds.js';
 import { filterActive, setShown, withoutHidden } from '../lib/projectFilter.js';
@@ -73,7 +73,7 @@ export function TaskCard({ task }) {
   const startTimer = useStore((s) => s.startTimer);
   const project = colors.project(task.projectId);
   const deadline = task.deadline ? parseAny(task.deadline) : null;
-  const late = deadline && deadline < new Date(new Date().toDateString());
+  const late = isLate(task);
   const open = () => openPanel({ type: 'task', key: task.key });
   const drag = (e) => startDrag(e, { type: 'task', task }, { label: task.title, onClick: open, source: e.currentTarget.parentElement });
   return (

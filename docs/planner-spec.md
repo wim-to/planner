@@ -88,7 +88,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
                  manual: bool, mine: bool, assignee: <people prop>|null, openOnly: bool, acct?},
                 {type: "clickup", level: "workspace"|"space"|"folder"|"list", id, title, mine: bool,
                  dateIs: "deadline"|"planning", openOnly: bool, acct?},
-                {type: "gtasks", id: <listId>, title, dateIs: "deadline"|"planning", openOnly: bool, acct?} ],
+                {type: "gtasks", id: <listId>, title, dateIs: "planning", openOnly: bool, acct?} ],
      time: null | { db: <time-entries databaseId>, title: <title prop>, date: <date prop>,
                     status: <status/select prop>, running: <option>, done: <option>,
                     taskRelation: <relation prop>|null, opdracht: null,
@@ -123,8 +123,14 @@ uses exactly the `planning` and `deadline` properties chosen in Settings (`manua
 may be "Geen"). A source saved before the choice (`manual` missing) keeps its stored names, else
 the old guess from names (plan|gepland|inplan|schedul|werkdatum|do date; deadline|due|vervaldatum|
 einddatum|uiterlijk), and the apps write it back with `manual: true` the next time Settings shows
-it. A ClickUp or Google Tasks source has one date; `dateIs` says whether it is the deadline
-(default) or the planning. What follows from the choice, the same for every source:
+it. A ClickUp source has one date; `dateIs` says whether it is the deadline (default) or the
+planning. A Google Tasks source is always `dateIs: "planning"` (Wim, 2026-12-05; the apps write it
+so for older versions): Google's date (and time) is the planning, and Google's own deadline field
+(a day; Google keeps no time for it) is the deadline. The Tasks API has no deadline field (its
+`due` "doesn't represent the deadline", reference of 2026-12-01), so the deadline is read through
+Google Tasks times only, read-only, and without them a Google task shows no deadline field. Its
+tasks sort into the Taken buckets by that deadline. What follows from the choice, the same for
+every source:
 - both dates: as before, planning and deadline in the service;
 - deadline only: the planning is kept in Planner's `planning` document (`plans`, section 4);
 - planning only: the task is shown in the calendar only (no deadline, not in the Taken deadline
@@ -161,17 +167,20 @@ geschreven worden, moet het alleen-lezen zijn, punt. Voor alle services. Eén ui
 service geen planner datum veld heeft (notion, clickup) dan mag dat in Planner bewaard worden.").
 Every field Planner offers to change is written to the task's service; what the service can't take
 is shown as text. The only thing Planner keeps of its own is a planning for a source without a
-planning field (a Notion database without a planning property, a ClickUp or Google Tasks source
-whose one date is the deadline): `plans`. Per service (`planAccess` / `deadlineAccess`, Windows
+planning field (a Notion database without a planning property, a ClickUp source whose one date is
+the deadline): `plans`. Per service (`planAccess` / `deadlineAccess`, Windows
 `lib/gtasktimes.js`, Android `GtaskTimes`):
 - Notion: title, status, deadline (day and time) and the planning property (start and end) are
   written; the other properties are shown only. Without a planning property: planning in Planner.
 - ClickUp: title, status, people and the due date (day and time) are written; the due date as the
   planning shows only its start (ClickUp keeps no end).
-- Google Tasks: title, notes, done and delete through the Tasks API; the date's day through the
-  Tasks API, its time only through Google Tasks times. A repeating task (`gRecurring`): its date and
+- Google Tasks: title, notes, done and delete through the Tasks API; the date (the planning) its day
+  through the Tasks API, its time only through Google Tasks times; the deadline is read-only. A
+  repeating task (`gRecurring`): its date and
   time are read-only ("Datum en uur van een herhalende taak wijzig je in Google Tasks."). A task only
-  Google's sync service shows (`gOnly`): everything read-only. Without Google Tasks times, a planning
+  Google's sync service shows (`gOnly`, always an occurrence of a repeating task: the Tasks API decides
+  which tasks exist, so a single task it no longer gives was deleted and never comes back):
+  everything read-only. Without Google Tasks times, a planning
   in Google's date is a day only ("Google Tasks bewaart hier alleen de dag.").
 - Google Calendar: an event in a calendar Planner can't write, or an invitation organized by someone
   else, is shown only; it can't be dragged or resized either.

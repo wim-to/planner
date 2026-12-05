@@ -701,13 +701,10 @@ function ClickUpFields({ project, index, src }) {
   );
 }
 
+// Google Tasks keeps a date (with a time in Google's own app) and a separate deadline: the date is
+// always the planning (Wim, 2026-12-05), so there is nothing to choose.
 function GoogleTasksFields({ project, index, src }) {
-  return (
-    <>
-      <DateIsField project={project} index={index} src={src} />
-      <OpenOnlyCheck project={project} index={index} src={src} />
-    </>
-  );
+  return <OpenOnlyCheck project={project} index={index} src={src} />;
 }
 
 /** Notion databases of every connected Notion account; the chosen one carries its `acct`. */

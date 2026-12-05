@@ -49,41 +49,48 @@ test('connectHints: the lists of Planner\'s Google Tasks sources and the account
 
 const AT = (y, m, d, h, mi) => Math.round(new Date(y, m - 1, d, h, mi).getTime() / 1000);
 const TIMES = {
-  pub1: { raw: 'r1', title: 'Bellen', date: '2026-12-05', time: '14:30', at: AT(2026, 12, 5, 14, 30), recurring: false },
+  pub1: { raw: 'r1', title: 'Bellen', date: '2026-12-05', time: '14:30', at: AT(2026, 12, 5, 14, 30), recurring: false, deadline: '2026-12-09' },
+  nodate: { raw: 'n1', title: 'Ooit', date: null, time: null, at: null, recurring: false, deadline: '2026-12-20' },
   occ1: { raw: 'o1', title: 'Afval', date: '2026-12-06', time: '20:00', at: AT(2026, 12, 6, 20, 0), recurring: true, series: 'S' },
   occ2: { raw: 'o2', title: 'Afval', date: '2026-12-13', time: '20:00', at: AT(2026, 12, 13, 20, 0), recurring: true, series: 'S' },
   done: { raw: 'd1', title: 'Klaar', date: '2026-12-01', time: '08:00', at: 1, done: true },
 };
 
-test('googleEntry: by id (either form), else by title and day; never another day', () => {
+test('googleEntry: by id (either form, any day), else by title and day', () => {
   const index = timesIndex(TIMES);
   assert.equal(googleEntry(index, { src: 'gtasks', id: 'pub1', title: 'x' }, '2026-12-05').time, '14:30');
   assert.equal(googleEntry(index, { src: 'gtasks', id: 'r1', title: 'x' }, '2026-12-05').time, '14:30');
   assert.equal(googleEntry(index, { src: 'gtasks', id: 'api-id', title: 'Afval' }, '2026-12-13').raw, 'o2');
-  assert.equal(googleEntry(index, { src: 'gtasks', id: 'pub1', title: 'Bellen' }, '2026-12-06'), null);
+  assert.equal(googleEntry(index, { src: 'gtasks', id: 'api-id', title: 'Afval' }, null), null);
+  assert.equal(googleEntry(index, { src: 'gtasks', id: 'n1', title: 'Ooit' }, null).deadline, '2026-12-20');
   assert.equal(googleEntry(index, { src: 'gtasks', id: 'd1', title: 'Klaar' }, '2026-12-01'), null);
   assert.equal(googleEntry(index, { src: 'clickup', id: 'pub1' }, '2026-12-05'), null);
 });
 
-test('withGoogleTime: the planning gets Google\'s time (an hour long); a deadline gets the time', () => {
+test('withGoogleTime: Google\'s time goes to the planning (an hour long), Google\'s deadline to the deadline', () => {
   const index = timesIndex(TIMES);
-  const task = { src: 'gtasks', id: 'api', title: 'Afval', planWhere: 'service', serviceDate: '2026-12-06', ps: '2026-12-06', pe: null };
+  const task = { src: 'gtasks', id: 'api', title: 'Afval', planWhere: 'service', serviceDate: '2026-12-06', ps: '2026-12-06', pe: null, deadline: null };
   const planned = withGoogleTime(task, index);
   assert.equal(new Date(planned.ps).getTime(), new Date(2026, 11, 6, 20, 0).getTime());
   assert.equal((new Date(planned.pe) - new Date(planned.ps)) / 60000, 60);
   assert.equal(planned.gRecurring, true);
   assert.equal(planned.gTime, '20:00');
-  // A plan Planner kept before (Wim, 2026-12-04: no Planner-only planning) doesn't count.
+  assert.equal(planned.deadline, null);
   const once = withGoogleTime({ src: 'gtasks', id: 'pub1', title: 'Bellen', planWhere: 'service', serviceDate: '2026-12-05', ps: '2026-12-05', pe: null }, index);
   assert.equal(new Date(once.ps).getTime(), new Date(2026, 11, 5, 14, 30).getTime());
-  assert.equal((new Date(once.pe) - new Date(once.ps)) / 60000, 60);
-  const deadline = withGoogleTime({ src: 'gtasks', id: 'pub1', title: 'Bellen', planWhere: 'planner', deadline: '2026-12-05' }, index);
-  assert.equal(new Date(deadline.deadline).getTime(), new Date(2026, 11, 5, 14, 30).getTime());
-  assert.equal(deadline.gDay, '2026-12-05');
-  assert.equal(deadline.gRecurring, false);
-  // Applied again (after a plans change), it still finds the day.
-  assert.equal(withGoogleTime(deadline, index).deadline, deadline.deadline);
-  const plain = { src: 'gtasks', id: 'zz', title: 'Nothing', planWhere: 'planner', deadline: '2026-12-05' };
+  assert.equal(once.deadline, '2026-12-09');
+  assert.equal(once.gRecurring, false);
+  // Applied again, the same.
+  assert.deepEqual(withGoogleTime(once, index), once);
+  // No date in Google: the deadline still comes through; the planning stays empty.
+  const undated = withGoogleTime({ src: 'gtasks', id: 'n1', title: 'Ooit', planWhere: 'service', serviceDate: null, ps: null, pe: null }, index);
+  assert.equal(undated.deadline, '2026-12-20');
+  assert.equal(undated.ps, null);
+  // Planner's day differs from Google's (just moved): the deadline, but not Google's old time.
+  const moved = withGoogleTime({ src: 'gtasks', id: 'pub1', title: 'Bellen', planWhere: 'service', serviceDate: '2026-12-07', ps: '2026-12-07', pe: null }, index);
+  assert.equal(moved.ps, '2026-12-07');
+  assert.equal(moved.deadline, '2026-12-09');
+  const plain = { src: 'gtasks', id: 'zz', title: 'Nothing', planWhere: 'service', serviceDate: '2026-12-05' };
   assert.equal(withGoogleTime(plain, index), plain);
 });
 
@@ -107,16 +114,16 @@ test('planAccess and deadlineAccess: what the service can\'t hold is read-only',
   assert.equal(planAccess(null), 'none');
   assert.equal(deadlineAccess({ src: 'clickup' }), 'all');
   assert.equal(deadlineAccess({ src: 'notion' }), 'all');
-  assert.equal(deadlineAccess(g({ planWhere: 'planner' })), 'day');
-  assert.equal(deadlineAccess(g({ planWhere: 'planner' }), on), 'all');
-  assert.equal(deadlineAccess(g({ planWhere: 'planner', gRecurring: true }), on), 'none');
-  assert.equal(deadlineAccess(g({ planWhere: 'planner', gOnly: true })), 'none');
+  // Google's deadline is only in its sync service: read, never written.
+  assert.equal(deadlineAccess(g({ planWhere: 'service' })), 'none');
+  assert.equal(deadlineAccess(g({ planWhere: 'service' }), on), 'none');
+  assert.equal(deadlineAccess(null), 'none');
   assert.equal(googleTimeWritable(g({}), false, index), false);
   assert.equal(googleTimeWritable(g({}), true, index), true);
 });
 
 test('testCounts: open tasks, with a time, repeating', () => {
-  assert.deepEqual(testCounts(TIMES), { tasks: 3, timed: 3, recurring: 2 });
+  assert.deepEqual(testCounts(TIMES), { tasks: 4, timed: 3, recurring: 2 });
   assert.deepEqual(testCounts(null), { tasks: 0, timed: 0, recurring: 0 });
 });
 
@@ -134,16 +141,17 @@ test('googleOnlyTasks: per repeating series its first open occurrence the Tasks 
   // The Tasks API gave Test (by id) and Tandarts (no id of Google's sync service, found by title and day).
   const list = [
     { src: 'gtasks', id: 'pubTest', title: 'Test', serviceDate: '2026-12-04' },
-    { src: 'gtasks', id: 'apiT', title: 'Tandarts', deadline: '2027-09-01' },
+    { src: 'gtasks', id: 'apiT', title: 'Tandarts', serviceDate: '2027-09-01' },
   ];
   const out = googleOnlyTasks(list, times);
   assert.deepEqual(out.map((x) => [x.id, x.title, x.due]), [
     ['a2', 'Afval', '2026-12-06T00:00:00.000Z'],
-    ['solo', 'Los', '2026-12-08T00:00:00.000Z'],
   ]);
   assert.ok(out.every((x) => x.gOnly && x.status === 'needsAction'));
   // Nothing the API gave to go by: the only list Google has, else nothing.
-  assert.equal(googleOnlyTasks([], { a: { title: 'A', list: 'L', date: '2026-12-06' } }).length, 1);
+  assert.equal(googleOnlyTasks([], { a: { title: 'A', list: 'L', date: '2026-12-06', recurring: true, series: 'S' } }).length, 1);
+  // A single task the Tasks API no longer gives was deleted: it never comes back.
+  assert.equal(googleOnlyTasks([], { a: { title: 'A', list: 'L', date: '2026-12-06' } }).length, 0);
   assert.equal(googleOnlyTasks([], times).length, 0);
   assert.deepEqual(googleOnlyTasks(list, null), []);
 });

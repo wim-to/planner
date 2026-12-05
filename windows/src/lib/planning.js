@@ -584,3 +584,14 @@ export function defaultSlotProject(projects, title) {
   const want = String(title || '').trim().toLowerCase();
   return projects.find((p) => p.name.trim().toLowerCase() === want) || projects[0] || null;
 }
+
+/**
+ * Whether an open task's deadline has passed: a day once that day is over, a deadline with a time
+ * once that moment is (Android: Planning.isLate).
+ */
+export function isLate(task, now = new Date()) {
+  if (!task || task.done || !task.deadline) return false;
+  const d = parseAny(task.deadline);
+  if (Number.isNaN(d.getTime())) return false;
+  return isDateOnly(task.deadline) ? d < dayStart(now) : d < now;
+}

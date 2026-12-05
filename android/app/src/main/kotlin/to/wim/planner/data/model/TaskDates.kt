@@ -57,7 +57,9 @@ object TaskDates {
     fun model(source: TaskSource, fields: DateFields = DateFields(null, null)): DateModel = when (source) {
         is NotionSource -> if (fields.planning != null) DateModel(NOTION, fields.deadline == null) else DateModel(PLANNER, false)
         is ClickUpSource -> oneDate(source.dateIs)
-        is GoogleTasksSource -> oneDate(source.dateIs)
+        // Google's date is the planning; Google's own deadline (read through Google Tasks times)
+        // sorts its tasks into the buckets, like Notion's with both fields (Wim, 2026-12-05).
+        is GoogleTasksSource -> DateModel(SERVICE, false)
     }
 
     private fun oneDate(dateIs: String) = if (dateIs == TaskSource.PLANNING) DateModel(SERVICE, true) else DateModel(PLANNER, false)
