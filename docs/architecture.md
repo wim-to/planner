@@ -137,11 +137,15 @@ Only Windows and the website send; the phone sends no pushes (the PC sees a phon
   channel. A refused attempt waits 6 hours. Checked at start and at every background refresh; the
   channels are device-only (`calendar_watch` in `planner_device`, gone with the account). When a
   calendar changes, Google posts to `POST /push/calendar`; the worker checks the token and sends the
-  account's phones `{type: 'calendar'}` at normal priority with collapse key `calendar` (a dozing
-  phone gets one message, not one per change). The phone (`TimerPushService` →
-  `Background.changedElsewhere`) loads at once when the app is in front, else schedules a one-off job
-  5 seconds later with a network (`Alarms.refreshSoon`, asking again restarts the wait), which loads
-  the coming days, reschedules the reminders and redraws the widgets.
+  account's phones `{type: 'calendar'}` at high priority with collapse key `calendar` (high, because
+  at normal priority a dozing phone gets the message only at its next maintenance window, which left
+  the widgets behind; collapsed, a dozing phone gets one message, not one per change). The phone
+  (`TimerPushService` → `Background.changedElsewhere`) loads at once when the app is in front, else
+  schedules a one-off job with a network (`Alarms.refreshSoon`): on Android 12 and later an expedited
+  job, which starts at once also for an app Android ranks as rarely used, else (or when the day's
+  quota for those is used up) an ordinary job 5 seconds later. A change that comes in while that job
+  runs does not restart it: `RefreshGate` notes it and the job loads once more when done. The job
+  loads the coming days, reschedules the reminders and redraws the widgets.
 - **ClickUp and Toggl on Android: pushed.** The phone keeps a webhook at ClickUp on every ClickUp
   source of the projects (workspace, space, folder or list, with that source's account) and one at
   Toggl on every Toggl workspace a project uses (`data/repo/HookWatcher.kt`, rules in
@@ -166,6 +170,14 @@ Only Windows and the website send; the phone sends no pushes (the PC sees a phon
 - **Changes made in Planner** redraw the widgets a second after the change (`Background.watch`);
   an edit, move or delete also updates the widgets' coming days when the event lies outside the
   range the app loaded.
+  A load that started before such a change and ends after it no longer brings the old event back:
+  the repository keeps the event changes of the last 10 minutes (`EventEdits`) and lays the ones
+  made during a load over its result, for the app's range and for the widgets' coming days.
+- **Reminders that come late.** A reminder whose moment passed before the phone knew of the item
+  (a Google task given a time elsewhere, loaded by the 15-minute refresh) is shown at once, as long
+  as the item has not started yet and no later reminder for it is still to come. The phone keeps
+  the ids of the reminders it showed in the last 3 days (`fired` in `planner_alarms`, device-only),
+  so none is shown twice.
 - **Windows and the website:** everything on focus and when the window comes back in sight, and every
   60 s while in sight (calendars, time entries and tasks; the tasks quietly, without a loading
   state). Minimized, closed to the tray or in a background tab only the calendars and time entries,

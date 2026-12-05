@@ -13,6 +13,7 @@ import to.wim.planner.PlannerApp
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val r = Alarms.decode(intent.getStringExtra(EXTRA_REMINDER)) ?: return
+        Alarms.markFired(context, r.id)
         Notifications.showReminder(context, r)
     }
 
@@ -71,8 +72,18 @@ class RefreshJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val app = applicationContext as PlannerApp
         job = app.appScope.launch {
-            val toggl = params.extras.getBoolean(Alarms.EXTRA_TOGGL)
-            val ok = runCatching { Background.refresh(app, toggl) }.isSuccess
+            var toggl = params.extras.getBoolean(Alarms.EXTRA_TOGGL)
+            var ok = true
+            Background.gate.start()
+            try {
+                // A change that came in while this ran is loaded right after it.
+                while (true) {
+                    ok = runCatching { Background.refresh(app, toggl) }.isSuccess && ok
+                    toggl = Background.gate.next() ?: break
+                }
+            } finally {
+                Background.gate.done()
+            }
             jobFinished(params, !ok)
         }
         return true

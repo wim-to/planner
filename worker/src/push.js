@@ -203,6 +203,13 @@ export async function watchTokenOwner(token, secret) {
   return diff === 0 ? sub : null;
 }
 
+/**
+ * Change messages go at high priority: at normal priority a dozing phone gets them only in its next
+ * maintenance window, without network access to load anything, so the widget stayed behind for a
+ * long time (Wim, 2026-12-05). One collapse key per kind keeps a burst of changes to one message.
+ */
+const CHANGE_PRIORITY = 'HIGH';
+
 /** /push/watch: the token and address a phone gives Google when it starts watching a calendar. */
 async function handleWatch(request, env, fetchImpl, now) {
   if (request.method !== 'GET') return json(405, { error: 'method_not_allowed' });
@@ -215,7 +222,7 @@ async function handleWatch(request, env, fetchImpl, now) {
 
 /**
  * /push/calendar: Google says a watched calendar changed. The first message of a channel
- * (`sync`) only confirms it. The phones get one small message at normal priority, folded into one
+ * (`sync`) only confirms it. The phones get one small message (CHANGE_PRIORITY), folded into one
  * while they doze (collapse key), and load the calendars when they next can.
  */
 async function handleCalendar(request, env, fetchImpl, now) {
@@ -223,7 +230,7 @@ async function handleCalendar(request, env, fetchImpl, now) {
   const sub = await watchTokenOwner(request.headers.get('X-Goog-Channel-Token'), env.STATE_SECRET);
   if (!sub) return json(401, { error: 'unknown_channel' });
   if (request.headers.get('X-Goog-Resource-State') === 'sync') return json(200, { sent: 0 });
-  const sent = await sendToAccount(env, sub, { type: 'calendar' }, { priority: 'NORMAL', collapseKey: 'calendar' }, fetchImpl, now);
+  const sent = await sendToAccount(env, sub, { type: 'calendar' }, { priority: CHANGE_PRIORITY, collapseKey: 'calendar' }, fetchImpl, now);
   // Answered with 200 either way: Google would only send the same notification again.
   return json(200, { sent: sent ?? 0 });
 }
@@ -245,7 +252,7 @@ async function handleHook(request, env, fetchImpl, now) {
   if (typeof body.validation_code === 'string' && body.validation_code.length <= 200) {
     return json(200, { validation_code: body.validation_code });
   }
-  const sent = await sendToAccount(env, sub, { type }, { priority: 'NORMAL', collapseKey: type }, fetchImpl, now);
+  const sent = await sendToAccount(env, sub, { type }, { priority: CHANGE_PRIORITY, collapseKey: type }, fetchImpl, now);
   return json(200, { sent: sent ?? 0 });
 }
 
@@ -303,7 +310,7 @@ async function handleNotion(request, env, fetchImpl, now) {
   const subs = (await notionAccounts(env, body.workspace_id)).slice(-MAX_NOTION_SENDS);
   let sent = 0;
   for (const sub of subs) {
-    sent += (await sendToAccount(env, sub, { type: 'tasks' }, { priority: 'NORMAL', collapseKey: 'tasks' }, fetchImpl, now)) ?? 0;
+    sent += (await sendToAccount(env, sub, { type: 'tasks' }, { priority: CHANGE_PRIORITY, collapseKey: 'tasks' }, fetchImpl, now)) ?? 0;
   }
   // Answered with 200 either way: Notion would only send the same event again.
   return json(200, { sent });

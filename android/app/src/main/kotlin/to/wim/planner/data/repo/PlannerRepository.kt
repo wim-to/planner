@@ -50,6 +50,7 @@ import to.wim.planner.data.model.ClickUpSource
 import to.wim.planner.data.model.GTaskList
 import to.wim.planner.data.model.GoogleTasks
 import to.wim.planner.data.model.GoogleTasksSource
+import to.wim.planner.data.model.EventEdits
 import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.GttCache
 import to.wim.planner.data.model.GttEntry
@@ -305,6 +306,8 @@ class PlannerRepository(
     private val followed = HashSet<String>()
     /** Writes under way: a load that finishes meanwhile must not overwrite their optimistic state. */
     private var writes = 0
+    /** Event changes made here, applied again to a load that was under way when they were made. */
+    private val eventEdits = EventEdits()
     /** Timers started or stopped here, against Notion's query lag (TimeTracking.reconcile). */
     private val recentlyStarted = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val recentlyStopped = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, TimeEntry>>()
@@ -518,6 +521,7 @@ class PlannerRepository(
         // A sign-out while this load runs: what it read belongs to the account that left.
         val session = sessions
         lastWindow = from to to
+        val editSeq = eventEdits.seq
         _state.update { it.copy(loading = true) }
         // Changes made offline first, so what is loaded has them.
         flushOutbox()
@@ -576,7 +580,7 @@ class PlannerRepository(
                 gtt = _state.value.data.gtt,
             )
             if (session == sessions) {
-                if (writes == 0) setData(data, initial = false)
+                if (writes == 0) setData(withEdits(data, editSeq), initial = false)
                 _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed) }
                 cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), data))
             }
@@ -588,6 +592,7 @@ class PlannerRepository(
     /** [refresh] in demo mode: the same keeping of what was loaded and of queued writes, from [DemoServer]. */
     private suspend fun demoRefresh(server: DemoServer, from: Long, to: Long, keepRest: Boolean) {
         lastWindow = from to to
+        val editSeq = eventEdits.seq
         _state.update { it.copy(loading = true) }
         delay(server.loadMs)
         if (server.offline) {
@@ -618,7 +623,7 @@ class PlannerRepository(
             recent = old.recent.ifEmpty { src.recent },
             onlineAt = clock(),
         )
-        if (writes == 0) setData(data, initial = false)
+        if (writes == 0) setData(withEdits(data, editSeq), initial = false)
         _state.update { it.copy(errors = emptyMap(), loading = false, recentError = false) }
         cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), data))
     }
@@ -629,6 +634,13 @@ class PlannerRepository(
         return _state.value.data.calendars
             .filter { !DeviceCalendars.isDevice(it.id) && (s.cal[it.id]?.on != false || it.id == s.slotCal) }
             .map { WatchTarget(it.id, it.acct.takeIf { a -> a != Accounts.MAIN }) }
+    }
+
+    /** [data] from a load with the event changes made here since it started ([editSeq]). */
+    private fun withEdits(data: PlannerData, editSeq: Long): PlannerData {
+        val edits = eventEdits.since(editSeq)
+        if (edits.isEmpty()) return data
+        return data.copy(events = EventEdits.apply(data.events, edits), ahead = EventEdits.apply(data.ahead, edits))
     }
 
     /** Today and the next [AHEAD_DAYS] days: what the widgets and the reminders need. */
@@ -649,6 +661,7 @@ class PlannerRepository(
         flushOutbox()
         val old = _state.value.data
         if (maxAgeMs > 0 && clock() - old.aheadAt < maxAgeMs) return@withLock
+        val editSeq = eventEdits.seq
         val (from, to) = aheadWindow()
         val errors = HashMap<String, LoadError>()
         val (calendars, phone) = loadCalendars(old, errors)
@@ -657,7 +670,8 @@ class PlannerRepository(
             Outbox.keepLocal(loaded, old.eventsAhead, ob.targets("google")) { if (it.onDevice) null else it.id }
         } ?: loaded
         if (session != sessions) return@withLock
-        _state.update { st -> st.copy(data = st.data.copy(ahead = events, aheadAt = clock())) }
+        val edits = eventEdits.since(editSeq)
+        _state.update { st -> st.copy(data = st.data.copy(ahead = EventEdits.apply(events, edits), aheadAt = clock())) }
         cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), _state.value.data))
     }
 
@@ -1338,6 +1352,7 @@ class PlannerRepository(
     // ---------------------------------------------------------------- events
 
     private fun replaceEvent(e: CalEvent) {
+        eventEdits.record(clock(), removeKey = e.key, put = e)
         _state.update { st ->
             // The widgets' coming days too: the event may lie outside what the app loaded.
             val d = st.data.copy(events = st.data.events.map { if (it.key == e.key) e else it }, ahead = st.data.ahead.map { if (it.key == e.key) e else it })
@@ -1388,6 +1403,7 @@ class PlannerRepository(
 
     suspend fun createEvent(calendarId: String, draft: EventDraft, notify: Boolean = false, quiet: Boolean = false, created: Notice = Notice.EventCreated): CalEvent? = try {
         cal(calendarId).insert(calendarId, draft, zone(), if (notify) "all" else "none")?.also { ev ->
+            eventEdits.record(clock(), put = ev)
             _state.update { st ->
                 val d = st.data.copy(events = st.data.events + ev)
                 st.copy(data = d, membership = membershipOf(d))
@@ -1447,6 +1463,7 @@ class PlannerRepository(
     // ---------------------------------------------------------------- the block menu
 
     private fun swapEvent(old: CalEvent, new: CalEvent) {
+        eventEdits.record(clock(), removeKey = old.key, put = new)
         _state.update { st ->
             val d = st.data.copy(events = st.data.events.filter { it.key != old.key } + new, ahead = st.data.ahead.filter { it.key != old.key })
             st.copy(data = d, membership = membershipOf(d))
@@ -1656,6 +1673,12 @@ class PlannerRepository(
                 cal(e.calendarId).patch(e.calendarId, series, jsonOf("recurrence" to Recurrence.endBefore(rules, e.start)), zone(), send)
             }
         }
+        eventEdits.record(
+            clock(),
+            removeKey = e.key,
+            series = series?.takeIf { scope != SeriesScope.THIS }?.let { e.calendarId to it },
+            seriesFrom = e.start.takeIf { scope == SeriesScope.FOLLOWING },
+        )
         _state.update { st ->
             val gone = { x: CalEvent ->
                 x.key == e.key || (
@@ -2487,6 +2510,7 @@ class PlannerRepository(
         _gtaskTimes.value = null
         gttIndex = null
         gttAt = 0
+        eventEdits.clear()
         _state.value = PlannerState(initial = false)
         cache?.write("")
     }
