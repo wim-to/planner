@@ -261,6 +261,11 @@ async function walk() {
       await settingsPage(page, id);
     });
   }
+  await step(flow, 'Notification order', 'Meldingen starts with "Afspraken", then "Taken" and "Timer" (Verjaardagen comes second once a birthdays calendar is on)', async () => {
+    await settingsPage('notify', 's-notify');
+    const heads = await evaluate("[...document.querySelectorAll('#s-notify h3')].map((h) => h.textContent.trim())");
+    if (heads.join('|') !== 'Afspraken|Taken|Timer') throw new Error(`The headings are ${heads.join(', ')}`);
+  });
   await step(flow, 'Back to the list', 'The arrow in the header returns to the list of pages', async () => {
     await evaluate("document.querySelector('.panel-back')?.click()");
     await waitFor('the list of settings pages', () => evaluate("document.getElementById('set-accounts') !== null"));

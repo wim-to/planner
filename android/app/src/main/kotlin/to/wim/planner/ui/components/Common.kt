@@ -351,8 +351,9 @@ fun MultiChoiceField(
  * 640dp wide on a wide window. [dirty]: closing asks before it throws the changes away.
  * [saving]: the confirm action is busy (no second tap). Messages show over the form.
  * [pageKey]: the page shown, for a dialog with pages (settings): a new page starts at its top.
- * A [filledConfirm] form saves with "Opslaan" at the bottom of the screen, with [onDelete] ("Verwijderen",
- * or [deleteLabel]) next to it (Wim, 2026-12-05), as the side panel's footer on the PC.
+ * [confirm] ("Opslaan", "Maken") sits at the bottom of the screen in the [PanelActions], with
+ * [onDelete] ("Verwijderen", or [deleteLabel]) next to it (Wim, 2026-12-05), as the side panel's
+ * footer on the PC.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -364,7 +365,6 @@ fun FullScreenDialog(
     confirmEnabled: Boolean = true,
     large: Boolean = false,
     back: Boolean = false,
-    filledConfirm: Boolean = false,
     dirty: Boolean = false,
     saving: Boolean = false,
     actions: @Composable () -> Unit = {},
@@ -409,19 +409,7 @@ fun FullScreenDialog(
                 }
             }
         }
-        val barActions: @Composable RowScope.() -> Unit = {
-            actions()
-            val label: @Composable RowScope.() -> Unit = {
-                if (saving) {
-                    CircularProgressIndicator(Modifier.size(ButtonDefaults.IconSize), color = LocalContentColor.current, strokeWidth = 2.dp)
-                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                }
-                Text(confirm.orEmpty())
-            }
-            if (confirm != null && !filledConfirm) {
-                TextButton(onClick = onConfirm, enabled = confirmEnabled && !saving, modifier = Modifier.padding(end = 4.dp), content = label)
-            }
-        }
+        val barActions: @Composable RowScope.() -> Unit = { actions() }
         Scaffold(
             modifier = Modifier.fillMaxSize().imePadding().nestedScroll(scroll.nestedScrollConnection),
             snackbarHost = { FormSnackbarHost() },
@@ -433,27 +421,12 @@ fun FullScreenDialog(
                 }
             },
             bottomBar = {
-                if (filledConfirm && (confirm != null || onDelete != null)) {
-                    Row(
-                        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (onDelete != null) {
-                            OutlinedButton(onClick = onDelete, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
-                                Text(deleteLabel ?: stringResource(R.string.action_delete))
-                            }
-                        }
-                        if (confirm != null) {
-                            Button(onClick = onConfirm, enabled = confirmEnabled && !saving, modifier = Modifier.heightIn(min = 48.dp)) {
-                                if (saving) {
-                                    CircularProgressIndicator(Modifier.size(ButtonDefaults.IconSize), color = LocalContentColor.current, strokeWidth = 2.dp)
-                                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                                }
-                                Text(confirm)
-                            }
-                        }
-                    }
+                if (confirm != null || onDelete != null) {
+                    PanelActions(
+                        primary = confirm?.let { PanelAction(it, enabled = confirmEnabled, busy = saving, onClick = onConfirm) },
+                        destructive = onDelete?.let { PanelAction(deleteLabel ?: stringResource(R.string.action_delete), enabled = !saving, onClick = it) },
+                        modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
                 }
             },
         ) { pad ->
@@ -506,18 +479,20 @@ fun ErrorText(text: String, modifier: Modifier = Modifier) {
 /**
  * A form in a bottom sheet. On Android every input is in a sheet like this or on a full screen,
  * never in a pop-up: pop-ups (AlertDialog) are only for a yes / no / OK question. The title, the
- * fields, then the buttons at the end, as a dialog's: [dismissButton] (Cancel unless given) and
- * [confirmButton] on the right. [dirty]: swiping it down, Back or a tap outside asks before the
- * changes are thrown away (Cancel is that answer already). Messages show in the sheet.
+ * fields, then the [PanelActions]: [primary], [secondary] (Annuleren unless given or [cancel] is
+ * false) and [destructive]. A sheet never builds its own buttons (docs/ui-rules.md,
+ * PanelActionsRuleTest). [dirty]: swiping it down, Back or a tap outside asks before the changes
+ * are thrown away (Cancel is that answer already). Messages show in the sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InputSheet(
     title: String,
     onDismiss: () -> Unit,
-    confirmButton: @Composable () -> Unit = {},
-    // Every sheet ends with a way out next to its action, as a dialog's buttons (Cancel by default).
-    dismissButton: (@Composable () -> Unit)? = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    primary: PanelAction? = null,
+    secondary: PanelAction? = null,
+    destructive: PanelAction? = null,
+    cancel: Boolean = true,
     dirty: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -535,6 +510,9 @@ fun InputSheet(
             }
         },
     )
+    // Every sheet ends with a way out next to its action, as a dialog's buttons (Annuleren by default).
+    val cancelLabel = stringResource(R.string.action_cancel)
+    val way = secondary ?: if (cancel) PanelAction(cancelLabel, onClick = onDismiss) else null
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = state,
@@ -550,15 +528,48 @@ fun InputSheet(
         ) {
             Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp).semantics { heading() })
             CompositionLocalProvider(LocalTileColor provides Color.Unspecified) { content() }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                dismissButton?.invoke()
-                confirmButton()
-            }
+            PanelActions(primary = primary, secondary = way, destructive = destructive, modifier = Modifier.padding(top = 8.dp))
             FormSnackbarHost()
         }
     }
     // After the sheet, so the question lies over it.
     if (askDiscard) DiscardDialog(onDiscard = { askDiscard = false; onDismiss() }, onKeep = { askDiscard = false })
+}
+
+/** One button of a panel's action row: its label, whether it can be pressed now, a spinner while [busy], and what it does. */
+data class PanelAction(val label: String, val enabled: Boolean = true, val busy: Boolean = false, val onClick: () -> Unit)
+
+/**
+ * The one action row of every panel, sheet and full-screen form, on the right (docs/ui-rules.md,
+ * Wim 2026-12-05): [destructive] (Verwijderen, Weggooien) outlined in the error colour, then
+ * [secondary] (Annuleren, Wissen, Terug) outlined, then [primary] (Maken, Opslaan, Starten,
+ * Stoppen, Klaar) filled. Screens pass actions, never buttons, so they all look the same.
+ */
+@Composable
+fun PanelActions(primary: PanelAction?, secondary: PanelAction? = null, destructive: PanelAction? = null, modifier: Modifier = Modifier) {
+    if (primary == null && secondary == null && destructive == null) return
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+        destructive?.let { a ->
+            OutlinedButton(
+                onClick = a.onClick,
+                enabled = a.enabled && !a.busy,
+                modifier = Modifier.heightIn(min = 48.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { Text(a.label) }
+        }
+        secondary?.let { a ->
+            OutlinedButton(onClick = a.onClick, enabled = a.enabled && !a.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text(a.label) }
+        }
+        primary?.let { a ->
+            Button(onClick = a.onClick, enabled = a.enabled && !a.busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                if (a.busy) {
+                    CircularProgressIndicator(Modifier.size(ButtonDefaults.IconSize), color = LocalContentColor.current, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                }
+                Text(a.label)
+            }
+        }
+    }
 }
 
 /**

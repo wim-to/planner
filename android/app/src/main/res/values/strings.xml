@@ -150,8 +150,6 @@
 
     <!-- Time tracking -->
     <string name="time_logged">%1$s logged</string>
-    <string name="time_logged_unplanned">%1$s logged (not planned)</string>
-    <string name="time_logged_vs_planned">%1$s logged of %2$s planned</string>
     <string name="hour_short">h</string>
     <string name="timer_start">Start timer</string>
     <string name="timer_start_for">Start timer for %1$s</string>
@@ -551,6 +549,8 @@
     <string name="main_calendar">Calendar</string>
     <string name="period_week">This week</string>
     <string name="period_month">This month</string>
+    <string name="period_all">All time</string>
+    <string name="period_label">Period</string>
     <string name="period_custom">Custom</string>
     <string name="period_from">From</string>
     <string name="period_to">To</string>

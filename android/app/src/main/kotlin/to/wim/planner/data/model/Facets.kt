@@ -21,8 +21,8 @@ data class ProjectTasks(val projectId: String?, val project: Project?, val tasks
  * on top of the project filter of Taken and Tijd; the same rules as Windows' lib/facets.js. Each
  * item gives facets; a filter is {facet id: [values]} and lets an item through when, for every
  * facet in it, the item has one of the chosen values. Kept on this device only. Facet ids: "src"
- * (the service), "status", "priority", "tags", "assignee", "billable", "prop:<property>" and
- * "rel:<relation property>" (its values are the related pages' keys, [pageKey]; the filter shows their titles).
+ * (the service), "status", "priority", "tags", "assignee", "billable" and "prop:<property>".
+ * Relation properties are no filter (Wim, 2026-12-05).
  */
 object Facets {
     const val SRC = "src"
@@ -40,9 +40,9 @@ object Facets {
     const val DONE_VALUE = "__done"
 
     private val UUID = Regex("^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$", RegexOption.IGNORE_CASE)
-    private val NOTION_TYPES = setOf("select", "multi_select", "status", "people", "checkbox", "relation")
+    private val NOTION_TYPES = setOf("select", "multi_select", "status", "people", "checkbox")
 
-    /** The facets of a Notion page's properties (select, multi-select, status, people, checkbox, relation), in their order; [skip] names properties that are no filter. */
+    /** The facets of a Notion page's properties (select, multi-select, status, people, checkbox), in their order; [skip] names properties that are no filter. */
     fun notionFacets(properties: JsonObject?, skip: Collection<String> = emptySet()): List<Facet> {
         val out = mutableListOf<Facet>()
         for ((name, v) in properties.orEmpty()) {
@@ -52,7 +52,6 @@ object Facets {
             if (type !in NOTION_TYPES) continue
             val id = when (type) {
                 "status" -> STATUS
-                "relation" -> REL + name
                 else -> PROP + name
             }
             when (type) {
@@ -60,8 +59,6 @@ object Facets {
                 "multi_select" -> p.a("multi_select").forEach { o -> (o as? JsonObject).s("name")?.let { out += Facet(id, it) } }
                 "people" -> p.a("people").forEach { u -> (u as? JsonObject).s("name")?.takeIf { it.isNotEmpty() }?.let { out += Facet(id, it) } }
                 "checkbox" -> out += Facet(id, if (p.b("checkbox") == true) YES else NO)
-                // Relations (Wim, 2026-12-04): the related pages, by key; the filter names them.
-                "relation" -> p.a("relation").forEach { r -> (r as? JsonObject).s("id")?.takeIf { it.isNotEmpty() }?.let { out += Facet(id, pageKey(it)) } }
             }
         }
         return out
@@ -136,29 +133,32 @@ object Facets {
         return out
     }
 
-    /**
-     * The related pages in the relation facets of [items], each page key with the Notion account
-     * to read its title with ([acctOf] gives an item's account).
-     */
-    fun <T> relationKeys(items: List<T>, facetsOf: (T) -> List<Facet>, acctOf: (T) -> String?): Map<String, String?> {
-        val out = LinkedHashMap<String, String?>()
-        for (item in items) for (f in facetsOf(item)) if (f.id.startsWith(REL) && f.value !in out) out[f.value] = acctOf(item)
-        return out
-    }
-
     /** The pages of [keys] whose title is neither [known] nor [asked] yet, at most [limit]. */
     fun missingTitles(keys: Map<String, String?>, known: Set<String>, asked: Set<String>, limit: Int = 60): Map<String, String?> =
         keys.filterKeys { it !in known && it !in asked }.entries.take(limit).associate { it.key to it.value }
 
-    /** [choices] with the values of each relation facet sorted by the title of the page ([titles]; "…" until it is known). */
-    fun sortRelations(choices: List<FacetChoice>, titles: Map<String, String>): List<FacetChoice> =
-        choices.map { c ->
-            if (!c.id.startsWith(REL)) c else c.copy(values = c.values.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { titles[it.first]?.takeIf { t -> t.isNotEmpty() } ?: "…" }))
-        }
+    /** A Notion task database's statuses for the filter: its options in order, the ones in the "Complete" group, and whether the source loads complete tasks. */
+    data class StatusList(val options: List<String>, val done: Set<String>, val openOnly: Boolean)
 
-    /** The choices of a list: facets with at least two values (or one chosen), values sorted, facets in a fixed order. */
-    fun <T> choices(items: List<T>, facetsOf: (T) -> List<Facet>, filter: Map<String, List<String>> = emptyMap()): List<FacetChoice> {
+    /**
+     * Every status of the Notion task databases, in Notion's order (Wim, 2026-12-05: the detailed
+     * statuses, not only the ones the loaded tasks happen to have). A complete one only where the
+     * source loads complete tasks ("Alleen onvoltooide taken" off). Same rule as Windows' notionStatuses.
+     */
+    fun notionStatuses(lists: List<StatusList>): List<String> {
+        val out = mutableListOf<String>()
+        for (l in lists) for (o in l.options) if (o.isNotEmpty() && o !in out && (!l.openOnly || o !in l.done)) out += o
+        return out
+    }
+
+    /**
+     * The choices of a list: facets with at least two values (or one chosen), values sorted, facets
+     * in a fixed order. [known]: values offered also when no item has them, first and in that order
+     * (the Notion statuses).
+     */
+    fun <T> choices(items: List<T>, facetsOf: (T) -> List<Facet>, filter: Map<String, List<String>> = emptyMap(), known: Map<String, List<String>> = emptyMap()): List<FacetChoice> {
         val map = LinkedHashMap<String, LinkedHashMap<String, Int>>()
+        for ((id, values) in known) if (values.isNotEmpty()) map[id] = LinkedHashMap(values.associateWith { 0 })
         for (item in items) {
             for (f in facetsOf(item).distinct()) {
                 val m = map.getOrPut(f.id) { LinkedHashMap() }
@@ -166,7 +166,11 @@ object Facets {
             }
         }
         return map.filter { (id, m) -> m.size >= 2 || filter[id].orEmpty().isNotEmpty() }
-            .map { (id, m) -> FacetChoice(id, m.entries.map { it.key to it.value }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first })) }
+            .map { (id, m) ->
+                val first = known[id].orEmpty()
+                val rank = { v: String -> first.indexOf(v).let { if (it < 0) first.size else it } }
+                FacetChoice(id, m.entries.map { it.key to it.value }.sortedWith(compareBy<Pair<String, Int>> { rank(it.first) }.then(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first })))
+            }
             .sortedWith(compareBy<FacetChoice> { order(it.id) }.thenBy { it.id })
     }
 
@@ -187,6 +191,8 @@ object Facets {
         val o = element as? JsonObject ?: return emptyMap()
         val out = LinkedHashMap<String, List<String>>()
         for ((k, v) in o) {
+            // A relation filter from before relations stopped being filters (Wim, 2026-12-05) is dropped.
+            if (k.startsWith(REL)) continue
             val list = (v as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.orEmpty()
             if (list.isNotEmpty()) out[k] = list
         }

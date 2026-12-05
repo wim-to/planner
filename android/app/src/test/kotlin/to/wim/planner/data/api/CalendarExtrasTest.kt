@@ -123,4 +123,12 @@ class CalendarExtrasTest {
         assertNull(client.event("me@x", "b1", zone))
         assertEquals("me@x", GoogleCalendarClient.sourceCalendar("me@x#birthdays"))
     }
+
+    @Test
+    fun `a calendar colour goes to Google with readable text`() {
+        val light = GoogleCalendarClient.colorBody("#FAD165")
+        assertEquals("#fad165", light["backgroundColor"]!!.jsonPrimitive.content)
+        assertEquals("#000000", light["foregroundColor"]!!.jsonPrimitive.content)
+        assertEquals("#ffffff", GoogleCalendarClient.colorBody("#3F51B5")["foregroundColor"]!!.jsonPrimitive.content)
+    }
 }

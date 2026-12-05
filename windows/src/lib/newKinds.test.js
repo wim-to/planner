@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NEW_KINDS, canTrackTime, deadlineHasTime, deadlineValue, initialKind, newTaskStartOnly, offeredKinds, taskFieldDefs, taskTargets, timerMode } from './newKinds.js';
+import { NEW_KINDS, canTrackTime, deadlineHasTime, deadlineValue, initialKind, newTaskStartOnly, offeredKinds, taskFieldDefs, taskTargets, timerLinkable, timerMode } from './newKinds.js';
 
 test('"+" offers Afspraak, Tijdslot, Taak and, with time tracking, Timer', () => {
   assert.deepEqual(NEW_KINDS, ['event', 'slot', 'task', 'timer']);
@@ -93,4 +93,14 @@ test('newTaskStartOnly: no end where the service plans in its one date', () => {
   assert.equal(newTaskStartOnly({ type: 'clickup', dateIs: 'deadline' }), false);
   assert.equal(newTaskStartOnly({ type: 'notion' }), false);
   assert.equal(newTaskStartOnly(null), false);
+});
+
+test('a new timer links only to the project\'s open Notion tasks', () => {
+  const a = { key: 'n1', src: 'notion', projectId: 'p1', title: 'Offerte' };
+  const b = { key: 'n2', src: 'notion', projectId: 'p2', title: 'Factuur' };
+  const c = { key: 'c1', src: 'clickup', projectId: 'p1', title: 'Mail' };
+  const d = { key: 'n3', src: 'notion', projectId: 'p1', title: 'Archief', done: true };
+  const e = { key: 'n4', src: 'notion', projectId: 'p1', title: 'Agenda' };
+  assert.deepEqual(timerLinkable([a, b, c, d, e], 'p1'), [e, a]);
+  assert.deepEqual(timerLinkable([a], ''), []);
 });

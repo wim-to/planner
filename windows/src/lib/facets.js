@@ -3,15 +3,15 @@
 // [facet id, value]; a filter is {facetId: [values]} and lets an item through when, for every
 // facet in it, the item has one of the chosen values. Kept on this device only (like the project
 // filter). Facet ids: 'src' (the service), 'status', 'priority', 'tags', 'assignee', 'billable',
-// 'client', 'prop:<Notion property>' and 'rel:<Notion relation property>' (its values are the
-// related pages' keys; the filter shows their titles).
+// 'client' and 'prop:<Notion property>'. Relation properties are no filter (Wim, 2026-12-05).
 
 import { PERSON_PREFIX } from './people.js';
+import { COMPLETE_RE } from './notion.js';
 
 const UUID_RE = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
-const NOTION_TYPES = ['select', 'multi_select', 'status', 'people', 'checkbox', 'relation'];
+const NOTION_TYPES = ['select', 'multi_select', 'status', 'people', 'checkbox'];
 
-/** The facets of a Notion page's properties (select, multi-select, status, people, checkbox, relation). */
+/** The facets of a Notion page's properties (select, multi-select, status, people, checkbox). */
 export function notionFacets(properties = {}, skip = []) {
   const out = [];
   for (const [name, p] of Object.entries(properties)) {
@@ -23,8 +23,6 @@ export function notionFacets(properties = {}, skip = []) {
     // A person without a name on the page: by id, the filter names them (lib/people.js), never shows the id.
     if (p.type === 'people') for (const u of p.people || []) if (u && (u.name || u.id)) out.push([id, u.name || `${PERSON_PREFIX}${u.id}`]);
     if (p.type === 'checkbox') out.push([id, p.checkbox ? 'yes' : 'no']);
-    // Relations (Wim, 2026-12-04): the related pages, by key; the filter names them.
-    if (p.type === 'relation') for (const r of p.relation || []) if (r && r.id) out.push([`rel:${name}`, pageKey(r.id)]);
   }
   return out;
 }
@@ -91,16 +89,38 @@ export function entryFacets(entry, linked = null) {
   return out;
 }
 
-/** The page keys of the related pages in `items`' relation facets, each with the Notion account to read its title with. */
-export function relationKeys(items, facetsOf, acctOf = () => '0') {
-  const out = new Map();
-  for (const item of items) for (const [id, v] of facetsOf(item)) if (id.startsWith('rel:') && !out.has(v)) out.set(v, acctOf(item));
+/**
+ * Every status of the Notion task databases, in Notion's order (Wim, 2026-12-05: the detailed
+ * statuses, not only the ones the loaded tasks happen to have). A status in Notion's "Complete"
+ * group only where the source loads complete tasks ("Alleen onvoltooide taken" off).
+ * `schemas`: database id -> schema as lib/notion.js reads it.
+ */
+export function notionStatuses(projects, schemas) {
+  const out = [];
+  for (const p of projects || []) for (const src of p.sources || []) {
+    if (src.type !== 'notion') continue;
+    const schema = schemas && schemas[src.db];
+    const status = schema && (schema.props || []).find((x) => x.type === 'status');
+    if (!status) continue;
+    const done = new Set((status.groups || []).filter((g) => COMPLETE_RE.test(g.name)).flatMap((g) => g.optionIds || []));
+    for (const o of status.options || []) if (o && o.name && !out.includes(o.name) && (src.openOnly === false || !done.has(o.id))) out.push(o.name);
+  }
   return out;
 }
 
-/** The choices of a list: [{id, values: [{value, count}]}], facets with at least two values (or one chosen), values sorted. */
-export function facetChoices(items, facetsOf, filter = {}) {
+/**
+ * The choices of a list: [{id, values: [{value, count}]}], facets with at least two values (or one
+ * chosen), values sorted. `known`: {facetId: [values]} offered also when no item has them, first
+ * and in that order (the Notion statuses).
+ */
+export function facetChoices(items, facetsOf, filter = {}, known = {}) {
   const map = new Map();
+  for (const [id, values] of Object.entries(known || {})) {
+    if (!values.length) continue;
+    const m = new Map();
+    for (const v of values) m.set(v, 0);
+    map.set(id, m);
+  }
   for (const item of items) {
     const seen = new Set();
     for (const [id, value] of facetsOf(item)) {
@@ -115,7 +135,9 @@ export function facetChoices(items, facetsOf, filter = {}) {
   const out = [];
   for (const [id, m] of map) {
     if (m.size < 2 && !(filter[id] || []).length) continue;
-    out.push({ id, values: [...m].map(([value, count]) => ({ value, count })).sort((a, b) => String(a.value).localeCompare(String(b.value))) });
+    const first = (known && known[id]) || [];
+    const rank = (v) => (first.includes(v) ? first.indexOf(v) : first.length);
+    out.push({ id, values: [...m].map(([value, count]) => ({ value, count })).sort((a, b) => rank(a.value) - rank(b.value) || String(a.value).localeCompare(String(b.value))) });
   }
   return out.sort((a, b) => order(a.id) - order(b.id) || a.id.localeCompare(b.id));
 }
@@ -143,7 +165,8 @@ export function doneChosen(task, filter) {
 export function normalizeFilter(x) {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return {};
   const out = {};
-  for (const [k, v] of Object.entries(x)) if (Array.isArray(v)) {
+  // A relation filter from before relations stopped being filters (Wim, 2026-12-05) is dropped.
+  for (const [k, v] of Object.entries(x)) if (Array.isArray(v) && !k.startsWith('rel:')) {
     const list = v.filter((s) => typeof s === 'string');
     if (list.length) out[k] = list;
   }

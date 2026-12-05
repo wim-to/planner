@@ -1,5 +1,6 @@
 package to.wim.planner.ui.dialogs
 
+import to.wim.planner.ui.components.PanelAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -99,6 +100,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
 import to.wim.planner.data.model.Dates
@@ -222,7 +224,6 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
         title = "",
         confirm = stringResource(R.string.action_save),
         confirmEnabled = valid,
-        filledConfirm = true,
         saving = saving,
         // A running timer saves itself as it is edited; a logged entry asks before changes are lost.
         dirty = !running && (dirty.isNotEmpty() || endMin != endMin0 || opdracht != opdracht0),
@@ -410,15 +411,12 @@ fun DeleteEntryConfirm(entry: TimeEntry, onConfirm: () -> Unit, onDismiss: () ->
     }
 }
 
-/** Cancel and "Timer verwijderen" side by side, for a prompt that blocks a stop. */
+/** "Timer verwijderen" next to Annuleren, for a prompt that blocks a stop; it asks first. */
 @Composable
-private fun CancelOrDiscard(entry: TimeEntry, vm: PlannerViewModel) {
+private fun discardAction(entry: TimeEntry, vm: PlannerViewModel): PanelAction {
     var confirm by remember { mutableStateOf(false) }
-    Row {
-        TextButton(onClick = { confirm = true }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.timer_discard)) }
-        TextButton(onClick = vm::dismissPrompt) { Text(stringResource(R.string.action_cancel)) }
-    }
     if (confirm) DeleteEntryConfirm(entry, onConfirm = { confirm = false; vm.discardTimer(entry) }, onDismiss = { confirm = false })
+    return PanelAction(stringResource(R.string.timer_discard)) { confirm = true }
 }
 
 /** The projects a timer can go in: time tracking set up. */
@@ -437,8 +435,15 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
     var description by rememberSaveable { mutableStateOf(fromTask?.title.orEmpty()) }
     var project by rememberSaveable { mutableStateOf(fromTask?.projectId ?: projects.firstOrNull()?.id) }
     var chosen by rememberSaveable { mutableStateOf(fromTask != null) }
+    // The task the timer is linked to: from the task's panel, or picked here (Wim, 2026-12-05).
+    var taskId by rememberSaveable { mutableStateOf(fromTask?.id) }
+    var pickingTask by rememberSaveable { mutableStateOf(false) }
+    val linkable = NewKinds.timerLinkable(model.data.tasks.filter { model.taskVisible(it) || it.id == fromTask?.id }, project)
+    val linkedTask = (linkable.firstOrNull { it.id == taskId } ?: fromTask?.takeIf { it.id == taskId && it.projectId == project })
     // "Starttijd" as chosen; null shows the current time and starts now.
     var since by rememberSaveable { mutableStateOf<Int?>(null) }
+    // "Datum", as on the edit screen: today until another day is picked.
+    var startDay by rememberSaveable { mutableStateOf<String?>(null) }
     var info by rememberKept { mutableStateOf<PlannerRepository.ExtraInfo?>(null) }
     var extras by rememberKept { mutableStateOf<Map<String, String>>(emptyMap()) }
     // The opdracht choices (null while loading); "" leaves the choice for Stop, as on the web.
@@ -485,19 +490,17 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
         title = stringResource(R.string.new_timer),
         onDismiss = onDismiss,
         dirty = description != fromTask?.title.orEmpty(),
-        confirmButton = {
-            Button(
-                onClick = {
-                    val start = since?.let { TimeTracking.startAt(it, System.currentTimeMillis(), model.zone) }
+        primary = PanelAction(
+            stringResource(R.string.timer_start),
+            enabled = project != null && (toggl || info != null) && (!required || description.isNotBlank()),
+        ) {
+                    val start = if (since == null && startDay == null) null else TimeTracking.startAt(since, System.currentTimeMillis(), model.zone, startDay?.let(LocalDate::parse))
                     val chosen = opdracht.ifEmpty { opdrachten?.singleOrNull()?.first.orEmpty() }.ifEmpty { null }
                     project?.let {
                         if (toggl) vm.startTogglTimer(it, description.trim(), start, choice = TogglChoice(togglProject.takeIf { p -> p > 0 }, togglTask.takeIf { t -> t > 0 }, togglBillable.takeIf { togglTouched || togglLoaded }))
-                        else vm.startTimer(it, description.trim(), fromTask?.takeIf { t -> t.projectId == it }, start, extras, chosen)
+                        else vm.startTimer(it, description.trim(), linkedTask?.takeIf { t -> t.projectId == it }, start, extras, chosen)
                     }
                     onDismiss()
-                },
-                enabled = project != null && (toggl || info != null) && (!required || description.isNotBlank()),
-            ) { Text(stringResource(R.string.timer_start)) }
         },
     ) {
         if (projects.isEmpty()) {
@@ -529,6 +532,27 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                 contentPadding = PaddingValues(0.dp),
             )
         }
+        // The linked task: a Notion task of the project, picked by title. Toggl has no link.
+        if (!toggl && (linkable.isNotEmpty() || linkedTask != null)) {
+            SheetRow(Icons.Outlined.TaskAlt) {
+                Column(Modifier.weight(1f).clickable(role = Role.Button) { pickingTask = true }.padding(vertical = 8.dp)) {
+                    Text(stringResource(R.string.kind_task), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        linkedTask?.title ?: stringResource(R.string.toggl_no_task),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (linkedTask == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (linkedTask != null) {
+                    IconButton(onClick = {
+                        if (description == linkedTask.title) description = ""
+                        taskId = null
+                    }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
+                }
+            }
+        }
         if (togglCfg != null) {
             TogglFields(
                 togglCfg,
@@ -554,8 +578,15 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                 withIcons = true,
             )
         }
-        // "Starttijd" shows the current time until it is changed; untouched, the timer starts now.
+        // "Datum" and "Starttijd" show today and the current time until changed; untouched, the timer starts now.
+        val today = Dates.dayOf(model.now, model.zone)
+        val day = startDay?.let(LocalDate::parse) ?: today
         SheetRow(Icons.Outlined.Schedule) {
+            DateText(stringResource(R.string.field_date), day, Format.dayMedium(day), { d ->
+                startDay = if (d == today || d.isAfter(today)) null else d.toString()
+            }, modifier = Modifier.weight(1f))
+        }
+        SheetRow(null) {
             val label = stringResource(R.string.timer_started_at)
             Text(label, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge)
             TimeText(label, since ?: Dates.minuteOfDay(model.now, model.zone), { since = it })
@@ -587,6 +618,19 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
             ExtraFieldInputs(emptyList(), extras, { _, _ -> }, missing = i.missing, optionsFailed = i.optionsFailed, contentPadding = PaddingValues(vertical = 4.dp))
         }
     }
+    if (pickingTask) {
+        TaskPicker(
+            model = model,
+            tasks = linkable,
+            onPick = { t ->
+                // An empty description, or the last task's title, becomes the picked task's title.
+                if (description.isBlank() || description == linkedTask?.title) description = t.title
+                taskId = t.id
+                pickingTask = false
+            },
+            onDismiss = { pickingTask = false },
+        )
+    }
 }
 
 /**
@@ -614,15 +658,14 @@ fun TimerRangeSheet(start: Long, model: CalendarModel, vm: PlannerViewModel, onD
         title = stringResource(R.string.kind_timer),
         onDismiss = onDismiss,
         dirty = description.isNotBlank(),
-        confirmButton = {
-            Button(
-                onClick = {
-                    val p = project ?: return@Button
-                    saving = true
-                    vm.createEntry(p, description.trim(), Dates.at(day, startMin, zone), Dates.at(day, endMin, zone)) { ok -> saving = false; if (ok) onDismiss() }
-                },
-                enabled = project != null && endMin > startMin && !saving && (!required || description.isNotBlank()),
-            ) { Text(stringResource(R.string.action_create)) }
+        primary = PanelAction(
+            stringResource(R.string.action_create),
+            enabled = project != null && endMin > startMin && (!required || description.isNotBlank()),
+            busy = saving,
+        ) {
+            val p = project ?: return@PanelAction
+            saving = true
+            vm.createEntry(p, description.trim(), Dates.at(day, startMin, zone), Dates.at(day, endMin, zone)) { ok -> saving = false; if (ok) onDismiss() }
         },
     ) {
         if (projects.isEmpty()) {
@@ -673,8 +716,8 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
             InputSheet(
                 title = stringResource(R.string.opdracht_title),
                 onDismiss = vm::dismissPrompt,
-                confirmButton = { Button(onClick = { pick?.let(vm::stopWithOpdracht) }, enabled = pick != null) { Text(stringResource(R.string.timer_stop)) } },
-                dismissButton = { CancelOrDiscard(prompt.entry, vm) },
+                primary = PanelAction(stringResource(R.string.timer_stop), enabled = pick != null) { pick?.let(vm::stopWithOpdracht) },
+                destructive = discardAction(prompt.entry, vm),
             ) {
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 400.dp)) {
                     items(prompt.options, key = { it.first }) { (id, name) ->
@@ -691,8 +734,8 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
             InputSheet(
                 title = stringResource(R.string.timer_description_title),
                 onDismiss = vm::dismissPrompt,
-                confirmButton = { Button(onClick = { vm.stopWithDescription(text) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.timer_stop)) } },
-                dismissButton = { CancelOrDiscard(prompt.entry, vm) },
+                primary = PanelAction(stringResource(R.string.timer_stop), enabled = text.isNotBlank()) { vm.stopWithDescription(text) },
+                destructive = discardAction(prompt.entry, vm),
             ) {
                 OutlinedTextField(
                     text,
@@ -710,8 +753,8 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
             InputSheet(
                 title = stringResource(R.string.timer_fields_title),
                 onDismiss = vm::dismissPrompt,
-                confirmButton = { Button(onClick = { vm.stopWithExtras(values.filterKeys { it in prompt.missing }) }, enabled = still.isEmpty()) { Text(stringResource(R.string.timer_stop)) } },
-                dismissButton = { CancelOrDiscard(prompt.entry, vm) },
+                primary = PanelAction(stringResource(R.string.timer_stop), enabled = still.isEmpty()) { vm.stopWithExtras(values.filterKeys { it in prompt.missing }) },
+                destructive = discardAction(prompt.entry, vm),
             ) {
                 Text(stringResource(R.string.extra_required_before_stop), style = MaterialTheme.typography.bodyMedium)
                 ExtraFieldInputs(
@@ -799,9 +842,9 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
     InputSheet(
         title = stringResource(R.string.quick_add_task),
         onDismiss = onDismiss,
-        confirmButton = { Button(onClick = add, enabled = canAdd) { Text(stringResource(R.string.action_create)) } },
+        primary = PanelAction(stringResource(R.string.action_create), enabled = canAdd, onClick = add).takeIf { targets.isNotEmpty() },
         // Annuleren while there is a form; Sluiten when the sheet only says there is no task source.
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(if (targets.isEmpty()) R.string.action_close else R.string.action_cancel)) } },
+        secondary = PanelAction(stringResource(if (targets.isEmpty()) R.string.action_close else R.string.action_cancel), onClick = onDismiss),
         dirty = title.trim() != start.title.trim() || link.trim() != start.link.orEmpty() || deadline != null || planFields != firstFields || slot != null,
     ) {
         if (targets.isEmpty()) {

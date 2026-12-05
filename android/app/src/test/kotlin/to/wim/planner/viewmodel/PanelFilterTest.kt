@@ -9,6 +9,7 @@ import to.wim.planner.data.model.TaskRange
 import to.wim.planner.data.repo.DeviceKeys
 import org.junit.Assert.assertNull
 import org.junit.Test
+import to.wim.planner.data.model.TimePeriod
 
 class PanelFilterTest {
     @Test
@@ -47,6 +48,7 @@ class PanelFilterTest {
         assertEquals(true, PanelFilter.tasksChanged(emptySet(), emptyMap(), TaskDateFilter(range = TaskDateRange.TODAY)))
         assertEquals(true, PanelFilter.timeChanged(emptySet(), mapOf("status" to listOf("Bezig"))))
         assertEquals(false, PanelFilter.timeChanged(emptySet(), emptyMap()))
+        assertEquals(true, PanelFilter.timeChanged(emptySet(), emptyMap(), TimePeriod(TimePeriod.Kind.ALL)))
     }
 
     @Test

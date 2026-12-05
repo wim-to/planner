@@ -267,6 +267,15 @@ class TimeTrackingTest {
     }
 
     @Test
+    fun `a picked start day is that day at the time, never later than now`() {
+        val now = on("2026-11-28", "10:30")
+        assertEquals(on("2026-11-26", "14:00"), TimeTracking.startAt(14 * 60, now, zone, LocalDate.parse("2026-11-26")))
+        assertEquals(on("2026-11-26", "10:30"), TimeTracking.startAt(null, now, zone, LocalDate.parse("2026-11-26")))
+        assertEquals(now, TimeTracking.startAt(null, now, zone, LocalDate.parse("2026-11-30")))
+        assertEquals(on("2026-11-27", "23:00"), TimeTracking.startAt(23 * 60, now, zone, LocalDate.parse("2026-11-28")))
+    }
+
+    @Test
     fun `a chosen stop time is the first such moment after the start`() {
         val start = on("2026-11-28", "22:00")
         val now = on("2026-11-29", "09:00")

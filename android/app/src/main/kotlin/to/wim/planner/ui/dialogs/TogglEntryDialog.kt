@@ -85,7 +85,6 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
         title = "",
         confirm = stringResource(R.string.action_save),
         confirmEnabled = valid,
-        filledConfirm = true,
         saving = saving,
         dirty = filled != opened,
         onDismiss = onDismiss,

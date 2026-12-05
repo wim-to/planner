@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizePeriod, periodQuery, periodRange, timeColumns } from './timePeriod.js';
+import { PERIOD_KINDS, normalizePeriod, periodChanged, periodQuery, periodRange, timeColumns, togglFrom } from './timePeriod.js';
 import { ymd } from './dates.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -88,4 +88,20 @@ test('entries of a removed project share a last column', () => {
   const { columns } = timeColumns({ entries: [{ id: '9', projectId: 'gone', start: at('02T09:00'), end: at('02T09:10') }], projects, from, to });
   assert.deepEqual(columns.map((c) => c.projectId), ['a', 'b', null]);
   assert.equal(columns[2].minutes, 10);
+});
+
+test('Altijd covers every entry; only this week is no filter', () => {
+  assert.deepEqual(PERIOD_KINDS, ['week', 'month', 'all', 'custom']);
+  assert.deepEqual(normalizePeriod({ kind: 'all' }), { kind: 'all' });
+  const r = periodRange({ kind: 'all' }, new Date(2026, 11, 5));
+  assert.ok(r.from <= new Date(2001, 0, 1) && r.to >= new Date(2099, 0, 1));
+  assert.equal(periodChanged({ kind: 'week' }), false);
+  assert.equal(periodChanged({ kind: 'all' }), true);
+  assert.equal(periodChanged(null), false);
+});
+
+test('Toggl Track is asked for at most three months back', () => {
+  const now = new Date(2026, 11, 5, 15);
+  assert.equal(ymd(togglFrom(new Date(2000, 0, 1), now)), '2026-09-07');
+  assert.equal(ymd(togglFrom(new Date(2026, 11, 1), now)), '2026-12-01');
 });
