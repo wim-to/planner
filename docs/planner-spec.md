@@ -821,9 +821,10 @@ running entries as stopped (Toggl stops them itself).
   6. **Planning** (Wim, 2026-11-28, like Google Agenda's Planning widget): a scrollable list of
      everything in the next 14 days, per day (only days with something on them), "+" (the choice, as
      on Vandaag); tap a day heading to open that day.
-  6b. **Planning in twee kolommen** (Wim, 2026-12-05): the same, with today on the left (its
-     items still to come, with the now marker) and the coming days on the right, each scrolling on
-     its own. Narrower than 260dp it is one list, as Planning.
+  6b. **Planning in twee kolommen** (Wim, 2026-12-05): the same list, running on from the left
+     column into the right one like newspaper columns, with only what fits the widget's size and no
+     scrolling (Wim: separate scrolling columns weren't handy). A day that continues in the right
+     column gets its heading again there. Narrower than 260dp it is one column.
   7. **Agenda en taken**: today's agenda, then the open tasks that are overdue or due today, with
      the play button.
   7b. **Agenda naast taken** (Wim, 2026-12-05): the coming 14 days (as Planning) on the left, the

@@ -369,7 +369,6 @@
     <string name="widget_planning_empty">Nada planificado en las próximas dos semanas</string>
     <string name="widget_planning_columns_name">Planificación en dos columnas</string>
     <string name="widget_planning_columns_description">Hoy junto a los próximos días</string>
-    <string name="widget_nothing_left_today">Nada más hoy</string>
     <string name="widget_due_tasks">Vencen hoy</string>
     <string name="widget_no_due">No hay tareas que venzan hoy</string>
     <string name="widget_agenda_tasks_name">Agenda junto a tareas</string>

@@ -5,29 +5,59 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import to.wim.planner.data.model.PlanningColumns.Line
 
 class PlanningColumnsTest {
     private val today = LocalDate.parse("2026-12-05")
 
-    private fun item(key: String, start: Long, allDay: Boolean = false) = AgendaItem(key, key, start, start + 60, allDay, null)
+    private fun item(key: String, start: Long = 0, allDay: Boolean = false) = AgendaItem(key, key, start, start + 60, allDay, null)
 
+    private fun keys(col: List<Line>) = col.map { if (it is Line.Item) it.item.key else "# ${it.day.dayOfMonth}" }
+
+    // Heights at font scale 1: heading 18 on top of a column, 28 below; event 42.
     @Test
-    fun `today goes left, the coming days right`() {
+    fun `the list runs on from the left column into the right one`() {
         val days = listOf(
-            today to listOf(item("a", 10)),
-            today.plusDays(1) to listOf(item("b", 20)),
-            today.plusDays(3) to listOf(item("c", 30)),
+            today to listOf(item("a"), item("b")),
+            today.plusDays(1) to listOf(item("c"), item("d")),
         )
-        val split = PlanningColumns.split(days, today)
-        assertEquals(listOf("a"), split.today.map { it.key })
-        assertEquals(listOf(today.plusDays(1), today.plusDays(3)), split.later.map { it.first })
+        // 18 + 42 + 42 = 102 fits the first column; the next heading with c (28 + 42) does not.
+        val cols = PlanningColumns.flow(days, 2, 110f)
+        assertEquals(listOf("# 5", "a", "b"), keys(cols[0]))
+        assertEquals(listOf("# 6", "c", "d"), keys(cols[1]))
     }
 
     @Test
-    fun `nothing left today leaves the left column empty`() {
-        val split = PlanningColumns.split(listOf(today.plusDays(2) to listOf(item("b", 20))), today)
-        assertTrue(split.today.isEmpty())
-        assertEquals(1, split.later.size)
+    fun `a day that runs on into the next column gets its heading again`() {
+        val days = listOf(today to listOf(item("a"), item("b"), item("c")))
+        val cols = PlanningColumns.flow(days, 2, 110f)
+        assertEquals(listOf("# 5", "a", "b"), keys(cols[0]))
+        assertEquals(listOf("# 5", "c"), keys(cols[1]))
+    }
+
+    @Test
+    fun `what does not fit is left out, nothing scrolls`() {
+        val days = (0L until 5L).map { today.plusDays(it) to listOf(item("e$it")) }
+        val cols = PlanningColumns.flow(days, 2, 70f)
+        assertEquals(listOf("# 5", "e0"), keys(cols[0]))
+        assertEquals(listOf("# 6", "e1"), keys(cols[1]))
+    }
+
+    @Test
+    fun `one column when narrow, and tasks take less room than events`() {
+        val task = AgendaItem("t", "t", 0, 60, false, null, task = Task(
+            id = "t", kind = SourceKind.NOTION, url = "", projectId = "p", sourceKey = "s", title = "t", statusGroup = "to_do", planProp = "Plan",
+        ))
+        val days = listOf(today to listOf(task, task, task))
+        val cols = PlanningColumns.flow(days, 1, 18f + 22f * 3)
+        assertEquals(1, cols.size)
+        assertEquals(4, cols[0].size)
+        assertTrue(PlanningColumns.height(Line.Item(today, task), false) < PlanningColumns.height(Line.Item(today, item("e")), false))
+    }
+
+    @Test
+    fun `larger text takes more room`() {
+        assertTrue(PlanningColumns.height(Line.Heading(today), false, 1.3f) > PlanningColumns.height(Line.Heading(today), false))
     }
 
     @Test
