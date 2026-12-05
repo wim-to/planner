@@ -23,6 +23,9 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
 - **The title is the heading**, edited in place (Windows/web `TitleInput`, Android `PlainField`
   in headline style). Never a boxed field labelled "Titel". An empty title shows "Titel
   toevoegen" in the placeholder colour.
+- **One project line** under the title of a task, a time entry and a Toggl entry: the project's
+  dot and name, then the icon of the service that keeps it (`ProjectLine`, Android `Common.kt`,
+  Windows/web `ui.jsx`). A time entry's description is its title, as a task's title is.
 - **Every field row starts with the icon of its concept**, the same icon on every panel and on
   both apps (Windows/web `FIELD_ICON` and `propIcon` in `fieldIcons.jsx`, Android `FormRow` /
   `SheetRow` icons and `fieldIcon`): date, time, calendar, availability, guests, location,
@@ -48,6 +51,8 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   same place on Taken and Tijd: start on the left, open and archive at the end (those two follow
   the settings that turn them on).
 - **Linked tasks** in a slot or meeting are the same rows everywhere (see `docs/design.md`).
+- **Row details are an icon and a value**, never a sentence: a planned task shows the
+  calendar-check icon and "za 5 dec 10:00–11:00", not "Ingepland op …".
 - **Day labels** in lists are written out the same way ("za 5 dec").
 
 ## Text and colour
@@ -65,7 +70,9 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
 - Android `UiRulesTest`: no boxed text fields, stand-alone date/time buttons or exposed drop-downs
   in forms; no filled or tonal icon buttons in Taken and Tijd rows; no dividers in forms; no
   `fontSize` / `fontWeight` / `.sp` or `Color(0x…)` outside the theme and shared components; no
-  "Bewaren", "Starttijd" or "Eindtijd" in Dutch. `PanelActionsRuleTest` guards the buttons.
+  "Bewaren", "Starttijd" or "Eindtijd" in Dutch; every item screen uses `ProjectLine`; no
+  "Ingepland op". `PanelActionsRuleTest` guards the buttons.
 - Windows/web `uiRules.test.js`: every `Field` and hand-made field label on an item panel has its
-  icon, no title in a labelled field, the shared Dutch words. `panelActions.rule.test.js` guards
+  icon, no title in a labelled field, the shared Dutch words, `ProjectLine` on every item panel and
+  a time entry's description as its title. `panelActions.rule.test.js` guards
   the buttons.
