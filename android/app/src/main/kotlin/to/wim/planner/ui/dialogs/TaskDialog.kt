@@ -1,10 +1,7 @@
 package to.wim.planner.ui.dialogs
 
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import to.wim.planner.ui.components.ChipRow
 import to.wim.planner.ui.components.InputSheet
@@ -43,10 +40,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.SuggestionChip
 import to.wim.planner.ui.components.LoadFailed
-import to.wim.planner.ui.components.LocalTileColor
 import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.components.openWeb
-import to.wim.planner.ui.components.tile
 import to.wim.planner.ui.components.tileListItemColors
 import to.wim.planner.ui.components.rememberKept
 import java.time.LocalDate
@@ -56,17 +51,16 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -103,8 +97,6 @@ import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.model.o
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
-import to.wim.planner.data.model.GoogleTasks
-import to.wim.planner.ui.components.ChoiceField
 import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.DeadlineTimeButton
 import to.wim.planner.ui.components.Place
@@ -113,6 +105,22 @@ import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.WhenRow
 import to.wim.planner.viewmodel.PlannerViewModel
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.ViewAgenda
+import to.wim.planner.ui.components.CheckSwitch
+import to.wim.planner.ui.components.FormIndent
+import to.wim.planner.ui.components.FormRow
+import to.wim.planner.ui.components.PlaceIcon
+import to.wim.planner.ui.components.PlainField
 
 /** What the task screen holds while it is open: the loaded choices and what was changed. Kept over a rotation. */
 private class TaskForm(task: Task, cuDueMinute: Int?) {
@@ -345,30 +353,29 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     ) {
         // The title gets room to wrap here instead of being cut off in the top bar.
         val project = model.settings.project(task.projectId)
-        Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (project != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ColorDot(hexColor(project.color), size = 10)
-                    Spacer(Modifier.width(8.dp))
-                    Text(project.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            // The title itself is edited in place (Wim, 2026-12-05), except where the service can't
-            // change it (a repeating task only Google's sync service shows).
-            if (task.gOnly) {
-                Text(task.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-            } else {
-                val titleLabel = stringResource(R.string.field_title)
-                BasicTextField(
-                    gtTitle,
-                    { gtTitle = it.replace('\n', ' ') },
-                    textStyle = MaterialTheme.typography.headlineSmall.copy(color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                    modifier = Modifier.fillMaxWidth().semantics { heading(); contentDescription = titleLabel },
-                )
+        if (project != null) {
+            Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                ColorDot(hexColor(project.color), size = 10)
+                Spacer(Modifier.width(8.dp))
+                Text(project.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        // The title itself is edited in place (Wim, 2026-12-05), except where the service can't
+        // change it (a repeating task only Google's sync service shows).
+        if (task.gOnly) {
+            Text(task.title, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+        } else {
+            PlainField(
+                gtTitle,
+                { gtTitle = it.replace('\n', ' ') },
+                stringResource(R.string.field_title),
+                Modifier.fillMaxWidth().padding(horizontal = 32.dp).semantics { heading() },
+                style = MaterialTheme.typography.headlineSmall,
+                singleLine = false,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            )
+        }
+        FormDivider()
         if (loaded && !failed) {
             val slots = PlanForm.slotChoices(model.data.events, model.settings, task.projectId, model.now, savedSlot?.key)
             when (task.kind) {
@@ -407,7 +414,6 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             !loaded -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             failed -> LoadFailed(stringResource(R.string.task_load_failed), onRetry = { attempt++ }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             task.kind == SourceKind.NOTION -> schema?.let { sc ->
-                SectionTitle(stringResource(R.string.task_properties))
                 // Status and deadline first, then the rest in schema order.
                 val order = sc.props.filter { it.name in values.keys && it.name != task.deadlineProp }.sortedBy {
                     when (it.name) {
@@ -417,91 +423,96 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     }
                 }
                 TileGroup {
-                order.forEach { p ->
-                    when (p.type) {
-                        "status", "select" -> ChoiceField(
-                            label = p.name,
-                            value = (values[p.name] as? String) ?: stringResource(R.string.none),
-                            options = listOf<String?>(null) + p.options.map { it.name },
-                            optionLabel = { it ?: stringResource(R.string.none) },
-                            onChoose = { values[p.name] = it },
-                        )
-                        "multi_select" -> Column(Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            Text(p.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            ChipRow {
-                                val chosen = (values[p.name] as? List<*>).orEmpty().map { it.toString() }
-                                p.options.forEach { o ->
-                                    FilterChip(
-                                        o.name in chosen,
-                                        { values[p.name] = if (o.name in chosen) chosen - o.name else chosen + o.name },
-                                        label = { Text(o.name) },
-                                        leadingIcon = if (o.name in chosen) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
-                                    )
+                    order.forEach { p ->
+                        when (p.type) {
+                            "status", "select" -> MenuRow(
+                                icon = fieldIcon(p.type),
+                                label = p.name,
+                                options = listOf<String?>(null) + p.options.map { it.name },
+                                optionLabel = { it ?: stringResource(R.string.none) },
+                                onChoose = { values[p.name] = it },
+                                enabled = true,
+                            ) { LabeledValue(p.name, (values[p.name] as? String) ?: stringResource(R.string.none)) }
+                            "multi_select" -> FormRow(fieldIcon(p.type), top = true) {
+                                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                                    Text(p.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    ChipRow {
+                                        val chosen = (values[p.name] as? List<*>).orEmpty().map { it.toString() }
+                                        p.options.forEach { o ->
+                                            FilterChip(
+                                                o.name in chosen,
+                                                { values[p.name] = if (o.name in chosen) chosen - o.name else chosen + o.name },
+                                                label = { Text(o.name) },
+                                                leadingIcon = if (o.name in chosen) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            "checkbox" -> FormRow(fieldIcon(p.type), Modifier.toggleable(values[p.name] == true, role = Role.Switch) { values[p.name] = it }) {
+                                Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                                CheckSwitch(values[p.name] == true)
+                            }
+                            "date" -> {
+                                val v = values[p.name] as? String
+                                // The deadline keeps an optional time (Notion does); other dates are days.
+                                val withTime = p.name == task.deadlineProp
+                                val minute = if (withTime) NewKinds.deadlineMinute(v, zone) else null
+                                val day = if (withTime) Dates.localDay(v, zone) else Dates.parseDay(v)
+                                FormRow(fieldIcon(p.type)) {
+                                    Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                                    DatePickerButton(p.name, day, if (v == null) stringResource(R.string.none) else Format.value(v), { values[p.name] = if (withTime) NewKinds.deadlineValue(it, minute, zone) else it.toString() })
+                                    if (v != null) IconButton(onClick = { values[p.name] = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
+                                }
+                                if (withTime) FormRow(null) {
+                                    Text(stringResource(R.string.field_deadline_time), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                                    DeadlineTimeButton(minute, enabled = v != null, onChange = { m -> values[p.name] = NewKinds.deadlineValue(day, m, zone) })
+                                }
+                            }
+                            "people" -> PeopleRow(p.name, (values[p.name] as? List<*>).orEmpty().map { it.toString() }, users) { pickPeople = p.name }
+                            else -> {
+                                val text = (values[p.name] as? String).orEmpty()
+                                val rich = p.type == "rich_text"
+                                FormRow(fieldIcon(p.type), top = rich) {
+                                    Column(Modifier.weight(1f)) {
+                                        // The property's name stays visible once there is a value (the placeholder is gone then).
+                                        if (text.isNotEmpty()) Text(p.name, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        PlainField(
+                                            text,
+                                            { values[p.name] = it },
+                                            p.name,
+                                            Modifier.fillMaxWidth(),
+                                            singleLine = !rich,
+                                            keyboardOptions = if (rich) KeyboardOptions(capitalization = KeyboardCapitalization.Sentences) else KeyboardOptions.Default,
+                                        )
+                                    }
                                 }
                             }
                         }
-                        "checkbox" -> Row(
-                            Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current)
-                                .toggleable(values[p.name] == true, role = Role.Checkbox) { values[p.name] = it }
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(p.name, Modifier.weight(1f))
-                            Checkbox(values[p.name] == true, onCheckedChange = null)
+                    }
+                    // Relation properties: "Name: title1, title2" (shown, not edited here).
+                    relations.forEach { (name, keys) ->
+                        FormRow(Icons.Outlined.Link) {
+                            Text(
+                                "$name: " + keys.joinToString(", ") { titles[it]?.takeIf { t -> t.isNotEmpty() } ?: "…" },
+                                Modifier.weight(1f).padding(vertical = 12.dp),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
                         }
-                        "date" -> {
-                            val v = values[p.name] as? String
-                            // The deadline keeps an optional time (Notion does); other dates are days.
-                            val withTime = p.name == task.deadlineProp
-                            val minute = if (withTime) NewKinds.deadlineMinute(v, zone) else null
-                            val day = if (withTime) Dates.localDay(v, zone) else Dates.parseDay(v)
-                            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(p.name, Modifier.weight(1f))
-                                DatePickerButton(p.name, day, if (v == null) stringResource(R.string.none) else Format.value(v), { values[p.name] = if (withTime) NewKinds.deadlineValue(it, minute, zone) else it.toString() })
-                                if (v != null) IconButton(onClick = { values[p.name] = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
-                            }
-                            if (withTime) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(stringResource(R.string.field_deadline_time), Modifier.weight(1f))
-                                DeadlineTimeButton(minute, enabled = v != null, onChange = { m -> values[p.name] = NewKinds.deadlineValue(day, m, zone) })
-                            }
-                        }
-                        "people" -> PeopleRow(p.name, (values[p.name] as? List<*>).orEmpty().map { it.toString() }, users) { pickPeople = p.name }
-                        else -> OutlinedTextField(
-                            (values[p.name] as? String).orEmpty(),
-                            { values[p.name] = it },
-                            label = { Text(p.name) },
-                            singleLine = p.type != "rich_text",
-                            keyboardOptions = if (p.type == "rich_text") KeyboardOptions(capitalization = KeyboardCapitalization.Sentences) else KeyboardOptions.Default,
-                            modifier = Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
                     }
                 }
-                // Relation properties: "Name: title1, title2" (shown, not edited here).
-                relations.forEach { (name, keys) ->
-                    Text(
-                        "$name: " + keys.joinToString(", ") { titles[it]?.takeIf { t -> t.isNotEmpty() } ?: "…" },
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 12.dp),
-                    )
-                }
-                }
+                FormDivider()
             }
             task.kind == SourceKind.GTASKS -> {
                 // A repeating task only Google's sync service shows: the Tasks API can't change it (read-only).
                 val gOnly = task.gOnly
-                if (!gOnly) SectionTitle(stringResource(R.string.task_properties), place = Place.GTASKS)
                 if (!gOnly) TileGroup {
-                    OutlinedTextField(
-                        gtNotes,
-                        { gtNotes = it },
-                        label = { Text(stringResource(R.string.field_notes)) },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                        minLines = 3,
-                        modifier = Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
+                    FormRow(Icons.AutoMirrored.Outlined.Notes, top = true) {
+                        PlainField(gtNotes, { gtNotes = it }, stringResource(R.string.field_notes), Modifier.weight(1f), singleLine = false, minLines = 3)
+                    }
                 }
                 // A calendar-only task's one date is its planning (below), not a deadline.
-                if (!gOnly) Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!gOnly) Row(Modifier.padding(start = 16.dp + FormIndent, end = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Completing closes the task screen: the task leaves the lists and "Ongedaan maken" brings it back.
                     FilledTonalButton(onClick = { saving = true; vm.completeGoogleTask(task) { ok -> saving = false; if (ok) onDismiss() } }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.action_complete))
@@ -510,19 +521,21 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         Text(stringResource(R.string.action_delete))
                     }
                 }
+                if (!gOnly) FormDivider()
             }
             else -> {
-                SectionTitle(stringResource(R.string.task_properties))
                 TileGroup {
-                ChoiceField(
-                    label = stringResource(R.string.field_status),
-                    value = cuStatus ?: stringResource(R.string.none),
-                    options = statuses,
-                    optionLabel = { it.name },
-                    onChoose = { cuStatus = it.name },
-                )
-                PeopleRow(stringResource(R.string.field_people), cuPeople.toList(), users.ifEmpty { task.people }) { pickPeople = "" }
+                    MenuRow(
+                        icon = Icons.AutoMirrored.Outlined.Label,
+                        label = stringResource(R.string.field_status),
+                        options = statuses,
+                        optionLabel = { it.name },
+                        onChoose = { cuStatus = it.name },
+                        enabled = true,
+                    ) { LabeledValue(stringResource(R.string.field_status), cuStatus ?: stringResource(R.string.none)) }
+                    PeopleRow(stringResource(R.string.field_people), cuPeople.toList(), users.ifEmpty { task.people }) { pickPeople = "" }
                 }
+                FormDivider()
             }
         }
         TimeSection(task, model, onOpenEntry, onStartTimer)
@@ -548,15 +561,24 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     }
 }
 
+/** A small label above a value, in a form row (a property's name above what it is set to). */
+@Composable
+private fun LabeledValue(label: String, value: String) {
+    Column(Modifier.padding(vertical = 8.dp)) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
 @Composable
 private fun PeopleRow(label: String, ids: List<String>, users: List<Person>, onEdit: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(label) },
-        supportingContent = { Text(ids.map { id -> users.firstOrNull { it.id == id }?.name ?: id }.joinToString(", ").ifEmpty { stringResource(R.string.none) }) },
-        trailingContent = { Icon(Icons.Outlined.Edit, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-        colors = tileListItemColors(),
-        modifier = Modifier.clickable(onClickLabel = stringResource(R.string.action_change), onClick = onEdit),
-    )
+    FormRow(Icons.Outlined.Person, onClick = onEdit, onClickLabel = stringResource(R.string.action_change)) {
+        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(ids.map { id -> users.firstOrNull { it.id == id }?.name ?: id }.joinToString(", ").ifEmpty { stringResource(R.string.none) }, style = MaterialTheme.typography.bodyLarge)
+        }
+        Icon(Icons.Outlined.Edit, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable
@@ -614,93 +636,97 @@ private fun WhenSection(
         TaskDates.SERVICE -> if (task.kind == SourceKind.GTASKS) Place.GTASKS else Place.CLICKUP
         else -> null
     }
-    SectionTitle(stringResource(R.string.section_when), place = planPlace)
     TileGroup {
     if (hint != null) {
-        Text(
-            hint,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 12.dp),
-        )
+        FormRow(Icons.Outlined.Info) {
+            Text(hint, Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
     if (hasDeadline && !deadlineEditable) {
         val day = Dates.parseDay(task.deadline)
         val minute = NewKinds.deadlineMinute(task.deadlineFull, zone)
-        ReadOnlyRow(stringResource(R.string.field_deadline), day?.let { Format.dayMedium(it) + (minute?.let { m -> ", " + Format.minuteLabel(m) } ?: "") } ?: stringResource(R.string.none))
+        ReadOnlyRow(Icons.Outlined.Flag, stringResource(R.string.field_deadline), day?.let { Format.dayMedium(it) + (minute?.let { m -> ", " + Format.minuteLabel(m) } ?: "") } ?: stringResource(R.string.none))
     }
     // Day and time in one row and one picker (Wim, 2026-12-05).
-    if (hasDeadline && deadlineEditable) WhenRow(
-        stringResource(R.string.field_deadline),
-        PlanFields(deadline, deadlineMinute.takeIf { withTime && deadline != null }, null),
-        empty = stringResource(R.string.none),
-        clearLabel = stringResource(R.string.action_clear),
-        withStart = withTime,
-        withEnd = false,
-        noStart = stringResource(R.string.no_time),
-        onPick = { p ->
-            onDeadline(p.day)
-            if (withTime) onDeadlineMinute(p.start)
-        },
-        onClear = {
-            onDeadline(null)
-            if (withTime) onDeadlineMinute(null)
-        },
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(start = 16.dp, end = 4.dp),
-        today = Dates.dayOf(model.now, zone),
-    )
+    if (hasDeadline && deadlineEditable) FormRow(Icons.Outlined.Flag) {
+        WhenRow(
+            stringResource(R.string.field_deadline),
+            PlanFields(deadline, deadlineMinute.takeIf { withTime && deadline != null }, null),
+            empty = stringResource(R.string.none),
+            clearLabel = stringResource(R.string.action_clear),
+            withStart = withTime,
+            withEnd = false,
+            noStart = stringResource(R.string.no_time),
+            onPick = { p ->
+                onDeadline(p.day)
+                if (withTime) onDeadlineMinute(p.start)
+            },
+            onClear = {
+                onDeadline(null)
+                if (withTime) onDeadlineMinute(null)
+            },
+            modifier = Modifier.weight(1f),
+            today = Dates.dayOf(model.now, zone),
+        )
+    }
     if (!canPlan && f.day != null) {
         val time = f.start?.let { st -> ", " + Format.minuteLabel(st) + if (!GtaskTimes.startOnly(task) && f.end != null) "–" + Format.minuteLabel(f.end!! % (24 * 60)) else "" } ?: ""
-        ReadOnlyRow(stringResource(R.string.planning), Format.dayMedium(f.day!!) + time)
+        ReadOnlyRow(Icons.Outlined.Schedule, stringResource(R.string.planning), Format.dayMedium(f.day!!) + time, place = planPlace)
     }
     if (canPlan) {
     // The day, start and end in one row and one picker (Wim, 2026-12-05).
-    WhenRow(
-        stringResource(R.string.planning),
-        f,
-        empty = stringResource(R.string.not_planned),
-        clearLabel = stringResource(R.string.action_unplan),
-        withStart = !dayOnly,
-        withEnd = true,
-        noStart = stringResource(R.string.all_day),
-        noEnd = GtaskTimes.startOnly(task),
-        onPick = { picked ->
-            var next = picked
-            val inSlot = draft.slot
-            if (inSlot != null && next != f) {
-                // Out of its slot onto another day at the same hours: it keeps the length it has in the slot.
-                if (next.day != f.day && next.start == f.start && next.end == f.end && next.start != null) {
-                    next = PlanForm.withStart(next.copy(end = next.start!! + ownMinutes()), next.start)
+    FormRow(Icons.Outlined.Schedule) {
+        WhenRow(
+            stringResource(R.string.planning),
+            f,
+            empty = stringResource(R.string.not_planned),
+            clearLabel = stringResource(R.string.action_unplan),
+            withStart = !dayOnly,
+            withEnd = true,
+            noStart = stringResource(R.string.all_day),
+            noEnd = GtaskTimes.startOnly(task),
+            onPick = { picked ->
+                var next = picked
+                val inSlot = draft.slot
+                if (inSlot != null && next != f) {
+                    // Out of its slot onto another day at the same hours: it keeps the length it has in the slot.
+                    if (next.day != f.day && next.start == f.start && next.end == f.end && next.start != null) {
+                        next = PlanForm.withStart(next.copy(end = next.start!! + ownMinutes()), next.start)
+                    }
+                    draft.slot = null
                 }
+                draft.fields = next
+            },
+            onClear = {
+                draft.fields = PlanForm.withDay(f, null)
                 draft.slot = null
-            }
-            draft.fields = next
-        },
-        onClear = {
-            draft.fields = PlanForm.withDay(f, null)
-            draft.slot = null
-        },
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(start = 16.dp, end = 4.dp),
-        today = Dates.dayOf(model.now, zone),
-    )
+            },
+            modifier = Modifier.weight(1f),
+            today = Dates.dayOf(model.now, zone),
+        )
+        // Where the planning is kept.
+        if (planPlace != null) PlaceIcon(planPlace)
+    }
     if (f.day == null) {
         val today = Dates.dayOf(model.now, zone)
         val locale = LocalConfiguration.current.locales[0]
-        FlowRow(Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PlanForm.quickDays(today, model.settings.weekStart).forEachIndexed { i, day ->
-                val label = when (i) {
-                    0 -> stringResource(R.string.today)
-                    1 -> stringResource(R.string.group_tomorrow)
-                    else -> day.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, locale).replaceFirstChar { it.titlecase(locale) }
+        FormRow(null) {
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PlanForm.quickDays(today, model.settings.weekStart).forEachIndexed { i, day ->
+                    val label = when (i) {
+                        0 -> stringResource(R.string.today)
+                        1 -> stringResource(R.string.group_tomorrow)
+                        else -> day.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, locale).replaceFirstChar { it.titlecase(locale) }
+                    }
+                    SuggestionChip(onClick = { draft.fields = PlanForm.withDay(f, day) }, label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp))
                 }
-                SuggestionChip(onClick = { draft.fields = PlanForm.withDay(f, day) }, label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp))
             }
         }
     }
     if (slots.isNotEmpty() && !dayOnly) {
-        ChoiceField(
+        MenuRow(
+            icon = Icons.Outlined.ViewAgenda,
             label = stringResource(R.string.kind_slot),
-            value = draft.slot?.let { slotLabel(it, zone) } ?: stringResource(R.string.none),
             options = listOf<CalEvent?>(null) + slots,
             optionLabel = { it?.let { e -> slotLabel(e, zone) } ?: stringResource(R.string.none) },
             onChoose = { picked ->
@@ -713,27 +739,33 @@ private fun WhenSection(
                     else -> f
                 }
             },
-        )
+            enabled = true,
+        ) { LabeledValue(stringResource(R.string.kind_slot), draft.slot?.let { slotLabel(it, zone) } ?: stringResource(R.string.none)) }
     }
     if (meeting != null && !draft.leaveMeeting) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+        FormRow(Icons.Outlined.Groups) {
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                 Text(stringResource(R.string.field_meeting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(meeting.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(meeting.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             IconButton(onClick = { draft.leaveMeeting = true }) { Icon(Icons.Rounded.Close, stringResource(R.string.leave_meeting)) }
         }
     }
     }
     }
+    FormDivider()
 }
 
-/** A label with a value that can't be changed here. */
+/** A label with a value that can't be changed here. [place]: where it is kept, shown after the value. */
 @Composable
-private fun ReadOnlyRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
+private fun ReadOnlyRow(icon: ImageVector, label: String, value: String, place: Place? = null) {
+    FormRow(icon) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (place != null) {
+            Spacer(Modifier.width(8.dp))
+            PlaceIcon(place)
+        }
     }
 }
 
@@ -750,10 +782,11 @@ private fun TimeSection(task: Task, model: CalendarModel, onOpenEntry: (TimeEntr
     val planned = Planning.planOf(task, model.zone)?.takeIf { !it.allDay }?.let { (it.end - it.start) / Dates.MINUTE }
     SectionTitle(stringResource(R.string.time))
     TileGroup {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(LocalTileColor.current).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    FormRow(Icons.Outlined.Timer) {
         Text(
             if (planned != null) stringResource(R.string.time_logged_vs_planned, Format.duration(logged, stringResource(R.string.hour_short)), Format.duration(planned, stringResource(R.string.hour_short))) else stringResource(R.string.time_logged_unplanned, Format.duration(logged, stringResource(R.string.hour_short))),
             Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
         )
         IconButton(onClick = { onStartTimer(task) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start_for, task.title)) }
     }

@@ -911,7 +911,7 @@ private fun slotText(e: CalEvent, zone: java.time.ZoneId): String =
     Format.dayMedium(Dates.dayOf(e.start, zone)) + ", " + Format.minuteLabel(Dates.minuteOfDay(e.start, zone)) + "–" + Format.minuteLabel(Dates.minuteOfDay(e.end, zone).let { if (it == 0) 24 * 60 else it } % (24 * 60))
 
 /** The icon of a property row on the new-task form, by its Notion type. */
-private fun fieldIcon(type: String): ImageVector = when (type) {
+internal fun fieldIcon(type: String): ImageVector = when (type) {
     "status", "select", "multi_select" -> Icons.AutoMirrored.Outlined.Label
     "checkbox" -> Icons.Outlined.CheckBox
     "number" -> Icons.Outlined.Numbers
