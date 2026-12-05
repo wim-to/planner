@@ -13,8 +13,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.ColorFilter
 import androidx.glance.ExperimentalGlanceApi
 import androidx.glance.GlanceId
@@ -39,11 +37,9 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.runComposition
 import androidx.glance.background
-import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -57,8 +53,6 @@ import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.material3.ColorProviders
-import androidx.glance.state.GlanceStateDefinition
-import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -80,6 +74,7 @@ import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.DeadlineGroup
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.Planning
+import to.wim.planner.data.model.PanelTaskFilter
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.data.model.TaskGrouping
@@ -87,6 +82,7 @@ import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.model.WidgetLine
 import to.wim.planner.data.repo.PlannerState
+import to.wim.planner.viewmodel.PanelFilter
 import to.wim.planner.notify.Notifications
 import to.wim.planner.notify.TimerReceiver
 import to.wim.planner.ui.Format
@@ -408,48 +404,32 @@ internal fun NextContent(st: PlannerState, settings: PlannerSettings, now: Long)
 
 // ------------------------------------------------------------------ 3. Taken
 
-private val FILTER = stringPreferencesKey("project")
-
 class TasksWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
-    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { TasksContent(st, settings, System.currentTimeMillis(), currentState<Preferences>()[FILTER]) }
+            // Taken's own filters on this phone (Wim, 2026-12-05: no filter of its own in the widget).
+            val device by app.device.values.collectAsState(emptyMap())
+            InAppLanguage(settings.lang) { TasksContent(st, settings, System.currentTimeMillis(), PanelFilter.tasks(device::get)) }
         }
     }
 }
 
+/** The open tasks that Taken shows with its filters ([filter]), still to plan, by deadline. */
 @Composable
-internal fun TasksContent(st: PlannerState, settings: PlannerSettings, now: Long, chosen: String?) {
+internal fun TasksContent(st: PlannerState, settings: PlannerSettings, now: Long, filter: PanelTaskFilter) {
     val ctx = LocalContext.current
-    val filter = chosen?.takeIf { f -> settings.projects.any { it.id == f } }
     val today = Dates.dayOf(now, zone)
     val running = st.data.running != null
-    val tasks = st.data.tasks.filter { !it.done && !it.calendarOnly && settings.project(it.projectId)?.hidden != true && (filter == null || it.projectId == filter) }
+    val tasks = st.data.tasks.filter { TaskGrouping.inPanel(it, filter, today, settings.weekStart, zone) && settings.project(it.projectId)?.hidden != true }
     val groups = TaskGrouping.forWidget(TaskGrouping.group(tasks, today, settings.weekStart, settings.projects.map { it.id }) { !Planning.inTaken(it, now, zone) })
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            val title = dayTitle(today)
-            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, GlanceModifier.defaultWeight().height(40.dp).clickable(Widgets.openApp(ctx)).padding(top = 10.dp), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-                // The filter as a chip: it shows the current choice, a tap moves to the next project.
-                Row(
-                    GlanceModifier.cornerRadius(8.dp).background(GlanceTheme.colors.secondaryContainer).clickable(actionRunCallback<CycleProjectAction>()).padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        settings.project(filter)?.name ?: ctx.getString(R.string.widget_filter),
-                        style = TextStyle(color = GlanceTheme.colors.onSecondaryContainer, fontSize = 12.sp, fontWeight = FontWeight.Medium),
-                        maxLines = 1,
-                    )
-                    Image(ImageProvider(R.drawable.ic_w_drop), null, GlanceModifier.size(18.dp), colorFilter = ColorFilter.tint(GlanceTheme.colors.onSecondaryContainer))
-                }
-            }
+            Text(dayTitle(today), GlanceModifier.fillMaxWidth().height(40.dp).clickable(Widgets.openApp(ctx)).padding(top = 10.dp), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
             Spacer(GlanceModifier.height(6.dp))
             if (groups.isEmpty()) Muted(ctx.getString(R.string.tasks_empty))
             LazyColumn {
@@ -474,20 +454,6 @@ internal fun TasksContent(st: PlannerState, settings: PlannerSettings, now: Long
 }
 
 private val TASK = ActionParameters.Key<String>("task")
-
-/** Filter chip tap: All projects, then each project in turn. */
-class CycleProjectAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val app = started(context)
-        val ids = app.repository.settings.value.projects.filter { !it.hidden }.map { it.id }
-        updateAppWidgetState(context, glanceId) { prefs ->
-            val cur = prefs[FILTER]
-            val next = if (cur == null) ids.firstOrNull() else ids.getOrNull(ids.indexOf(cur) + 1)
-            if (next == null) prefs.remove(FILTER) else prefs[FILTER] = next
-        }
-        Widgets.draw(context, TasksWidget(), glanceId)
-    }
-}
 
 /** Play on a task (no other timer running): start it right away. */
 class StartTimerAction : ActionCallback {

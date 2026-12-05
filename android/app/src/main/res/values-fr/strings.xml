@@ -361,7 +361,6 @@
     <string name="widget_planning_empty">Rien de prévu dans les deux prochaines semaines</string>
     <string name="widget_due_tasks">Échéance aujourd’hui</string>
     <string name="widget_no_due">Aucune tâche à échéance aujourd’hui</string>
-    <string name="widget_filter">Tous les projets</string>
     <string name="widget_in">dans %1$s</string>
     <string name="widget_now_busy">maintenant</string>
     <string name="widget_nothing_next">Plus rien aujourd’hui</string>
