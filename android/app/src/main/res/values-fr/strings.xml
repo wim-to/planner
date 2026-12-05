@@ -633,6 +633,10 @@
         <item quantity="many">%1$d tâches lues</item>
         <item quantity="other">%1$d tâches lues</item>
     </plurals>
+    <!-- Launcher shortcuts (long press on the app icon). -->
+    <string name="shortcut_new_event">Nouvel événement</string>
+    <string name="shortcut_new_task">Nouvelle tâche</string>
+    <string name="shortcut_timer_stop">Arrêter le minuteur</string>
     <plurals name="notice_events_added">
         <item quantity="one">%1$d événement ajouté</item>
         <item quantity="many">%1$d événements ajoutés</item>

@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('plannerAPI', {
   notify: (notification) => ipcRenderer.send('notify:show', notification),
   onNotificationClick: subscribe('notify:click'),
   onTrayAction: subscribe('tray:action'),
+  launchAction: () => ipcRenderer.invoke('tray:launchAction'),
   getAutostart: () => ipcRenderer.invoke('app:getAutostart'),
   setAutostart: (value) => ipcRenderer.send('app:setAutostart', value),
   updateReady: () => ipcRenderer.invoke('update:ready'),

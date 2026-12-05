@@ -620,6 +620,10 @@
         <item quantity="one">%1$d Aufgabe gelesen</item>
         <item quantity="other">%1$d Aufgaben gelesen</item>
     </plurals>
+    <!-- Launcher shortcuts (long press on the app icon). -->
+    <string name="shortcut_new_event">Neuer Termin</string>
+    <string name="shortcut_new_task">Neue Aufgabe</string>
+    <string name="shortcut_timer_stop">Timer stoppen</string>
     <plurals name="notice_events_added">
         <item quantity="one">%1$d Termin hinzugefügt</item>
         <item quantity="other">%1$d Termine hinzugefügt</item>

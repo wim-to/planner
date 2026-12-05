@@ -12,7 +12,7 @@ const { createAuth } = require('./auth.cjs');
 const { ACCT_RE, createApi } = require('./apiRequest.cjs');
 const { withTimeout } = require('./timeoutFetch.cjs');
 const { MIN, miniBounds, restoreBounds } = require('./windowState.cjs');
-const { LANGUAGES, cleanNotification, cleanTimerState, menuItems, tooltip } = require('./tray.cjs');
+const { LANGUAGES, OPEN_ARG, WINDOW_ACTIONS, cleanNotification, cleanTimerState, jumpTasks, menuItems, openAction, tooltip } = require('./tray.cjs');
 const { DEFAULT_COLOR, encodePNG, tint } = require('./trayIcon.cjs');
 const { APP_ORIGIN, APP_SCHEME, resolveBundlePath } = require('./bundlePath.cjs');
 const { createUpdater, updatesEnabled } = require('./updater.cjs');
@@ -29,6 +29,8 @@ let timerState = { running: false };
 let mini = store.get('mini') === true;
 // Started by Windows at sign-in ("Starten bij aanmelden"): stay in the tray until opened.
 const startHidden = process.argv.includes('--hidden');
+// Started from the jump list (--open=…): the window takes it once it is ready ('tray:launchAction').
+let launchAction = openAction(process.argv);
 
 const tokens = createTokenStore(store, safeStorage);
 const auth = createAuth({
@@ -321,7 +323,26 @@ function trayAction(id) {
   }
   showWindow();
   if (id === 'mini') setMini(true);
-  if (id === 'start' || id === 'stop') mainWindow?.webContents.send('tray:action', id);
+  // A new event, task or the Taken tab needs the full window, not the mini timer.
+  if (id === 'new-event' || id === 'new-task' || id === 'tasks') setMini(false);
+  if (WINDOW_ACTIONS.includes(id)) mainWindow?.webContents.send('tray:action', id);
+}
+
+// The taskbar's jump list (right click on Planner): each task starts Planner with --open=<action>;
+// a running Planner gets it as a second instance. Follows the language and the timer.
+let jumpListShown = null;
+function updateJumpList() {
+  if (process.platform !== 'win32') return;
+  const tasks = jumpTasks(timerState, locale());
+  const key = JSON.stringify(tasks);
+  if (key === jumpListShown) return;
+  // During development Electron needs the app's folder first.
+  const prefix = app.isPackaged ? '' : `"${app.getAppPath()}" `;
+  try {
+    if (app.setUserTasks(tasks.map((task) => ({ program: process.execPath, arguments: `${prefix}${OPEN_ARG}${task.id}`, title: task.title, description: task.title, iconPath: process.execPath, iconIndex: 0 })))) jumpListShown = key;
+  } catch (err) {
+    console.warn('Jump list not updated', err);
+  }
 }
 
 // The tray icon: the app icon, or while a timer runs the calendar shape in the project's colour.
@@ -336,9 +357,10 @@ function trayImage() {
 }
 
 function updateTray() {
+  updateJumpList();
   if (!tray) return;
   tray.setToolTip(tooltip(timerState, locale()));
-  const template = menuItems(timerState, { locale: locale(), autostart: autostart() }).map((item) => (item.type === 'separator' ? { type: 'separator' } : { label: item.label, type: item.type || 'normal', checked: item.checked, click: () => trayAction(item.id) }));
+  const template = menuItems(timerState, { locale: locale(), autostart: autostart() }).map((item) => (item.type === 'separator' ? { type: 'separator' } : { label: item.label, type: item.type || 'normal', checked: item.checked, enabled: item.enabled !== false, click: () => trayAction(item.id) }));
   tray.setContextMenu(Menu.buildFromTemplate(template));
 }
 
@@ -346,7 +368,7 @@ function createTray() {
   tray = new Tray(trayImage());
   tray.on('click', () => showWindow());
   updateTray();
-  // The tooltip shows the running time.
+  // The tooltip and the menu's timer line show the running time.
   setInterval(() => timerState.running && updateTray(), 60000);
 }
 
@@ -366,6 +388,13 @@ on('notify:show', (_event, data) => {
   note.show();
 });
 handle('app:getAutostart', () => autostart());
+// The jump list action Planner was started with, given once (no input).
+handle('tray:launchAction', () => {
+  const action = launchAction;
+  launchAction = null;
+  if (action === 'new-event' || action === 'new-task' || action === 'tasks') setMini(false);
+  return action;
+});
 on('app:setAutostart', (_event, value) => {
   setAutostart(value === true);
   updateTray();
@@ -424,7 +453,9 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', (_event, argv, workingDirectory) => {
-    showWindow();
+    const action = openAction(argv);
+    if (action) trayAction(action);
+    else showWindow();
     queueOpen(argv, workingDirectory);
   });
   app.whenReady().then(() => {

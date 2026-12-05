@@ -326,7 +326,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     }
     var moveAsk by rememberKept { mutableStateOf<Triple<CalEvent, Long, Long>?>(null) }
 
-    // Notifications, widgets and the share sheet open a panel here.
+    // Notifications, widgets, launcher shortcuts and the share sheet open a panel here.
     LaunchedEffect(target, state.data) {
         val t = target ?: return@LaunchedEffect
         val (kind, id) = t.substringBefore(':') to t.substringAfter(':', "")
@@ -335,6 +335,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             "task" -> state.data.tasks.firstOrNull { it.id == id }?.let { taskOpen = it }
             "time" -> state.data.entries.firstOrNull { it.id == id }?.let { entryOpen = it }
             "play" -> state.data.tasks.firstOrNull { it.id == id }?.let { vm.startTimer(it.projectId, it.title, it) }
+            // The launcher shortcuts (notify/Shortcuts.kt): Taken, and Stop as the timer bar's.
+            "tab" -> if (id == MainTab.TASKS.id) vm.setMain(MainTab.TASKS)
+            "timer" -> if (id == "stop") state.data.running?.let { run -> if (Toggl.togglId(run.id) != null) vm.stopTogglTimer(run) else vm.stopTimer(run) }
             "day" -> runCatching { java.time.LocalDate.parse(id) }.getOrNull()?.let { vm.openDay(it) }
             // A widget's "+" asks first what to make, as "+" in the app.
             "new" -> if (id == NewKinds.CHOOSE) chooseNew = true else when (NewKinds.ofTarget(id)) {
@@ -345,7 +348,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 null -> Unit
             }
         }
-        if (kind == "new" || kind == "day" || state.data.updatedAt != null) vm.consumeTarget()
+        if (kind == "new" || kind == "day" || kind == "tab" || state.data.updatedAt != null) vm.consumeTarget()
     }
     LaunchedEffect(shared) {
         shared?.let { quickAdd = QuickAdd(it.first, it.second) }

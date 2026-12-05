@@ -188,7 +188,8 @@ All tests are unit tests. Windows and website: 385 tests across 47 files (`src/`
 | `electron/auth.test.cjs` | Windows sign-in through the server and a local callback, renewal, "sign in again"; the same `/tokens` behaviour as the web (hand-over, migration, disconnect everywhere, server renewal, ClickUp never renewed, several accounts per service and extra Google accounts); a 429 or server error on renewal keeps the Google sign-in and a Notion account |
 | `electron/timeoutFetch.test.cjs`, `src/lib/timeoutFetch.test.js` | Every request gets a 30 second limit; a service that never answers ends the request, which the website's door reports as no connection |
 | `electron/tokens.test.cjs` | Sign-ins encrypted at rest, plain fallback, unreadable ones count as signed out |
-| `electron/tray.test.cjs` | Tray menu and tooltip with and without a running timer, the Mini-timer item, every language |
+| `electron/tray.test.cjs` | Tray menu and tooltip with and without a running timer (the timer line, the four actions), the jump list and its `--open=` argument, every language |
+| `src/lib/launchAction.test.js` | What a tray or jump list action opens in the window |
 | `electron/windowState.test.cjs` | Window size and position restored only on a screen that still exists; the mini timer's place, kept on a screen |
 | `electron/buildConfig.test.cjs` | The real app keeps its name, app ID and installer ID; the Dev build is a separate app |
 | `electron/bundlePath.test.cjs` | `app://bundle/` maps only to files inside `dist/` |

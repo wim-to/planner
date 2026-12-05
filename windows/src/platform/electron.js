@@ -30,6 +30,7 @@ export function createElectronPlatform(api, storage) {
     requestNotifyPermission: async () => 'granted',
     onNotificationClick: (cb) => api.onNotificationClick(cb),
     onTrayAction: (cb) => api.onTrayAction(cb),
+    launchAction: () => api.launchAction(),
     getAutostart: () => api.getAutostart(),
     setAutostart: (value) => api.setAutostart(value),
     updateReady: () => api.updateReady(),

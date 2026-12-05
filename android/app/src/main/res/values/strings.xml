@@ -621,6 +621,10 @@
         <item quantity="one">%1$d task read</item>
         <item quantity="other">%1$d tasks read</item>
     </plurals>
+    <!-- Launcher shortcuts (long press on the app icon). -->
+    <string name="shortcut_new_event">New event</string>
+    <string name="shortcut_new_task">New task</string>
+    <string name="shortcut_timer_stop">Stop timer</string>
     <plurals name="notice_events_added">
         <item quantity="one">%1$d event added</item>
         <item quantity="other">%1$d events added</item>
