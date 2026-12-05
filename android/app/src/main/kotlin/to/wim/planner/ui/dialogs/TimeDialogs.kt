@@ -498,7 +498,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                 modifier = Modifier.weight(1f),
             )
         }
-        SheetRow(Icons.Outlined.WorkOutline) {
+        SheetRow(Icons.Outlined.FolderOpen) {
             ChoiceField(
                 label = stringResource(R.string.field_project),
                 value = model.settings.project(project)?.name.orEmpty(),
@@ -784,7 +784,8 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         title = stringResource(R.string.quick_add_task),
         onDismiss = onDismiss,
         confirmButton = { Button(onClick = add, enabled = canAdd) { Text(stringResource(R.string.action_create)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
+        // Annuleren while there is a form; Sluiten when the sheet only says there is no task source.
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(if (targets.isEmpty()) R.string.action_close else R.string.action_cancel)) } },
         dirty = title.trim() != start.title.trim() || link.trim() != start.link.orEmpty() || deadline != null || planFields != firstFields || slot != null,
     ) {
         if (targets.isEmpty()) {

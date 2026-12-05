@@ -162,6 +162,12 @@ switch on Android 12+ (device-only, off by default).
   opens the same choice in a bottom sheet, at that time. No other "new task" or "new timer"
   buttons (Taken, the Tijd screen and the top bar have none). While Taken is pulled up, + rides on
   the sheet's top edge instead of the sheet sliding under it.
+- One icon per concept on every screen (Wim, 2026-12-05): a project is a folder (Projecten in
+  Settings, the Project field of a new task and a new timer), a time slot is the list icon
+  (`ListAlt`: the + menu, calendar blocks, Planning and the Tijdslot field of a task), Bezet/Vrij
+  keeps the briefcase. A form sheet's dismiss button is Annuleren; Sluiten only where the sheet has
+  nothing to fill in. The Accounts tiles show the service's icon at full size (24dp), as the other
+  settings tiles do. Every widget's title is the same 40dp line (16sp bold), the Week widget too.
 - The new-task sheet leads each row with an icon, as the event editor (title, where, deadline,
   the database's other properties with an icon per type, link, planning).
 - A time slot's tasks and an event's tasks are the same list rows (at least 64dp): a drag handle in

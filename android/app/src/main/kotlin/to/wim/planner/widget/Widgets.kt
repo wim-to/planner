@@ -504,7 +504,7 @@ internal fun TimerContent(st: PlannerState, settings: PlannerSettings) {
         Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             if (run == null) {
                 Column(GlanceModifier.defaultWeight().clickable(Widgets.openApp(ctx))) {
-                    Text(ctx.getString(R.string.time), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold))
+                    Text(ctx.getString(R.string.time), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold))
                     Muted(ctx.getString(R.string.widget_no_timer))
                 }
                 Image(
@@ -555,10 +555,11 @@ internal fun WeekContent(st: PlannerState, settings: PlannerSettings, now: Long)
     val loads = days.map { Agenda.load(it, input(st), st.membership, settings, zone) }
     val counts = days.map { Agenda.day(it, input(st), st.membership, settings, zone).size }
     val workday = ((settings.hoursTo - settings.hoursFrom) * 60).coerceAtLeast(60)
-    val barMax = (LocalSize.current.height - 70.dp).coerceAtLeast(16.dp)
+    val barMax = (LocalSize.current.height - 88.dp).coerceAtLeast(16.dp)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Text(dayTitle(today), GlanceModifier.fillMaxWidth().clickable(Widgets.openApp(ctx)), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold))
+            // The same 40 dp title as the other widgets, so titles line up side by side.
+            Text(dayTitle(today), GlanceModifier.fillMaxWidth().height(40.dp).clickable(Widgets.openApp(ctx)).padding(top = 10.dp), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
             Spacer(GlanceModifier.height(4.dp))
             Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
                 days.forEachIndexed { i, d ->
