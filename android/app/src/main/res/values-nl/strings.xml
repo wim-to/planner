@@ -405,7 +405,6 @@
     <string name="timer_discard_body">Deze tijd wordt niet geregistreerd: de pagina gaat in Notion naar de prullenbak.</string>
     <string name="timer_description_title">Beschrijving nodig</string>
     <string name="timer_needs_description">Vul in de app een beschrijving in om deze timer te stoppen.</string>
-    <string name="day_no_events">Geen afspraken</string>
     <string name="event_add">Afspraak toevoegen</string>
     <string name="time_db_change">Andere database</string>
     <string name="time_not_time_db">%1$s heeft geen datum- en statusveld en kan dus geen tijden bevatten.</string>

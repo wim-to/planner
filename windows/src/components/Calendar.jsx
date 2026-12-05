@@ -13,6 +13,7 @@ import { isKeyboardClick } from '../lib/uiHelpers.js';
 import { BlockMenu } from './BlockMenu.jsx';
 import { hourLabel } from '../lib/format.js';
 import { defaultView } from '../lib/settings.js';
+import { linesThatFit, weekLayout } from '../lib/monthCells.js';
 
 /** Pixels: the height of a task with no end, and the least height of any block (one line of text). */
 const NO_END_ROW = 20;
@@ -127,14 +128,17 @@ function TimeGrid({ days }) {
   // Toggl Track's entries (read only) share the lane and the day totals.
   const entries = useMemo(() => (togglEntries.length ? [...notionEntries, ...togglEntries] : notionEntries), [notionEntries, togglEntries]);
   const now = useStore((s) => s.now);
-  const setAnchor = useStore((s) => s.setAnchor);
-  const setView = useStore((s) => s.setView);
+  const openDay = useStore((s) => s.openDay);
   const data = useVisibleData();
   const scroller = useRef(null);
   const hourH = useHourHeight(scroller, hours);
   const cols = `56px repeat(${days.length}, minmax(0, 1fr))`;
   const totals = useMemo(() => totalsByDay(entries, new Date(now), ymd), [entries, now]);
   const blocks = useMemo(() => days.map((d) => dayBlocks({ day: d, ...data })), [days, data]);
+  const allDayBars = useMemo(() => {
+    const { bars } = weekLayout(blocks.map((b) => b.allDay), Infinity, (b) => b.id);
+    return { bars, lines: bars.reduce((n, b) => Math.max(n, b.line + 1), 0) };
+  }, [blocks]);
   const today = new Date(now);
 
   useEffect(() => {
@@ -146,15 +150,23 @@ function TimeGrid({ days }) {
       <div className="grid-head gutter" style={{ gridTemplateColumns: cols }}>
         <div />
         {days.map((d) => (
-          <DayHead key={ymd(d)} day={d} today={sameDay(d, today)} total={totals[ymd(d)]} onOpen={() => (setAnchor(d), setView('day'))} />
+          <DayHead key={ymd(d)} day={d} today={sameDay(d, today)} total={totals[ymd(d)]} onOpen={() => openDay(d)} />
         ))}
       </div>
       {/* Always there, low when empty: the one place to drop a task for a whole day (the date above is no drop target). */}
-      <div className={`allday ${blocks.some((b) => b.allDay.length) ? '' : 'is-empty'}`} style={{ gridTemplateColumns: cols }}>
+      {/* An item on several of the days is one bar across them (weekLayout, as the month and Google Calendar). */}
+      <div className={`allday ${allDayBars.lines ? '' : 'is-empty'}`} style={{ gridTemplateColumns: cols, '--lines': allDayBars.lines }}>
         <div className="gutter-label">{t('cal.allDay')}</div>
         {days.map((d, i) => (
-          <AllDayCell key={ymd(d)} day={d} items={blocks[i].allDay} />
+          <AllDayCell key={ymd(d)} day={d} column={i + 2} />
         ))}
+        <div className="allday-bars">
+          {allDayBars.bars.map((bar) => (
+            <div key={bar.item.id} className="mbar" style={{ left: `calc(${(bar.first / days.length) * 100}% + 2px)`, width: `calc(${((bar.last - bar.first + 1) / days.length) * 100}% - 4px)`, top: 2 + bar.line * 22 }}>
+              <BlockChip block={bar.item} />
+            </div>
+          ))}
+        </div>
       </div>
       <div className="scroller" ref={scroller}>
         <div className="grid-body" style={{ gridTemplateColumns: cols, height: 24 * hourH }}>
@@ -190,18 +202,14 @@ function DayHead({ day, today, total, onOpen }) {
   );
 }
 
-function AllDayCell({ day, items }) {
+function AllDayCell({ day, column }) {
   const planAt = useStore((s) => s.planAt);
   const ref = useDropTarget({
     accepts: (p) => p.type === 'task' && canDay(p.task),
     onDrop: (_pt, p) => planAt(p.task, day, 0, true),
   });
   return (
-    <div className="cell" ref={ref}>
-      {items.map((b) => (
-        <BlockChip key={b.id} block={b} />
-      ))}
-    </div>
+    <div className="cell" ref={ref} style={{ gridColumn: column }} />
   );
 }
 
@@ -591,11 +599,23 @@ function MonthGrid({ days, anchor }) {
   const locale = useLocale();
   const t = useT();
   const weekStart = useStore((s) => s.settings.weekStart);
-  const setAnchor = useStore((s) => s.setAnchor);
-  const setView = useStore((s) => s.setView);
+  const openDay = useStore((s) => s.openDay);
   const now = useStore((s) => s.now);
   const data = useVisibleData();
   const heads = days.slice(0, 7);
+  // As many items per day as fit (as Google Calendar): measured from the height of a cell.
+  const grid = useRef(null);
+  const [fit, setFit] = useState(3);
+  useLayoutEffect(() => {
+    const el = grid.current;
+    if (!el) return undefined;
+    const measure = () => setFit(linesThatFit(el.firstElementChild?.offsetHeight));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
       <div className="grid-head gutter" style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' }}>
@@ -605,34 +625,62 @@ function MonthGrid({ days, anchor }) {
           </div>
         ))}
       </div>
-      <div className="month">
-        {days.map((d) => (
-          <MonthCell key={ymd(d)} day={d} other={d.getMonth() !== anchor.getMonth()} today={sameDay(d, new Date(now))} data={data} onOpenDay={() => (setAnchor(d), setView('day'))} t={t} locale={locale} />
+      <div className="month" ref={grid}>
+        {Array.from({ length: Math.ceil(days.length / 7) }, (_, w) => days.slice(w * 7, w * 7 + 7)).map((week) => (
+          <MonthWeek key={ymd(week[0])} week={week} fit={fit} anchor={anchor} now={now} data={data} onOpenDay={openDay} t={t} locale={locale} />
         ))}
       </div>
     </div>
   );
 }
 
-function MonthCell({ day, other, today, data, onOpenDay, t, locale }) {
+/** Top of a bar's line in a month week: the cell's padding and day number (28 px), then 22 px a line. */
+const barTop = (line) => 28 + line * 22;
+
+/**
+ * One week of the month: the day cells (drop targets, the number opens the day) with the items
+ * over them, an item on several days as one bar across them (weekLayout, as Google Calendar and
+ * the Android app), and "+N meer" where not all fit.
+ */
+function MonthWeek({ week, fit, anchor, now, data, onOpenDay, t, locale }) {
+  const items = useMemo(
+    () =>
+      week.map((day) => {
+        const { allDay, timed } = dayBlocks({ day, ...data });
+        return [...allDay, ...timed.sort((a, b) => a.start - b.start)];
+      }),
+    [week, data],
+  );
+  const layout = useMemo(() => weekLayout(items, fit, (b) => b.id), [items, fit]);
+  return (
+    <div className="mweek">
+      {week.map((d) => (
+        <MonthCell key={ymd(d)} day={d} other={d.getMonth() !== anchor.getMonth()} today={sameDay(d, new Date(now))} onOpenDay={() => onOpenDay(d)} locale={locale} />
+      ))}
+      {layout.bars.map((bar) => (
+        <div key={bar.item.id} className="mbar" style={{ left: `calc(${(bar.first / 7) * 100}% + 3px)`, width: `calc(${((bar.last - bar.first + 1) / 7) * 100}% - 6px)`, top: barTop(bar.line) }}>
+          <BlockChip block={bar.item} />
+        </div>
+      ))}
+      {layout.hidden.map((n, col) =>
+        n ? (
+          <button key={ymd(week[col])} type="button" className="planned-toggle mbar" style={{ left: `calc(${(col / 7) * 100}% + 3px)`, width: `calc(${100 / 7}% - 6px)`, top: barTop(layout.moreLine[col]) }} onClick={() => onOpenDay(week[col])}>
+            {t('cal.more', { n })}
+          </button>
+        ) : null,
+      )}
+    </div>
+  );
+}
+
+function MonthCell({ day, other, today, onOpenDay, locale }) {
   const planAt = useStore((s) => s.planAt);
   const ref = useDropTarget({ accepts: (p) => p.type === 'task' && canDay(p.task), onDrop: (_pt, p) => planAt(p.task, dayStart(day), 0, true) });
-  const { allDay, timed } = useMemo(() => dayBlocks({ day, ...data }), [day, data]);
-  const items = [...allDay, ...timed.sort((a, b) => a.start - b.start)];
-  const shown = items.slice(0, 3);
   return (
     <div className={`mcell ${other ? 'other' : ''} ${today ? 'today' : ''}`} ref={ref}>
       <button type="button" className="mnum" onClick={onOpenDay} aria-label={day.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}>
         {day.getDate()}
       </button>
-      {shown.map((b) => (
-        <BlockChip key={b.id} block={b} />
-      ))}
-      {items.length > 3 && (
-        <button type="button" className="planned-toggle" onClick={onOpenDay}>
-          {t('cal.more', { n: items.length - 3 })}
-        </button>
-      )}
     </div>
   );
 }
@@ -648,8 +696,7 @@ function ScheduleList({ start }) {
   const locale = useLocale();
   const t = useT();
   const now = useStore((s) => s.now);
-  const setAnchor = useStore((s) => s.setAnchor);
-  const setView = useStore((s) => s.setView);
+  const openDay = useStore((s) => s.openDay);
   const len = useStore((s) => s.scheduleLen);
   const moreSchedule = useStore((s) => s.moreSchedule);
   const earlierSchedule = useStore((s) => s.earlierSchedule);
@@ -696,7 +743,7 @@ function ScheduleList({ start }) {
       {list.map(({ day, items }, i) => (
         <div key={ymd(day)}>
           {(i === 0 || day.getMonth() !== list[i - 1].day.getMonth()) && <h3 className="sched-month">{day.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}</h3>}
-          <ScheduleDay day={day} items={items} today={ymd(day) === todayKey} onOpenDay={() => (setAnchor(day), setView('day'))} t={t} locale={locale} />
+          <ScheduleDay day={day} items={items} today={ymd(day) === todayKey} onOpenDay={() => openDay(day)} t={t} locale={locale} />
         </div>
       ))}
       <div ref={end} aria-hidden="true" style={{ height: 1 }} />

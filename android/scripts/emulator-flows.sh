@@ -246,6 +246,15 @@ check_pref three-days-view view 3day
 check_tap view-3 Weergave --contains
 check_tap month Maand
 check_pref month-view view month
+# Each day shows as many items as fit, not only "+N meer" (2026-12-05): an all-day event on the 26th
+# and the first meeting of an ordinary working day.
+check_text month-items "Tweede kerstdag"
+check_text month-meeting "Overleg 1/12"
+# A tapped day opens in Dag (last used of Dag and Planning); Back returns to the month (as Google Calendar).
+check_tap month-day "15 december" --contains
+check_pref month-day-view view day
+back
+check_pref month-back view month
 adb shell input swipe 900 1300 200 1300 150
 sleep 0.5
 # The month view steps to the 1st; the new month must show within a few seconds.
@@ -258,6 +267,25 @@ adb shell input swipe 540 1700 540 700 400
 sleep 2
 shot views-schedule-scrolled
 result OK schedule-scroll "scrolled down" views-schedule-scrolled.png
+# Vandaag in Planning: the list goes to today (2026-12-05: it did nothing). Today has "Verjaardag Lies".
+check_tap schedule-today Vandaag
+check_text schedule-today-shows "Verjaardag Lies"
+# Scrolled away from today, Vandaag (the list already starts there) scrolls back to it. The swipes
+# stay on the list, above the timer bar and the Taken sheet.
+adb shell input swipe 540 1450 540 450 300
+sleep 1
+adb shell input swipe 540 1450 540 450 300
+sleep 1.5
+dump
+if $UI find "$OUT/ui.xml" "Verjaardag Lies" --contains > /dev/null; then
+  shot "$FLOW-schedule-away"
+  result FAIL schedule-away "today still in view after scrolling down" "$FLOW-schedule-away.png"
+else
+  shot "$FLOW-schedule-away"
+  result OK schedule-away "today scrolled out of view" "$FLOW-schedule-away.png"
+fi
+check_tap schedule-today-2 Vandaag
+check_text schedule-today-back "Verjaardag Lies"
 check_tap view-5 Weergave --contains
 check_tap week Week
 check_pref week-view view week
@@ -271,6 +299,10 @@ rec_stop views
 
 # ------------------------------------------------------------------ today: events and tasks
 FLOW=items
+# The week opens at the current hour; scroll the hours to their start so the 9:00 Stand-up is on
+# screen whatever the emulator's clock says.
+adb shell input swipe 300 900 300 1700 300; sleep 1
+adb shell input swipe 300 900 300 1700 300; sleep 1.5
 check_tap open-event Stand-up
 check_text event-details Stand-up
 back

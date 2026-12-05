@@ -405,7 +405,6 @@
     <string name="timer_discard_body">Diese Zeit wird nicht erfasst: Die Seite landet im Papierkorb von Notion.</string>
     <string name="timer_description_title">Beschreibung nötig</string>
     <string name="timer_needs_description">Füge in der App eine Beschreibung hinzu, um diesen Timer zu stoppen.</string>
-    <string name="day_no_events">Keine Termine</string>
     <string name="event_add">Termin hinzufügen</string>
     <string name="time_db_change">Andere Datenbank</string>
     <string name="time_not_time_db">%1$s hat kein Datums- und Statusfeld und kann daher keine Zeiteinträge aufnehmen.</string>

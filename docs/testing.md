@@ -41,7 +41,7 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
 - the week swipe: quick short flicks, slow drags and fast swipes each move exactly one week, from
   14 December 2026 past the week of 28 December and back, also slow drags that drift up or down
   as a thumb does, and five quick swipes in a row each counting (recorded as a video);
-- every view from the view button (Dag, 3 dagen, Week, Maand, Planning), swiping in them, the calendar filter (Agenda, its own top-bar icon), Vandaag;
+- every view from the view button (Dag, 3 dagen, Week, Maand, Planning), swiping in them, the items in the month cells, Vandaag in Planning (also after scrolling away), the calendar filter (Agenda, its own top-bar icon), Vandaag;
 - an appointment, Taken (a task opened), Tijd with the running timer, Nieuw, Zoeken, Instellingen;
 - forms (flow `forms`): a title typed in a new appointment is still there after the phone is
   turned and turned back; Sluiten then asks "Wijzigingen weggooien?" ("Verder bewerken" keeps the

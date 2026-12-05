@@ -184,6 +184,33 @@ function useShortcuts({ blocked, openHelp }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // Back after a day clicked in the week or month (as Google Calendar): the mouse's back button or
+  // Alt+Left, on the Kalender tab with no panel open.
+  useEffect(() => {
+    const ok = () => {
+      const s = useStore.getState();
+      return s.device.main === 'calendar' && !s.panel && s.backTo;
+    };
+    const onMouse = (e) => {
+      if (e.button === 3 && ok()) {
+        e.preventDefault();
+        useStore.getState().back();
+      }
+    };
+    const onKey = (e) => {
+      if (e.altKey && e.key === 'ArrowLeft' && ok()) {
+        e.preventDefault();
+        useStore.getState().back();
+      }
+    };
+    window.addEventListener('mouseup', onMouse);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mouseup', onMouse);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
 }
 
 /** Kalender, Taken and Tijd: the app's three tabs, next to its name. */

@@ -199,6 +199,9 @@ private val SLOT_ROW = 22.dp
 // The all-day row when a day has nothing on it: low, but easy to drop a task on.
 private val ALL_DAY_EMPTY = 20.dp
 
+/** One line of the all-day row: a 20 dp chip and the 2 dp gap below it. */
+private val ALL_DAY_LINE = 22.dp
+
 /** One block in a day column. */
 private data class Block(val key: String, val start: Long, val end: Long, val event: CalEvent? = null, val task: Task? = null, val noEnd: Boolean = false)
 
@@ -415,18 +418,32 @@ fun TimeGrid(
             // empty), so a drag never moves the hours under the finger, and it is the only place
             // that plans a dropped task for the whole day (as on Windows); it is outlined while a
             // task is dragged.
+            // An item on several of the days is one bar across them, as in the month view and
+            // Google Calendar (Wim, 2026-12-05); each takes the lowest free line.
             val allDay = shown.map { day -> allDayItems(day, model) }
+            val bars = MonthLayout.week(allDay, Int.MAX_VALUE) { (e, t) -> e?.key ?: "task:${t?.id}" }.bars
+            val lines = (bars.maxOfOrNull { it.line } ?: -1) + 1
+            val rowH = if (lines == 0) ALL_DAY_EMPTY else ALL_DAY_LINE * lines - 2.dp
             Row(Modifier.fillMaxWidth().padding(bottom = 2.dp).onGloballyPositioned { allDayRow[0] = it }) {
                 Spacer(Modifier.width(GUTTER))
                 SlidingDays(shift, colW * shown.size) {
-                    shown.forEachIndexed { i, day ->
-                        Column(
-                            Modifier.width(colW).heightIn(min = ALL_DAY_EMPTY).padding(horizontal = 1.dp)
-                                .then(if (draggingTask) Modifier.dashedBorder(MaterialTheme.colorScheme.outline, 6.dp) else Modifier)
-                                .background(if (hitAllDay == day) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(6.dp)),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            allDay[i].forEach { (e, t) -> AllDayChip(e, t, day, model, drag, onOpenEvent, onOpenTask) }
+                    Box(Modifier.width(colW * shown.size).height(rowH)) {
+                        Row {
+                            shown.forEach { day ->
+                                Box(
+                                    Modifier.width(colW).height(rowH).padding(horizontal = 1.dp)
+                                        .then(if (draggingTask) Modifier.dashedBorder(MaterialTheme.colorScheme.outline, 6.dp) else Modifier)
+                                        .background(if (hitAllDay == day) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(6.dp)),
+                                )
+                            }
+                        }
+                        bars.forEach { bar ->
+                            val (e, t) = bar.item
+                            AllDayChip(
+                                e, t, shown[bar.last], model, drag, onOpenEvent, onOpenTask,
+                                Modifier.offset(x = colW * bar.first + 1.dp, y = ALL_DAY_LINE * bar.line)
+                                    .width(colW * (bar.last - bar.first + 1) - 2.dp),
+                            )
                         }
                     }
                 }
@@ -623,6 +640,7 @@ private fun AllDayChip(
     drag: DragController,
     onOpenEvent: (CalEvent) -> Unit,
     onOpenTask: (Task) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val zone = model.zone
     val past = (e?.end ?: Dates.startOfDay(day.plusDays(1), zone)) <= model.now
@@ -634,7 +652,7 @@ private fun AllDayChip(
         overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp))
+        modifier = modifier.height(ALL_DAY_LINE - 2.dp).clip(RoundedCornerShape(4.dp))
             .background(fill).border(if (e != null) 1.dp else 1.5.dp, color, RoundedCornerShape(4.dp))
             .clickable { if (e != null) onOpenEvent(e) else t?.let(onOpenTask) }
             .then(if (t != null) Modifier.dragSource(drag) { DragItem.TaskItem(t, null) } else Modifier)

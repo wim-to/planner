@@ -190,7 +190,11 @@ textarea.input { min-height: 72px; resize: vertical; }
 .allday.is-empty .cell { min-height: 20px; }
 /* While a task is dragged, the all-day row shows where a whole-day drop goes. */
 body.dragging-task .allday .cell { outline: 1px dashed var(--border-strong); outline-offset: -3px; border-radius: var(--r-s); }
-.allday .cell { border-left: 1px solid var(--border); padding: 2px; min-height: 28px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.allday .cell { grid-row: 1; border-left: 1px solid var(--border); padding: 2px; min-height: max(28px, calc(var(--lines, 0) * 22px + 2px)); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.allday .gutter-label { grid-row: 1; }
+/* Over the day cells: the all-day items, an item on several days as one bar. */
+.allday-bars { grid-row: 1; grid-column: 2 / -1; position: relative; pointer-events: none; }
+.allday-bars .mbar { pointer-events: auto; }
 .gutter-label { font-size: 11px; color: var(--text-2); padding: 4px 6px; text-align: right; }
 .scroller { flex: 1; overflow: auto; position: relative; min-height: 0; scrollbar-gutter: stable; }
 /* The day header and all-day row keep the same gutter as the scrolling grid below, so their columns line up. */
@@ -258,10 +262,16 @@ select.view-sel { width: auto; flex: none; }
 .drop-hint.merge { border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
 .drop-hint-label { position: absolute; bottom: 2px; left: 4px; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; background: var(--text); color: var(--surface); white-space: nowrap; }
 .block.snap-target { outline: 2px solid var(--c); outline-offset: 1px; box-shadow: 0 0 0 5px color-mix(in srgb, var(--c) 25%, transparent); }
-.month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); flex: 1; overflow: auto; scrollbar-gutter: stable; grid-auto-rows: minmax(96px, 1fr); }
-.mcell { border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 4px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.month { display: flex; flex-direction: column; flex: 1; overflow: auto; scrollbar-gutter: stable; }
+/* A week: its 7 day cells, and the items over them (absolutely placed, an item on several days as one bar). */
+.mweek { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); flex: 1 1 0; min-height: 96px; }
+.mbar { position: absolute; height: 20px; display: flex; min-width: 0; }
+.mbar .chip-ev { height: 20px; line-height: 16px; }
+.mcell { border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 4px; display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow: hidden; }
+/* Fixed heights, so the number of chips that fit a cell can be worked out (lib/monthCells.js). */
+.mbar.planned-toggle { padding: 0 2px; text-align: left; display: block; }
 .mcell.other { background: var(--surface-2); }
-.mcell .mnum { border: 0; background: transparent; font-weight: 600; font-size: 12px; align-self: flex-start; padding: 2px 6px; border-radius: 12px; }
+.mcell .mnum { border: 0; background: transparent; font-weight: 600; font-size: 12px; align-self: flex-start; height: 20px; flex: none; padding: 0 6px; border-radius: 10px; }
 .mcell.today .mnum { background: var(--accent-strong); color: var(--on-accent); }
 .mcell.drop-target, .cell.drop-target, .col.drop-target { background-color: color-mix(in srgb, var(--accent) 10%, transparent); }
 /* While a task is dragged: the slots and meetings it can go into get an outline, the one under the pointer a stronger one (as on Android). */
@@ -425,8 +435,8 @@ kbd { font: 12px var(--font); border: 1px solid var(--border-strong); border-bot
   .main-tabs [role=tab] { padding: 0 8px; min-height: 40px; }
   .main-tabs [role=tab][aria-selected='true']::after { left: 8px; right: 8px; }
   .board-body .bucket { width: min(300px, calc(100vw - 48px)); }
-  .month { grid-auto-rows: minmax(64px, 1fr); }
-  .mcell .chip-ev { font-size: 11px; }
+  .mweek { min-height: 64px; }
+  .mbar .chip-ev { font-size: 11px; }
   /* Tijd's bar: title, total and buttons on the first line, the period choice on its own line under it. */
   .cal-head > select.view-sel { flex: none; max-width: none; }
   /* Tijd's cards: the whole description (it wraps), the duration under it. */

@@ -408,7 +408,6 @@
     <string name="timer_discard_body">Questo tempo non viene registrato: la pagina finisce nel cestino di Notion.</string>
     <string name="timer_description_title">Serve una descrizione</string>
     <string name="timer_needs_description">Aggiungi una descrizione nell’app per fermare questo timer.</string>
-    <string name="day_no_events">Nessun evento</string>
     <string name="event_add">Aggiungi evento</string>
     <string name="time_db_change">Altro database</string>
     <string name="time_not_time_db">%1$s non ha un campo data e uno stato, quindi non può contenere voci di tempo.</string>

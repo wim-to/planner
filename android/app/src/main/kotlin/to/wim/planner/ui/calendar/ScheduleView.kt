@@ -6,6 +6,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
@@ -78,6 +80,7 @@ fun ScheduleView(
     onOpenTask: (Task) -> Unit,
     onEndReached: () -> Unit,
     onStartReached: () -> Boolean,
+    toToday: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -87,6 +90,16 @@ fun ScheduleView(
     val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
     val today = Dates.dayOf(model.now, model.zone)
     val list = Agenda.schedule(days, today, input, model.state.membership, model.settings, model.zone) { model.eventsLoaded(it) }
+    // Vandaag tapped: back to today's row once it is in the list (its days may still be loading).
+    // A tap seen before the list was shown is not repeated, so turning the phone keeps its place.
+    var todayDone by rememberSaveable { mutableIntStateOf(toToday) }
+    val todayAt = ScheduleJump.index(list.map { it.first }, today)
+    LaunchedEffect(toToday, todayAt) {
+        if (toToday != todayDone && todayAt >= 0) {
+            listState.scrollToItem(todayAt)
+            todayDone = toToday
+        }
+    }
     // Earlier weeks come in above; every row is keyed by its day, so the day at the top stays in
     // place. Asked at most once a second (a pull reports many scroll steps).
     var askedAt by remember { mutableLongStateOf(0L) }
@@ -219,3 +232,9 @@ private fun ScheduleItem(a: AgendaItem, model: CalendarModel, onOpenEvent: (CalE
     }
 }
 
+
+/** Where Vandaag scrolls the Planning list to (plain, so it is unit tested). */
+object ScheduleJump {
+    /** The row of [today] in the list's [days], or of the first day after it; -1 when the list has neither. */
+    fun index(days: List<LocalDate>, today: LocalDate): Int = days.indexOfFirst { !it.isBefore(today) }
+}

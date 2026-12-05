@@ -557,16 +557,12 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     PullToRefreshBox(isRefreshing = state.loading && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
                         when (view.view) {
                             CalView.MONTH -> PeriodSwipe(enabled = !drag.dragging, onStep = vm::step, modifier = Modifier.fillMaxSize()) {
-                                MonthView(
-                                    days, view.anchor, view.anchor, model, drag,
-                                    onSelect = vm::setAnchor, onOpenDay = vm::openDay, onOpenEvent = openEvent, onOpenTask = openTask,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
+                                MonthView(days, view.anchor, model, drag, onOpenDay = vm::openDay, modifier = Modifier.fillMaxSize())
                             }
                             // Planning scrolls on and on downwards, as Google Calendar's schedule: no sideways steps.
                             CalView.SCHEDULE -> ScheduleView(
                                 days, model, onOpenDay = vm::openDay, onOpenEvent = openEvent, onOpenTask = openTask,
-                                onEndReached = vm::extendSchedule, onStartReached = vm::earlierSchedule, modifier = Modifier.fillMaxSize(),
+                                onEndReached = vm::extendSchedule, onStartReached = vm::earlierSchedule, toToday = view.todayRequest, modifier = Modifier.fillMaxSize(),
                             )
                             // Day, 3 days and week slide their day columns themselves, the hours stay put.
                             else -> TimeGrid(
@@ -635,6 +631,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             }
             // Back on Taken or Tijd goes to Kalender, the first tab.
             BackHandler(main != MainTab.CALENDAR) { vm.setMain(MainTab.CALENDAR) }
+            // A day opened from the week or month: Back returns there (as Google Calendar).
+            BackHandler(main == MainTab.CALENDAR && view.backTo != null) { vm.back() }
             var sheetAreaHeight by remember { mutableIntStateOf(0) }
 
             if (wide) {

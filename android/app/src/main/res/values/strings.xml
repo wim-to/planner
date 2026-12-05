@@ -405,7 +405,6 @@
     <string name="timer_discard_body">This time is not recorded: the page goes to the trash in Notion.</string>
     <string name="timer_description_title">Description needed</string>
     <string name="timer_needs_description">Add a description in the app to stop this timer.</string>
-    <string name="day_no_events">No events</string>
     <string name="event_add">Add event</string>
     <string name="time_db_change">Other database</string>
     <string name="time_not_time_db">%1$s has no date and status field, so it cannot hold time entries.</string>
