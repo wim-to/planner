@@ -74,10 +74,12 @@ export function Field({ label, children, place, hint, icon = null, labelId = nul
  * The title of an item, edited in place as the panel's heading (an event, a task, a new item; Wim,
  * 2026-12-05: the same on every panel and on the phone). `placeholder` names it while it is empty.
  */
-export function TitleInput({ value, onChange, label, placeholder, readOnly = false, disabled = false, autoFocus = false, required = false, inputRef }) {
+export function TitleInput({ value, onChange, label, placeholder, readOnly = false, disabled = false, autoFocus = false, required = false, inputRef, onBlur, onKeyDown }) {
     return (
         <input
             ref={inputRef}
+            onBlur={onBlur}
+            onKeyDown={onKeyDown}
             className="title-edit"
             required={required}
             aria-label={label}
@@ -277,6 +279,25 @@ export function PlaceIcon({ place }) {
                 glyphs[place]
             )}
         </span>
+    );
+}
+
+/**
+ * The one line under an item's title that says which project it belongs to and where it is kept
+ * (docs/ui-rules.md): the project's square and name, then the service's icon. The same on a task,
+ * a time entry and a Toggl entry, and on the phone (`ProjectLine` in Common.kt).
+ */
+export function ProjectLine({ project, place }) {
+    return (
+        <div className="row muted small project-line">
+            <span
+                className="sq"
+                style={{ "--c": project ? project.color : undefined }}
+                aria-hidden="true"
+            />
+            <span className="ellipsis">{project ? project.name : ""}</span>
+            {place && <PlaceIcon place={place} />}
+        </div>
     );
 }
 

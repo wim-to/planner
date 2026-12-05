@@ -185,7 +185,7 @@ switch on Android 12+ (device-only, off by default).
   the time entries on a task's screen: the title over the project's dot and name, then remove (×)
   and the drag handle at the row's end; a lifted row takes surfaceContainerHighest. The task picker behind "Taak toevoegen" / "Taak koppelen" shows each task's
   project dot, project and planning, as Taken does.
-- A task row in Taken (Android, and Windows/web after "Ingepland op") shows its planning as the day with start and end ("za 5 dec 10:00–11:00", only
+- A task row in Taken (Android and Windows/web, after the calendar-check icon, no words) shows its planning as the day with start and end ("za 5 dec 10:00–11:00", only
   the start for a task that keeps no end); the project, deadline and planning wrap onto a second
   line when they don't fit, so the project's name is never cut to nothing.
 - Large text (Android's font size): rows give the title the room first. The hour labels of the day

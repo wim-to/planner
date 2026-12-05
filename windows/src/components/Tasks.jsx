@@ -213,13 +213,11 @@ export function TaskCard({ task }) {
                     {task.ps && (
                         <span className="with-icon planned-at">
                             <CalendarCheckmark16Regular aria-hidden="true" />
-                            {t("task.plannedAt", {
-                                when: plannedLabel(
-                                    task,
-                                    (d) => fmtDate(d, locale),
-                                    fmtTime,
-                                ),
-                            })}
+                            {plannedLabel(
+                                task,
+                                (d) => fmtDate(d, locale),
+                                fmtTime,
+                            )}
                         </span>
                     )}
                 </div>
