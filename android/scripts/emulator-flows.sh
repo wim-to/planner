@@ -710,8 +710,9 @@ check_tap tasks-filter "Taken filteren" --contains
 check_steady tasks-filter-still Klaar
 back
 check_tap new-task "Nieuwe taak"
-check_steady new-task-still Sluiten
-check_tap new-task-close Sluiten
+# The new-task sheet closes with Annuleren (2026-12-05, PR #122).
+check_steady new-task-still Annuleren
+check_tap new-task-close Annuleren
 check_tap time Tijd --last
 check_tap time-filter "Tijd filteren" --contains
 check_steady time-filter-still Klaar
@@ -785,7 +786,7 @@ for scale in 1.0 2.0; do
   check_tap all-day-$scale "Hele dag" --last
   check_text day-tab-$scale "Hele dag"
   check_tap cancel-$scale Annuleren --last
-  check_tap close-$scale Sluiten --last
+  check_tap close-$scale Annuleren --last
 done
 adb shell settings put system font_scale 1.0
 sleep 2

@@ -1,555 +1,239 @@
 // The Google, Notion and ClickUp clients against a recorded fake `request`.
-import { test } from "node:test";
-import assert from "node:assert/strict";
-import {
-    createGoogle,
-    fromGoogle,
-    isNetworkError,
-    withAccount,
-} from "./google.js";
-import {
-    VIEW_TTL_MS,
-    assigneeProp,
-    createNotion,
-    parseSchema,
-    statusInfo,
-    taskFilter,
-    taskFromPage,
-} from "./notion.js";
-import {
-    createClickUp,
-    dueFromClickUp,
-    dueToClickUp,
-    taskFromClickUp,
-} from "./clickup.js";
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createGoogle, fromGoogle, isNetworkError, withAccount } from './google.js';
+import { VIEW_TTL_MS, assigneeProp, createNotion, parseSchema, statusInfo, taskFilter, taskFromPage } from './notion.js';
+import { createClickUp, dueFromClickUp, dueToClickUp, taskFromClickUp } from './clickup.js';
 
-process.env.TZ = "Europe/Brussels";
+process.env.TZ = 'Europe/Brussels';
 
 function fake(answers) {
-    const calls = [];
-    const request = async (service, req) => {
-        calls.push({ service, ...req });
-        const a = answers.shift();
-        return typeof a === "function" ? a(req) : a;
-    };
-    return { request, calls };
+  const calls = [];
+  const request = async (service, req) => {
+    calls.push({ service, ...req });
+    const a = answers.shift();
+    return typeof a === 'function' ? a(req) : a;
+  };
+  return { request, calls };
 }
 
-test("Google: events are paged and read; writes never notify guests by default", async () => {
-    const { request, calls } = fake([
-        {
-            status: 200,
-            data: {
-                items: [
-                    {
-                        id: "a",
-                        summary: "A",
-                        start: { dateTime: "2026-11-28T09:00:00+01:00" },
-                        end: { dateTime: "2026-11-28T10:00:00+01:00" },
-                    },
-                ],
-                nextPageToken: "p2",
-            },
-        },
-        {
-            status: 200,
-            data: {
-                items: [
-                    { id: "b", status: "cancelled", start: {} },
-                    {
-                        id: "c",
-                        start: { date: "2026-11-29" },
-                        end: { date: "2026-11-30" },
-                        attendees: [
-                            { self: true, responseStatus: "declined" },
-                            { email: "x@y" },
-                        ],
-                    },
-                ],
-            },
-        },
-        {
-            status: 200,
-            data: {
-                id: "n",
-                start: { dateTime: "2026-11-28T09:00:00+01:00" },
-                end: { dateTime: "2026-11-28T10:00:00+01:00" },
-            },
-        },
-        { status: 404, data: { error: { message: "Not Found" } } },
-    ]);
-    const g = createGoogle(request);
-    const evs = await g.events(
-        "wim@x.be",
-        new Date(2026, 10, 23),
-        new Date(2026, 10, 30),
-    );
-    assert.deepEqual(
-        evs.map((e) => e.id),
-        ["a", "c"],
-    );
-    assert.equal(calls[0].path, "calendars/wim%40x.be/events");
-    assert.deepEqual(calls[0].query.eventTypes, [
-        "default",
-        "outOfOffice",
-        "focusTime",
-        "fromGmail",
-    ]);
-    assert.equal(calls[1].query.pageToken, "p2");
-    assert.equal(evs[1].allDay, true);
-    assert.equal(evs[1].hasGuests, true);
-    assert.equal(evs[1].selfDeclined, true);
-    await g.patch("c1", "n", { summary: "x" });
-    assert.equal(calls[2].query.sendUpdates, "none");
-    assert.equal(await g.event("c1", "gone"), null);
+test('Google: events are paged and read; writes never notify guests by default', async () => {
+  const { request, calls } = fake([
+    { status: 200, data: { items: [{ id: 'a', summary: 'A', start: { dateTime: '2026-11-28T09:00:00+01:00' }, end: { dateTime: '2026-11-28T10:00:00+01:00' } }], nextPageToken: 'p2' } },
+    { status: 200, data: { items: [{ id: 'b', status: 'cancelled', start: {} }, { id: 'c', start: { date: '2026-11-29' }, end: { date: '2026-11-30' }, attendees: [{ self: true, responseStatus: 'declined' }, { email: 'x@y' }] }] } },
+    { status: 200, data: { id: 'n', start: { dateTime: '2026-11-28T09:00:00+01:00' }, end: { dateTime: '2026-11-28T10:00:00+01:00' } } },
+    { status: 404, data: { error: { message: 'Not Found' } } },
+  ]);
+  const g = createGoogle(request);
+  const evs = await g.events('wim@x.be', new Date(2026, 10, 23), new Date(2026, 10, 30));
+  assert.deepEqual(evs.map((e) => e.id), ['a', 'c']);
+  assert.equal(calls[0].path, 'calendars/wim%40x.be/events');
+  assert.deepEqual(calls[0].query.eventTypes, ['default', 'outOfOffice', 'focusTime', 'fromGmail']);
+  assert.equal(calls[1].query.pageToken, 'p2');
+  assert.equal(evs[1].allDay, true);
+  assert.equal(evs[1].hasGuests, true);
+  assert.equal(evs[1].selfDeclined, true);
+  await g.patch('c1', 'n', { summary: 'x' });
+  assert.equal(calls[2].query.sendUpdates, 'none');
+  assert.equal(await g.event('c1', 'gone'), null);
 });
 
-test("Google: a new event with guests is inserted with its attendees; invitations only when asked", async () => {
-    const made = {
-        status: 200,
-        data: {
-            id: "n",
-            start: { dateTime: "2026-11-28T09:00:00+01:00" },
-            end: { dateTime: "2026-11-28T10:00:00+01:00" },
-            organizer: { self: true },
-            attendees: [
-                { email: "ik@x.be", self: true, organizer: true },
-                { email: "an@x.be" },
-            ],
-        },
-    };
-    const { request, calls } = fake([made, made]);
-    const g = createGoogle(request);
-    const body = { summary: "Overleg", attendees: [{ email: "an@x.be" }] };
-    const ev = await g.insert("ik@x.be", body);
-    assert.equal(calls[0].method, "POST");
-    assert.equal(calls[0].query.sendUpdates, "none");
-    assert.deepEqual(calls[0].body.attendees, [{ email: "an@x.be" }]);
-    assert.equal(ev.hasGuests, true);
-    assert.equal(ev.organizerSelf, true);
-    await g.insert("ik@x.be", body, "all");
-    assert.equal(calls[1].query.sendUpdates, "all");
+test('Google: a new event with guests is inserted with its attendees; invitations only when asked', async () => {
+  const made = { status: 200, data: { id: 'n', start: { dateTime: '2026-11-28T09:00:00+01:00' }, end: { dateTime: '2026-11-28T10:00:00+01:00' }, organizer: { self: true }, attendees: [{ email: 'ik@x.be', self: true, organizer: true }, { email: 'an@x.be' }] } };
+  const { request, calls } = fake([made, made]);
+  const g = createGoogle(request);
+  const body = { summary: 'Overleg', attendees: [{ email: 'an@x.be' }] };
+  const ev = await g.insert('ik@x.be', body);
+  assert.equal(calls[0].method, 'POST');
+  assert.equal(calls[0].query.sendUpdates, 'none');
+  assert.deepEqual(calls[0].body.attendees, [{ email: 'an@x.be' }]);
+  assert.equal(ev.hasGuests, true);
+  assert.equal(ev.organizerSelf, true);
+  await g.insert('ik@x.be', body, 'all');
+  assert.equal(calls[1].query.sendUpdates, 'all');
 });
 
-test("Google: an event with only the user as attendee has no guests", () => {
-    const e = fromGoogle(
-        {
-            id: "x",
-            start: { dateTime: "2026-11-28T09:00:00Z" },
-            end: { dateTime: "2026-11-28T10:00:00Z" },
-            attendees: [{ self: true }],
-        },
-        "c",
-    );
-    assert.equal(e.hasGuests, false);
+test('Google: an event with only the user as attendee has no guests', () => {
+  const e = fromGoogle({ id: 'x', start: { dateTime: '2026-11-28T09:00:00Z' }, end: { dateTime: '2026-11-28T10:00:00Z' }, attendees: [{ self: true }] }, 'c');
+  assert.equal(e.hasGuests, false);
 });
 
 const DB = {
-    id: "db1",
-    title: [{ plain_text: "Taken" }],
-    properties: {
-        Naam: { id: "t", type: "title", title: {} },
-        Status: {
-            id: "s",
-            type: "status",
-            status: {
-                options: [
-                    { id: "1", name: "Te doen" },
-                    { id: "2", name: "Klaar" },
-                ],
-                groups: [
-                    { name: "To-do", option_ids: ["1"] },
-                    { name: "Complete", option_ids: ["2"] },
-                ],
-            },
-        },
-        Gepland: { id: "g", type: "date", date: {} },
-        Deadline: { id: "d", type: "date", date: {} },
-    },
+  id: 'db1',
+  title: [{ plain_text: 'Taken' }],
+  properties: {
+    Naam: { id: 't', type: 'title', title: {} },
+    Status: { id: 's', type: 'status', status: { options: [{ id: '1', name: 'Te doen' }, { id: '2', name: 'Klaar' }], groups: [{ name: 'To-do', option_ids: ['1'] }, { name: 'Complete', option_ids: ['2'] }] } },
+    Gepland: { id: 'g', type: 'date', date: {} },
+    Deadline: { id: 'd', type: 'date', date: {} },
+  },
 };
 
 test("Notion: properties follow the database's first view, remembered for half an hour", async () => {
-    const id = "11111111-2222-3333-4444-555555555555";
-    const view = {
-        status: 200,
-        data: {
-            object: "view",
-            id: "v1",
-            configuration: {
-                type: "table",
-                properties: [
-                    { property_name: "Naam" },
-                    { property_name: "Deadline", visible: false },
-                    { property_name: "Status" },
-                ],
-            },
-        },
-    };
-    const { request, calls } = fake([
-        { status: 200, data: DB },
-        { status: 200, data: { results: [{ object: "view", id: "v1" }] } },
-        view,
-        { status: 200, data: DB },
-        { status: 200, data: DB },
-        { status: 200, data: { results: [] } },
-    ]);
-    let t = 0;
-    const notion = createNotion(request, { now: () => t, cache: new Map() });
-    const schema = await notion.schema(id);
-    assert.deepEqual(
-        schema.props.map((p) => p.name),
-        ["Naam", "Deadline", "Status", "Gepland"],
-    );
-    assert.deepEqual(calls[1], {
-        service: "notion",
-        path: "views",
-        query: { database_id: id.replace(/-/g, ""), page_size: 1 },
-    });
-    assert.equal(calls[2].path, "views/v1");
-    t = VIEW_TTL_MS - 1;
-    await notion.schema(id);
-    assert.equal(
-        calls.length,
-        4,
-        "the order is remembered: only the database is read",
-    );
-    t = VIEW_TTL_MS;
-    const again = await notion.schema(id);
-    assert.equal(calls.length, 6);
-    assert.deepEqual(
-        again.props.map((p) => p.name),
-        ["Naam", "Status", "Gepland", "Deadline"],
-        "no view: Notion's own order",
-    );
+  const id = '11111111-2222-3333-4444-555555555555';
+  const view = { status: 200, data: { object: 'view', id: 'v1', configuration: { type: 'table', properties: [{ property_name: 'Naam' }, { property_name: 'Deadline', visible: false }, { property_name: 'Status' }] } } };
+  const { request, calls } = fake([{ status: 200, data: DB }, { status: 200, data: { results: [{ object: 'view', id: 'v1' }] } }, view, { status: 200, data: DB }, { status: 200, data: DB }, { status: 200, data: { results: [] } }]);
+  let t = 0;
+  const notion = createNotion(request, { now: () => t, cache: new Map() });
+  const schema = await notion.schema(id);
+  assert.deepEqual(schema.props.map((p) => p.name), ['Naam', 'Deadline', 'Status', 'Gepland']);
+  assert.deepEqual(calls[1], { service: 'notion', path: 'views', query: { database_id: id.replace(/-/g, ''), page_size: 1 } });
+  assert.equal(calls[2].path, 'views/v1');
+  t = VIEW_TTL_MS - 1;
+  await notion.schema(id);
+  assert.equal(calls.length, 4, 'the order is remembered: only the database is read');
+  t = VIEW_TTL_MS;
+  const again = await notion.schema(id);
+  assert.equal(calls.length, 6);
+  assert.deepEqual(again.props.map((p) => p.name), ['Naam', 'Status', 'Gepland', 'Deadline'], "no view: Notion's own order");
 });
 
 test("Notion: a refused view keeps Notion's own order", async () => {
-    const { request } = fake([
-        { status: 200, data: DB },
-        { status: 404, data: { code: "object_not_found" } },
-    ]);
-    const schema = await createNotion(request, { cache: new Map() }).schema(
-        "11111111222233334444555555555555",
-    );
-    assert.deepEqual(schema.props, parseSchema(DB).props);
+  const { request } = fake([{ status: 200, data: DB }, { status: 404, data: { code: 'object_not_found' } }]);
+  const schema = await createNotion(request, { cache: new Map() }).schema('11111111222233334444555555555555');
+  assert.deepEqual(schema.props, parseSchema(DB).props);
 });
 
-test("Notion: schema, complete statuses filtered out, paging, task fields", async () => {
-    const schema = parseSchema(DB);
-    assert.deepEqual(statusInfo(schema).done, ["Klaar"]);
-    const page = (id) => ({
-        id,
-        url: `https://www.notion.so/${id}`,
-        properties: {
-            Naam: { title: [{ plain_text: `T${id}` }] },
-            Status: { status: { name: "Te doen" } },
-            Gepland: {
-                date: {
-                    start: "2026-11-28T09:00:00+01:00",
-                    end: "2026-11-28T10:00:00+01:00",
-                },
-            },
-            Deadline: { date: { start: "2026-11-30" } },
-        },
-    });
-    const { request, calls } = fake([
-        {
-            status: 200,
-            data: { results: [page("a")], has_more: true, next_cursor: "c2" },
-        },
-        { status: 200, data: { results: [page("b")], has_more: false } },
-    ]);
-    const tasks = await createNotion(request).tasks(
-        { type: "notion", db: "db1" },
-        schema,
-        "p1",
-    );
-    assert.deepEqual(calls[0].body.filter, {
-        and: [{ property: "Status", status: { does_not_equal: "Klaar" } }],
-    });
-    assert.equal(calls[1].body.start_cursor, "c2");
-    assert.equal(tasks.length, 2);
-    assert.equal(tasks[0].ps, "2026-11-28T09:00:00+01:00");
-    assert.equal(tasks[0].deadline, "2026-11-30");
-    assert.equal(tasks[0].planningProp, "Gepland");
-    assert.equal(tasks[0].key, "notion:a");
+test('Notion: schema, complete statuses filtered out, paging, task fields', async () => {
+  const schema = parseSchema(DB);
+  assert.deepEqual(statusInfo(schema).done, ['Klaar']);
+  const page = (id) => ({ id, url: `https://www.notion.so/${id}`, properties: { Naam: { title: [{ plain_text: `T${id}` }] }, Status: { status: { name: 'Te doen' } }, Gepland: { date: { start: '2026-11-28T09:00:00+01:00', end: '2026-11-28T10:00:00+01:00' } }, Deadline: { date: { start: '2026-11-30' } } } });
+  const { request, calls } = fake([
+    { status: 200, data: { results: [page('a')], has_more: true, next_cursor: 'c2' } },
+    { status: 200, data: { results: [page('b')], has_more: false } },
+  ]);
+  const tasks = await createNotion(request).tasks({ type: 'notion', db: 'db1' }, schema, 'p1');
+  assert.deepEqual(calls[0].body.filter, { and: [{ property: 'Status', status: { does_not_equal: 'Klaar' } }] });
+  assert.equal(calls[1].body.start_cursor, 'c2');
+  assert.equal(tasks.length, 2);
+  assert.equal(tasks[0].ps, '2026-11-28T09:00:00+01:00');
+  assert.equal(tasks[0].deadline, '2026-11-30');
+  assert.equal(tasks[0].planningProp, 'Gepland');
+  assert.equal(tasks[0].key, 'notion:a');
 });
 
-test("Notion: a task in a complete status is marked done", () => {
-    const schema = parseSchema(DB);
-    const t = taskFromPage(
-        { id: "x", properties: { Status: { status: { name: "Klaar" } } } },
-        {
-            schema,
-            fields: { planning: null, deadline: null },
-            projectId: "p",
-            status: statusInfo(schema),
-        },
-    );
-    assert.equal(t.done, true);
+test('Notion: a task in a complete status is marked done', () => {
+  const schema = parseSchema(DB);
+  const t = taskFromPage({ id: 'x', properties: { Status: { status: { name: 'Klaar' } } } }, { schema, fields: { planning: null, deadline: null }, projectId: 'p', status: statusInfo(schema) });
+  assert.equal(t.done, true);
 });
 
-test("ClickUp: date-only due dates at 00:00/04:00 in the account zone; written at 04:00", () => {
-    const tz = "America/New_York";
-    const four = Date.UTC(2026, 10, 28, 9, 0);
-    assert.equal(dueFromClickUp(String(four), tz), "2026-11-28");
-    assert.equal(
-        dueFromClickUp(String(Date.UTC(2026, 10, 28, 15, 30)), tz),
-        "2026-11-28T15:30:00.000Z",
-    );
-    assert.deepEqual(dueToClickUp("2026-11-28", tz), {
-        due_date: four,
-        due_date_time: false,
-    });
-    assert.deepEqual(dueToClickUp(null, tz), {
-        due_date: null,
-        due_date_time: false,
-    });
+test('ClickUp: date-only due dates at 00:00/04:00 in the account zone; written at 04:00', () => {
+  const tz = 'America/New_York';
+  const four = Date.UTC(2026, 10, 28, 9, 0);
+  assert.equal(dueFromClickUp(String(four), tz), '2026-11-28');
+  assert.equal(dueFromClickUp(String(Date.UTC(2026, 10, 28, 15, 30)), tz), '2026-11-28T15:30:00.000Z');
+  assert.deepEqual(dueToClickUp('2026-11-28', tz), { due_date: four, due_date_time: false });
+  assert.deepEqual(dueToClickUp(null, tz), { due_date: null, due_date_time: false });
 });
 
-test("ClickUp: tasks per level with my assignee filter; planning from the synced plans", async () => {
-    const { request, calls } = fake([
-        {
-            status: 200,
-            data: {
-                tasks: [
-                    {
-                        id: "t1",
-                        name: "Bug",
-                        status: { status: "open", type: "open" },
-                        due_date: null,
-                    },
-                ],
-                last_page: true,
-            },
-        },
-        { status: 200, data: { tasks: [], last_page: true } },
-        { status: 200, data: { tasks: [], last_page: true } },
-        { status: 500, data: { err: "x" } },
-    ]);
-    const cu = createClickUp(request);
-    const raw = await cu.tasks(
-        { level: "list", id: "L", mine: true },
-        { userId: 7, teams: [] },
-    );
-    assert.equal(calls[0].path, "list/L/task");
-    assert.deepEqual(calls[0].query["assignees[]"], [7]);
-    assert.equal(calls[0].query.include_closed, false);
-    await cu.tasks(
-        { level: "list", id: "L", mine: false, openOnly: false },
-        { userId: 7, teams: [] },
-    );
-    assert.equal(calls[1].query.include_closed, true);
-    calls.splice(1, 1);
-    await cu.tasks(
-        { level: "space", id: "S", mine: false },
-        { userId: 7, teams: [{ id: "1" }, { id: "2" }] },
-    );
-    assert.deepEqual(calls[1].query["space_ids[]"], ["S"]);
-    assert.equal(calls[1].query["assignees[]"], undefined);
-    const task = taskFromClickUp(raw[0], {
-        projectId: "p",
-        plans: { t1: { ps: "2026-11-28", pe: null } },
-        tz: "Europe/Brussels",
-    });
-    assert.equal(task.key, "clickup:t1");
-    assert.equal(task.ps, "2026-11-28");
-    assert.equal(task.url, "https://app.clickup.com/t/t1");
+test('ClickUp: tasks per level with my assignee filter; planning from the synced plans', async () => {
+  const { request, calls } = fake([
+    { status: 200, data: { tasks: [{ id: 't1', name: 'Bug', status: { status: 'open', type: 'open' }, due_date: null }], last_page: true } },
+    { status: 200, data: { tasks: [], last_page: true } },
+    { status: 200, data: { tasks: [], last_page: true } },
+    { status: 500, data: { err: 'x' } },
+  ]);
+  const cu = createClickUp(request);
+  const raw = await cu.tasks({ level: 'list', id: 'L', mine: true }, { userId: 7, teams: [] });
+  assert.equal(calls[0].path, 'list/L/task');
+  assert.deepEqual(calls[0].query['assignees[]'], [7]);
+  assert.equal(calls[0].query.include_closed, false);
+  await cu.tasks({ level: 'list', id: 'L', mine: false, openOnly: false }, { userId: 7, teams: [] });
+  assert.equal(calls[1].query.include_closed, true);
+  calls.splice(1, 1);
+  await cu.tasks({ level: 'space', id: 'S', mine: false }, { userId: 7, teams: [{ id: '1' }, { id: '2' }] });
+  assert.deepEqual(calls[1].query['space_ids[]'], ['S']);
+  assert.equal(calls[1].query['assignees[]'], undefined);
+  const task = taskFromClickUp(raw[0], { projectId: 'p', plans: { t1: { ps: '2026-11-28', pe: null } }, tz: 'Europe/Brussels' });
+  assert.equal(task.key, 'clickup:t1');
+  assert.equal(task.ps, '2026-11-28');
+  assert.equal(task.url, 'https://app.clickup.com/t/t1');
 });
 
-test("Notion: one query page keeps its own page size and sorts (the recent entries)", async () => {
-    const { request, calls } = fake([
-        {
-            status: 200,
-            data: { results: [{ id: "a" }], has_more: true, next_cursor: "c2" },
-        },
-    ]);
-    const body = {
-        filter: { property: "Status", status: { equals: "Klaar" } },
-        sorts: [{ property: "Datum", direction: "descending" }],
-        page_size: 15,
-    };
-    const pages = await createNotion(request).query("db1", body);
-    assert.deepEqual(pages, [{ id: "a" }]);
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].path, "databases/db1/query");
-    assert.deepEqual(calls[0].body, body);
+test('Notion: one query page keeps its own page size and sorts (the recent entries)', async () => {
+  const { request, calls } = fake([{ status: 200, data: { results: [{ id: 'a' }], has_more: true, next_cursor: 'c2' } }]);
+  const body = { filter: { property: 'Status', status: { equals: 'Klaar' } }, sorts: [{ property: 'Datum', direction: 'descending' }], page_size: 15 };
+  const pages = await createNotion(request).query('db1', body);
+  assert.deepEqual(pages, [{ id: 'a' }]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].path, 'databases/db1/query');
+  assert.deepEqual(calls[0].body, body);
 });
 
-test("isNetworkError: only a request that never got an answer (status 0)", async () => {
-    const offline = createGoogle(async () => ({
-        status: 0,
-        data: { error: "Failed to fetch" },
-    }));
-    const refused = createGoogle(async () => ({
-        status: 403,
-        data: { error: { message: "Forbidden" } },
-    }));
-    const e0 = await offline.calendars().catch((e) => e);
-    const e403 = await refused.calendars().catch((e) => e);
-    assert.equal(isNetworkError(e0), true);
-    assert.equal(isNetworkError(e403), false);
-    assert.equal(isNetworkError(null), false);
+test('isNetworkError: only a request that never got an answer (status 0)', async () => {
+  const offline = createGoogle(async () => ({ status: 0, data: { error: 'Failed to fetch' } }));
+  const refused = createGoogle(async () => ({ status: 403, data: { error: { message: 'Forbidden' } } }));
+  const e0 = await offline.calendars().catch((e) => e);
+  const e403 = await refused.calendars().catch((e) => e);
+  assert.equal(isNetworkError(e0), true);
+  assert.equal(isNetworkError(e403), false);
+  assert.equal(isNetworkError(null), false);
 });
 
-test("Google: calendars keep their access role", async () => {
-    const { request } = fake([
-        {
-            status: 200,
-            data: {
-                items: [
-                    {
-                        id: "ik@x.be",
-                        summary: "Ik",
-                        accessRole: "owner",
-                        primary: true,
-                    },
-                    { id: "an@x.be", summary: "An", accessRole: "writer" },
-                    {
-                        id: "jo@x.be",
-                        summary: "Jo",
-                        accessRole: "freeBusyReader",
-                    },
-                    {
-                        id: "feest@x.be",
-                        summary: "Feest",
-                        accessRole: "reader",
-                    },
-                ],
-            },
-        },
-    ]);
-    const g = createGoogle(request);
-    const cals = await g.calendars();
-    assert.deepEqual(
-        cals.map((c) => [c.accessRole, c.writable]),
-        [
-            ["owner", true],
-            ["writer", true],
-            ["freeBusyReader", false],
-            ["reader", false],
-        ],
-    );
+test('Google: calendars keep their access role', async () => {
+  const { request } = fake([
+    { status: 200, data: { items: [{ id: 'ik@x.be', summary: 'Ik', accessRole: 'owner', primary: true }, { id: 'an@x.be', summary: 'An', accessRole: 'writer' }, { id: 'jo@x.be', summary: 'Jo', accessRole: 'freeBusyReader' }, { id: 'feest@x.be', summary: 'Feest', accessRole: 'reader' }] } },
+  ]);
+  const g = createGoogle(request);
+  const cals = await g.calendars();
+  assert.deepEqual(cals.map((c) => [c.accessRole, c.writable]), [['owner', true], ['writer', true], ['freeBusyReader', false], ['reader', false]]);
 });
 
-test("Google: each account has its own calendar list; events go with the calendar’s account", async () => {
-    const ok = {
-        status: 200,
-        data: { items: [{ id: "x@y.be", summary: "X", accessRole: "owner" }] },
-    };
-    const { request, calls } = fake([
-        ok,
-        ok,
-        { status: 200, data: { items: [] } },
-        {
-            status: 200,
-            data: {
-                id: "n",
-                start: { date: "2026-11-28" },
-                end: { date: "2026-11-29" },
-            },
-        },
-    ]);
-    const g = createGoogle(request, {
-        acctOf: (calId) => (calId === "x@y.be" ? "a0123456789" : undefined),
-    });
-    assert.equal((await g.calendars())[0].acct, "main");
-    assert.equal((await g.calendars("a0123456789"))[0].acct, "a0123456789");
-    assert.equal(calls[0].acct, undefined);
-    assert.equal(calls[1].acct, "a0123456789");
-    await g.events("x@y.be", new Date(2026, 10, 23), new Date(2026, 10, 30));
-    assert.equal(calls[2].acct, "a0123456789");
-    await g.insert("ik@x.be", { summary: "a" });
-    assert.equal(calls[3].acct, undefined, "the main account");
-    assert.deepEqual(
-        await withAccount(async (service, req) => req, "a1111111111")(
-            "notion",
-            { path: "users" },
-        ),
-        { path: "users", acct: "a1111111111" },
-    );
+test('Google: each account has its own calendar list; events go with the calendar’s account', async () => {
+  const ok = { status: 200, data: { items: [{ id: 'x@y.be', summary: 'X', accessRole: 'owner' }] } };
+  const { request, calls } = fake([ok, ok, { status: 200, data: { items: [] } }, { status: 200, data: { id: 'n', start: { date: '2026-11-28' }, end: { date: '2026-11-29' } } }]);
+  const g = createGoogle(request, { acctOf: (calId) => (calId === 'x@y.be' ? 'a0123456789' : undefined) });
+  assert.equal((await g.calendars())[0].acct, 'main');
+  assert.equal((await g.calendars('a0123456789'))[0].acct, 'a0123456789');
+  assert.equal(calls[0].acct, undefined);
+  assert.equal(calls[1].acct, 'a0123456789');
+  await g.events('x@y.be', new Date(2026, 10, 23), new Date(2026, 10, 30));
+  assert.equal(calls[2].acct, 'a0123456789');
+  await g.insert('ik@x.be', { summary: 'a' });
+  assert.equal(calls[3].acct, undefined, 'the main account');
+  assert.deepEqual(await withAccount(async (service, req) => req, 'a1111111111')('notion', { path: 'users' }), { path: 'users', acct: 'a1111111111' });
 });
 
-test("Google: an event organized by the shared calendar itself counts as your own", () => {
-    const times = {
-        start: { dateTime: "2026-11-28T09:00:00Z" },
-        end: { dateTime: "2026-11-28T10:00:00Z" },
-    };
-    assert.equal(
-        fromGoogle(
-            { id: "x", ...times, organizer: { email: "an@x.be" } },
-            "an@x.be",
-        ).organizerSelf,
-        true,
-    );
-    assert.equal(
-        fromGoogle(
-            { id: "x", ...times, organizer: { email: "baas@x.be" } },
-            "an@x.be",
-        ).organizerSelf,
-        false,
-    );
+test('Google: an event organized by the shared calendar itself counts as your own', () => {
+  const times = { start: { dateTime: '2026-11-28T09:00:00Z' }, end: { dateTime: '2026-11-28T10:00:00Z' } };
+  assert.equal(fromGoogle({ id: 'x', ...times, organizer: { email: 'an@x.be' } }, 'an@x.be').organizerSelf, true);
+  assert.equal(fromGoogle({ id: 'x', ...times, organizer: { email: 'baas@x.be' } }, 'an@x.be').organizerSelf, false);
 });
 
 test('Notion tasks: not complete and, with "assigned to me", on the chosen or first people property', () => {
-    const schema = {
-        props: [
-            { name: "Status", type: "status" },
-            { name: "Eigenaar", type: "people" },
-            { name: "Wie", type: "people" },
-        ],
-    };
-    const status = { name: "Status", done: ["Klaar"] };
-    assert.deepEqual(taskFilter({}, schema, status, "me"), {
-        and: [{ property: "Status", status: { does_not_equal: "Klaar" } }],
-    });
-    // "Alleen onvoltooide taken" off: complete pages too, only the ones changed in the last 90 days.
-    const now = new Date("2026-12-03T12:00:00Z");
-    // Notion allows two levels of nesting: or > and > condition, never and > or > and (Wim's 2026-12-04 error).
-    const since = {
-        timestamp: "last_edited_time",
-        last_edited_time: { on_or_after: "2026-09-04T12:00:00.000Z" },
-    };
-    const notDone = { property: "Status", status: { does_not_equal: "Klaar" } };
-    assert.deepEqual(
-        taskFilter({ openOnly: false }, schema, status, null, now),
-        { or: [notDone, since] },
-    );
-    const two = { name: "Status", done: ["Klaar", "Geannuleerd"] };
-    const notCancelled = {
-        property: "Status",
-        status: { does_not_equal: "Geannuleerd" },
-    };
-    const me = { property: "Eigenaar", people: { contains: "me" } };
-    assert.deepEqual(
-        taskFilter({ openOnly: false, mine: true }, schema, two, "me", now),
-        { or: [{ and: [notDone, notCancelled, me] }, { and: [since, me] }] },
-    );
-    assert.equal(assigneeProp({}, schema), "Eigenaar");
-    assert.equal(assigneeProp({ assignee: "Wie" }, schema), "Wie");
-    assert.deepEqual(
-        taskFilter({ mine: true, assignee: "Wie" }, schema, status, "me")
-            .and[1],
-        { property: "Wie", people: { contains: "me" } },
-    );
-    // Without the person's id (an internal integration) the filter is left out.
-    assert.equal(taskFilter({ mine: true }, schema, null, null), undefined);
-    assert.deepEqual(taskFilter({ mine: true }, schema, null, "me"), {
-        and: [{ property: "Eigenaar", people: { contains: "me" } }],
-    });
+  const schema = { props: [{ name: 'Status', type: 'status' }, { name: 'Eigenaar', type: 'people' }, { name: 'Wie', type: 'people' }] };
+  const status = { name: 'Status', done: ['Klaar'] };
+  assert.deepEqual(taskFilter({}, schema, status, 'me'), { and: [{ property: 'Status', status: { does_not_equal: 'Klaar' } }] });
+  // "Alleen onvoltooide taken" off: complete pages too, only the ones changed in the last 90 days.
+  const now = new Date('2026-12-03T12:00:00Z');
+  // Notion allows two levels of nesting: or > and > condition, never and > or > and (Wim's 2026-12-04 error).
+  const since = { timestamp: 'last_edited_time', last_edited_time: { on_or_after: '2026-09-04T12:00:00.000Z' } };
+  const notDone = { property: 'Status', status: { does_not_equal: 'Klaar' } };
+  assert.deepEqual(taskFilter({ openOnly: false }, schema, status, null, now), { or: [notDone, since] });
+  const two = { name: 'Status', done: ['Klaar', 'Geannuleerd'] };
+  const notCancelled = { property: 'Status', status: { does_not_equal: 'Geannuleerd' } };
+  const me = { property: 'Eigenaar', people: { contains: 'me' } };
+  assert.deepEqual(taskFilter({ openOnly: false, mine: true }, schema, two, 'me', now), { or: [{ and: [notDone, notCancelled, me] }, { and: [since, me] }] });
+  assert.equal(assigneeProp({}, schema), 'Eigenaar');
+  assert.equal(assigneeProp({ assignee: 'Wie' }, schema), 'Wie');
+  assert.deepEqual(taskFilter({ mine: true, assignee: 'Wie' }, schema, status, 'me').and[1], { property: 'Wie', people: { contains: 'me' } });
+  // Without the person's id (an internal integration) the filter is left out.
+  assert.equal(taskFilter({ mine: true }, schema, null, null), undefined);
+  assert.deepEqual(taskFilter({ mine: true }, schema, null, 'me'), { and: [{ property: 'Eigenaar', people: { contains: 'me' } }] });
 });
 
-test("deleting a task: ClickUp deletes it, Notion archives the page", async () => {
-    const { request, calls } = fake([
-        { status: 200, data: {} },
-        { status: 200, data: { id: "pg", archived: true } },
-    ]);
-    await createClickUp(request).remove("86abc");
-    assert.equal(calls[0].method, "DELETE");
-    assert.equal(calls[0].path, "task/86abc");
-    assert.equal(calls[0].body, undefined);
-    await createNotion(request).archive("pg");
-    assert.equal(calls[1].method, "PATCH");
-    assert.equal(calls[1].path, "pages/pg");
-    assert.deepEqual(calls[1].body, { archived: true });
+test('deleting a task: ClickUp deletes it, Notion archives the page', async () => {
+  const { request, calls } = fake([
+    { status: 200, data: {} },
+    { status: 200, data: { id: 'pg', archived: true } },
+  ]);
+  await createClickUp(request).remove('86abc');
+  assert.equal(calls[0].method, 'DELETE');
+  assert.equal(calls[0].path, 'task/86abc');
+  assert.equal(calls[0].body, undefined);
+  await createNotion(request).archive('pg');
+  assert.equal(calls[1].method, 'PATCH');
+  assert.equal(calls[1].path, 'pages/pg');
+  assert.deepEqual(calls[1].body, { archived: true });
 });
