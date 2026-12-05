@@ -89,7 +89,7 @@ import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.DeadlineTimeButton
 import to.wim.planner.ui.components.Place
-import to.wim.planner.ui.components.DatePickerButton
+import to.wim.planner.ui.components.DateText
 import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.WhenRow
@@ -155,11 +155,11 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     val planAccess = remember(task, gtt) { vm.repo.planAccess(task) }
     // Google's deadline is known only through Google Tasks times, and Planner can't write it.
     val gtDeadline = task.kind == SourceKind.GTASKS && gtt?.connected == true
+    // No line for a day-only planning (no help text, docs/ui-rules.md): the fields show what can be set.
     val whenHint = when {
         task.kind != SourceKind.GTASKS -> null
         task.gOnly -> stringResource(R.string.gtasks_repeating_only)
         task.gRecurring -> stringResource(R.string.gtasks_repeating_when)
-        planAccess == GtaskTimes.Access.DAY -> stringResource(R.string.gtasks_day_only)
         else -> null
     }
     var schema by form::schema
@@ -419,7 +419,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                                 optionLabel = { it ?: stringResource(R.string.none) },
                                 onChoose = { values[p.name] = it },
                                 enabled = true,
-                            ) { LabeledValue(p.name, (values[p.name] as? String) ?: stringResource(R.string.none)) }
+                            ) { Text((values[p.name] as? String) ?: stringResource(R.string.none), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                             "multi_select" -> {
                                 val chosen = (values[p.name] as? List<*>).orEmpty().map { it.toString() }
                                 // A value no longer among the options stays in the menu, so it can be taken off.
@@ -445,8 +445,8 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                                 val minute = if (withTime) NewKinds.deadlineMinute(v, zone) else null
                                 val day = if (withTime) Dates.localDay(v, zone) else Dates.parseDay(v)
                                 FormRow(fieldIcon(p.type)) {
-                                    Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                                    DatePickerButton(p.name, day, if (v == null) stringResource(R.string.none) else Format.value(v), { values[p.name] = if (withTime) NewKinds.deadlineValue(it, minute, zone) else it.toString() })
+                                    Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    DateText(p.name, day, if (v == null) stringResource(R.string.none) else Format.value(v), { values[p.name] = if (withTime) NewKinds.deadlineValue(it, minute, zone) else it.toString() }, end = true)
                                     if (v != null) IconButton(onClick = { values[p.name] = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
                                 }
                                 if (withTime) FormRow(null) {
@@ -514,7 +514,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         optionLabel = { it.name },
                         onChoose = { cuStatus = it.name },
                         enabled = true,
-                    ) { LabeledValue(stringResource(R.string.field_status), cuStatus ?: stringResource(R.string.none)) }
+                    ) { Text(cuStatus ?: stringResource(R.string.none), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     PeopleRow(stringResource(R.string.field_people), cuPeople.toList(), users.ifEmpty { task.people }) { cuPeople = it.toSet() }
                 }
                 FormDivider()
@@ -532,15 +532,6 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             onDismiss = { confirmDelete = false },
             destructive = true,
         )
-    }
-}
-
-/** A small label above a value, in a form row (a property's name above what it is set to). */
-@Composable
-private fun LabeledValue(label: String, value: String) {
-    Column(Modifier.padding(vertical = 8.dp)) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodyLarge)
     }
 }
 
@@ -685,7 +676,7 @@ private fun WhenSection(
                 }
             },
             enabled = true,
-        ) { LabeledValue(stringResource(R.string.kind_slot), draft.slot?.let { slotLabel(it, zone) } ?: stringResource(R.string.none)) }
+        ) { Text(draft.slot?.let { slotLabel(it, zone) } ?: stringResource(R.string.none), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis) }
     }
     if (meeting != null && !draft.leaveMeeting) {
         FormRow(Icons.Outlined.Groups) {

@@ -139,12 +139,12 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
             DateText(stringResource(R.string.field_date), d, Format.dayMedium(d), { day = it.toString() }, modifier = Modifier.weight(1f))
         }
         FormRow(null) {
-            Text(stringResource(R.string.timer_started_at), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.timer_started_at), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             TimeText(stringResource(R.string.timer_started_at), startMin, { startMin = it })
         }
         if (!running) {
             FormRow(null) {
-                Text(stringResource(R.string.field_end), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.field_end), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 TimeText(stringResource(R.string.field_end), endMin, { endMin = it })
             }
         }

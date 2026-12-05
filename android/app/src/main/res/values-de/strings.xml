@@ -31,7 +31,6 @@
     <string name="person_unknown">Unbekannt</string>
     <string name="off">Aus</string>
     <string name="no_title">(kein Titel)</string>
-    <string name="time_empty">--:--</string>
     <string name="load_failed">Konnte nicht geladen werden. Prüfe die Verbindung und versuche es erneut.</string>
     <string name="move_up">Nach oben</string>
     <string name="move_down">Nach unten</string>
@@ -154,9 +153,8 @@
     <string name="timer_start">Timer starten</string>
     <string name="timer_start_for">Timer für %1$s starten</string>
     <string name="timer_stop">Stoppen</string>
-    <string name="timer_started_at">Startzeit</string>
-    <string name="timer_stop_at">Endzeit</string>
-    <string name="timer_stop_at_hint">Leer: jetzt.</string>
+    <string name="timer_started_at">Beginn</string>
+    <string name="timer_stop_at">Ende</string>
     <string name="timer_switch_title">Timer wechseln?</string>
     <string name="timer_switch_body">„%1$s“ läuft. Stoppen und „%2$s“ starten?</string>
     <string name="timer_switch_confirm">Wechseln</string>
@@ -400,7 +398,6 @@
     <string name="description_hint">Beschreibung hinzufügen</string>
     <string name="availability_busy">Beschäftigt</string>
     <string name="availability_free">Verfügbar</string>
-    <string name="field_availability">Verfügbarkeit</string>
     <string name="field_start_date">Beginndatum</string>
     <string name="field_end_date">Enddatum</string>
     <string name="slot_no_tasks_new">Noch keine Aufgaben.</string>

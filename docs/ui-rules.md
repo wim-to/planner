@@ -1,0 +1,71 @@
+# UI rules
+
+One way to show each kind of thing, on every screen and on both apps. Wim, 2026-12-05: "Ik vind
+het wel crazy dat ik nog zoveel ui inconsistenties eruit moet halen […] Het gaat natuurlijk niet
+alleen om knoppen." These rules came from laying every screen of both apps next to each other and
+picking one look per pattern. Before a screen is built or changed, check it against this list;
+in a UX pass, compare screens with each other, not each screen on its own. Tests guard the rules
+that a test can see (end of this page). `docs/design.md` has the rest of the look.
+
+## Panels and sheets
+
+- **Input lives in a side panel (Windows/web) or a bottom sheet / full-screen form (Android).**
+  Pop-ups only ask yes / no / OK.
+- **Buttons** go through the shared panel-actions row: one filled main action (Maken, Opslaan,
+  Starten, Stoppen, Klaar), the way out or a second action (Annuleren, Wissen, Terug) outlined,
+  delete outlined in the error colour (Windows/web: the red delete icon). Android: delete,
+  secondary, main, right-aligned at the bottom. Windows/web: main action first. Yes / no
+  questions use two text buttons. Never a hand-built panel button.
+- **Header:** the panel's kind ("Taak", "Afspraak") with one close button; nothing else.
+
+## Fields
+
+- **The title is the heading**, edited in place (Windows/web `TitleInput`, Android `PlainField`
+  in headline style). Never a boxed field labelled "Titel". An empty title shows "Titel
+  toevoegen" in the placeholder colour.
+- **Every field row starts with the icon of its concept**, the same icon on every panel and on
+  both apps (Windows/web `FIELD_ICON` and `propIcon` in `fieldIcons.jsx`, Android `FormRow` /
+  `SheetRow` icons and `fieldIcon`): date, time, calendar, availability, guests, location,
+  description, project, time slot, deadline, planning, status, task, link, and a Notion
+  property's icon by its type.
+- **Android forms are flat rows**, never boxed text fields: text with `PlainField`, a choice with
+  the one `ChoiceField` look (small label over the value, a drop-down arrow at the end, the whole
+  row tappable), dates and times as text at the row's end (`DateText`, `TimeText`). Date and time
+  buttons (`DatePickerButton`) stay for filters and the period picker, where they stand alone.
+- **Two or three options** are a connected choice (Android `ConnectedChoice`) or a segmented
+  control (Windows/web `Segmented`), never a drop-down. Bezet / Beschikbaar is one.
+- **Labels** are the plain field name in the same style on every panel. Shared words: Begin and
+  Einde (never Starttijd / Eindtijd / Van / Tot), Opslaan (never Bewaren), Wissen, Annuleren,
+  Klaar, Uitloggen.
+- **No help text** under a field. A line under a field only states a consequence the screen
+  can't show (a repeating Google task's planning stays in Google).
+- **Empty optional values** show "Geen" or the value they fall back to ("Nu") in the placeholder
+  colour, not a hint.
+
+## Lists and rows
+
+- **Row actions are plain icon buttons** (no filled or tonal icon buttons in a list row), in the
+  same place on Taken and Tijd: start on the left, open and archive at the end (those two follow
+  the settings that turn them on).
+- **Linked tasks** in a slot or meeting are the same rows everywhere (see `docs/design.md`).
+- **Day labels** in lists are written out the same way ("za 5 dec").
+
+## Text and colour
+
+- Text styles come from the theme (Material type scale on Android, the CSS variables on
+  Windows/web). No font size or weight set on a single screen, outside the calendar grid and the
+  theme.
+- Colours come from the theme roles. No hex colour on a screen, outside the theme and the shared
+  components.
+- Icons: Material Symbols rounded/outlined on Android, Fluent 2 on Windows/web; icon colour
+  `onSurfaceVariant` (Android) / `--text-2` (Windows/web) unless the icon carries a state.
+
+## What the tests check
+
+- Android `UiRulesTest`: no boxed text fields, stand-alone date/time buttons or exposed drop-downs
+  in forms; no filled or tonal icon buttons in Taken and Tijd rows; no dividers in forms; no
+  `fontSize` / `fontWeight` / `.sp` or `Color(0x…)` outside the theme and shared components; no
+  "Bewaren", "Starttijd" or "Eindtijd" in Dutch. `PanelActionsRuleTest` guards the buttons.
+- Windows/web `uiRules.test.js`: every `Field` and hand-made field label on an item panel has its
+  icon, no title in a labelled field, the shared Dutch words. `panelActions.rule.test.js` guards
+  the buttons.

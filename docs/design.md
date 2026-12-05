@@ -1,6 +1,7 @@
 # Design of Planner
 
-This app's own design choices. They apply to this app only (see CLAUDE.md, "Decisions stay in this repository"). Everything not covered here follows Material 3 (the material-design-3-ui skill).
+This app's own design choices. They apply to this app only (see CLAUDE.md, "Decisions stay in this repository"). Everything not covered here follows Material 3 (the material-design-3-ui skill). The rules that keep
+every screen alike (fields, titles, choices, buttons, words) are in `docs/ui-rules.md`.
 
 - Seed `#F04438` (red), green tertiary (`#16A34A`) for Start when a workspace has no colour.
 - Signature element: the timer. The elapsed time sits on a nine-lobed cookie shape (the

@@ -1498,3 +1498,13 @@ deadline flag, as on the PC (a late deadline stays red). No new data, host or de
   and Windows/web keep theirs in `PanelActions` with a fixed hierarchy. A source-scanning test on
   each platform (`PanelActionsRuleTest`, `panelActions.rule.test.js`) fails when a screen builds a
   panel button itself. Details in `docs/design.md`.
+## 2026-12-05: One look per pattern, written down and tested
+
+Wim found basic inconsistencies again after many UX rounds ("Het gaat natuurlijk niet alleen om
+knoppen"). Every screen of both apps was laid side by side and each pattern got one look:
+the title is always the heading (no "Titel" box), every field starts with its concept's icon
+(`fieldIcons.jsx` on Windows/web, the same concepts as Android's rows), Android forms use flat
+rows with one drop-down look and dates as text, two-option choices such as Bezet / Beschikbaar are
+connected buttons, Begin / Einde everywhere, and help lines left out. The rules are in
+`docs/ui-rules.md`; `UiRulesTest` (Android) and `uiRules.test.js` (Windows/web) scan the source and
+fail on a screen that drifts. No new data, host or dependency.

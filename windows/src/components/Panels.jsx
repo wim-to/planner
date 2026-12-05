@@ -9,11 +9,8 @@ import {
     Delete20Regular,
     Dismiss12Regular,
     Dismiss20Regular,
-    Flag16Regular,
-    Folder16Regular,
     MoreHorizontal20Regular,
     Open16Regular,
-    People16Regular,
     Play16Filled,
     Stop16Filled,
     Video16Regular,
@@ -49,6 +46,7 @@ import {
     PlaceIcon,
     Segmented,
     SidePanel,
+    TitleInput,
     fmtDate,
     fmtTime,
     useBusy,
@@ -58,6 +56,7 @@ import {
     useT,
 } from "./ui.jsx";
 import { BlockMenu } from "./BlockMenu.jsx";
+import { FIELD_ICON, propIcon } from "./fieldIcons.jsx";
 import {
     StopPanel,
     TimerForm,
@@ -186,7 +185,7 @@ function TimeFields({
     return (
         <div className="stack" style={{ gap: 8 }}>
             <div className="grid2">
-                <Field label={t("event.date")}>
+                <Field icon={FIELD_ICON.date} label={t("event.date")}>
                     <DateInput
                         value={ymd(start)}
                         onChange={(v) => {
@@ -198,7 +197,7 @@ function TimeFields({
                 </Field>
                 {!allDay && (
                     <div className="row" style={{ alignItems: "flex-end" }}>
-                        <Field label={fromLabel || t("event.from")}>
+                        <Field icon={FIELD_ICON.time} label={fromLabel || t("event.from")}>
                             <TimeInput
                                 value={hm(start)}
                                 onChange={(v) => {
@@ -214,7 +213,7 @@ function TimeFields({
                             />
                         </Field>
                         {!open && (
-                            <Field label={toLabel || t("event.to")}>
+                            <Field icon={FIELD_ICON.time} label={toLabel || t("event.to")}>
                                 <TimeInput
                                     value={hm(end)}
                                     aria-invalid={!!problem || undefined}
@@ -235,7 +234,7 @@ function TimeFields({
                     </div>
                 )}
                 {multi && (
-                    <Field label={t("event.endDate")}>
+                    <Field icon={FIELD_ICON.date} label={t("event.endDate")}>
                         <DateInput
                             value={ymd(allDay ? lastDay(end) : end)}
                             min={ymd(start)}
@@ -328,8 +327,11 @@ function GuestEditor({ guests, onChange, own }) {
     };
     return (
         <div className="field">
-            <span className="field-label row" style={{ gap: 6 }}>
-                <People16Regular aria-hidden="true" /> {t("guests.label")}
+            <span className="field-label row">
+                <span className="field-icon" aria-hidden="true">
+                    {FIELD_ICON.guests}
+                </span>
+                {t("guests.label")}
             </span>
             {guests.length > 0 && (
                 <ul className="guest-chips">
@@ -437,7 +439,7 @@ function TaskPicker({ exclude, onPick, label }) {
         [tasks, exclude],
     );
     return (
-        <Field label={label}>
+        <Field label={label} icon={FIELD_ICON.task}>
             <select
                 className="input"
                 value=""
@@ -751,17 +753,16 @@ function EventPanel({ calId, id, onClose }) {
             </PanelActions>
             {/* A slot's name is its project's: the project is chosen instead. */}
             {!isSlot && (
-                <Field label={t("event.name")}>
-                    <input
-                        className="input"
-                        value={form.title}
-                        disabled={!canEdit}
-                        onChange={(e) => edit({ title: e.target.value })}
-                    />
-                </Field>
+                <TitleInput
+                    label={t("event.name")}
+                    placeholder={t("event.titleHint")}
+                    value={form.title}
+                    disabled={!canEdit}
+                    onChange={(title) => edit({ title })}
+                />
             )}
             {isSlot && (
-                <Field label={t("task.project")} icon={<Folder16Regular />}>
+                <Field icon={FIELD_ICON.project} label={t("task.project")}>
                     <select
                         className="input"
                         value={form.project}
@@ -803,7 +804,7 @@ function EventPanel({ calId, id, onClose }) {
             )}
             {canEdit && (
                 <div className="grid2">
-                    <Field label={t("event.calendar")}>
+                    <Field icon={FIELD_ICON.calendar} label={t("event.calendar")}>
                         <select
                             className="input"
                             value={form.calId}
@@ -814,7 +815,12 @@ function EventPanel({ calId, id, onClose }) {
                         </select>
                     </Field>
                     <div className="field">
-                        <span className="field-label">{t("event.showAs")}</span>
+                        <span className="field-label row">
+                            <span className="field-icon" aria-hidden="true">
+                                {FIELD_ICON.availability}
+                            </span>
+                            {t("event.showAs")}
+                        </span>
                         <Segmented
                             label={t("event.showAs")}
                             value={form.transparency}
@@ -839,7 +845,12 @@ function EventPanel({ calId, id, onClose }) {
             )}
             {amAttendee && (
                 <div className="field">
-                    <span className="field-label">{t("event.going")}</span>
+                    <span className="field-label row">
+                            <span className="field-icon" aria-hidden="true">
+                                {FIELD_ICON.rsvp}
+                            </span>
+                            {t("event.going")}
+                        </span>
                     <Segmented
                         label={t("event.going")}
                         value={ev.selfResponse}
@@ -868,7 +879,7 @@ function EventPanel({ calId, id, onClose }) {
                 )
             )}
             {!isSlot && canEdit && (
-                <Field label={t("event.description")}>
+                <Field icon={FIELD_ICON.description} label={t("event.description")}>
                     <textarea
                         className="input"
                         value={form.description}
@@ -1142,13 +1153,12 @@ function TaskPanel({ taskKey, onClose }) {
     const dlEditable = hasDeadline && dlAccess !== "none";
     const deadlineTime = dlEditable && deadlineHasTime({ type: task.src });
     const canPlan = planAccess !== "none";
+    // No line for a day-only planning (Wim, 2026-12-04: no help text); the read-only fields already say it.
     const whenHint = gOnly
         ? "gtasks.repeatingOnly"
         : gtasks && task.gRecurring
           ? "gtasks.repeatingWhen"
-          : gtasks && planAccess === "day"
-            ? "gtasks.dayOnly"
-            : null;
+          : null;
     const { when, slotId } = draft;
     const meeting = meetingLink
         ? events.find(
@@ -1310,14 +1320,14 @@ function TaskPanel({ taskKey, onClose }) {
         hasDeadline &&
         !deadlineTime &&
         (dlEditable ? (
-            <Field label={t("task.deadline")} icon={<Flag16Regular />}>
+            <Field icon={FIELD_ICON.deadline} label={t("task.deadline")}>
                 <DateInput
                     value={draft.dlDay}
                     onChange={(day) => edit({ dlDay: day })}
                 />
             </Field>
         ) : (
-            <Field label={t("task.deadline")} icon={<Flag16Regular />}>
+            <Field icon={FIELD_ICON.deadline} label={t("task.deadline")}>
                 <span className="input" aria-readonly="true">
                     {task.deadline
                         ? `${fmtDate(parseAny(task.deadline), locale)}${isDateOnly(task.deadline) ? "" : `, ${fmtTime(parseAny(task.deadline))}`}`
@@ -1388,12 +1398,12 @@ function TaskPanel({ taskKey, onClose }) {
             </PanelActions>
             <PanelForm id="task-form" onSubmit={save}>
                 {/* The title itself is edited in place (Wim, 2026-12-05), read-only where the service can't change it. */}
-                <input
-                    className="title-edit"
-                    aria-label={t("task.title")}
+                <TitleInput
+                    label={t("task.title")}
+                    placeholder={t("event.titleHint")}
                     value={draft.title}
                     readOnly={gOnly}
-                    onChange={(e) => edit({ title: e.target.value })}
+                    onChange={(title) => edit({ title })}
                 />
                 <div className="row muted small">
                     <span
@@ -1411,18 +1421,6 @@ function TaskPanel({ taskKey, onClose }) {
                     style={{ gap: 8 }}
                     aria-label={t("task.when")}
                 >
-                    <h3 className="section-title">
-                        {t("task.when")}{" "}
-                        {canPlan && (
-                            <PlaceIcon
-                                place={
-                                    task.planWhere === "planner"
-                                        ? "planner"
-                                        : task.src
-                                }
-                            />
-                        )}
-                    </h3>
                     {hasDeadline && deadlineTime && (
                         <DeadlineInputs
                             withTime
@@ -1447,11 +1445,22 @@ function TaskPanel({ taskKey, onClose }) {
                             slotId={slotId}
                             onSlot={pickSlot}
                             beside={noTimeDeadline}
+                            place={
+                                canPlan && (
+                                    <PlaceIcon
+                                        place={
+                                            task.planWhere === "planner"
+                                                ? "planner"
+                                                : task.src
+                                        }
+                                    />
+                                )
+                            }
                             noEnd={startOnly(task)}
                             extra={
                                 meeting &&
                                 !draft.leaveMeeting && (
-                                    <Field label={t("task.meeting")}>
+                                    <Field icon={FIELD_ICON.meeting} label={t("task.meeting")}>
                                         <span
                                             className="row"
                                             style={{
@@ -1490,7 +1499,7 @@ function TaskPanel({ taskKey, onClose }) {
                 </section>
                 {statusOptions.length > 0 && (
                     <div className="grid2">
-                        <Field label={t("task.status")}>
+                        <Field icon={FIELD_ICON.status} label={t("task.status")}>
                             <select
                                 className="input"
                                 value={draft.status}
@@ -1509,7 +1518,7 @@ function TaskPanel({ taskKey, onClose }) {
                     </div>
                 )}
                 {gtasks && !gOnly && (
-                    <Field label={t("gtasks.notes")}>
+                    <Field icon={FIELD_ICON.description} label={t("gtasks.notes")}>
                         <textarea
                             className="input"
                             rows={4}
@@ -1529,6 +1538,7 @@ function TaskPanel({ taskKey, onClose }) {
                             <Field
                                 key={d.name}
                                 label={d.name}
+                                icon={propIcon(d.type)}
                                 labelId={
                                     d.type === "multi_select"
                                         ? `tp-${d.name.replace(/\W/g, "")}-l`
@@ -1643,7 +1653,7 @@ function EntryTasks({ entry, project }) {
                   .getState()
                   .platform.openExternal(`https://www.notion.so/${x.id}`);
     return (
-        <Field label={t("task.panel")}>
+        <Field icon={FIELD_ICON.task} label={t("task.panel")}>
             <div className="stack" style={{ gap: 2 }}>
                 {linked.map((x) => (
                     <button
@@ -1809,7 +1819,7 @@ function TogglPanel({ id, onClose }) {
                     {project ? project.name : ""}
                 </span>
             </div>
-            <Field label={t("time.description")}>
+            <Field icon={FIELD_ICON.description} label={t("time.description")}>
                 <input
                     className="input"
                     value={form.description}
@@ -2117,7 +2127,7 @@ function TimePanel({ id, onClose }) {
                     {t("common.save")}
                 </button>
             </PanelActions>
-            <Field label={t("time.description")}>
+            <Field icon={FIELD_ICON.description} label={t("time.description")}>
                 <input
                     className="input"
                     value={form.description}
@@ -2144,7 +2154,7 @@ function TimePanel({ id, onClose }) {
                 </span>
             </div>
             {project && project.time.opdracht && (
-                <Field label={t("time.opdracht")}>
+                <Field icon={FIELD_ICON.opdracht} label={t("time.opdracht")}>
                     <select
                         className="input"
                         value={form.opdrachtId}
@@ -2173,7 +2183,7 @@ function TimePanel({ id, onClose }) {
                 fromLabel={t("timer.startedAt")}
                 toLabel={t("timer.stopAt")}
                 endField={
-                    <Field label={t("timer.stopAt")}>
+                    <Field icon={FIELD_ICON.time} label={t("timer.stopAt")}>
                         <TimeInput
                             step={300}
                             placeholder={t("timer.stopAtEmpty")}
@@ -2391,14 +2401,8 @@ function TimeForm({
     };
     return (
         <PanelForm id="time-form" onSubmit={submit}>
-            {kind !== "slot" && (
-                <Field
-                    label={
-                        kind === "timer"
-                            ? t("time.description")
-                            : t("event.name")
-                    }
-                >
+            {kind === "timer" && (
+                <Field icon={FIELD_ICON.description} label={t("time.description")}>
                     <input
                         className="input"
                         value={title}
@@ -2406,12 +2410,20 @@ function TimeForm({
                     />
                 </Field>
             )}
+            {kind !== "slot" && kind !== "timer" && (
+                <TitleInput
+                    label={t("event.name")}
+                    placeholder={t("event.titleHint")}
+                    value={title}
+                    onChange={setTitle}
+                />
+            )}
             {kind === "slot" && (
                 <>
                     {!settings.slotCal && (
                         <p className="error-line">{t("slot.noCalendar")}</p>
                     )}
-                    <Field label={t("task.project")} icon={<Folder16Regular />}>
+                    <Field icon={FIELD_ICON.project} label={t("task.project")}>
                         <select
                             className="input"
                             value={projectName}
@@ -2427,7 +2439,7 @@ function TimeForm({
                 </>
             )}
             {kind === "timer" && (
-                <Field label={t("task.project")} icon={<Folder16Regular />}>
+                <Field icon={FIELD_ICON.project} label={t("task.project")}>
                     <select
                         className="input"
                         value={timeProject}
@@ -2452,7 +2464,7 @@ function TimeForm({
                 <p className="muted small">{t("event.repeats")}</p>
             )}
             {kind === "event" && (
-                <Field label={t("event.calendar")}>
+                <Field icon={FIELD_ICON.calendar} label={t("event.calendar")}>
                     <select
                         className="input"
                         value={calId}
@@ -2471,14 +2483,14 @@ function TimeForm({
             )}
             {kind === "event" && prefill && (
                 <>
-                    <Field label={t("event.location")}>
+                    <Field icon={FIELD_ICON.location} label={t("event.location")}>
                         <input
                             className="input"
                             value={location}
                             onChange={(e) => setLocation(e.target.value)}
                         />
                     </Field>
-                    <Field label={t("event.description")}>
+                    <Field icon={FIELD_ICON.description} label={t("event.description")}>
                         <textarea
                             className="input"
                             rows={4}
@@ -2551,7 +2563,7 @@ function ImportPanel({ events, onClose }) {
     return (
         <SidePanel title={t("import.title")} onClose={onClose} autoFocus>
             <PanelForm id="import-form" onSubmit={submit}>
-                <Field label={t("event.calendar")}>
+                <Field icon={FIELD_ICON.calendar} label={t("event.calendar")}>
                     <select
                         className="input"
                         value={calId}
@@ -2664,7 +2676,7 @@ function AsSlotPanel({ calId, id, mode, onClose }) {
                 {!slotCal && (
                     <p className="error-line">{t("slot.noCalendar")}</p>
                 )}
-                <Field label={t("task.project")} icon={<Folder16Regular />}>
+                <Field icon={FIELD_ICON.project} label={t("task.project")}>
                     <select
                         className="input"
                         value={projectName}
