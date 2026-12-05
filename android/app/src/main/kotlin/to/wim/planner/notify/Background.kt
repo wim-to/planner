@@ -11,6 +11,9 @@ import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.Reminders
 import to.wim.planner.data.model.ScheduleInput
+import to.wim.planner.data.model.ClickUpHookTarget
+import to.wim.planner.data.model.ServiceHooks
+import to.wim.planner.data.model.TogglHookTarget
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.widget.Widgets
@@ -72,13 +75,13 @@ object Background {
      * The periodic refresh: sync both documents and load the coming days. While the app is open
      * only the coming days are loaded, so the range it shows stays as it is.
      */
-    suspend fun refresh(app: PlannerApp) {
+    suspend fun refresh(app: PlannerApp, toggl: Boolean = false) {
         app.ensureStarted()
         if (!app.accounts.isConnected(Service.GOOGLE)) return
         app.repository.syncDocs()
         if (!app.foreground) {
             val (from, to) = app.repository.aheadWindow()
-            app.repository.refresh(from, to)
+            app.repository.refresh(from, to, manual = toggl)
         } else {
             app.repository.refreshAhead()
         }
@@ -87,20 +90,29 @@ object Background {
     }
 
     /**
-     * A Google calendar changed somewhere else (the Planner server passed on Google's note). In
-     * front, the open screen loads at once; otherwise a refresh runs a few seconds from now.
+     * A Google calendar, a ClickUp task, a Notion page or a Toggl entry changed somewhere else
+     * (the Planner server passed on the service's note). In front, the open screen loads at once;
+     * otherwise a refresh runs a few seconds from now. [toggl]: Toggl is asked at once, not after
+     * its usual wait.
      */
-    fun calendarChanged(app: PlannerApp) {
-        if (app.foreground && app.refreshRequests.subscriptionCount.value > 0 && app.refreshRequests.tryEmit(Unit)) return
-        Alarms.refreshSoon(app)
+    fun changedElsewhere(app: PlannerApp, toggl: Boolean = false) {
+        if (app.foreground && app.refreshRequests.subscriptionCount.value > 0 && app.refreshRequests.tryEmit(toggl)) return
+        Alarms.refreshSoon(app, toggl)
     }
 
-    /** Makes or renews the push channels of the Google calendars the app shows. */
+    /** Makes or renews the push channels of the Google calendars and the ClickUp and Toggl webhooks. */
     suspend fun watchCalendars(app: PlannerApp) {
-        val watcher = app.calendarWatcher ?: return
         app.ensureStarted()
         if (!app.accounts.isConnected(Service.GOOGLE)) return
-        runCatching { watcher.ensure(app.repository.watchTargets()) }
+        app.calendarWatcher?.let { w -> runCatching { w.ensure(app.repository.watchTargets()) } }
+        val hooks = app.hookWatcher ?: return
+        val targets = ServiceHooks.targets(app.repository.settings.value).filter {
+            when (it) {
+                is ClickUpHookTarget -> app.accounts.isConnected(Service.CLICKUP, it.acct)
+                is TogglHookTarget -> app.accounts.isConnected(Service.TOGGL, it.acct)
+            }
+        }
+        runCatching { hooks.ensure(targets) }
     }
 
     /** Stop from the notification. An opdracht that cannot be chosen alone sends the user to the app. */

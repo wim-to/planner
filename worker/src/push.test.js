@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
 import { MAX_DEVICES, devicesKey, timerMessage } from './push.js';
 import { clearAccessToken, readServiceAccount, signedAssertion } from './fcm.js';
+import { notionIndexKey } from './tokens.js';
 
 const ORIGIN = 'https://planner.example.dev';
 
@@ -309,4 +310,55 @@ test('the watch token needs a Google sign-in and the server secret', async () =>
   env.STATE_SECRET = 'state-secret';
   assert.equal((await call('GET', '/push/watch', 'bad', undefined, services.fetchImpl)).status, 401);
   assert.equal((await call('POST', '/push/watch', 'good-alice', {}, services.fetchImpl)).status, 405);
+});
+
+test('a ClickUp or Toggl change reaches the phones of the token, and Toggl validation is answered', async () => {
+  env.STATE_SECRET = 'state-secret';
+  const services = fakeServices();
+  await call('PUT', '/push/devices', 'good-alice', { token: 'phone-a' }, services.fetchImpl);
+  const { token } = await (await call('GET', '/push/watch', 'good-alice', undefined, services.fetchImpl)).json();
+  const hook = (s, t, body) =>
+    handleRequest(new Request(`${ORIGIN}/push/hook?s=${s}&t=${encodeURIComponent(t)}`, { method: 'POST', body: JSON.stringify(body) }), env, services.fetchImpl);
+
+  assert.deepEqual(await (await hook('toggl', token, { payload: 'ping', validation_code: 'v-123' })).json(), { validation_code: 'v-123' });
+  assert.equal(services.sent.length, 0);
+  assert.deepEqual(await (await hook('clickup', token, { event: 'taskUpdated', task_id: 'x' })).json(), { sent: 1 });
+  assert.deepEqual(await (await hook('toggl', token, { payload: { id: 1 } })).json(), { sent: 1 });
+  assert.deepEqual(services.sent.map((m) => m.data.type), ['tasks', 'time']);
+  assert.equal(services.sent[0].android.collapse_key, 'tasks');
+  assert.equal((await hook('clickup', 'alice.forged', {})).status, 401);
+  assert.equal((await hook('other', token, {})).status, 404);
+});
+
+test('a signed Notion event reaches the phones of every account filed under its workspace; the verification code is shown for a while', async () => {
+  const services = fakeServices();
+  const ws = '1b2c3d4e-0000-4000-8000-00000000abcd';
+  await call('PUT', '/push/devices', 'good-alice', { token: 'phone-a' }, services.fetchImpl);
+  await env.SYNC.put(notionIndexKey(ws), JSON.stringify(['alice']));
+  const post = (body, signature) =>
+    handleRequest(
+      new Request(`${ORIGIN}/push/notion`, { method: 'POST', headers: signature ? { 'X-Notion-Signature': signature } : {}, body }),
+      env,
+      services.fetchImpl,
+    );
+
+  assert.equal((await handleRequest(new Request(`${ORIGIN}/push/notion`), env, services.fetchImpl)).status, 404);
+  assert.equal((await post(JSON.stringify({ verification_token: 'secret_abc' }))).status, 200);
+  const shown = await handleRequest(new Request(`${ORIGIN}/push/notion`), env, services.fetchImpl);
+  assert.equal(await shown.text(), 'secret_abc');
+
+  const event = JSON.stringify({ type: 'page.properties_updated', workspace_id: ws, entity: { id: 'p', type: 'page' } });
+  // Not yet set up in Cloudflare: nothing sent.
+  assert.deepEqual(await (await post(event, 'sha256=00')).json(), { sent: 0 });
+  env.NOTION_WEBHOOK_SECRET = 'secret_abc';
+  assert.equal((await post(event, 'sha256=00')).status, 401);
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('secret_abc'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = Buffer.from(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(event))).toString('hex');
+  assert.deepEqual(await (await post(event, `sha256=${mac}`)).json(), { sent: 1 });
+  assert.equal(services.sent[0].data.type, 'tasks');
+  assert.equal(services.sent[0].android.collapse_key, 'tasks');
+  // A workspace nobody signed in to: nobody to tell.
+  const other = JSON.stringify({ type: 'page.created', workspace_id: '00000000-0000-4000-8000-000000000000' });
+  const otherMac = Buffer.from(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(other))).toString('hex');
+  assert.deepEqual(await (await post(other, `sha256=${otherMac}`)).json(), { sent: 0 });
 });

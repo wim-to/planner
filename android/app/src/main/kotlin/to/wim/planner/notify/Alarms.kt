@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.PersistableBundle
 import androidx.core.content.edit
 import to.wim.planner.data.model.PlannerJson
 import to.wim.planner.data.model.Reminder
@@ -83,15 +84,21 @@ object Alarms {
      * One refresh a few seconds from now, once there is a network. Asking again before it ran
      * starts the wait over, so a burst of changes is loaded once.
      */
-    fun refreshSoon(ctx: Context) {
+    fun refreshSoon(ctx: Context, toggl: Boolean = false) {
         val js = ctx.getSystemService(JobScheduler::class.java) ?: return
+        // A waiting refresh that already asks Toggl keeps asking it.
+        val askToggl = toggl || js.getPendingJob(REFRESH_SOON_JOB)?.extras?.getBoolean(EXTRA_TOGGL) == true
         js.schedule(
             JobInfo.Builder(REFRESH_SOON_JOB, ComponentName(ctx, RefreshJob::class.java))
                 .setMinimumLatency(SOON_DELAY_MS)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setExtras(PersistableBundle().apply { putBoolean(EXTRA_TOGGL, askToggl) })
                 .build(),
         )
     }
+
+    /** The refresh-soon job's extra: Toggl time changed, so ask Toggl at once. */
+    const val EXTRA_TOGGL = "toggl"
 
     fun encode(r: Reminder): String = PlannerJson.encodeToString(Stored.serializer(), Stored(r.id, r.at, r.kind.name, r.title, r.whenMs, r.allDay, r.target, r.hours))
 

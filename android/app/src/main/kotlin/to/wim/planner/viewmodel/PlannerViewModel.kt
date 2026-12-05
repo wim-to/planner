@@ -273,10 +273,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
         pausedAt = null
         pollJob = viewModelScope.launch {
-            // A Google calendar changed elsewhere (push from the Planner server): load at once.
+            // Something changed elsewhere (push from the Planner server): load at once; Toggl
+            // too when its time changed.
             launch {
-                container.refreshRequests.collect {
-                    if (_view.value.ready && accounts.isConnected(Service.GOOGLE)) reloadNow()
+                container.refreshRequests.collect { toggl ->
+                    if (_view.value.ready && accounts.isConnected(Service.GOOGLE)) reloadNow(manual = toggl, fresh = false)
                 }
             }
             while (isActive) {

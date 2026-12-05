@@ -11,6 +11,17 @@
 //   POST   /push/calendar         Google's change notification for such a channel (no body; the
 //                                 X-Goog-* headers). The account's phones get {type: 'calendar'}
 //                                 and load the calendars again (Android: notify/Background.kt).
+//   POST   /push/hook?s=<clickup|toggl>&t=<token>
+//                                 a ClickUp webhook or Toggl webhook subscription the phone made
+//                                 with the same token in its address. The phones get
+//                                 {type: 'tasks'} (ClickUp) or {type: 'time'} (Toggl).
+//                                 Toggl's validation ping is answered with its validation_code.
+//   POST   /push/notion           an event from the webhook in Planner's Notion connection settings,
+//                                 signed with NOTION_WEBHOOK_SECRET (X-Notion-Signature). The phones
+//                                 of every Google account whose Notion sign-in reaches that workspace
+//                                 (KV `nw:<workspaceId>`, tokens.js) get {type: 'tasks'}. Notion's
+//                                 one-time verification_token is kept for NOTION_CODE_TTL_S so that
+//                                 GET /push/notion can show it for pasting back into Notion.
 //
 // The calendar notifications carry no event details: Google only says that a watched calendar
 // changed. The channel token is the Google account id with a signature (STATE_SECRET), so nothing
@@ -25,6 +36,7 @@
 
 import { accessToken, readServiceAccount, sendToDevice } from './fcm.js';
 import { googleUser } from './sync.js';
+import { notionAccounts } from './tokens.js';
 
 const encoder = new TextEncoder();
 const WATCH_PURPOSE = 'calendar-watch:';
@@ -216,6 +228,87 @@ async function handleCalendar(request, env, fetchImpl, now) {
   return json(200, { sent: sent ?? 0 });
 }
 
+const HOOK_TYPES = { clickup: 'tasks', toggl: 'time' };
+
+/**
+ * /push/hook: ClickUp or Toggl says something changed in a list or workspace a phone watches. The
+ * body is not passed on or kept; only Toggl's validation code is read, to answer its first ping.
+ */
+async function handleHook(request, env, fetchImpl, now) {
+  if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' });
+  const url = new URL(request.url);
+  const type = HOOK_TYPES[url.searchParams.get('s')];
+  if (!type) return json(404, { error: 'not_found' });
+  const sub = await watchTokenOwner(url.searchParams.get('t'), env.STATE_SECRET);
+  if (!sub) return json(401, { error: 'unknown_hook' });
+  const body = await readJson(request);
+  if (typeof body.validation_code === 'string' && body.validation_code.length <= 200) {
+    return json(200, { validation_code: body.validation_code });
+  }
+  const sent = await sendToAccount(env, sub, { type }, { priority: 'NORMAL', collapseKey: type }, fetchImpl, now);
+  return json(200, { sent: sent ?? 0 });
+}
+
+export const NOTION_CODE_KEY = 'nwcode';
+export const NOTION_CODE_TTL_S = 30 * 60;
+const MAX_NOTION_BODY = 64 * 1024;
+const MAX_NOTION_SENDS = 4;
+
+async function hmacHex(secret, raw) {
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(raw))), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function sameText(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/**
+ * /push/notion: GET shows the verification code Notion sent in the last half hour (only that,
+ * plain text). POST: Notion's verification request (its code is kept for a while) or an event,
+ * which must carry Notion's signature with NOTION_WEBHOOK_SECRET. The event's details are not
+ * passed on or kept; only its workspace is read.
+ */
+async function handleNotion(request, env, fetchImpl, now) {
+  if (request.method === 'GET') {
+    const code = await env.SYNC.get(NOTION_CODE_KEY);
+    return new Response(code || '', {
+      status: code ? 200 : 404,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+    });
+  }
+  if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' });
+  const raw = await request.text();
+  if (raw.length > MAX_NOTION_BODY) return json(413, { error: 'too_large' });
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return json(400, { error: 'invalid_request' });
+  }
+  if (!body || typeof body !== 'object') return json(400, { error: 'invalid_request' });
+  const code = body.verification_token;
+  if (typeof code === 'string' && !body.type) {
+    if (code.length > 200) return json(400, { error: 'invalid_request' });
+    await env.SYNC.put(NOTION_CODE_KEY, code, { expirationTtl: NOTION_CODE_TTL_S });
+    return json(200, { ok: true });
+  }
+  // Set up in Notion but not yet in Cloudflare: nothing can be trusted, nothing is sent.
+  if (!env.NOTION_WEBHOOK_SECRET) return json(200, { sent: 0 });
+  const expected = `sha256=${await hmacHex(env.NOTION_WEBHOOK_SECRET, raw)}`;
+  if (!sameText(request.headers.get('X-Notion-Signature'), expected)) return json(401, { error: 'bad_signature' });
+  const subs = (await notionAccounts(env, body.workspace_id)).slice(-MAX_NOTION_SENDS);
+  let sent = 0;
+  for (const sub of subs) {
+    sent += (await sendToAccount(env, sub, { type: 'tasks' }, { priority: 'NORMAL', collapseKey: 'tasks' }, fetchImpl, now)) ?? 0;
+  }
+  // Answered with 200 either way: Notion would only send the same event again.
+  return json(200, { sent });
+}
+
 export async function handlePush(request, env, fetchImpl = fetch, now = Date.now()) {
   const path = new URL(request.url).pathname;
   if (!env.SYNC) return json(503, { error: 'not_configured' });
@@ -223,5 +316,7 @@ export async function handlePush(request, env, fetchImpl = fetch, now = Date.now
   if (path === '/push/timer') return handleTimer(request, env, fetchImpl, now);
   if (path === '/push/watch') return handleWatch(request, env, fetchImpl, now);
   if (path === '/push/calendar') return handleCalendar(request, env, fetchImpl, now);
+  if (path === '/push/hook') return handleHook(request, env, fetchImpl, now);
+  if (path === '/push/notion') return handleNotion(request, env, fetchImpl, now);
   return json(404, { error: 'not_found' });
 }

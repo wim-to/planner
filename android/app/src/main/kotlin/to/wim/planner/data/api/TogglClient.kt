@@ -2,16 +2,20 @@ package to.wim.planner.data.api
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.PlannerJson
+import to.wim.planner.data.model.ServiceHooks
 import to.wim.planner.data.model.Toggl
 import to.wim.planner.data.model.TogglClientRef
 import to.wim.planner.data.model.TogglEdit
+import to.wim.planner.data.model.TogglHook
 import to.wim.planner.data.model.TogglMe
 import to.wim.planner.data.model.TogglProject
 import to.wim.planner.data.model.TogglRawEntry
 import to.wim.planner.data.model.TogglTask
 import to.wim.planner.data.model.TogglWorkspace
+import to.wim.planner.data.model.b
 import to.wim.planner.data.model.l
 import to.wim.planner.data.model.s
 import java.io.IOException
@@ -93,6 +97,26 @@ class TogglClient(
         caller.call("DELETE", "${base}workspaces/$workspace/time_entries/$id")
     }
 
+    /** Toggl's webhook subscriptions in a workspace (Webhooks API, same host). */
+    suspend fun webhooks(workspace: Long): List<TogglHook> = array("${HOOKS}subscriptions/$workspace").mapNotNull(::parseHook)
+
+    suspend fun createWebhook(workspace: Long, url: String) {
+        caller.call("POST", "${HOOKS}subscriptions/$workspace", hookBody(url, enabled = true))
+    }
+
+    suspend fun enableWebhook(workspace: Long, hook: TogglHook) {
+        caller.call("PUT", "${HOOKS}subscriptions/$workspace/${hook.id}", hookBody(hook.url, enabled = true))
+    }
+
+    /** Sends the hook a ping; the Planner server answers it with the validation code, which validates the hook. */
+    suspend fun pingWebhook(workspace: Long, hook: TogglHook) {
+        caller.call("POST", "${HOOKS}ping/$workspace/${hook.id}")
+    }
+
+    suspend fun deleteWebhook(workspace: Long, hook: TogglHook) {
+        caller.call("DELETE", "${HOOKS}subscriptions/$workspace/${hook.id}")
+    }
+
     private suspend fun array(url: String): List<JsonObject> {
         val a = caller.call("GET", url) as? JsonArray ?: return emptyList()
         return a.mapNotNull { it as? JsonObject }
@@ -100,6 +124,22 @@ class TogglClient(
 
     companion object {
         const val BASE = "https://api.track.toggl.com/api/v9/"
+        const val HOOKS = "https://api.track.toggl.com/webhooks/api/v1/"
+
+        fun parseHook(o: JsonObject?): TogglHook? {
+            val id = o.l("subscription_id") ?: return null
+            val url = o.s("url_callback") ?: return null
+            return TogglHook(id, url, enabled = o.b("enabled") == true, validated = o.s("validated_at") != null)
+        }
+
+        fun hookBody(url: String, enabled: Boolean): JsonObject = JsonObject(
+            mapOf(
+                "url_callback" to JsonPrimitive(url),
+                "description" to JsonPrimitive(ServiceHooks.TOGGL_DESCRIPTION),
+                "enabled" to JsonPrimitive(enabled),
+                "event_filters" to JsonArray(ServiceHooks.TOGGL_EVENTS.map { JsonObject(mapOf("entity" to JsonPrimitive("time_entry"), "action" to JsonPrimitive(it))) }),
+            ),
+        )
 
         fun authHeader(token: String): Pair<String, String> =
             "Authorization" to "Basic " + Base64.getEncoder().encodeToString("$token:api_token".toByteArray(Charsets.UTF_8))

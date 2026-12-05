@@ -9,12 +9,13 @@
 //                                       also run every 15 minutes by the cron trigger)
 //  - /gtasktimes/...                    Google Tasks times, a test that is off until connected
 //                                       (gtasktimes.js; the sign-in is sealed in KV)
-//  - /push/...                          timer notifications on the phones through Firebase Cloud
-//                                       Messaging (push.js, fcm.js; phone tokens per Google account in KV)
+//  - /push/...                          timer notifications and change messages on the phones through
+//                                       Firebase Cloud Messaging (push.js, fcm.js; phone tokens per Google
+//                                       account and the Notion workspace list in KV)
 //  - everything else                    the web version itself (../web/dist, built from windows/)
 // Client IDs are in wrangler.toml (public). Secrets, set in the Cloudflare dashboard and never in this
 // repository: GOOGLE_CLIENT_SECRET, NOTION_CLIENT_SECRET, CLICKUP_CLIENT_SECRET, STATE_SECRET and (optional)
-// FCM_SERVICE_ACCOUNT.
+// FCM_SERVICE_ACCOUNT and NOTION_WEBHOOK_SECRET.
 // See docs/sign-in-setup.md.
 
 import { appRedirect, authorizeUrl, challengeFor, exchangeToken, parseStart, SERVICES, signState, verifyState } from './oauth.js';

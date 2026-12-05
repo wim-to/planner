@@ -36,6 +36,9 @@ import to.wim.planner.data.auth.Service
 import to.wim.planner.data.repo.CacheFile
 import to.wim.planner.data.repo.CalendarWatcher
 import to.wim.planner.data.repo.DeviceWatchStore
+import to.wim.planner.data.repo.DeviceHookStore
+import to.wim.planner.data.repo.HookWatcher
+import to.wim.planner.data.api.ServiceHookApi
 import to.wim.planner.data.repo.DataStoreSyncState
 import to.wim.planner.data.repo.DeviceCalendarStore
 import to.wim.planner.data.repo.DeviceKeys
@@ -80,8 +83,15 @@ class PlannerApp : Application() {
     var calendarWatcher: CalendarWatcher? = null
         private set
 
-    /** A calendar changed elsewhere while the app is in front: the open screen loads again (PlannerViewModel). */
-    val refreshRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** Webhooks at ClickUp and Toggl on the projects' sources (null in demo mode). */
+    var hookWatcher: HookWatcher? = null
+        private set
+
+    /**
+     * Something changed elsewhere while the app is in front: the open screen loads again
+     * (PlannerViewModel). True when Toggl time changed, so Toggl is asked at once.
+     */
+    val refreshRequests = MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
 
     /** True while an activity is in front: the background refresh then leaves the loaded range alone. */
     @Volatile var foreground = false
@@ -190,7 +200,11 @@ class PlannerApp : Application() {
             contactsClient = GoogleContactsClient(googleCaller),
             gtaskTimesClient = if (demo == null) GtaskTimesClient(googleCaller) else null,
         )
-        calendarWatcher = if (demo == null) CalendarWatcher(CalendarWatchApi(googleCaller, GoogleCalendarClient(googleCaller)), DeviceWatchStore(device)) else null
+        val watchApi = CalendarWatchApi(googleCaller, GoogleCalendarClient(googleCaller))
+        calendarWatcher = if (demo == null) CalendarWatcher(watchApi, DeviceWatchStore(device)) else null
+        // Its own ClickUp caller: webhook calls never go through the outbox.
+        val hookClickUp = ClickUpClient(ServiceCaller(http, accounts, Service.CLICKUP, authHeader = { "Authorization" to it }))
+        hookWatcher = if (demo == null) HookWatcher(ServiceHookApi(watchApi, hookClickUp, TogglClient(http, togglCaller)), DeviceHookStore(device)) else null
         pushRegistrar = PushRegistrar(
             wanted = { accounts.isConnected(Service.GOOGLE) },
             tokens = FirebasePushTokens(),

@@ -71,7 +71,8 @@ class RefreshJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val app = applicationContext as PlannerApp
         job = app.appScope.launch {
-            val ok = runCatching { Background.refresh(app) }.isSuccess
+            val toggl = params.extras.getBoolean(Alarms.EXTRA_TOGGL)
+            val ok = runCatching { Background.refresh(app, toggl) }.isSuccess
             jobFinished(params, !ok)
         }
         return true

@@ -139,12 +139,30 @@ Only Windows and the website send; the phone sends no pushes (the PC sees a phon
   calendar changes, Google posts to `POST /push/calendar`; the worker checks the token and sends the
   account's phones `{type: 'calendar'}` at normal priority with collapse key `calendar` (a dozing
   phone gets one message, not one per change). The phone (`TimerPushService` →
-  `Background.calendarChanged`) loads at once when the app is in front, else schedules a one-off job
+  `Background.changedElsewhere`) loads at once when the app is in front, else schedules a one-off job
   5 seconds later with a network (`Alarms.refreshSoon`, asking again restarts the wait), which loads
   the coming days, reschedules the reminders and redraws the widgets.
+- **ClickUp and Toggl on Android: pushed.** The phone keeps a webhook at ClickUp on every ClickUp
+  source of the projects (workspace, space, folder or list, with that source's account) and one at
+  Toggl on every Toggl workspace a project uses (`data/repo/HookWatcher.kt`, rules in
+  `data/model/ServiceHooks.kt`, calls in `ClickUpClient`/`TogglClient`). Their address is
+  `/push/hook?s=<clickup|toggl>&t=<the same signed token>`, so the server knows whose phones to tell
+  and every phone of the account recognizes the same hooks as its own. Checked twice a day, or at
+  once when the sources change; a source taken away loses its hook, a hook ClickUp suspended is
+  switched on again, Toggl's validation ping is answered by the server. The worker sends
+  `{type: 'tasks'}` (ClickUp) or `{type: 'time'}` (Toggl, which also makes the phone ask Toggl at
+  once instead of after its usual wait). Toggl's free plan allows one webhook per workspace; if
+  another one is already there, the phone keeps polling Toggl.
+- **Notion on Android: pushed, after a one-time step in Notion.** Planner's Notion connection has a
+  webhook (Notion's integration settings, Webhooks) to `https://planner.wim.to/push/notion`, set up by
+  hand (`docs/sign-in-setup.md`, section 6). Notion signs every event with its verification code,
+  kept as the `NOTION_WEBHOOK_SECRET` secret. An event only names the workspace; the worker keeps
+  which Google accounts' Notion sign-ins reach a workspace (`nw:<workspaceId>`, filed when a Notion
+  sign-in is stored or listed, removed with it) and sends those accounts' phones `{type: 'tasks'}`.
+  Notion bundles its events, so a change arrives within about a minute.
 - **Everything else on Android:** every 60 s while the app is in front, every 15 minutes in the
   background (JobScheduler, the shortest period Android allows; it batches it with other work).
-  Notion, ClickUp and Google Tasks offer no push to a phone app without a public server per user.
+  Google Tasks offers no push at all.
 - **Changes made in Planner** redraw the widgets a second after the change (`Background.watch`);
   an edit, move or delete also updates the widgets' coming days when the event lies outside the
   range the app loaded.

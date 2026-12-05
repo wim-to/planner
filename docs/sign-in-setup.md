@@ -117,6 +117,25 @@ Check: sign in with Google on the phone (Planner Dev or Planner), start a timer 
 few seconds the phone shows the running-timer notification. If a key leaks, delete it under
 **Service accounts → Manage service account permissions** in Google Cloud and make a new one.
 
+## 6. Notion: change notifications to the phone
+
+So a change in Notion shows on the phone within about a minute (ClickUp, Toggl and Google calendars
+need no setup: the phone sets those up itself). Without this step Notion changes show at the next
+refresh.
+
+1. https://www.notion.so/profile/integrations → Planner's public connection → **Webhooks** →
+   **Create a subscription**.
+2. Webhook URL: `https://planner.wim.to/push/notion`. Events: under **Page** choose *created*,
+   *properties updated*, *moved*, *deleted* and *undeleted*. **Create subscription**.
+3. Press **Verify**. Notion sends a code to the server. Open `https://planner.wim.to/push/notion`
+   in a browser (within half an hour): it shows only that code. Paste it into Notion and press
+   **Verify subscription**.
+4. In Cloudflare, worker **planner → Settings → Variables and Secrets → Add**, type **Secret**, name
+   `NOTION_WEBHOOK_SECRET`, the same code as the value, deploy.
+
+Check: change a task's status in Notion with the Planner app closed: within a minute or two the
+widget shows it.
+
 ## Addresses the worker answers
 
 | Address | What |
@@ -131,10 +150,14 @@ few seconds the phone shows the running-timer notification. If a key leaks, dele
 | `PUT`/`DELETE /calsync/token`, `GET /calsync/status`, `POST /calsync/run`, `POST /calsync/clear` | Calendar sync (Agendasynchronisatie, `src/calsync.js`). Turning automatic sync on hands the worker the Google refresh token, which it keeps encrypted (key derived from `STATE_SECRET`) under `cs:u:<Google account id>` in KV; turning it off deletes it. A cron trigger (every 15 minutes, `[triggers]` in `wrangler.toml`) runs the accounts that are due. |
 | `PUT`/`DELETE /push/devices` `{token}` | A phone registers or removes its Firebase push token (`src/push.js`, Bearer Google access token). Kept under `dev:<Google account id>` in KV, at most 10 per account (the newest). |
 | `POST /push/timer` | Windows or the website tells the account's phones about a started, changed or stopped timer, as a Firebase data message (`src/fcm.js`, secret `FCM_SERVICE_ACCOUNT`). Nothing is kept; without the secret nothing is sent. |
+| `GET /push/watch`, `POST /push/calendar` | Google Calendar push channels made by the phones: the signed address token (`STATE_SECRET`) and Google's change notes, passed on to the account's phones as `{type: 'calendar'}`. Nothing is kept. |
+| `POST /push/hook?s=<clickup\|toggl>&t=…` | ClickUp and Toggl webhooks made by the phones, with the same signed token; passed on as `{type: 'tasks'}` or `{type: 'time'}`. Toggl's validation ping is answered. Nothing is kept. |
+| `GET`/`POST /push/notion` | Notion's webhook (section 6): events signed with `NOTION_WEBHOOK_SECRET` go to the phones of the Google accounts filed under the event's Notion workspace (`nw:<workspace id>` in KV, kept up to date by `/tokens`). `GET` shows Notion's verification code for 30 minutes after it arrives. |
 | anything else | The web version (`web/public/`). |
 
 ## If a secret leaks
 
 Regenerate it at the service (Google: the client's **Reset secret**; Notion: regenerate the
-client secret; ClickUp: the app's secret; Firebase: a new service account key, section 5), then replace it in Cloudflare. People who are signed in
+client secret; ClickUp: the app's secret; Firebase: a new service account key, section 5; Notion
+webhook: delete the subscription and make a new one, section 6), then replace it in Cloudflare. People who are signed in
 stay signed in.
