@@ -406,7 +406,7 @@ private val CardField = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
 
 @Composable
 private fun AddButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    TextButton(onClick = onClick, enabled = enabled, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding, modifier = Modifier.heightIn(min = 48.dp)) {
+    TextButton(onClick = onClick, enabled = enabled, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding) {
         Icon(Icons.Rounded.Add, null, Modifier.size(ButtonDefaults.IconSize))
         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
         Text(label)

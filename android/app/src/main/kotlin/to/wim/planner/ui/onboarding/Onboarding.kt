@@ -98,7 +98,7 @@ fun Onboarding(
                         Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(96.dp))
                         Text(stringResource(R.string.onboarding_welcome), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                         Text(stringResource(R.string.onboarding_welcome_body), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-                        Button(onClick = { onSignIn(Service.GOOGLE) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.onboarding_google)) }
+                        Button(onClick = { onSignIn(Service.GOOGLE) }) { Text(stringResource(R.string.onboarding_google)) }
                         Text(stringResource(R.string.onboarding_returning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                         if (accounts[Service.GOOGLE]?.status == AccountStatus.EXPIRED) ErrorText(stringResource(R.string.account_expired))
                     }
@@ -144,7 +144,7 @@ fun Onboarding(
                         Text(stringResource(R.string.onboarding_sources_body))
                         listOf(Service.NOTION to R.string.place_notion, Service.CLICKUP to R.string.place_clickup).forEach { (s, label) ->
                             val on = accounts[s]?.status == AccountStatus.CONNECTED
-                            OutlinedButton(onClick = { onSignIn(s) }, enabled = !on, modifier = Modifier.heightIn(min = 48.dp)) {
+                            OutlinedButton(onClick = { onSignIn(s) }, enabled = !on) {
                                 Text(if (on) stringResource(R.string.onboarding_connected, stringResource(label)) else stringResource(R.string.onboarding_connect, stringResource(label)))
                             }
                         }
@@ -153,17 +153,17 @@ fun Onboarding(
                         Text(stringResource(R.string.onboarding_project), style = MaterialTheme.typography.headlineSmall)
                         Text(stringResource(R.string.onboarding_project_body))
                         settings.projects.forEach { Text("• " + it.name) }
-                        FilledTonalButton(onClick = { project = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.project_add)) }
+                        FilledTonalButton(onClick = { project = true }) { Text(stringResource(R.string.project_add)) }
                     }
                 }
             }
             // "Overslaan" skips the setup steps. The welcome screen has none: the phone app needs the Google sign-in.
             if (current > 0) {
                 Row(Modifier.fillMaxWidth().widthIn(max = 560.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { vm.markOnboarded() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_skip)) }
+                    TextButton(onClick = { vm.markOnboarded() }) { Text(stringResource(R.string.action_skip)) }
                     Spacer(Modifier.weight(1f))
-                    if (current > 1) TextButton(onClick = { step = current - 1 }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_back)) }
-                    Button(onClick = { if (current >= last) vm.markOnboarded() else step = current + 1 }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    if (current > 1) TextButton(onClick = { step = current - 1 }) { Text(stringResource(R.string.action_back)) }
+                    Button(onClick = { if (current >= last) vm.markOnboarded() else step = current + 1 }) {
                         Text(stringResource(if (current >= last) R.string.action_done else R.string.action_next))
                     }
                 }

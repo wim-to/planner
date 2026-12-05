@@ -1188,9 +1188,9 @@ private fun Errors(model: CalendarModel, onSignIn: (Service) -> Unit, onRetry: (
                 // Signing in again mends a missing permission; anything else is worth another try.
                 val colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)
                 if (list.any { it.detail == PlannerRepository.GOOGLE_SCOPE }) {
-                    TextButton(onClick = { onSignIn(Service.GOOGLE) }, colors = colors, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_sign_in_again)) }
+                    TextButton(onClick = { onSignIn(Service.GOOGLE) }, colors = colors) { Text(stringResource(R.string.action_sign_in_again)) }
                 } else {
-                    TextButton(onClick = onRetry, colors = colors, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_retry)) }
+                    TextButton(onClick = onRetry, colors = colors) { Text(stringResource(R.string.action_retry)) }
                 }
             }
         }

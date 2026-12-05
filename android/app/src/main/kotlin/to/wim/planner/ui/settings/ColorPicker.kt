@@ -1,5 +1,6 @@
 package to.wim.planner.ui.settings
 
+import androidx.compose.material3.ButtonDefaults
 import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.InputSheet
 import androidx.compose.material3.Button
@@ -88,9 +89,9 @@ fun ColorPicker(current: String?, onPick: (String?) -> Unit, onDismiss: () -> Un
                 }
             }
             if (!custom) {
-                TextButton(onClick = { custom = true }) {
-                    Icon(Icons.Outlined.Palette, null)
-                    Spacer(Modifier.width(8.dp))
+                TextButton(onClick = { custom = true }, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding) {
+                    Icon(Icons.Outlined.Palette, null, Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text(stringResource(R.string.color_custom))
                 }
             } else {

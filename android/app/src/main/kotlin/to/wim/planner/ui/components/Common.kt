@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
@@ -486,7 +487,7 @@ fun LoadFailed(text: String, onRetry: () -> Unit, modifier: Modifier = Modifier)
         Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
         Spacer(Modifier.width(12.dp))
         Text(text, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_retry)) }
+        TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
     }
 }
 
@@ -577,15 +578,14 @@ fun PanelActions(primary: PanelAction?, secondary: PanelAction? = null, destruct
             OutlinedButton(
                 onClick = a.onClick,
                 enabled = a.enabled && !a.busy,
-                modifier = Modifier.heightIn(min = 48.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
             ) { Text(a.label) }
         }
         secondary?.let { a ->
-            OutlinedButton(onClick = a.onClick, enabled = a.enabled && !a.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text(a.label) }
+            OutlinedButton(onClick = a.onClick, enabled = a.enabled && !a.busy) { Text(a.label) }
         }
         primary?.let { a ->
-            Button(onClick = a.onClick, enabled = a.enabled && !a.busy, modifier = Modifier.heightIn(min = 48.dp)) {
+            Button(onClick = a.onClick, enabled = a.enabled && !a.busy) {
                 if (a.busy) {
                     CircularProgressIndicator(Modifier.size(ButtonDefaults.IconSize), color = LocalContentColor.current, strokeWidth = 2.dp)
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
@@ -683,7 +683,7 @@ fun DatePickerButton(label: String, day: LocalDate?, text: String, onPick: (Loca
     OutlinedButton(
         onClick = { open = true },
         contentPadding = PickerPadding,
-        modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $text" },
+        modifier = modifier.semantics { contentDescription = "$label: $text" },
     ) {
         Icon(Icons.Outlined.Event, null, Modifier.size(ButtonDefaults.IconSize))
         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
@@ -699,7 +699,7 @@ fun TimePickerButton(label: String, minute: Int, onPick: (Int) -> Unit, modifier
     OutlinedButton(
         onClick = { open = true },
         contentPadding = PickerPadding,
-        modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $text" },
+        modifier = modifier.semantics { contentDescription = "$label: $text" },
     ) {
         Icon(Icons.Outlined.Schedule, null, Modifier.size(ButtonDefaults.IconSize))
         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
@@ -997,26 +997,33 @@ fun <T> ChoiceRow(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun <T> ConnectedChoice(options: List<T>, selected: T, optionLabel: @Composable (T) -> String, onChoose: (T) -> Unit, modifier: Modifier = Modifier, fill: Boolean = true) {
-    Row((if (fill) modifier.fillMaxWidth() else modifier).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-        options.forEachIndexed { i, o ->
-            val on = o == selected
-            ToggleButton(
-                checked = on,
-                onCheckedChange = { if (!on) onChoose(o) },
-                modifier = if (fill) Modifier.weight(1f) else Modifier,
-                colors = connectedChoiceColors(),
-                shapes = when (i) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                },
-            ) {
-                if (on) {
-                    Icon(Icons.Rounded.Check, null, Modifier.size(ToggleButtonDefaults.IconSize))
-                    Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
+    BoxWithConstraints(if (fill) modifier.fillMaxWidth() else modifier) {
+        // In a narrow place (large text) a share of the width can't hold the check, a word and Material's
+        // 24dp padding, so words broke mid-word. There the buttons get less padding and no check.
+        val gaps = ButtonGroupDefaults.ConnectedSpaceBetween * (options.size - 1)
+        val narrow = fill && (maxWidth - gaps) / options.size < 112.dp * LocalDensity.current.fontScale
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+            options.forEachIndexed { i, o ->
+                val on = o == selected
+                ToggleButton(
+                    checked = on,
+                    onCheckedChange = { if (!on) onChoose(o) },
+                    modifier = if (fill) Modifier.weight(1f) else Modifier,
+                    colors = connectedChoiceColors(),
+                    shapes = when (i) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    },
+                    contentPadding = if (narrow) PaddingValues(horizontal = 8.dp) else ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
+                ) {
+                    if (on && !narrow) {
+                        Icon(Icons.Rounded.Check, null, Modifier.size(ToggleButtonDefaults.IconSize))
+                        Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
+                    }
+                    // Two lines rather than a cut-off word when the text is large.
+                    Text(optionLabel(o), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
-                // Two lines rather than a cut-off word when the text is large.
-                Text(optionLabel(o), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }

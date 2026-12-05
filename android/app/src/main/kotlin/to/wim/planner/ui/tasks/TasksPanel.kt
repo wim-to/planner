@@ -178,7 +178,7 @@ private fun EmptyTasks(model: CalendarModel, onSetup: () -> Unit, onRetry: () ->
             EmptyState(
                 Icons.Outlined.FolderOpen,
                 stringResource(if (model.settings.projects.isEmpty()) R.string.tasks_no_projects else R.string.tasks_no_source),
-            ) { Button(onClick = onSetup, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.tasks_setup)) } }
+            ) { Button(onClick = onSetup) { Text(stringResource(R.string.tasks_setup)) } }
         }
         TaskGrouping.Empty.ERROR -> Column {
             val errors = model.state.errors.filterKeys { it.startsWith("src:") }.values
@@ -186,7 +186,7 @@ private fun EmptyTasks(model: CalendarModel, onSetup: () -> Unit, onRetry: () ->
                 Icons.Outlined.ErrorOutline,
                 stringResource(R.string.tasks_error),
                 body = errors.joinToString("\n") { Format.loadError(res, it) },
-            ) { Button(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_retry)) } }
+            ) { Button(onClick = onRetry) { Text(stringResource(R.string.action_retry)) } }
         }
         TaskGrouping.Empty.EMPTY -> EmptyState(Icons.Outlined.TaskAlt, stringResource(R.string.tasks_empty))
     }

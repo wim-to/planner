@@ -109,7 +109,7 @@ fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpe
     if (settings.projects.none(TimePeriods::tracks)) {
         Column(modifier.verticalScroll(rememberScrollState())) {
             EmptyState(Icons.Outlined.Timer, stringResource(R.string.time_not_set_up_title), body = stringResource(R.string.time_not_set_up)) {
-                Button(onClick = onSetup, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.time_open_settings)) }
+                Button(onClick = onSetup) { Text(stringResource(R.string.time_open_settings)) }
             }
         }
         return
