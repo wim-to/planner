@@ -634,7 +634,7 @@ private fun DayList(days: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalD
     } else {
         LazyColumn {
             days.forEachIndexed { i, (d, items) ->
-                item { DayHeading(d, today, i == 0) }
+                if (d != today) item { DayHeading(d, today, i == 0) }
                 items(items.size) { j -> AgendaLine(items[j], now) }
             }
         }
@@ -669,7 +669,7 @@ internal fun PlanningColumnsContent(st: PlannerState, settings: PlannerSettings,
     val columns = if (PlanningColumns.twoColumns(size.width.value)) 2 else 1
     // The frame's padding (2 × 12), the header (40) and the space under it (6).
     val room = size.height.value - 70f
-    val flow = if (columns == 1) emptyList() else PlanningColumns.flow(days, columns, room, ctx.resources.configuration.fontScale)
+    val flow = if (columns == 1) emptyList() else PlanningColumns.flow(days, columns, room, ctx.resources.configuration.fontScale, noHeading = today)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
             Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new))
@@ -814,7 +814,7 @@ internal fun AgendaTasksContent(st: PlannerState, settings: PlannerSettings, now
                 LazyColumn {
                     if (days.isEmpty()) item { Muted(ctx.getString(R.string.widget_planning_empty)) }
                     days.forEachIndexed { i, (d, items) ->
-                        item { DayHeading(d, today, i == 0) }
+                        if (d != today) item { DayHeading(d, today, i == 0) }
                         items(items.size) { j -> AgendaLine(items[j], now) }
                     }
                     item { DueHeading(top = false) }
@@ -825,7 +825,7 @@ internal fun AgendaTasksContent(st: PlannerState, settings: PlannerSettings, now
                 // Two columns show what fits, without scrolling (Wim, 2026-12-05).
                 val room = LocalSize.current.height.value - 70f
                 val fontScale = ctx.resources.configuration.fontScale
-                val agenda = PlanningColumns.flow(days, 1, room, fontScale).first()
+                val agenda = PlanningColumns.flow(days, 1, room, fontScale, noHeading = today).first()
                 val open = due.flatMap { g -> g.open.map { it to g.group } }
                 val shown = open.take(
                     PlanningColumns.fitting(

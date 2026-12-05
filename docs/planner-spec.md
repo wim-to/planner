@@ -891,7 +891,7 @@ running entries as stopped (Toggl stops them itself).
   events keep their title over their times.
   Every widget's title is today's day and date with short day and month names ("Do 3 dec", Wim
   2026-12-05), not a name such as "Planning" or "Deze week" (Wim, 2026-12-03); the day headings in
-  the widgets' lists are short the same way ("Za 5 dec"; Vandaag and Morgen stay words). Every widget shows today and the coming days
+  the widgets' lists are short the same way ("Za 5 dec"; Morgen stays a word, and today gets no heading of its own under a title that already is today's date: Wim, 2026-12-05). Every widget shows today and the coming days
   whatever range the app has open (Wim, 2026-11-29: the widgets showed only what the app had last
   loaded). What was loaded is saved on the phone and survives a restart; a load without network
   keeps what each calendar had for those days, never an empty day (Wim, 2026-12-03: widgets lost

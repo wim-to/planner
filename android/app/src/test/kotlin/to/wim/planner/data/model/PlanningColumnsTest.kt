@@ -37,6 +37,13 @@ class PlanningColumnsTest {
     }
 
     @Test
+    fun `today has no heading under a title that is today's date`() {
+        val days = listOf(today to listOf(item("a")), today.plusDays(1) to listOf(item("b")))
+        val col = PlanningColumns.flow(days, 1, 500f, noHeading = today).single()
+        assertEquals(listOf("a", "# 6", "b"), keys(col))
+    }
+
+    @Test
     fun `what does not fit is left out, nothing scrolls`() {
         val days = (0L until 5L).map { today.plusDays(it) to listOf(item("e$it")) }
         val cols = PlanningColumns.flow(days, 2, 70f)
