@@ -851,7 +851,7 @@ running entries as stopped (Toggl stops them itself).
   never writes to the phone's calendars. Offline, a Google calendar without a cached copy falls
   back to the phone's copy. The switch is per phone; showing or hiding such a calendar and its
   colour are normal calendar settings.
-- **Also in this release** (Wim, 2026-11-28: all except the Android tile/shortcuts):
+- **Also in this release** (Wim, 2026-11-28: all except the Android tile/shortcuts; shortcuts added 2026-12-05):
   1. Search tasks and events (desktop Ctrl+K / Cmd+K or / opens Zoeken in the side panel; Android search bar in the top app bar).
   2. Desktop keyboard shortcuts like Google Calendar: D/X/W/M views, T today, J/K or arrows
      prev/next, N new appointment, / or Ctrl+K search, Esc closes the panel, ? shows the list.
@@ -875,10 +875,19 @@ running entries as stopped (Toggl stops them itself).
   6. Invitations: in the Afspraak panel for an event with guests where you are an attendee:
      Ja / Nee / Misschien (writes only your own responseStatus, sendUpdates=all as Google does for
      RSVPs) and an "Deelnemen" button for hangoutLink / conferenceData entry points.
-  7. Windows: tray icon with the running timer (start/stop, open; the icon takes the running
-     project's colour, as in Time Tracker), "Start bij aanmelden" setting,
-     automatic updates (electron-updater from GitHub releases, as Time Tracker).
-  8. (dropped by Wim: no Quick Settings tile, no app-icon shortcuts.)
+  7. Windows: tray icon with the running timer (the icon takes the running project's colour, as
+     in Time Tracker), "Start bij aanmelden" setting, automatic updates (electron-updater from
+     GitHub releases, as Time Tracker). Left click opens Planner. The menu (Wim, 2026-12-05):
+     the running timer as a greyed line ("Offerte · 1:05", its description or "Timer loopt") with
+     Timer stoppen, or Timer starten; then Nieuwe afspraak, Nieuwe taak, Taken; then Planner
+     openen, Mini-timer, Starten bij aanmelden; then Afsluiten.
+  8. Shortcuts (Wim, 2026-12-05; no Quick Settings tile): the same four actions on the Android
+     launcher (long press on the app icon) and in the Windows taskbar's jump list (right click):
+     Nieuwe afspraak, Nieuwe taak, Timer starten (Timer stoppen while one runs; on Android only
+     with time tracking set up, as "+"), Taken. Each opens what "+" or the tab opens (the new-item
+     form with that kind, the Taken tab); Timer stoppen works as Stop in the app (required fields
+     are asked first). A jump list task started while Planner is closed opens Planner and then
+     does it; Timer stoppen waits until the timer is loaded.
   9. First run: a short guided setup (sign in to Google → choose calendars → choose or note the
      time-slot calendar → connect Notion/ClickUp → first project). Skippable ("Instellen overslaan"
      on Windows and the website; "Overslaan" on Android, not on its welcome step, because the phone

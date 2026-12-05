@@ -628,4 +628,8 @@
         <item quantity="many">%1$d tareas leídas</item>
         <item quantity="other">%1$d tareas leídas</item>
     </plurals>
+    <!-- Launcher shortcuts (long press on the app icon). -->
+    <string name="shortcut_new_event">Nuevo evento</string>
+    <string name="shortcut_new_task">Nueva tarea</string>
+    <string name="shortcut_timer_stop">Detener temporizador</string>
 </resources>
