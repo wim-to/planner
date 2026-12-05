@@ -12,6 +12,12 @@ import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Numbers
+import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.NorthEast
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.ArrowDropDownCircle
+import androidx.compose.material.icons.outlined.DonutLarge
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.CircularProgressIndicator
@@ -814,7 +820,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
                 stringResource(R.string.field_deadline),
                 PlanFields(deadline, deadlineMinute.takeIf { withTime && deadline != null }, null),
                 empty = stringResource(R.string.none),
-                clearLabel = stringResource(R.string.action_clear),
+                clearLabel = stringResource(R.string.action_delete),
                 withStart = withTime,
                 withEnd = false,
                 noStart = stringResource(R.string.no_time),
@@ -861,7 +867,7 @@ private fun PlanRows(f: PlanFields, onFields: (PlanFields) -> Unit, slot: CalEve
             stringResource(R.string.planning),
             f,
             empty = stringResource(R.string.not_planned),
-            clearLabel = stringResource(R.string.action_unplan),
+            clearLabel = stringResource(R.string.action_delete),
             withStart = !dayOnly,
             withEnd = withEnd,
             noStart = stringResource(R.string.all_day),
@@ -912,12 +918,18 @@ private fun slotText(e: CalEvent, zone: java.time.ZoneId): String =
 
 /** The icon of a property row on the new-task form, by its Notion type. */
 internal fun fieldIcon(type: String): ImageVector = when (type) {
-    "status", "select", "multi_select" -> Icons.AutoMirrored.Outlined.Label
+    // Each Notion property type its own icon (Wim, 2026-12-05), as Notion itself shows them.
+    "status" -> Icons.Outlined.DonutLarge
+    "select" -> Icons.Outlined.ArrowDropDownCircle
+    "multi_select" -> Icons.AutoMirrored.Outlined.FormatListBulleted
+    "people" -> Icons.Outlined.Person
+    "relation" -> Icons.Outlined.NorthEast
     "checkbox" -> Icons.Outlined.CheckBox
     "number" -> Icons.Outlined.Numbers
     "url" -> Icons.Outlined.Link
     "email" -> Icons.Outlined.Email
     "phone_number" -> Icons.Outlined.Phone
     "date" -> Icons.Outlined.Event
+    "files" -> Icons.Outlined.AttachFile
     else -> Icons.AutoMirrored.Outlined.Notes
 }

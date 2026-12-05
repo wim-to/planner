@@ -28,11 +28,12 @@ class PlanningColumnsTest {
     }
 
     @Test
-    fun `a day that runs on into the next column gets its heading again`() {
-        val days = listOf(today to listOf(item("a"), item("b"), item("c")))
+    fun `a day that runs on into the next column continues without its heading again`() {
+        val days = listOf(today to listOf(item("a"), item("b"), item("c"), item("d")), today.plusDays(1) to listOf(item("e")))
         val cols = PlanningColumns.flow(days, 2, 110f)
         assertEquals(listOf("# 5", "a", "b"), keys(cols[0]))
-        assertEquals(listOf("# 5", "c"), keys(cols[1]))
+        // c and d (42 each) on top, then the next day's heading with e no longer fits.
+        assertEquals(listOf("c", "d"), keys(cols[1]))
     }
 
     @Test
@@ -66,6 +67,15 @@ class PlanningColumnsTest {
         assertEquals(2, PlanningColumns.nowIndex(items, 100))
         assertEquals(4, PlanningColumns.nowIndex(items, 400))
         assertEquals(0, PlanningColumns.nowIndex(emptyList(), 100))
+    }
+
+    @Test
+    fun `due tasks take the room their play button or Te laat needs, and only what fits is shown`() {
+        assertEquals(32f, PlanningColumns.dueHeight(late = false, play = false))
+        assertEquals(44f, PlanningColumns.dueHeight(late = true, play = true))
+        assertEquals(2, PlanningColumns.fitting(listOf(32f, 44f, 32f), 100f))
+        assertEquals(3, PlanningColumns.fitting(listOf(32f, 44f, 24f), 100f))
+        assertEquals(0, PlanningColumns.fitting(listOf(120f), 100f))
     }
 
     @Test
