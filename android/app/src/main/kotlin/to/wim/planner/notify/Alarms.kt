@@ -22,6 +22,33 @@ import to.wim.planner.data.model.ReminderKind
 object Alarms {
     private const val PREFS = "planner_alarms"
     private const val KEY_IDS = "ids"
+    /** Shown notifications as "<id>\t<time>", so one that comes late is shown once ([Reminders.build]). */
+    private const val KEY_FIRED = "fired"
+    private const val FIRED_KEEP_MS = 3 * 24 * 60 * 60_000L
+
+    /**
+     * The ids of the notifications shown lately; null the very first time (then nothing late is
+     * shown, since what the version before showed is unknown) and from then on a set.
+     */
+    fun fired(ctx: Context): Set<String>? {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getStringSet(KEY_FIRED, null)
+        if (raw == null) {
+            prefs.edit { putStringSet(KEY_FIRED, emptySet()) }
+            return null
+        }
+        return raw.mapTo(HashSet()) { it.substringBefore('\t') }
+    }
+
+    /** Notes that [id] was shown; entries older than a few days are dropped. */
+    fun markFired(ctx: Context, id: String, now: Long = System.currentTimeMillis()) {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val kept = prefs.getStringSet(KEY_FIRED, emptySet()).orEmpty().filter {
+            val at = it.substringAfter('\t', "").toLongOrNull() ?: 0
+            now - at < FIRED_KEEP_MS && it.substringBefore('\t') != id
+        }
+        prefs.edit { putStringSet(KEY_FIRED, (kept + "$id\t$now").toSet()) }
+    }
     /** Far above the ids WorkManager (used by Glance) hands out, which count up from 0. */
     const val REFRESH_JOB = 0x504C4E52
     /** A one-off refresh soon after a calendar changed elsewhere (push from the Planner server). */
@@ -81,20 +108,25 @@ object Alarms {
     }
 
     /**
-     * One refresh a few seconds from now, once there is a network. Asking again before it ran
-     * starts the wait over, so a burst of changes is loaded once.
+     * One refresh now, once there is a network. On Android 12 and later it is an expedited job:
+     * those start at once, also for an app Android ranks as rarely used, where an ordinary job can
+     * wait for hours (Wim, 2026-12-05: the widget stayed behind). Where that isn't possible (older
+     * Android, or the day's quota for expedited jobs used up) an ordinary job a few seconds from now.
+     * A refresh already running is not stopped: it runs once more when done ([RefreshGate]).
      */
     fun refreshSoon(ctx: Context, toggl: Boolean = false) {
+        if (!Background.gate.request(toggl)) return
         val js = ctx.getSystemService(JobScheduler::class.java) ?: return
         // A waiting refresh that already asks Toggl keeps asking it.
         val askToggl = toggl || js.getPendingJob(REFRESH_SOON_JOB)?.extras?.getBoolean(EXTRA_TOGGL) == true
-        js.schedule(
-            JobInfo.Builder(REFRESH_SOON_JOB, ComponentName(ctx, RefreshJob::class.java))
-                .setMinimumLatency(SOON_DELAY_MS)
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setExtras(PersistableBundle().apply { putBoolean(EXTRA_TOGGL, askToggl) })
-                .build(),
-        )
+        fun builder() = JobInfo.Builder(REFRESH_SOON_JOB, ComponentName(ctx, RefreshJob::class.java))
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+            .setExtras(PersistableBundle().apply { putBoolean(EXTRA_TOGGL, askToggl) })
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val ok = runCatching { js.schedule(builder().setExpedited(true).build()) == JobScheduler.RESULT_SUCCESS }.getOrDefault(false)
+            if (ok) return
+        }
+        js.schedule(builder().setMinimumLatency(SOON_DELAY_MS).build())
     }
 
     /** The refresh-soon job's extra: Toggl time changed, so ask Toggl at once. */

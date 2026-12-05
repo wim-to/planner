@@ -33,19 +33,31 @@ object Reminders {
     fun eventMinutes(e: CalEvent, calendars: List<CalendarInfo>): List<Int> =
         e.reminders ?: calendars.firstOrNull { it.id == e.calendarId }?.defaultReminders.orEmpty()
 
-    /** Every notification due in [now, now + horizon). */
+    /**
+     * Every notification due in [now, now + horizon). With [fired] (the ids already shown), one
+     * whose moment passed while the thing itself still lies ahead comes now instead of never: a
+     * task planned in Google Tasks for noon that the phone only heard of at 11:50 (Wim, 2026-12-05).
+     * Per item only the latest such one.
+     */
     fun build(
         data: ScheduleInput,
         settings: PlannerSettings,
         now: Long,
         zone: ZoneId,
         horizon: Long = 2 * Dates.DAY,
+        fired: Set<String>? = null,
     ): List<Reminder> {
         val n = settings.notify
         val end = now + horizon
         val out = ArrayList<Reminder>()
+        val late = HashMap<String, Reminder>()
         fun add(r: Reminder) {
-            if (r.at in now until end) out.add(r)
+            if (r.at in now until end) {
+                out.add(r)
+            } else if (fired != null && r.at < now && r.whenMs > now && r.id !in fired) {
+                val other = late[r.target]
+                if (other == null || r.at > other.at) late[r.target] = r
+            }
         }
         if (n.events) {
             for (e in data.events) {
@@ -81,8 +93,14 @@ object Reminders {
                 add(Reminder("long:${e.id}", e.start + n.longRunningHours * Dates.HOUR, ReminderKind.LONG_RUNNING, e.description, e.start, false, "time:${e.id}", n.longRunningHours))
             }
         }
+        // Only where nothing for the same item is still to come.
+        val coming = out.mapTo(HashSet()) { it.target }
+        late.values.filter { it.target !in coming }.forEach { out.add(it.copy(at = now + LATE_DELAY_MS)) }
         return out.sortedBy { it.at }
     }
+
+    /** A late notification comes a moment after it is found, not in the same instant as the load. */
+    const val LATE_DELAY_MS = 2_000L
 }
 
 /** The parts of the loaded data that notifications and widgets read. */

@@ -123,4 +123,31 @@ class RemindersTest {
         assertEquals(r.sortedBy { it.at }, r)
         assertEquals(3, r.size)
     }
+
+    private fun late(events: List<CalEvent>, fired: Set<String>?) =
+        Reminders.build(ScheduleInput(calendars, events, emptyList(), emptyList()), settings, now, zone, fired = fired)
+
+    @Test
+    fun `a reminder whose moment passed before the phone knew of the item comes right away, once`() {
+        val ev = listOf(event("a", "08:05"))
+        val r = late(ev, fired = emptySet())
+        assertEquals(listOf("ev:work|a:10"), r.map { it.id })
+        assertEquals(now + Reminders.LATE_DELAY_MS, r[0].at)
+        assertTrue(late(ev, fired = setOf("ev:work|a:10")).isEmpty())
+        // Without the fired list (first run after an update) nothing old is repeated.
+        assertTrue(late(ev, fired = null).isEmpty())
+    }
+
+    @Test
+    fun `no late reminder once the item has started or while one for it is still to come`() {
+        assertTrue(late(listOf(event("gone", "07:59")), fired = emptySet()).isEmpty())
+        val r = late(listOf(event("b", "08:20", reminders = listOf(30, 5))), fired = emptySet())
+        assertEquals(listOf("ev:work|b:5"), r.map { it.id })
+    }
+
+    @Test
+    fun `only the latest missed reminder of an item comes late`() {
+        val r = late(listOf(event("c", "08:30", reminders = listOf(60, 40))), fired = emptySet())
+        assertEquals(listOf("ev:work|c:40"), r.map { it.id })
+    }
 }

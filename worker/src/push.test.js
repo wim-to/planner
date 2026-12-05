@@ -269,7 +269,7 @@ function googlePing(token, state = 'exists') {
   );
 }
 
-test('a watched calendar that changed reaches the phones of that account at normal priority, folded into one', async () => {
+test('a watched calendar that changed reaches the phones of that account at high priority, folded into one', async () => {
   env.STATE_SECRET = 'state-secret';
   const services = fakeServices();
   await call('PUT', '/push/devices', 'good-alice', { token: 'phone-a' }, services.fetchImpl);
@@ -288,7 +288,7 @@ test('a watched calendar that changed reaches the phones of that account at norm
   assert.deepEqual(await response.json(), { sent: 1 });
   assert.deepEqual(services.sent.map((m) => m.token), ['phone-a']);
   assert.deepEqual(services.sent[0].data, { type: 'calendar' });
-  assert.deepEqual(services.sent[0].android, { priority: 'NORMAL', ttl: '600s', collapse_key: 'calendar' });
+  assert.deepEqual(services.sent[0].android, { priority: 'HIGH', ttl: '600s', collapse_key: 'calendar' });
 });
 
 test("a channel's first message only confirms it, and forged or foreign tokens send nothing", async () => {

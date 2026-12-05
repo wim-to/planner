@@ -9,6 +9,7 @@ import to.wim.planner.PlannerApp
 import to.wim.planner.R
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.NewKinds
+import to.wim.planner.data.model.RefreshGate
 import to.wim.planner.data.model.Reminders
 import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.data.model.ClickUpHookTarget
@@ -21,6 +22,9 @@ import java.time.ZoneId
 
 /** Keeps alarms, the timer notification, the launcher shortcuts and the widgets in step with the loaded data. */
 object Background {
+    /** One refresh at a time from the jobs; a change that comes in meanwhile waits for it. */
+    val gate = RefreshGate()
+
     /** A stop from the notification that did not go through: (entry id, message), kept until it does. */
     @Volatile private var problem: Pair<String, String>? = null
 
@@ -46,7 +50,7 @@ object Background {
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
         val reminders = if (app.accounts.isConnected(Service.GOOGLE)) {
-            Reminders.build(ScheduleInput(d.calendars, d.events, d.tasks, d.entries), settings, now, zone)
+            Reminders.build(ScheduleInput(d.calendars, d.events, d.tasks, d.entries), settings, now, zone, fired = Alarms.fired(app))
         } else {
             emptyList()
         }

@@ -1,5 +1,20 @@
 # Technical decisions
 
+## 2026-12-05: Change messages at high priority, expedited refresh, local edits survive loads, late reminders
+
+Wim: the widget still lagged, showed an event deleted in Planner, and a Google task at noon gave no
+notification. Changes:
+- The worker sends calendar, task and time change messages at FCM high priority (normal priority
+  waits for a dozing phone's maintenance window). Collapsed per type, so a burst is one message.
+- The phone loads them with an expedited job (Android 12+), else an ordinary job 5 seconds later. A
+  running refresh is no longer stopped by a new message; it loads once more instead (`RefreshGate`).
+- A load that was running while an event was edited, created or deleted in Planner kept the old
+  copy and brought the deleted event back in the app and the widgets. The repository now keeps the
+  event changes of the last 10 minutes and applies them to load results (`EventEdits`).
+- A reminder whose moment passed before the phone knew of the item is shown at once (once), while
+  the item has not started. Google Tasks has no push, so a task given a time elsewhere can reach the
+  phone up to 15 minutes later.
+
 ## 2026-12-04: Time limits everywhere, a sign-in survives one refused renewal, one writer per account on the server
 
 Three proposals from the audit (`docs/audit/report.md`, F5, F3, F4), approved by Wim.
