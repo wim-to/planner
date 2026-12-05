@@ -242,7 +242,7 @@ export default {
   'timer.discardBody': 'Questo tempo non viene registrato: la pagina finisce nel cestino di Notion.',
   'timer.startedAt': 'Ora di inizio',
   'timer.stopAt': 'Ora di fine',
-  'timer.stopAtHint': 'Lascia vuoto per fermare adesso.',
+  'timer.stopAtEmpty': 'Adesso',
   'timer.stopTitle': 'Ferma timer',
   'timer.stopNeeds': 'Notion ha bisogno di qualche dato in più.',
 
@@ -398,6 +398,9 @@ export default {
   'new.title': 'Nuovo',
   'new.kind': 'Tipo',
   'new.create': 'Crea',
+  'new.createdEvent': 'Evento creato',
+  'new.createdSlot': 'Fascia oraria creata',
+  'new.createdTimer': 'Registrazione creata',
 
   'account.connect': 'Collega',
   'account.reconnect': 'Ricollega',
@@ -601,7 +604,6 @@ export default {
   'extra.choose': 'Scegli…',
   'extra.missing': 'Alcuni campi di questo progetto non possono essere mostrati: sono stati rinominati o eliminati in Notion, oppure rimandano a un database non condiviso con Planner.',
   'extra.optionsFailed': 'Impossibile caricare le scelte di alcuni campi.',
-  'extra.requiredBeforeStop': 'Compila i campi obbligatori prima di fermare.',
   'common.refresh': 'Aggiorna',
   'time.runningList': 'Timer in corso',
   'time.recent': 'Recenti',
@@ -622,7 +624,6 @@ export default {
   'settings.showNotionLink': 'Mostra il pulsante «Apri in Notion»',
   'settings.showArchiveAction': 'Mostra il pulsante Elimina sulle voci di tempo',
   'settings.alwaysOnTop': 'Tieni il mini timer in primo piano',
-  'settings.miniHelp': 'Il mini timer è una piccola finestra con solo il timer. Aprilo con il pulsante in alto o dall’area di notifica.',
 
   'toggl.key': 'Chiave API',
   'toggl.keyHint': 'In Toggl: Profilo › API Token',

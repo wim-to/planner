@@ -24,7 +24,7 @@ import { calendarAcct, calendarsByAccount } from '../lib/calendars.js';
 import { togglEditProblem } from '../lib/toggl.js';
 import { isMultiDay, lastDay, mergeClean, onDay, rangeProblem } from '../lib/formState.js';
 import { fieldsOf as whenFields, planChange, planOf, slotChoices, withDay, withStart } from '../lib/planFields.js';
-import { joinParts } from '../lib/uiHelpers.js';
+import { createdToastKey, joinParts } from '../lib/uiHelpers.js';
 import { startOnly } from '../lib/gtasktimes.js';
 
 // One empty list for selectors: a new [] on every call would make React render again and again.
@@ -57,9 +57,10 @@ const join = (date, time) => {
 /**
  * Date + start + end (+ whole day) editor; onChange({start, end, allDay}). A range over more than
  * one day shows its end date too. An end that is not after the start shows an error under the
- * fields (the panel keeps its save button off meanwhile, see rangeProblem).
+ * fields (the panel keeps its save button off meanwhile, see rangeProblem). An open range (a
+ * running timer) shows `endField` next to the start instead of the end.
  */
-function TimeFields({ value, onChange, allowAllDay = true, open = false, fromLabel, toLabel }) {
+function TimeFields({ value, onChange, allowAllDay = true, open = false, fromLabel, toLabel, endField = null }) {
   const t = useT();
   const errorId = useId();
   const { start, end, allDay } = value;
@@ -97,6 +98,7 @@ function TimeFields({ value, onChange, allowAllDay = true, open = false, fromLab
                 <TimeInput value={hm(end)} aria-invalid={!!problem || undefined} aria-describedby={described} onChange={(v) => v && set({ end: join(ymd(multi ? end : start), v) })} />
               </Field>
             )}
+            {open && endField}
           </div>
         )}
         {multi && (
@@ -278,7 +280,7 @@ function EventPanel({ calId, id, onClose }) {
   // Fields changed here and not saved yet: a reload (the 60 s poll) never overwrites them.
   const dirty = useRef(new Set());
   useEffect(() => {
-    if (ev) setForm((f) => mergeClean(f, { title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, calId: ev.calId, transparency: ev.transparency, description: ev.description, guests: guestsOf(ev.rawAttendees) }, dirty.current));
+    if (ev) setForm((f) => mergeClean(f, { title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, calId: ev.calId, transparency: ev.transparency, description: ev.description, guests: guestsOf(ev.rawAttendees), project: parseSlot(ev.description, ev.title).project || '' }, dirty.current));
   }, [ev]);
   const edit = (patch) => {
     for (const k of Object.keys(patch)) dirty.current.add(k);
@@ -309,7 +311,11 @@ function EventPanel({ calId, id, onClose }) {
       if (editGuests) changes.guests = form.guests;
       if (form.start.getTime() !== ev.start.getTime() || form.end.getTime() !== ev.end.getTime() || form.allDay !== ev.allDay) Object.assign(changes, { start: form.start, end: form.end, allDay: form.allDay });
       if (!isSlot && form.description !== ev.description) changes.description = form.description;
-      if (await saveEvent(ev, changes)) dirty.current.clear();
+      const saved = await saveEvent(ev, changes);
+      if (!saved) return;
+      // A slot's project is its name: written with Bewaren like every other field of the panel.
+      if (isSlot && form.project !== (projectName || '') && !(await writeSlot(saved === true ? ev : saved, items, form.project))) return;
+      dirty.current.clear();
     });
   const kind = isSlot ? t('kind.slot') : ev.hasGuests ? t('kind.meeting') : t('kind.event');
   const { splitSlot, fitSlot } = useStore.getState();
@@ -374,12 +380,15 @@ function EventPanel({ calId, id, onClose }) {
           </button>
         )}
       </PanelActions>
-      <Field label={t('event.name')}>
-        <input className="input" value={form.title} disabled={!canEdit || isSlot} onChange={(e) => edit({ title: e.target.value })} />
-      </Field>
+      {/* A slot's name is its project's: the project is chosen instead. */}
+      {!isSlot && (
+        <Field label={t('event.name')}>
+          <input className="input" value={form.title} disabled={!canEdit} onChange={(e) => edit({ title: e.target.value })} />
+        </Field>
+      )}
       {isSlot && (
         <Field label={t('task.project')}>
-          <select className="input" value={projectName || ''} onChange={(e) => writeSlot(ev, items, e.target.value)}>
+          <select className="input" value={form.project} onChange={(e) => edit({ project: e.target.value })}>
             {!settings.projects.some((p) => p.name === projectName) && <option value={projectName || ''}>{projectName || t('slot.noProject')}</option>}
             {settings.projects.map((p) => (
               <option key={p.id} value={p.name}>
@@ -787,7 +796,7 @@ function TogglPanel({ id, onClose }) {
       </PanelActions>
       <div className="row" style={{ gap: 8 }}>
         <PlaceIcon place="toggl" />
-        <span className="muted small grow">
+        <span className="muted small grow row" style={{ gap: 6 }}>
           <span className="sq" style={{ '--c': project ? project.color : undefined }} aria-hidden="true" /> {project ? project.name : ''}
         </span>
       </div>
@@ -795,7 +804,7 @@ function TogglPanel({ id, onClose }) {
         <input className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && save()} />
       </Field>
       <TogglFields cfg={cfg} acct={acct} own={own} value={form} onChange={(v) => setForm({ ...form, ...v })} />
-      <TimeFields value={{ ...form, allDay: false }} onChange={(v) => setForm({ ...form, start: v.start, end: v.end })} allowAllDay={false} open={running} fromLabel={running ? t('timer.startedAt') : undefined} />
+      <TimeFields value={{ ...form, allDay: false }} onChange={(v) => setForm({ ...form, start: v.start, end: v.end })} allowAllDay={false} open={running} fromLabel={t('timer.startedAt')} toLabel={t('timer.stopAt')} />
       <p className="muted small" style={{ margin: 0 }}>
         {t('toggl.duration', { duration: dur(Math.max(0, (end - form.start) / 60000)) })}
       </p>
@@ -980,7 +989,13 @@ function TimePanel({ id, onClose }) {
           }}
         />
       </Field>
-      <p className="muted small" style={{ margin: 0 }}>{project ? project.name : ''}</p>
+      {/* Where the entry is kept and its project, as in a Toggl entry's panel. */}
+      <div className="row" style={{ gap: 8 }}>
+        <PlaceIcon place="notion" />
+        <span className="muted small grow row" style={{ gap: 6 }}>
+          <span className="sq" style={{ '--c': project ? project.color : undefined }} aria-hidden="true" /> {project ? project.name : ''}
+        </span>
+      </div>
       {project && project.time.opdracht && (
         <Field label={t('time.opdracht')}>
           <select className="input" value={form.opdrachtId} onChange={(e) => change({ opdrachtId: e.target.value })} disabled={!options}>
@@ -993,12 +1008,19 @@ function TimePanel({ id, onClose }) {
           </select>
         </Field>
       )}
-      <TimeFields value={form} onChange={(v) => change({ start: v.start, end: v.end })} allowAllDay={false} open={running} fromLabel={t('timer.startedAt')} toLabel={t('timer.stopAt')} />
-      {running && (
-        <Field label={t('timer.stopAt')} hint={t('timer.stopAtHint')}>
-          <TimeInput style={{ width: 'auto', alignSelf: 'flex-start' }} size={10} step={300} value={form.stopAt} onChange={(v) => setForm({ ...form, stopAt: v })} />
-        </Field>
-      )}
+      <TimeFields
+        value={form}
+        onChange={(v) => change({ start: v.start, end: v.end })}
+        allowAllDay={false}
+        open={running}
+        fromLabel={t('timer.startedAt')}
+        toLabel={t('timer.stopAt')}
+        endField={
+          <Field label={t('timer.stopAt')}>
+            <TimeInput step={300} placeholder={t('timer.stopAtEmpty')} value={form.stopAt} onChange={(v) => setForm({ ...form, stopAt: v })} />
+          </Field>
+        }
+      />
       <ExtraFields info={info} values={form.extra} onChange={changeExtra} onCommit={(name) => running && pending.current.has(`x:${name}`) && saveNow(`x:${name}`)} invalid={running ? missing : []} showAll={tried} />
     </SidePanel>
   );
@@ -1032,7 +1054,7 @@ function TimeForm({ kind, start, end, title, onTitle: setTitle, onClose }) {
   const t = useT();
   const calendars = useStore((s) => s.calendars);
   const settings = useStore((s) => s.settings);
-  const { createEvent, createSlot, createEntry, openPanel, askInvite, ownAddresses } = useStore.getState();
+  const { createEvent, createSlot, createEntry, askInvite, ownAddresses, toast } = useStore.getState();
   const writable = calendars.filter((c) => c.writable);
   const timeProjects = settings.projects.filter((p) => p.time);
   const [busy, run] = useBusy();
@@ -1061,21 +1083,16 @@ function TimeForm({ kind, start, end, title, onTitle: setTitle, onClose }) {
     }
     if (kind === 'slot') made = await createSlot({ start: when.start, end: when.end, projectName });
     if (kind === 'timer') made = await createEntry({ projectId: timeProject, description: title, start: when.start, end: when.end });
-    if (made && made.id && kind !== 'timer') openPanel({ type: 'event', calId: made.calId, id: made.id });
-    else if (made) onClose();
+    // Made: the form closes and a toast confirms it (as a new task does). A failure keeps the form open.
+    if (!made) return;
+    onClose();
+    toast(t(createdToastKey(kind)));
   };
   return (
     <PanelForm id="time-form" onSubmit={submit}>
       {kind !== 'slot' && (
         <Field label={kind === 'timer' ? t('time.description') : t('event.name')}>
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
-        </Field>
-      )}
-      {kind === 'event' && (
-        <Field label={t('event.calendar')}>
-          <select className="input" value={calId} onChange={(e) => setCalId(e.target.value)}>
-            <CalendarOptions calendars={writable} />
-          </select>
         </Field>
       )}
       {kind === 'slot' && (
@@ -1103,7 +1120,14 @@ function TimeForm({ kind, start, end, title, onTitle: setTitle, onClose }) {
           </select>
         </Field>
       )}
-      <TimeFields value={when} onChange={setWhen} allowAllDay={kind === 'event'} />
+      <TimeFields value={when} onChange={setWhen} allowAllDay={kind === 'event'} fromLabel={kind === 'timer' ? t('timer.startedAt') : undefined} toLabel={kind === 'timer' ? t('timer.stopAt') : undefined} />
+      {kind === 'event' && (
+        <Field label={t('event.calendar')}>
+          <select className="input" value={calId} onChange={(e) => setCalId(e.target.value)}>
+            <CalendarOptions calendars={writable} />
+          </select>
+        </Field>
+      )}
       {kind === 'event' && <GuestEditor guests={guests} onChange={setGuests} own={ownAddresses(calId)} />}
       <PanelActions>
         <button type="submit" form="time-form" className="btn primary" disabled={busy || !!problem || (kind === 'event' && !calId) || (kind === 'slot' && !settings.slotCal)} aria-busy={busy || undefined}>

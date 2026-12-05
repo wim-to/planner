@@ -1787,11 +1787,9 @@ function WindowsStart() {
           setOn(v);
         }}
       />
-      <p className="muted small" style={{ margin: 0 }}>{t('settings.trayHelp')}</p>
       {onTop !== null && (
         <Toggle
           label={t('settings.alwaysOnTop')}
-          hint={t('settings.miniHelp')}
           checked={onTop}
           onChange={(v) => {
             platform.setAlwaysOnTop(v);
@@ -1799,7 +1797,7 @@ function WindowsStart() {
           }}
         />
       )}
-      {onTop === null && <p className="muted small" style={{ margin: 0 }}>{t('settings.miniHelp')}</p>}
+      <p className="muted small" style={{ margin: 0 }}>{t('settings.trayHelp')}</p>
     </Section>
   );
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { arrowsMoveCalendar, isKeyboardClick, joinParts, radioStep, readableOn, tabWrap } from './uiHelpers.js';
+import { arrowsMoveCalendar, createdToastKey, isKeyboardClick, joinParts, radioStep, readableOn, tabWrap } from './uiHelpers.js';
 
 test('a keyboard or assistive click has no detail, a pointer click does', () => {
   assert.equal(isKeyboardClick({ detail: 0 }), true);
@@ -54,4 +54,11 @@ test('the check mark on a swatch is black on light colours and white on dark one
   assert.equal(readableOn('#3F51B5'), '#ffffff');
   assert.equal(readableOn('#000000'), '#ffffff');
   assert.equal(readableOn('nonsense'), '#ffffff');
+});
+
+test('a new event, slot or timer entry is confirmed with its own toast; a task has its own', () => {
+  assert.equal(createdToastKey('event'), 'new.createdEvent');
+  assert.equal(createdToastKey('slot'), 'new.createdSlot');
+  assert.equal(createdToastKey('timer'), 'new.createdTimer');
+  assert.equal(createdToastKey('task'), null);
 });
