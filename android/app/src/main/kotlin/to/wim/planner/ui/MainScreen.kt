@@ -1,5 +1,7 @@
 package to.wim.planner.ui
 
+import to.wim.planner.ui.theme.RefreshBox
+import to.wim.planner.ui.components.ConnectedChoice
 import to.wim.planner.data.model.BlockMenu
 import to.wim.planner.ui.dialogs.AsSlotSheet
 import androidx.activity.compose.BackHandler
@@ -24,13 +26,17 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
+import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonMenuItem
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -111,7 +117,6 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -119,10 +124,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -132,7 +134,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
@@ -146,7 +147,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.material.icons.rounded.Close
@@ -554,7 +554,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         )
                     }
                     Errors(model, onSignIn, onRetry = vm::pullToRefresh)
-                    PullToRefreshBox(isRefreshing = state.loading && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
+                    RefreshBox(isRefreshing = state.loading && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
                         when (view.view) {
                             CalView.MONTH -> PeriodSwipe(enabled = !drag.dragging, onStep = vm::step, modifier = Modifier.fillMaxSize()) {
                                 MonthView(days, view.anchor, model, drag, onOpenDay = vm::openDay, modifier = Modifier.fillMaxSize())
@@ -602,7 +602,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // The Taken tab: the task list over the whole screen, with its own filter (top bar) and new task ("+").
             val tasksTab: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod) {
-                    PullToRefreshBox(isRefreshing = state.loading && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
+                    RefreshBox(isRefreshing = state.loading && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
                         TasksPanel(
                             model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload,
                             filter = view.tasksPanelFilter, group = view.tasksGroup,
@@ -619,7 +619,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val timeTab: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod) {
                     val board by vm.timeBoard.collectAsState()
-                    PullToRefreshBox(
+                    RefreshBox(
                         isRefreshing = board.loading && board.entries.isNotEmpty(),
                         onRefresh = { vm.pullToRefresh(); vm.loadTimeBoard(force = true) },
                         modifier = Modifier.weight(1f),
@@ -1024,19 +1024,17 @@ private fun FilterHeading(text: String) {
     Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { heading() })
 }
 
-/** Dag / 3 dagen / Week / Maand as one segmented button, in the app bar of a wide window. */
+/** Dag / 3 dagen / Week / Maand as a connected button group, in the app bar of a wide window. */
 @Composable
 private fun ViewSwitch(current: CalView, onChoose: (CalView) -> Unit, modifier: Modifier = Modifier) {
-    SingleChoiceSegmentedButtonRow(modifier) {
-        VIEWS.forEachIndexed { i, o ->
-            SegmentedButton(
-                selected = current == o.view,
-                onClick = { onChoose(o.view) },
-                shape = SegmentedButtonDefaults.itemShape(i, VIEWS.size),
-                label = { Text(stringResource(o.label), maxLines = 1) },
-            )
-        }
-    }
+    ConnectedChoice(
+        options = VIEWS,
+        selected = VIEWS.first { it.view == current },
+        optionLabel = { stringResource(it.label) },
+        onChoose = { onChoose(it.view) },
+        modifier = modifier,
+        fill = false,
+    )
 }
 
 /** The icon and label of each kind "+" can make; the same in the FAB menu and the choice at a time. */
@@ -1092,31 +1090,33 @@ private fun FabScrim(open: Boolean, onClose: () -> Unit) {
 
 /**
  * "+", the one way to make something new: Afspraak / Tijdslot / Taak / Timer (with time tracking).
- * The "+" turns into a close and Back closes the menu.
+ * Material 3 Expressive's FAB menu (2026-12-05): the "+" grows into a close, the choices rise above
+ * it, and Back closes the menu.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FabMenu(open: Boolean, setOpen: (Boolean) -> Unit, kinds: List<NewKind>, onNew: (NewKind) -> Unit) {
-    val reduced = rememberReducedMotion()
     BackHandler(open) { setOpen(false) }
-    val turn by animateFloatAsState(if (open) 45f else 0f, if (reduced) androidx.compose.animation.core.snap() else Motion.enter(), label = "fab")
-    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    FloatingActionButtonMenu(
+        expanded = open,
+        button = {
+            ToggleFloatingActionButton(checked = open, onCheckedChange = { setOpen(!open) }) {
+                Icon(
+                    if (checkedProgress > 0.5f) Icons.Rounded.Close else Icons.Rounded.Add,
+                    stringResource(if (open) R.string.action_close else R.string.action_new),
+                    Modifier.animateIcon({ checkedProgress }),
+                )
+            }
+        },
+    ) {
         kinds.forEach { kind ->
             val (label, icon) = kindLook(kind)
-            AnimatedVisibility(
-                open,
-                enter = if (reduced) EnterTransition.None else fadeIn(Motion.enter()) + slideInVertically(Motion.enter()) { it / 2 },
-                exit = if (reduced) ExitTransition.None else fadeOut(Motion.exit()),
-            ) {
+            FloatingActionButtonMenuItem(
+                onClick = { onNew(kind) },
                 // Material hides the label from screen readers, so the icon carries the name.
-                ExtendedFloatingActionButton(onClick = { onNew(kind) }, icon = { Icon(icon, stringResource(label)) }, text = { Text(stringResource(label)) })
-            }
-        }
-        FloatingActionButton(
-            onClick = { setOpen(!open) },
-            containerColor = if (open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
-            contentColor = if (open) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
-        ) {
-            Icon(Icons.Rounded.Add, stringResource(if (open) R.string.action_close else R.string.action_new), Modifier.rotate(turn))
+                icon = { Icon(icon, stringResource(label)) },
+                text = { Text(stringResource(label)) },
+            )
         }
     }
 }

@@ -1,5 +1,27 @@
 # Technical decisions
 
+## 2026-12-05: Material 3 Expressive on Android, experimental APIs included
+
+Wim's choice, for all of his Android apps: use the newest Material 3 Expressive components,
+experimental ones included. This replaces the kit's earlier rule of stable Compose Material 3 APIs
+only. Android only: Windows and the web keep Fluent.
+
+- Compose BOM 2026.09.00 → 2026.12.00 (Material3 1.4.0 → 1.5.0, the first stable release with the
+  Expressive components, behind `@ExperimentalMaterial3ExpressiveApi`), and compileSdk 37 → 37.2,
+  which the new Compose needs (targetSdk and minSdk stay).
+- The theme is `MaterialExpressiveTheme` with `MotionScheme.expressive()`.
+- `ConnectedChoice` was a hand-built look-alike of the connected button group (the 1.4.0 library had
+  none); it is now the real one (`ToggleButton` with `ButtonGroupDefaults` connected shapes), and
+  the remaining segmented buttons use it too.
+- "+" is Expressive's `FloatingActionButtonMenu` with a `ToggleFloatingActionButton` instead of the
+  hand-built stack of extended FABs.
+- Pull to refresh shows the Expressive loading indicator (`ui/theme/RefreshBox.kt`).
+- `ExposedDropdownMenu` moved from the box's scope to an extension in 1.5.0: only an import changed.
+- Not done: a split button for starting a timer (it needs a list of recent tasks the app doesn't keep
+  yet).
+- Risk accepted: experimental APIs may change name in a later Compose update; CI catches that at the
+  update.
+
 ## 2026-12-05: Change messages at high priority, expedited refresh, local edits survive loads, late reminders
 
 Wim: the widget still lagged, showed an event deleted in Planner, and a Google task at noon gave no

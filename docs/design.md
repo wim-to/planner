@@ -135,7 +135,7 @@ switch on Android 12+ (device-only, off by default).
   and a bold 16sp title, like the app's heavier titles.
 - Top app bar: menu, the month as the title (the year only when it isn't this year) as a button
   that opens a date picker, Vandaag, previous, next, search. On wide windows (840dp and up) the
-  view switch (Dag / 3 dagen / Week / Maand) is a segmented button in the bar; on a phone it is
+  view switch (Dag / 3 dagen / Week / Maand) is a connected button group in the bar; on a phone it is
   in the drawer, where the chosen view has a filled icon.
 - Calendar blocks are tonal: the calendar or project colour mixed into the surface (20% light,
   38% dark) with a thin border in the colour and onSurface text, so text reads on any colour.
@@ -196,8 +196,10 @@ switch on Android 12+ (device-only, off by default).
   top bar has a round tonal back button.
 - A page's main switch is a pill in primaryContainer when on (`MainSwitchRow`): only "Afspraken
   en tijdsloten" on Meldingen. Other switches are rows with a check in the thumb when on.
-- A choice of two or three is a connected row of buttons, the chosen one filled with a check
-  (`ConnectedChoice`: theme, time format, the period on Tijd); a longer choice is a row that opens
+- A choice of two or three is Material 3 Expressive's connected button group (`ToggleButton`s with
+  the connected shapes, since 2026-12-05), the chosen one filled with a check (`ConnectedChoice`:
+  theme, time format, the period on Tijd, Taken's filters, the day/start/end of a time, the view
+  switch); a longer choice is a row that opens
   a menu (`ChoiceRow`). Theme shows a small light and dark calendar above it (`ThemePreview`), the
   one in use outlined.
 - A warning that needs an action (notifications or exact alarms not allowed) is a tile in
