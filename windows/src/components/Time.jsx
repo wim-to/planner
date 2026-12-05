@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled, Filter24Regular, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, hhmm, sameDay } from '../lib/dates.js';
-import { DateInput, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtShortDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
+import { DateInput, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
 import { currentRunning, recentList, runningTimers, startAt } from '../lib/timeTracking.js';
 import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime } from '../lib/newKinds.js';
@@ -158,7 +158,7 @@ function RunningTimers() {
                 <span className="stack grow" style={{ gap: 0, minWidth: 0 }}>
                   <span className="ellipsis">{title}</span>
                   <span className="muted small ellipsis">
-                    {joinParts([p ? p.name : '', `${sameDay(e.start, new Date()) ? '' : `${fmtShortDate(e.start, locale)} `}${fmtTime(e.start)}`, here ? t('timer.thisDevice') : ''])}
+                    {joinParts([p ? p.name : '', `${sameDay(e.start, new Date()) ? '' : `${fmtDate(e.start, locale)} `}${fmtTime(e.start)}`, here ? t('timer.thisDevice') : ''])}
                   </span>
                 </span>
               </button>
@@ -230,7 +230,7 @@ function RecentEntries() {
                     </span>
                     <span className="muted small ellipsis">
                       {/* Grouped, the project is the group's heading: the row keeps the room for the date and times. */}
-                      {joinParts([p && !grouped ? p.name : '', `${fmtShortDate(e.start, locale)} ${fmtTime(e.start)}–${e.end ? fmtTime(e.end) : ''}`])}
+                      {joinParts([p && !grouped ? p.name : '', `${fmtDate(e.start, locale)} ${fmtTime(e.start)}–${e.end ? fmtTime(e.end) : ''}`])}
                     </span>
                   </span>
                 </button>
@@ -342,7 +342,7 @@ function TimeCard({ e, color }) {
         <div className="meta">
           <PlaceIcon place={isToggl ? 'toggl' : 'notion'} />
           <span className="ellipsis">
-            {fmtShortDate(e.start, locale)} {fmtTime(e.start)}–{e.running ? t('time.now') : e.end ? fmtTime(e.end) : ''}
+            {fmtDate(e.start, locale)} {fmtTime(e.start)}–{e.running ? t('time.now') : e.end ? fmtTime(e.end) : ''}
           </span>
         </div>
       </button>

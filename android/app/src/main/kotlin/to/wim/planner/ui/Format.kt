@@ -53,8 +53,6 @@ object Format {
     fun numericDate(day: LocalDate): String = DisplayFormat.date(day, dateFormat)
 
     /** A short date for list rows: weekday, day and month, the year only when it isn't this year ("zo 29/11"). */
-    fun shortDate(day: LocalDate): String = dayShort(day) + " " + DisplayFormat.shortDate(day, LocalDate.now(zone), dateFormat)
-
     fun range(start: Long, end: Long): String = time(start) + "–" + time(end)
 
     /** An agenda item's time: only the start for a task planned in Google Tasks, which has no end. */

@@ -113,7 +113,8 @@ form): multi-select comma-separated, checkbox `"true"`/`"false"`, people/relatio
 string in the list is read as `{propName}`; unknown keys are kept. Older apps ignore the key.
 `dateFormat`, `timeFormat`, `showNotionLink` and `showArchiveAction` (Wim, 2026-11-29, Time
 Tracker's keys with its options and defaults; an unknown value reads as the default, older apps
-ignore them): numeric dates (and the empty-description title) and every clock time (24h `14:05`,
+ignore them): numeric dates (the empty-description title; Tijd's rows write the day out as "za 5 dec",
+the same as Taken, Wim 2026-12-05) and every clock time (24h `14:05`,
 12h `02:05 PM`; the calendar's hour lines `14:00` / `2 PM`) use the formats, written-out dates
 follow the language; the two switches show or hide "Openen in Notion" and delete/discard on time
 entries (the panel, Recent and Lopende timers). Device-only, not synced: Android's "Dynamische
