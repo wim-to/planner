@@ -631,6 +631,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             }
             // Back on Taken or Tijd goes to Kalender, the first tab.
             BackHandler(main != MainTab.CALENDAR) { vm.setMain(MainTab.CALENDAR) }
+            // A day opened from the week or month: Back returns there (as Google Calendar).
+            BackHandler(main == MainTab.CALENDAR && view.backTo != null) { vm.back() }
             var sheetAreaHeight by remember { mutableIntStateOf(0) }
 
             if (wide) {

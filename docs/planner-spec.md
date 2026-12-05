@@ -427,6 +427,11 @@ running entries as stopped (Toggl stops them itself).
   whole day. While something is dragged, every day gets a thin primary outline, and the day under
   the finger a thick one with a light fill. On Android an event or task can be dragged from its
   chip onto another day: an event keeps its time, a task becomes planned for the whole day.
+- **A tapped day** (Wim, 2026-12-05, every platform, as Google Calendar): a day tapped or clicked in
+  the week, 3-day or month view (its date, or the day in the month) opens in Dag or Planning,
+  whichever was chosen last (device-only, Android `day_view`, Windows/web `dayView`); a date in
+  Planning opens Dag. Back (Android) or the mouse's back button or Alt+Left (Windows/web) returns to
+  the view and day it came from; choosing a view in the menu ends that.
 - **Vandaag in Planning** (Wim, 2026-12-05): the list starts at today again and scrolls back to it,
   also when it already started at today and was only scrolled away.
 

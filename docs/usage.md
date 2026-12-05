@@ -90,7 +90,8 @@ The Android app works like the website and Windows, with these differences:
 - **Another day or week:** swipe the calendar left or right, or tap the month at the top to fold
   out a month and tap a day (Taken folds down while it is open). The ☰ button opens the menu with the views (Dag, 3 dagen, Week, Maand,
   Planning), calendars and projects.
-- **Month view:** each day shows as many items as fit, then **+N meer**; tap a day to open it. Drag a
+- **Month view:** each day shows as many items as fit, then **+N meer**; tap a day to open it in
+  Dag or Planning (whichever you used last), and Back to return to the month. Drag a
   task onto a day to plan it for that day; drag an appointment onto another day to move it there at
   the same time.
 - **New:** the + button offers Afspraak, Tijdslot and Timer. Tapping an empty spot in the calendar

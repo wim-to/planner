@@ -250,6 +250,11 @@ check_pref month-view view month
 # and the first meeting of an ordinary working day.
 check_text month-items "Tweede kerstdag"
 check_text month-meeting "Overleg 1/12"
+# A tapped day opens in Dag (last used of Dag and Planning); Back returns to the month (as Google Calendar).
+check_tap month-day "15 december" --contains
+check_pref month-day-view view day
+back
+check_pref month-back view month
 adb shell input swipe 900 1300 200 1300 150
 sleep 0.5
 # The month view steps to the 1st; the new month must show within a few seconds.

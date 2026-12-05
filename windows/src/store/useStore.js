@@ -36,6 +36,7 @@ import { translate } from '../i18n.js';
 import { parseIcs, parseLink } from '../lib/calendarImport.js';
 import { POLL_MS, pollTick } from '../lib/poll.js';
 import { normalizePeriod, periodQuery, periodRange } from '../lib/timePeriod.js';
+import { dayOpenTarget, isDetail } from '../lib/dayOpen.js';
 
 let docs = { settings: null, planning: null };
 let api = null;
@@ -140,7 +141,7 @@ function readDevice(storage) {
   const ids = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string') : []);
   // main: the tab of the top bar (Kalender, Taken, Tijd); timePeriod: the period the Tijd tab shows.
   // Planner always opens on Kalender, on today (Wim, 2026-12-04), whatever was shown when it closed.
-  return { main: 'calendar', view: d.view || null, anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates) };
+  return { main: 'calendar', view: d.view || null, dayView: d.dayView === 'schedule' ? 'schedule' : 'day', anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates) };
 }
 
 export const useStore = create((set, get) => {
@@ -191,7 +192,7 @@ export const useStore = create((set, get) => {
   };
   const saveDevice = () => {
     const s = get();
-    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, view: s.device.view, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, timePeriod: s.device.timePeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates });
+    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, view: s.device.view, dayView: s.device.dayView, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, timePeriod: s.device.timePeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates });
   };
   // The offline copy: everything needed to open and work without a connection.
   const saveCache = () => {
@@ -357,6 +358,8 @@ export const useStore = create((set, get) => {
     monthOpen: false,
     /** Days the Planning list shows from the chosen day; grows as it is scrolled (moreSchedule). */
     scheduleLen: SCHEDULE_DAYS,
+    /** The view and day a clicked day was opened from, for Back (lib/dayOpen.js); null when none. */
+    backTo: null,
     confirm: null,
     toasts: [],
     updateReady: null,
@@ -795,9 +798,29 @@ export const useStore = create((set, get) => {
 
     // View.
     setView(view) {
-      set((s) => ({ device: { ...s.device, view }, scheduleLen: SCHEDULE_DAYS }));
+      // A view chosen by hand: Back no longer returns, and Dag or Planning is where clicked days open.
+      set((s) => ({ device: { ...s.device, view, ...(isDetail(view) ? { dayView: view } : {}) }, scheduleLen: SCHEDULE_DAYS, backTo: null }));
       saveDevice();
       loadShown();
+    },
+    /** A day clicked in another view: Dag or Planning (lib/dayOpen.js); Back returns ([back]). */
+    openDay(date) {
+      const s = get();
+      const from = s.device.view || defaultView(s.settings.view, window.innerWidth);
+      const view = dayOpenTarget(from, s.device.dayView);
+      const backTo = from !== view ? { view: from, anchor: s.device.anchor } : s.backTo;
+      set((st) => ({ device: { ...st.device, view, anchor: ymd(date) }, scheduleLen: SCHEDULE_DAYS, backTo }));
+      saveDevice();
+      loadShown();
+    },
+    /** Back after a clicked day: the view and day it was opened from; false when there is none. */
+    back() {
+      const to = get().backTo;
+      if (!to) return false;
+      set((s) => ({ device: { ...s.device, view: to.view, anchor: to.anchor }, scheduleLen: SCHEDULE_DAYS, backTo: null }));
+      saveDevice();
+      loadShown();
+      return true;
     },
     setAnchor(date) {
       set((s) => ({ device: { ...s.device, anchor: ymd(date) }, scheduleLen: SCHEDULE_DAYS }));

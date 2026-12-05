@@ -128,8 +128,7 @@ function TimeGrid({ days }) {
   // Toggl Track's entries (read only) share the lane and the day totals.
   const entries = useMemo(() => (togglEntries.length ? [...notionEntries, ...togglEntries] : notionEntries), [notionEntries, togglEntries]);
   const now = useStore((s) => s.now);
-  const setAnchor = useStore((s) => s.setAnchor);
-  const setView = useStore((s) => s.setView);
+  const openDay = useStore((s) => s.openDay);
   const data = useVisibleData();
   const scroller = useRef(null);
   const hourH = useHourHeight(scroller, hours);
@@ -151,7 +150,7 @@ function TimeGrid({ days }) {
       <div className="grid-head gutter" style={{ gridTemplateColumns: cols }}>
         <div />
         {days.map((d) => (
-          <DayHead key={ymd(d)} day={d} today={sameDay(d, today)} total={totals[ymd(d)]} onOpen={() => (setAnchor(d), setView('day'))} />
+          <DayHead key={ymd(d)} day={d} today={sameDay(d, today)} total={totals[ymd(d)]} onOpen={() => openDay(d)} />
         ))}
       </div>
       {/* Always there, low when empty: the one place to drop a task for a whole day (the date above is no drop target). */}
@@ -600,8 +599,7 @@ function MonthGrid({ days, anchor }) {
   const locale = useLocale();
   const t = useT();
   const weekStart = useStore((s) => s.settings.weekStart);
-  const setAnchor = useStore((s) => s.setAnchor);
-  const setView = useStore((s) => s.setView);
+  const openDay = useStore((s) => s.openDay);
   const now = useStore((s) => s.now);
   const data = useVisibleData();
   const heads = days.slice(0, 7);
@@ -629,7 +627,7 @@ function MonthGrid({ days, anchor }) {
       </div>
       <div className="month" ref={grid}>
         {Array.from({ length: Math.ceil(days.length / 7) }, (_, w) => days.slice(w * 7, w * 7 + 7)).map((week) => (
-          <MonthWeek key={ymd(week[0])} week={week} fit={fit} anchor={anchor} now={now} data={data} onOpenDay={(d) => (setAnchor(d), setView('day'))} t={t} locale={locale} />
+          <MonthWeek key={ymd(week[0])} week={week} fit={fit} anchor={anchor} now={now} data={data} onOpenDay={openDay} t={t} locale={locale} />
         ))}
       </div>
     </div>
@@ -698,8 +696,7 @@ function ScheduleList({ start }) {
   const locale = useLocale();
   const t = useT();
   const now = useStore((s) => s.now);
-  const setAnchor = useStore((s) => s.setAnchor);
-  const setView = useStore((s) => s.setView);
+  const openDay = useStore((s) => s.openDay);
   const len = useStore((s) => s.scheduleLen);
   const moreSchedule = useStore((s) => s.moreSchedule);
   const earlierSchedule = useStore((s) => s.earlierSchedule);
@@ -746,7 +743,7 @@ function ScheduleList({ start }) {
       {list.map(({ day, items }, i) => (
         <div key={ymd(day)}>
           {(i === 0 || day.getMonth() !== list[i - 1].day.getMonth()) && <h3 className="sched-month">{day.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}</h3>}
-          <ScheduleDay day={day} items={items} today={ymd(day) === todayKey} onOpenDay={() => (setAnchor(day), setView('day'))} t={t} locale={locale} />
+          <ScheduleDay day={day} items={items} today={ymd(day) === todayKey} onOpenDay={() => openDay(day)} t={t} locale={locale} />
         </div>
       ))}
       <div ref={end} aria-hidden="true" style={{ height: 1 }} />
