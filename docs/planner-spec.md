@@ -739,6 +739,15 @@ running entries as stopped (Toggl stops them itself).
   calendar keeps "Op deze telefoon". Adding a shared calendar is done in Google Calendar (the
   "Gedeelde agenda toevoegen" field was removed, Wim, 2026-12-03). Logic:
   `windows/src/lib/calendars.js`, `android/.../data/model/SharedCalendars.kt`.
+- **Verjaardagen** (Google's birthdays; Wim, 2026-12-05; Windows, web and Android alike). Google
+  keeps birthdays as events of type `birthday` in each account's primary calendar; they are not in
+  the calendar list and the ordinary event loads leave them out. Planner adds, after every owned
+  primary calendar, a calendar of its own named "Verjaardagen" (translated), id
+  `<primary id>#birthdays`, colour #33B679 until changed, on until turned off, read only (whatever
+  Google allows to change on a birthday, Planner shows without editing, as for any read-only
+  calendar). Its events are read from the primary calendar with `eventTypes=birthday`. It is never
+  a calendar sync source, slot calendar or push-channel target. Logic: `windows/src/lib/google.js`
+  (`withBirthdays`), `android/.../data/api/GoogleCalendarClient.kt` (`withBirthdays`).
 - **Agendasynchronisatie** (calendar sync; Wim, 2026-11-28: advanced, desktop and web only, NOT on
   Android or the phone layout ≤599 px; it must really copy events). A port of Wim's Apps Script
   "Calendar Sync", same settings key `calsync` in the synced settings document, same field names:
@@ -763,6 +772,18 @@ running entries as stopped (Toggl stops them itself).
   All Bearer = Google access token. Android never shows it and keeps the `calsync` key untouched.
 - **Notifications** (Wim, 2026-11-28). Android and Windows (Electron notifications); the web only
   while the page is open. Settings section "Meldingen":
+  - **Verjaardagen** (first, and only while a Verjaardagen calendar is on; Wim, 2026-12-05):
+    Google does not give its own birthday notification setting to apps (a birthday comes with
+    `reminders.useDefault: false` and no overrides, checked 2026-12-05), so Planner has its own:
+    switch "Melding bij verjaardagen" (default on), then a list of up to 5 notifications, each
+    "<Op de dag zelf | 1 dag | 2 dagen | 1 week ervoor> om <time>" (default one: on the day at 09:00),
+    "Melding toevoegen" (adds the first lead not used yet, at the last one's time) and a delete
+    button while there is more than one (Wim, 2026-12-05: "Kan je ook meerdere?"). Windows/web: a
+    dropdown, "om" and a time field per row; Android: one row per notification, a tap picks the day
+    from a menu and then the time. A birthday that has its own popup
+    reminders in Google uses those instead. Keys in `notify`: `birthdays`, `birthdayAlerts`
+    (`[{days, time}]`). The text says Vandaag / Morgen / Over n dagen. The Afspraken switch does not
+    cover birthdays.
   - **Afspraken en tijdsloten**: one global switch (default on). When on, Planner follows each
     event's own Google reminders (`reminders.useDefault` → that calendar's `defaultReminders`
     from `calendarList`; method `popup` only), for visible calendars only. A link "Herinneringen

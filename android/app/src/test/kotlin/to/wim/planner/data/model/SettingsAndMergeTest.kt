@@ -116,6 +116,21 @@ class SettingsAndMergeTest {
         assertEquals(out, SettingsCodec.encode(back))
     }
 
+    @Test
+    fun `birthday notifications are read and written under the keys Windows uses`() {
+        val s = SettingsCodec.decode(PlannerJson.parseToJsonElement("""{"notify":{"birthdays":false,"birthdayAlerts":[{"days":7,"time":"20:30"},{"days":0,"time":"09:00"}]}}""").jsonObject)
+        assertEquals(false, s.notify.birthdays)
+        assertEquals(listOf(BirthdayAlert(7, "20:30"), BirthdayAlert(0, "09:00")), s.notify.birthdayAlerts)
+        val bad = SettingsCodec.decode(PlannerJson.parseToJsonElement("""{"notify":{"birthdayAlerts":[{"days":3,"time":"25:00"}]}}""").jsonObject)
+        assertEquals(listOf(BirthdayAlert()), bad.notify.birthdayAlerts)
+        val out = SettingsCodec.encode(s)["notify"] as JsonObject
+        assertEquals(JsonPrimitive(false), out["birthdays"])
+        assertEquals(
+            PlannerJson.parseToJsonElement("""[{"days":7,"time":"20:30"},{"days":0,"time":"09:00"}]"""),
+            out["birthdayAlerts"],
+        )
+    }
+
     private val none = JsonObject(emptyMap())
 
     private fun bare(s: PlannerSettings) = s.copy(

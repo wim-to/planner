@@ -11,6 +11,7 @@ import {
   CalendarClock16Regular,
   CalendarLtr20Regular,
   ChevronRight16Regular,
+  Add16Regular,
   Delete16Regular,
   Desktop20Regular,
   Folder20Regular,
@@ -25,7 +26,7 @@ import { useStore } from '../store/useStore.js';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
 import { LANGUAGE_CHOICES, LANGUAGE_NAMES } from '../lib/language.js';
-import { LEADS, LONG_RUNNING, normalizeNotify } from '../lib/notify.js';
+import { BIRTHDAY_DAYS, BIRTHDAY_MAX, LEADS, LONG_RUNNING, nextBirthdayAlert, normalizeNotify } from '../lib/notify.js';
 import { calendarsShown, connectedServices, notifyParts, projectNames } from '../lib/settingsOverview.js';
 import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
 import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
@@ -1344,6 +1345,8 @@ function Notifications() {
   const t = useT();
   const raw = useStore((s) => s.settings.notify);
   const platform = useStore((s) => s.platform);
+  // The birthday settings only while a birthdays calendar is shown (Wim, 2026-12-05).
+  const birthdaysShown = useStore((s) => s.calendars.some((c) => c.birthdays && s.calOn(c.id)));
   const { updateSettings, scheduleNotifications } = useStore.getState();
   const n = normalizeNotify(raw);
   const [perm, setPerm] = useState(null);
@@ -1354,6 +1357,7 @@ function Notifications() {
     updateSettings((s) => ({ ...s, notify: { ...normalizeNotify(s.notify), ...patch } }));
     scheduleNotifications();
   };
+  const daysLabel = (d) => (d === 0 ? t('notifySet.onTheDay') : d === 7 ? t('notifySet.weekBefore') : t(d === 1 ? 'notifySet.dayBefore' : 'notifySet.daysBefore', { n: d }));
   const leadLabel = (m) => (m === 0 ? t('notifySet.atTime') : m === 60 ? t('notifySet.hour') : m === 1440 ? t('notifySet.day') : t('settings.minutes', { n: m }));
   return (
     <Section id="s-notify" title={t('notifySet.title')}>
@@ -1368,6 +1372,36 @@ function Notifications() {
             </div>
           )}
         </div>
+      )}
+      {birthdaysShown && (
+        <>
+          <h3>{t('notifySet.birthdays')}</h3>
+          <Toggle label={t('notifySet.birthdaysSwitch')} checked={n.birthdays} onChange={(v) => set({ birthdays: v })} />
+          {n.birthdays && (
+            <div className="stack" style={{ gap: 6 }}>
+              {n.birthdayAlerts.map((a, i) => {
+                const edit = (patch) => set({ birthdayAlerts: n.birthdayAlerts.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+                return (
+                  <div key={i} className="row wrap extra-row">
+                    <Select label={t('notifySet.birthdayWhen')} value={String(a.days)} onChange={(v) => edit({ days: Number(v) })} options={BIRTHDAY_DAYS.map((d) => [String(d), daysLabel(d)])} />
+                    <span>{t('notifySet.at')}</span>
+                    <TimeInput aria-label={t('notifySet.birthdayTime')} value={a.time} onChange={(v) => v && edit({ time: v })} />
+                    {n.birthdayAlerts.length > 1 && (
+                      <IconButton label={t('notifySet.birthdayRemove')} onClick={() => set({ birthdayAlerts: n.birthdayAlerts.filter((_, j) => j !== i) })}>
+                        <Delete16Regular />
+                      </IconButton>
+                    )}
+                  </div>
+                );
+              })}
+              {n.birthdayAlerts.length < BIRTHDAY_MAX && (
+                <button type="button" className="btn small" style={{ alignSelf: 'flex-start' }} onClick={() => set({ birthdayAlerts: [...n.birthdayAlerts, nextBirthdayAlert(n.birthdayAlerts)] })}>
+                  <Add16Regular /> {t('notifySet.birthdayAdd')}
+                </button>
+              )}
+            </div>
+          )}
+        </>
       )}
       <h3>{t('notifySet.events')}</h3>
       <Toggle label={t('notifySet.eventsSwitch')} checked={n.events} onChange={(v) => set({ events: v })} />
@@ -1639,7 +1673,7 @@ function CalendarSync() {
       <div className="list">
         {c.jobs.map((J, j) => {
           const dest = J.DESTINATION_CALENDAR_ID;
-          const others = calendars.filter((x) => x.id !== dest);
+          const others = calendars.filter((x) => x.id !== dest && !x.birthdays);
           return (
             <div key={J.SYNC_TAG + j}>
               <div className="list-row">

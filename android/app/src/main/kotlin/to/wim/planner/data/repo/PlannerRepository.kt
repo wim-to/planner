@@ -234,6 +234,8 @@ class PlannerRepository(
     private val clock: () -> Long = System::currentTimeMillis,
     /** The translated "Bezet" for events of a calendar that shares only free/busy. */
     private val busyTitle: () -> String = { "" },
+    /** The translated "Verjaardagen", the name of Google's birthdays calendar. */
+    private val birthdaysName: () -> String = { "" },
     /** Writes made offline, sent again before every refresh (data/model/Outbox.kt). */
     private val outbox: Outbox? = null,
     /** Demo mode (debug builds, emulator tests): loads come from here instead of the network. */
@@ -634,7 +636,7 @@ class PlannerRepository(
     fun watchTargets(): List<WatchTarget> {
         val s = _settings.value
         return _state.value.data.calendars
-            .filter { !DeviceCalendars.isDevice(it.id) && (s.cal[it.id]?.on != false || it.id == s.slotCal) }
+            .filter { !DeviceCalendars.isDevice(it.id) && !it.birthdays && (s.cal[it.id]?.on != false || it.id == s.slotCal) }
             .map { WatchTarget(it.id, it.acct.takeIf { a -> a != Accounts.MAIN }) }
     }
 
@@ -696,7 +698,7 @@ class PlannerRepository(
                 }
             }
         }.awaitAll()
-        val google = AccountGroups.mergeCalendars(lists)
+        val google = AccountGroups.mergeCalendars(lists).map { c -> if (c.birthdays) c.copy(name = birthdaysName().ifEmpty { c.name }) else c }
         (google + DeviceCalendars.extra(phone, google).map(DeviceCalendars::info)) to phone
     }
 

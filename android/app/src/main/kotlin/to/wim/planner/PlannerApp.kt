@@ -195,6 +195,7 @@ class PlannerApp : Application() {
             scope = appScope,
             device = deviceCalendars,
             busyTitle = { getString(R.string.availability_busy) },
+            birthdaysName = { getString(R.string.calendar_birthdays) },
             outbox = outbox,
             demo = demo?.server,
             contactsClient = GoogleContactsClient(googleCaller),

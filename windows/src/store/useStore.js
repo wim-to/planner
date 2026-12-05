@@ -29,7 +29,7 @@ import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, eventCopyBody, mergeAccountCalendars, transferMode, withBusyTitles } from '../lib/calendars.js';
 import { endSeriesBefore, followingSeriesBody, hasCount, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
-import { buildSchedule, createNotifier, normalizeNotify } from '../lib/notify.js';
+import { buildSchedule, createNotifier, daysUntil, normalizeNotify } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
 import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
@@ -147,6 +147,11 @@ function readDevice(storage) {
 
 export const useStore = create((set, get) => {
   const t = (key, vars) => translate(get().settings.lang, key, vars);
+  // A birthday notification says when: today, tomorrow or in n days.
+  const birthdayText = (day) => {
+    const n = daysUntil(day, new Date());
+    return n <= 0 ? t('notifyMsg.birthdayToday') : n === 1 ? t('notifyMsg.birthdayTomorrow') : t('notifyMsg.birthdayIn', { n });
+  };
   // A request that never reached the service gets one translated line instead of the browser's own text ("Failed to fetch").
   const errText = (e) => (isNetworkError(e) ? t('error.offline') : rawErrText(e));
   const signInFailedText = (service, error) => {
@@ -878,7 +883,8 @@ export const useStore = create((set, get) => {
         return;
       }
       const lists = [{ acct: 'main', calendars: mainResult.calendars }, ...extra.map((a, i) => ({ acct: a.acct, calendars: extraResults[i].error ? before.filter((c) => c.acct === a.acct) : extraResults[i].calendars }))];
-      set({ calendars: mergeAccountCalendars(lists), calError: null });
+      // The birthdays calendar is named in the app's language (Google names it after nothing).
+      set({ calendars: mergeAccountCalendars(lists).map((c) => (c.birthdays ? { ...c, name: t('calendar.birthdays') } : c)), calError: null });
       saveCache();
     },
     calOn(id) {
@@ -1135,7 +1141,7 @@ export const useStore = create((set, get) => {
           show: (item) => {
             const when = new Date(item.when || item.at);
             const time = item.allDay ? t('notifyMsg.today') : formatTime(when, get().settings.timeFormat);
-            const body = item.kind === 'longRunning' ? t('notifyMsg.longRunning', { n: item.hours }) : t(`notifyMsg.${item.kind}`, { time });
+            const body = item.kind === 'longRunning' ? t('notifyMsg.longRunning', { n: item.hours }) : item.kind === 'birthday' ? birthdayText(when) : t(`notifyMsg.${item.kind}`, { time });
             notifyTargets.set(item.id, item.target);
             platform.notify({ id: item.id, title: item.title || t('event.untitled'), body });
           },

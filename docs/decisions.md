@@ -1449,3 +1449,14 @@ back into Notion the server shows it at `/push/notion` for half an hour after No
 Considered and left out: having the server make the ClickUp and Toggl webhooks (it would have to read
 the synced settings for every account on its 15-minute run, which the Free plan's limits don't
 leave room for), and a webhook per Notion database (Notion doesn't offer it).
+
+## 2026-12-05: Google's birthdays as a calendar of their own
+
+Wim asked for Google's built-in birthdays in Planner. Google moved them out of the old "Birthdays"
+calendar into each account's primary calendar as events of type `birthday`, so Planner reads them
+from there (`eventTypes=birthday`) and shows them as a separate, read-only calendar "Verjaardagen"
+with its own colour and switch, made by the app (id `<primary id>#birthdays`), not stored anywhere.
+No new scope, host or stored data. Google's own birthday notification setting can't be read through
+the API (birthdays come without reminders), so Planner has its own setting in Meldingen; a reminder
+set on one birthday in Google is still followed. Two keys were added to `notify` in the synced
+settings (`birthdays`, `birthdayAlerts`); older app versions keep them untouched.

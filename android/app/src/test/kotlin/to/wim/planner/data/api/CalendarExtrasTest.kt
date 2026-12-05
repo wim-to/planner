@@ -92,4 +92,35 @@ class CalendarExtrasTest {
         assertEquals(true, http.requests[0].contains("/events/m/instances?showDeleted=true"))
         assertEquals(true, http.requests[1].contains("pageToken=p2"))
     }
+
+    @Test
+    fun `birthdays are a read-only calendar of their own, read from the primary calendar`() = kotlinx.coroutines.runBlocking {
+        val store = to.wim.planner.data.auth.MemoryTokenStore().apply {
+            save(to.wim.planner.data.auth.Service.GOOGLE, to.wim.planner.data.auth.Accounts.MAIN, to.wim.planner.data.auth.StoredAccount("g", "r", null))
+        }
+        val accounts = to.wim.planner.data.auth.Accounts(store, to.wim.planner.data.auth.FakeAuthApi())
+        val bday = """{"id":"b1","eventType":"birthday","summary":"Jan","start":{"date":"2026-12-09"},"end":{"date":"2026-12-10"},"reminders":{"useDefault":false}}"""
+        val http = FakeHttp { _, url, _, _ ->
+            when {
+                url.contains("calendarList") -> HttpResponse(200, """{"items":[{"id":"me@x","summary":"Ik","primary":true,"accessRole":"owner"},{"id":"o@x","accessRole":"reader"}]}""")
+                url.contains("/events?") -> HttpResponse(200, """{"items":[$bday]}""")
+                else -> HttpResponse(200, bday)
+            }
+        }
+        val client = GoogleCalendarClient(ServiceCaller(http, accounts, to.wim.planner.data.auth.Service.GOOGLE))
+        val cals = client.calendars()
+        assertEquals(listOf("me@x", "me@x#birthdays", "o@x"), cals.map { it.id })
+        assertEquals(listOf(false, true, false), cals.map { it.birthdays })
+        assertEquals(false, cals[1].writable)
+        val list = client.events("me@x#birthdays", 0L, 1L, zone)
+        assertEquals("me@x#birthdays", list.single().calendarId)
+        assertEquals(true, http.requests.last().contains("/calendars/me%40x/events?"))
+        assertEquals(true, http.requests.last().contains("&eventTypes=birthday"))
+        client.events("me@x", 0L, 1L, zone)
+        assertEquals(false, http.requests.last().contains("eventTypes=birthday"))
+        assertEquals("me@x#birthdays", client.event("me@x#birthdays", "b1", zone)?.calendarId)
+        // The same id asked as an ordinary event of the primary calendar is not one.
+        assertNull(client.event("me@x", "b1", zone))
+        assertEquals("me@x", GoogleCalendarClient.sourceCalendar("me@x#birthdays"))
+    }
 }
