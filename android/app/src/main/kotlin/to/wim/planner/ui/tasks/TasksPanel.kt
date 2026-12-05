@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.TaskAlt
@@ -301,12 +302,13 @@ fun TaskRow(
                 }
                 t.deadline?.let {
                     if (project != null) Text(" · ", style = small, color = variant)
-                    Text(
-                        stringResource(R.string.deadline_short, Format.value(t.deadlineFull ?: it)),
-                        style = small,
-                        color = if (late) MaterialTheme.colorScheme.error else variant,
-                        maxLines = 1,
-                    )
+                    // Deadline: a flag before the day, as everywhere (Wim, 2026-12-05).
+                    val tint = if (late) MaterialTheme.colorScheme.error else variant
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Flag, stringResource(R.string.field_deadline), Modifier.size(14.dp), tint = tint)
+                        Spacer(Modifier.width(2.dp))
+                        Text(Format.value(t.deadlineFull ?: it), style = small, color = tint, maxLines = 1)
+                    }
                 }
                 plan?.let {
                     if (project != null || t.deadline != null) Text(" · ", style = small, color = variant)

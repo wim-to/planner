@@ -80,14 +80,6 @@ class PlanFormTest {
     }
 
     @Test
-    fun `quick days are today, tomorrow and the start of next week, each once`() {
-        val friday = LocalDate.of(2026, 12, 4)
-        assertEquals(listOf(friday, friday.plusDays(1), LocalDate.of(2026, 12, 7)), PlanForm.quickDays(friday, 1))
-        val sunday = LocalDate.of(2026, 12, 6)
-        assertEquals(listOf(sunday, sunday.plusDays(1)), PlanForm.quickDays(sunday, 1))
-    }
-
-    @Test
     fun `slot choices are the project's coming slots, soonest first, plus the current one`() {
         val now = at(LocalDate.of(2026, 12, 4), 540)
         val events = listOf(slot("c", day.plusDays(1), 540), slot("a", LocalDate.of(2026, 12, 3), 540), slot("b", day, 600), slot("x", day, 840, "Ander"))

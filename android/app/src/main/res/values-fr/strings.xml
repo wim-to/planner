@@ -123,7 +123,6 @@
     <string name="tasks_setup">Configurer les projets</string>
     <string name="tasks_error">Impossible de charger les tâches</string>
     <string name="drop_to_tasks">Déposez ici pour le retirer de l’agenda</string>
-    <string name="deadline_short">Échéance %1$s</string>
     <string name="group_late">En retard</string>
     <string name="group_today">Aujourd’hui</string>
     <string name="group_tomorrow">Demain</string>

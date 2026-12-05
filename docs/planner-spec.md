@@ -475,7 +475,11 @@ running entries as stopped (Toggl stops them itself).
   on the device only): the service, status, priority, assignee, tags (ClickUp, Toggl), billable
   (Toggl) and the select, multi-select, status, people and checkbox properties of Notion pages and
   the extra fields of time entries; a group only shows with at least two values, each value with
-  its count, and "Filters wissen" clears them. Taken can be grouped by deadline (the periods above)
+  its count. Every filter panel (Kalender, Taken, Tijd; Android sheets and the side panels on
+  Windows and the website) has one **Wissen** button that puts all its filters back at their start
+  (every project, calendar and property shown, any date), only enabled while a filter is on; the
+  grouping of Taken stays (Wim, 2026-12-05). A section's heading sits nearer its own rows than the
+  section above. Taken can be grouped by deadline (the periods above)
   or by project (a block per project in the order of Settings, inside it by deadline). Tijd's
   filter also offers the select, multi-select, status, people and checkbox properties of the Notion
   time entry pages (not the timer's own status) and, the same as Taken, the status and properties
@@ -589,8 +593,10 @@ running entries as stopped (Toggl stops them itself).
   calendar, nothing stored as its end), an end makes it a timed planning (a timed one keeps its
   length when the start or the day changes), the cross after the end ("Geen einde") takes the end
   away again, the cross after the start makes it the whole day again, and the
-  cross after the day (or clearing it) takes the task off the calendar. A task that is not planned
-  shows Vandaag, Morgen and the first day of next week as quick days. "Tijdslot" lists the
+  cross after the day (or clearing it) takes the task off the calendar. There are no quick-day
+  buttons (Wim, 2026-12-05: clutter). Deadline always carries a flag icon and Planning a calendar
+  with a check, in lists, task screens, the new-task form and search, on every platform (Wim,
+  2026-12-05); the new-task form calls its list picker **Project**. "Tijdslot" lists the
   project's time slots that have not ended (soonest first, at most 10, and the one the task is in):
   picking one puts the task into it, "Geen" plans it on its own at the slot's start for its own
   length; while it is in a slot the start and end are not shown. A task linked to a meeting shows

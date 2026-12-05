@@ -123,7 +123,6 @@
     <string name="tasks_setup">Set up projects</string>
     <string name="tasks_error">Could not load tasks</string>
     <string name="drop_to_tasks">Drop here to take it out of the calendar</string>
-    <string name="deadline_short">Due %1$s</string>
     <string name="group_late">Overdue</string>
     <string name="group_today">Today</string>
     <string name="group_tomorrow">Tomorrow</string>

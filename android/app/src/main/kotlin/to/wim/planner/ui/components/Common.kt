@@ -937,3 +937,18 @@ fun CheckRow(
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/**
+ * One section of a filter sheet (Kalender, Taken, Tijd): its heading sits nearer its own items
+ * than the section above (Wim, 2026-12-05). [list] = rows of checkboxes, 48dp each with no gap;
+ * otherwise chips or buttons 8dp apart.
+ */
+@Composable
+fun FilterSection(title: String?, list: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(if (list) 0.dp else 8.dp)) {
+        if (title != null) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { heading() })
+        }
+        content()
+    }
+}

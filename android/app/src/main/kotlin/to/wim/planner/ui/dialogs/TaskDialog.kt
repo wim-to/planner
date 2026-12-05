@@ -107,6 +107,7 @@ import to.wim.planner.ui.components.WhenRow
 import to.wim.planner.viewmodel.PlannerViewModel
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Info
@@ -668,11 +669,11 @@ private fun WhenSection(
     }
     if (!canPlan && f.day != null) {
         val time = f.start?.let { st -> ", " + Format.minuteLabel(st) + if (!GtaskTimes.startOnly(task) && f.end != null) "–" + Format.minuteLabel(f.end!! % (24 * 60)) else "" } ?: ""
-        ReadOnlyRow(Icons.Outlined.Schedule, stringResource(R.string.planning), Format.dayMedium(f.day!!) + time, place = planPlace)
+        ReadOnlyRow(Icons.Outlined.EventAvailable, stringResource(R.string.planning), Format.dayMedium(f.day!!) + time, place = planPlace)
     }
     if (canPlan) {
-    // The day, start and end in one row and one picker (Wim, 2026-12-05).
-    FormRow(Icons.Outlined.Schedule) {
+    // The day, start and end in one row and one picker (Wim, 2026-12-05); no quick-day chips (Wim: clutter).
+    FormRow(Icons.Outlined.EventAvailable) {
         WhenRow(
             stringResource(R.string.planning),
             f,
@@ -703,22 +704,6 @@ private fun WhenSection(
         )
         // Where the planning is kept.
         if (planPlace != null) PlaceIcon(planPlace)
-    }
-    if (f.day == null) {
-        val today = Dates.dayOf(model.now, zone)
-        val locale = LocalConfiguration.current.locales[0]
-        FormRow(null) {
-            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PlanForm.quickDays(today, model.settings.weekStart).forEachIndexed { i, day ->
-                    val label = when (i) {
-                        0 -> stringResource(R.string.today)
-                        1 -> stringResource(R.string.group_tomorrow)
-                        else -> day.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, locale).replaceFirstChar { it.titlecase(locale) }
-                    }
-                    SuggestionChip(onClick = { draft.fields = PlanForm.withDay(f, day) }, label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp))
-                }
-            }
-        }
     }
     if (slots.isNotEmpty() && !dayOnly) {
         MenuRow(

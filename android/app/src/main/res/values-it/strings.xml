@@ -123,7 +123,6 @@
     <string name="tasks_setup">Configura i progetti</string>
     <string name="tasks_error">Impossibile caricare le attività</string>
     <string name="drop_to_tasks">Rilascia qui per toglierlo dal calendario</string>
-    <string name="deadline_short">Scade %1$s</string>
     <string name="group_late">In ritardo</string>
     <string name="group_today">Oggi</string>
     <string name="group_tomorrow">Domani</string>

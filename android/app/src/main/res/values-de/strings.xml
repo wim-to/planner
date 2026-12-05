@@ -123,7 +123,6 @@
     <string name="tasks_setup">Projekte einrichten</string>
     <string name="tasks_error">Aufgaben konnten nicht geladen werden</string>
     <string name="drop_to_tasks">Hier ablegen, um es aus dem Kalender zu nehmen</string>
-    <string name="deadline_short">Fällig %1$s</string>
     <string name="group_late">Überfällig</string>
     <string name="group_today">Heute</string>
     <string name="group_tomorrow">Morgen</string>

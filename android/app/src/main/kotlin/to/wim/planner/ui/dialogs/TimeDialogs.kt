@@ -8,6 +8,7 @@ import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Link
@@ -861,8 +862,8 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
 @Composable
 private fun PlanRows(f: PlanFields, onFields: (PlanFields) -> Unit, slot: CalEvent?, onSlot: (CalEvent?) -> Unit, slots: List<CalEvent>, model: CalendarModel, dayOnly: Boolean = false, withEnd: Boolean = true) {
     val zone = model.zone
-    // The day, start and end in one row and one picker (Wim, 2026-12-05).
-    SheetRow(Icons.Outlined.Schedule) {
+    // The day, start and end in one row and one picker (Wim, 2026-12-05); no quick-day chips (Wim: clutter).
+    SheetRow(Icons.Outlined.EventAvailable) {
         WhenRow(
             stringResource(R.string.planning),
             f,
@@ -879,21 +880,6 @@ private fun PlanRows(f: PlanFields, onFields: (PlanFields) -> Unit, slot: CalEve
             modifier = Modifier.weight(1f),
             today = Dates.dayOf(model.now, zone),
         )
-    }
-    if (f.day == null) {
-        val locale = LocalConfiguration.current.locales[0]
-        SheetRow(null) {
-            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PlanForm.quickDays(Dates.dayOf(model.now, zone), model.settings.weekStart).forEachIndexed { i, day ->
-                    val label = when (i) {
-                        0 -> stringResource(R.string.today)
-                        1 -> stringResource(R.string.group_tomorrow)
-                        else -> day.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, locale).replaceFirstChar { it.titlecase(locale) }
-                    }
-                    SuggestionChip(onClick = { onFields(PlanForm.withDay(f, day)) }, label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp))
-                }
-            }
-        }
     }
     if (slots.isNotEmpty()) {
         SheetRow(null) {

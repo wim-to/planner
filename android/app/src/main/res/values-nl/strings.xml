@@ -123,7 +123,6 @@
     <string name="tasks_setup">Projecten instellen</string>
     <string name="tasks_error">Taken laden lukte niet</string>
     <string name="drop_to_tasks">Loslaten om uit de agenda te halen</string>
-    <string name="deadline_short">Deadline %1$s</string>
     <string name="group_late">Te laat</string>
     <string name="group_today">Vandaag</string>
     <string name="group_tomorrow">Morgen</string>

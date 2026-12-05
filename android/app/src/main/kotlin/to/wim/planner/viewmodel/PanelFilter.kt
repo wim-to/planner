@@ -2,6 +2,8 @@ package to.wim.planner.viewmodel
 
 import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.PanelTaskFilter
+import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.TaskDateFilter
 import to.wim.planner.data.model.TaskRange
 import to.wim.planner.data.repo.DeviceKeys
 
@@ -26,4 +28,21 @@ object PanelFilter {
 
     /** [ids] with [id] shown ([on]) or left out. */
     fun toggle(hidden: Set<String>, id: String, on: Boolean): Set<String> = if (on) hidden - id else hidden + id
+
+    /** Whether Taken's filters differ from their start (projects, dates, properties): its Wissen button works then. */
+    fun tasksChanged(hidden: Set<String>, filter: Map<String, List<String>>, dates: TaskDateFilter): Boolean =
+        hidden.isNotEmpty() || Facets.on(filter) || dates != TaskDateFilter()
+
+    /** Whether Tijd's filters differ from their start (projects, properties). */
+    fun timeChanged(hidden: Set<String>, filter: Map<String, List<String>>): Boolean = hidden.isNotEmpty() || Facets.on(filter)
+
+    /** Whether the calendar filter leaves out a calendar of [calendarIds] or a project. */
+    fun calendarChanged(settings: PlannerSettings, calendarIds: List<String>): Boolean =
+        calendarIds.any { settings.cal[it]?.on == false } || settings.projects.any { it.hidden }
+
+    /** The calendar filter back at its start: every calendar of [calendarIds] and every project shown. */
+    fun calendarReset(settings: PlannerSettings, calendarIds: List<String>): PlannerSettings = settings.copy(
+        cal = settings.cal + calendarIds.mapNotNull { id -> settings.cal[id]?.takeIf { !it.on }?.let { id to it.copy(on = true) } },
+        projects = settings.projects.map { if (it.hidden) it.copy(hidden = false) else it },
+    )
 }
