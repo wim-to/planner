@@ -242,7 +242,7 @@ export default {
   'timer.discardBody': 'Deze tijd wordt niet geregistreerd: de pagina gaat in Notion naar de prullenbak.',
   'timer.startedAt': 'Starttijd',
   'timer.stopAt': 'Eindtijd',
-  'timer.stopAtHint': 'Laat leeg om nu te stoppen.',
+  'timer.stopAtEmpty': 'Nu',
   'timer.stopTitle': 'Timer stoppen',
   'timer.stopNeeds': 'Notion heeft nog een paar gegevens nodig.',
 
@@ -398,6 +398,9 @@ export default {
   'new.title': 'Nieuw',
   'new.kind': 'Soort',
   'new.create': 'Maken',
+  'new.createdEvent': 'Afspraak gemaakt',
+  'new.createdSlot': 'Tijdslot gemaakt',
+  'new.createdTimer': 'Tijdregistratie gemaakt',
 
   'account.connect': 'Verbinden',
   'account.reconnect': 'Opnieuw verbinden',
@@ -601,7 +604,6 @@ export default {
   'extra.choose': 'Kiezen…',
   'extra.missing': 'Sommige velden van dit project kunnen niet getoond worden: ze zijn hernoemd of verwijderd in Notion, of ze verwijzen naar een database die niet met Planner gedeeld is.',
   'extra.optionsFailed': 'De keuzes van sommige velden konden niet geladen worden.',
-  'extra.requiredBeforeStop': 'Vul de verplichte velden in voor je stopt.',
   'common.refresh': 'Vernieuwen',
   'time.runningList': 'Lopende timers',
   'time.recent': 'Recent',
@@ -622,7 +624,6 @@ export default {
   'settings.showNotionLink': 'Knop “Openen in Notion” tonen',
   'settings.showArchiveAction': 'Verwijderknop tonen bij tijdregistraties',
   'settings.alwaysOnTop': 'Mini-timer altijd bovenop',
-  'settings.miniHelp': 'De mini-timer is een klein venster met alleen de timer. Open hem met de knop bovenaan of vanuit het systeemvak.',
 
   'toggl.key': 'API-sleutel',
   'toggl.keyHint': 'In Toggl: Profiel › API Token',

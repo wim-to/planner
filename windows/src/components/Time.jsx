@@ -693,9 +693,6 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
           </select>
         </Field>
         {toggl && <TogglFields key={projectId} cfg={project.toggl} acct={project.toggl.acct || '0'} value={tg} onChange={(v) => setTg({ ...v, touched: true })} onProjects={defaultTg} />}
-        <Field label={t('timer.startedAt')}>
-          <TimeInput style={{ width: 'auto', alignSelf: 'flex-start' }} size={10} step={60} value={since || clockNow} onChange={setSince} />
-        </Field>
         {project && project.time && project.time.opdracht && (
           <Field label={t('time.opdracht')}>
             <select className="input" value={opdracht} onChange={(e) => setOpdracht(e.target.value)} disabled={!options}>
@@ -708,6 +705,9 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
             </select>
           </Field>
         )}
+        <Field label={t('timer.startedAt')}>
+          <TimeInput style={{ width: 'auto', alignSelf: 'flex-start' }} size={10} step={60} value={since || clockNow} onChange={setSince} />
+        </Field>
         {!toggl && <ExtraFields info={info} values={extra} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />}
         <PanelActions>
           <button type="submit" form="timer-form" className="btn primary" disabled={busy || !projectId || (!toggl && !info)} aria-busy={busy || undefined}>
@@ -767,7 +767,6 @@ export function StopPanel({ entry, end = null, onClose }) {
           </Field>
         )}
         {asked && asked.length > 0 && <ExtraFields info={info} values={extra} only={asked} invalid={missing} showAll={tried} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />}
-        {missing.length > 0 && <p className="muted small" style={{ margin: 0 }}>{t('extra.requiredBeforeStop')}</p>}
         <PanelActions
           danger={
             <IconButton label={t('timer.discard')} className="icon-btn danger" disabled={busy} onClick={async () => (await deleteEntry(entry)) && onClose()}>

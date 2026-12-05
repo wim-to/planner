@@ -339,7 +339,10 @@ function DateFilter() {
   return (
     <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
       <legend className="section-title">{t('filter.dates')}</legend>
-      <Segmented label={t('filter.dates')} value={dates.field} onChange={(v) => set({ field: v })} options={[['deadline', t('filter.dateDeadline')], ['planning', t('filter.datePlanning')]]} />
+      {/* Wrapped, as Groeperen's: a choice is as wide as its options, not the panel. */}
+      <div>
+        <Segmented label={t('filter.dates')} value={dates.field} onChange={(v) => set({ field: v })} options={[['deadline', t('filter.dateDeadline')], ['planning', t('filter.datePlanning')]]} />
+      </div>
       <select className="input" aria-label={t('filter.dates')} value={dates.range} onChange={(e) => set({ range: e.target.value })}>
         {DATE_RANGES.map((r) => (
           <option key={r} value={r}>
