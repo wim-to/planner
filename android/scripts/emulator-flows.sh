@@ -247,9 +247,9 @@ check_tap view-3 Weergave --contains
 check_tap month Maand
 check_pref month-view view month
 # Each day shows as many items as fit, not only "+N meer" (2026-12-05): an all-day event on the 26th
-# and a meeting of an ordinary working day.
+# and the first meeting of an ordinary working day.
 check_text month-items "Tweede kerstdag"
-check_text month-meeting "Overleg 22/12"
+check_text month-meeting "Overleg 1/12"
 adb shell input swipe 900 1300 200 1300 150
 sleep 0.5
 # The month view steps to the 1st; the new month must show within a few seconds.
@@ -265,10 +265,11 @@ result OK schedule-scroll "scrolled down" views-schedule-scrolled.png
 # Vandaag in Planning: the list goes to today (2026-12-05: it did nothing). Today has "Verjaardag Lies".
 check_tap schedule-today Vandaag
 check_text schedule-today-shows "Verjaardag Lies"
-# Scrolled away from today, Vandaag (the list already starts there) scrolls back to it.
-adb shell input swipe 540 1700 540 500 300
+# Scrolled away from today, Vandaag (the list already starts there) scrolls back to it. The swipes
+# stay on the list, above the timer bar and the Taken sheet.
+adb shell input swipe 540 1450 540 450 300
 sleep 1
-adb shell input swipe 540 1700 540 500 300
+adb shell input swipe 540 1450 540 450 300
 sleep 1.5
 dump
 if $UI find "$OUT/ui.xml" "Verjaardag Lies" --contains > /dev/null; then

@@ -3,8 +3,8 @@
  * height, with the last line kept for "+N more" when there are more. Plain, so it is unit tested.
  */
 
-/** Room a cell takes besides its chips: padding (4 px top and bottom), the day number (20 px) and the gap under it (2 px). */
-export const CELL_CHROME = 30;
+/** Room a week row takes besides its chips: the cell padding (4 px top and bottom) and the day number (20 px) with 4 px under it. */
+export const CELL_CHROME = 32;
 /** One chip line: the chip (20 px) and the 2 px gap; the last line needs no gap. */
 export const CHIP_LINE = 22;
 export const CHIP_GAP = 2;
@@ -18,4 +18,49 @@ export function linesThatFit(height) {
 /** How many of [count] items a cell with room for [fit] lines shows: all, or one less to leave a line for "+N more". */
 export function itemsShown(count, fit) {
   return count <= fit ? count : Math.max(0, fit - 1);
+}
+
+/**
+ * Where the items of a row of days go (the month's weeks, the all-day row), as Google Calendar and
+ * the Android app's MonthLayout: an item on more than one of the days is one bar across them, the
+ * rest a chip on their day; each takes the lowest free line. A day whose items need more lines
+ * than [fit] shows one line less and "+N more" on the line after its last shown item.
+ * [days]: per day its items in their own order; the same item on several days has the same [key].
+ * Returns { bars: [{ item, first, last, line }], hidden: [n per day], moreLine: [line per day] }.
+ */
+export function weekLayout(days, fit, key) {
+  const n = days.length;
+  const spans = new Map();
+  days.forEach((items, col) =>
+    items.forEach((item, order) => {
+      const k = key(item);
+      const s = spans.get(k);
+      if (s) s.last = col;
+      else spans.set(k, { item, first: col, last: col, order });
+    }),
+  );
+  const sorted = [...spans.values()].sort((a, b) => b.last - b.first - (a.last - a.first) || a.first - b.first || a.order - b.order);
+  const taken = Array.from({ length: n }, () => new Set());
+  const cols = (b) => Array.from({ length: b.last - b.first + 1 }, (_, i) => b.first + i);
+  const placed = sorted.map((s) => {
+    let line = 0;
+    while (cols(s).some((c) => taken[c].has(line))) line++;
+    cols(s).forEach((c) => taken[c].add(line));
+    return { item: s.item, first: s.first, last: s.last, line };
+  });
+  const short = Math.max(0, fit - 1);
+  const limit = taken.map((t) => (t.size === 0 || Math.max(...t) < fit ? fit : short));
+  let shown;
+  for (;;) {
+    shown = placed.filter((b) => cols(b).every((c) => b.line < limit[c]));
+    let changed = false;
+    placed.filter((b) => !shown.includes(b)).forEach((b) => cols(b).forEach((c) => {
+      if (limit[c] !== short) { limit[c] = short; changed = true; }
+    }));
+    if (!changed) break;
+  }
+  const on = (list, c) => list.filter((b) => c >= b.first && c <= b.last);
+  const hidden = Array.from({ length: n }, (_, c) => on(placed, c).length - on(shown, c).length);
+  const moreLine = Array.from({ length: n }, (_, c) => (hidden[c] ? Math.max(0, ...on(shown, c).map((b) => b.line + 1)) : 0));
+  return { bars: shown, hidden, moreLine };
 }

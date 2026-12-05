@@ -1,7 +1,19 @@
 package to.wim.planner.ui.calendar
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircleOutline
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,10 +66,17 @@ import java.time.LocalDate
 private val MONTH_CHIP = 16.dp
 private val MONTH_LINE = MONTH_CHIP + 2.dp
 
+/** The top of a day tile: 4 dp, the day number (22 dp) and 4 dp under it. */
+private val MONTH_HEAD = 30.dp
+
+/** Space between the day tiles. */
+private val MONTH_GAP = 2.dp
+
 /**
- * Month, as Google Calendar's: the weeks of the month fill the whole area, each day with as many
- * items (events, time slots, planned tasks) as fit its cell and "+N more" for the rest. A tap on a
- * day opens it in the day view; an item can be dragged to another day.
+ * Month, as Google Calendar's (Wim, 2026-12-05): a rounded tile per day, the weeks filling the
+ * whole area, and on each day as many items (events, time slots, planned tasks) as fit, each a chip
+ * in its colour; an item on several days is one bar across them. When not all fit, the last line
+ * says "+N more". A tap on a day opens it in the day view; holding an item drags it to another day.
  */
 @Composable
 fun MonthView(
@@ -89,28 +108,62 @@ fun MonthView(
         onDispose { drag.unregister("month") }
     }
     val hovered = (drag.hit as? DropHit.AllDay)?.day
-    Column(modifier) {
+    val open by rememberUpdatedState(onOpenDay)
+    Column(modifier.padding(horizontal = 4.dp)) {
         Row(Modifier.fillMaxWidth()) {
             shown.take(7).forEach { d ->
-                Text(Format.dayShort(d), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+                Text(
+                    Format.dayShort(d), style = MaterialTheme.typography.labelMedium,
+                    color = if (d.dayOfWeek == today.dayOfWeek) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center, modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+                )
             }
         }
-        val line = MaterialTheme.colorScheme.outlineVariant
         val primary = MaterialTheme.colorScheme.primary
-        // One measurement for every cell: how many item lines fit under the day number
-        // (one BoxWithConstraints for the month rather than one per cell, which is costly to compose).
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(bottom = 4.dp).onGloballyPositioned { weeksArea[0] = it }) {
+        // One measurement for the month (one BoxWithConstraints rather than one per day, which is
+        // costly to compose): how many item lines fit under a day number. A tap anywhere opens the
+        // day under it; holding an item lifts it instead.
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().weight(1f).padding(bottom = 4.dp)
+                .onGloballyPositioned { weeksArea[0] = it }
+                .pointerInput(shown) {
+                    detectTapGestures { p -> MonthGrid.dayAt(shown, p.x, p.y, size.width.toFloat(), size.height.toFloat())?.let(open) }
+                },
+        ) {
             val fit = MonthGrid.linesThatFit(maxHeight, weeks.size)
+            val colW = maxWidth / 7
             Column(Modifier.fillMaxSize()) {
                 weeks.forEach { week ->
-                    // Weeks are separated by a hairline on top, not by a box around every day.
-                    Row(Modifier.fillMaxWidth().weight(1f).drawBehind { drawLine(line, Offset(0f, 0f), Offset(size.width, 0f), 1f) }) {
-                        week.forEach { d ->
-                            MonthCell(
-                                d, agendas[d].orEmpty(), fit, inMonth = d.month == month.month, isToday = d == today,
-                                hovered = d == hovered, dragging = drag.dragging, primary = primary, model = model, drag = drag,
-                                onOpenDay = onOpenDay, modifier = Modifier.weight(1f).fillMaxSize(),
+                    val layout = remember(week, agendas, fit) { MonthLayout.week(week.map { agendas[it].orEmpty() }, fit) { it.key } }
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        Row(Modifier.fillMaxSize()) {
+                            week.forEach { d ->
+                                DayTile(
+                                    d, inMonth = d.month == month.month, isToday = d == today, hovered = d == hovered,
+                                    dragging = drag.dragging, primary = primary, onOpen = { open(d) },
+                                    modifier = Modifier.weight(1f).fillMaxSize(),
+                                )
+                            }
+                        }
+                        layout.bars.forEach { bar ->
+                            MonthChip(
+                                bar.item, model, drag,
+                                Modifier.offset(x = colW * bar.first + MONTH_GAP + 1.dp, y = MONTH_GAP + MONTH_HEAD + MONTH_LINE * bar.line)
+                                    .width(colW * (bar.last - bar.first + 1) - MONTH_GAP * 2 - 2.dp),
                             )
+                        }
+                        layout.hidden.forEachIndexed { col, n ->
+                            if (n > 0) {
+                                Text(
+                                    pluralStringResource(R.plurals.month_more, n, n),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Clip,
+                                    modifier = Modifier.offset(x = colW * col + MONTH_GAP + 4.dp, y = MONTH_GAP + MONTH_HEAD + MONTH_LINE * layout.moreLine[col])
+                                        .width(colW - MONTH_GAP * 2 - 6.dp).height(MONTH_CHIP),
+                                )
+                            }
                         }
                     }
                 }
@@ -119,26 +172,24 @@ fun MonthView(
     }
 }
 
+/** A day of the month: a rounded tile with its number, today's in a filled circle. */
 @Composable
-private fun MonthCell(
+private fun DayTile(
     d: LocalDate,
-    items: List<AgendaItem>,
-    fit: Int,
     inMonth: Boolean,
     isToday: Boolean,
     hovered: Boolean,
     dragging: Boolean,
     primary: Color,
-    model: CalendarModel,
-    drag: DragController,
-    onOpenDay: (LocalDate) -> Unit,
+    onOpen: () -> Unit,
     modifier: Modifier,
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(12.dp)
+    val label = Format.dayLong(d)
     Column(
-        modifier.padding(horizontal = 1.dp, vertical = 2.dp)
+        modifier.padding(MONTH_GAP)
             .clip(shape)
-            .background(if (hovered) primary.copy(alpha = 0.16f) else Color.Transparent)
+            .background(if (hovered) primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerLow)
             .then(
                 when {
                     hovered -> Modifier.border(2.dp, primary, shape)
@@ -146,51 +197,56 @@ private fun MonthCell(
                     else -> Modifier
                 },
             )
-            .clickable { onOpenDay(d) }
-            .semantics { contentDescription = Format.dayLong(d) }
-            .padding(top = 2.dp)
-            .alpha(if (inMonth) 1f else 0.5f),
+            // The grid's own tap opens the day; this is for screen readers.
+            .semantics {
+                contentDescription = label
+                onClick { onOpen(); true }
+            }
+            .padding(top = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             Modifier.size(22.dp).background(if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text(d.dayOfMonth.toString(), style = MaterialTheme.typography.labelMedium, color = if (isToday) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
-        }
-        Spacer(Modifier.height(2.dp))
-        // Only the lines that fit the cell; the rest becomes "+N more", never a line cut in half.
-        val shown = MonthGrid.itemsShown(items.size, fit)
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MONTH_LINE - MONTH_CHIP)) {
-            items.take(shown).forEach { a -> MonthChip(a, model, drag) }
-            if (items.size > shown && fit > 0) {
-                Text(
-                    pluralStringResource(R.plurals.month_more, items.size - shown, items.size - shown),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Clip,
-                    modifier = Modifier.height(MONTH_CHIP).padding(horizontal = 3.dp),
-                )
-            }
+            Text(
+                d.dayOfMonth.toString(),
+                style = MaterialTheme.typography.labelMedium,
+                color = when {
+                    isToday -> MaterialTheme.colorScheme.onPrimary
+                    inMonth -> MaterialTheme.colorScheme.onSurface
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                },
+            )
         }
     }
 }
 
-/** One item in a month cell: its title on a chip in its colour, faded once it is over. */
+/**
+ * One item in the month: its title on a chip filled with its colour (as Google Calendar), a time
+ * slot in a lighter tint of it; a task with a check icon in front.
+ */
 @Composable
-private fun MonthChip(a: AgendaItem, model: CalendarModel, drag: DragController) {
-    val color = pastColor(hexColor(a.color), a.end <= model.now)
-    Box(
-        Modifier.fillMaxWidth().height(MONTH_CHIP).clip(RoundedCornerShape(4.dp))
-            .background(blockFill(color, if (a.slot) 0.45f else 1f))
+private fun MonthChip(a: AgendaItem, model: CalendarModel, drag: DragController, modifier: Modifier) {
+    val color = hexColor(a.color)
+    val fill = if (a.slot) blockFill(color) else color
+    val text = if (a.slot) MaterialTheme.colorScheme.onSurface else if (color.luminance() > 0.5f) Color.Black else Color.White
+    Row(
+        modifier.height(MONTH_CHIP).clip(RoundedCornerShape(4.dp))
+            .background(fill)
             .dragSource(drag) { a.event?.let { DragItem.EventItem(it) } ?: a.task?.let { DragItem.TaskItem(it, null) } }
-            .padding(horizontal = 3.dp),
-        contentAlignment = Alignment.CenterStart,
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (a.task != null) {
+            Icon(Icons.Outlined.CheckCircleOutline, null, tint = text, modifier = Modifier.size(11.dp))
+            Spacer(Modifier.width(2.dp))
+        }
         Text(
             a.title.ifBlank { stringResource(R.string.no_title) },
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+            fontWeight = FontWeight.Medium,
+            color = text,
             maxLines = 1,
             overflow = TextOverflow.Clip,
             softWrap = false,
@@ -201,18 +257,15 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, drag: DragController)
 /** Which day of the month grid a point is on, and what fits a cell (plain, so it is unit tested). */
 object MonthGrid {
     /**
-     * How many item lines fit in a day cell when the weeks get [height] together: the cell less its
-     * margin (2 dp top and bottom), padding (2 dp top), the day number (22 dp) and the 2 dp under it;
-     * each line is a chip and a gap, and the last line needs no gap.
+     * How many item lines fit in a day tile when the weeks get [height] together: the tile less its
+     * margin (2 dp around) and its top (the day number with 4 dp above and below); each line is a
+     * chip and a gap, and the last line needs no gap.
      */
     fun linesThatFit(height: Dp, weeks: Int): Int {
         if (weeks <= 0) return 0
-        val content = height / weeks - 4.dp - 2.dp - 22.dp - 2.dp
+        val content = height / weeks - MONTH_GAP * 2 - MONTH_HEAD
         return ((content + (MONTH_LINE - MONTH_CHIP)) / MONTH_LINE).toInt().coerceAtLeast(0)
     }
-
-    /** How many of [count] items a cell with room for [fit] lines shows: all, or one less to leave a line for "+N more". */
-    fun itemsShown(count: Int, fit: Int): Int = if (count <= fit) count else (fit - 1).coerceAtLeast(0)
 
     /** The weeks of [days] that hold a day of [month]: a month that fits in five weeks drops the sixth. */
     fun shownDays(days: List<LocalDate>, month: LocalDate): List<LocalDate> =

@@ -417,9 +417,12 @@ running entries as stopped (Toggl stops them itself).
 - **Month view** (Wim, 2026-12-05, every platform, as Google Calendar's): the weeks fill the whole
   calendar area and each day shows as many items (events, time slots, planned tasks; all-day first,
   then by start) as fit its cell, each a small chip in its colour; when not all fit, the last line
-  is "+N meer". A tap on a day (Android) or its number or "+N meer" (Windows/web) opens it in the
-  day view. Android leaves out a sixth week that holds no day of the month, and has no list of the
-  chosen day under the month any more.
+  is "+N meer". An item on several days of a week is one bar across those days, on the lowest free
+  line (the same rule in the all-day row of Dag, 3 dagen and Week). A tap on a day (Android) or its
+  number or "+N meer" (Windows/web) opens it in the day view. Android shows a rounded tile per day
+  with chips filled in the item's colour (a task with a check icon, a time slot lighter), leaves out
+  a sixth week that holds no day of the month, and has no list of the chosen day under the month
+  any more.
 - **Month view drag and drop** (Wim, 2026-11-29): a task dropped on a day is planned on it for the
   whole day. While something is dragged, every day gets a thin primary outline, and the day under
   the finger a thick one with a light fill. On Android an event or task can be dragged from its
