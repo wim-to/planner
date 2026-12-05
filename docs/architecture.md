@@ -98,7 +98,7 @@ the timer actions go through the Planner server to the phone as a push message:
 1. **Android registers** (`data/repo/PushRegistrar.kt`, `data/api/PushClient.kt`): while signed in
    with Google (which settings sync uses) the app asks Firebase for a push token (auto-init is off,
    so none exists before) and hands it to `PUT /push/devices`. At start, and after every Google
-   sign-in; a new token from Firebase (`onNewToken`) is registered too. **Afmelden** of Google first
+   sign-in; a new token from Firebase (`onNewToken`) is registered too. **Uitloggen** of Google first
    removes it (`DELETE /push/devices`) and deletes the Firebase token. The registered token is kept
    in the device-only DataStore (`planner_device`, never backed up).
 2. **Windows and the website send** (`windows/src/lib/timerPush.js`, called from the store): after

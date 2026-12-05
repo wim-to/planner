@@ -635,7 +635,7 @@ private fun longLabel(h: Int): String = if (h == 0) stringResource(R.string.off)
 
 /**
  * Settings › Accounts (spec "Connections"): the main Google account first, labelled Hoofdaccount,
- * with only Afmelden; then per service every connected account with Loskoppelen (after a yes/no
+ * with only Uitloggen; then per service every connected account with Loskoppelen (after a yes/no
  * question) and one "Account toevoegen". The other accounts need the main sign-in first.
  */
 @Composable

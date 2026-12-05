@@ -193,7 +193,7 @@ const accountLabel = (t, service, a) => (a && a.name) || t(`service.${service}`)
 
 /**
  * Instellingen › Accounts (spec section 3): the main Google account first ("Hoofdaccount", only
- * Afmelden), then per service every connected account with Loskoppelen (after a yes/no question)
+ * Uitloggen), then per service every connected account with Loskoppelen (after a yes/no question)
  * and one "+ Account toevoegen". Toggl's API token is typed in the side panel.
  */
 function Accounts() {

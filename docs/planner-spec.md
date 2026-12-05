@@ -295,7 +295,7 @@ The apps (web, Windows, Android, the same behaviour):
   account is missing shows the same reason in the error bar. "Meld je opnieuw aan bij …" is only for
   an account marked expired; one the phone doesn't have says "niet verbonden met … op deze telefoon".
 - **Settings › Accounts** lists the main Google account first with the label **Hoofdaccount** and
-  only **Afmelden** (signing out of the main account removes this device's copies of every
+  only **Uitloggen** (signing out of the main account removes this device's copies of every
   account; they come back with the next sign-in. It also clears, on that device only, the local
   copy of the two synced documents with their unsent changes, the offline copy of what was loaded
   and the writes that waited in the offline queue (2026-12-03), and since 2026-12-04 a sign-in the
@@ -304,7 +304,7 @@ The apps (web, Windows, Android, the same behaviour):
   the remembered opdracht), so the next account that signs in never sees or uploads anything of
   this one. A sign-in after an expired one keeps the device's data only when it is known to be the
   same e-mail address. Windows and the website first send the changes of
-  the last second, where the server can be reached. Nothing is deleted on the server. Every app asks first; Android: "Afmelden
+  the last second, where the server can be reached. Nothing is deleted on the server. Every app asks first; Android: "Uitloggen
   bij Planner?"). Under it, per service (Google, Notion, ClickUp,
   Toggl Track), every connected account with its label and **Loskoppelen** (a yes/no confirmation;
   `DELETE` on the server and locally, sent on the next sync when the server can't be reached), and
