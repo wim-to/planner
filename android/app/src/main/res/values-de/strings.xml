@@ -366,7 +366,6 @@
     <string name="widget_planning_empty">In den nächsten zwei Wochen nichts geplant</string>
     <string name="widget_planning_columns_name">Planung in zwei Spalten</string>
     <string name="widget_planning_columns_description">Heute neben den nächsten Tagen</string>
-    <string name="widget_nothing_left_today">Heute nichts mehr</string>
     <string name="widget_due_tasks">Heute fällig</string>
     <string name="widget_no_due">Heute keine fälligen Aufgaben</string>
     <string name="widget_agenda_tasks_name">Kalender neben Aufgaben</string>

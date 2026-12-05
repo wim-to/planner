@@ -369,7 +369,6 @@
     <string name="widget_planning_empty">Rien de prévu dans les deux prochaines semaines</string>
     <string name="widget_planning_columns_name">Planning sur deux colonnes</string>
     <string name="widget_planning_columns_description">Aujourd’hui à côté des prochains jours</string>
-    <string name="widget_nothing_left_today">Plus rien aujourd’hui</string>
     <string name="widget_due_tasks">Échéance aujourd’hui</string>
     <string name="widget_no_due">Aucune tâche à échéance aujourd’hui</string>
     <string name="widget_agenda_tasks_name">Agenda à côté des tâches</string>

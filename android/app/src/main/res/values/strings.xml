@@ -366,7 +366,6 @@
     <string name="widget_planning_empty">Nothing planned in the next two weeks</string>
     <string name="widget_planning_columns_name">Planning in two columns</string>
     <string name="widget_planning_columns_description">Today next to the coming days</string>
-    <string name="widget_nothing_left_today">Nothing else today</string>
     <string name="widget_due_tasks">Due today</string>
     <string name="widget_no_due">No tasks due today</string>
     <string name="widget_agenda_tasks_name">Agenda next to tasks</string>

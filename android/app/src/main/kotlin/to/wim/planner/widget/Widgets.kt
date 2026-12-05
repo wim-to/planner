@@ -644,43 +644,37 @@ class PlanningColumnsWidget : GlanceAppWidget() {
 }
 
 /**
- * Today (with the now marker) on the left, the coming days on the right (Wim, 2026-12-05);
- * one list like the Planning widget when the widget is narrow.
+ * The coming days as one list that runs on from the left column into the right one, showing
+ * what fits without scrolling (Wim, 2026-12-05); one column when the widget is narrow.
  */
 @Composable
 internal fun PlanningColumnsContent(st: PlannerState, settings: PlannerSettings, now: Long) {
     val ctx = LocalContext.current
     val today = Dates.dayOf(now, zone)
     val days = Agenda.upcoming(now, PLANNING_DAYS, input(st), st.membership, settings, zone)
-    val two = PlanningColumns.twoColumns(LocalSize.current.width.value)
+    val size = LocalSize.current
+    val columns = if (PlanningColumns.twoColumns(size.width.value)) 2 else 1
+    // The frame's padding (2 × 12), the header (40) and the space under it (6).
+    val room = size.height.value - 70f
+    val flow = PlanningColumns.flow(days, columns, room, ctx.resources.configuration.fontScale)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
             Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new))
             Spacer(GlanceModifier.height(6.dp))
-            if (!two) {
-                DayList(days, today, now)
+            if (days.isEmpty()) {
+                Muted(ctx.getString(R.string.widget_planning_empty))
             } else {
-                val split = PlanningColumns.split(days, today)
                 Row(GlanceModifier.fillMaxSize()) {
-                    Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
-                        DayHeading(today, today, true)
-                        if (split.today.isEmpty()) {
-                            Muted(ctx.getString(R.string.widget_nothing_left_today))
-                        } else {
-                            val nowIndex = PlanningColumns.nowIndex(split.today, now)
-                            LazyColumn {
-                                items(split.today.size + 1) { i ->
-                                    when {
-                                        i == nowIndex -> NowMarker(ctx.getString(R.string.now))
-                                        else -> AgendaLine(split.today[if (i > nowIndex) i - 1 else i], now)
-                                    }
+                    flow.forEachIndexed { c, lines ->
+                        if (c > 0) ColumnDivider()
+                        Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
+                            lines.forEachIndexed { i, line ->
+                                when (line) {
+                                    is PlanningColumns.Line.Heading -> DayHeading(line.day, today, i == 0)
+                                    is PlanningColumns.Line.Item -> AgendaLine(line.item, now)
                                 }
                             }
                         }
-                    }
-                    ColumnDivider()
-                    Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
-                        DayList(split.later, today, now)
                     }
                 }
             }
