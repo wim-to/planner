@@ -299,6 +299,10 @@ rec_stop views
 
 # ------------------------------------------------------------------ today: events and tasks
 FLOW=items
+# The week opens at the current hour; scroll the hours to their start so the 9:00 Stand-up is on
+# screen whatever the emulator's clock says.
+adb shell input swipe 300 900 300 1700 300; sleep 1
+adb shell input swipe 300 900 300 1700 300; sleep 1.5
 check_tap open-event Stand-up
 check_text event-details Stand-up
 back
