@@ -65,7 +65,7 @@ time.
   optional Google Tasks times (`android.clients.google.com`, `tasks-pa.clients6.google.com`,
   see `docs/decisions.md`) and, for the Windows app's automatic updates only, GitHub Releases of this repository
   (`github.com`, `*.githubusercontent.com`, see `docs/decisions.md`) and Firebase Cloud Messaging
-  for timer notifications on the phone only (the Android app's `firebase-messaging`; the worker's
+  for timer notifications and calendar-change messages on the phone only (the Android app's `firebase-messaging`; the worker's
   calls to `oauth2.googleapis.com` and `fcm.googleapis.com`, see `docs/decisions.md`). No other
   Firebase product or push service. No telemetry,
   analytics, crash reporting or ads in the apps (the website's Cloudflare Web Analytics is the owner's
