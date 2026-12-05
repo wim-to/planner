@@ -13,6 +13,9 @@ only. Android only: Windows and the web keep Fluent.
 - `ConnectedChoice` was a hand-built look-alike of the connected button group (the 1.4.0 library had
   none); it is now the real one (`ToggleButton` with `ButtonGroupDefaults` connected shapes), and
   the remaining segmented buttons use it too.
+- The connected buttons that aren't chosen sit on `secondaryContainer` (owner's request, same day):
+  Material's default for them, `surfaceContainer`, is the settings tiles' own tone, so on a tile they
+  read as plain text.
 - "+" is Expressive's `FloatingActionButtonMenu` with a `ToggleFloatingActionButton` instead of the
   hand-built stack of extended FABs.
 - Pull to refresh shows the Expressive loading indicator (`ui/theme/RefreshBox.kt`).

@@ -931,7 +931,7 @@ fun <T> ChoiceRow(
 /**
  * Two to four exclusive options side by side (theme, time format, the period on Time): Material 3
  * Expressive's connected button group (2026-12-05, owner's choice for all Android apps), separate
- * buttons with a small gap, the chosen one a full pill with a check. Tapping the chosen one again
+ * buttons with a small gap, the chosen one a full pill with a check, the others on a tonal fill so they read as buttons on a tile. Tapping the chosen one again
  * keeps it. [fill] spreads the buttons over the full width; without it they take the room they need.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -944,6 +944,7 @@ fun <T> ConnectedChoice(options: List<T>, selected: T, optionLabel: @Composable 
                 checked = on,
                 onCheckedChange = { if (!on) onChoose(o) },
                 modifier = if (fill) Modifier.weight(1f) else Modifier,
+                colors = connectedChoiceColors(),
                 shapes = when (i) {
                     0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                     options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
@@ -1001,3 +1002,15 @@ fun FilterSection(title: String?, list: Boolean = false, content: @Composable Co
         content()
     }
 }
+
+/**
+ * The unchosen buttons get the tonal secondary container. Material's default for them is
+ * surfaceContainer, the same tone as the settings tiles, so on a tile they looked like plain text.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun connectedChoiceColors() =
+    ToggleButtonDefaults.colors(
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    )
