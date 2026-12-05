@@ -2,7 +2,7 @@
 // mini timer's list (running timers and recent entries), the new-timer form (shown by "+" and the
 // Tijd tab) and the stop panel when Notion needs an opdracht or a description first.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled, Filter24Regular, Timer24Regular } from '@fluentui/react-icons';
+import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, Folder16Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, hhmm, sameDay } from '../lib/dates.js';
 import { DateInput, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
@@ -683,7 +683,7 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
         <Field label={t('time.description')}>
           <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
-        <Field label={t('task.project')}>
+        <Field label={t('task.project')} icon={<Folder16Regular />}>
           <select className="input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>

@@ -1,95 +1,132 @@
 // The shell: the top bar with the tabs Kalender, Taken and Tijd, the calendar with the Taken
 // sidebar (wide) or dock (narrow), the Taken and Tijd boards, panels, keyboard shortcuts, settings
 // and the first-run setup. Forms open in the side panel (Panels.jsx).
-import { useEffect, useRef, useState } from 'react';
-import { Add20Regular, ArrowClockwise20Regular, CalendarLtr20Regular, CalendarToday20Regular, Clock20Regular, TaskListLtr20Regular, CloudArrowUp20Regular, CloudOff20Regular, ChevronDown16Regular, ChevronLeft20Regular, ChevronRight20Regular, ChevronUp16Regular, Filter20Filled, Filter20Regular, PictureInPicture20Regular, Search20Regular, Settings20Regular } from '@fluentui/react-icons';
-import { useStore } from './store/useStore.js';
-import { parseYMD, periodTitle, shiftAnchor, viewRange } from './lib/dates.js';
-import { SHORTCUTS, shortcutFor } from './lib/commands.js';
-import { ONBOARDING_KEY, currentStep } from './lib/onboarding.js';
-import { intlLocale, resolveLang } from './i18n.js';
-import { BrandMark, Confirm, Dialog, IconButton, Segmented, Spinner, Toasts, useLocale, useMedia, useT } from './components/ui.jsx';
-import { Calendar } from './components/Calendar.jsx';
-import { TaskActions, TaskList, TasksBoard } from './components/Tasks.jsx';
-import { MiniTimer, TimeBoard, TimerChip } from './components/Time.jsx';
-import { Panel } from './components/Panels.jsx';
-import { Onboarding } from './components/Onboarding.jsx';
-import { defaultView } from './lib/settings.js';
-import { formatDate, formatTime } from './lib/format.js';
-import { ymd } from './lib/dates.js';
-import { closeTopLayer } from './lib/layers.js';
-import { arrowsMoveCalendar } from './lib/uiHelpers.js';
-import { isDragging } from './dnd.js';
-import { MAX_BYTES, findLink, isIcsName } from './lib/calendarImport.js';
+import { useEffect, useRef, useState } from "react";
+import {
+    Add20Regular,
+    ArrowClockwise20Regular,
+    CalendarLtr20Regular,
+    CalendarToday20Regular,
+    Clock20Regular,
+    TaskListLtr20Regular,
+    CloudArrowUp20Regular,
+    CloudOff20Regular,
+    ChevronDown16Regular,
+    ChevronLeft20Regular,
+    ChevronRight20Regular,
+    ChevronUp16Regular,
+    Filter20Filled,
+    Filter20Regular,
+    PictureInPicture20Regular,
+    Search20Regular,
+    Settings20Regular,
+} from "@fluentui/react-icons";
+import { useStore } from "./store/useStore.js";
+import { parseYMD, periodTitle, shiftAnchor, viewRange } from "./lib/dates.js";
+import { SHORTCUTS, shortcutFor } from "./lib/commands.js";
+import { ONBOARDING_KEY, currentStep } from "./lib/onboarding.js";
+import { intlLocale, resolveLang } from "./i18n.js";
+import {
+    BrandMark,
+    Confirm,
+    Dialog,
+    IconButton,
+    Segmented,
+    Spinner,
+    Toasts,
+    useLocale,
+    useMedia,
+    useT,
+} from "./components/ui.jsx";
+import { Calendar } from "./components/Calendar.jsx";
+import { TaskActions, TaskList, TasksBoard } from "./components/Tasks.jsx";
+import { MiniTimer, TimeBoard, TimerChip } from "./components/Time.jsx";
+import { Panel } from "./components/Panels.jsx";
+import { Onboarding } from "./components/Onboarding.jsx";
+import { defaultView } from "./lib/settings.js";
+import { formatDate, formatTime } from "./lib/format.js";
+import { ymd } from "./lib/dates.js";
+import { closeTopLayer } from "./lib/layers.js";
+import { arrowsMoveCalendar } from "./lib/uiHelpers.js";
+import { isDragging } from "./dnd.js";
+import { MAX_BYTES, findLink, isIcsName } from "./lib/calendarImport.js";
 
 function useTheme() {
-  const theme = useStore((s) => s.settings.theme);
-  const lang = useStore((s) => s.settings.lang);
-  const platform = useStore((s) => s.platform);
-  const dark = useMedia('(prefers-color-scheme: dark)');
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme === 'system' ? (dark ? 'dark' : 'light') : theme;
-  }, [theme, dark]);
-  useEffect(() => {
-    document.documentElement.lang = intlLocale(lang);
-    // The tray menu and the sign-in page (main process) use the same language; "system" is resolved here.
-    platform?.setLocale(resolveLang(lang));
-  }, [lang, platform]);
+    const theme = useStore((s) => s.settings.theme);
+    const lang = useStore((s) => s.settings.lang);
+    const platform = useStore((s) => s.platform);
+    const dark = useMedia("(prefers-color-scheme: dark)");
+    useEffect(() => {
+        document.documentElement.dataset.theme =
+            theme === "system" ? (dark ? "dark" : "light") : theme;
+    }, [theme, dark]);
+    useEffect(() => {
+        document.documentElement.lang = intlLocale(lang);
+        // The tray menu and the sign-in page (main process) use the same language; "system" is resolved here.
+        platform?.setLocale(resolveLang(lang));
+    }, [lang, platform]);
 }
 
 export function App() {
-  useTheme();
-  const t = useT();
-  const ready = useStore((s) => s.ready);
-  const accounts = useStore((s) => s.accounts);
-  const platform = useStore((s) => s.platform);
-  const mini = useStore((s) => s.mini);
-  const [onboarding, setOnboarding] = useState(null);
-  const [help, setHelp] = useState(false);
+    useTheme();
+    const t = useT();
+    const ready = useStore((s) => s.ready);
+    const accounts = useStore((s) => s.accounts);
+    const platform = useStore((s) => s.platform);
+    const mini = useStore((s) => s.mini);
+    const [onboarding, setOnboarding] = useState(null);
+    const [help, setHelp] = useState(false);
 
-  useEffect(() => {
-    if (ready && platform) setOnboarding(platform.storage.get(ONBOARDING_KEY) || {});
-  }, [ready, platform]);
-  const settings = useStore((s) => s.settings);
-  const step = onboarding ? currentStep(onboarding, accounts, settings) : null;
-  const saveOnboarding = (next) => {
-    platform.storage.set(ONBOARDING_KEY, next);
-    setOnboarding(next);
-  };
-  // A returning user who just signed in: remember the setup as done on this device.
-  const returning = !!(onboarding && !onboarding.done && step === null);
-  useEffect(() => {
-    if (returning) {
-      platform.storage.set(ONBOARDING_KEY, { done: true });
-      setOnboarding({ done: true });
+    useEffect(() => {
+        if (ready && platform)
+            setOnboarding(platform.storage.get(ONBOARDING_KEY) || {});
+    }, [ready, platform]);
+    const settings = useStore((s) => s.settings);
+    const step = onboarding
+        ? currentStep(onboarding, accounts, settings)
+        : null;
+    const saveOnboarding = (next) => {
+        platform.storage.set(ONBOARDING_KEY, next);
+        setOnboarding(next);
+    };
+    // A returning user who just signed in: remember the setup as done on this device.
+    const returning = !!(onboarding && !onboarding.done && step === null);
+    useEffect(() => {
+        if (returning) {
+            platform.storage.set(ONBOARDING_KEY, { done: true });
+            setOnboarding({ done: true });
+        }
+    }, [returning, platform]);
+
+    useShortcuts({
+        blocked: step !== null || help,
+        openHelp: () => setHelp(true),
+    });
+    useCalendarDrop();
+
+    if (!ready) return <p className="empty">{t("common.loading")}</p>;
+    if (step !== null)
+        return <Onboarding step={step} onChange={saveOnboarding} />;
+    if (mini) {
+        return (
+            <div className="app mini-app">
+                <MiniTimer />
+                <Panel />
+                <Confirm />
+                <Toasts />
+            </div>
+        );
     }
-  }, [returning, platform]);
-
-  useShortcuts({ blocked: step !== null || help, openHelp: () => setHelp(true) });
-  useCalendarDrop();
-
-  if (!ready) return <p className="empty">{t('common.loading')}</p>;
-  if (step !== null) return <Onboarding step={step} onChange={saveOnboarding} />;
-  if (mini) {
     return (
-      <div className="app mini-app">
-        <MiniTimer />
-        <Panel />
-        <Confirm />
-        <Toasts />
-      </div>
+        <div className="app">
+            <TopBar />
+            <Main />
+            <Panel />
+            {help && <HelpDialog onClose={() => setHelp(false)} />}
+            <Confirm />
+            <Toasts />
+        </div>
     );
-  }
-  return (
-    <div className="app">
-      <TopBar />
-      <Main />
-      <Panel />
-      {help && <HelpDialog onClose={() => setHelp(false)} />}
-      <Confirm />
-      <Toasts />
-    </div>
-  );
 }
 
 /**
@@ -97,295 +134,428 @@ export function App() {
  * field: the same as opening it with Planner (store.openCalendar).
  */
 function useCalendarDrop() {
-  useEffect(() => {
-    const open = (item) => useStore.getState().openCalendar(item);
-    const carries = (dt) => !!dt && [...(dt.types || [])].some((type) => type === 'Files' || type === 'text/uri-list');
-    const onOver = (e) => {
-      if (!carries(e.dataTransfer)) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'copy';
-    };
-    const onDrop = async (e) => {
-      const dt = e.dataTransfer;
-      if (!carries(dt)) return;
-      e.preventDefault();
-      const file = [...(dt.files || [])].find((f) => isIcsName(f.name) || f.type === 'text/calendar');
-      if (file) {
-        if (file.size <= MAX_BYTES) open({ kind: 'ics', text: await file.text() });
-        return;
-      }
-      const link = findLink(`${dt.getData('text/uri-list')}\n${dt.getData('text/plain')}`);
-      if (link) open({ kind: 'link', url: link });
-    };
-    const onPaste = (e) => {
-      const el = e.target instanceof Element ? e.target : null;
-      if (el && (el.closest('input, textarea, select') || el.isContentEditable)) return;
-      const link = findLink(e.clipboardData ? e.clipboardData.getData('text') : '');
-      if (!link) return;
-      e.preventDefault();
-      open({ kind: 'link', url: link });
-    };
-    window.addEventListener('dragover', onOver);
-    window.addEventListener('drop', onDrop);
-    window.addEventListener('paste', onPaste);
-    return () => {
-      window.removeEventListener('dragover', onOver);
-      window.removeEventListener('drop', onDrop);
-      window.removeEventListener('paste', onPaste);
-    };
-  }, []);
+    useEffect(() => {
+        const open = (item) => useStore.getState().openCalendar(item);
+        const carries = (dt) =>
+            !!dt &&
+            [...(dt.types || [])].some(
+                (type) => type === "Files" || type === "text/uri-list",
+            );
+        const onOver = (e) => {
+            if (!carries(e.dataTransfer)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+        };
+        const onDrop = async (e) => {
+            const dt = e.dataTransfer;
+            if (!carries(dt)) return;
+            e.preventDefault();
+            const file = [...(dt.files || [])].find(
+                (f) => isIcsName(f.name) || f.type === "text/calendar",
+            );
+            if (file) {
+                if (file.size <= MAX_BYTES)
+                    open({ kind: "ics", text: await file.text() });
+                return;
+            }
+            const link = findLink(
+                `${dt.getData("text/uri-list")}\n${dt.getData("text/plain")}`,
+            );
+            if (link) open({ kind: "link", url: link });
+        };
+        const onPaste = (e) => {
+            const el = e.target instanceof Element ? e.target : null;
+            if (
+                el &&
+                (el.closest("input, textarea, select") || el.isContentEditable)
+            )
+                return;
+            const link = findLink(
+                e.clipboardData ? e.clipboardData.getData("text") : "",
+            );
+            if (!link) return;
+            e.preventDefault();
+            open({ kind: "link", url: link });
+        };
+        window.addEventListener("dragover", onOver);
+        window.addEventListener("drop", onDrop);
+        window.addEventListener("paste", onPaste);
+        return () => {
+            window.removeEventListener("dragover", onOver);
+            window.removeEventListener("drop", onDrop);
+            window.removeEventListener("paste", onPaste);
+        };
+    }, []);
 }
 
 function useShortcuts({ blocked, openHelp }) {
-  const ref = useRef({});
-  useEffect(() => {
-    ref.current = { blocked, openHelp };
-  });
-  // Escape closes the topmost open layer (a menu before its panel, a pop-up before the panel under
-  // it) and nothing else. A drag in progress keeps Escape for itself (dnd.js).
-  useEffect(() => {
-    const onEscape = (e) => {
-      if (e.key !== 'Escape' || isDragging() || !closeTopLayer()) return;
-      e.preventDefault();
-      e.stopPropagation();
-    };
-    window.addEventListener('keydown', onEscape, true);
-    return () => window.removeEventListener('keydown', onEscape, true);
-  }, []);
-  useEffect(() => {
-    const onKey = (e) => {
-      const action = shortcutFor(e);
-      if (!action || action === 'escape') return;
-      const s = useStore.getState();
-      const { blocked: isBlocked, openHelp: helpOpen } = ref.current;
-      if (isBlocked || s.confirm) return;
-      // An arrow key on a tab, a choice or a button outside the calendar belongs to that control.
-      if (e.key.startsWith('Arrow')) {
-        const el = e.target instanceof Element ? e.target : null;
-        const where = { tagName: el ? el.tagName : '', role: (el && el.getAttribute('role')) || '', inCalendar: !!(el && el.closest('.cal-wrap')), isBody: !el || el === document.body || el === document.documentElement };
-        if (!arrowsMoveCalendar(where)) return;
-      }
-      if (action === 'search') {
-        e.preventDefault();
-        s.openPanel({ type: 'search' });
-        return;
-      }
-      if (s.panel && action !== 'help') return;
-      // The calendar's keys (views, today, next, previous) work on the Kalender tab only.
-      if (s.device.main !== 'calendar' && (action.startsWith('view:') || action === 'today' || action === 'next' || action === 'prev')) return;
-      e.preventDefault();
-      const view = s.device.view || defaultView(s.settings.view, window.innerWidth);
-      if (action.startsWith('view:')) s.setView(action.slice(5));
-      else if (action === 'today') s.setAnchor(new Date());
-      else if (action === 'next' || action === 'prev') s.setAnchor(shiftAnchor(view, parseYMD(s.device.anchor), action === 'next' ? 1 : -1));
-      else if (action === 'new') s.openPanel({ type: 'new' });
-      else if (action === 'help') helpOpen();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+    const ref = useRef({});
+    useEffect(() => {
+        ref.current = { blocked, openHelp };
+    });
+    // Escape closes the topmost open layer (a menu before its panel, a pop-up before the panel under
+    // it) and nothing else. A drag in progress keeps Escape for itself (dnd.js).
+    useEffect(() => {
+        const onEscape = (e) => {
+            if (e.key !== "Escape" || isDragging() || !closeTopLayer()) return;
+            e.preventDefault();
+            e.stopPropagation();
+        };
+        window.addEventListener("keydown", onEscape, true);
+        return () => window.removeEventListener("keydown", onEscape, true);
+    }, []);
+    useEffect(() => {
+        const onKey = (e) => {
+            const action = shortcutFor(e);
+            if (!action || action === "escape") return;
+            const s = useStore.getState();
+            const { blocked: isBlocked, openHelp: helpOpen } = ref.current;
+            if (isBlocked || s.confirm) return;
+            // An arrow key on a tab, a choice or a button outside the calendar belongs to that control.
+            if (e.key.startsWith("Arrow")) {
+                const el = e.target instanceof Element ? e.target : null;
+                const where = {
+                    tagName: el ? el.tagName : "",
+                    role: (el && el.getAttribute("role")) || "",
+                    inCalendar: !!(el && el.closest(".cal-wrap")),
+                    isBody:
+                        !el ||
+                        el === document.body ||
+                        el === document.documentElement,
+                };
+                if (!arrowsMoveCalendar(where)) return;
+            }
+            if (action === "search") {
+                e.preventDefault();
+                s.openPanel({ type: "search" });
+                return;
+            }
+            if (s.panel && action !== "help") return;
+            // The calendar's keys (views, today, next, previous) work on the Kalender tab only.
+            if (
+                s.device.main !== "calendar" &&
+                (action.startsWith("view:") ||
+                    action === "today" ||
+                    action === "next" ||
+                    action === "prev")
+            )
+                return;
+            e.preventDefault();
+            const view =
+                s.device.view ||
+                defaultView(s.settings.view, window.innerWidth);
+            if (action.startsWith("view:")) s.setView(action.slice(5));
+            else if (action === "today") s.setAnchor(new Date());
+            else if (action === "next" || action === "prev")
+                s.setAnchor(
+                    shiftAnchor(
+                        view,
+                        parseYMD(s.device.anchor),
+                        action === "next" ? 1 : -1,
+                    ),
+                );
+            else if (action === "new") s.openPanel({ type: "new" });
+            else if (action === "help") helpOpen();
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, []);
 
-  // Back after a day clicked in the week or month (as Google Calendar): the mouse's back button or
-  // Alt+Left, on the Kalender tab with no panel open.
-  useEffect(() => {
-    const ok = () => {
-      const s = useStore.getState();
-      return s.device.main === 'calendar' && !s.panel && s.backTo;
-    };
-    const onMouse = (e) => {
-      if (e.button === 3 && ok()) {
-        e.preventDefault();
-        useStore.getState().back();
-      }
-    };
-    const onKey = (e) => {
-      if (e.altKey && e.key === 'ArrowLeft' && ok()) {
-        e.preventDefault();
-        useStore.getState().back();
-      }
-    };
-    window.addEventListener('mouseup', onMouse);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('mouseup', onMouse);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, []);
+    // Back after a day clicked in the week or month (as Google Calendar): the mouse's back button or
+    // Alt+Left, on the Kalender tab with no panel open.
+    useEffect(() => {
+        const ok = () => {
+            const s = useStore.getState();
+            return s.device.main === "calendar" && !s.panel && s.backTo;
+        };
+        const onMouse = (e) => {
+            if (e.button === 3 && ok()) {
+                e.preventDefault();
+                useStore.getState().back();
+            }
+        };
+        const onKey = (e) => {
+            if (e.altKey && e.key === "ArrowLeft" && ok()) {
+                e.preventDefault();
+                useStore.getState().back();
+            }
+        };
+        window.addEventListener("mouseup", onMouse);
+        window.addEventListener("keydown", onKey);
+        return () => {
+            window.removeEventListener("mouseup", onMouse);
+            window.removeEventListener("keydown", onKey);
+        };
+    }, []);
 }
 
 /** Kalender, Taken and Tijd: the app's three tabs, next to its name. */
 function MainTabs() {
-  const t = useT();
-  const main = useStore((s) => s.device.main);
-  const setMain = useStore((s) => s.setMain);
-  const tabs = [
-    ['calendar', t('main.calendar'), <CalendarLtr20Regular key="i" />],
-    ['tasks', t('main.tasks'), <TaskListLtr20Regular key="i" />],
-    ['time', t('main.time'), <Clock20Regular key="i" />],
-  ];
-  const onKey = (e) => {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-    e.preventDefault();
-    const i = tabs.findIndex(([id]) => id === main);
-    const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length][0];
-    setMain(next);
-    document.getElementById(`main-${next}`)?.focus();
-  };
-  return (
-    <nav className="main-tabs" role="tablist" aria-label={t('main.label')} onKeyDown={onKey}>
-      {tabs.map(([id, label, icon]) => (
-        <button key={id} id={`main-${id}`} type="button" role="tab" aria-selected={main === id} aria-controls="main-pane" tabIndex={main === id ? 0 : -1} title={label} onClick={() => setMain(id)}>
-          {icon}
-          <span className="main-tab-label">{label}</span>
-        </button>
-      ))}
-    </nav>
-  );
+    const t = useT();
+    const main = useStore((s) => s.device.main);
+    const setMain = useStore((s) => s.setMain);
+    const tabs = [
+        ["calendar", t("main.calendar"), <CalendarLtr20Regular key="i" />],
+        ["tasks", t("main.tasks"), <TaskListLtr20Regular key="i" />],
+        ["time", t("main.time"), <Clock20Regular key="i" />],
+    ];
+    const onKey = (e) => {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+        e.preventDefault();
+        const i = tabs.findIndex(([id]) => id === main);
+        const next =
+            tabs[
+                (i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) %
+                    tabs.length
+            ][0];
+        setMain(next);
+        document.getElementById(`main-${next}`)?.focus();
+    };
+    return (
+        <nav
+            className="main-tabs"
+            role="tablist"
+            aria-label={t("main.label")}
+            onKeyDown={onKey}
+        >
+            {tabs.map(([id, label, icon]) => (
+                <button
+                    key={id}
+                    id={`main-${id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={main === id}
+                    aria-controls="main-pane"
+                    tabIndex={main === id ? 0 : -1}
+                    title={label}
+                    onClick={() => setMain(id)}
+                >
+                    {icon}
+                    <span className="main-tab-label">{label}</span>
+                </button>
+            ))}
+        </nav>
+    );
 }
 
 /** The calendar's own controls: Vandaag, previous, next and the period (Kalender tab only). */
 function CalendarNav() {
-  const t = useT();
-  const locale = useLocale();
-  const view = useStore((s) => s.device.view || defaultView(s.settings.view, window.innerWidth));
-  const anchor = useStore((s) => s.device.anchor);
-  const weekStart = useStore((s) => s.settings.weekStart);
-  const { setAnchor } = useStore.getState();
-  const phone = useMedia('(max-width: 599px)');
-  const a = parseYMD(anchor);
-  const short = useMedia('(max-width: 1299px)');
-  const title = periodTitle(view, a, viewRange(view, a, weekStart).days, locale, short);
-  const monthOpen = useStore((s) => s.monthOpen);
-  const toggleMonth = useStore((s) => s.toggleMonth);
-  return (
-    <>
-      {phone ? (
-        // On a phone the top bar has room for two rows only: Vandaag is an icon there, as in Google Calendar.
-        <IconButton label={t('view.today')} onClick={() => setAnchor(new Date())}>
-          <CalendarToday20Regular />
-        </IconButton>
-      ) : (
-        <button type="button" className="btn" onClick={() => setAnchor(new Date())}>
-          {t('view.today')}
-        </button>
-      )}
-      <IconButton label={t('view.prev')} onClick={() => setAnchor(shiftAnchor(view, a, -1))}>
-        <ChevronLeft20Regular />
-      </IconButton>
-      <IconButton label={t('view.next')} onClick={() => setAnchor(shiftAnchor(view, a, 1))}>
-        <ChevronRight20Regular />
-      </IconButton>
-      <h1 className="period ellipsis" aria-live="polite">
-        {/* Tapping the period folds a month out below it, as in Google Calendar. */}
-        <button type="button" className="period-btn" aria-expanded={monthOpen} aria-label={`${title}, ${t('view.chooseDate')}`} onClick={toggleMonth}>
-          <span className="ellipsis">{title}</span>
-          {monthOpen ? <ChevronUp16Regular /> : <ChevronDown16Regular />}
-        </button>
-      </h1>
-    </>
-  );
+    const t = useT();
+    const locale = useLocale();
+    const view = useStore(
+        (s) => s.device.view || defaultView(s.settings.view, window.innerWidth),
+    );
+    const anchor = useStore((s) => s.device.anchor);
+    const weekStart = useStore((s) => s.settings.weekStart);
+    const { setAnchor } = useStore.getState();
+    const phone = useMedia("(max-width: 599px)");
+    const a = parseYMD(anchor);
+    const short = useMedia("(max-width: 1299px)");
+    const title = periodTitle(
+        view,
+        a,
+        viewRange(view, a, weekStart).days,
+        locale,
+        short,
+    );
+    const monthOpen = useStore((s) => s.monthOpen);
+    const toggleMonth = useStore((s) => s.toggleMonth);
+    return (
+        <>
+            {phone ? (
+                // On a phone the top bar has room for two rows only: Vandaag is an icon there, as in Google Calendar.
+                <IconButton
+                    label={t("view.today")}
+                    onClick={() => setAnchor(new Date())}
+                >
+                    <CalendarToday20Regular />
+                </IconButton>
+            ) : (
+                <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setAnchor(new Date())}
+                >
+                    {t("view.today")}
+                </button>
+            )}
+            <IconButton
+                label={t("view.prev")}
+                onClick={() => setAnchor(shiftAnchor(view, a, -1))}
+            >
+                <ChevronLeft20Regular />
+            </IconButton>
+            <IconButton
+                label={t("view.next")}
+                onClick={() => setAnchor(shiftAnchor(view, a, 1))}
+            >
+                <ChevronRight20Regular />
+            </IconButton>
+            <h1 className="period ellipsis" aria-live="polite">
+                {/* Tapping the period folds a month out below it, as in Google Calendar; not in Maand, which already is the month (Wim, 2026-12-05). */}
+                {view === "month" ? (
+                    <span className="ellipsis">{title}</span>
+                ) : (
+                    <button
+                        type="button"
+                        className="period-btn"
+                        aria-expanded={monthOpen}
+                        aria-label={`${title}, ${t("view.chooseDate")}`}
+                        onClick={toggleMonth}
+                    >
+                        <span className="ellipsis">{title}</span>
+                        {monthOpen ? (
+                            <ChevronUp16Regular />
+                        ) : (
+                            <ChevronDown16Regular />
+                        )}
+                    </button>
+                )}
+            </h1>
+        </>
+    );
 }
 
 /** The view switch (Dag, 3 dagen, Week, Maand, Planning): Kalender tab only. */
 function ViewSwitch() {
-  const t = useT();
-  const view = useStore((s) => s.device.view || defaultView(s.settings.view, window.innerWidth));
-  const setView = useStore((s) => s.setView);
-  const views = [
-    ['day', t('view.day')],
-    ['3day', t('view.3day')],
-    ['week', t('view.week')],
-    ['month', t('view.month')],
-    ['schedule', t('view.schedule')],
-  ];
-  return (
-    <>
-      <span className="view-seg">
-        <Segmented label={t('view.label')} value={view} options={views} onChange={setView} />
-      </span>
-      <select className="input view-sel" aria-label={t('view.label')} value={view} onChange={(e) => setView(e.target.value)}>
-        {views.map(([v, l]) => (
-          <option key={v} value={v}>
-            {l}
-          </option>
-        ))}
-      </select>
-    </>
-  );
+    const t = useT();
+    const view = useStore(
+        (s) => s.device.view || defaultView(s.settings.view, window.innerWidth),
+    );
+    const setView = useStore((s) => s.setView);
+    const views = [
+        ["day", t("view.day")],
+        ["3day", t("view.3day")],
+        ["week", t("view.week")],
+        ["month", t("view.month")],
+        ["schedule", t("view.schedule")],
+    ];
+    return (
+        <>
+            <span className="view-seg">
+                <Segmented
+                    label={t("view.label")}
+                    value={view}
+                    options={views}
+                    onChange={setView}
+                />
+            </span>
+            <select
+                className="input view-sel"
+                aria-label={t("view.label")}
+                value={view}
+                onChange={(e) => setView(e.target.value)}
+            >
+                {views.map(([v, l]) => (
+                    <option key={v} value={v}>
+                        {l}
+                    </option>
+                ))}
+            </select>
+        </>
+    );
 }
 
 /** The calendar's own toolbar, inside its frame: Vandaag, the arrows, the period, the view switch and the Agenda filter. */
 function CalendarHead() {
-  const t = useT();
-  const google = useStore((s) => s.accounts.google.connected);
-  const { openPanel } = useStore.getState();
-  // A dot on "Agenda" when a calendar or project is hidden.
-  const filtered = useStore((s) => s.calendars.some((c) => !s.calOn(c.id)) || s.settings.projects.some((p) => p.hidden));
-  const loading = useStore((s) => s.loadingEvents);
-  return (
-    <div className="cal-head">
-      <CalendarNav />
-      <span className="grow" />
-      {/* Always there (a fixed width), so the toolbar does not jump when loading starts or ends. */}
-      <span className="cal-loading" role="status" aria-live="polite">
-        {loading && (
-          <>
-            <Spinner />
-            <span className="sr-only">{t('cal.loading')}</span>
-          </>
-        )}
-      </span>
-      <ViewSwitch />
-      {google && (
-        <IconButton label={filtered ? t('filter.titleActive') : t('filter.title')} className={`icon-btn${filtered ? ' has-dot' : ''}`} onClick={() => openPanel({ type: 'filter' })}>
-          {filtered ? <Filter20Filled /> : <Filter20Regular />}
-        </IconButton>
-      )}
-    </div>
-  );
+    const t = useT();
+    const google = useStore((s) => s.accounts.google.connected);
+    const { openPanel } = useStore.getState();
+    // A dot on "Agenda" when a calendar or project is hidden.
+    const filtered = useStore(
+        (s) =>
+            s.calendars.some((c) => !s.calOn(c.id)) ||
+            s.settings.projects.some((p) => p.hidden),
+    );
+    const loading = useStore((s) => s.loadingEvents);
+    return (
+        <div className="cal-head">
+            <CalendarNav />
+            <span className="grow" />
+            {/* Always there (a fixed width), so the toolbar does not jump when loading starts or ends. */}
+            <span className="cal-loading" role="status" aria-live="polite">
+                {loading && (
+                    <>
+                        <Spinner />
+                        <span className="sr-only">{t("cal.loading")}</span>
+                    </>
+                )}
+            </span>
+            <ViewSwitch />
+            {google && (
+                <IconButton
+                    label={
+                        filtered ? t("filter.titleActive") : t("filter.title")
+                    }
+                    className={`icon-btn${filtered ? " has-dot" : ""}`}
+                    onClick={() => openPanel({ type: "filter" })}
+                >
+                    {filtered ? <Filter20Filled /> : <Filter20Regular />}
+                </IconButton>
+            )}
+        </div>
+    );
 }
 
 function TopBar() {
-  const t = useT();
-  const { openPanel, refreshNow, platform } = useStore.getState();
-  const google = useStore((s) => s.accounts.google.connected);
-  const [refreshing, setRefreshing] = useState(false);
-  const refresh = async () => {
-    setRefreshing(true);
-    try {
-      await refreshNow();
-    } finally {
-      setRefreshing(false);
-    }
-  };
-  return (
-    <header className="topbar">
-      <div className="brand">
-        <BrandMark />
-        <span>Planner</span>
-      </div>
-      {google && <MainTabs />}
-      <span className="grow top-grow" />
-      <TimerChip />
-      <IconButton label={t('search.open')} className="icon-btn" onClick={() => openPanel({ type: 'search' })}>
-        <Search20Regular />
-      </IconButton>
-      {google && (
-        <IconButton label={t('new.title')} className="icon-btn" onClick={() => openPanel({ type: 'new' })}>
-          <Add20Regular />
-        </IconButton>
-      )}
-      {google && <RefreshButton refresh={refresh} refreshing={refreshing} />}
-      {platform && platform.kind === 'windows' && (
-        <IconButton label={t('mini.open')} className="icon-btn hide-phone" onClick={() => platform.setMini(true)}>
-          <PictureInPicture20Regular />
-        </IconButton>
-      )}
-      <IconButton label={t('settings.title')} className="icon-btn" onClick={() => openPanel({ type: 'settings' })}>
-        <Settings20Regular />
-      </IconButton>
-    </header>
-  );
+    const t = useT();
+    const { openPanel, refreshNow, platform } = useStore.getState();
+    const google = useStore((s) => s.accounts.google.connected);
+    const [refreshing, setRefreshing] = useState(false);
+    const refresh = async () => {
+        setRefreshing(true);
+        try {
+            await refreshNow();
+        } finally {
+            setRefreshing(false);
+        }
+    };
+    return (
+        <header className="topbar">
+            <div className="brand">
+                <BrandMark />
+                <span>Planner</span>
+            </div>
+            {google && <MainTabs />}
+            <span className="grow top-grow" />
+            <TimerChip />
+            <IconButton
+                label={t("search.open")}
+                className="icon-btn"
+                onClick={() => openPanel({ type: "search" })}
+            >
+                <Search20Regular />
+            </IconButton>
+            {google && (
+                <IconButton
+                    label={t("new.title")}
+                    className="icon-btn"
+                    onClick={() => openPanel({ type: "new" })}
+                >
+                    <Add20Regular />
+                </IconButton>
+            )}
+            {google && (
+                <RefreshButton refresh={refresh} refreshing={refreshing} />
+            )}
+            {platform && platform.kind === "windows" && (
+                <IconButton
+                    label={t("mini.open")}
+                    className="icon-btn hide-phone"
+                    onClick={() => platform.setMini(true)}
+                >
+                    <PictureInPicture20Regular />
+                </IconButton>
+            )}
+            <IconButton
+                label={t("settings.title")}
+                className="icon-btn"
+                onClick={() => openPanel({ type: "settings" })}
+            >
+                <Settings20Regular />
+            </IconButton>
+        </header>
+    );
 }
 
 /**
@@ -393,164 +563,239 @@ function TopBar() {
  * number of waiting changes) and tries again. One button for one action.
  */
 function RefreshButton({ refresh, refreshing }) {
-  const t = useT();
-  const online = useStore((s) => s.online);
-  const pending = useStore((s) => s.pending);
-  const lastOnline = useStore((s) => s.lastOnline);
-  const fmt = { date: useStore((s) => s.settings.dateFormat), time: useStore((s) => s.settings.timeFormat) };
-  if (online && !pending) {
+    const t = useT();
+    const online = useStore((s) => s.online);
+    const pending = useStore((s) => s.pending);
+    const lastOnline = useStore((s) => s.lastOnline);
+    const fmt = {
+        date: useStore((s) => s.settings.dateFormat),
+        time: useStore((s) => s.settings.timeFormat),
+    };
+    if (online && !pending) {
+        return (
+            <IconButton
+                label={t("common.refresh")}
+                onClick={refresh}
+                disabled={refreshing}
+            >
+                <ArrowClockwise20Regular />
+            </IconButton>
+        );
+    }
+    let label;
+    if (!online) {
+        const at = lastOnline ? new Date(lastOnline) : null;
+        const when =
+            at &&
+            (ymd(at) === ymd(new Date())
+                ? t("offline.at", { time: formatTime(at, fmt.time) })
+                : t("offline.atDay", {
+                      date: formatDate(at, fmt.date),
+                      time: formatTime(at, fmt.time),
+                  }));
+        label = [
+            when ? t("offline.title", { when }) : t("offline.titleNever"),
+            pending === 1
+                ? t("offline.waiting1")
+                : pending
+                  ? t("offline.waiting", { n: pending })
+                  : "",
+            t("offline.retry"),
+        ]
+            .filter(Boolean)
+            .join(" ");
+    } else
+        label =
+            pending === 1
+                ? t("offline.sending1")
+                : t("offline.sending", { n: pending });
     return (
-      <IconButton label={t('common.refresh')} onClick={refresh} disabled={refreshing}>
-        <ArrowClockwise20Regular />
-      </IconButton>
+        <button
+            type="button"
+            className={`btn net-chip${online ? "" : " off"}`}
+            onClick={refresh}
+            disabled={refreshing}
+            aria-label={label}
+            title={label}
+        >
+            {online ? <CloudArrowUp20Regular /> : <CloudOff20Regular />}
+            {!online && (
+                <span className="hide-phone">{t("offline.label")}</span>
+            )}
+            {pending > 0 && <span className="net-count">{pending}</span>}
+        </button>
     );
-  }
-  let label;
-  if (!online) {
-    const at = lastOnline ? new Date(lastOnline) : null;
-    const when = at && (ymd(at) === ymd(new Date()) ? t('offline.at', { time: formatTime(at, fmt.time) }) : t('offline.atDay', { date: formatDate(at, fmt.date), time: formatTime(at, fmt.time) }));
-    label = [when ? t('offline.title', { when }) : t('offline.titleNever'), pending === 1 ? t('offline.waiting1') : pending ? t('offline.waiting', { n: pending }) : '', t('offline.retry')].filter(Boolean).join(' ');
-  } else label = pending === 1 ? t('offline.sending1') : t('offline.sending', { n: pending });
-  return (
-    <button type="button" className={`btn net-chip${online ? '' : ' off'}`} onClick={refresh} disabled={refreshing} aria-label={label} title={label}>
-      {online ? <CloudArrowUp20Regular /> : <CloudOff20Regular />}
-      {!online && <span className="hide-phone">{t('offline.label')}</span>}
-      {pending > 0 && <span className="net-count">{pending}</span>}
-    </button>
-  );
 }
 
 function Main() {
-  const t = useT();
-  const wide = useMedia('(min-width: 900px)');
-  const google = useStore((s) => s.accounts.google.connected);
-  const signIn = useStore((s) => s.signIn);
-  const signingIn = useStore((s) => s.signingIn);
-  const main = useStore((s) => s.device.main);
-  if (!google) {
+    const t = useT();
+    const wide = useMedia("(min-width: 900px)");
+    const google = useStore((s) => s.accounts.google.connected);
+    const signIn = useStore((s) => s.signIn);
+    const signingIn = useStore((s) => s.signingIn);
+    const main = useStore((s) => s.device.main);
+    if (!google) {
+        return (
+            <main className="welcome">
+                <div className="card-s">
+                    <h2>{t("signin.title")}</h2>
+                    <p className="muted" style={{ margin: 0 }}>
+                        {t("signin.body")}
+                    </p>
+                    <div className="row">
+                        <button
+                            type="button"
+                            className="btn primary"
+                            onClick={() => signIn("google")}
+                            disabled={signingIn === "google"}
+                        >
+                            {signingIn === "google"
+                                ? t("settings.signingIn")
+                                : t("signin.google")}
+                        </button>
+                    </div>
+                </div>
+            </main>
+        );
+    }
+    if (main === "tasks") {
+        return (
+            <main
+                className="main-board"
+                id="main-pane"
+                role="tabpanel"
+                aria-labelledby="main-tasks"
+            >
+                <TasksBoard />
+            </main>
+        );
+    }
+    if (main === "time") {
+        return (
+            <main
+                className="main-board"
+                id="main-pane"
+                role="tabpanel"
+                aria-labelledby="main-time"
+            >
+                <TimeBoard />
+            </main>
+        );
+    }
     return (
-      <main className="welcome">
-        <div className="card-s">
-          <h2>{t('signin.title')}</h2>
-          <p className="muted" style={{ margin: 0 }}>{t('signin.body')}</p>
-          <div className="row">
-            <button type="button" className="btn primary" onClick={() => signIn('google')} disabled={signingIn === 'google'}>
-              {signingIn === 'google' ? t('settings.signingIn') : t('signin.google')}
-            </button>
-          </div>
+        <div
+            className="main"
+            id="main-pane"
+            role="tabpanel"
+            aria-labelledby="main-calendar"
+        >
+            <main className="cal-wrap" aria-label={t("cal.label")}>
+                <CalendarHead />
+                <Calendar />
+            </main>
+            {wide ? <Sidebar /> : <Dock />}
         </div>
-      </main>
     );
-  }
-  if (main === 'tasks') {
-    return (
-      <main className="main-board" id="main-pane" role="tabpanel" aria-labelledby="main-tasks">
-        <TasksBoard />
-      </main>
-    );
-  }
-  if (main === 'time') {
-    return (
-      <main className="main-board" id="main-pane" role="tabpanel" aria-labelledby="main-time">
-        <TimeBoard />
-      </main>
-    );
-  }
-  return (
-    <div className="main" id="main-pane" role="tabpanel" aria-labelledby="main-calendar">
-      <main className="cal-wrap" aria-label={t('cal.label')}>
-        <CalendarHead />
-        <Calendar />
-      </main>
-      {wide ? <Sidebar /> : <Dock />}
-    </div>
-  );
 }
 
 /** The heading of the Taken sidebar or dock: "Taken" with its add and filter buttons. */
 function TasksHead({ children }) {
-  const t = useT();
-  return (
-    <div className="tabs side-head">
-      <h2 className="grow">{t('main.tasks')}</h2>
-      <TaskActions />
-      {children}
-    </div>
-  );
+    const t = useT();
+    return (
+        <div className="tabs side-head">
+            <h2 className="grow">{t("main.tasks")}</h2>
+            <TaskActions />
+            {children}
+        </div>
+    );
 }
 
 /** Next to the calendar: the tasks to drag onto it (and the drop zone to unplan one). */
 function Sidebar() {
-  const t = useT();
-  return (
-    <aside className="sidebar" aria-label={t('main.tasks')}>
-      <TasksHead />
-      <div className="pane">
-        <TaskList />
-      </div>
-    </aside>
-  );
+    const t = useT();
+    return (
+        <aside className="sidebar" aria-label={t("main.tasks")}>
+            <TasksHead />
+            <div className="pane">
+                <TaskList />
+            </div>
+        </aside>
+    );
 }
 
 function Dock() {
-  const t = useT();
-  const dockOpen = useStore((s) => s.device.dockOpen);
-  const monthOpen = useStore((s) => s.monthOpen);
-  const toggleMonth = useStore((s) => s.toggleMonth);
-  const setDevice = useStore((s) => s.setDevice);
-  // While the month is folded out under the title, the dock folds down to its heading so the whole
-  // month fits above it (on a phone there is no room for both). Opening the dock folds the month back.
-  const open = dockOpen && !monthOpen;
-  const show = (patch) => {
-    if (monthOpen && patch.dockOpen) toggleMonth();
-    setDevice(patch);
-  };
-  return (
-    <section className={`dock ${open ? '' : 'closed'}`} aria-label={t('main.tasks')}>
-      <TasksHead>
-        <IconButton label={open ? t('dock.close') : t('dock.open')} aria-expanded={open} onClick={() => show({ dockOpen: !open })}>
-          {open ? <ChevronDown16Regular /> : <ChevronUp16Regular />}
-        </IconButton>
-      </TasksHead>
-      {open && (
-        <div className="pane">
-          <TaskList />
-        </div>
-      )}
-    </section>
-  );
+    const t = useT();
+    const dockOpen = useStore((s) => s.device.dockOpen);
+    const monthOpen = useStore((s) => s.monthOpen);
+    const toggleMonth = useStore((s) => s.toggleMonth);
+    const setDevice = useStore((s) => s.setDevice);
+    // While the month is folded out under the title, the dock folds down to its heading so the whole
+    // month fits above it (on a phone there is no room for both). Opening the dock folds the month back.
+    const open = dockOpen && !monthOpen;
+    const show = (patch) => {
+        if (monthOpen && patch.dockOpen) toggleMonth();
+        setDevice(patch);
+    };
+    return (
+        <section
+            className={`dock ${open ? "" : "closed"}`}
+            aria-label={t("main.tasks")}
+        >
+            <TasksHead>
+                <IconButton
+                    label={open ? t("dock.close") : t("dock.open")}
+                    aria-expanded={open}
+                    onClick={() => show({ dockOpen: !open })}
+                >
+                    {open ? <ChevronDown16Regular /> : <ChevronUp16Regular />}
+                </IconButton>
+            </TasksHead>
+            {open && (
+                <div className="pane">
+                    <TaskList />
+                </div>
+            )}
+        </section>
+    );
 }
 
 // The keys that work on one part of the calendar (handled there, not in lib/commands.js).
 const LOCAL_SHORTCUTS = [
-  ['Enter', 'shortcuts.open'],
-  ['Shift+F10', 'shortcuts.blockMenu'],
-  ['Alt+↑ / Alt+↓', 'shortcuts.moveTask'],
-  ['PgUp / PgDn', 'shortcuts.month'],
+    ["Enter", "shortcuts.open"],
+    ["Shift+F10", "shortcuts.blockMenu"],
+    ["Alt+↑ / Alt+↓", "shortcuts.moveTask"],
+    ["PgUp / PgDn", "shortcuts.month"],
 ];
 
 /** "?": the keyboard shortcuts. Information with OK only, so a pop-up. */
 function HelpDialog({ onClose }) {
-  const t = useT();
-  const rows = [...SHORTCUTS.map(([keys, action]) => [keys, `shortcuts.${action}`]), ...LOCAL_SHORTCUTS];
-  return (
-    <Dialog title={t('shortcuts.title')} onClose={onClose} labelledBy="help-title">
-      <h2 id="help-title">{t('shortcuts.title')}</h2>
-      <dl className="shortcut-list">
-        {rows.map(([keys, label]) => (
-          <div key={label} className="row">
-            <dt>
-              <kbd>{keys}</kbd>
-            </dt>
-            <dd className="grow">{t(label)}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="acts">
-        <button type="button" className="btn primary" onClick={onClose}>
-          {t('common.close')}
-        </button>
-      </div>
-    </Dialog>
-  );
+    const t = useT();
+    const rows = [
+        ...SHORTCUTS.map(([keys, action]) => [keys, `shortcuts.${action}`]),
+        ...LOCAL_SHORTCUTS,
+    ];
+    return (
+        <Dialog
+            title={t("shortcuts.title")}
+            onClose={onClose}
+            labelledBy="help-title"
+        >
+            <h2 id="help-title">{t("shortcuts.title")}</h2>
+            <dl className="shortcut-list">
+                {rows.map(([keys, label]) => (
+                    <div key={label} className="row">
+                        <dt>
+                            <kbd>{keys}</kbd>
+                        </dt>
+                        <dd className="grow">{t(label)}</dd>
+                    </div>
+                ))}
+            </dl>
+            <div className="acts">
+                <button type="button" className="btn primary" onClick={onClose}>
+                    {t("common.close")}
+                </button>
+            </div>
+        </Dialog>
+    );
 }

@@ -67,6 +67,11 @@ test('a time entry carries its page properties as filter values', () => {
   assert.deepEqual(entryFromPage(page, cfg, 'proj').facets, [['prop:Soort', 'Overleg'], ['prop:Tags', 'A'], ['prop:Tags', 'B']]);
 });
 
+test('a time entry keeps the names its page carries for its people', () => {
+  const page = { id: 'p', url: 'u', properties: { Naam: { type: 'title', title: [] }, Wie: { type: 'people', people: [{ id: 'u1', name: 'Wim' }, { id: 'u2' }] } } };
+  assert.deepEqual(entryFromPage(page, cfg, 'proj').people, { u1: 'Wim' });
+});
+
 test('opdracht: the only option, else the remembered one, else ask', () => {
   assert.equal(pickOpdracht([{ id: 'a' }], null), 'a');
   assert.equal(pickOpdracht([{ id: 'a' }, { id: 'b' }], 'b'), 'b');

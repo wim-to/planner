@@ -161,6 +161,17 @@ test('Toggl: only GET, Basic authorization, and a refused key is retried only wi
   assert.throws(() => validate('toggl', { method: 'POST', path: 'workspaces/5/projects' }), /Invalid path/);
 });
 
+test('ClickUp: only a task can be deleted; Notion archives a page with PATCH, never DELETE', () => {
+  assert.equal(validate('clickup', { method: 'DELETE', path: 'task/86abc_1-x' }).method, 'DELETE');
+  assert.throws(() => validate('clickup', { method: 'DELETE', path: 'list/9' }), /Invalid path/);
+  assert.throws(() => validate('clickup', { method: 'DELETE', path: 'task/86abc/comment' }), /Invalid path/);
+  assert.throws(() => validate('clickup', { method: 'DELETE', path: 'team/1' }), /Invalid path/);
+  assert.throws(() => validate('clickup', { method: 'DELETE', path: 'task/86abc', body: {} }), /Body not allowed/);
+  assert.throws(() => validate('clickup', { method: 'PATCH', path: 'task/86abc', body: {} }), /Method not allowed/);
+  assert.deepEqual(JSON.parse(validate('notion', { method: 'PATCH', path: 'pages/abc', body: { archived: true } }).body), { archived: true });
+  assert.throws(() => validate('notion', { method: 'DELETE', path: 'blocks/abc' }), /Method not allowed/);
+});
+
 test('Toggl: only a time entry can be changed or deleted', () => {
   assert.equal(validate('toggl', { method: 'PUT', path: 'workspaces/5/time_entries/9', body: { description: 'x' } }).method, 'PUT');
   assert.equal(validate('toggl', { method: 'DELETE', path: 'workspaces/5/time_entries/9' }).method, 'DELETE');

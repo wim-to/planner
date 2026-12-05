@@ -6,7 +6,6 @@
     <string name="action_create">Maken</string>
     <string name="action_back">Terug</string>
     <string name="action_cancel">Annuleren</string>
-    <string name="action_change">Wijzigen</string>
     <string name="action_clear">Wissen</string>
     <string name="action_close">Sluiten</string>
     <string name="action_connect">Verbinden</string>
@@ -28,6 +27,8 @@
     <string name="action_skip">Overslaan</string>
     <string name="action_undo">Ongedaan maken</string>
     <string name="none">Geen</string>
+    <!-- A person on a task whose name Planner doesn't know (never their id). -->
+    <string name="person_unknown">Onbekend</string>
     <string name="off">Uit</string>
     <string name="no_title">(geen titel)</string>
     <string name="time_empty">--:--</string>
@@ -82,7 +83,6 @@
     <string name="field_deadline_time">Uur</string>
     <string name="field_status">Status</string>
     <string name="field_people">Personen</string>
-    <string name="field_where">Waar</string>
     <string name="field_description_required">Een beschrijving is verplicht</string>
     <string name="error_end_before_start">Het einde ligt voor het begin.</string>
     <string name="invitation">Uitnodiging</string>
@@ -124,7 +124,6 @@
     <string name="tasks_setup">Projecten instellen</string>
     <string name="tasks_error">Taken laden lukte niet</string>
     <string name="drop_to_tasks">Loslaten om uit de agenda te halen</string>
-    <string name="deadline_short">Deadline %1$s</string>
     <string name="group_late">Te laat</string>
     <string name="group_today">Vandaag</string>
     <string name="group_tomorrow">Morgen</string>

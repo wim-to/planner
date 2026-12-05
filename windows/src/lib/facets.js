@@ -6,6 +6,8 @@
 // 'client', 'prop:<Notion property>' and 'rel:<Notion relation property>' (its values are the
 // related pages' keys; the filter shows their titles).
 
+import { PERSON_PREFIX } from './people.js';
+
 const UUID_RE = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
 const NOTION_TYPES = ['select', 'multi_select', 'status', 'people', 'checkbox', 'relation'];
 
@@ -18,7 +20,8 @@ export function notionFacets(properties = {}, skip = []) {
     if (p.type === 'select' && p.select?.name) out.push([id, p.select.name]);
     if (p.type === 'status' && p.status?.name) out.push([id, p.status.name]);
     if (p.type === 'multi_select') for (const o of p.multi_select || []) out.push([id, o.name]);
-    if (p.type === 'people') for (const u of p.people || []) if (u.name) out.push([id, u.name]);
+    // A person without a name on the page: by id, the filter names them (lib/people.js), never shows the id.
+    if (p.type === 'people') for (const u of p.people || []) if (u && (u.name || u.id)) out.push([id, u.name || `${PERSON_PREFIX}${u.id}`]);
     if (p.type === 'checkbox') out.push([id, p.checkbox ? 'yes' : 'no']);
     // Relations (Wim, 2026-12-04): the related pages, by key; the filter names them.
     if (p.type === 'relation') for (const r of p.relation || []) if (r && r.id) out.push([`rel:${name}`, pageKey(r.id)]);

@@ -425,6 +425,24 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { device.set(KEY_TASKS_DATES, TaskRange.encode(dates)) }
     }
 
+    /** Taken's Wissen: every filter back at its start (projects, dates, properties); the grouping stays. */
+    fun resetTasksFilters() {
+        setTasksHidden(emptySet())
+        setTasksFilter(emptyMap())
+        setTasksDates(TaskDateFilter())
+    }
+
+    /** Tijd's Wissen: projects and properties back at their start. */
+    fun resetTimeFilters() {
+        setTimeHidden(emptySet())
+        setTimeFilter(emptyMap())
+    }
+
+    /** The calendar filter's Wissen: every calendar of [calendarIds] and every project shown again. */
+    fun resetCalendarFilter(calendarIds: List<String>) {
+        updateSettings { s -> PanelFilter.calendarReset(s, calendarIds) }
+    }
+
     /** A tab of the bottom bar; the Tijd tab loads its period when it shows ([loadTimeBoard]). */
     fun setMain(tab: MainTab) {
         _view.value = _view.value.copy(main = tab)
@@ -868,8 +886,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { onDone(repo.completeGoogleTask(task)) }
     }
 
-    fun deleteGoogleTask(task: Task, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.deleteGoogleTask(task)) }
+    /** Deletes a task in its service (Notion: to the trash), with its planning. */
+    fun deleteTask(task: Task, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.deleteTask(task)) }
     }
 
     fun running(): TimeEntry? = state.value.data.running

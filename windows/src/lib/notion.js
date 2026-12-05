@@ -190,7 +190,7 @@ export function createNotion(request) {
       let pages = 0;
       do {
         const data = await n({ path: 'users', query: { page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) } });
-        for (const u of data.results || []) if (u.type === 'person') out.push({ id: u.id, name: u.name || u.person?.email || u.id });
+        for (const u of data.results || []) if (u.type === 'person') out.push({ id: u.id, name: u.name || u.person?.email || '' });
         cursor = data.has_more ? data.next_cursor : null;
         pages += 1;
       } while (cursor && pages < 5);

@@ -10,6 +10,7 @@ import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtas
 import { createNotion, dateProps, dateValue, pageTitle, statusInfo, taskFromPage } from '../lib/notion.js';
 import { sourceDateModel, withDateModel } from '../lib/taskDates.js';
 import { linkedMap, missingLinked, normalizeFilter, notionFacets, pageKey } from '../lib/facets.js';
+import { usersMap } from '../lib/people.js';
 import { normalizeDates } from '../lib/taskRange.js';
 import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
@@ -348,6 +349,8 @@ export const useStore = create((set, get) => {
     linkedTasks: {},
     /** Titles of related Notion pages (the relation filters and the task panel): page key -> title. */
     pageTitles: {},
+    /** Names of the Notion workspaces' people (their users lists): user id -> name (lib/people.js). */
+    notionPeople: {},
     activeTimerId: null,
     // Windows: the window shows only the mini timer.
     mini: false,
@@ -764,6 +767,7 @@ export const useStore = create((set, get) => {
         timeBoard: { key: null, entries: [], loading: false, errors: {} },
         linkedTasks: {},
         pageTitles: {},
+        notionPeople: {},
         activeTimerId: null,
         panel: null,
         undoEntry: null,
@@ -1418,13 +1422,18 @@ export const useStore = create((set, get) => {
         return false;
       }
     },
-    /** Google Tasks: deletes a task (after the panel's confirmation), and its plan and meeting link. */
+    /**
+     * Deletes a task (after the panel's confirmation), and its plan, slot place and meeting link:
+     * Google Tasks and ClickUp delete it, Notion archives the page (its trash, where it can be restored).
+     */
     async deleteTask(task) {
       if (task.gOnly) return false;
       try {
         const hosts = get().hostsOf(task);
         await get().leaveHosts(task, hosts);
-        await GT(task.acct).remove(task.listId, task.id);
+        if (task.src === 'notion') await N(task.acct || dbAcct(task.db)).archive(task.id);
+        else if (task.src === 'clickup') await CU(task.acct).remove(task.id);
+        else await GT(task.acct).remove(task.listId, task.id);
         set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { ...v, list: v.list.filter((x) => x.key !== task.key) }])) }));
         if (get().planning.plans[task.id]) {
           const planning = structuredClone(get().planning);
@@ -2143,6 +2152,13 @@ export const useStore = create((set, get) => {
       }
       if (Object.keys(found).length) set((s) => ({ pageTitles: { ...s.pageTitles, ...found } }));
     },
+    /** A Notion account's people (not bots), once per 5 minutes; their names go into `notionPeople`. */
+    async loadPeople(acct = '0') {
+      const users = await cachedOption(`users:${acct}`, () => lastKnown(`users:${acct}`, () => N(acct).users()));
+      const found = usersMap(users);
+      if (Object.entries(found).some(([id, name]) => get().notionPeople[id] !== name)) set((s) => ({ notionPeople: { ...s.notionPeople, ...found } }));
+      return users;
+    },
     /** The pages a relation property can point to (not complete), for a new task's relation field. */
     relationOptions: (acct, dbId) => cachedOption(`rel:${acct}:${dbId}`, () => lastKnown(`rel:${acct}:${dbId}`, () => N(acct).relationPages(dbId))),
     /**
@@ -2207,7 +2223,7 @@ export const useStore = create((set, get) => {
         defs.map(async (d) => {
           try {
             const acct = acctOf(project.time);
-            if (d.type === 'people') return { ...d, options: await cachedOption(`users:${acct}`, () => lastKnown(`users:${acct}`, () => N(acct).users())) };
+            if (d.type === 'people') return { ...d, options: await get().loadPeople(acct) };
             if (d.type === 'relation' && d.relationDb) return { ...d, options: await cachedOption(`rel:${acct}:${d.relationDb}`, () => lastKnown(`rel:${acct}:${d.relationDb}`, () => N(acct).relationPages(d.relationDb))) };
           } catch {
             optionsFailed = true;

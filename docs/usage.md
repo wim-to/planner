@@ -16,7 +16,7 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 ## 2. The calendar
 
 - Three tabs at the top (on a phone, at the bottom): **Kalender**, **Taken** and **Tijd**. The running timer shows on every tab.
-- **Dag**, **3 dagen**, **Week**, **Maand**, **Planning** at the top (on a phone, a list). **Vandaag** and the arrows move through time. Click the period title to fold out a month and pick a day. On a phone, Taken folds down to its tabs while the month is open; tap Taken or Tijd to open it again.
+- **Dag**, **3 dagen**, **Week**, **Maand**, **Planning** at the top (on a phone, a list). **Vandaag** and the arrows move through time. Click the period title to fold out a month (not in Maand, which already shows it) and pick a day. On a phone, Taken folds down to its tabs while the month is open; tap Taken or Tijd to open it again.
 - **Planning** lists the days from the chosen day, like Google Calendar's schedule; scroll down or up and it keeps going. Longer appointments are taller. Days without anything are left out.
 - Appointments show an icon for their kind: a plain appointment, a meeting with guests, or a time slot with its tasks listed.
 - Click an appointment to open it on the right: change the title, time and calendar, answer an invitation (**Ja**, **Nee**, **Misschien**), or **Deelnemen** to join the video call. Drag it to move it to another time or day.
@@ -28,11 +28,11 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 ## 3. Tasks and time slots
 
 - Next to the calendar (on a phone, the panel at the bottom) and in the **Taken** tab you find the open tasks of your projects, grouped by deadline: **Te laat**, **Vandaag**, **Morgen**, **Rest van deze week**, **Volgende week**, **Over twee weken**, **Rest van deze maand**, **Volgende maand**, **Later** and **Zonder deadline**.
-- The filter button of **Taken** also filters on status, priority, tags, people and other properties, on a **Datum** (deadline or planning: this week, next week, between two days, …), and **Groeperen** shows the tasks per deadline or per project. Complete tasks of sources where **Alleen onvoltooide taken** is off show when you tick their status in the status filter (Google Tasks: **Voltooid**). **Filters wissen** clears the property filters.
+- The filter button of **Taken** also filters on status, priority, tags, people and other properties, on a **Datum** (deadline or planning: this week, next week, between two days, …), and **Groeperen** shows the tasks per deadline or per project. Complete tasks of sources where **Alleen onvoltooide taken** is off show when you tick their status in the status filter (Google Tasks: **Voltooid**). **Wissen** in the filter puts every filter back at its start.
 - **Drag a task into the calendar** to plan it (in **Maand** and **Planning**: onto a day, for the whole day). While you drag, the time slots and meetings it can go into are outlined. Where the planning goes depends on the task source: if it has a planning date, it is written there; if it only has a deadline, Planner keeps the planning itself.
 - **Task sources** (**Instellingen › Projecten › Bewerken**): for a Notion database choose which date property is the **Planning** and which the **Deadline** (or **Geen**). A ClickUp list or Google Tasks list has one date: choose whether it is the deadline or the planning. A source with only a planning shows its tasks in the calendar only. **Alleen taken die aan mij toegewezen zijn** limits a Notion database or ClickUp source to your own tasks. Switch off **Alleen onvoltooide taken** to also load complete tasks (Notion: those changed in the last 90 days).
 - **Drag a task onto a time slot** to add it to that slot, or onto a meeting to link it. A time slot lists its tasks in order; reorder or remove them in its panel.
-- Click a task to open it: status, deadline, planning, and a link to open it in Notion, ClickUp or Google Tasks. A Google Tasks task also has **Notities**, **Voltooid** (undo opens it again) and delete (it asks first).
+- Click a task to open it: status, deadline, planning, and a link to open it in Notion, ClickUp or Google Tasks. Select, multi-select and people fields are dropdowns: tick as many as you like in a multi-select or people list. A person Planner has no name for shows as **Onbekend**. A Google Tasks task also has **Notities** and **Voltooid** (undo opens it again). **Verwijderen** deletes any task (it asks first); a Notion page goes to Notion's trash.
 - **Google Tasks**: in **Instellingen**, a project's **Google Tasks-lijst toevoegen** adds one of your Google Tasks lists as a task source; it uses your Google sign-in. A sign-in from before Google Tasks support shows **Opnieuw aanmelden**: sign in to Google once more.
 
 ## 4. Tracking time
@@ -88,7 +88,7 @@ The Android app works like the website and Windows, with these differences:
 - **Plan a task:** touch and hold it, then drag it into the calendar, onto a time slot or meeting, or
   back onto Tasks. A task inside a slot or meeting can be dragged out the same way.
 - **Another day or week:** swipe the calendar left or right, or tap the month at the top to fold
-  out a month and tap a day (Taken folds down while it is open). The ☰ button opens the menu with the views (Dag, 3 dagen, Week, Maand,
+  out a month and tap a day (Taken folds down while it is open; not in the month view, which is the month already). The ☰ button opens the menu with the views (Dag, 3 dagen, Week, Maand,
   Planning), calendars and projects.
 - **Month view:** each day shows as many items as fit, then **+N meer**; tap a day to open it in
   Dag or Planning (whichever you used last), and Back to return to the month. Drag a

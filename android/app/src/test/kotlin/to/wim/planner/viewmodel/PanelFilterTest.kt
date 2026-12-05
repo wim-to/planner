@@ -39,4 +39,26 @@ class PanelFilterTest {
         assertEquals(dates, f.dates)
         assertEquals(PanelTaskFilter(), PanelFilter.tasks { null })
     }
+
+    @Test
+    fun `Wissen works only while a filter is on`() {
+        assertEquals(false, PanelFilter.tasksChanged(emptySet(), emptyMap(), TaskDateFilter()))
+        assertEquals(true, PanelFilter.tasksChanged(setOf("p"), emptyMap(), TaskDateFilter()))
+        assertEquals(true, PanelFilter.tasksChanged(emptySet(), emptyMap(), TaskDateFilter(range = TaskDateRange.TODAY)))
+        assertEquals(true, PanelFilter.timeChanged(emptySet(), mapOf("status" to listOf("Bezig"))))
+        assertEquals(false, PanelFilter.timeChanged(emptySet(), emptyMap()))
+    }
+
+    @Test
+    fun `the calendar filter's Wissen shows every calendar and project again`() {
+        val s = to.wim.planner.data.model.PlannerSettings(
+            cal = mapOf("a" to to.wim.planner.data.model.CalendarPref(on = false, color = "#fff"), "b" to to.wim.planner.data.model.CalendarPref()),
+            projects = listOf(to.wim.planner.data.model.Project("p", "P", "#000", hidden = true)),
+        )
+        assertEquals(true, PanelFilter.calendarChanged(s, listOf("a", "b")))
+        val r = PanelFilter.calendarReset(s, listOf("a", "b"))
+        assertEquals(false, PanelFilter.calendarChanged(r, listOf("a", "b")))
+        assertEquals("#fff", r.cal["a"]?.color)
+        assertEquals(false, r.projects.single().hidden)
+    }
 }

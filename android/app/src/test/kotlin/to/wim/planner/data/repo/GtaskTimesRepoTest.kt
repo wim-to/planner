@@ -213,7 +213,7 @@ class GtaskTimesRepoTest {
         val s = Setup({ HttpResponse(200, repeating) }, { HttpResponse(200, "{}") })
         val t = deadline.copy(id = "gtasks:a2", title = "Afval", gOnly = true, gRecurring = true)
         assertFalse(s.repo.completeGoogleTask(t))
-        assertFalse(s.repo.deleteGoogleTask(t))
+        assertFalse(s.repo.deleteTask(t))
         assertFalse(s.repo.updateGoogleTask(t, JsonObject(mapOf("title" to JsonPrimitive("X"))), t.copy(title = "X")))
         // Its planning in Google's date is read-only too (Wim, 2026-12-04).
         assertFalse(s.repo.planTask(t.copy(planWhere = TaskDates.SERVICE, serviceDate = "2026-12-06"), Plan(ms(6, 14, 0), ms(6, 15, 0), false), quiet = true))

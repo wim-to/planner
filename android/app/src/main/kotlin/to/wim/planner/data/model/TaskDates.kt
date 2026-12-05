@@ -73,6 +73,10 @@ object TaskDates {
     /** A 32-character Notion id as 8-4-4-4-12; anything else as it is. */
     fun dashed(id: String): String = if (id.length == 32 && '-' !in id) "${id.substring(0, 8)}-${id.substring(8, 12)}-${id.substring(12, 16)}-${id.substring(16, 20)}-${id.substring(20)}" else id
 
+    /** The planning document without [task]: its plan (under either key) and its meeting link, for a deleted task. */
+    fun withoutTask(doc: PlanningDoc, task: Task): PlanningDoc =
+        doc.copy(plans = doc.plans - planKey(task) - task.rawId, meetings = doc.meetings - task.meetingKey)
+
     /** The task's plan in the plans document (also under an id without dashes). */
     fun planOf(task: Task, plans: Map<String, PlanValues>): PlanValues? = plans[planKey(task)] ?: plans[task.rawId]
 

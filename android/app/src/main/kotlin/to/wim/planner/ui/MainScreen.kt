@@ -184,6 +184,7 @@ import to.wim.planner.ui.calendar.MonthView
 import to.wim.planner.ui.calendar.ScheduleView
 import to.wim.planner.ui.calendar.TimeGrid
 import to.wim.planner.ui.components.CheckRow
+import to.wim.planner.ui.components.FilterSection
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.dialogs.EventDialog
@@ -227,6 +228,7 @@ import to.wim.planner.ui.theme.Motion
 import to.wim.planner.ui.theme.rememberReducedMotion
 import to.wim.planner.viewmodel.CalView
 import to.wim.planner.viewmodel.CalendarRange
+import to.wim.planner.viewmodel.PanelFilter
 import to.wim.planner.viewmodel.PlannerViewModel
 import java.time.ZoneId
 
@@ -316,6 +318,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     // A widget's "+": the choice what to make, with no time picked.
     var chooseNew by rememberSaveable { mutableStateOf(false) }
     var monthOpen by rememberSaveable { mutableStateOf(false) }
+    // The month view has no folded-out month of its own.
+    LaunchedEffect(view.view) { if (view.view == CalView.MONTH) monthOpen = false }
     // The block menu's actions, from a long press in the calendar or the event's own screen.
     val blockAction = { e: CalEvent, a: BlockMenu.Action ->
         when (a) {
@@ -509,15 +513,20 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val calendarBar: @Composable () -> Unit = {
                 TopAppBar(
                     title = {
-                        // The period is the title; tapping it folds a month out below, as in Google Calendar.
-                        val choose = stringResource(R.string.choose_date)
-                        val turn by animateFloatAsState(if (monthOpen) 180f else 0f, label = "month-arrow")
-                        Row(
-                            Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = choose) { monthOpen = !monthOpen }.padding(end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(Format.monthTitle(view.anchor, today, short = shortTitle), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.graphicsLayer { rotationZ = turn })
+                        // The month view already is a month: its title is only the month's name (Wim, 2026-12-05).
+                        if (view.view == CalView.MONTH) {
+                            Text(Format.monthTitle(view.anchor, today, short = shortTitle), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        } else {
+                            // The period is the title; tapping it folds a month out below, as in Google Calendar.
+                            val choose = stringResource(R.string.choose_date)
+                            val turn by animateFloatAsState(if (monthOpen) 180f else 0f, label = "month-arrow")
+                            Row(
+                                Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = choose) { monthOpen = !monthOpen }.padding(end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(Format.monthTitle(view.anchor, today, short = shortTitle), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.graphicsLayer { rotationZ = turn })
+                            }
                         }
                     },
                     actions = {
@@ -837,6 +846,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val titles by vm.pageTitles.collectAsState()
             PanelFilterSheet(
                 stringResource(R.string.filter_time), settings.projects.filter(TimePeriods::tracks), view.timeHidden, vm::setTimeHidden, onDismiss = { panelFilter = null },
+                changed = PanelFilter.timeChanged(view.timeHidden, view.timeFilter), onReset = vm::resetTimeFilters,
                 after = {
                     val facetsOf = { e: to.wim.planner.data.model.TimeEntry -> Facets.entryFacets(e, settings::extraType, linked) }
                     // Relation filters name the related pages: their titles are read with the time database's Notion account.
@@ -849,6 +859,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val titles by vm.pageTitles.collectAsState()
             PanelFilterSheet(
                 stringResource(R.string.filter_tasks), settings.projects, view.tasksHidden, vm::setTasksHidden, onDismiss = { panelFilter = null },
+                changed = PanelFilter.tasksChanged(view.tasksHidden, view.tasksFilter, view.tasksDates), onReset = vm::resetTasksFilters,
                 extra = {
                     TasksGroupChoice(view.tasksGroup, vm::setTasksGroup)
                     TaskDatesChoice(view.tasksDates, vm::setTasksDates)
@@ -993,35 +1004,36 @@ private fun CalendarFilterSheet(calendars: List<to.wim.planner.data.model.Calend
         title = stringResource(R.string.filter_calendar),
         onDismiss = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_done)) } },
-        dismissButton = null,
+        // Every calendar and project shown again, only while one is left out (Wim, 2026-12-05).
+        dismissButton = {
+            val ids = calendars.map { it.id }
+            TextButton(onClick = { vm.resetCalendarFilter(ids) }, enabled = PanelFilter.calendarChanged(settings, ids)) { Text(stringResource(R.string.action_clear)) }
+        },
     ) {
-        FilterHeading(stringResource(R.string.settings_calendars))
-        calendars.forEach { c ->
-            val pref = settings.cal[c.id] ?: CalendarPref()
-            CheckRow(
-                title = c.name,
-                checked = pref.on,
-                onChange = { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } },
-                color = hexColor(pref.color ?: c.color),
-                padding = PaddingValues(),
-            )
+        FilterSection(stringResource(R.string.settings_calendars), list = true) {
+            calendars.forEach { c ->
+                val pref = settings.cal[c.id] ?: CalendarPref()
+                CheckRow(
+                    title = c.name,
+                    checked = pref.on,
+                    onChange = { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } },
+                    color = hexColor(pref.color ?: c.color),
+                    padding = PaddingValues(),
+                )
+            }
         }
-        if (settings.projects.isNotEmpty()) FilterHeading(stringResource(R.string.settings_projects))
-        settings.projects.forEach { p ->
-            CheckRow(
-                title = p.name,
-                checked = !p.hidden,
-                onChange = { on -> vm.updateSettings { s -> s.copy(projects = s.projects.map { if (it.id == p.id) it.copy(hidden = !on) else it }) } },
-                color = hexColor(p.color),
-                padding = PaddingValues(),
-            )
+        if (settings.projects.isNotEmpty()) FilterSection(stringResource(R.string.settings_projects), list = true) {
+            settings.projects.forEach { p ->
+                CheckRow(
+                    title = p.name,
+                    checked = !p.hidden,
+                    onChange = { on -> vm.updateSettings { s -> s.copy(projects = s.projects.map { if (it.id == p.id) it.copy(hidden = !on) else it }) } },
+                    color = hexColor(p.color),
+                    padding = PaddingValues(),
+                )
+            }
         }
     }
-}
-
-@Composable
-private fun FilterHeading(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { heading() })
 }
 
 /** Dag / 3 dagen / Week / Maand as one segmented button, in the app bar of a wide window. */

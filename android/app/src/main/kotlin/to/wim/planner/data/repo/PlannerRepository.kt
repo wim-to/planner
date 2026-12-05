@@ -40,6 +40,8 @@ import to.wim.planner.data.auth.AddResult
 import to.wim.planner.data.auth.NotSignedInException
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.AccountGroups
+import to.wim.planner.data.model.People
+import to.wim.planner.data.model.Person
 import to.wim.planner.data.model.BlockMenu
 import to.wim.planner.data.model.Agenda
 import to.wim.planner.data.model.Contacts
@@ -1998,27 +2000,43 @@ class PlannerRepository(
         refresh(from, to, manual = true)
     }
 
-    /** Deletes a Google Tasks task (and its planning). */
-    suspend fun deleteGoogleTask(task: Task): Boolean {
-        if (task.gOnly) return false
-        val list = task.listId ?: return false
+    /**
+     * Deletes a task in its service: a Notion page goes to Notion's trash, a ClickUp or Google
+     * Tasks task is deleted. Its planning in Planner and its meeting link go too.
+     */
+    suspend fun deleteTask(task: Task): Boolean {
+        if (!canDelete(task)) return false
         writes++
         removeTask(task)
         return try {
-            gtasksFor(task).delete(list, task.rawId)
-            if (_planning.value.plans.containsKey(task.rawId)) {
-                updatePlanning { doc -> doc.copy(plans = doc.plans - task.rawId) }
+            when (task.kind) {
+                SourceKind.NOTION -> notionFor(task).archivePage(task.id)
+                SourceKind.CLICKUP -> clickupFor(task).deleteTask(task.rawId)
+                SourceKind.GTASKS -> gtasksFor(task).delete(task.listId!!, task.rawId)
             }
-            if (_planning.value.meetings.containsKey(task.meetingKey)) dropLink(task.meetingKey)
+            updatePlanning { doc -> TaskDates.withoutTask(doc, task) }
             _notices.emit(Notice.TaskDeleted)
             true
         } catch (e: Exception) {
             replaceTask(task)
-            report(e, Service.GOOGLE)
+            report(
+                e,
+                when (task.kind) {
+                    SourceKind.NOTION -> Service.NOTION
+                    SourceKind.CLICKUP -> Service.CLICKUP
+                    SourceKind.GTASKS -> Service.GOOGLE
+                },
+            )
             false
         } finally {
             writes--
         }
+    }
+
+    /** Whether [task] can be deleted from the task screen (a repeating task only Google's sync service shows can't). */
+    fun canDelete(task: Task): Boolean = when (task.kind) {
+        SourceKind.GTASKS -> !task.gOnly && task.listId != null
+        else -> true
     }
 
     /** The lists of one Google account (the list picker in Settings; null = the main account). */
@@ -2030,6 +2048,24 @@ class PlannerRepository(
 
     /** The people of the Notion workspace of [task]. */
     suspend fun notionUsers(task: Task) = if (demo != null) demo.people() else runCatching { notionFor(task).users() }.getOrDefault(emptyList())
+
+    /** Names of people seen per service account ("notion:<acct>"), kept while the app runs. */
+    private val knownPeople = java.util.concurrent.ConcurrentHashMap<String, List<Person>>()
+
+    /**
+     * Everyone the task screen can name and choose for [task]: the service's users (Notion's
+     * workspace members, the ClickUp list's members), then people known only from tasks of the
+     * same account (Notion guests, people who left), never an id (Wim, 2026-12-05).
+     */
+    suspend fun taskPeople(task: Task): List<Person> {
+        val acct = sourceOf(task)?.acct
+        val key = "${task.kind}:${acct ?: ""}"
+        val listed = if (task.kind == SourceKind.NOTION) notionUsers(task) else clickUpMembers(task)
+        val seen = _state.value.data.tasks.filter { it.kind == task.kind && sourceOf(it)?.acct == acct }.flatMap { it.people }
+        val merged = People.merge(listed, task.people + seen + knownPeople[key].orEmpty())
+        knownPeople[key] = merged
+        return merged
+    }
 
     /** The zone ClickUp shows date-only values of [task] in (its account's). */
     fun clickUpZone(task: Task): ZoneId = zoneOf(_state.value.data.clickupUsers[sourceOf(task)?.acct ?: Accounts.FIRST])

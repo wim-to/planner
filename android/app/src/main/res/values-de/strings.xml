@@ -6,7 +6,6 @@
     <string name="action_create">Erstellen</string>
     <string name="action_back">Zurück</string>
     <string name="action_cancel">Abbrechen</string>
-    <string name="action_change">Ändern</string>
     <string name="action_clear">Leeren</string>
     <string name="action_close">Schließen</string>
     <string name="action_connect">Verbinden</string>
@@ -28,6 +27,8 @@
     <string name="action_skip">Überspringen</string>
     <string name="action_undo">Rückgängig</string>
     <string name="none">Keine</string>
+    <!-- A person on a task whose name Planner doesn't know (never their id). -->
+    <string name="person_unknown">Unbekannt</string>
     <string name="off">Aus</string>
     <string name="no_title">(kein Titel)</string>
     <string name="time_empty">--:--</string>
@@ -82,7 +83,6 @@
     <string name="field_deadline_time">Uhrzeit</string>
     <string name="field_status">Status</string>
     <string name="field_people">Personen</string>
-    <string name="field_where">Ort</string>
     <string name="field_description_required">Eine Beschreibung ist erforderlich</string>
     <string name="error_end_before_start">Das Ende liegt vor dem Beginn.</string>
     <string name="invitation">Einladung</string>
@@ -124,7 +124,6 @@
     <string name="tasks_setup">Projekte einrichten</string>
     <string name="tasks_error">Aufgaben konnten nicht geladen werden</string>
     <string name="drop_to_tasks">Hier ablegen, um es aus dem Kalender zu nehmen</string>
-    <string name="deadline_short">Fällig %1$s</string>
     <string name="group_late">Überfällig</string>
     <string name="group_today">Heute</string>
     <string name="group_tomorrow">Morgen</string>

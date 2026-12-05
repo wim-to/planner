@@ -38,6 +38,7 @@ import to.wim.planner.data.model.TaskDateRange
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.DatePickerButton
 import to.wim.planner.ui.components.CheckRow
+import to.wim.planner.ui.components.FilterSection
 import to.wim.planner.ui.components.InputSheet
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.viewmodel.PanelFilter
@@ -55,6 +56,8 @@ fun PanelFilterSheet(
     hidden: Set<String>,
     onChange: (Set<String>) -> Unit,
     onDismiss: () -> Unit,
+    changed: Boolean,
+    onReset: () -> Unit,
     extra: @Composable ColumnScope.() -> Unit = {},
     after: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -62,38 +65,34 @@ fun PanelFilterSheet(
         title = title,
         onDismiss = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_done)) } },
-        dismissButton = null,
+        // Every filter back at its start, only while one is on (Wim, 2026-12-05).
+        dismissButton = { TextButton(onClick = onReset, enabled = changed) { Text(stringResource(R.string.action_clear)) } },
     ) {
         extra()
         if (projects.isEmpty()) {
             Text(stringResource(R.string.tasks_no_projects), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            SectionLabel(stringResource(R.string.filter_projects))
-        }
-        projects.forEach { p ->
-            CheckRow(
-                title = p.name,
-                checked = p.id !in hidden,
-                onChange = { on -> onChange(PanelFilter.toggle(hidden, p.id, on)) },
-                color = hexColor(p.color),
-                padding = PaddingValues(),
-            )
+            FilterSection(stringResource(R.string.filter_projects), list = true) {
+                projects.forEach { p ->
+                    CheckRow(
+                        title = p.name,
+                        checked = p.id !in hidden,
+                        onChange = { on -> onChange(PanelFilter.toggle(hidden, p.id, on)) },
+                        color = hexColor(p.color),
+                        padding = PaddingValues(),
+                    )
+                }
+            }
         }
         after()
     }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { heading() })
 }
 
 /** Taken: by deadline or per project (this device). */
 @Composable
 fun TasksGroupChoice(group: TasksGroup, onChoose: (TasksGroup) -> Unit) {
     val options = listOf(TasksGroup.DEADLINE to R.string.filter_group_deadline, TasksGroup.PROJECT to R.string.filter_group_project)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionLabel(stringResource(R.string.filter_group))
+    FilterSection(stringResource(R.string.filter_group)) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             options.forEachIndexed { i, (g, label) ->
                 SegmentedButton(
@@ -115,8 +114,7 @@ fun TasksGroupChoice(group: TasksGroup, onChoose: (TasksGroup) -> Unit) {
 @Composable
 fun TaskDatesChoice(dates: TaskDateFilter, onChange: (TaskDateFilter) -> Unit) {
     val fields = listOf(TaskDateField.DEADLINE to R.string.filter_date_deadline, TaskDateField.PLANNING to R.string.filter_date_planning)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionLabel(stringResource(R.string.filter_dates))
+    FilterSection(stringResource(R.string.filter_dates)) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             fields.forEachIndexed { i, (f, label) ->
                 SegmentedButton(
@@ -162,14 +160,13 @@ private fun rangeLabel(r: TaskDateRange): Int = when (r) {
 
 /**
  * The property filters of Taken or Tijd ([Facets]): per facet with two or more values a row of
- * chips with how many items have each value, and "Filters wissen" while one is on.
+ * chips with how many items have each value (the sheet's Wissen clears them).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FacetFilters(choices: List<FacetChoice>, filter: Map<String, List<String>>, onChange: (Map<String, List<String>>) -> Unit, titles: Map<String, String> = emptyMap()) {
     choices.forEach { c ->
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel(facetName(c.id))
+        FilterSection(facetName(c.id)) {
             ChipRow {
                 c.values.forEach { (value, count) ->
                     val selected = value in filter[c.id].orEmpty()
@@ -182,9 +179,6 @@ fun FacetFilters(choices: List<FacetChoice>, filter: Map<String, List<String>>, 
                 }
             }
         }
-    }
-    if (Facets.on(filter)) {
-        TextButton(onClick = { onChange(emptyMap()) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.filter_clear)) }
     }
 }
 

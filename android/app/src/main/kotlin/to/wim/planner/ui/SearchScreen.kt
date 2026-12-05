@@ -4,6 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Search
@@ -107,7 +111,18 @@ fun SearchScreen(model: CalendarModel, onOpenTask: (Task) -> Unit, onOpenEvent: 
                     itemsIndexed(tasks, key = { _, t -> "t" + t.id }) { i, t ->
                         ListItem(
                             headlineContent = { Text(t.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = { Text(listOfNotNull(model.settings.project(t.projectId)?.name, (t.deadlineFull ?: t.deadline)?.let { Format.value(it) }).joinToString(" · ")) },
+                            supportingContent = {
+                                // The deadline with its flag, as in the task list (Wim, 2026-12-05).
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    model.settings.project(t.projectId)?.name?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)) }
+                                    (t.deadlineFull ?: t.deadline)?.let { d ->
+                                        if (model.settings.project(t.projectId) != null) Text(" · ")
+                                        Icon(Icons.Outlined.Flag, stringResource(R.string.field_deadline), Modifier.size(14.dp))
+                                        Spacer(Modifier.width(2.dp))
+                                        Text(Format.value(d), maxLines = 1)
+                                    }
+                                }
+                            },
                             leadingContent = { ResultTile(Icons.Outlined.TaskAlt, hexColor(model.settings.project(t.projectId)?.color)) },
                             colors = tileColors,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp).clip(tileShape(i, tasks.size)).heightIn(min = 56.dp).clickable { onOpenTask(t) },

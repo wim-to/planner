@@ -267,8 +267,8 @@ private fun useDefaultLocale(locale: Locale) {
     if (Locale.getDefault() != locale) Locale.setDefault(locale)
 }
 
-/** A widget's title: today's day and date ("Donderdag 3 december"), not a name that says nothing (Wim, 2026-12-03). */
-private fun dayTitle(today: LocalDate): String = Format.dayLong(today).replaceFirstChar { it.titlecase() }
+/** A widget's title: today's day and date, short ("Do 3 dec"), not a name that says nothing (Wim, 2026-12-03 and 12-05). */
+private fun dayTitle(today: LocalDate): String = Format.dayHeading(today)
 
 private suspend fun started(ctx: Context): PlannerApp = (ctx.applicationContext as PlannerApp).also { it.ensureStarted() }
 
@@ -504,7 +504,7 @@ internal fun TimerContent(st: PlannerState, settings: PlannerSettings) {
         Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             if (run == null) {
                 Column(GlanceModifier.defaultWeight().clickable(Widgets.openApp(ctx))) {
-                    Text(ctx.getString(R.string.time), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold))
+                    Text(ctx.getString(R.string.time), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold))
                     Muted(ctx.getString(R.string.widget_no_timer))
                 }
                 Image(
@@ -555,10 +555,11 @@ internal fun WeekContent(st: PlannerState, settings: PlannerSettings, now: Long)
     val loads = days.map { Agenda.load(it, input(st), st.membership, settings, zone) }
     val counts = days.map { Agenda.day(it, input(st), st.membership, settings, zone).size }
     val workday = ((settings.hoursTo - settings.hoursFrom) * 60).coerceAtLeast(60)
-    val barMax = (LocalSize.current.height - 70.dp).coerceAtLeast(16.dp)
+    val barMax = (LocalSize.current.height - 88.dp).coerceAtLeast(16.dp)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Text(dayTitle(today), GlanceModifier.fillMaxWidth().clickable(Widgets.openApp(ctx)), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold))
+            // The same 40 dp title as the other widgets, so titles line up side by side.
+            Text(dayTitle(today), GlanceModifier.fillMaxWidth().height(40.dp).clickable(Widgets.openApp(ctx)).padding(top = 10.dp), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
             Spacer(GlanceModifier.height(4.dp))
             Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
                 days.forEachIndexed { i, d ->
@@ -600,7 +601,7 @@ private fun DayHeading(d: LocalDate, today: LocalDate, top: Boolean) {
     val label = when (d) {
         today -> ctx.getString(R.string.group_today)
         today.plusDays(1) -> ctx.getString(R.string.group_tomorrow)
-        else -> Format.dayLong(d).replaceFirstChar { it.titlecase() }
+        else -> Format.dayHeading(d)
     }
     Text(
         label,
@@ -633,7 +634,7 @@ private fun DayList(days: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalD
     } else {
         LazyColumn {
             days.forEachIndexed { i, (d, items) ->
-                item { DayHeading(d, today, i == 0) }
+                if (d != today) item { DayHeading(d, today, i == 0) }
                 items(items.size) { j -> AgendaLine(items[j], now) }
             }
         }
@@ -668,7 +669,7 @@ internal fun PlanningColumnsContent(st: PlannerState, settings: PlannerSettings,
     val columns = if (PlanningColumns.twoColumns(size.width.value)) 2 else 1
     // The frame's padding (2 × 12), the header (40) and the space under it (6).
     val room = size.height.value - 70f
-    val flow = if (columns == 1) emptyList() else PlanningColumns.flow(days, columns, room, ctx.resources.configuration.fontScale)
+    val flow = if (columns == 1) emptyList() else PlanningColumns.flow(days, columns, room, ctx.resources.configuration.fontScale, noHeading = today)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
             Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new))
@@ -813,7 +814,7 @@ internal fun AgendaTasksContent(st: PlannerState, settings: PlannerSettings, now
                 LazyColumn {
                     if (days.isEmpty()) item { Muted(ctx.getString(R.string.widget_planning_empty)) }
                     days.forEachIndexed { i, (d, items) ->
-                        item { DayHeading(d, today, i == 0) }
+                        if (d != today) item { DayHeading(d, today, i == 0) }
                         items(items.size) { j -> AgendaLine(items[j], now) }
                     }
                     item { DueHeading(top = false) }
@@ -824,7 +825,7 @@ internal fun AgendaTasksContent(st: PlannerState, settings: PlannerSettings, now
                 // Two columns show what fits, without scrolling (Wim, 2026-12-05).
                 val room = LocalSize.current.height.value - 70f
                 val fontScale = ctx.resources.configuration.fontScale
-                val agenda = PlanningColumns.flow(days, 1, room, fontScale).first()
+                val agenda = PlanningColumns.flow(days, 1, room, fontScale, noHeading = today).first()
                 val open = due.flatMap { g -> g.open.map { it to g.group } }
                 val shown = open.take(
                     PlanningColumns.fitting(

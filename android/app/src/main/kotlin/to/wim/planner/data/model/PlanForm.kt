@@ -74,10 +74,6 @@ object PlanForm {
         return plan(picked, zone)?.let { PlanChange.At(it) } ?: PlanChange.Unplan
     }
 
-    /** Today, tomorrow and the first day of next week, each once. */
-    fun quickDays(today: LocalDate, weekStart: Int): List<LocalDate> =
-        listOf(today, today.plusDays(1), Dates.weekStartOf(today, weekStart).plusDays(7)).distinct()
-
     /**
      * The time slots of [projectId] a task can be put into: those that have not ended, soonest
      * first (at most [max]), and the one it is in now ([currentKey]), whatever its time.

@@ -6,7 +6,6 @@
     <string name="action_create">Crear</string>
     <string name="action_back">Atrás</string>
     <string name="action_cancel">Cancelar</string>
-    <string name="action_change">Cambiar</string>
     <string name="action_clear">Borrar</string>
     <string name="action_close">Cerrar</string>
     <string name="action_connect">Conectar</string>
@@ -28,6 +27,8 @@
     <string name="action_skip">Omitir</string>
     <string name="action_undo">Deshacer</string>
     <string name="none">Ninguno</string>
+    <!-- A person on a task whose name Planner doesn't know (never their id). -->
+    <string name="person_unknown">Desconocido</string>
     <string name="off">Desactivado</string>
     <string name="no_title">(sin título)</string>
     <string name="time_empty">--:--</string>
@@ -82,7 +83,6 @@
     <string name="field_deadline_time">Hora</string>
     <string name="field_status">Estado</string>
     <string name="field_people">Personas</string>
-    <string name="field_where">Lugar</string>
     <string name="field_description_required">Se necesita una descripción</string>
     <string name="error_end_before_start">El fin es anterior al inicio.</string>
     <string name="invitation">Invitación</string>
@@ -124,7 +124,6 @@
     <string name="tasks_setup">Configurar proyectos</string>
     <string name="tasks_error">No se pudieron cargar las tareas</string>
     <string name="drop_to_tasks">Suelta aquí para sacarlo del calendario</string>
-    <string name="deadline_short">Vence %1$s</string>
     <string name="group_late">Atrasadas</string>
     <string name="group_today">Hoy</string>
     <string name="group_tomorrow">Mañana</string>

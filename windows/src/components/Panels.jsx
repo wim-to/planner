@@ -1,57 +1,162 @@
 // The side panel (a full-screen sheet on a phone): Afspraak, Tijdslot, Taak, Tijd, "+" (the one
 // place to make something new), Tonen, Zoeken and the stop of a timer. Every form is here: pop-ups
 // are only for yes / no / OK. Every drag in the calendar has a keyboard way here too (the Planning fields).
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowDown16Regular, ArrowUp16Regular, Checkmark16Regular, Delete20Regular, Dismiss12Regular, MoreHorizontal20Regular, Dismiss20Regular, Open16Regular, People16Regular, Play16Filled, Stop16Filled, Video16Regular } from '@fluentui/react-icons';
-import { useStore } from '../store/useStore.js';
-import { addMinutes, hm, isDateOnly, parseAny, shiftEnd, ymd } from '../lib/dates.js';
-import { blockMenu, defaultSlotProject, hostsTasks, meetingTasks, noEnd, parseSlot, stepItem, taskTimes } from '../lib/planning.js';
-import { propText } from '../lib/notion.js';
-import { pageKey } from '../lib/facets.js';
-import { DateInput, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useMedia, useT } from './ui.jsx';
-import { BlockMenu } from './BlockMenu.jsx';
-import { StopPanel, TimerForm, TogglFields, useOpdrachtOptions } from './Time.jsx';
-import { DeadlineInputs, FilterPanel, PlanInputs, TabFilterPanel, TaskForm } from './Tasks.jsx';
-import { Settings } from './Settings.jsx';
-import { canTrackTime, deadlineHasTime, deadlineValue, initialKind, offeredKinds, taskFieldDefs, timerMode } from '../lib/newKinds.js';
-import { search } from '../lib/commands.js';
-import { DESCRIPTION_AUTOSAVE_DELAY_MS, shouldAutoSaveDescription, stopAt, stopAtNextDay } from '../lib/timeTracking.js';
-import { EXTRA_AUTOSAVE_DELAY_MS, changedProperties, initialExtraValues, missingRequired, parsePropertyValue } from '../lib/extraFields.js';
-import { ExtraFields, ExtraInput, useExtraDefs } from './ExtraFields.jsx';
-import { addGuests, canEditGuests, guestsOf, knownGuests, removeGuest, suggestGuests } from '../lib/guests.js';
-import { mergeGuestLists } from '../lib/contacts.js';
-import { calendarAcct, calendarsByAccount } from '../lib/calendars.js';
-import { togglEditProblem } from '../lib/toggl.js';
-import { isMultiDay, lastDay, mergeClean, onDay, rangeProblem } from '../lib/formState.js';
-import { fieldsOf as whenFields, planChange, planOf, slotChoices, withDay, withStart } from '../lib/planFields.js';
-import { createdToastKey, joinParts } from '../lib/uiHelpers.js';
-import { startOnly } from '../lib/gtasktimes.js';
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+    ArrowDown16Regular,
+    ArrowUp16Regular,
+    Checkmark16Regular,
+    Delete20Regular,
+    Dismiss12Regular,
+    Dismiss20Regular,
+    Flag16Regular,
+    Folder16Regular,
+    MoreHorizontal20Regular,
+    Open16Regular,
+    People16Regular,
+    Play16Filled,
+    Stop16Filled,
+    Video16Regular,
+} from "@fluentui/react-icons";
+import { useStore } from "../store/useStore.js";
+import {
+    addMinutes,
+    hm,
+    isDateOnly,
+    parseAny,
+    shiftEnd,
+    ymd,
+} from "../lib/dates.js";
+import {
+    blockMenu,
+    defaultSlotProject,
+    hostsTasks,
+    meetingTasks,
+    noEnd,
+    parseSlot,
+    stepItem,
+    taskTimes,
+} from "../lib/planning.js";
+import { propText } from "../lib/notion.js";
+import { pageKey } from "../lib/facets.js";
+import {
+    DateInput,
+    TimeInput,
+    Field,
+    IconButton,
+    PanelActions,
+    PanelForm,
+    PlaceIcon,
+    Segmented,
+    SidePanel,
+    fmtDate,
+    fmtTime,
+    useBusy,
+    useDuration,
+    useLocale,
+    useMedia,
+    useT,
+} from "./ui.jsx";
+import { BlockMenu } from "./BlockMenu.jsx";
+import {
+    StopPanel,
+    TimerForm,
+    TogglFields,
+    useOpdrachtOptions,
+} from "./Time.jsx";
+import {
+    DeadlineInputs,
+    FilterPanel,
+    PlanInputs,
+    TabFilterPanel,
+    TaskForm,
+} from "./Tasks.jsx";
+import { Settings } from "./Settings.jsx";
+import {
+    canTrackTime,
+    deadlineHasTime,
+    deadlineValue,
+    initialKind,
+    offeredKinds,
+    taskFieldDefs,
+    taskTargets,
+    timerMode,
+} from "../lib/newKinds.js";
+import { search } from "../lib/commands.js";
+import {
+    DESCRIPTION_AUTOSAVE_DELAY_MS,
+    shouldAutoSaveDescription,
+    stopAt,
+    stopAtNextDay,
+} from "../lib/timeTracking.js";
+import {
+    EXTRA_AUTOSAVE_DELAY_MS,
+    changedProperties,
+    initialExtraValues,
+    missingRequired,
+    parsePropertyValue,
+} from "../lib/extraFields.js";
+import {
+    ExtraFields,
+    ExtraInput,
+    useExtraDefs,
+    usePeopleNames,
+} from "./ExtraFields.jsx";
+import { peopleText } from "../lib/people.js";
+import {
+    addGuests,
+    canEditGuests,
+    guestsOf,
+    knownGuests,
+    removeGuest,
+    suggestGuests,
+} from "../lib/guests.js";
+import { mergeGuestLists } from "../lib/contacts.js";
+import { calendarAcct, calendarsByAccount } from "../lib/calendars.js";
+import { togglEditProblem } from "../lib/toggl.js";
+import {
+    isMultiDay,
+    lastDay,
+    mergeClean,
+    onDay,
+    rangeProblem,
+} from "../lib/formState.js";
+import {
+    fieldsOf as whenFields,
+    planChange,
+    planOf,
+    slotChoices,
+    withDay,
+    withStart,
+} from "../lib/planFields.js";
+import { createdToastKey, joinParts } from "../lib/uiHelpers.js";
+import { startOnly } from "../lib/gtasktimes.js";
 
 // One empty list for selectors: a new [] on every call would make React render again and again.
 const NO_ACCOUNTS = [];
 
 /** The calendars of a calendar select, grouped under each Google account's e-mail when there is more than one. */
 function CalendarOptions({ calendars }) {
-  const accounts = useStore((s) => s.accounts.list?.google || NO_ACCOUNTS);
-  const groups = calendarsByAccount(calendars, accounts);
-  const options = (list) =>
-    list.map((c) => (
-      <option key={c.id} value={c.id}>
-        {c.name}
-      </option>
+    const accounts = useStore((s) => s.accounts.list?.google || NO_ACCOUNTS);
+    const groups = calendarsByAccount(calendars, accounts);
+    const options = (list) =>
+        list.map((c) => (
+            <option key={c.id} value={c.id}>
+                {c.name}
+            </option>
+        ));
+    if (groups.length < 2) return options(calendars);
+    return groups.map((g) => (
+        <optgroup key={g.acct} label={g.name || g.acct}>
+            {options(g.calendars)}
+        </optgroup>
     ));
-  if (groups.length < 2) return options(calendars);
-  return groups.map((g) => (
-    <optgroup key={g.acct} label={g.name || g.acct}>
-      {options(g.calendars)}
-    </optgroup>
-  ));
 }
 
 const join = (date, time) => {
-  const [y, m, d] = date.split('-').map(Number);
-  const [h, mi] = (time || '00:00').split(':').map(Number);
-  return new Date(y, m - 1, d, h, mi);
+    const [y, m, d] = date.split("-").map(Number);
+    const [h, mi] = (time || "00:00").split(":").map(Number);
+    return new Date(y, m - 1, d, h, mi);
 };
 
 /**
@@ -60,76 +165,137 @@ const join = (date, time) => {
  * fields (the panel keeps its save button off meanwhile, see rangeProblem). An open range (a
  * running timer) shows `endField` next to the start instead of the end.
  */
-function TimeFields({ value, onChange, allowAllDay = true, open = false, fromLabel, toLabel, endField = null }) {
-  const t = useT();
-  const errorId = useId();
-  const { start, end, allDay } = value;
-  const set = (patch) => onChange({ ...value, ...patch });
-  const multi = !open && isMultiDay(value);
-  const problem = rangeProblem({ start, end, allDay, open });
-  const described = problem ? errorId : undefined;
-  return (
-    <div className="stack" style={{ gap: 8 }}>
-      <div className="grid2">
-        <Field label={t('event.date')}>
-          <DateInput
-            value={ymd(start)}
-            onChange={(v) => {
-              if (!v) return;
-              const s = join(v, hm(start));
-              set({ start: s, end: shiftEnd(start, end, s) });
-            }}
-          />
-        </Field>
-        {!allDay && (
-          <div className="row" style={{ alignItems: 'flex-end' }}>
-            <Field label={fromLabel || t('event.from')}>
-              <TimeInput
-                value={hm(start)}
-                onChange={(v) => {
-                  if (!v) return;
-                  const s = join(ymd(start), v);
-                  set({ start: s, end: new Date(s.getTime() + (end - start)) });
-                }}
-              />
-            </Field>
-            {!open && (
-              <Field label={toLabel || t('event.to')}>
-                <TimeInput value={hm(end)} aria-invalid={!!problem || undefined} aria-describedby={described} onChange={(v) => v && set({ end: join(ymd(multi ? end : start), v) })} />
-              </Field>
+function TimeFields({
+    value,
+    onChange,
+    allowAllDay = true,
+    open = false,
+    fromLabel,
+    toLabel,
+    endField = null,
+}) {
+    const t = useT();
+    const errorId = useId();
+    const { start, end, allDay } = value;
+    const set = (patch) => onChange({ ...value, ...patch });
+    const multi = !open && isMultiDay(value);
+    const problem = rangeProblem({ start, end, allDay, open });
+    const described = problem ? errorId : undefined;
+    return (
+        <div className="stack" style={{ gap: 8 }}>
+            <div className="grid2">
+                <Field label={t("event.date")}>
+                    <DateInput
+                        value={ymd(start)}
+                        onChange={(v) => {
+                            if (!v) return;
+                            const s = join(v, hm(start));
+                            set({ start: s, end: shiftEnd(start, end, s) });
+                        }}
+                    />
+                </Field>
+                {!allDay && (
+                    <div className="row" style={{ alignItems: "flex-end" }}>
+                        <Field label={fromLabel || t("event.from")}>
+                            <TimeInput
+                                value={hm(start)}
+                                onChange={(v) => {
+                                    if (!v) return;
+                                    const s = join(ymd(start), v);
+                                    set({
+                                        start: s,
+                                        end: new Date(
+                                            s.getTime() + (end - start),
+                                        ),
+                                    });
+                                }}
+                            />
+                        </Field>
+                        {!open && (
+                            <Field label={toLabel || t("event.to")}>
+                                <TimeInput
+                                    value={hm(end)}
+                                    aria-invalid={!!problem || undefined}
+                                    aria-describedby={described}
+                                    onChange={(v) =>
+                                        v &&
+                                        set({
+                                            end: join(
+                                                ymd(multi ? end : start),
+                                                v,
+                                            ),
+                                        })
+                                    }
+                                />
+                            </Field>
+                        )}
+                        {open && endField}
+                    </div>
+                )}
+                {multi && (
+                    <Field label={t("event.endDate")}>
+                        <DateInput
+                            value={ymd(allDay ? lastDay(end) : end)}
+                            min={ymd(start)}
+                            aria-invalid={!!problem || undefined}
+                            aria-describedby={described}
+                            onChange={(v) => {
+                                if (!v) return;
+                                const day = onDay(end, v);
+                                set({
+                                    end: allDay
+                                        ? new Date(
+                                              day.getFullYear(),
+                                              day.getMonth(),
+                                              day.getDate() + 1,
+                                          )
+                                        : day,
+                                });
+                            }}
+                        />
+                    </Field>
+                )}
+            </div>
+            {problem && (
+                <p
+                    id={errorId}
+                    className="error-line"
+                    role="alert"
+                    style={{ margin: 0 }}
+                >
+                    {t("event.endBeforeStart")}
+                </p>
             )}
-            {open && endField}
-          </div>
-        )}
-        {multi && (
-          <Field label={t('event.endDate')}>
-            <DateInput
-              value={ymd(allDay ? lastDay(end) : end)}
-              min={ymd(start)}
-              aria-invalid={!!problem || undefined}
-              aria-describedby={described}
-              onChange={(v) => {
-                if (!v) return;
-                const day = onDay(end, v);
-                set({ end: allDay ? new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1) : day });
-              }}
-            />
-          </Field>
-        )}
-      </div>
-      {problem && (
-        <p id={errorId} className="error-line" role="alert" style={{ margin: 0 }}>
-          {t('event.endBeforeStart')}
-        </p>
-      )}
-      {allowAllDay && (
-        <label className="check">
-          <input type="checkbox" checked={allDay} onChange={(e) => set({ allDay: e.target.checked, end: e.target.checked ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1) : addMinutes(join(ymd(start), '09:00'), 60), start: e.target.checked ? new Date(start.getFullYear(), start.getMonth(), start.getDate()) : join(ymd(start), '09:00') })} />
-          {t('event.allDay')}
-        </label>
-      )}
-    </div>
-  );
+            {allowAllDay && (
+                <label className="check">
+                    <input
+                        type="checkbox"
+                        checked={allDay}
+                        onChange={(e) =>
+                            set({
+                                allDay: e.target.checked,
+                                end: e.target.checked
+                                    ? new Date(
+                                          start.getFullYear(),
+                                          start.getMonth(),
+                                          start.getDate() + 1,
+                                      )
+                                    : addMinutes(join(ymd(start), "09:00"), 60),
+                                start: e.target.checked
+                                    ? new Date(
+                                          start.getFullYear(),
+                                          start.getMonth(),
+                                          start.getDate(),
+                                      )
+                                    : join(ymd(start), "09:00"),
+                            })
+                        }
+                    />
+                    {t("event.allDay")}
+                </label>
+            )}
+        </div>
+    );
 }
 
 /**
@@ -137,101 +303,156 @@ function TimeFields({ value, onChange, allowAllDay = true, open = false, fromLab
  * and suggestions from the guests of the loaded events and your Google Contacts.
  */
 function GuestEditor({ guests, onChange, own }) {
-  const t = useT();
-  const events = useStore((s) => s.events);
-  const contacts = useStore((s) => s.contacts);
-  useEffect(() => {
-    useStore.getState().loadContacts();
-  }, []);
-  const known = useMemo(() => mergeGuestLists(knownGuests(events), contacts.list), [events, contacts.list]);
-  const [text, setText] = useState('');
-  const [error, setError] = useState('');
-  const listId = useId();
-  const suggestions = suggestGuests(known, text, { exclude: guests, own });
-  const commit = (value) => {
-    if (!value.trim()) return;
-    const { list, rest } = addGuests(guests, value, { own, known });
-    if (list.length !== guests.length) onChange(list);
-    setText(rest);
-    setError(rest ? t('guests.invalid', { text: rest }) : '');
-  };
-  return (
-    <div className="field">
-      <span className="field-label row" style={{ gap: 6 }}>
-        <People16Regular aria-hidden="true" /> {t('guests.label')}
-      </span>
-      {guests.length > 0 && (
-        <ul className="guest-chips">
-          {guests.map((g) => (
-            <li key={g.email} className="guest-chip">
-              <span title={g.name ? `${g.name} <${g.email}>` : g.email}>{g.name || g.email}</span>
-              <IconButton label={t('guests.remove', { name: g.name || g.email })} onClick={() => onChange(removeGuest(guests, g.email))}>
-                <Dismiss12Regular />
-              </IconButton>
-            </li>
-          ))}
-        </ul>
-      )}
-      <input
-        className="input"
-        type="text"
-        inputMode="email"
-        autoComplete="off"
-        spellCheck={false}
-        list={listId}
-        placeholder={t('guests.add')}
-        aria-label={t('guests.add')}
-        value={text}
-        onChange={(e) => {
-          const v = e.target.value;
-          const picked = !e.nativeEvent.inputType || e.nativeEvent.inputType === 'insertReplacementText';
-          setError('');
-          if (/[,;]/.test(v) || (picked && suggestions.some((g) => g.email === v))) commit(v);
-          else setText(v);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            commit(text);
-          } else if (e.key === 'Backspace' && !text && guests.length) onChange(guests.slice(0, -1));
-        }}
-        onBlur={() => commit(text)}
-      />
-      <datalist id={listId}>
-        {suggestions.map((g) => (
-          <option key={g.email} value={g.email} label={g.name || undefined} />
-        ))}
-      </datalist>
-      {error && <p className="error-line" role="alert" style={{ margin: 0 }}>{error}</p>}
-      {contacts.reauth && (
-        <p className="muted small row" style={{ margin: 0, gap: 6, flexWrap: 'wrap' }}>
-          {t('guests.contactsReauth')}
-          <button type="button" className="btn subtle small" onClick={() => useStore.getState().signIn('google')}>
-            {t('gtasks.signInAgain')}
-          </button>
-        </p>
-      )}
-    </div>
-  );
+    const t = useT();
+    const events = useStore((s) => s.events);
+    const contacts = useStore((s) => s.contacts);
+    useEffect(() => {
+        useStore.getState().loadContacts();
+    }, []);
+    const known = useMemo(
+        () => mergeGuestLists(knownGuests(events), contacts.list),
+        [events, contacts.list],
+    );
+    const [text, setText] = useState("");
+    const [error, setError] = useState("");
+    const listId = useId();
+    const suggestions = suggestGuests(known, text, { exclude: guests, own });
+    const commit = (value) => {
+        if (!value.trim()) return;
+        const { list, rest } = addGuests(guests, value, { own, known });
+        if (list.length !== guests.length) onChange(list);
+        setText(rest);
+        setError(rest ? t("guests.invalid", { text: rest }) : "");
+    };
+    return (
+        <div className="field">
+            <span className="field-label row" style={{ gap: 6 }}>
+                <People16Regular aria-hidden="true" /> {t("guests.label")}
+            </span>
+            {guests.length > 0 && (
+                <ul className="guest-chips">
+                    {guests.map((g) => (
+                        <li key={g.email} className="guest-chip">
+                            <span
+                                title={
+                                    g.name ? `${g.name} <${g.email}>` : g.email
+                                }
+                            >
+                                {g.name || g.email}
+                            </span>
+                            <IconButton
+                                label={t("guests.remove", {
+                                    name: g.name || g.email,
+                                })}
+                                onClick={() =>
+                                    onChange(removeGuest(guests, g.email))
+                                }
+                            >
+                                <Dismiss12Regular />
+                            </IconButton>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            <input
+                className="input"
+                type="text"
+                inputMode="email"
+                autoComplete="off"
+                spellCheck={false}
+                list={listId}
+                placeholder={t("guests.add")}
+                aria-label={t("guests.add")}
+                value={text}
+                onChange={(e) => {
+                    const v = e.target.value;
+                    const picked =
+                        !e.nativeEvent.inputType ||
+                        e.nativeEvent.inputType === "insertReplacementText";
+                    setError("");
+                    if (
+                        /[,;]/.test(v) ||
+                        (picked && suggestions.some((g) => g.email === v))
+                    )
+                        commit(v);
+                    else setText(v);
+                }}
+                onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                        e.preventDefault();
+                        commit(text);
+                    } else if (e.key === "Backspace" && !text && guests.length)
+                        onChange(guests.slice(0, -1));
+                }}
+                onBlur={() => commit(text)}
+            />
+            <datalist id={listId}>
+                {suggestions.map((g) => (
+                    <option
+                        key={g.email}
+                        value={g.email}
+                        label={g.name || undefined}
+                    />
+                ))}
+            </datalist>
+            {error && (
+                <p className="error-line" role="alert" style={{ margin: 0 }}>
+                    {error}
+                </p>
+            )}
+            {contacts.reauth && (
+                <p
+                    className="muted small row"
+                    style={{ margin: 0, gap: 6, flexWrap: "wrap" }}
+                >
+                    {t("guests.contactsReauth")}
+                    <button
+                        type="button"
+                        className="btn subtle small"
+                        onClick={() => useStore.getState().signIn("google")}
+                    >
+                        {t("gtasks.signInAgain")}
+                    </button>
+                </p>
+            )}
+        </div>
+    );
 }
 
 function TaskPicker({ exclude, onPick, label }) {
-  const t = useT();
-  const tasks = useStore((s) => s.tasks);
-  // A slot or meeting gives the task its time: only tasks whose time Planner can write.
-  const list = useMemo(() => Object.values(tasks).flatMap((v) => v.list).filter((x) => !exclude.includes(x.key) && useStore.getState().planAccess(x) === 'all'), [tasks, exclude]);
-  return (
-    <Field label={label}>
-      <select className="input" value="" onChange={(e) => e.target.value && onPick(list.find((x) => x.key === e.target.value))}>
-        <option value="">{t('slot.chooseTask')}</option>
-        {list.map((x) => (
-          <option key={x.key} value={x.key}>
-            {x.title}
-          </option>
-        ))}
-      </select>
-    </Field>
-  );
+    const t = useT();
+    const tasks = useStore((s) => s.tasks);
+    // A slot or meeting gives the task its time: only tasks whose time Planner can write.
+    const list = useMemo(
+        () =>
+            Object.values(tasks)
+                .flatMap((v) => v.list)
+                .filter(
+                    (x) =>
+                        !exclude.includes(x.key) &&
+                        useStore.getState().planAccess(x) === "all",
+                ),
+        [tasks, exclude],
+    );
+    return (
+        <Field label={label}>
+            <select
+                className="input"
+                value=""
+                onChange={(e) =>
+                    e.target.value &&
+                    onPick(list.find((x) => x.key === e.target.value))
+                }
+            >
+                <option value="">{t("slot.chooseTask")}</option>
+                {list.map((x) => (
+                    <option key={x.key} value={x.key}>
+                        {x.title}
+                    </option>
+                ))}
+            </select>
+        </Field>
+    );
 }
 
 /**
@@ -239,514 +460,1129 @@ function TaskPicker({ exclude, onPick, label }) {
  * drag in the calendar) and remove. Both kinds use the same list.
  */
 function LinkedTasks({ items, onOpen, onReorder, onRemove }) {
-  const t = useT();
-  return (
-    <ol className="list linked-tasks">
-      {items.map((it, i) => (
-        <li key={it.key} className="list-row">
-          <span className="muted small linked-num">{i + 1}.</span>
-          <button type="button" className="btn subtle grow" style={{ justifyContent: 'flex-start', minWidth: 0 }} onClick={() => onOpen(it)}>
-            <span className="ellipsis">{it.title || t('slot.unknownTask')}</span>
-          </button>
-          <IconButton label={t('slot.up')} disabled={i === 0} onClick={() => onReorder(stepItem(items, i, -1))}>
-            <ArrowUp16Regular />
-          </IconButton>
-          <IconButton label={t('slot.down')} disabled={i === items.length - 1} onClick={() => onReorder(stepItem(items, i, 1))}>
-            <ArrowDown16Regular />
-          </IconButton>
-          <IconButton label={t('slot.remove')} onClick={() => onRemove(it)}>
-            <Dismiss20Regular />
-          </IconButton>
-        </li>
-      ))}
-    </ol>
-  );
+    const t = useT();
+    return (
+        <ol className="list linked-tasks">
+            {items.map((it, i) => (
+                <li key={it.key} className="list-row">
+                    <span className="muted small linked-num">{i + 1}.</span>
+                    <button
+                        type="button"
+                        className="btn subtle grow"
+                        style={{ justifyContent: "flex-start", minWidth: 0 }}
+                        onClick={() => onOpen(it)}
+                    >
+                        <span className="ellipsis">
+                            {it.title || t("slot.unknownTask")}
+                        </span>
+                    </button>
+                    <IconButton
+                        label={t("slot.up")}
+                        disabled={i === 0}
+                        onClick={() => onReorder(stepItem(items, i, -1))}
+                    >
+                        <ArrowUp16Regular />
+                    </IconButton>
+                    <IconButton
+                        label={t("slot.down")}
+                        disabled={i === items.length - 1}
+                        onClick={() => onReorder(stepItem(items, i, 1))}
+                    >
+                        <ArrowDown16Regular />
+                    </IconButton>
+                    <IconButton
+                        label={t("slot.remove")}
+                        onClick={() => onRemove(it)}
+                    >
+                        <Dismiss20Regular />
+                    </IconButton>
+                </li>
+            ))}
+        </ol>
+    );
 }
 
 function EventPanel({ calId, id, onClose }) {
-  const t = useT();
-  const locale = useLocale();
-  const ev = useStore((s) => s.events.find((e) => e.calId === calId && e.id === id));
-  const calendars = useStore((s) => s.calendars);
-  const settings = useStore((s) => s.settings);
-  const meetings = useStore((s) => s.planning.meetings);
-  const tasksMap = useStore((s) => s.tasks);
-  const { saveEvent, deleteEvent, respond, slotItems, reorderSlot, removeFromSlot, addToSlot, writeSlot, linkMeeting, unlinkMeeting, reorderMeeting, openPanel, ownAddresses, platform } = useStore.getState();
-  const [form, setForm] = useState(null);
-  // The block menu's actions, also here (the calendar opens them with a right-click).
-  const [more, setMore] = useState(null);
-  const moreBtn = useRef(null);
-  const [busy, run] = useBusy();
-  // Fields changed here and not saved yet: a reload (the 60 s poll) never overwrites them.
-  const dirty = useRef(new Set());
-  useEffect(() => {
-    if (ev) setForm((f) => mergeClean(f, { title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, calId: ev.calId, transparency: ev.transparency, description: ev.description, guests: guestsOf(ev.rawAttendees), project: parseSlot(ev.description, ev.title).project || '' }, dirty.current));
-  }, [ev]);
-  const edit = (patch) => {
-    for (const k of Object.keys(patch)) dirty.current.add(k);
-    setForm((f) => ({ ...f, ...patch }));
-  };
-  if (!ev || !form) return <SidePanel title={t('event.title')} onClose={onClose}><p className="muted">{t('event.gone')}</p></SidePanel>;
-  const cal = calendars.find((c) => c.id === ev.calId);
-  const isSlot = ev.calId === settings.slotCal && !ev.hasGuests && !ev.allDay;
-  const canEdit = (cal ? cal.writable : true) && (ev.organizerSelf || !ev.hasGuests);
-  // An event moves only between calendars of its own Google account.
-  const writable = calendars.filter((c) => c.writable && (c.acct || 'main') === calendarAcct(calendars, ev.calId));
-  const byKey = Object.fromEntries(Object.values(tasksMap).flatMap((v) => v.list).map((x) => [x.key, x]));
-  // Every event but a slot can hold linked tasks (planning.meetings), with or without guests.
-  const hosts = hostsTasks(ev, settings.slotCal);
-  const linked = hosts ? meetingTasks(meetings, ev, byKey) : [];
-  const items = isSlot ? slotItems(ev) : [];
-  const projectName = isSlot ? parseSlot(ev.description, ev.title).project : null;
-  const amAttendee = ev.attendees.some((a) => a.self) && !ev.organizerSelf;
-  const guestCount = ev.attendees.filter((a) => !a.self).length;
-  // Guests are edited only on your own events (an invitation keeps its list and RSVP), never in the slot calendar.
-  const editGuests = canEdit && ev.calId !== settings.slotCal && canEditGuests({ organizerSelf: ev.organizerSelf, hasGuests: ev.hasGuests });
-  const own = [...ownAddresses(form.calId), ...ev.attendees.filter((a) => a.self).map((a) => a.email)];
-  const problem = canEdit ? rangeProblem(form) : null;
-  const save = () =>
-    run(async () => {
-      if (problem) return;
-      const changes = { title: form.title, transparency: form.transparency, calId: form.calId };
-      if (editGuests) changes.guests = form.guests;
-      if (form.start.getTime() !== ev.start.getTime() || form.end.getTime() !== ev.end.getTime() || form.allDay !== ev.allDay) Object.assign(changes, { start: form.start, end: form.end, allDay: form.allDay });
-      if (!isSlot && form.description !== ev.description) changes.description = form.description;
-      const saved = await saveEvent(ev, changes);
-      if (!saved) return;
-      // A slot's project is its name: written with Bewaren like every other field of the panel.
-      if (isSlot && form.project !== (projectName || '') && !(await writeSlot(saved === true ? ev : saved, items, form.project))) return;
-      dirty.current.clear();
-    });
-  const kind = isSlot ? t('kind.slot') : ev.hasGuests ? t('kind.meeting') : t('kind.event');
-  const { splitSlot, fitSlot } = useStore.getState();
-  const menuRun = {
-    convert: () => openPanel({ type: 'asSlot', mode: 'convert', calId: ev.calId, id: ev.id }),
-    clone: () => openPanel({ type: 'asSlot', mode: 'clone', calId: ev.calId, id: ev.id }),
-    split: () => splitSlot(ev),
-    fit: () => fitSlot(ev),
-  };
-  const menuItems = blockMenu({ kind: isSlot ? 'slot' : ev.hasGuests ? 'meeting' : 'event', allDay: ev.allDay, recurring: !!ev.recurringEventId, writable: canEdit, tasks: items.length }).map((a) => ({ id: a, label: t(`menu.${a}`), run: menuRun[a] }));
-  return (
-    <SidePanel
-      title={kind}
-      onClose={onClose}
-    >
-      <PanelActions
-        more={
-          <>
-            {ev.htmlLink && (
-              <IconButton label={t('event.openGoogle')} onClick={() => platform.openExternal(ev.htmlLink)}>
-                <Open16Regular />
-              </IconButton>
+    const t = useT();
+    const locale = useLocale();
+    const ev = useStore((s) =>
+        s.events.find((e) => e.calId === calId && e.id === id),
+    );
+    const calendars = useStore((s) => s.calendars);
+    const settings = useStore((s) => s.settings);
+    const meetings = useStore((s) => s.planning.meetings);
+    const tasksMap = useStore((s) => s.tasks);
+    const {
+        saveEvent,
+        deleteEvent,
+        respond,
+        slotItems,
+        reorderSlot,
+        removeFromSlot,
+        addToSlot,
+        writeSlot,
+        linkMeeting,
+        unlinkMeeting,
+        reorderMeeting,
+        openPanel,
+        ownAddresses,
+        platform,
+    } = useStore.getState();
+    const [form, setForm] = useState(null);
+    // The block menu's actions, also here (the calendar opens them with a right-click).
+    const [more, setMore] = useState(null);
+    const moreBtn = useRef(null);
+    const [busy, run] = useBusy();
+    // Fields changed here and not saved yet: a reload (the 60 s poll) never overwrites them.
+    const dirty = useRef(new Set());
+    useEffect(() => {
+        if (ev)
+            setForm((f) =>
+                mergeClean(
+                    f,
+                    {
+                        title: ev.title,
+                        start: ev.start,
+                        end: ev.end,
+                        allDay: ev.allDay,
+                        calId: ev.calId,
+                        transparency: ev.transparency,
+                        description: ev.description,
+                        guests: guestsOf(ev.rawAttendees),
+                        project:
+                            parseSlot(ev.description, ev.title).project || "",
+                    },
+                    dirty.current,
+                ),
+            );
+    }, [ev]);
+    const edit = (patch) => {
+        for (const k of Object.keys(patch)) dirty.current.add(k);
+        setForm((f) => ({ ...f, ...patch }));
+    };
+    if (!ev || !form)
+        return (
+            <SidePanel title={t("event.title")} onClose={onClose}>
+                <p className="muted">{t("event.gone")}</p>
+            </SidePanel>
+        );
+    const cal = calendars.find((c) => c.id === ev.calId);
+    const isSlot = ev.calId === settings.slotCal && !ev.hasGuests && !ev.allDay;
+    const canEdit =
+        (cal ? cal.writable : true) && (ev.organizerSelf || !ev.hasGuests);
+    // An event moves only between calendars of its own Google account.
+    const writable = calendars.filter(
+        (c) =>
+            c.writable &&
+            (c.acct || "main") === calendarAcct(calendars, ev.calId),
+    );
+    const byKey = Object.fromEntries(
+        Object.values(tasksMap)
+            .flatMap((v) => v.list)
+            .map((x) => [x.key, x]),
+    );
+    // Every event but a slot can hold linked tasks (planning.meetings), with or without guests.
+    const hosts = hostsTasks(ev, settings.slotCal);
+    const linked = hosts ? meetingTasks(meetings, ev, byKey) : [];
+    const items = isSlot ? slotItems(ev) : [];
+    const projectName = isSlot
+        ? parseSlot(ev.description, ev.title).project
+        : null;
+    const amAttendee = ev.attendees.some((a) => a.self) && !ev.organizerSelf;
+    const guestCount = ev.attendees.filter((a) => !a.self).length;
+    // Guests are edited only on your own events (an invitation keeps its list and RSVP), never in the slot calendar.
+    const editGuests =
+        canEdit &&
+        ev.calId !== settings.slotCal &&
+        canEditGuests({
+            organizerSelf: ev.organizerSelf,
+            hasGuests: ev.hasGuests,
+        });
+    const own = [
+        ...ownAddresses(form.calId),
+        ...ev.attendees.filter((a) => a.self).map((a) => a.email),
+    ];
+    const problem = canEdit ? rangeProblem(form) : null;
+    const save = () =>
+        run(async () => {
+            if (problem) return;
+            const changes = {
+                title: form.title,
+                transparency: form.transparency,
+                calId: form.calId,
+            };
+            if (editGuests) changes.guests = form.guests;
+            if (
+                form.start.getTime() !== ev.start.getTime() ||
+                form.end.getTime() !== ev.end.getTime() ||
+                form.allDay !== ev.allDay
+            )
+                Object.assign(changes, {
+                    start: form.start,
+                    end: form.end,
+                    allDay: form.allDay,
+                });
+            if (!isSlot && form.description !== ev.description)
+                changes.description = form.description;
+            const saved = await saveEvent(ev, changes);
+            if (!saved) return;
+            // A slot's project is its name: written with Bewaren like every other field of the panel.
+            if (
+                isSlot &&
+                form.project !== (projectName || "") &&
+                !(await writeSlot(
+                    saved === true ? ev : saved,
+                    items,
+                    form.project,
+                ))
+            )
+                return;
+            dirty.current.clear();
+        });
+    const kind = isSlot
+        ? t("kind.slot")
+        : ev.hasGuests
+          ? t("kind.meeting")
+          : t("kind.event");
+    const { splitSlot, fitSlot } = useStore.getState();
+    const menuRun = {
+        convert: () =>
+            openPanel({
+                type: "asSlot",
+                mode: "convert",
+                calId: ev.calId,
+                id: ev.id,
+            }),
+        clone: () =>
+            openPanel({
+                type: "asSlot",
+                mode: "clone",
+                calId: ev.calId,
+                id: ev.id,
+            }),
+        split: () => splitSlot(ev),
+        fit: () => fitSlot(ev),
+    };
+    const menuItems = blockMenu({
+        kind: isSlot ? "slot" : ev.hasGuests ? "meeting" : "event",
+        allDay: ev.allDay,
+        recurring: !!ev.recurringEventId,
+        writable: canEdit,
+        tasks: items.length,
+    }).map((a) => ({ id: a, label: t(`menu.${a}`), run: menuRun[a] }));
+    return (
+        <SidePanel title={kind} onClose={onClose}>
+            <PanelActions
+                more={
+                    <>
+                        {ev.htmlLink && (
+                            <IconButton
+                                label={t("event.openGoogle")}
+                                onClick={() =>
+                                    platform.openExternal(ev.htmlLink)
+                                }
+                            >
+                                <Open16Regular />
+                            </IconButton>
+                        )}
+                        {menuItems.length > 0 && (
+                            <IconButton
+                                label={t("menu.more")}
+                                aria-haspopup="menu"
+                                aria-expanded={!!more}
+                                ref={moreBtn}
+                                onClick={(e) => {
+                                    const r =
+                                        e.currentTarget.getBoundingClientRect();
+                                    setMore({ x: r.left, y: r.top });
+                                }}
+                            >
+                                <MoreHorizontal20Regular />
+                            </IconButton>
+                        )}
+                        {more && (
+                            <BlockMenu
+                                at={more}
+                                items={menuItems}
+                                label={kind}
+                                onClose={(back) => {
+                                    setMore(null);
+                                    if (back) moreBtn.current?.focus();
+                                }}
+                            />
+                        )}
+                    </>
+                }
+                danger={
+                    canEdit && (
+                        <IconButton
+                            label={t("common.delete")}
+                            className="icon-btn danger"
+                            onClick={() => deleteEvent(ev)}
+                        >
+                            <Delete20Regular />
+                        </IconButton>
+                    )
+                }
+            >
+                {canEdit && (
+                    <button
+                        type="button"
+                        className="btn primary"
+                        disabled={busy || !!problem}
+                        aria-busy={busy || undefined}
+                        onClick={save}
+                    >
+                        {t("common.save")}
+                    </button>
+                )}
+            </PanelActions>
+            {/* A slot's name is its project's: the project is chosen instead. */}
+            {!isSlot && (
+                <Field label={t("event.name")}>
+                    <input
+                        className="input"
+                        value={form.title}
+                        disabled={!canEdit}
+                        onChange={(e) => edit({ title: e.target.value })}
+                    />
+                </Field>
             )}
-            {menuItems.length > 0 && (
-              <IconButton
-                label={t('menu.more')}
-                aria-haspopup="menu"
-                aria-expanded={!!more}
-                ref={moreBtn}
-                onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  setMore({ x: r.left, y: r.top });
-                }}
-              >
-                <MoreHorizontal20Regular />
-              </IconButton>
+            {isSlot && (
+                <Field label={t("task.project")} icon={<Folder16Regular />}>
+                    <select
+                        className="input"
+                        value={form.project}
+                        onChange={(e) => edit({ project: e.target.value })}
+                    >
+                        {!settings.projects.some(
+                            (p) => p.name === projectName,
+                        ) && (
+                            <option value={projectName || ""}>
+                                {projectName || t("slot.noProject")}
+                            </option>
+                        )}
+                        {settings.projects.map((p) => (
+                            <option key={p.id} value={p.name}>
+                                {p.name}
+                            </option>
+                        ))}
+                    </select>
+                </Field>
             )}
-            {more && (
-              <BlockMenu
-                at={more}
-                items={menuItems}
-                label={kind}
-                onClose={(back) => {
-                  setMore(null);
-                  if (back) moreBtn.current?.focus();
-                }}
-              />
+            {canEdit ? (
+                <TimeFields
+                    value={form}
+                    onChange={(v) =>
+                        edit({ start: v.start, end: v.end, allDay: v.allDay })
+                    }
+                    allowAllDay={!isSlot}
+                />
+            ) : (
+                <p style={{ margin: 0 }}>
+                    {ev.allDay
+                        ? ev.start.toLocaleDateString(locale, {
+                              weekday: "long",
+                              day: "numeric",
+                              month: "long",
+                          })
+                        : `${ev.start.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" })}, ${fmtTime(ev.start)} – ${fmtTime(ev.end)}`}
+                </p>
             )}
-          </>
-        }
-        danger={
-          canEdit && (
-            <IconButton label={t('common.delete')} className="icon-btn danger" onClick={() => deleteEvent(ev)}>
-              <Delete20Regular />
-            </IconButton>
-          )
-        }
-      >
-        {canEdit && (
-          <button type="button" className="btn primary" disabled={busy || !!problem} aria-busy={busy || undefined} onClick={save}>
-            {t('common.save')}
-          </button>
-        )}
-      </PanelActions>
-      {/* A slot's name is its project's: the project is chosen instead. */}
-      {!isSlot && (
-        <Field label={t('event.name')}>
-          <input className="input" value={form.title} disabled={!canEdit} onChange={(e) => edit({ title: e.target.value })} />
-        </Field>
-      )}
-      {isSlot && (
-        <Field label={t('task.project')}>
-          <select className="input" value={form.project} onChange={(e) => edit({ project: e.target.value })}>
-            {!settings.projects.some((p) => p.name === projectName) && <option value={projectName || ''}>{projectName || t('slot.noProject')}</option>}
-            {settings.projects.map((p) => (
-              <option key={p.id} value={p.name}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-      {canEdit ? <TimeFields value={form} onChange={(v) => edit({ start: v.start, end: v.end, allDay: v.allDay })} allowAllDay={!isSlot} /> : <p style={{ margin: 0 }}>{ev.allDay ? ev.start.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' }) : `${ev.start.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}, ${fmtTime(ev.start)} – ${fmtTime(ev.end)}`}</p>}
-      {canEdit && (
-        <div className="grid2">
-          <Field label={t('event.calendar')}>
-            <select className="input" value={form.calId} onChange={(e) => edit({ calId: e.target.value })} disabled={ev.hasGuests && !ev.organizerSelf}>
-              <CalendarOptions calendars={writable} />
-            </select>
-          </Field>
-          <div className="field">
-            <span className="field-label">{t('event.showAs')}</span>
-            <Segmented label={t('event.showAs')} value={form.transparency} options={[['opaque', t('event.busy')], ['transparent', t('event.free')]]} onChange={(v) => edit({ transparency: v })} />
-          </div>
-        </div>
-      )}
-      {ev.joinLink && (
-        <button type="button" className="btn" onClick={() => platform.openExternal(ev.joinLink)} style={{ alignSelf: 'flex-start' }}>
-          <Video16Regular /> {t('event.join')}
-        </button>
-      )}
-      {amAttendee && (
-        <div className="field">
-          <span className="field-label">{t('event.going')}</span>
-          <Segmented label={t('event.going')} value={ev.selfResponse} options={[['accepted', t('rsvp.yes')], ['declined', t('rsvp.no')], ['tentative', t('rsvp.maybe')]]} onChange={(v) => respond(ev, v)} />
-        </div>
-      )}
-      {editGuests ? <GuestEditor guests={form.guests} onChange={(guests) => edit({ guests })} own={own} /> : ev.hasGuests && <p className="muted small" style={{ margin: 0 }}>{guestCount === 1 ? t('event.guests1') : t('event.guests', { n: guestCount })}</p>}
-      {!isSlot && canEdit && (
-        <Field label={t('event.description')}>
-          <textarea className="input" value={form.description} onChange={(e) => edit({ description: e.target.value })} />
-        </Field>
-      )}
-      {isSlot && (
-        <section className="stack" style={{ gap: 8 }}>
-          <h3 className="section-title">{t('slot.tasks')}</h3>
-          {items.length ? (
-            <LinkedTasks items={items} onOpen={(it) => it.task && openPanel({ type: 'task', key: it.key })} onReorder={(list) => reorderSlot(ev, list)} onRemove={(it) => removeFromSlot(it.task || it, ev)} />
-          ) : (
-            <p className="muted" style={{ margin: 0 }}>{t('slot.empty')}</p>
-          )}
-          <TaskPicker exclude={items.map((x) => x.key)} onPick={(task) => addToSlot(task, ev, items.length)} label={t('slot.add')} />
-        </section>
-      )}
-      {hosts && (
-        <section className="stack" style={{ gap: 8 }}>
-          <h3 className="section-title">
-            {t('meeting.tasks')} <PlaceIcon place="planner" />
-          </h3>
-          {linked.length ? (
-            <LinkedTasks items={linked} onOpen={(task) => openPanel({ type: 'task', key: task.key })} onReorder={(list) => reorderMeeting(ev, list.map((x) => x.key))} onRemove={(task) => unlinkMeeting(task.key)} />
-          ) : (
-            <p className="muted" style={{ margin: 0 }}>{t('meeting.empty')}</p>
-          )}
-          <TaskPicker exclude={linked.map((x) => x.key)} onPick={(task) => linkMeeting(task, ev)} label={t('meeting.add')} />
-        </section>
-      )}
-    </SidePanel>
-  );
+            {canEdit && (
+                <div className="grid2">
+                    <Field label={t("event.calendar")}>
+                        <select
+                            className="input"
+                            value={form.calId}
+                            onChange={(e) => edit({ calId: e.target.value })}
+                            disabled={ev.hasGuests && !ev.organizerSelf}
+                        >
+                            <CalendarOptions calendars={writable} />
+                        </select>
+                    </Field>
+                    <div className="field">
+                        <span className="field-label">{t("event.showAs")}</span>
+                        <Segmented
+                            label={t("event.showAs")}
+                            value={form.transparency}
+                            options={[
+                                ["opaque", t("event.busy")],
+                                ["transparent", t("event.free")],
+                            ]}
+                            onChange={(v) => edit({ transparency: v })}
+                        />
+                    </div>
+                </div>
+            )}
+            {ev.joinLink && (
+                <button
+                    type="button"
+                    className="btn"
+                    onClick={() => platform.openExternal(ev.joinLink)}
+                    style={{ alignSelf: "flex-start" }}
+                >
+                    <Video16Regular /> {t("event.join")}
+                </button>
+            )}
+            {amAttendee && (
+                <div className="field">
+                    <span className="field-label">{t("event.going")}</span>
+                    <Segmented
+                        label={t("event.going")}
+                        value={ev.selfResponse}
+                        options={[
+                            ["accepted", t("rsvp.yes")],
+                            ["declined", t("rsvp.no")],
+                            ["tentative", t("rsvp.maybe")],
+                        ]}
+                        onChange={(v) => respond(ev, v)}
+                    />
+                </div>
+            )}
+            {editGuests ? (
+                <GuestEditor
+                    guests={form.guests}
+                    onChange={(guests) => edit({ guests })}
+                    own={own}
+                />
+            ) : (
+                ev.hasGuests && (
+                    <p className="muted small" style={{ margin: 0 }}>
+                        {guestCount === 1
+                            ? t("event.guests1")
+                            : t("event.guests", { n: guestCount })}
+                    </p>
+                )
+            )}
+            {!isSlot && canEdit && (
+                <Field label={t("event.description")}>
+                    <textarea
+                        className="input"
+                        value={form.description}
+                        onChange={(e) => edit({ description: e.target.value })}
+                    />
+                </Field>
+            )}
+            {isSlot && (
+                <section className="stack" style={{ gap: 8 }}>
+                    <h3 className="section-title">{t("slot.tasks")}</h3>
+                    {items.length ? (
+                        <LinkedTasks
+                            items={items}
+                            onOpen={(it) =>
+                                it.task &&
+                                openPanel({ type: "task", key: it.key })
+                            }
+                            onReorder={(list) => reorderSlot(ev, list)}
+                            onRemove={(it) => removeFromSlot(it.task || it, ev)}
+                        />
+                    ) : (
+                        <p className="muted" style={{ margin: 0 }}>
+                            {t("slot.empty")}
+                        </p>
+                    )}
+                    <TaskPicker
+                        exclude={items.map((x) => x.key)}
+                        onPick={(task) => addToSlot(task, ev, items.length)}
+                        label={t("slot.add")}
+                    />
+                </section>
+            )}
+            {hosts && (
+                <section className="stack" style={{ gap: 8 }}>
+                    <h3 className="section-title">
+                        {t("meeting.tasks")} <PlaceIcon place="planner" />
+                    </h3>
+                    {linked.length ? (
+                        <LinkedTasks
+                            items={linked}
+                            onOpen={(task) =>
+                                openPanel({ type: "task", key: task.key })
+                            }
+                            onReorder={(list) =>
+                                reorderMeeting(
+                                    ev,
+                                    list.map((x) => x.key),
+                                )
+                            }
+                            onRemove={(task) => unlinkMeeting(task.key)}
+                        />
+                    ) : (
+                        <p className="muted" style={{ margin: 0 }}>
+                            {t("meeting.empty")}
+                        </p>
+                    )}
+                    <TaskPicker
+                        exclude={linked.map((x) => x.key)}
+                        onPick={(task) => linkMeeting(task, ev)}
+                        label={t("meeting.add")}
+                    />
+                </section>
+            )}
+        </SidePanel>
+    );
 }
 
 function TaskPanel({ taskKey, onClose }) {
-  const t = useT();
-  const locale = useLocale();
-  const dur = useDuration();
-  const task = useStore((s) => s.findTask(taskKey));
-  const schemas = useStore((s) => s.schemas);
-  const entries = useStore((s) => s.entries);
-  const { updateTask, unplan, clickupStatuses, platform, projectOfTask } = useStore.getState();
-  const [statuses, setStatuses] = useState([]);
-  const [busy, run] = useBusy();
-  const now = useStore((s) => s.now);
-  const events = useStore((s) => s.events);
-  const slotCal = useStore((s) => s.settings.slotCal);
-  const meetingLink = useStore((s) => (task ? s.planning.meetings[task.key] || null : null));
-  const gttConnected = useStore((s) => !!s.gtaskTimes?.connected);
-  // A Notion task's simple properties, edited here as on Android (TaskProps.EDITABLE): not the
-  // title, status, planning or deadline (own fields) and not relations (shown, not edited).
-  const propDefsOf = (x) => {
-    const schema = x && x.src === 'notion' ? useStore.getState().schemas[x.db] : null;
-    return schema ? taskFieldDefs(schema, { planning: x.planningProp, deadline: x.deadlineProp }).filter((d) => d.type !== 'status' && d.type !== 'relation') : [];
-  };
-  // Everything here is a draft until "Bewaren" (Wim, 2026-12-04: save live only where that makes
-  // sense): title, notes, status, deadline and planning. Nothing goes to Notion, ClickUp, Google or
-  // the calendar while a field is typed in.
-  const savedOf = (x) => {
-    const own = taskTimes(x);
-    const slot = useStore.getState().hostsOf(x).slots[0];
-    // A task in a slot without a planning of its own has the slot's times.
-    const times = own || (slot ? { start: new Date(slot.ev.start), end: new Date(slot.ev.end), allDay: false } : null);
-    return {
-      title: x.title,
-      notes: x.notes || '',
-      status: x.status ? x.status.name : '',
-      dlDay: x.deadline ? ymd(parseAny(x.deadline)) : '',
-      dlTime: x.deadline && !isDateOnly(x.deadline) ? hm(parseAny(x.deadline)) : '',
-      when: whenFields(times, !!own && noEnd(x)),
-      slotId: slot ? slot.ev.id : '',
-      leaveMeeting: false,
-      // Only the properties changed here; the rest show the task's own values (propValues).
-      props: {},
+    const t = useT();
+    const locale = useLocale();
+    const dur = useDuration();
+    const task = useStore((s) => s.findTask(taskKey));
+    const schemas = useStore((s) => s.schemas);
+    const entries = useStore((s) => s.entries);
+    const { updateTask, unplan, clickupStatuses, platform, projectOfTask } =
+        useStore.getState();
+    const [statuses, setStatuses] = useState([]);
+    const [busy, run] = useBusy();
+    const now = useStore((s) => s.now);
+    const events = useStore((s) => s.events);
+    const slotCal = useStore((s) => s.settings.slotCal);
+    const meetingLink = useStore((s) =>
+        task ? s.planning.meetings[task.key] || null : null,
+    );
+    const gttConnected = useStore((s) => !!s.gtaskTimes?.connected);
+    // A Notion task's simple properties, edited here as on Android (TaskProps.EDITABLE): not the
+    // title, status, planning or deadline (own fields) and not relations (shown, not edited).
+    const propDefsOf = (x) => {
+        const schema =
+            x && x.src === "notion" ? useStore.getState().schemas[x.db] : null;
+        return schema
+            ? taskFieldDefs(schema, {
+                  planning: x.planningProp,
+                  deadline: x.deadlineProp,
+              }).filter((d) => d.type !== "status" && d.type !== "relation")
+            : [];
     };
-  };
-  const [draft, setDraft] = useState(() => (task ? savedOf(task) : null));
-  // The fields changed here: a reload (the 60 s poll) never overwrites them.
-  const touched = useRef(new Set());
-  const edit = (patch) => {
-    for (const k of Object.keys(patch)) touched.current.add(k);
-    setDraft((d) => ({ ...d, ...patch }));
-  };
-  useEffect(() => {
-    if (!task) return;
+    // Everything here is a draft until "Bewaren" (Wim, 2026-12-04: save live only where that makes
+    // sense): title, notes, status, deadline and planning. Nothing goes to Notion, ClickUp, Google or
+    // the calendar while a field is typed in.
+    const savedOf = (x) => {
+        const own = taskTimes(x);
+        const slot = useStore.getState().hostsOf(x).slots[0];
+        // A task in a slot without a planning of its own has the slot's times.
+        const times =
+            own ||
+            (slot
+                ? {
+                      start: new Date(slot.ev.start),
+                      end: new Date(slot.ev.end),
+                      allDay: false,
+                  }
+                : null);
+        return {
+            title: x.title,
+            notes: x.notes || "",
+            status: x.status ? x.status.name : "",
+            dlDay: x.deadline ? ymd(parseAny(x.deadline)) : "",
+            dlTime:
+                x.deadline && !isDateOnly(x.deadline)
+                    ? hm(parseAny(x.deadline))
+                    : "",
+            when: whenFields(times, !!own && noEnd(x)),
+            slotId: slot ? slot.ev.id : "",
+            leaveMeeting: false,
+            // Only the properties changed here; the rest show the task's own values (propValues).
+            props: {},
+        };
+    };
+    const [draft, setDraft] = useState(() => (task ? savedOf(task) : null));
+    // The fields changed here: a reload (the 60 s poll) never overwrites them.
+    const touched = useRef(new Set());
+    const edit = (patch) => {
+        for (const k of Object.keys(patch)) touched.current.add(k);
+        setDraft((d) => ({ ...d, ...patch }));
+    };
+    useEffect(() => {
+        if (!task) return;
+        const saved = savedOf(task);
+        setDraft((d) =>
+            d
+                ? Object.fromEntries(
+                      Object.keys(saved).map((k) => [
+                          k,
+                          touched.current.has(k) ? d[k] : saved[k],
+                      ]),
+                  )
+                : saved,
+        );
+    }, [task, events, meetingLink]);
+    // The database's properties, for the editable ones.
+    useEffect(() => {
+        if (task && task.src === "notion" && !schemas[task.db])
+            useStore
+                .getState()
+                .schemaFor(task.db, false, task.acct)
+                .catch(() => {});
+    }, [task, schemas]);
+    useEffect(() => {
+        if (task && task.src === "clickup" && task.listId)
+            clickupStatuses(task.listId, task.acct).then(setStatuses, () =>
+                setStatuses([]),
+            );
+    }, [task, clickupStatuses]);
+    const pageTitles = useStore((s) => s.pageTitles);
+    // People show their names, never an id: the page's own, else the workspace's users list.
+    const peopleNames = usePeopleNames();
+    const unnamedPeople =
+        !!task &&
+        task.src === "notion" &&
+        Object.values(task.properties || {}).some(
+            (p) =>
+                p &&
+                p.type === "people" &&
+                (p.people || []).some((u) => u && !u.name),
+        );
+    const peopleAcct = (task && task.acct) || "0";
+    useEffect(() => {
+        if (unnamedPeople)
+            useStore
+                .getState()
+                .loadPeople(peopleAcct)
+                .catch(() => {});
+    }, [unnamedPeople, peopleAcct]);
+    // Relation properties show the related pages' titles (Wim, 2026-12-04).
+    const relProps = useMemo(
+        () =>
+            task && task.src === "notion"
+                ? Object.entries(task.properties || {}).filter(
+                      ([, p]) =>
+                          p &&
+                          p.type === "relation" &&
+                          (p.relation || []).length,
+                  )
+                : [],
+        [task],
+    );
+    useEffect(() => {
+        if (!relProps.length) return;
+        const keys = new Map();
+        for (const [, p] of relProps)
+            for (const r of p.relation)
+                keys.set(pageKey(r.id), task.acct || "0");
+        useStore.getState().loadPageTitles(keys);
+    }, [relProps, task]);
+    if (!task || !draft)
+        return (
+            <SidePanel title={t("task.panel")} onClose={onClose}>
+                <p className="muted">{t("task.gone")}</p>
+            </SidePanel>
+        );
     const saved = savedOf(task);
-    setDraft((d) => (d ? Object.fromEntries(Object.keys(saved).map((k) => [k, touched.current.has(k) ? d[k] : saved[k]])) : saved));
-  }, [task, events, meetingLink]);
-  // The database's properties, for the editable ones.
-  useEffect(() => {
-    if (task && task.src === 'notion' && !schemas[task.db]) useStore.getState().schemaFor(task.db, false, task.acct).catch(() => {});
-  }, [task, schemas]);
-  useEffect(() => {
-    if (task && task.src === 'clickup' && task.listId) clickupStatuses(task.listId, task.acct).then(setStatuses, () => setStatuses([]));
-  }, [task, clickupStatuses]);
-  const pageTitles = useStore((s) => s.pageTitles);
-  // Relation properties show the related pages' titles (Wim, 2026-12-04).
-  const relProps = useMemo(() => (task && task.src === 'notion' ? Object.entries(task.properties || {}).filter(([, p]) => p && p.type === 'relation' && (p.relation || []).length) : []), [task]);
-  useEffect(() => {
-    if (!relProps.length) return;
-    const keys = new Map();
-    for (const [, p] of relProps) for (const r of p.relation) keys.set(pageKey(r.id), task.acct || '0');
-    useStore.getState().loadPageTitles(keys);
-  }, [relProps, task]);
-  if (!task || !draft) return <SidePanel title={t('task.panel')} onClose={onClose}><p className="muted">{t('task.gone')}</p></SidePanel>;
-  const saved = savedOf(task);
-  const project = projectOfTask(task);
-  const schema = task.src === 'notion' ? schemas[task.db] : null;
-  const statusOptions = task.src === 'notion' ? ((schema && schema.props.find((p) => p.type === 'status')) || { options: [] }).options.map((o) => o.name) : statuses.map((s) => s.name);
-  const logged = entries.filter((e) => e.taskIds.includes(task.id) || e.taskKey === task.key).reduce((m, e) => m + ((e.end || new Date()) - e.start) / 60000, 0);
-  const tt = taskTimes(task);
-  const plannedMin = tt && !tt.allDay ? (tt.end - tt.start) / 60000 : 0;
-  const editedNames = new Set(propDefsOf(task).map((d) => d.name));
-  const simpleProps = task.src === 'notion' ? Object.entries(task.properties || {}).filter(([name, p]) => !editedNames.has(name) && !['title', 'status', 'date', 'relation', 'formula', 'rollup', 'created_by', 'last_edited_by', 'created_time', 'last_edited_time', 'files', 'button', 'unique_id', 'verification'].includes(p.type) && name !== task.planningProp && propText(p)) : [];
-  const gtasks = task.src === 'gtasks';
-  // A repeating Google task only Google's sync service shows: the Tasks API can't change it.
-  const gOnly = gtasks && !!task.gOnly;
-  // What the service can't hold is read-only (Wim, 2026-12-04): the planning and the deadline
-  // show as text where Planner can't write them, a day without a time where only that goes.
-  const planAccess = useStore.getState().planAccess(task);
-  const dlAccess = useStore.getState().deadlineAccess(task);
-  // Google's deadline is known only through Google Tasks times: without them, no deadline field.
-  const hasDeadline = !task.calendarOnly && (task.src === 'notion' ? !!task.deadlineProp : gtasks ? gttConnected : true);
-  const dlEditable = hasDeadline && dlAccess !== 'none';
-  const deadlineTime = dlEditable && deadlineHasTime({ type: task.src });
-  const canPlan = planAccess !== 'none';
-  const whenHint = gOnly ? 'gtasks.repeatingOnly' : gtasks && task.gRecurring ? 'gtasks.repeatingWhen' : gtasks && planAccess === 'day' ? 'gtasks.dayOnly' : null;
-  const { when, slotId } = draft;
-  const meeting = meetingLink ? events.find((ev) => ev.calId === meetingLink.calId && ev.id === meetingLink.id) || null : null;
-  const slots = project ? slotChoices(events, { slotCal, projectName: project.name, now: new Date(now), currentId: saved.slotId || null }) : [];
-  const slotEv = (id) => (id ? events.find((x) => x.calId === slotCal && x.id === id) || null : null);
-  const whenPlan = planOf(when);
-  const planned = canPlan ? planChange(saved.when, when, saved.slotId || null, slotId || null) : { kind: 'none' };
-  const changes = {};
-  if (!gOnly && draft.title.trim() && draft.title !== saved.title) changes.title = draft.title;
-  if (gtasks && !gOnly && draft.notes !== saved.notes) changes.notes = draft.notes;
-  const propDefs = propDefsOf(task);
-  const savedProps = Object.fromEntries(propDefs.map((d) => [d.name, parsePropertyValue(d.type, (task.properties || {})[d.name])]));
-  const propValues = { ...savedProps, ...draft.props };
-  const props = changedProperties(propDefs, savedProps, propValues);
-  if (Object.keys(props).length) changes.props = props;
-  if (draft.status !== saved.status && draft.status) changes.status = draft.status;
-  if (dlEditable && (draft.dlDay !== saved.dlDay || (deadlineTime && draft.dlTime !== saved.dlTime))) changes.deadline = deadlineTime ? deadlineValue(draft.dlDay, draft.dlDay ? draft.dlTime : '') : draft.dlDay || null;
-  const changed = Object.keys(changes).length > 0 || planned.kind !== 'none' || (draft.leaveMeeting && !!meetingLink);
-  const save = (e) => {
-    if (e) e.preventDefault();
-    return run(async () => {
-      if (!changed || whenPlan.kind === 'invalid') return;
-      const st = useStore.getState();
-      if (Object.keys(changes).length && !(await updateTask(task, changes))) return;
-      if (draft.leaveMeeting && meetingLink) st.unlinkMeeting(task.key);
-      if (planned.kind === 'slot') {
-        const ev = slotEv(planned.id);
-        if (ev) await st.snapIntoSlot(task, ev);
-      } else if (planned.kind === 'unplan') await unplan(task);
-      else if (planned.kind === 'allDay') await st.planAt(task, planned.start, 0, true);
-      else if (planned.kind === 'timed') await st.planAt(task, planned.start, planned.minutes);
-      touched.current.clear();
-      setDraft(savedOf(st.findTask(task.key) || task));
-    });
-  };
-  const pickDay = (day) => {
-    let next = withDay(when, day);
-    const slot = slotEv(slotId);
-    // Out of its slot onto a day of its own: it keeps the length it has in the slot.
-    if (slot && day && next.start) next = withStart({ ...next, end: hm(addMinutes(parseAny(`${day}T${next.start}`), useStore.getState().ownMinutes(task))) }, next.start);
-    edit({ when: next, ...(slot && (!day || ymd(new Date(slot.start)) !== day) ? { slotId: '' } : {}) });
-  };
-  const pickSlot = (id) => {
-    const ev = slotEv(id);
-    if (ev) return edit({ slotId: id, when: whenFields({ start: new Date(ev.start), end: new Date(ev.end), allDay: false }) });
-    // "Geen": the task stays at the slot's start with its own length.
-    const cur = slotEv(slotId);
-    edit({ slotId: '', ...(cur ? { when: whenFields({ start: new Date(cur.start), end: addMinutes(new Date(cur.start), useStore.getState().ownMinutes(task)), allDay: false }) } : {}) });
-  };
-  const remove = async () => {
-    const ok = await useStore.getState().ask({ title: t('gtasks.deleteTitle'), options: [{ value: true, label: t('common.delete'), danger: true, primary: true }], cancel: true });
-    if (ok && (await useStore.getState().deleteTask(task))) onClose();
-  };
-  const openLabel = task.src === 'notion' ? 'task.openNotion' : gtasks ? 'task.openGoogleTasks' : 'task.openClickUp';
-  const noTimeDeadline =
-    hasDeadline &&
-    !deadlineTime &&
-    (dlEditable ? (
-      <Field label={t('task.deadline')}>
-        <DateInput value={draft.dlDay} onChange={(day) => edit({ dlDay: day })} />
-      </Field>
-    ) : (
-      <Field label={t('task.deadline')}>
-        <span className="input" aria-readonly="true">
-          {task.deadline ? `${fmtDate(parseAny(task.deadline), locale)}${isDateOnly(task.deadline) ? '' : `, ${fmtTime(parseAny(task.deadline))}`}` : '—'}
-        </span>
-      </Field>
-    ));
-  return (
-    <SidePanel
-      title={t('task.panel')}
-      onClose={onClose}
-    >
-      <PanelActions
-        more={
-          <IconButton label={t(openLabel)} onClick={() => platform.openExternal(task.url)}>
-            <Open16Regular />
-          </IconButton>
-        }
-        danger={
-          gtasks && !gOnly && (
-            <IconButton label={t('common.delete')} className="icon-btn danger" onClick={remove}>
-              <Delete20Regular />
-            </IconButton>
-          )
-        }
-      >
-        <button type="submit" form="task-form" className="btn primary" disabled={busy || !changed || whenPlan.kind === 'invalid'} aria-busy={busy || undefined}>
-          {t('common.save')}
-        </button>
-        {gtasks && !gOnly && (
-          <button type="button" className="btn" onClick={() => useStore.getState().completeTask(task).then((ok) => ok && onClose())}>
-            <Checkmark16Regular /> {t('gtasks.complete')}
-          </button>
-        )}
-        {project && project.time && (
-          <button type="button" className="btn" onClick={() => useStore.getState().openPanel({ type: 'new', kind: 'timer', task })}>
-            <Play16Filled /> {t('timer.start')}
-          </button>
-        )}
-      </PanelActions>
-      <PanelForm id="task-form" onSubmit={save}>
-        {/* The title itself is edited in place (Wim, 2026-12-05), read-only where the service can't change it. */}
-        <input className="title-edit" aria-label={t('task.title')} value={draft.title} readOnly={gOnly} onChange={(e) => edit({ title: e.target.value })} />
-        <div className="row muted small">
-          <span className="sq" style={{ '--c': project ? project.color : undefined }} aria-hidden="true" />
-          {joinParts([project ? project.name : '', t(`service.${task.src}`)])}
-        </div>
-        <section className="stack" style={{ gap: 8 }} aria-label={t('task.when')}>
-          <h3 className="section-title">
-            {t('task.when')} {canPlan && <PlaceIcon place={task.planWhere === 'planner' ? 'planner' : task.src} />}
-          </h3>
-          {hasDeadline && deadlineTime && (
-            <DeadlineInputs withTime day={draft.dlDay} time={draft.dlTime} onDay={(day) => edit({ dlDay: day })} onTime={(time) => edit({ dlTime: time })} />
-          )}
-          {whenHint && <p className="muted small" style={{ margin: 0 }}>{t(whenHint)}</p>}
-          {canPlan || task.ps ? (
-            <PlanInputs
-              access={planAccess}
-              when={when}
-              onDay={pickDay}
-              onWhen={(next) => edit({ when: next })}
-              slots={slots}
-              slotId={slotId}
-              onSlot={pickSlot}
-              beside={noTimeDeadline}
-              noEnd={startOnly(task)}
-              extra={
-                meeting &&
-                !draft.leaveMeeting && (
-                  <Field label={t('task.meeting')}>
-                    <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
-                      <span className="input" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{meeting.title}</span>
-                      <IconButton label={t('task.leaveMeeting')} onClick={() => edit({ leaveMeeting: true })}>
-                        <Dismiss12Regular />
-                      </IconButton>
-                    </span>
-                  </Field>
-                )
-              }
-            />
-          ) : (
-            noTimeDeadline && <div className="grid2">{noTimeDeadline}</div>
-          )}
-        </section>
-        {statusOptions.length > 0 && (
-          <div className="grid2">
-            <Field label={t('task.status')}>
-              <select className="input" value={draft.status} onChange={(e) => edit({ status: e.target.value })}>
-                {!draft.status && <option value="" />}
-                {statusOptions.map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
+    const project = projectOfTask(task);
+    const schema = task.src === "notion" ? schemas[task.db] : null;
+    const statusOptions =
+        task.src === "notion"
+            ? (
+                  (schema && schema.props.find((p) => p.type === "status")) || {
+                      options: [],
+                  }
+              ).options.map((o) => o.name)
+            : statuses.map((s) => s.name);
+    const logged = entries
+        .filter((e) => e.taskIds.includes(task.id) || e.taskKey === task.key)
+        .reduce((m, e) => m + ((e.end || new Date()) - e.start) / 60000, 0);
+    const tt = taskTimes(task);
+    const plannedMin = tt && !tt.allDay ? (tt.end - tt.start) / 60000 : 0;
+    const editedNames = new Set(propDefsOf(task).map((d) => d.name));
+    const simpleProps =
+        task.src === "notion"
+            ? Object.entries(task.properties || {}).filter(
+                  ([name, p]) =>
+                      !editedNames.has(name) &&
+                      ![
+                          "title",
+                          "status",
+                          "date",
+                          "relation",
+                          "formula",
+                          "rollup",
+                          "created_by",
+                          "last_edited_by",
+                          "created_time",
+                          "last_edited_time",
+                          "files",
+                          "button",
+                          "unique_id",
+                          "verification",
+                      ].includes(p.type) &&
+                      name !== task.planningProp &&
+                      (p.type === "people"
+                          ? (p.people || []).length > 0
+                          : propText(p)),
+              )
+            : [];
+    const gtasks = task.src === "gtasks";
+    // A repeating Google task only Google's sync service shows: the Tasks API can't change it.
+    const gOnly = gtasks && !!task.gOnly;
+    // What the service can't hold is read-only (Wim, 2026-12-04): the planning and the deadline
+    // show as text where Planner can't write them, a day without a time where only that goes.
+    const planAccess = useStore.getState().planAccess(task);
+    const dlAccess = useStore.getState().deadlineAccess(task);
+    // Google's deadline is known only through Google Tasks times: without them, no deadline field.
+    const hasDeadline =
+        !task.calendarOnly &&
+        (task.src === "notion"
+            ? !!task.deadlineProp
+            : gtasks
+              ? gttConnected
+              : true);
+    const dlEditable = hasDeadline && dlAccess !== "none";
+    const deadlineTime = dlEditable && deadlineHasTime({ type: task.src });
+    const canPlan = planAccess !== "none";
+    const whenHint = gOnly
+        ? "gtasks.repeatingOnly"
+        : gtasks && task.gRecurring
+          ? "gtasks.repeatingWhen"
+          : gtasks && planAccess === "day"
+            ? "gtasks.dayOnly"
+            : null;
+    const { when, slotId } = draft;
+    const meeting = meetingLink
+        ? events.find(
+              (ev) =>
+                  ev.calId === meetingLink.calId && ev.id === meetingLink.id,
+          ) || null
+        : null;
+    const slots = project
+        ? slotChoices(events, {
+              slotCal,
+              projectName: project.name,
+              now: new Date(now),
+              currentId: saved.slotId || null,
+          })
+        : [];
+    const slotEv = (id) =>
+        id
+            ? events.find((x) => x.calId === slotCal && x.id === id) || null
+            : null;
+    const whenPlan = planOf(when);
+    const planned = canPlan
+        ? planChange(saved.when, when, saved.slotId || null, slotId || null)
+        : { kind: "none" };
+    const changes = {};
+    if (!gOnly && draft.title.trim() && draft.title !== saved.title)
+        changes.title = draft.title;
+    if (gtasks && !gOnly && draft.notes !== saved.notes)
+        changes.notes = draft.notes;
+    const propDefs = propDefsOf(task);
+    const savedProps = Object.fromEntries(
+        propDefs.map((d) => [
+            d.name,
+            parsePropertyValue(d.type, (task.properties || {})[d.name]),
+        ]),
+    );
+    const propValues = { ...savedProps, ...draft.props };
+    const props = changedProperties(propDefs, savedProps, propValues);
+    if (Object.keys(props).length) changes.props = props;
+    if (draft.status !== saved.status && draft.status)
+        changes.status = draft.status;
+    if (
+        dlEditable &&
+        (draft.dlDay !== saved.dlDay ||
+            (deadlineTime && draft.dlTime !== saved.dlTime))
+    )
+        changes.deadline = deadlineTime
+            ? deadlineValue(draft.dlDay, draft.dlDay ? draft.dlTime : "")
+            : draft.dlDay || null;
+    const changed =
+        Object.keys(changes).length > 0 ||
+        planned.kind !== "none" ||
+        (draft.leaveMeeting && !!meetingLink);
+    const save = (e) => {
+        if (e) e.preventDefault();
+        return run(async () => {
+            if (!changed || whenPlan.kind === "invalid") return;
+            const st = useStore.getState();
+            if (
+                Object.keys(changes).length &&
+                !(await updateTask(task, changes))
+            )
+                return;
+            if (draft.leaveMeeting && meetingLink) st.unlinkMeeting(task.key);
+            if (planned.kind === "slot") {
+                const ev = slotEv(planned.id);
+                if (ev) await st.snapIntoSlot(task, ev);
+            } else if (planned.kind === "unplan") await unplan(task);
+            else if (planned.kind === "allDay")
+                await st.planAt(task, planned.start, 0, true);
+            else if (planned.kind === "timed")
+                await st.planAt(task, planned.start, planned.minutes);
+            touched.current.clear();
+            setDraft(savedOf(st.findTask(task.key) || task));
+        });
+    };
+    const pickDay = (day) => {
+        let next = withDay(when, day);
+        const slot = slotEv(slotId);
+        // Out of its slot onto a day of its own: it keeps the length it has in the slot.
+        if (slot && day && next.start)
+            next = withStart(
+                {
+                    ...next,
+                    end: hm(
+                        addMinutes(
+                            parseAny(`${day}T${next.start}`),
+                            useStore.getState().ownMinutes(task),
+                        ),
+                    ),
+                },
+                next.start,
+            );
+        edit({
+            when: next,
+            ...(slot && (!day || ymd(new Date(slot.start)) !== day)
+                ? { slotId: "" }
+                : {}),
+        });
+    };
+    const pickSlot = (id) => {
+        const ev = slotEv(id);
+        if (ev)
+            return edit({
+                slotId: id,
+                when: whenFields({
+                    start: new Date(ev.start),
+                    end: new Date(ev.end),
+                    allDay: false,
+                }),
+            });
+        // "Geen": the task stays at the slot's start with its own length.
+        const cur = slotEv(slotId);
+        edit({
+            slotId: "",
+            ...(cur
+                ? {
+                      when: whenFields({
+                          start: new Date(cur.start),
+                          end: addMinutes(
+                              new Date(cur.start),
+                              useStore.getState().ownMinutes(task),
+                          ),
+                          allDay: false,
+                      }),
+                  }
+                : {}),
+        });
+    };
+    const remove = async () => {
+        const ok = await useStore
+            .getState()
+            .ask({
+                title: t("gtasks.deleteTitle"),
+                // As an event's delete: what happens to it in the service.
+                body:
+                    task.src === "notion"
+                        ? t("task.deleteBodyNotion", { title: task.title })
+                        : t("task.deleteBody", {
+                              title: task.title,
+                              service: t(`service.${task.src}`),
+                          }),
+                options: [
+                    {
+                        value: true,
+                        label: t("common.delete"),
+                        danger: true,
+                        primary: true,
+                    },
+                ],
+                cancel: true,
+            });
+        if (ok && (await useStore.getState().deleteTask(task))) onClose();
+    };
+    const openLabel =
+        task.src === "notion"
+            ? "task.openNotion"
+            : gtasks
+              ? "task.openGoogleTasks"
+              : "task.openClickUp";
+    const noTimeDeadline =
+        hasDeadline &&
+        !deadlineTime &&
+        (dlEditable ? (
+            <Field label={t("task.deadline")} icon={<Flag16Regular />}>
+                <DateInput
+                    value={draft.dlDay}
+                    onChange={(day) => edit({ dlDay: day })}
+                />
             </Field>
-          </div>
-        )}
-        {gtasks && !gOnly && (
-          <Field label={t('gtasks.notes')}>
-            <textarea className="input" rows={4} value={draft.notes} onChange={(e) => edit({ notes: e.target.value })} />
-          </Field>
-        )}
-        {task.assignees && task.assignees.length > 0 && <p className="small" style={{ margin: 0 }}>{t('task.people')}: {task.assignees.join(', ')}</p>}
-        {propDefs.length > 0 && (
-          <div className="grid2">
-            {propDefs.map((d) => (
-              <Field key={d.name} label={d.name}>
-                <ExtraInput def={d} id={`tp-${d.name.replace(/\W/g, '')}`} value={propValues[d.name]} onChange={(v) => edit({ props: { ...draft.props, [d.name]: v } })} />
-              </Field>
-            ))}
-          </div>
-        )}
-        {simpleProps.map(([name, p]) => (
-          <div key={name} className="small">
-            <span className="muted">{name}: </span>
-            {propText(p)}
-          </div>
-        ))}
-        {relProps.map(([name, p]) => (
-          <div key={name} className="small">
-            <span className="muted">{name}: </span>
-            {p.relation.map((r) => pageTitles[pageKey(r.id)] || '…').join(', ')}
-          </div>
-        ))}
-        {project && project.time && (
-          <section className="stack" style={{ gap: 4 }}>
-            <h3 className="section-title">{t('time.section')}</h3>
-            <p style={{ margin: 0 }}>{t('time.loggedVsPlanned', { logged: dur(logged), planned: plannedMin ? dur(plannedMin) : t('time.notPlanned') })}</p>
-          </section>
-        )}
-      </PanelForm>
-    </SidePanel>
-  );
+        ) : (
+            <Field label={t("task.deadline")} icon={<Flag16Regular />}>
+                <span className="input" aria-readonly="true">
+                    {task.deadline
+                        ? `${fmtDate(parseAny(task.deadline), locale)}${isDateOnly(task.deadline) ? "" : `, ${fmtTime(parseAny(task.deadline))}`}`
+                        : "—"}
+                </span>
+            </Field>
+        ));
+    return (
+        <SidePanel title={t("task.panel")} onClose={onClose}>
+            <PanelActions
+                more={
+                    <IconButton
+                        label={t(openLabel)}
+                        onClick={() => platform.openExternal(task.url)}
+                    >
+                        <Open16Regular />
+                    </IconButton>
+                }
+                danger={
+                    // Every source (Wim, 2026-12-05): Google Tasks and ClickUp delete, Notion archives.
+                    !gOnly && (
+                        <IconButton
+                            label={t("common.delete")}
+                            className="icon-btn danger"
+                            onClick={remove}
+                        >
+                            <Delete20Regular />
+                        </IconButton>
+                    )
+                }
+            >
+                <button
+                    type="submit"
+                    form="task-form"
+                    className="btn primary"
+                    disabled={busy || !changed || whenPlan.kind === "invalid"}
+                    aria-busy={busy || undefined}
+                >
+                    {t("common.save")}
+                </button>
+                {gtasks && !gOnly && (
+                    <button
+                        type="button"
+                        className="btn"
+                        onClick={() =>
+                            useStore
+                                .getState()
+                                .completeTask(task)
+                                .then((ok) => ok && onClose())
+                        }
+                    >
+                        <Checkmark16Regular /> {t("gtasks.complete")}
+                    </button>
+                )}
+                {project && project.time && (
+                    <button
+                        type="button"
+                        className="btn"
+                        onClick={() =>
+                            useStore
+                                .getState()
+                                .openPanel({ type: "new", kind: "timer", task })
+                        }
+                    >
+                        <Play16Filled /> {t("timer.start")}
+                    </button>
+                )}
+            </PanelActions>
+            <PanelForm id="task-form" onSubmit={save}>
+                {/* The title itself is edited in place (Wim, 2026-12-05), read-only where the service can't change it. */}
+                <input
+                    className="title-edit"
+                    aria-label={t("task.title")}
+                    value={draft.title}
+                    readOnly={gOnly}
+                    onChange={(e) => edit({ title: e.target.value })}
+                />
+                <div className="row muted small">
+                    <span
+                        className="sq"
+                        style={{ "--c": project ? project.color : undefined }}
+                        aria-hidden="true"
+                    />
+                    {joinParts([
+                        project ? project.name : "",
+                        t(`service.${task.src}`),
+                    ])}
+                </div>
+                <section
+                    className="stack"
+                    style={{ gap: 8 }}
+                    aria-label={t("task.when")}
+                >
+                    <h3 className="section-title">
+                        {t("task.when")}{" "}
+                        {canPlan && (
+                            <PlaceIcon
+                                place={
+                                    task.planWhere === "planner"
+                                        ? "planner"
+                                        : task.src
+                                }
+                            />
+                        )}
+                    </h3>
+                    {hasDeadline && deadlineTime && (
+                        <DeadlineInputs
+                            withTime
+                            day={draft.dlDay}
+                            time={draft.dlTime}
+                            onDay={(day) => edit({ dlDay: day })}
+                            onTime={(time) => edit({ dlTime: time })}
+                        />
+                    )}
+                    {whenHint && (
+                        <p className="muted small" style={{ margin: 0 }}>
+                            {t(whenHint)}
+                        </p>
+                    )}
+                    {canPlan || task.ps ? (
+                        <PlanInputs
+                            access={planAccess}
+                            when={when}
+                            onDay={pickDay}
+                            onWhen={(next) => edit({ when: next })}
+                            slots={slots}
+                            slotId={slotId}
+                            onSlot={pickSlot}
+                            beside={noTimeDeadline}
+                            noEnd={startOnly(task)}
+                            extra={
+                                meeting &&
+                                !draft.leaveMeeting && (
+                                    <Field label={t("task.meeting")}>
+                                        <span
+                                            className="row"
+                                            style={{
+                                                gap: 4,
+                                                flexWrap: "nowrap",
+                                            }}
+                                        >
+                                            <span
+                                                className="input"
+                                                style={{
+                                                    overflow: "hidden",
+                                                    textOverflow: "ellipsis",
+                                                    whiteSpace: "nowrap",
+                                                }}
+                                            >
+                                                {meeting.title}
+                                            </span>
+                                            <IconButton
+                                                label={t("task.leaveMeeting")}
+                                                onClick={() =>
+                                                    edit({ leaveMeeting: true })
+                                                }
+                                            >
+                                                <Dismiss12Regular />
+                                            </IconButton>
+                                        </span>
+                                    </Field>
+                                )
+                            }
+                        />
+                    ) : (
+                        noTimeDeadline && (
+                            <div className="grid2">{noTimeDeadline}</div>
+                        )
+                    )}
+                </section>
+                {statusOptions.length > 0 && (
+                    <div className="grid2">
+                        <Field label={t("task.status")}>
+                            <select
+                                className="input"
+                                value={draft.status}
+                                onChange={(e) =>
+                                    edit({ status: e.target.value })
+                                }
+                            >
+                                {!draft.status && <option value="" />}
+                                {statusOptions.map((n) => (
+                                    <option key={n} value={n}>
+                                        {n}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                    </div>
+                )}
+                {gtasks && !gOnly && (
+                    <Field label={t("gtasks.notes")}>
+                        <textarea
+                            className="input"
+                            rows={4}
+                            value={draft.notes}
+                            onChange={(e) => edit({ notes: e.target.value })}
+                        />
+                    </Field>
+                )}
+                {task.assignees && task.assignees.length > 0 && (
+                    <p className="small" style={{ margin: 0 }}>
+                        {t("task.people")}: {task.assignees.join(", ")}
+                    </p>
+                )}
+                {propDefs.length > 0 && (
+                    <div className="grid2">
+                        {propDefs.map((d) => (
+                            <Field
+                                key={d.name}
+                                label={d.name}
+                                labelId={
+                                    d.type === "multi_select"
+                                        ? `tp-${d.name.replace(/\W/g, "")}-l`
+                                        : null
+                                }
+                            >
+                                <ExtraInput
+                                    def={d}
+                                    id={`tp-${d.name.replace(/\W/g, "")}`}
+                                    value={propValues[d.name]}
+                                    onChange={(v) =>
+                                        edit({
+                                            props: {
+                                                ...draft.props,
+                                                [d.name]: v,
+                                            },
+                                        })
+                                    }
+                                />
+                            </Field>
+                        ))}
+                    </div>
+                )}
+                {simpleProps.map(([name, p]) => (
+                    <div key={name} className="small">
+                        <span className="muted">{name}: </span>
+                        {p.type === "people"
+                            ? peopleText(p, peopleNames, t("common.unknown"))
+                            : propText(p)}
+                    </div>
+                ))}
+                {relProps.map(([name, p]) => (
+                    <div key={name} className="small">
+                        <span className="muted">{name}: </span>
+                        {p.relation
+                            .map((r) => pageTitles[pageKey(r.id)] || "…")
+                            .join(", ")}
+                    </div>
+                ))}
+                {project && project.time && (
+                    <section className="stack" style={{ gap: 4 }}>
+                        <h3 className="section-title">{t("time.section")}</h3>
+                        <p style={{ margin: 0 }}>
+                            {t("time.loggedVsPlanned", {
+                                logged: dur(logged),
+                                planned: plannedMin
+                                    ? dur(plannedMin)
+                                    : t("time.notPlanned"),
+                            })}
+                        </p>
+                    </section>
+                )}
+            </PanelForm>
+        </SidePanel>
+    );
 }
 
-const fieldsOf = (entry) => ({ description: entry.description, start: entry.start, end: entry.end || new Date(), opdrachtId: entry.opdrachtIds[0] || '', extra: { ...(entry.extraValues || {}) } });
+const fieldsOf = (entry) => ({
+    description: entry.description,
+    start: entry.start,
+    end: entry.end || new Date(),
+    opdrachtId: entry.opdrachtIds[0] || "",
+    extra: { ...(entry.extraValues || {}) },
+});
 
 /**
  * A Toggl Track entry (spec section 3, "Toggl Track"): description, Toggl project, date, start and
@@ -754,494 +1590,937 @@ const fieldsOf = (entry) => ({ description: entry.description, start: entry.star
  * and Openen in Toggl.
  */
 function TogglPanel({ id, onClose }) {
-  const t = useT();
-  const dur = useDuration();
-  const entry = useStore((s) => s.togglEntries.find((e) => e.id === id) || s.timeBoard.entries.find((e) => e.id === id));
-  const project = useStore((s) => (entry ? s.settings.projects.find((p) => p.id === entry.projectId) : null));
-  const now = useStore((s) => s.now);
-  const { saveTogglEntry, deleteTogglEntry, platform } = useStore.getState();
-  const [form, setForm] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const acct = entry ? entry.acct || '0' : '0';
-  useEffect(() => {
-    if (entry)
-      setForm(
-        (f) =>
-          f || {
-            description: entry.description,
-            togglProjectId: entry.togglProjectId == null ? '' : String(entry.togglProjectId),
-            taskId: entry.togglTaskId == null ? '' : String(entry.togglTaskId),
-            billable: !!entry.billable,
-            start: entry.start,
-            end: entry.end || new Date(),
-          },
-      );
-  }, [entry]);
-  if (!entry || !form) return <SidePanel title={t('toggl.entry')} onClose={onClose}><p className="muted">{t('time.gone')}</p></SidePanel>;
-  const running = entry.running;
-  const problem = togglEditProblem({ start: form.start, end: form.end, running });
-  // The entry's own Toggl project stays choosable while the list loads, or when it is archived.
-  const own = entry.togglProjectId != null ? { id: entry.togglProjectId, name: entry.togglProject || String(entry.togglProjectId) } : null;
-  const cfg = (project && project.toggl) || { workspaceId: entry.workspaceId, scope: 'workspace' };
-  const save = async () => {
-    if (problem || busy) return;
-    setBusy(true);
-    await saveTogglEntry(entry, {
-      description: form.description,
-      togglProjectId: form.togglProjectId ? Number(form.togglProjectId) : null,
-      taskId: form.taskId ? Number(form.taskId) : null,
-      billable: form.billable,
-      start: form.start,
-      end: running ? null : form.end,
+    const t = useT();
+    const dur = useDuration();
+    const entry = useStore(
+        (s) =>
+            s.togglEntries.find((e) => e.id === id) ||
+            s.timeBoard.entries.find((e) => e.id === id),
+    );
+    const project = useStore((s) =>
+        entry
+            ? s.settings.projects.find((p) => p.id === entry.projectId)
+            : null,
+    );
+    const now = useStore((s) => s.now);
+    const { saveTogglEntry, deleteTogglEntry, platform } = useStore.getState();
+    const [form, setForm] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const acct = entry ? entry.acct || "0" : "0";
+    useEffect(() => {
+        if (entry)
+            setForm(
+                (f) =>
+                    f || {
+                        description: entry.description,
+                        togglProjectId:
+                            entry.togglProjectId == null
+                                ? ""
+                                : String(entry.togglProjectId),
+                        taskId:
+                            entry.togglTaskId == null
+                                ? ""
+                                : String(entry.togglTaskId),
+                        billable: !!entry.billable,
+                        start: entry.start,
+                        end: entry.end || new Date(),
+                    },
+            );
+    }, [entry]);
+    if (!entry || !form)
+        return (
+            <SidePanel title={t("toggl.entry")} onClose={onClose}>
+                <p className="muted">{t("time.gone")}</p>
+            </SidePanel>
+        );
+    const running = entry.running;
+    const problem = togglEditProblem({
+        start: form.start,
+        end: form.end,
+        running,
     });
-    setBusy(false);
-  };
-  const end = running ? new Date(now) : form.end;
-  return (
-    <SidePanel title={running ? t('toggl.running') : t('toggl.entry')} onClose={onClose}>
-      <PanelActions
-        more={
-          <IconButton label={t('toggl.open')} onClick={() => platform.openExternal(entry.url)}>
-            <Open16Regular />
-          </IconButton>
-        }
-        danger={
-          <IconButton label={t('common.delete')} className="icon-btn danger" onClick={() => deleteTogglEntry(entry)}>
-            <Delete20Regular />
-          </IconButton>
-        }
-      >
-        <button type="button" className="btn primary" disabled={!!problem || busy} aria-busy={busy || undefined} onClick={save}>
-          {t('common.save')}
-        </button>
-        {running && (
-          <button type="button" className="btn" disabled={busy} onClick={() => useStore.getState().stopTogglTimer(entry)}>
-            <Stop16Filled /> {t('timer.stop')}
-          </button>
-        )}
-      </PanelActions>
-      <div className="row" style={{ gap: 8 }}>
-        <PlaceIcon place="toggl" />
-        <span className="muted small grow row" style={{ gap: 6 }}>
-          <span className="sq" style={{ '--c': project ? project.color : undefined }} aria-hidden="true" /> {project ? project.name : ''}
-        </span>
-      </div>
-      <Field label={t('time.description')}>
-        <input className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && save()} />
-      </Field>
-      <TogglFields cfg={cfg} acct={acct} own={own} value={form} onChange={(v) => setForm({ ...form, ...v })} />
-      <TimeFields value={{ ...form, allDay: false }} onChange={(v) => setForm({ ...form, start: v.start, end: v.end })} allowAllDay={false} open={running} fromLabel={t('timer.startedAt')} toLabel={t('timer.stopAt')} />
-      <p className="muted small" style={{ margin: 0 }}>
-        {t('toggl.duration', { duration: dur(Math.max(0, (end - form.start) / 60000)) })}
-      </p>
-    </SidePanel>
-  );
+    // The entry's own Toggl project stays choosable while the list loads, or when it is archived.
+    const own =
+        entry.togglProjectId != null
+            ? {
+                  id: entry.togglProjectId,
+                  name: entry.togglProject || String(entry.togglProjectId),
+              }
+            : null;
+    const cfg = (project && project.toggl) || {
+        workspaceId: entry.workspaceId,
+        scope: "workspace",
+    };
+    const save = async () => {
+        if (problem || busy) return;
+        setBusy(true);
+        await saveTogglEntry(entry, {
+            description: form.description,
+            togglProjectId: form.togglProjectId
+                ? Number(form.togglProjectId)
+                : null,
+            taskId: form.taskId ? Number(form.taskId) : null,
+            billable: form.billable,
+            start: form.start,
+            end: running ? null : form.end,
+        });
+        setBusy(false);
+    };
+    const end = running ? new Date(now) : form.end;
+    return (
+        <SidePanel
+            title={running ? t("toggl.running") : t("toggl.entry")}
+            onClose={onClose}
+        >
+            <PanelActions
+                more={
+                    <IconButton
+                        label={t("toggl.open")}
+                        onClick={() => platform.openExternal(entry.url)}
+                    >
+                        <Open16Regular />
+                    </IconButton>
+                }
+                danger={
+                    <IconButton
+                        label={t("common.delete")}
+                        className="icon-btn danger"
+                        onClick={() => deleteTogglEntry(entry)}
+                    >
+                        <Delete20Regular />
+                    </IconButton>
+                }
+            >
+                <button
+                    type="button"
+                    className="btn primary"
+                    disabled={!!problem || busy}
+                    aria-busy={busy || undefined}
+                    onClick={save}
+                >
+                    {t("common.save")}
+                </button>
+                {running && (
+                    <button
+                        type="button"
+                        className="btn"
+                        disabled={busy}
+                        onClick={() =>
+                            useStore.getState().stopTogglTimer(entry)
+                        }
+                    >
+                        <Stop16Filled /> {t("timer.stop")}
+                    </button>
+                )}
+            </PanelActions>
+            <div className="row" style={{ gap: 8 }}>
+                <PlaceIcon place="toggl" />
+                <span className="muted small grow row" style={{ gap: 6 }}>
+                    <span
+                        className="sq"
+                        style={{ "--c": project ? project.color : undefined }}
+                        aria-hidden="true"
+                    />{" "}
+                    {project ? project.name : ""}
+                </span>
+            </div>
+            <Field label={t("time.description")}>
+                <input
+                    className="input"
+                    value={form.description}
+                    onChange={(e) =>
+                        setForm({ ...form, description: e.target.value })
+                    }
+                    onKeyDown={(e) => e.key === "Enter" && save()}
+                />
+            </Field>
+            <TogglFields
+                cfg={cfg}
+                acct={acct}
+                own={own}
+                value={form}
+                onChange={(v) => setForm({ ...form, ...v })}
+            />
+            <TimeFields
+                value={{ ...form, allDay: false }}
+                onChange={(v) =>
+                    setForm({ ...form, start: v.start, end: v.end })
+                }
+                allowAllDay={false}
+                open={running}
+                fromLabel={t("timer.startedAt")}
+                toLabel={t("timer.stopAt")}
+            />
+            <p className="muted small" style={{ margin: 0 }}>
+                {t("toggl.duration", {
+                    duration: dur(Math.max(0, (end - form.start) / 60000)),
+                })}
+            </p>
+        </SidePanel>
+    );
 }
 
 function TimePanel({ id, onClose }) {
-  const t = useT();
-  // An entry of the loaded weeks, of "Recent" or of the Tijd tab's period.
-  const entry = useStore((s) => s.entries.find((e) => e.id === id) || s.recent.list.find((e) => e.id === id) || s.timeBoard.entries.find((e) => e.id === id));
-  const project = useStore((s) => (entry ? s.settings.projects.find((p) => p.id === entry.projectId) : null));
-  const showNotionLink = useStore((s) => s.settings.showNotionLink);
-  const showArchiveAction = useStore((s) => s.settings.showArchiveAction);
-  const { saveEntry, deleteEntry, stopTimer, autoSaveEntry, restartEntry, ask, platform } = useStore.getState();
-  const options = useOpdrachtOptions(project);
-  const info = useExtraDefs(entry ? entry.projectId : null);
-  const [form, setForm] = useState(null);
-  const [busy, run] = useBusy();
-  // Stop was tried: the required fields that are still empty show their error.
-  const [tried, setTried] = useState(false);
-  // Fields the user changed that are not saved yet: a reload (the 60 s poll) never overwrites them.
-  const dirty = useRef(new Set());
-  const pending = useRef(new Map());
-  const formRef = useRef(form);
-  formRef.current = form;
-  const entryRef = useRef(entry);
-  entryRef.current = entry;
-  useEffect(() => {
-    if (!entry) return;
-    setForm((f) => {
-      const fresh = fieldsOf(entry);
-      if (!f) return { ...fresh, allDay: false, stopAt: '' };
-      const next = { ...f };
-      for (const k of ['description', 'start', 'end', 'opdrachtId']) if (!dirty.current.has(k)) next[k] = fresh[k];
-      next.extra = { ...f.extra };
-      for (const [k, v] of Object.entries(fresh.extra)) if (!dirty.current.has(`x:${k}`)) next.extra[k] = v;
-      return next;
-    });
-  }, [entry]);
-  useEffect(() => {
-    if (info) setForm((f) => (f ? { ...f, extra: initialExtraValues(info.defs, f.extra) } : f));
-  }, [info]);
-  useEffect(() => {
-    const timers = pending.current;
-    return () => {
-      for (const p of timers.values()) clearTimeout(p.timer);
-    };
-  }, []);
-  if (!entry || !form) return <SidePanel title={t('time.entry')} onClose={onClose}><p className="muted">{t('time.gone')}</p></SidePanel>;
-  const running = entry.running;
+    const t = useT();
+    // An entry of the loaded weeks, of "Recent" or of the Tijd tab's period.
+    const entry = useStore(
+        (s) =>
+            s.entries.find((e) => e.id === id) ||
+            s.recent.list.find((e) => e.id === id) ||
+            s.timeBoard.entries.find((e) => e.id === id),
+    );
+    const project = useStore((s) =>
+        entry
+            ? s.settings.projects.find((p) => p.id === entry.projectId)
+            : null,
+    );
+    const showNotionLink = useStore((s) => s.settings.showNotionLink);
+    const showArchiveAction = useStore((s) => s.settings.showArchiveAction);
+    const {
+        saveEntry,
+        deleteEntry,
+        stopTimer,
+        autoSaveEntry,
+        restartEntry,
+        ask,
+        platform,
+    } = useStore.getState();
+    const options = useOpdrachtOptions(project);
+    const info = useExtraDefs(entry ? entry.projectId : null);
+    const [form, setForm] = useState(null);
+    const [busy, run] = useBusy();
+    // Stop was tried: the required fields that are still empty show their error.
+    const [tried, setTried] = useState(false);
+    // Fields the user changed that are not saved yet: a reload (the 60 s poll) never overwrites them.
+    const dirty = useRef(new Set());
+    const pending = useRef(new Map());
+    const formRef = useRef(form);
+    formRef.current = form;
+    const entryRef = useRef(entry);
+    entryRef.current = entry;
+    useEffect(() => {
+        if (!entry) return;
+        setForm((f) => {
+            const fresh = fieldsOf(entry);
+            if (!f) return { ...fresh, allDay: false, stopAt: "" };
+            const next = { ...f };
+            for (const k of ["description", "start", "end", "opdrachtId"])
+                if (!dirty.current.has(k)) next[k] = fresh[k];
+            next.extra = { ...f.extra };
+            for (const [k, v] of Object.entries(fresh.extra))
+                if (!dirty.current.has(`x:${k}`)) next.extra[k] = v;
+            return next;
+        });
+    }, [entry]);
+    useEffect(() => {
+        if (info)
+            setForm((f) =>
+                f ? { ...f, extra: initialExtraValues(info.defs, f.extra) } : f,
+            );
+    }, [info]);
+    useEffect(() => {
+        const timers = pending.current;
+        return () => {
+            for (const p of timers.values()) clearTimeout(p.timer);
+        };
+    }, []);
+    if (!entry || !form)
+        return (
+            <SidePanel title={t("time.entry")} onClose={onClose}>
+                <p className="muted">{t("time.gone")}</p>
+            </SidePanel>
+        );
+    const running = entry.running;
 
-  // A running timer saves itself while it is edited (as Time Tracker): the description 800 ms after
-  // the last keystroke (an emptied one only on Enter, leaving the field or Stop), the start and the
-  // extra fields 600 ms after a change.
-  const saveNow = async (key) => {
-    const p = pending.current.get(key);
-    if (p) clearTimeout(p.timer);
-    pending.current.delete(key);
-    const f = formRef.current;
-    const e = entryRef.current;
-    if (!f || !e || !e.running) return;
-    let patch;
-    let sent;
-    if (key === 'description') {
-      if (f.description.trim() === e.description.trim()) return dirty.current.delete(key);
-      patch = { description: f.description };
-      sent = f.description;
-    } else if (key === 'start') {
-      patch = { start: f.start };
-      sent = f.start;
-    } else {
-      const name = key.slice(2);
-      patch = { extraValues: { [name]: f.extra[name] } };
-      sent = f.extra[name];
-    }
-    if (await autoSaveEntry(e, patch)) {
-      const now = formRef.current;
-      const same = key === 'description' ? now.description === sent : key === 'start' ? now.start === sent : now.extra[key.slice(2)] === sent;
-      if (same) dirty.current.delete(key);
-    }
-  };
-  const later = (key, ms, when = () => true) => {
-    if (!running) return;
-    const p = pending.current.get(key);
-    if (p) clearTimeout(p.timer);
-    pending.current.set(key, { timer: setTimeout(() => when() && saveNow(key), ms) });
-  };
-  const flush = () => Promise.all([...pending.current.keys()].map(saveNow));
-  const change = (patch) => {
-    setForm((f) => ({ ...f, ...patch }));
-    if ('description' in patch) {
-      dirty.current.add('description');
-      later('description', DESCRIPTION_AUTOSAVE_DELAY_MS, () => shouldAutoSaveDescription(formRef.current.description, entryRef.current.description));
-    }
-    if ('start' in patch && patch.start !== form.start) {
-      dirty.current.add('start');
-      later('start', EXTRA_AUTOSAVE_DELAY_MS);
-    }
-    if ('end' in patch) dirty.current.add('end');
-    if ('opdrachtId' in patch) dirty.current.add('opdrachtId');
-  };
-  const changeExtra = (name, value) => {
-    setForm((f) => ({ ...f, extra: { ...f.extra, [name]: value } }));
-    // Leaving the field saves at once, before React has the new form: keep the reference current.
-    if (formRef.current) formRef.current = { ...formRef.current, extra: { ...formRef.current.extra, [name]: value } };
-    dirty.current.add(`x:${name}`);
-    later(`x:${name}`, EXTRA_AUTOSAVE_DELAY_MS);
-  };
-  const opdrachtArg = project && project.time.opdracht ? form.opdrachtId || null : undefined;
-  const problem = rangeProblem({ start: form.start, end: form.end, open: running });
-  const save = () =>
-    run(async () => {
-      if (problem) return;
-      for (const p of pending.current.values()) clearTimeout(p.timer);
-      pending.current.clear();
-      if (await saveEntry(entry, { description: form.description, start: form.start, end: form.end, opdrachtId: opdrachtArg, extraValues: form.extra })) dirty.current.clear();
+    // A running timer saves itself while it is edited (as Time Tracker): the description 800 ms after
+    // the last keystroke (an emptied one only on Enter, leaving the field or Stop), the start and the
+    // extra fields 600 ms after a change.
+    const saveNow = async (key) => {
+        const p = pending.current.get(key);
+        if (p) clearTimeout(p.timer);
+        pending.current.delete(key);
+        const f = formRef.current;
+        const e = entryRef.current;
+        if (!f || !e || !e.running) return;
+        let patch;
+        let sent;
+        if (key === "description") {
+            if (f.description.trim() === e.description.trim())
+                return dirty.current.delete(key);
+            patch = { description: f.description };
+            sent = f.description;
+        } else if (key === "start") {
+            patch = { start: f.start };
+            sent = f.start;
+        } else {
+            const name = key.slice(2);
+            patch = { extraValues: { [name]: f.extra[name] } };
+            sent = f.extra[name];
+        }
+        if (await autoSaveEntry(e, patch)) {
+            const now = formRef.current;
+            const same =
+                key === "description"
+                    ? now.description === sent
+                    : key === "start"
+                      ? now.start === sent
+                      : now.extra[key.slice(2)] === sent;
+            if (same) dirty.current.delete(key);
+        }
+    };
+    const later = (key, ms, when = () => true) => {
+        if (!running) return;
+        const p = pending.current.get(key);
+        if (p) clearTimeout(p.timer);
+        pending.current.set(key, {
+            timer: setTimeout(() => when() && saveNow(key), ms),
+        });
+    };
+    const flush = () => Promise.all([...pending.current.keys()].map(saveNow));
+    const change = (patch) => {
+        setForm((f) => ({ ...f, ...patch }));
+        if ("description" in patch) {
+            dirty.current.add("description");
+            later("description", DESCRIPTION_AUTOSAVE_DELAY_MS, () =>
+                shouldAutoSaveDescription(
+                    formRef.current.description,
+                    entryRef.current.description,
+                ),
+            );
+        }
+        if ("start" in patch && patch.start !== form.start) {
+            dirty.current.add("start");
+            later("start", EXTRA_AUTOSAVE_DELAY_MS);
+        }
+        if ("end" in patch) dirty.current.add("end");
+        if ("opdrachtId" in patch) dirty.current.add("opdrachtId");
+    };
+    const changeExtra = (name, value) => {
+        setForm((f) => ({ ...f, extra: { ...f.extra, [name]: value } }));
+        // Leaving the field saves at once, before React has the new form: keep the reference current.
+        if (formRef.current)
+            formRef.current = {
+                ...formRef.current,
+                extra: { ...formRef.current.extra, [name]: value },
+            };
+        dirty.current.add(`x:${name}`);
+        later(`x:${name}`, EXTRA_AUTOSAVE_DELAY_MS);
+    };
+    const opdrachtArg =
+        project && project.time.opdracht ? form.opdrachtId || null : undefined;
+    const problem = rangeProblem({
+        start: form.start,
+        end: form.end,
+        open: running,
     });
-  // "Stop" saves what is still pending first. An end before the start time asks whether the next day is meant.
-  const stop = () => run(stopNow);
-  const stopNow = async () => {
-    setTried(true);
-    if (form.stopAt && stopAtNextDay(form.start, form.stopAt)) {
-      const ok = await ask({ title: t('timer.nextDayTitle'), body: t('timer.nextDayBody'), options: [{ value: false, label: t('timer.editEnd') }, { value: true, label: t('timer.nextDay'), primary: true }] });
-      if (!ok) return;
-    }
-    await flush();
-    const e = entryRef.current;
-    if (!e) return;
-    const f = formRef.current;
-    if (await stopTimer({ ...e, description: f.description, start: f.start }, { description: f.description, opdrachtId: opdrachtArg || undefined, end: f.stopAt ? stopAt(f.start, f.stopAt) : null, extraValues: f.extra })) dirty.current.clear();
-  };
-  const missing = info ? missingRequired(info.defs, form.extra) : [];
-  return (
-    <SidePanel
-      title={running ? t('timer.running') : t('time.entry')}
-      onClose={onClose}
-    >
-      <PanelActions
-        more={
-          <>
-            {!running && (
-              <IconButton label={t('timer.restart')} disabled={busy} onClick={() => run(async () => (await restartEntry(entry)) && onClose())}>
-                <Play16Filled />
-              </IconButton>
+    const save = () =>
+        run(async () => {
+            if (problem) return;
+            for (const p of pending.current.values()) clearTimeout(p.timer);
+            pending.current.clear();
+            if (
+                await saveEntry(entry, {
+                    description: form.description,
+                    start: form.start,
+                    end: form.end,
+                    opdrachtId: opdrachtArg,
+                    extraValues: form.extra,
+                })
+            )
+                dirty.current.clear();
+        });
+    // "Stop" saves what is still pending first. An end before the start time asks whether the next day is meant.
+    const stop = () => run(stopNow);
+    const stopNow = async () => {
+        setTried(true);
+        if (form.stopAt && stopAtNextDay(form.start, form.stopAt)) {
+            const ok = await ask({
+                title: t("timer.nextDayTitle"),
+                body: t("timer.nextDayBody"),
+                options: [
+                    { value: false, label: t("timer.editEnd") },
+                    { value: true, label: t("timer.nextDay"), primary: true },
+                ],
+            });
+            if (!ok) return;
+        }
+        await flush();
+        const e = entryRef.current;
+        if (!e) return;
+        const f = formRef.current;
+        if (
+            await stopTimer(
+                { ...e, description: f.description, start: f.start },
+                {
+                    description: f.description,
+                    opdrachtId: opdrachtArg || undefined,
+                    end: f.stopAt ? stopAt(f.start, f.stopAt) : null,
+                    extraValues: f.extra,
+                },
+            )
+        )
+            dirty.current.clear();
+    };
+    const missing = info ? missingRequired(info.defs, form.extra) : [];
+    return (
+        <SidePanel
+            title={running ? t("timer.running") : t("time.entry")}
+            onClose={onClose}
+        >
+            <PanelActions
+                more={
+                    <>
+                        {!running && (
+                            <IconButton
+                                label={t("timer.restart")}
+                                disabled={busy}
+                                onClick={() =>
+                                    run(
+                                        async () =>
+                                            (await restartEntry(entry)) &&
+                                            onClose(),
+                                    )
+                                }
+                            >
+                                <Play16Filled />
+                            </IconButton>
+                        )}
+                        {showNotionLink && (
+                            <IconButton
+                                label={t("task.openNotion")}
+                                onClick={() => platform.openExternal(entry.url)}
+                            >
+                                <Open16Regular />
+                            </IconButton>
+                        )}
+                    </>
+                }
+                danger={
+                    showArchiveAction && (
+                        <IconButton
+                            label={
+                                running
+                                    ? t("timer.discard")
+                                    : t("common.delete")
+                            }
+                            className="icon-btn danger"
+                            onClick={() => deleteEntry(entry)}
+                        >
+                            <Delete20Regular />
+                        </IconButton>
+                    )
+                }
+            >
+                {running && (
+                    <button
+                        type="button"
+                        className="btn primary"
+                        disabled={busy}
+                        aria-busy={busy || undefined}
+                        onClick={stop}
+                    >
+                        <Stop16Filled /> {t("timer.stop")}
+                    </button>
+                )}
+                <button
+                    type="button"
+                    className={running ? "btn" : "btn primary"}
+                    disabled={busy || !!problem}
+                    aria-busy={(!running && busy) || undefined}
+                    onClick={save}
+                >
+                    {t("common.save")}
+                </button>
+            </PanelActions>
+            <Field label={t("time.description")}>
+                <input
+                    className="input"
+                    value={form.description}
+                    onChange={(e) => change({ description: e.target.value })}
+                    onBlur={() => running && saveNow("description")}
+                    onKeyDown={(e) => {
+                        if (e.key === "Enter" && running) {
+                            e.preventDefault();
+                            saveNow("description");
+                        }
+                    }}
+                />
+            </Field>
+            {/* Where the entry is kept and its project, as in a Toggl entry's panel. */}
+            <div className="row" style={{ gap: 8 }}>
+                <PlaceIcon place="notion" />
+                <span className="muted small grow row" style={{ gap: 6 }}>
+                    <span
+                        className="sq"
+                        style={{ "--c": project ? project.color : undefined }}
+                        aria-hidden="true"
+                    />{" "}
+                    {project ? project.name : ""}
+                </span>
+            </div>
+            {project && project.time.opdracht && (
+                <Field label={t("time.opdracht")}>
+                    <select
+                        className="input"
+                        value={form.opdrachtId}
+                        onChange={(e) => change({ opdrachtId: e.target.value })}
+                        disabled={!options}
+                    >
+                        <option value="">
+                            {options
+                                ? t("time.opdrachtLater")
+                                : t("common.loading")}
+                        </option>
+                        {(options || []).map((o) => (
+                            <option key={o.id} value={o.id}>
+                                {o.title}
+                            </option>
+                        ))}
+                    </select>
+                </Field>
             )}
-            {showNotionLink && (
-              <IconButton label={t('task.openNotion')} onClick={() => platform.openExternal(entry.url)}>
-                <Open16Regular />
-              </IconButton>
-            )}
-          </>
-        }
-        danger={
-          showArchiveAction && (
-            <IconButton label={running ? t('timer.discard') : t('common.delete')} className="icon-btn danger" onClick={() => deleteEntry(entry)}>
-              <Delete20Regular />
-            </IconButton>
-          )
-        }
-      >
-        {running && (
-          <button type="button" className="btn primary" disabled={busy} aria-busy={busy || undefined} onClick={stop}>
-            <Stop16Filled /> {t('timer.stop')}
-          </button>
-        )}
-        <button type="button" className={running ? 'btn' : 'btn primary'} disabled={busy || !!problem} aria-busy={(!running && busy) || undefined} onClick={save}>
-          {t('common.save')}
-        </button>
-      </PanelActions>
-      <Field label={t('time.description')}>
-        <input
-          className="input"
-          value={form.description}
-          onChange={(e) => change({ description: e.target.value })}
-          onBlur={() => running && saveNow('description')}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && running) {
-              e.preventDefault();
-              saveNow('description');
-            }
-          }}
-        />
-      </Field>
-      {/* Where the entry is kept and its project, as in a Toggl entry's panel. */}
-      <div className="row" style={{ gap: 8 }}>
-        <PlaceIcon place="notion" />
-        <span className="muted small grow row" style={{ gap: 6 }}>
-          <span className="sq" style={{ '--c': project ? project.color : undefined }} aria-hidden="true" /> {project ? project.name : ''}
-        </span>
-      </div>
-      {project && project.time.opdracht && (
-        <Field label={t('time.opdracht')}>
-          <select className="input" value={form.opdrachtId} onChange={(e) => change({ opdrachtId: e.target.value })} disabled={!options}>
-            <option value="">{options ? t('time.opdrachtLater') : t('common.loading')}</option>
-            {(options || []).map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.title}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-      <TimeFields
-        value={form}
-        onChange={(v) => change({ start: v.start, end: v.end })}
-        allowAllDay={false}
-        open={running}
-        fromLabel={t('timer.startedAt')}
-        toLabel={t('timer.stopAt')}
-        endField={
-          <Field label={t('timer.stopAt')}>
-            <TimeInput step={300} placeholder={t('timer.stopAtEmpty')} value={form.stopAt} onChange={(v) => setForm({ ...form, stopAt: v })} />
-          </Field>
-        }
-      />
-      <ExtraFields info={info} values={form.extra} onChange={changeExtra} onCommit={(name) => running && pending.current.has(`x:${name}`) && saveNow(`x:${name}`)} invalid={running ? missing : []} showAll={tried} />
-    </SidePanel>
-  );
+            <TimeFields
+                value={form}
+                onChange={(v) => change({ start: v.start, end: v.end })}
+                allowAllDay={false}
+                open={running}
+                fromLabel={t("timer.startedAt")}
+                toLabel={t("timer.stopAt")}
+                endField={
+                    <Field label={t("timer.stopAt")}>
+                        <TimeInput
+                            step={300}
+                            placeholder={t("timer.stopAtEmpty")}
+                            value={form.stopAt}
+                            onChange={(v) => setForm({ ...form, stopAt: v })}
+                        />
+                    </Field>
+                }
+            />
+            <ExtraFields
+                info={info}
+                values={form.extra}
+                onChange={changeExtra}
+                onCommit={(name) =>
+                    running &&
+                    pending.current.has(`x:${name}`) &&
+                    saveNow(`x:${name}`)
+                }
+                invalid={running ? missing : []}
+                showAll={tried}
+            />
+        </SidePanel>
+    );
 }
 
-const KIND_LABEL = { event: 'kind.event', slot: 'kind.slot', task: 'kind.task', timer: 'kind.timer' };
+const KIND_LABEL = {
+    event: "kind.event",
+    slot: "kind.slot",
+    task: "kind.task",
+    timer: "kind.timer",
+};
 
 /**
  * "+": the one place to make something new. Afspraak, Tijdslot, Taak and (with time tracking)
  * Timer. A timer starts now, unless a time range was dragged in the calendar: then it records it.
  */
-function NewPanel({ start, end, moment = false, kind: asked, task, prefill, onClose }) {
-  const t = useT();
-  const canTrack = useStore((s) => canTrackTime(s.settings.projects, s.accounts));
-  const kinds = offeredKinds({ canTrack });
-  const [kind, setKind] = useState(() => initialKind(asked, kinds));
-  // The title (or a timer's description) is typed once: it stays when another kind is chosen.
-  const [text, setText] = useState(task ? task.title : prefill ? prefill.title : '');
-  return (
-    <SidePanel title={t('new.title')} onClose={onClose} autoFocus>
-      <Segmented label={t('new.kind')} value={kind} options={kinds.map((k) => [k, t(KIND_LABEL[k])])} onChange={setKind} />
-      {kind === 'task' && <TaskForm title={text} onTitle={setText} start={start} end={end} moment={moment} onDone={onClose} />}
-      {kind === 'timer' && timerMode(start) === 'now' && <TimerForm key={task ? task.key : 'none'} task={task || null} description={text} onDescription={setText} onDone={onClose} />}
-      {(kind === 'event' || kind === 'slot' || (kind === 'timer' && timerMode(start) === 'range')) && <TimeForm kind={kind} start={start} end={end} prefill={prefill} title={text} onTitle={setText} onClose={onClose} />}
-    </SidePanel>
-  );
+function NewPanel({
+    start,
+    end,
+    moment = false,
+    kind: asked,
+    task,
+    prefill,
+    onClose,
+}) {
+    const t = useT();
+    const canTrack = useStore((s) =>
+        canTrackTime(s.settings.projects, s.accounts),
+    );
+    const kinds = offeredKinds({ canTrack });
+    const [kind, setKind] = useState(() => initialKind(asked, kinds));
+    // The title (or a timer's description) is typed once: it stays when another kind is chosen.
+    const [text, setText] = useState(
+        task ? task.title : prefill ? prefill.title : "",
+    );
+    // A form that is filled in is cancelled ("Annuleren"); only the task form that just says there
+    // is no task source to add to is closed (Android's new-task sheet does the same).
+    const noTaskTarget = useStore(
+        (s) =>
+            kind === "task" &&
+            taskTargets(s.settings.projects, s.accounts).length === 0,
+    );
+    return (
+        <SidePanel
+            title={t("new.title")}
+            onClose={onClose}
+            autoFocus
+            closeLabel={noTaskTarget ? null : t("common.cancel")}
+        >
+            <Segmented
+                label={t("new.kind")}
+                value={kind}
+                options={kinds.map((k) => [k, t(KIND_LABEL[k])])}
+                onChange={setKind}
+            />
+            {kind === "task" && (
+                <TaskForm
+                    title={text}
+                    onTitle={setText}
+                    start={start}
+                    end={end}
+                    moment={moment}
+                    onDone={onClose}
+                />
+            )}
+            {kind === "timer" && timerMode(start) === "now" && (
+                <TimerForm
+                    key={task ? task.key : "none"}
+                    task={task || null}
+                    description={text}
+                    onDescription={setText}
+                    onDone={onClose}
+                />
+            )}
+            {(kind === "event" ||
+                kind === "slot" ||
+                (kind === "timer" && timerMode(start) === "range")) && (
+                <TimeForm
+                    kind={kind}
+                    start={start}
+                    end={end}
+                    prefill={prefill}
+                    title={text}
+                    onTitle={setText}
+                    onClose={onClose}
+                />
+            )}
+        </SidePanel>
+    );
 }
 
 /**
  * Afspraak, Tijdslot, or a timer entry for the chosen range, at a chosen (or the next) time.
  * `prefill`: an event from a calendar file or link, with its place, description and repeat rule.
  */
-function TimeForm({ kind, start, end, prefill, title, onTitle: setTitle, onClose }) {
-  const t = useT();
-  const calendars = useStore((s) => s.calendars);
-  const settings = useStore((s) => s.settings);
-  const { createEvent, createSlot, createEntry, askInvite, ownAddresses, toast } = useStore.getState();
-  const writable = calendars.filter((c) => c.writable);
-  const timeProjects = settings.projects.filter((p) => p.time);
-  const [busy, run] = useBusy();
-  const firstCal = (writable.find((c) => c.primary) || writable[0] || {}).id || '';
-  const [calId, setCalId] = useState(firstCal);
-  // The calendars can arrive after the form opened (Planner started with a calendar file).
-  useEffect(() => {
-    if (!calId && firstCal) setCalId(firstCal);
-  }, [calId, firstCal]);
-  const [location, setLocation] = useState(prefill ? prefill.location : '');
-  const [description, setDescription] = useState(prefill ? prefill.description : '');
-  const recurrence = (kind === 'event' && prefill && prefill.recurrence) || [];
-  const [projectName, setProjectName] = useState((settings.projects[0] || {}).name || '');
-  const [timeProject, setTimeProject] = useState((timeProjects[0] || {}).id || '');
-  const [guests, setGuests] = useState([]);
-  const [when, setWhen] = useState(() => {
-    if (prefill) return { start: new Date(prefill.start), end: new Date(prefill.end), allDay: !!prefill.allDay };
-    if (start) return { start: new Date(start), end: new Date(end), allDay: false };
-    const s = new Date();
-    s.setMinutes(Math.ceil(s.getMinutes() / 15) * 15, 0, 0);
-    return { start: s, end: addMinutes(s, 60), allDay: false };
-  });
-  const problem = rangeProblem(when);
-  const submit = (e) => {
-    e.preventDefault();
-    if (!problem) run(create);
-  };
-  const create = async () => {
-    let made = null;
-    if (kind === 'event') {
-      // With guests, ask first whether Google should email them an invitation.
-      const sendUpdates = guests.length ? await askInvite(true) : 'none';
-      if (!sendUpdates) return;
-      made = await createEvent({ calId, title: title || t('event.untitled'), ...when, guests, sendUpdates, location: location.trim() || undefined, description: description.trim() || undefined, recurrence });
-    }
-    if (kind === 'slot') made = await createSlot({ start: when.start, end: when.end, projectName });
-    if (kind === 'timer') made = await createEntry({ projectId: timeProject, description: title, start: when.start, end: when.end });
-    // Made: the form closes and a toast confirms it (as a new task does). A failure keeps the form open.
-    if (!made) return;
-    onClose();
-    toast(t(createdToastKey(kind)));
-  };
-  return (
-    <PanelForm id="time-form" onSubmit={submit}>
-      {kind !== 'slot' && (
-        <Field label={kind === 'timer' ? t('time.description') : t('event.name')}>
-          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
-        </Field>
-      )}
-      {kind === 'slot' && (
-        <>
-          {!settings.slotCal && <p className="error-line">{t('slot.noCalendar')}</p>}
-          <Field label={t('task.project')}>
-            <select className="input" value={projectName} onChange={(e) => setProjectName(e.target.value)}>
-              {settings.projects.map((p) => (
-                <option key={p.id} value={p.name}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </>
-      )}
-      {kind === 'timer' && (
-        <Field label={t('task.project')}>
-          <select className="input" value={timeProject} onChange={(e) => setTimeProject(e.target.value)}>
-            {timeProjects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-      <TimeFields value={when} onChange={setWhen} allowAllDay={kind === 'event'} fromLabel={kind === 'timer' ? t('timer.startedAt') : undefined} toLabel={kind === 'timer' ? t('timer.stopAt') : undefined} />
-      {recurrence.length > 0 && <p className="muted small">{t('event.repeats')}</p>}
-      {kind === 'event' && (
-        <Field label={t('event.calendar')}>
-          <select className="input" value={calId} onChange={(e) => setCalId(e.target.value)}>
-            <CalendarOptions calendars={writable} />
-          </select>
-        </Field>
-      )}
-      {kind === 'event' && <GuestEditor guests={guests} onChange={setGuests} own={ownAddresses(calId)} />}
-      {kind === 'event' && prefill && (
-        <>
-          <Field label={t('event.location')}>
-            <input className="input" value={location} onChange={(e) => setLocation(e.target.value)} />
-          </Field>
-          <Field label={t('event.description')}>
-            <textarea className="input" rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
-          </Field>
-        </>
-      )}
-      <PanelActions>
-        <button type="submit" form="time-form" className="btn primary" disabled={busy || !!problem || (kind === 'event' && !calId) || (kind === 'slot' && !settings.slotCal)} aria-busy={busy || undefined}>
-          {t('new.create')}
-        </button>
-      </PanelActions>
-    </PanelForm>
-  );
+function TimeForm({
+    kind,
+    start,
+    end,
+    prefill,
+    title,
+    onTitle: setTitle,
+    onClose,
+}) {
+    const t = useT();
+    const calendars = useStore((s) => s.calendars);
+    const settings = useStore((s) => s.settings);
+    const {
+        createEvent,
+        createSlot,
+        createEntry,
+        askInvite,
+        ownAddresses,
+        toast,
+    } = useStore.getState();
+    const writable = calendars.filter((c) => c.writable);
+    const timeProjects = settings.projects.filter((p) => p.time);
+    const [busy, run] = useBusy();
+    const firstCal =
+        (writable.find((c) => c.primary) || writable[0] || {}).id || "";
+    const [calId, setCalId] = useState(firstCal);
+    // The calendars can arrive after the form opened (Planner started with a calendar file).
+    useEffect(() => {
+        if (!calId && firstCal) setCalId(firstCal);
+    }, [calId, firstCal]);
+    const [location, setLocation] = useState(prefill ? prefill.location : "");
+    const [description, setDescription] = useState(
+        prefill ? prefill.description : "",
+    );
+    const recurrence =
+        (kind === "event" && prefill && prefill.recurrence) || [];
+    const [projectName, setProjectName] = useState(
+        (settings.projects[0] || {}).name || "",
+    );
+    const [timeProject, setTimeProject] = useState(
+        (timeProjects[0] || {}).id || "",
+    );
+    const [guests, setGuests] = useState([]);
+    const [when, setWhen] = useState(() => {
+        if (prefill)
+            return {
+                start: new Date(prefill.start),
+                end: new Date(prefill.end),
+                allDay: !!prefill.allDay,
+            };
+        if (start)
+            return {
+                start: new Date(start),
+                end: new Date(end),
+                allDay: false,
+            };
+        const s = new Date();
+        s.setMinutes(Math.ceil(s.getMinutes() / 15) * 15, 0, 0);
+        return { start: s, end: addMinutes(s, 60), allDay: false };
+    });
+    const problem = rangeProblem(when);
+    const submit = (e) => {
+        e.preventDefault();
+        if (!problem) run(create);
+    };
+    const create = async () => {
+        let made = null;
+        if (kind === "event") {
+            // With guests, ask first whether Google should email them an invitation.
+            const sendUpdates = guests.length ? await askInvite(true) : "none";
+            if (!sendUpdates) return;
+            made = await createEvent({
+                calId,
+                title: title || t("event.untitled"),
+                ...when,
+                guests,
+                sendUpdates,
+                location: location.trim() || undefined,
+                description: description.trim() || undefined,
+                recurrence,
+            });
+        }
+        if (kind === "slot")
+            made = await createSlot({
+                start: when.start,
+                end: when.end,
+                projectName,
+            });
+        if (kind === "timer")
+            made = await createEntry({
+                projectId: timeProject,
+                description: title,
+                start: when.start,
+                end: when.end,
+            });
+        // Made: the form closes and a toast confirms it (as a new task does). A failure keeps the form open.
+        if (!made) return;
+        onClose();
+        toast(t(createdToastKey(kind)));
+    };
+    return (
+        <PanelForm id="time-form" onSubmit={submit}>
+            {kind !== "slot" && (
+                <Field
+                    label={
+                        kind === "timer"
+                            ? t("time.description")
+                            : t("event.name")
+                    }
+                >
+                    <input
+                        className="input"
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                    />
+                </Field>
+            )}
+            {kind === "slot" && (
+                <>
+                    {!settings.slotCal && (
+                        <p className="error-line">{t("slot.noCalendar")}</p>
+                    )}
+                    <Field label={t("task.project")} icon={<Folder16Regular />}>
+                        <select
+                            className="input"
+                            value={projectName}
+                            onChange={(e) => setProjectName(e.target.value)}
+                        >
+                            {settings.projects.map((p) => (
+                                <option key={p.id} value={p.name}>
+                                    {p.name}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+                </>
+            )}
+            {kind === "timer" && (
+                <Field label={t("task.project")} icon={<Folder16Regular />}>
+                    <select
+                        className="input"
+                        value={timeProject}
+                        onChange={(e) => setTimeProject(e.target.value)}
+                    >
+                        {timeProjects.map((p) => (
+                            <option key={p.id} value={p.id}>
+                                {p.name}
+                            </option>
+                        ))}
+                    </select>
+                </Field>
+            )}
+            <TimeFields
+                value={when}
+                onChange={setWhen}
+                allowAllDay={kind === "event"}
+                fromLabel={kind === "timer" ? t("timer.startedAt") : undefined}
+                toLabel={kind === "timer" ? t("timer.stopAt") : undefined}
+            />
+            {recurrence.length > 0 && (
+                <p className="muted small">{t("event.repeats")}</p>
+            )}
+            {kind === "event" && (
+                <Field label={t("event.calendar")}>
+                    <select
+                        className="input"
+                        value={calId}
+                        onChange={(e) => setCalId(e.target.value)}
+                    >
+                        <CalendarOptions calendars={writable} />
+                    </select>
+                </Field>
+            )}
+            {kind === "event" && (
+                <GuestEditor
+                    guests={guests}
+                    onChange={setGuests}
+                    own={ownAddresses(calId)}
+                />
+            )}
+            {kind === "event" && prefill && (
+                <>
+                    <Field label={t("event.location")}>
+                        <input
+                            className="input"
+                            value={location}
+                            onChange={(e) => setLocation(e.target.value)}
+                        />
+                    </Field>
+                    <Field label={t("event.description")}>
+                        <textarea
+                            className="input"
+                            rows={4}
+                            value={description}
+                            onChange={(e) => setDescription(e.target.value)}
+                        />
+                    </Field>
+                </>
+            )}
+            <PanelActions>
+                <button
+                    type="submit"
+                    form="time-form"
+                    className="btn primary"
+                    disabled={
+                        busy ||
+                        !!problem ||
+                        (kind === "event" && !calId) ||
+                        (kind === "slot" && !settings.slotCal)
+                    }
+                    aria-busy={busy || undefined}
+                >
+                    {t("new.create")}
+                </button>
+            </PanelActions>
+        </PanelForm>
+    );
 }
 
 /** Several events from a calendar file: pick which ones go to which calendar; a title opens one in "+". */
 function ImportPanel({ events, onClose }) {
-  const t = useT();
-  const locale = useLocale();
-  const calendars = useStore((s) => s.calendars);
-  const { addImported, openPanel } = useStore.getState();
-  const writable = calendars.filter((c) => c.writable);
-  const firstCal = (writable.find((c) => c.primary) || writable[0] || {}).id || '';
-  const [calId, setCalId] = useState(firstCal);
-  useEffect(() => {
-    if (!calId && firstCal) setCalId(firstCal);
-  }, [calId, firstCal]);
-  const [chosen, setChosen] = useState(() => new Set(events.map((_, i) => i)));
-  const [busy, run] = useBusy();
-  const toggle = (i) =>
-    setChosen((c) => {
-      const next = new Set(c);
-      if (next.has(i)) next.delete(i);
-      else next.add(i);
-      return next;
-    });
-  const submit = (e) => {
-    e.preventDefault();
-    run(async () => {
-      if (await addImported(calId, events.filter((_, i) => chosen.has(i)))) onClose();
-    });
-  };
-  const when = (ev) => (ev.allDay ? fmtDate(ev.start, locale) : `${fmtDate(ev.start, locale)} ${fmtTime(ev.start)}`);
-  return (
-    <SidePanel title={t('import.title')} onClose={onClose} autoFocus>
-      <PanelForm id="import-form" onSubmit={submit}>
-        <Field label={t('event.calendar')}>
-          <select className="input" value={calId} onChange={(e) => setCalId(e.target.value)}>
-            <CalendarOptions calendars={writable} />
-          </select>
-        </Field>
-        <ul className="stack import-list">
-          {events.map((ev, i) => (
-            <li key={i} className="row" style={{ alignItems: 'center' }}>
-              <input type="checkbox" checked={chosen.has(i)} onChange={() => toggle(i)} aria-label={ev.title || t('event.untitled')} />
-              <button type="button" className="result" onClick={() => openPanel({ type: 'new', kind: 'event', prefill: ev, seq: Date.now() })}>
-                <span className="grow ellipsis">{ev.title || t('event.untitled')}</span>
-                <span className="muted small">{when(ev)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <PanelActions>
-          <button type="submit" form="import-form" className="btn primary" disabled={busy || !calId || !chosen.size} aria-busy={busy || undefined}>
-            {t('import.add', { n: chosen.size })}
-          </button>
-        </PanelActions>
-      </PanelForm>
-    </SidePanel>
-  );
+    const t = useT();
+    const locale = useLocale();
+    const calendars = useStore((s) => s.calendars);
+    const { addImported, openPanel } = useStore.getState();
+    const writable = calendars.filter((c) => c.writable);
+    const firstCal =
+        (writable.find((c) => c.primary) || writable[0] || {}).id || "";
+    const [calId, setCalId] = useState(firstCal);
+    useEffect(() => {
+        if (!calId && firstCal) setCalId(firstCal);
+    }, [calId, firstCal]);
+    const [chosen, setChosen] = useState(
+        () => new Set(events.map((_, i) => i)),
+    );
+    const [busy, run] = useBusy();
+    const toggle = (i) =>
+        setChosen((c) => {
+            const next = new Set(c);
+            if (next.has(i)) next.delete(i);
+            else next.add(i);
+            return next;
+        });
+    const submit = (e) => {
+        e.preventDefault();
+        run(async () => {
+            if (
+                await addImported(
+                    calId,
+                    events.filter((_, i) => chosen.has(i)),
+                )
+            )
+                onClose();
+        });
+    };
+    const when = (ev) =>
+        ev.allDay
+            ? fmtDate(ev.start, locale)
+            : `${fmtDate(ev.start, locale)} ${fmtTime(ev.start)}`;
+    return (
+        <SidePanel title={t("import.title")} onClose={onClose} autoFocus>
+            <PanelForm id="import-form" onSubmit={submit}>
+                <Field label={t("event.calendar")}>
+                    <select
+                        className="input"
+                        value={calId}
+                        onChange={(e) => setCalId(e.target.value)}
+                    >
+                        <CalendarOptions calendars={writable} />
+                    </select>
+                </Field>
+                <ul className="stack import-list">
+                    {events.map((ev, i) => (
+                        <li
+                            key={i}
+                            className="row"
+                            style={{ alignItems: "center" }}
+                        >
+                            <input
+                                type="checkbox"
+                                checked={chosen.has(i)}
+                                onChange={() => toggle(i)}
+                                aria-label={ev.title || t("event.untitled")}
+                            />
+                            <button
+                                type="button"
+                                className="result"
+                                onClick={() =>
+                                    openPanel({
+                                        type: "new",
+                                        kind: "event",
+                                        prefill: ev,
+                                        seq: Date.now(),
+                                    })
+                                }
+                            >
+                                <span className="grow ellipsis">
+                                    {ev.title || t("event.untitled")}
+                                </span>
+                                <span className="muted small">{when(ev)}</span>
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+                <PanelActions>
+                    <button
+                        type="submit"
+                        form="import-form"
+                        className="btn primary"
+                        disabled={busy || !calId || !chosen.size}
+                        aria-busy={busy || undefined}
+                    >
+                        {t("import.add", { n: chosen.size })}
+                    </button>
+                </PanelActions>
+            </PanelForm>
+        </SidePanel>
+    );
 }
 
 /**
@@ -1250,157 +2529,294 @@ function ImportPanel({ events, onClose }) {
  * Only the project is asked.
  */
 function AsSlotPanel({ calId, id, mode, onClose }) {
-  const t = useT();
-  const ev = useStore((s) => s.events.find((x) => x.calId === calId && x.id === id));
-  const projects = useStore((s) => s.settings.projects);
-  const slotCal = useStore((s) => s.settings.slotCal);
-  const convertToSlot = useStore((s) => s.convertToSlot);
-  const cloneAsSlot = useStore((s) => s.cloneAsSlot);
-  const [projectName, setProjectName] = useState(() => (defaultSlotProject(projects, ev && ev.title) || {}).name || '');
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!ev) onClose();
-  }, [ev, onClose]);
-  if (!ev) return null;
-  const submit = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    const made = mode === 'convert' ? await convertToSlot(ev, projectName) : await cloneAsSlot(ev, projectName);
-    setBusy(false);
-    if (made) onClose();
-  };
-  return (
-    <SidePanel title={t(mode === 'convert' ? 'menu.convert' : 'menu.clone')} onClose={onClose} autoFocus>
-      <PanelForm id="as-slot-form" onSubmit={submit}>
-        <p className="muted">
-          {joinParts([ev.title || t('event.untitled'), `${fmtTime(ev.start)} – ${fmtTime(ev.end)}`])}
-        </p>
-        <p className="muted">{t(mode === 'convert' ? 'menu.convertHint' : 'menu.cloneHint')}</p>
-        {!slotCal && <p className="error-line">{t('slot.noCalendar')}</p>}
-        <Field label={t('task.project')}>
-          <select className="input" value={projectName} onChange={(e) => setProjectName(e.target.value)}>
-            {projects.map((p) => (
-              <option key={p.id} value={p.name}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <PanelActions>
-          <button type="submit" form="as-slot-form" className="btn primary" disabled={busy || !slotCal || !projectName} aria-busy={busy || undefined}>
-            {t(mode === 'convert' ? 'menu.convertDo' : 'menu.cloneDo')}
-          </button>
-        </PanelActions>
-      </PanelForm>
-    </SidePanel>
-  );
+    const t = useT();
+    const ev = useStore((s) =>
+        s.events.find((x) => x.calId === calId && x.id === id),
+    );
+    const projects = useStore((s) => s.settings.projects);
+    const slotCal = useStore((s) => s.settings.slotCal);
+    const convertToSlot = useStore((s) => s.convertToSlot);
+    const cloneAsSlot = useStore((s) => s.cloneAsSlot);
+    const [projectName, setProjectName] = useState(
+        () => (defaultSlotProject(projects, ev && ev.title) || {}).name || "",
+    );
+    const [busy, setBusy] = useState(false);
+    useEffect(() => {
+        if (!ev) onClose();
+    }, [ev, onClose]);
+    if (!ev) return null;
+    const submit = async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        const made =
+            mode === "convert"
+                ? await convertToSlot(ev, projectName)
+                : await cloneAsSlot(ev, projectName);
+        setBusy(false);
+        if (made) onClose();
+    };
+    return (
+        <SidePanel
+            title={t(mode === "convert" ? "menu.convert" : "menu.clone")}
+            onClose={onClose}
+            autoFocus
+        >
+            <PanelForm id="as-slot-form" onSubmit={submit}>
+                <p className="muted">
+                    {joinParts([
+                        ev.title || t("event.untitled"),
+                        `${fmtTime(ev.start)} – ${fmtTime(ev.end)}`,
+                    ])}
+                </p>
+                <p className="muted">
+                    {t(
+                        mode === "convert"
+                            ? "menu.convertHint"
+                            : "menu.cloneHint",
+                    )}
+                </p>
+                {!slotCal && (
+                    <p className="error-line">{t("slot.noCalendar")}</p>
+                )}
+                <Field label={t("task.project")} icon={<Folder16Regular />}>
+                    <select
+                        className="input"
+                        value={projectName}
+                        onChange={(e) => setProjectName(e.target.value)}
+                    >
+                        {projects.map((p) => (
+                            <option key={p.id} value={p.name}>
+                                {p.name}
+                            </option>
+                        ))}
+                    </select>
+                </Field>
+                <PanelActions>
+                    <button
+                        type="submit"
+                        form="as-slot-form"
+                        className="btn primary"
+                        disabled={busy || !slotCal || !projectName}
+                        aria-busy={busy || undefined}
+                    >
+                        {t(
+                            mode === "convert"
+                                ? "menu.convertDo"
+                                : "menu.cloneDo",
+                        )}
+                    </button>
+                </PanelActions>
+            </PanelForm>
+        </SidePanel>
+    );
 }
 
 /** Zoeken (/ or Ctrl+K): tasks and events by title, in the side panel. Arrow keys and Enter choose. */
 function SearchPanel({ onClose }) {
-  const t = useT();
-  const locale = useLocale();
-  const [q, setQ] = useState('');
-  const [sel, setSel] = useState(0);
-  const tasksMap = useStore((s) => s.tasks);
-  const events = useStore((s) => s.events);
-  const slotCal = useStore((s) => s.settings.slotCal);
-  const results = useMemo(() => {
-    const seen = new Set();
-    const tasks = Object.values(tasksMap)
-      .flatMap((v) => v.list)
-      .filter((x) => !seen.has(x.key) && seen.add(x.key));
-    return search(q, { tasks, events: events.filter((e) => e.status !== 'cancelled') }, 20);
-  }, [q, tasksMap, events]);
-  const open = (r) => {
-    const s = useStore.getState();
-    if (r.type === 'task') s.openPanel({ type: 'task', key: r.item.key });
-    else {
-      s.setAnchor(r.item.start);
-      s.openPanel({ type: 'event', calId: r.item.calId, id: r.item.id });
-    }
-  };
-  const onKey = (e) => {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setSel((i) => Math.min(i + 1, results.length - 1));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setSel((i) => Math.max(i - 1, 0));
-    } else if (e.key === 'Enter' && results[sel]) {
-      e.preventDefault();
-      open(results[sel]);
-    }
-  };
-  // The arrow keys keep the chosen result in view.
-  useEffect(() => {
-    document.getElementById(`sr-${sel}`)?.scrollIntoView({ block: 'nearest' });
-  }, [sel]);
-  const when = (r) => {
-    if (!r.when) return '';
-    const d = r.when instanceof Date ? r.when : new Date(r.when.length === 10 ? `${r.when}T00:00:00` : r.when);
-    return r.type === 'event' && !r.item.allDay ? `${fmtDate(d, locale)} ${fmtTime(d)}` : fmtDate(d, locale);
-  };
-  return (
-    <SidePanel title={t('search.title')} onClose={onClose} autoFocus>
-      <label className="sr-only" htmlFor="search-input">
-        {t('search.title')}
-      </label>
-      <input
-        id="search-input"
-        className="input"
-        role="combobox"
-        aria-expanded={results.length > 0}
-        aria-controls="search-list"
-        aria-activedescendant={results[sel] ? `sr-${sel}` : undefined}
-        placeholder={t('search.placeholder')}
-        value={q}
-        onChange={(e) => {
-          setQ(e.target.value);
-          setSel(0);
-        }}
-        onKeyDown={onKey}
-      />
-      <div id="search-list" role="listbox" aria-label={t('search.results')} className="stack" style={{ gap: 2 }}>
-        {results.map((r, i) => (
-          <button key={`${r.type}:${r.key}`} id={`sr-${i}`} type="button" role="option" aria-selected={i === sel} className="result" tabIndex={-1} onClick={() => open(r)} onMouseEnter={() => setSel(i)}>
-            <span className="chip">{t(r.type === 'task' ? 'search.task' : r.item.calId === slotCal ? 'kind.slot' : 'search.event')}</span>
-            <span className="grow ellipsis">{r.title || t('event.untitled')}</span>
-            <span className="muted small">{when(r)}</span>
-          </button>
-        ))}
-        {q.trim() && !results.length && <p className="empty">{t('search.none')}</p>}
-      </div>
-    </SidePanel>
-  );
+    const t = useT();
+    const locale = useLocale();
+    const [q, setQ] = useState("");
+    const [sel, setSel] = useState(0);
+    const tasksMap = useStore((s) => s.tasks);
+    const events = useStore((s) => s.events);
+    const slotCal = useStore((s) => s.settings.slotCal);
+    const results = useMemo(() => {
+        const seen = new Set();
+        const tasks = Object.values(tasksMap)
+            .flatMap((v) => v.list)
+            .filter((x) => !seen.has(x.key) && seen.add(x.key));
+        return search(
+            q,
+            { tasks, events: events.filter((e) => e.status !== "cancelled") },
+            20,
+        );
+    }, [q, tasksMap, events]);
+    const open = (r) => {
+        const s = useStore.getState();
+        if (r.type === "task") s.openPanel({ type: "task", key: r.item.key });
+        else {
+            s.setAnchor(r.item.start);
+            s.openPanel({ type: "event", calId: r.item.calId, id: r.item.id });
+        }
+    };
+    const onKey = (e) => {
+        if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setSel((i) => Math.min(i + 1, results.length - 1));
+        } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setSel((i) => Math.max(i - 1, 0));
+        } else if (e.key === "Enter" && results[sel]) {
+            e.preventDefault();
+            open(results[sel]);
+        }
+    };
+    // The arrow keys keep the chosen result in view.
+    useEffect(() => {
+        document
+            .getElementById(`sr-${sel}`)
+            ?.scrollIntoView({ block: "nearest" });
+    }, [sel]);
+    const when = (r) => {
+        if (!r.when) return "";
+        const d =
+            r.when instanceof Date
+                ? r.when
+                : new Date(
+                      r.when.length === 10 ? `${r.when}T00:00:00` : r.when,
+                  );
+        return r.type === "event" && !r.item.allDay
+            ? `${fmtDate(d, locale)} ${fmtTime(d)}`
+            : fmtDate(d, locale);
+    };
+    return (
+        <SidePanel title={t("search.title")} onClose={onClose} autoFocus>
+            <label className="sr-only" htmlFor="search-input">
+                {t("search.title")}
+            </label>
+            <input
+                id="search-input"
+                className="input"
+                role="combobox"
+                aria-expanded={results.length > 0}
+                aria-controls="search-list"
+                aria-activedescendant={results[sel] ? `sr-${sel}` : undefined}
+                placeholder={t("search.placeholder")}
+                value={q}
+                onChange={(e) => {
+                    setQ(e.target.value);
+                    setSel(0);
+                }}
+                onKeyDown={onKey}
+            />
+            <div
+                id="search-list"
+                role="listbox"
+                aria-label={t("search.results")}
+                className="stack"
+                style={{ gap: 2 }}
+            >
+                {results.map((r, i) => (
+                    <button
+                        key={`${r.type}:${r.key}`}
+                        id={`sr-${i}`}
+                        type="button"
+                        role="option"
+                        aria-selected={i === sel}
+                        className="result"
+                        tabIndex={-1}
+                        onClick={() => open(r)}
+                        onMouseEnter={() => setSel(i)}
+                    >
+                        <span className="chip">
+                            {t(
+                                r.type === "task"
+                                    ? "search.task"
+                                    : r.item.calId === slotCal
+                                      ? "kind.slot"
+                                      : "search.event",
+                            )}
+                        </span>
+                        <span className="grow ellipsis">
+                            {r.title || t("event.untitled")}
+                        </span>
+                        <span className="muted small">{when(r)}</span>
+                    </button>
+                ))}
+                {q.trim() && !results.length && (
+                    <p className="empty">{t("search.none")}</p>
+                )}
+            </div>
+        </SidePanel>
+    );
 }
 
 export function Panel() {
-  const panel = useStore((s) => s.panel);
-  const close = useStore((s) => s.closePanel);
-  const entry = useStore((s) => (panel && panel.type === 'stop' ? s.entries.find((e) => e.id === panel.entryId) : null));
-  const onCalendar = useStore((s) => s.device.main === 'calendar' || !s.device.main);
-  const wide = useMedia('(min-width: 900px)');
-  const inSidebar = onCalendar && wide;
-  if (!panel) return null;
-  if (panel.type === 'event') return <EventPanel key={`${panel.calId}:${panel.id}`} calId={panel.calId} id={panel.id} onClose={close} />;
-  if (panel.type === 'task') return <TaskPanel key={panel.key} taskKey={panel.key} onClose={close} />;
-  if (panel.type === 'time' && String(panel.id).startsWith('toggl:')) return <TogglPanel key={panel.id} id={panel.id} onClose={close} />;
-  if (panel.type === 'time') return <TimePanel key={panel.id} id={panel.id} onClose={close} />;
-  if (panel.type === 'new' || panel.type === 'newTimer') {
-    // "newTimer" (tray, older callers) is "+" with Timer chosen.
-    const kind = panel.type === 'newTimer' ? 'timer' : panel.kind;
-    return <NewPanel key={`${kind}:${panel.start || ''}:${panel.task ? panel.task.key : ''}:${panel.seq || ''}`} start={panel.start} end={panel.end} moment={!!panel.moment} kind={kind} task={panel.task} prefill={panel.prefill} onClose={close} />;
-  }
-  if (panel.type === 'import') return <ImportPanel key={panel.seq || ''} events={panel.events} onClose={close} />;
-  if (panel.type === 'asSlot') return <AsSlotPanel key={`${panel.mode}:${panel.calId}:${panel.id}`} calId={panel.calId} id={panel.id} mode={panel.mode} onClose={close} />;
-  if (panel.type === 'filter') return <FilterPanel onClose={close} />;
-  // Taken's filter belongs to the tasks sidebar next to the calendar: it opens on top of it (Wim, 2026-12-04).
-  if (panel.type === 'tasksFilter') return <TabFilterPanel tab="tasks" onClose={close} className={inSidebar ? 'in-sidebar' : ''} />;
-  if (panel.type === 'timeFilter') return <TabFilterPanel tab="time" onClose={close} />;
-  if (panel.type === 'settings') return <Settings onClose={close} />;
-  if (panel.type === 'search') return <SearchPanel onClose={close} />;
-  if (panel.type === 'stop' && entry) return <StopPanel entry={entry} end={panel.end ? new Date(panel.end) : null} onClose={close} />;
-  return null;
+    const panel = useStore((s) => s.panel);
+    const close = useStore((s) => s.closePanel);
+    const entry = useStore((s) =>
+        panel && panel.type === "stop"
+            ? s.entries.find((e) => e.id === panel.entryId)
+            : null,
+    );
+    const onCalendar = useStore(
+        (s) => s.device.main === "calendar" || !s.device.main,
+    );
+    const wide = useMedia("(min-width: 900px)");
+    const inSidebar = onCalendar && wide;
+    if (!panel) return null;
+    if (panel.type === "event")
+        return (
+            <EventPanel
+                key={`${panel.calId}:${panel.id}`}
+                calId={panel.calId}
+                id={panel.id}
+                onClose={close}
+            />
+        );
+    if (panel.type === "task")
+        return (
+            <TaskPanel key={panel.key} taskKey={panel.key} onClose={close} />
+        );
+    if (panel.type === "time" && String(panel.id).startsWith("toggl:"))
+        return <TogglPanel key={panel.id} id={panel.id} onClose={close} />;
+    if (panel.type === "time")
+        return <TimePanel key={panel.id} id={panel.id} onClose={close} />;
+    if (panel.type === "new" || panel.type === "newTimer") {
+        // "newTimer" (tray, older callers) is "+" with Timer chosen.
+        const kind = panel.type === "newTimer" ? "timer" : panel.kind;
+        return (
+            <NewPanel
+                key={`${kind}:${panel.start || ""}:${panel.task ? panel.task.key : ""}:${panel.seq || ""}`}
+                start={panel.start}
+                end={panel.end}
+                moment={!!panel.moment}
+                kind={kind}
+                task={panel.task}
+                prefill={panel.prefill}
+                onClose={close}
+            />
+        );
+    }
+    if (panel.type === "import")
+        return (
+            <ImportPanel
+                key={panel.seq || ""}
+                events={panel.events}
+                onClose={close}
+            />
+        );
+    if (panel.type === "asSlot")
+        return (
+            <AsSlotPanel
+                key={`${panel.mode}:${panel.calId}:${panel.id}`}
+                calId={panel.calId}
+                id={panel.id}
+                mode={panel.mode}
+                onClose={close}
+            />
+        );
+    if (panel.type === "filter") return <FilterPanel onClose={close} />;
+    // Taken's filter belongs to the tasks sidebar next to the calendar: it opens on top of it (Wim, 2026-12-04).
+    if (panel.type === "tasksFilter")
+        return (
+            <TabFilterPanel
+                tab="tasks"
+                onClose={close}
+                className={inSidebar ? "in-sidebar" : ""}
+            />
+        );
+    if (panel.type === "timeFilter")
+        return <TabFilterPanel tab="time" onClose={close} />;
+    if (panel.type === "settings") return <Settings onClose={close} />;
+    if (panel.type === "search") return <SearchPanel onClose={close} />;
+    if (panel.type === "stop" && entry)
+        return (
+            <StopPanel
+                entry={entry}
+                end={panel.end ? new Date(panel.end) : null}
+                onClose={close}
+            />
+        );
+    return null;
 }
-

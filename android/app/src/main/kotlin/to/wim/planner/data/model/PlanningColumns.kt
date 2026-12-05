@@ -44,7 +44,7 @@ object PlanningColumns {
      * continues there, without its heading again (Wim, 2026-12-05); a heading never ends a column
      * on its own. What doesn't fit is left out.
      */
-    fun flow(days: List<Pair<LocalDate, List<AgendaItem>>>, columns: Int, heightDp: Float, fontScale: Float = 1f): List<List<Line>> {
+    fun flow(days: List<Pair<LocalDate, List<AgendaItem>>>, columns: Int, heightDp: Float, fontScale: Float = 1f, noHeading: LocalDate? = null): List<List<Line>> {
         val result = List(columns) { mutableListOf<Line>() }
         var col = 0
         var used = 0f
@@ -60,6 +60,8 @@ object PlanningColumns {
             return true
         }
         for ((day, items) in days) {
+            // Today needs no heading under a title that already is today's date (Wim, 2026-12-05).
+            if (day != noHeading) {
             val heading = Line.Heading(day)
             val first = items.firstOrNull()?.let { Line.Item(day, it) }
             // The heading with at least its first item, else both in the next column.
@@ -68,6 +70,7 @@ object PlanningColumns {
                 if (!nextColumn() || !fits(heading, firstHeight)) return result
             }
             add(heading)
+            }
             for (item in items) {
                 val line = Line.Item(day, item)
                 if (!fits(line)) {

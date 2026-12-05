@@ -15,6 +15,20 @@ class TaskDatesTest {
         Task(id = id, kind = kind, url = "", projectId = "p", sourceKey = "k", title = "T", deadline = deadline, deadlineFull = deadlineFull)
 
     @Test
+    fun `a deleted task leaves the planning document, its plan and its meeting link`() {
+        val notion = task()
+        val cu = task(id = "cu:86abc", kind = SourceKind.CLICKUP)
+        val keep = PlanValues("2026-12-07", null)
+        val doc = PlanningDoc(
+            plans = mapOf("01234567-89ab-cdef-0123-456789abcdef" to keep, "0123456789abcdef0123456789abcdef" to keep, "86abc" to keep, "other" to keep),
+            meetings = mapOf("notion:0123456789abcdef0123456789abcdef" to MeetingLink("c", "e"), "clickup:86abc" to MeetingLink("c", "e"), "gtasks:x" to MeetingLink("c", "e")),
+        )
+        val left = TaskDates.withoutTask(TaskDates.withoutTask(doc, notion), cu)
+        assertEquals(setOf("other"), left.plans.keys)
+        assertEquals(setOf("gtasks:x"), left.meetings.keys)
+    }
+
+    @Test
     fun `the date model of each kind of source`() {
         assertEquals(DateModel(TaskDates.NOTION, false), TaskDates.model(notion, DateFields("Gepland", "Deadline")))
         assertEquals(DateModel(TaskDates.PLANNER, false), TaskDates.model(notion, DateFields(null, "Deadline")))
