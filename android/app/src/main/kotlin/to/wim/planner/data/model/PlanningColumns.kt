@@ -80,6 +80,23 @@ object PlanningColumns {
     }
 
     /**
+     * How high (dp) a due task is drawn in Agenda naast taken: its title, "Te laat" under it when
+     * [late], and the 40dp play button when it can be timed ([play]).
+     */
+    fun dueHeight(late: Boolean, play: Boolean, fontScale: Float = 1f): Float =
+        maxOf(if (play) 44f else 32f, 4f + (if (late) 36f else 20f) * maxOf(1f, fontScale))
+
+    /** How many of the rows with these [heights] fit, from the top, in [heightDp]. */
+    fun fitting(heights: List<Float>, heightDp: Float): Int {
+        var used = 0f
+        heights.forEachIndexed { i, h ->
+            used += h
+            if (used > heightDp) return i
+        }
+        return heights.size
+    }
+
+    /**
      * Where the now marker goes in [items] (a day's list): before the first timed item that
      * starts after [now], or at the end when none does.
      */

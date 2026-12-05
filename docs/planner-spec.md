@@ -812,7 +812,8 @@ running entries as stopped (Toggl stops them itself).
   resizable, light/dark, all text translated, tap opens the right screen):
   1. **Vandaag**: today's agenda (events, slots with their tasks, planned tasks) with a now marker;
      header with date and "+", which opens the app with the same choice as "+" there (Afspraak, Tijdslot, Taak, Timer) in a bottom sheet, then that form (Wim, 2026-12-05; also on Planning and Agenda en taken). Resizes from 2×2 (next 3 items) to 4×4+.
-  2. **Volgende**: compact 2×1/3×1 "next item" (title, time, countdown) and the running timer if any.
+  2. **Volgende**: compact 2×1/3×1 "next item" (title, time, countdown) and the running timer if any;
+     one row high with a timer, title and time share one line so nothing is cut off.
   3. **Taken**: deadline-ordered list (Te laat, Vandaag, Morgen, …) like the Taken panel; tap a
      task = open it; play button = start timer. Configurable: project filter.
   4. **Timer**: 2×1 start/stop with elapsed time and description/project; when idle, a start
@@ -831,7 +832,8 @@ running entries as stopped (Toggl stops them itself).
      the play button.
   7b. **Agenda naast taken** (Wim, 2026-12-05): the coming 14 days (as Planning) on the left, the
      open tasks overdue or due today (as Agenda en taken, with the play button) on the right, each
-     scrolling on its own. Narrower than 260dp the tasks go under the days.
+     showing what fits, without scrolling and without a line between them (Wim, 2026-12-05).
+     Narrower than 260dp it is one list that scrolls, the tasks under the days.
   Colours (Wim, 2026-12-03): on Android 12 and later the phone's Material You colours, from the
   wallpaper; before that the app's palette. Light or dark follows the app's theme setting
   (Systeem follows the phone and switches with it at once, the running timer's text too).

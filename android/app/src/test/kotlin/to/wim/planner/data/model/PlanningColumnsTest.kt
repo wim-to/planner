@@ -70,6 +70,15 @@ class PlanningColumnsTest {
     }
 
     @Test
+    fun `due tasks take the room their play button or Te laat needs, and only what fits is shown`() {
+        assertEquals(32f, PlanningColumns.dueHeight(late = false, play = false))
+        assertEquals(44f, PlanningColumns.dueHeight(late = true, play = true))
+        assertEquals(2, PlanningColumns.fitting(listOf(32f, 44f, 32f), 100f))
+        assertEquals(3, PlanningColumns.fitting(listOf(32f, 44f, 24f), 100f))
+        assertEquals(0, PlanningColumns.fitting(listOf(120f), 100f))
+    }
+
+    @Test
     fun `two columns from 260 dp wide`() {
         assertFalse(PlanningColumns.twoColumns(250f))
         assertTrue(PlanningColumns.twoColumns(260f))
