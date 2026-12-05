@@ -79,7 +79,6 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -138,6 +137,8 @@ import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
 import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.PlainField
+import androidx.compose.material.icons.rounded.Search
+import to.wim.planner.ui.components.SheetRow
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.TimeText
@@ -883,7 +884,7 @@ fun TaskPicker(model: CalendarModel, tasks: List<Task>, onPick: (Task) -> Unit, 
         onDismiss = onDismiss,
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     ) {
-        OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.search)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        SheetRow(Icons.Rounded.Search) { PlainField(query, { query = it }, stringResource(R.string.search), Modifier.weight(1f)) }
         val list = remember(tasks, query) { tasks.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }.sortedBy { it.title.lowercase() } }
         if (list.isEmpty()) Text(stringResource(if (query.isBlank()) R.string.tasks_empty else R.string.search_no_results), Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(Modifier.heightIn(max = 360.dp)) {
