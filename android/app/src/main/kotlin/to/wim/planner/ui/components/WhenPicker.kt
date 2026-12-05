@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.rememberScrollState
@@ -98,7 +97,7 @@ fun WhenRow(
         OutlinedButton(
             onClick = { open = true },
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 16.dp),
-            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $text" },
+            modifier = Modifier.semantics { contentDescription = "$label: $text" },
         ) {
             Icon(Icons.Outlined.Event, null, Modifier.size(ButtonDefaults.IconSize))
             Spacer(Modifier.width(ButtonDefaults.IconSpacing))

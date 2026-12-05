@@ -13,7 +13,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.outlined.Delete
@@ -45,7 +47,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -940,7 +941,7 @@ private fun GtaskTimesSetting(vm: PlannerViewModel, googleAccounts: List<Account
         TextButton(
             onClick = { connect = true },
             enabled = st != null && !busy,
-            modifier = Modifier.padding(horizontal = 24.dp).heightIn(min = 48.dp),
+            modifier = Modifier.padding(horizontal = 24.dp),
         ) { Text(stringResource(R.string.gtt_connect)) }
     }
     if (confirm) {
@@ -1000,10 +1001,11 @@ private fun GtaskTimesSheet(vm: PlannerViewModel, googleAccounts: List<AccountIn
         Text("1. " + stringResource(R.string.gtt_step1), style = MaterialTheme.typography.bodyMedium)
         OutlinedButton(
             onClick = { context.openWeb(GtaskTimes.EMBEDDED_SETUP) },
-            modifier = Modifier.heightIn(min = 48.dp),
+            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
         ) {
-            Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
-            Text(GtaskTimes.EMBEDDED_SETUP.removePrefix("https://"), Modifier.padding(start = 8.dp))
+            Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(ButtonDefaults.IconSize))
+            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+            Text(GtaskTimes.EMBEDDED_SETUP.removePrefix("https://"))
         }
         Text("2. " + stringResource(R.string.gtt_step2), style = MaterialTheme.typography.bodyMedium)
         Text("3. " + stringResource(R.string.gtt_step3), style = MaterialTheme.typography.bodyMedium)

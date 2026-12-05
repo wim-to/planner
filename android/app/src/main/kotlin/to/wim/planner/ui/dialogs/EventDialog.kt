@@ -464,7 +464,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 }
                 }
                 // Linking here does what dropping a task on the meeting does.
-                TextButton(onClick = { pickingMeeting = true }, modifier = Modifier.padding(start = 20.dp).heightIn(min = 48.dp)) {
+                TextButton(onClick = { pickingMeeting = true }, modifier = Modifier.padding(start = 20.dp)) {
                     Icon(Icons.Rounded.Add, null, Modifier.size(ButtonDefaults.IconSize))
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text(stringResource(R.string.meeting_link_task))
@@ -654,7 +654,7 @@ private fun SlotTasks(slotTasks: MutableList<Task>, saved: Boolean, model: Calen
         }
     }
     }
-    TextButton(onClick = onAdd, modifier = Modifier.padding(start = 20.dp).heightIn(min = 48.dp)) {
+    TextButton(onClick = onAdd, modifier = Modifier.padding(start = 20.dp)) {
         Icon(Icons.Rounded.Add, null, Modifier.size(ButtonDefaults.IconSize))
         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
         Text(stringResource(R.string.slot_add_task))
@@ -732,7 +732,7 @@ private fun Invitation(e: CalEvent, vm: PlannerViewModel, context: android.conte
     if (me == null && e.joinUrl == null && (e.guests.isEmpty() || !showGuests)) return
     e.joinUrl?.let { url ->
         FormRow(Icons.Outlined.Videocam) {
-            FilledTonalButton(onClick = { context.openWeb(url) }, modifier = Modifier.heightIn(min = 48.dp)) {
+            FilledTonalButton(onClick = { context.openWeb(url) }) {
                 Text(stringResource(R.string.join_call))
             }
         }
@@ -821,7 +821,7 @@ private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, te
     if (reauth) {
         Row(Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(start = FormIndent, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.guests_contacts_reauth), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = onSignIn, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_sign_in_again)) }
+            TextButton(onClick = onSignIn) { Text(stringResource(R.string.action_sign_in_again)) }
         }
     }
     Guests.suggest(known, text, guests, own).forEach { g ->

@@ -1,7 +1,6 @@
 package to.wim.planner.ui.components
 
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -41,7 +40,7 @@ fun DeadlineTimeButton(minute: Int?, enabled: Boolean, onChange: (Int?) -> Unit,
         OutlinedButton(
             onClick = { open = true },
             enabled = enabled,
-            modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $none" },
+            modifier = modifier.semantics { contentDescription = "$label: $none" },
         ) {
             Icon(Icons.Outlined.Schedule, null, Modifier.size(ButtonDefaults.IconSize))
             Spacer(Modifier.width(ButtonDefaults.IconSpacing))

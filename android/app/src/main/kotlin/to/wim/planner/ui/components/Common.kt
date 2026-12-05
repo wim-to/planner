@@ -440,12 +440,12 @@ fun FullScreenDialog(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (onDelete != null) {
-                            OutlinedButton(onClick = onDelete, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+                            OutlinedButton(onClick = onDelete, enabled = !saving) {
                                 Text(deleteLabel ?: stringResource(R.string.action_delete))
                             }
                         }
                         if (confirm != null) {
-                            Button(onClick = onConfirm, enabled = confirmEnabled && !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Button(onClick = onConfirm, enabled = confirmEnabled && !saving) {
                                 if (saving) {
                                     CircularProgressIndicator(Modifier.size(ButtonDefaults.IconSize), color = LocalContentColor.current, strokeWidth = 2.dp)
                                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
@@ -489,7 +489,7 @@ fun LoadFailed(text: String, onRetry: () -> Unit, modifier: Modifier = Modifier)
         Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
         Spacer(Modifier.width(12.dp))
         Text(text, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.action_retry)) }
+        TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
     }
 }
 
@@ -648,7 +648,7 @@ fun DatePickerButton(label: String, day: LocalDate?, text: String, onPick: (Loca
     OutlinedButton(
         onClick = { open = true },
         contentPadding = PickerPadding,
-        modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $text" },
+        modifier = modifier.semantics { contentDescription = "$label: $text" },
     ) {
         Icon(Icons.Outlined.Event, null, Modifier.size(ButtonDefaults.IconSize))
         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
@@ -664,7 +664,7 @@ fun TimePickerButton(label: String, minute: Int, onPick: (Int) -> Unit, modifier
     OutlinedButton(
         onClick = { open = true },
         contentPadding = PickerPadding,
-        modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $text" },
+        modifier = modifier.semantics { contentDescription = "$label: $text" },
     ) {
         Icon(Icons.Outlined.Schedule, null, Modifier.size(ButtonDefaults.IconSize))
         Spacer(Modifier.width(ButtonDefaults.IconSpacing))

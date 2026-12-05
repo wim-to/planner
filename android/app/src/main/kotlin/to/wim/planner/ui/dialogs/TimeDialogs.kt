@@ -271,7 +271,6 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                 FilledTonalButton(
                     onClick = { if (TimeTracking.stopAtNextDay(start, stopMin, zone)) confirmNextDay = true else stop() },
                     enabled = valid && !saving,
-                    modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Rounded.Stop, null, Modifier.size(ButtonDefaults.IconSize))
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))

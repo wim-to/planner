@@ -234,6 +234,10 @@ switch on Android 12+ (device-only, off by default).
 - Closing a form with changes asks first ("Wijzigingen weggooien?": Weggooien or Verder
   bewerken). A field's error sits under the field in the error colour with an icon
   (`ErrorText`); a list that failed to load shows the message with Opnieuw proberen.
+- Buttons keep Material's own height (40dp, with Material's 48dp touch target around it); no
+  button is stretched to 48dp, so buttons side by side line up. A button with a leading icon uses
+  Material's icon size, gap and padding (`ButtonDefaults.IconSize`, `IconSpacing`,
+  `ButtonWithIconContentPadding` / `TextButtonWithIconContentPadding`).
 - Touch targets are at least 48dp, also the handle that changes a block's length in the day
   views and the task rows of a time slot in the Planning view.
 - On wide windows the Taken sheet and the Tijd screen keep a readable column of at most 640dp

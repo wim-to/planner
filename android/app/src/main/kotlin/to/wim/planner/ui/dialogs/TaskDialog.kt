@@ -500,7 +500,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 // A calendar-only task's one date is its planning (below), not a deadline.
                 if (!gOnly) Row(Modifier.padding(start = 16.dp + FormIndent, end = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Completing closes the task screen: the task leaves the lists and "Ongedaan maken" brings it back.
-                    FilledTonalButton(onClick = { saving = true; vm.completeGoogleTask(task) { ok -> saving = false; if (ok) onDismiss() } }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+                    FilledTonalButton(onClick = { saving = true; vm.completeGoogleTask(task) { ok -> saving = false; if (ok) onDismiss() } }, enabled = !saving) {
                         Text(stringResource(R.string.action_complete))
                     }
                 }
