@@ -351,10 +351,10 @@ check_tap close-again Sluiten
 check_tap discard Weggooien
 check_tap settings Instellingen
 check_tap accounts-page Accounts
-check_tap sign-out Afmelden
-check_text sign-out-asks "Afmelden bij Planner?"
+check_tap sign-out Uitloggen
+check_text sign-out-asks "Uitloggen bij Planner?"
 check_tap sign-out-cancel Annuleren
-check_text still-signed-in Afmelden
+check_text still-signed-in Uitloggen
 back
 back
 

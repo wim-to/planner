@@ -1,20 +1,14 @@
 package to.wim.planner.ui.dialogs
 
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -78,7 +72,8 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
     var saving by remember { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     // What the form opened with, to know whether closing would lose a change.
-    val opened = rememberSaveable { listOf(description, day, startMin, endMin, projectId, taskId, billable).joinToString("|") }
+    val filled = listOf(description, day, startMin, endMin, projectId, taskId, billable).joinToString("|")
+    val opened = rememberSaveable { filled }
     // A running timer's clock, to the second.
     val tick by vm.now.collectAsState()
 
@@ -93,7 +88,7 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
         confirmEnabled = valid,
         filledConfirm = true,
         saving = saving,
-        dirty = listOf(description, day, startMin, endMin, projectId).joinToString("|") != opened,
+        dirty = filled != opened,
         onDismiss = onDismiss,
         onConfirm = {
             saving = true
@@ -103,6 +98,8 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
             }
         },
         actions = {
+            // As the event's "Open in Google": Toggl's timer page (Toggl has no link to one entry).
+            IconButton(onClick = { context.openWeb(Toggl.TIMER_URL) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.toggl_edit)) }
             if (running) {
                 IconButton(onClick = { saving = true; vm.stopTogglTimer(entry) { ok -> saving = false; if (ok) onDismiss() } }, enabled = !saving) {
                     Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop))
@@ -162,15 +159,6 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
             )
         }
         if (!valid) Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
-        }
-        FormDivider()
-        FilledTonalButton(
-            onClick = { context.openWeb(Toggl.TIMER_URL) },
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).heightIn(min = 48.dp),
-        ) {
-            Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(ButtonDefaults.IconSize))
-            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-            Text(stringResource(R.string.toggl_edit))
         }
     }
     if (confirmDelete) {

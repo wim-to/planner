@@ -58,3 +58,8 @@ export function readableOn(hex) {
   // Black wins when its contrast (l + 0.05) / 0.05 beats white's 1.05 / (l + 0.05).
   return (l + 0.05) * (l + 0.05) > 0.0525 ? '#000000' : '#ffffff';
 }
+
+/** The toast that confirms a new item made with "+" (the form then closes), or null for none. */
+export function createdToastKey(kind) {
+  return { event: 'new.createdEvent', slot: 'new.createdSlot', timer: 'new.createdTimer' }[kind] || null;
+}

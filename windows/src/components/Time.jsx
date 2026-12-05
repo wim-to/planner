@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled, Filter24Regular, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, hhmm, sameDay } from '../lib/dates.js';
-import { DateInput, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtShortDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
+import { DateInput, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
 import { currentRunning, recentList, runningTimers, startAt } from '../lib/timeTracking.js';
 import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime } from '../lib/newKinds.js';
@@ -158,7 +158,7 @@ function RunningTimers() {
                 <span className="stack grow" style={{ gap: 0, minWidth: 0 }}>
                   <span className="ellipsis">{title}</span>
                   <span className="muted small ellipsis">
-                    {joinParts([p ? p.name : '', `${sameDay(e.start, new Date()) ? '' : `${fmtShortDate(e.start, locale)} `}${fmtTime(e.start)}`, here ? t('timer.thisDevice') : ''])}
+                    {joinParts([p ? p.name : '', `${sameDay(e.start, new Date()) ? '' : `${fmtDate(e.start, locale)} `}${fmtTime(e.start)}`, here ? t('timer.thisDevice') : ''])}
                   </span>
                 </span>
               </button>
@@ -230,7 +230,7 @@ function RecentEntries() {
                     </span>
                     <span className="muted small ellipsis">
                       {/* Grouped, the project is the group's heading: the row keeps the room for the date and times. */}
-                      {joinParts([p && !grouped ? p.name : '', `${fmtShortDate(e.start, locale)} ${fmtTime(e.start)}–${e.end ? fmtTime(e.end) : ''}`])}
+                      {joinParts([p && !grouped ? p.name : '', `${fmtDate(e.start, locale)} ${fmtTime(e.start)}–${e.end ? fmtTime(e.end) : ''}`])}
                     </span>
                   </span>
                 </button>
@@ -342,7 +342,7 @@ function TimeCard({ e, color }) {
         <div className="meta">
           <PlaceIcon place={isToggl ? 'toggl' : 'notion'} />
           <span className="ellipsis">
-            {fmtShortDate(e.start, locale)} {fmtTime(e.start)}–{e.running ? t('time.now') : e.end ? fmtTime(e.end) : ''}
+            {fmtDate(e.start, locale)} {fmtTime(e.start)}–{e.running ? t('time.now') : e.end ? fmtTime(e.end) : ''}
           </span>
         </div>
       </button>
@@ -693,9 +693,6 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
           </select>
         </Field>
         {toggl && <TogglFields key={projectId} cfg={project.toggl} acct={project.toggl.acct || '0'} value={tg} onChange={(v) => setTg({ ...v, touched: true })} onProjects={defaultTg} />}
-        <Field label={t('timer.startedAt')}>
-          <TimeInput style={{ width: 'auto', alignSelf: 'flex-start' }} size={10} step={60} value={since || clockNow} onChange={setSince} />
-        </Field>
         {project && project.time && project.time.opdracht && (
           <Field label={t('time.opdracht')}>
             <select className="input" value={opdracht} onChange={(e) => setOpdracht(e.target.value)} disabled={!options}>
@@ -708,6 +705,9 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
             </select>
           </Field>
         )}
+        <Field label={t('timer.startedAt')}>
+          <TimeInput style={{ width: 'auto', alignSelf: 'flex-start' }} size={10} step={60} value={since || clockNow} onChange={setSince} />
+        </Field>
         {!toggl && <ExtraFields info={info} values={extra} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />}
         <PanelActions>
           <button type="submit" form="timer-form" className="btn primary" disabled={busy || !projectId || (!toggl && !info)} aria-busy={busy || undefined}>
@@ -767,7 +767,6 @@ export function StopPanel({ entry, end = null, onClose }) {
           </Field>
         )}
         {asked && asked.length > 0 && <ExtraFields info={info} values={extra} only={asked} invalid={missing} showAll={tried} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />}
-        {missing.length > 0 && <p className="muted small" style={{ margin: 0 }}>{t('extra.requiredBeforeStop')}</p>}
         <PanelActions
           danger={
             <IconButton label={t('timer.discard')} className="icon-btn danger" disabled={busy} onClick={async () => (await deleteEntry(entry)) && onClose()}>

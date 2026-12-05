@@ -193,7 +193,7 @@ const accountLabel = (t, service, a) => (a && a.name) || t(`service.${service}`)
 
 /**
  * Instellingen › Accounts (spec section 3): the main Google account first ("Hoofdaccount", only
- * Afmelden), then per service every connected account with Loskoppelen (after a yes/no question)
+ * Uitloggen), then per service every connected account with Loskoppelen (after a yes/no question)
  * and one "+ Account toevoegen". Toggl's API token is typed in the side panel.
  */
 function Accounts() {
@@ -1787,11 +1787,9 @@ function WindowsStart() {
           setOn(v);
         }}
       />
-      <p className="muted small" style={{ margin: 0 }}>{t('settings.trayHelp')}</p>
       {onTop !== null && (
         <Toggle
           label={t('settings.alwaysOnTop')}
-          hint={t('settings.miniHelp')}
           checked={onTop}
           onChange={(v) => {
             platform.setAlwaysOnTop(v);
@@ -1799,7 +1797,7 @@ function WindowsStart() {
           }}
         />
       )}
-      {onTop === null && <p className="muted small" style={{ margin: 0 }}>{t('settings.miniHelp')}</p>}
+      <p className="muted small" style={{ margin: 0 }}>{t('settings.trayHelp')}</p>
     </Section>
   );
 }

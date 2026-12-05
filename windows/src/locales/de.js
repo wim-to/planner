@@ -249,7 +249,7 @@ export default {
   'timer.discardBody': 'Diese Zeit wird nicht erfasst: Die Seite landet im Papierkorb von Notion.',
   'timer.startedAt': 'Startzeit',
   'timer.stopAt': 'Endzeit',
-  'timer.stopAtHint': 'Leer lassen, um jetzt zu stoppen.',
+  'timer.stopAtEmpty': 'Jetzt',
   'timer.stopTitle': 'Timer stoppen',
   'timer.stopNeeds': 'Notion braucht noch ein paar Angaben.',
 
@@ -405,6 +405,9 @@ export default {
   'new.title': 'Neu',
   'new.kind': 'Art',
   'new.create': 'Erstellen',
+  'new.createdEvent': 'Termin erstellt',
+  'new.createdSlot': 'Zeitfenster erstellt',
+  'new.createdTimer': 'Zeiteintrag erstellt',
 
   'account.connect': 'Verbinden',
   'account.reconnect': 'Neu verbinden',
@@ -608,7 +611,6 @@ export default {
   'extra.choose': 'Wählen…',
   'extra.missing': 'Einige Felder dieses Projekts können nicht angezeigt werden: Sie wurden in Notion umbenannt oder gelöscht, oder sie verweisen auf eine Datenbank, die nicht mit Planner geteilt ist.',
   'extra.optionsFailed': 'Die Auswahlmöglichkeiten einiger Felder konnten nicht geladen werden.',
-  'extra.requiredBeforeStop': 'Fülle die Pflichtfelder aus, bevor du stoppst.',
   'common.refresh': 'Aktualisieren',
   'time.runningList': 'Laufende Timer',
   'time.recent': 'Zuletzt',
@@ -629,7 +631,6 @@ export default {
   'settings.showNotionLink': 'Schaltfläche „In Notion öffnen“ anzeigen',
   'settings.showArchiveAction': 'Löschen-Schaltfläche bei Zeiteinträgen anzeigen',
   'settings.alwaysOnTop': 'Mini-Timer im Vordergrund halten',
-  'settings.miniHelp': 'Der Mini-Timer ist ein kleines Fenster nur mit dem Timer. Öffne ihn mit der Schaltfläche oben oder über den Infobereich.',
 
   'toggl.key': 'API-Schlüssel',
   'toggl.keyHint': 'In Toggl: Profil › API Token',

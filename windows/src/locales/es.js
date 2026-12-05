@@ -249,7 +249,7 @@ export default {
   'timer.discardBody': 'Este tiempo no se registra: la página va a la papelera de Notion.',
   'timer.startedAt': 'Hora de inicio',
   'timer.stopAt': 'Hora de fin',
-  'timer.stopAtHint': 'Déjalo vacío para detener ahora.',
+  'timer.stopAtEmpty': 'Ahora',
   'timer.stopTitle': 'Detener temporizador',
   'timer.stopNeeds': 'Notion necesita algunos datos más.',
 
@@ -405,6 +405,9 @@ export default {
   'new.title': 'Nuevo',
   'new.kind': 'Tipo',
   'new.create': 'Crear',
+  'new.createdEvent': 'Evento creado',
+  'new.createdSlot': 'Franja horaria creada',
+  'new.createdTimer': 'Registro de tiempo creado',
 
   'account.connect': 'Conectar',
   'account.reconnect': 'Volver a conectar',
@@ -608,7 +611,6 @@ export default {
   'extra.choose': 'Elegir…',
   'extra.missing': 'Algunos campos de este proyecto no se pueden mostrar: se cambiaron de nombre o se eliminaron en Notion, o apuntan a una base de datos que no se comparte con Planner.',
   'extra.optionsFailed': 'No se pudieron cargar las opciones de algunos campos.',
-  'extra.requiredBeforeStop': 'Rellena los campos obligatorios antes de detener.',
   'common.refresh': 'Actualizar',
   'time.runningList': 'Temporizadores en marcha',
   'time.recent': 'Recientes',
@@ -629,7 +631,6 @@ export default {
   'settings.showNotionLink': 'Mostrar el botón «Abrir en Notion»',
   'settings.showArchiveAction': 'Mostrar el botón de eliminar en los registros de tiempo',
   'settings.alwaysOnTop': 'Mantener el minitemporizador encima',
-  'settings.miniHelp': 'El minitemporizador es una ventana pequeña con solo el temporizador. Ábrelo con el botón de arriba o desde el área de notificación.',
 
   'toggl.key': 'Clave de API',
   'toggl.keyHint': 'En Toggl: Perfil › API Token',

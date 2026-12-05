@@ -129,6 +129,19 @@ export function taskTimes(task) {
   return { start, end, allDay: false };
 }
 
+/**
+ * The planning as Taken's cards show it: the day, then its start and end ("za 5 dec 10:00–11:00"),
+ * only the start when the task keeps no end, only the day for a whole-day plan (same as Android's
+ * Format.planned). `date` and `time` format a Date.
+ */
+export function plannedLabel(task, date, time) {
+  const tt = taskTimes(task);
+  if (!tt) return '';
+  const day = date(tt.start);
+  if (tt.allDay) return day;
+  return noEnd(task) ? `${day} ${time(tt.start)}` : `${day} ${time(tt.start)}–${time(tt.end)}`;
+}
+
 // Meeting links (explicit, in the synced planning document).
 
 export const meetingIsGone = (ev) => !ev || ev.status === 'cancelled' || ev.selfDeclined === true;

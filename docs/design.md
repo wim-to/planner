@@ -88,8 +88,11 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   nothing with these filters (Filters wissen), or a failed load (one message for all sources).
 - A required extra field carries "* verplicht" after its name; its error shows under the field.
 - One "+" in the top bar makes everything new (Afspraak · Tijdslot · Taak · Timer as a segmented
-  choice at the top of its side panel); no other "new" buttons elsewhere. A drag on the empty grid
-  opens the same panel for that time. The mini timer, which has no top bar, keeps "Nieuwe timer".
+  choice at the top of its side panel); the only other ones are Taken's "Nieuwe taak" and Tijd's
+  "Timer starten", which open the same panel with that kind chosen (Wim, 2026-12-02). A drag on
+  the empty grid opens the same panel for that time. Maken closes the form and a toast confirms it
+  ("Afspraak gemaakt", "Tijdslot gemaakt", "Taak gemaakt", "Tijdregistratie gemaakt"); a failure
+  keeps the form open. Android shows the same words in its snackbar. The mini timer, which has no top bar, keeps "Nieuwe timer".
 - Pop-ups only for a yes / no / OK question and the shortcut list; every input (new item, stop
   form, Tonen, Zoeken, Settings and its Notion and ClickUp pickers) opens in a side panel.
 - One side panel design for all of them, built once (`SidePanel` in `components/ui.jsx`; no
@@ -153,8 +156,20 @@ switch on Android 12+ (device-only, off by default).
   the sheet's top edge instead of the sheet sliding under it.
 - The new-task sheet leads each row with an icon, as the event editor (title, where, deadline,
   the database's other properties with an icon per type, link, planning).
-- A time slot's tasks are list rows (at least 64dp): a drag handle in the icon column, the title
-  over the project's dot and name, and remove; a lifted row takes surfaceContainerHigh.
+- A time slot's tasks and an event's tasks are the same list rows (at least 64dp): a drag handle in
+  the icon column, the title over the project's dot and name, and remove (×); a lifted row takes
+  surfaceContainerHigh. The task picker behind "Taak toevoegen" / "Taak koppelen" shows each task's
+  project dot, project and planning, as Taken does.
+- A task row in Taken (Android, and Windows/web after "Ingepland op") shows its planning as the day with start and end ("za 5 dec 10:00–11:00", only
+  the start for a task that keeps no end); the project, deadline and planning wrap onto a second
+  line when they don't fit, so the project's name is never cut to nothing.
+- Large text (Android's font size): rows give the title the room first. The hour labels of the day
+  views stop growing at 130% so "08:00" stays on one line; a When row puts its label above the
+  button; a Tijd entry moves its length into the line under the title; connected choices wrap to
+  two lines instead of cutting the word.
+- Accounts: every account, the main Google account too, is one tile with the service's icon, the
+  name on its own line over its state and the actions under them on the right, lined up with
+  "Account toevoegen".
 - Pop-ups (AlertDialog) only for a yes / no / OK question; input goes in a bottom sheet or a
   full-screen form. Every bottom sheet is the one `InputSheet` (`ui/components/Common.kt`): a
   Title Large heading, the fields 8dp apart with 24dp side margins, then the buttons at the end

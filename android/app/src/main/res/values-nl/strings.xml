@@ -173,6 +173,9 @@
     <string name="notice_description_required">Dit project vraagt een beschrijving.</string>
     <string name="notice_event_deleted">Afspraak verwijderd</string>
     <string name="notice_event_saved">Afspraak bewaard</string>
+    <string name="notice_event_created">Afspraak gemaakt</string>
+    <string name="notice_slot_created">Tijdslot gemaakt</string>
+    <string name="notice_timer_created">Tijdregistratie gemaakt</string>
     <string name="notice_import_failed">Dit bestand kon niet gelezen worden.</string>
     <string name="notice_imported">Instellingen geïmporteerd</string>
     <string name="notice_moved">Afspraak verplaatst</string>
@@ -190,7 +193,7 @@
     <string name="notice_sign_in_expired">Meld je opnieuw aan bij %1$s.</string>
     <string name="notice_sign_in_failed">Aanmelden bij %1$s lukte niet.</string>
     <string name="notice_signed_in">Verbonden met %1$s</string>
-    <string name="notice_task_created">Taak aangemaakt</string>
+    <string name="notice_task_created">Taak gemaakt</string>
     <string name="notice_task_saved">Taak bewaard</string>
     <string name="notice_time_not_set_up">Tijdregistratie is niet ingesteld voor dit project.</string>
     <string name="notice_timer_saved">Tijdregistratie bewaard</string>
@@ -493,8 +496,8 @@
     <string name="toggl_entry_running">Loopt</string>
     <string name="toggl_entry_duration">Duur</string>
     <string name="account_main">Hoofdaccount</string>
-    <string name="action_sign_out">Afmelden</string>
-    <string name="sign_out_title">Afmelden bij Planner?</string>
+    <string name="action_sign_out">Uitloggen</string>
+    <string name="sign_out_title">Uitloggen bij Planner?</string>
     <string name="sign_out_body">Je komt terug op het startscherm. Je taken en afspraken blijven in Google, Notion en ClickUp staan.</string>
     <string name="account_add">Account toevoegen</string>
     <string name="account_disconnect_title">%1$s loskoppelen?</string>

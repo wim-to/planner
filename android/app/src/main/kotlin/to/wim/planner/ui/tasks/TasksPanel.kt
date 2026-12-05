@@ -54,6 +54,8 @@ import to.wim.planner.data.model.Facets
 import to.wim.planner.viewmodel.TasksGroup
 import to.wim.planner.data.model.DeadlineGroup
 import to.wim.planner.data.model.Planning
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.PanelTaskFilter
 import to.wim.planner.data.model.TaskGrouping
@@ -249,6 +251,7 @@ private fun statusIcon(group: String) = when (group) {
  * One task: status icon in the project colour, title, then project, deadline (error colour when
  * late) and planning; play starts a timer for the task.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TaskRow(
     t: Task,
@@ -284,13 +287,17 @@ fun TaskRow(
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // The parts wrap onto another line when they don't fit (a long planning, large text), rather
+            // than squeezing the project's name to nothing.
+            FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
                 val small = MaterialTheme.typography.bodySmall
                 val variant = MaterialTheme.colorScheme.onSurfaceVariant
                 if (project != null) {
-                    ColorDot(color, size = 8)
-                    Spacer(Modifier.width(6.dp))
-                    Text(project.name, style = small, color = variant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ColorDot(color, size = 8)
+                        Spacer(Modifier.width(6.dp))
+                        Text(project.name, style = small, color = variant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 t.deadline?.let {
                     if (project != null) Text(" · ", style = small, color = variant)
@@ -302,12 +309,13 @@ fun TaskRow(
                     )
                 }
                 plan?.let {
-                    val day = Format.dayMedium(Dates.dayOf(it.start, model.zone))
                     if (project != null || t.deadline != null) Text(" · ", style = small, color = variant)
-                    // Planned: a small calendar mark before the planned day and time.
-                    Icon(Icons.Outlined.EventAvailable, stringResource(R.string.task_planned), Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(2.dp))
-                    Text(if (it.allDay) day else day + " " + Format.time(it.start), style = small, color = variant, maxLines = 1)
+                    // Planned: a small calendar mark before the planned day and its start and end (Wim: end times, not durations).
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.EventAvailable, stringResource(R.string.task_planned), Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(2.dp))
+                        Text(Format.planned(t, it), style = small, color = variant, maxLines = 1)
+                    }
                 }
             }
         }

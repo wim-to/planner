@@ -4,7 +4,7 @@ import { ArrowLeft20Regular, CalendarLtr16Regular, Checkmark16Filled, Cloud16Reg
 import { useStore } from '../store/useStore.js';
 import { intlLocale, translate } from '../i18n.js';
 import { GOOGLE_COLORS } from '../lib/settings.js';
-import { clockText, clockTyped, datePlaceholder, dayText, dayTyped, formatShortDate, formatTime, parseClock, parseDay, stepClock } from '../lib/format.js';
+import { clockText, clockTyped, datePlaceholder, dayText, dayTyped, formatTime, parseClock, parseDay, stepClock } from '../lib/format.js';
 import { pushLayer } from '../lib/layers.js';
 import { radioStep, readableOn, tabWrap } from '../lib/uiHelpers.js';
 import { isDay } from '../lib/planFields.js';
@@ -505,10 +505,6 @@ export function useDuration() {
 /** A clock time in the chosen time format (Settings › Weergave). */
 export function fmtTime(d) {
   return formatTime(d, useStore.getState().settings.timeFormat);
-}
-/** A short date for a list row ("di 24/11"; the year only for another year), in the chosen date format's order. */
-export function fmtShortDate(d, locale) {
-  return formatShortDate(d, useStore.getState().settings.dateFormat, locale);
 }
 export function fmtDate(d, locale, opts = { weekday: 'short', day: 'numeric', month: 'short' }) {
   return d.toLocaleDateString(locale, opts);

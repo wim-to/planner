@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Event
@@ -37,6 +38,7 @@ import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.ui.theme.Motion
 import to.wim.planner.ui.theme.rememberReducedMotion
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -470,7 +472,11 @@ private fun DisplayPage(vm: PlannerViewModel, settings: PlannerSettings, dynamic
             selected = settings.dateFormat,
         )
         Tile {
-            Text(stringResource(R.string.time_format), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 12.dp))
+            // Led by an icon as the rows above it, so the names line up.
+            Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Schedule, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.time_format), style = MaterialTheme.typography.titleMedium)
+            }
             ConnectedChoice(
                 options = DisplayFormat.TIME_FORMATS,
                 selected = settings.timeFormat,
@@ -629,7 +635,7 @@ private fun longLabel(h: Int): String = if (h == 0) stringResource(R.string.off)
 
 /**
  * Settings › Accounts (spec "Connections"): the main Google account first, labelled Hoofdaccount,
- * with only Afmelden; then per service every connected account with Loskoppelen (after a yes/no
+ * with only Uitloggen; then per service every connected account with Loskoppelen (after a yes/no
  * question) and one "Account toevoegen". The other accounts need the main sign-in first.
  */
 @Composable
@@ -656,14 +662,15 @@ private fun AccountsSection(
     val gttUnder: @Composable () -> Unit = { GtaskTimesSetting(vm, googleAccounts) }
 
     TileGroup {
-        SettingRow(
-            title = main.label ?: Format.service(res, Service.GOOGLE),
-            subtitle = when (main.status) {
+        AccountTile(
+            place = Place.GOOGLE,
+            name = main.label ?: Format.service(res, Service.GOOGLE),
+            status = when (main.status) {
                 AccountStatus.CONNECTED -> stringResource(R.string.account_main)
                 AccountStatus.EXPIRED -> stringResource(R.string.account_expired)
                 AccountStatus.DISCONNECTED -> stringResource(R.string.account_disconnected)
             },
-            leading = { PlaceIcon(Place.GOOGLE) },
+            error = main.status == AccountStatus.EXPIRED,
         ) {
             when (main.status) {
                 AccountStatus.CONNECTED -> TextButton(onClick = { signOut = true }) { Text(stringResource(R.string.action_sign_out)) }
@@ -697,22 +704,18 @@ private fun AccountsSection(
                 Service.TOGGL -> ({ addToggl = true })
                 else -> ({ onSignIn(service) })
             }
-            // The account's name on a line of its own, its actions under it: an e-mail address needs the width.
-            Tile(padding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
-                Text(a.label ?: Format.service(res, service), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(
-                    stringResource(if (a.status == AccountStatus.EXPIRED) R.string.account_expired else R.string.account_connected),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (a.status == AccountStatus.EXPIRED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    when {
-                        a.status == AccountStatus.EXPIRED -> TextButton(onClick = again) { Text(stringResource(R.string.action_sign_in_again)) }
-                        // As Time Tracker: Notion's own page picker again, to share more (or fewer) pages with Planner.
-                        service == Service.NOTION -> TextButton(onClick = again) { Text(stringResource(R.string.action_choose_pages)) }
-                    }
-                    TextButton(onClick = { unlink = service to a }) { Text(stringResource(R.string.action_disconnect)) }
+            AccountTile(
+                place = servicePlace(service),
+                name = a.label ?: Format.service(res, service),
+                status = stringResource(if (a.status == AccountStatus.EXPIRED) R.string.account_expired else R.string.account_connected),
+                error = a.status == AccountStatus.EXPIRED,
+            ) {
+                when {
+                    a.status == AccountStatus.EXPIRED -> TextButton(onClick = again) { Text(stringResource(R.string.action_sign_in_again)) }
+                    // As Time Tracker: Notion's own page picker again, to share more (or fewer) pages with Planner.
+                    service == Service.NOTION -> TextButton(onClick = again) { Text(stringResource(R.string.action_choose_pages)) }
                 }
+                TextButton(onClick = { unlink = service to a }) { Text(stringResource(R.string.action_disconnect)) }
             }
         }
         val addRow: @Composable () -> Unit = {
@@ -971,4 +974,31 @@ internal fun togglError(result: TogglConnect): Int? = when (result) {
     TogglConnect.RateLimited -> R.string.error_toggl_rate_limited
     TogglConnect.NotKept -> R.string.toggl_not_kept
     is TogglConnect.Failed -> R.string.toggl_connect_failed
+}
+
+/** The service's icon on the Accounts page, as the main Google account's. */
+private fun servicePlace(service: Service): Place = when (service) {
+    Service.GOOGLE -> Place.GOOGLE
+    Service.NOTION -> Place.NOTION
+    Service.CLICKUP -> Place.CLICKUP
+    Service.TOGGL -> Place.TOGGL
+}
+
+/**
+ * An account on the Accounts page, the main Google account and every other one alike: the service's
+ * icon, the name on a line of its own (an e-mail address needs the width) over its [status], and
+ * the [actions] under them on the right.
+ */
+@Composable
+private fun AccountTile(place: Place, name: String, status: String, error: Boolean, actions: @Composable RowScope.() -> Unit) {
+    Tile(padding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            PlaceIcon(place)
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(status, style = MaterialTheme.typography.bodyMedium, color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, content = actions)
+    }
 }

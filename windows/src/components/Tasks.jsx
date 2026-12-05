@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Add20Regular, CalendarCheckmark16Regular, Dismiss12Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Play16Filled, ReOrderDotsVertical16Regular, Filter24Regular, TaskListLtr24Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { deadlineBuckets, isLate } from '../lib/planning.js';
+import { deadlineBuckets, isLate, plannedLabel } from '../lib/planning.js';
 import { calendarsByAccount } from '../lib/calendars.js';
 import { deadlineHasTime, deadlineValue, newTaskStartOnly, taskFieldDefs, taskTargets } from '../lib/newKinds.js';
 import { filterActive, setShown, withoutHidden } from '../lib/projectFilter.js';
@@ -98,7 +98,7 @@ export function TaskCard({ task }) {
           {task.ps && (
             <span className="planned-at">
               <CalendarCheckmark16Regular aria-hidden="true" />
-              {t('task.plannedAt', { when: fmtDate(parseAny(task.ps), locale) })}
+              {t('task.plannedAt', { when: plannedLabel(task, (d) => fmtDate(d, locale), fmtTime) })}
             </span>
           )}
         </div>
@@ -339,7 +339,10 @@ function DateFilter() {
   return (
     <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
       <legend className="section-title">{t('filter.dates')}</legend>
-      <Segmented label={t('filter.dates')} value={dates.field} onChange={(v) => set({ field: v })} options={[['deadline', t('filter.dateDeadline')], ['planning', t('filter.datePlanning')]]} />
+      {/* Wrapped, as Groeperen's: a choice is as wide as its options, not the panel. */}
+      <div>
+        <Segmented label={t('filter.dates')} value={dates.field} onChange={(v) => set({ field: v })} options={[['deadline', t('filter.dateDeadline')], ['planning', t('filter.datePlanning')]]} />
+      </div>
       <select className="input" aria-label={t('filter.dates')} value={dates.range} onChange={(e) => set({ range: e.target.value })}>
         {DATE_RANGES.map((r) => (
           <option key={r} value={r}>

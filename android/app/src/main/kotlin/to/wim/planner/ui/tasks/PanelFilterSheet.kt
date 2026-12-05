@@ -168,7 +168,7 @@ private fun rangeLabel(r: TaskDateRange): Int = when (r) {
 @Composable
 fun FacetFilters(choices: List<FacetChoice>, filter: Map<String, List<String>>, onChange: (Map<String, List<String>>) -> Unit, titles: Map<String, String> = emptyMap()) {
     choices.forEach { c ->
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionLabel(facetName(c.id))
             ChipRow {
                 c.values.forEach { (value, count) ->

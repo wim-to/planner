@@ -173,6 +173,9 @@
     <string name="notice_description_required">This project needs a description.</string>
     <string name="notice_event_deleted">Event deleted</string>
     <string name="notice_event_saved">Event saved</string>
+    <string name="notice_event_created">Event created</string>
+    <string name="notice_slot_created">Time slot created</string>
+    <string name="notice_timer_created">Time entry created</string>
     <string name="notice_import_failed">This file could not be read.</string>
     <string name="notice_imported">Settings imported</string>
     <string name="notice_moved">Event moved</string>

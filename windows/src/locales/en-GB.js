@@ -249,7 +249,7 @@ export default {
   'timer.discardBody': 'This time is not recorded: the page goes to the trash in Notion.',
   'timer.startedAt': 'Start time',
   'timer.stopAt': 'End time',
-  'timer.stopAtHint': 'Leave empty to stop now.',
+  'timer.stopAtEmpty': 'Now',
   'timer.stopTitle': 'Stop timer',
   'timer.stopNeeds': 'Notion needs a few more details.',
 
@@ -405,6 +405,9 @@ export default {
   'new.title': 'New',
   'new.kind': 'Type',
   'new.create': 'Create',
+  'new.createdEvent': 'Event created',
+  'new.createdSlot': 'Time slot created',
+  'new.createdTimer': 'Time entry created',
 
   'account.connect': 'Connect',
   'account.reconnect': 'Reconnect',
@@ -608,7 +611,6 @@ export default {
   'extra.choose': 'Choose…',
   'extra.missing': 'Some fields of this project cannot be shown: they were renamed or deleted in Notion, or they point to a database that is not shared with Planner.',
   'extra.optionsFailed': 'The choices of some fields could not be loaded.',
-  'extra.requiredBeforeStop': 'Fill in the required fields before you stop.',
   'common.refresh': 'Refresh',
   'time.runningList': 'Running timers',
   'time.recent': 'Recent',
@@ -629,7 +631,6 @@ export default {
   'settings.showNotionLink': 'Show the “Open in Notion” button',
   'settings.showArchiveAction': 'Show the delete button on time entries',
   'settings.alwaysOnTop': 'Keep the mini timer on top',
-  'settings.miniHelp': 'The mini timer is a small window with only the timer. Open it with the button at the top or from the system tray.',
 
   'toggl.key': 'API key',
   'toggl.keyHint': 'In Toggl: Profile › API Token',

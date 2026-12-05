@@ -249,7 +249,7 @@ export default {
   'timer.discardBody': 'Ce temps n’est pas enregistré : la page va dans la corbeille de Notion.',
   'timer.startedAt': 'Heure de début',
   'timer.stopAt': 'Heure de fin',
-  'timer.stopAtHint': 'Laissez vide pour arrêter maintenant.',
+  'timer.stopAtEmpty': 'Maintenant',
   'timer.stopTitle': 'Arrêter le minuteur',
   'timer.stopNeeds': 'Notion a besoin de quelques informations de plus.',
 
@@ -405,6 +405,9 @@ export default {
   'new.title': 'Nouveau',
   'new.kind': 'Type',
   'new.create': 'Créer',
+  'new.createdEvent': 'Événement créé',
+  'new.createdSlot': 'Créneau créé',
+  'new.createdTimer': 'Entrée de temps créée',
 
   'account.connect': 'Connecter',
   'account.reconnect': 'Reconnecter',
@@ -608,7 +611,6 @@ export default {
   'extra.choose': 'Choisir…',
   'extra.missing': 'Certains champs de ce projet ne peuvent pas être affichés : ils ont été renommés ou supprimés dans Notion, ou ils renvoient à une base de données non partagée avec Planner.',
   'extra.optionsFailed': 'Impossible de charger les choix de certains champs.',
-  'extra.requiredBeforeStop': 'Remplissez les champs obligatoires avant d’arrêter.',
   'common.refresh': 'Actualiser',
   'time.runningList': 'Minuteurs en cours',
   'time.recent': 'Récents',
@@ -629,7 +631,6 @@ export default {
   'settings.showNotionLink': 'Afficher le bouton « Ouvrir dans Notion »',
   'settings.showArchiveAction': 'Afficher le bouton Supprimer sur les saisies de temps',
   'settings.alwaysOnTop': 'Garder le mini-minuteur au premier plan',
-  'settings.miniHelp': 'Le mini-minuteur est une petite fenêtre avec seulement le minuteur. Ouvrez-le avec le bouton en haut ou depuis la zone de notification.',
 
   'toggl.key': 'Clé API',
   'toggl.keyHint': 'Dans Toggl : Profil › API Token',

@@ -113,7 +113,8 @@ form): multi-select comma-separated, checkbox `"true"`/`"false"`, people/relatio
 string in the list is read as `{propName}`; unknown keys are kept. Older apps ignore the key.
 `dateFormat`, `timeFormat`, `showNotionLink` and `showArchiveAction` (Wim, 2026-11-29, Time
 Tracker's keys with its options and defaults; an unknown value reads as the default, older apps
-ignore them): numeric dates (and the empty-description title) and every clock time (24h `14:05`,
+ignore them): numeric dates (the empty-description title; Tijd's rows write the day out as "za 5 dec",
+the same as Taken, Wim 2026-12-05) and every clock time (24h `14:05`,
 12h `02:05 PM`; the calendar's hour lines `14:00` / `2 PM`) use the formats, written-out dates
 follow the language; the two switches show or hide "Openen in Notion" and delete/discard on time
 entries (the panel, Recent and Lopende timers). Device-only, not synced: Android's "Dynamische
@@ -295,7 +296,7 @@ The apps (web, Windows, Android, the same behaviour):
   account is missing shows the same reason in the error bar. "Meld je opnieuw aan bij …" is only for
   an account marked expired; one the phone doesn't have says "niet verbonden met … op deze telefoon".
 - **Settings › Accounts** lists the main Google account first with the label **Hoofdaccount** and
-  only **Afmelden** (signing out of the main account removes this device's copies of every
+  only **Uitloggen** (signing out of the main account removes this device's copies of every
   account; they come back with the next sign-in. It also clears, on that device only, the local
   copy of the two synced documents with their unsent changes, the offline copy of what was loaded
   and the writes that waited in the offline queue (2026-12-03), and since 2026-12-04 a sign-in the
@@ -304,7 +305,7 @@ The apps (web, Windows, Android, the same behaviour):
   the remembered opdracht), so the next account that signs in never sees or uploads anything of
   this one. A sign-in after an expired one keeps the device's data only when it is known to be the
   same e-mail address. Windows and the website first send the changes of
-  the last second, where the server can be reached. Nothing is deleted on the server. Every app asks first; Android: "Afmelden
+  the last second, where the server can be reached. Nothing is deleted on the server. Every app asks first; Android: "Uitloggen
   bij Planner?"). Under it, per service (Google, Notion, ClickUp,
   Toggl Track), every connected account with its label and **Loskoppelen** (a yes/no confirmation;
   `DELETE` on the server and locally, sent on the next sync when the server can't be reached), and
@@ -379,7 +380,7 @@ running entries as stopped (Toggl stops them itself).
   **Beschrijving**, **Toggl-project** (the projects of that workspace, or none), date, start and end
   (end not shown while running) and the duration, with **Bewaren**, **Stoppen** while it runs and **Verwijderen** (yes/no
   confirmation) and **Openen in Toggl** (`https://track.toggl.com/timer`; Toggl has no link to a
-  single entry). Dragging a Toggl entry in the calendar is not offered.
+  single entry; on Android the open icon in the top bar, as an event's "Openen in Google"). Dragging a Toggl entry in the calendar is not offered.
 
 ## 6. Screens and behaviour (reference: planner-shadcn artifact; Android: mockups canvas)
 

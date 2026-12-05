@@ -187,6 +187,9 @@ internal val BLOCK_RADIUS = 6.dp
 
 private val HOUR = 52.dp
 private val GUTTER = 44.dp
+
+/** The largest text scale the hour labels follow, so they keep fitting [GUTTER]. */
+private const val HOUR_MAX_SCALE = 1.3f
 private val LANE = 7.dp
 
 /** A sideways flick at least this fast always moves on (as Compose's own pager). */
@@ -451,10 +454,12 @@ fun TimeGrid(
                         },
                 ) {
                     // The hours stay put while the days slide.
+                    // The hours grow with the text size only so far: past that "08:00" no longer fits the column and broke in two.
+                    val hourStyle = MaterialTheme.typography.labelSmall.let { st -> st.copy(fontSize = st.fontSize * (HOUR_MAX_SCALE / LocalDensity.current.fontScale).coerceAtMost(1f)) }
                     Column(Modifier.width(GUTTER).fillMaxHeight()) {
                         for (h in from until to) {
                             Box(Modifier.height(HOUR).fillMaxWidth().padding(end = 6.dp), contentAlignment = Alignment.TopEnd) {
-                                if (h > from) Text(Format.hourLabel(h), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.offset(y = (-7).dp))
+                                if (h > from) Text(Format.hourLabel(h), style = hourStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.offset(y = (-7).dp))
                             }
                         }
                     }

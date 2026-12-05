@@ -78,4 +78,33 @@ class FormatTest {
         assertEquals("2 h 05", Format.duration(125, "h"))
         assertEquals("42 min", Format.duration(42, "u"))
     }
+
+    private fun task(ps: String?, pe: String?) = to.wim.planner.data.model.Task(
+        id = "t", kind = to.wim.planner.data.model.SourceKind.NOTION, url = "https://www.notion.so/x-t", projectId = "p1",
+        sourceKey = "notion:db", title = "Offerte", planProp = "Plan", ps = ps, pe = pe,
+    )
+
+    private fun at(h: Int, m: Int = 0) = LocalDate.of(2026, 12, 5).atTime(h, m).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    @Test
+    fun `a planned task shows its day with the start and end`() {
+        Locale.setDefault(Locale.forLanguageTag("nl-BE"))
+        val t = task("2026-12-05T10:00:00+01:00", "2026-12-05T11:00:00+01:00")
+        assertEquals("za 5 dec 10:00–11:00", Format.planned(t, to.wim.planner.data.model.Plan(at(10), at(11), false)))
+    }
+
+    @Test
+    fun `a planned task without an end shows only the start`() {
+        Locale.setDefault(Locale.forLanguageTag("nl-BE"))
+        val t = task("2026-12-05T10:00:00+01:00", null)
+        assertEquals("za 5 dec 10:00", Format.planned(t, to.wim.planner.data.model.Plan(at(10), at(11), false, noEnd = true)))
+    }
+
+    @Test
+    fun `a task planned all day shows only the day`() {
+        Locale.setDefault(Locale.forLanguageTag("nl-BE"))
+        val t = task("2026-12-05", null)
+        assertEquals("za 5 dec", Format.planned(t, to.wim.planner.data.model.Plan(at(0), at(0) + 24 * 3_600_000L, true)))
+    }
 }
+
