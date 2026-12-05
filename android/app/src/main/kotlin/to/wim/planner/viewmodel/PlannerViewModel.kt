@@ -72,6 +72,8 @@ data class ViewState(
     val ready: Boolean = false,
     /** Material You colours from the wallpaper (Android 12+, this device only, off by default as Time Tracker). */
     val dynamicColor: Boolean = false,
+    /** Counts the taps on Vandaag, so the Planning list scrolls back to today even when it already starts there. */
+    val todayRequest: Int = 0,
     /** Weeks the Planning list holds; it grows as the list is scrolled down (endless, as Google Calendar). */
     val scheduleWeeks: Int = CalendarRange.SCHEDULE_WEEKS,
     /** Projects left out of Taken and of Tijd by their own filters (this device only; the menu filters the calendar). */
@@ -368,7 +370,14 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** Moves the 3-day view [days] days back or forward (a swipe moves it day by day). */
     fun shiftDays(days: Int) = setAnchor(_view.value.anchor.plusDays(days.toLong()))
 
-    fun today() = setAnchor(LocalDate.now())
+    /**
+     * Vandaag: today in every view. The Planning list is scrolled, not stepped, so a list that
+     * already starts at today would not move: [ViewState.todayRequest] tells it to scroll back.
+     */
+    fun today() {
+        setAnchor(LocalDate.now())
+        _view.value = _view.value.copy(todayRequest = _view.value.todayRequest + 1)
+    }
 
     /** Taken's own project filter (this device). */
     fun setTasksHidden(ids: Set<String>) {

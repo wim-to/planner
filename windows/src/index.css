@@ -259,9 +259,12 @@ select.view-sel { width: auto; flex: none; }
 .drop-hint-label { position: absolute; bottom: 2px; left: 4px; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; background: var(--text); color: var(--surface); white-space: nowrap; }
 .block.snap-target { outline: 2px solid var(--c); outline-offset: 1px; box-shadow: 0 0 0 5px color-mix(in srgb, var(--c) 25%, transparent); }
 .month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); flex: 1; overflow: auto; scrollbar-gutter: stable; grid-auto-rows: minmax(96px, 1fr); }
-.mcell { border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 4px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mcell { border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 4px; display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow: hidden; }
+/* Fixed heights, so the number of chips that fit a cell can be worked out (lib/monthCells.js). */
+.mcell .chip-ev { height: 20px; flex: none; line-height: 16px; }
+.mcell .planned-toggle { height: 20px; flex: none; padding: 0 2px; text-align: left; }
 .mcell.other { background: var(--surface-2); }
-.mcell .mnum { border: 0; background: transparent; font-weight: 600; font-size: 12px; align-self: flex-start; padding: 2px 6px; border-radius: 12px; }
+.mcell .mnum { border: 0; background: transparent; font-weight: 600; font-size: 12px; align-self: flex-start; height: 20px; flex: none; padding: 0 6px; border-radius: 10px; }
 .mcell.today .mnum { background: var(--accent-strong); color: var(--on-accent); }
 .mcell.drop-target, .cell.drop-target, .col.drop-target { background-color: color-mix(in srgb, var(--accent) 10%, transparent); }
 /* While a task is dragged: the slots and meetings it can go into get an outline, the one under the pointer a stronger one (as on Android). */

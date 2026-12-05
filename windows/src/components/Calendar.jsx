@@ -13,6 +13,7 @@ import { isKeyboardClick } from '../lib/uiHelpers.js';
 import { BlockMenu } from './BlockMenu.jsx';
 import { hourLabel } from '../lib/format.js';
 import { defaultView } from '../lib/settings.js';
+import { itemsShown, linesThatFit } from '../lib/monthCells.js';
 
 /** Pixels: the height of a task with no end, and the least height of any block (one line of text). */
 const NO_END_ROW = 20;
@@ -596,6 +597,19 @@ function MonthGrid({ days, anchor }) {
   const now = useStore((s) => s.now);
   const data = useVisibleData();
   const heads = days.slice(0, 7);
+  // As many items per day as fit (as Google Calendar): measured from the height of a cell.
+  const grid = useRef(null);
+  const [fit, setFit] = useState(3);
+  useLayoutEffect(() => {
+    const el = grid.current;
+    if (!el) return undefined;
+    const measure = () => setFit(linesThatFit(el.firstElementChild?.offsetHeight));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
       <div className="grid-head gutter" style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' }}>
@@ -605,21 +619,21 @@ function MonthGrid({ days, anchor }) {
           </div>
         ))}
       </div>
-      <div className="month">
+      <div className="month" ref={grid}>
         {days.map((d) => (
-          <MonthCell key={ymd(d)} day={d} other={d.getMonth() !== anchor.getMonth()} today={sameDay(d, new Date(now))} data={data} onOpenDay={() => (setAnchor(d), setView('day'))} t={t} locale={locale} />
+          <MonthCell key={ymd(d)} day={d} fit={fit} other={d.getMonth() !== anchor.getMonth()} today={sameDay(d, new Date(now))} data={data} onOpenDay={() => (setAnchor(d), setView('day'))} t={t} locale={locale} />
         ))}
       </div>
     </div>
   );
 }
 
-function MonthCell({ day, other, today, data, onOpenDay, t, locale }) {
+function MonthCell({ day, fit, other, today, data, onOpenDay, t, locale }) {
   const planAt = useStore((s) => s.planAt);
   const ref = useDropTarget({ accepts: (p) => p.type === 'task' && canDay(p.task), onDrop: (_pt, p) => planAt(p.task, dayStart(day), 0, true) });
   const { allDay, timed } = useMemo(() => dayBlocks({ day, ...data }), [day, data]);
   const items = [...allDay, ...timed.sort((a, b) => a.start - b.start)];
-  const shown = items.slice(0, 3);
+  const shown = items.slice(0, itemsShown(items.length, fit));
   return (
     <div className={`mcell ${other ? 'other' : ''} ${today ? 'today' : ''}`} ref={ref}>
       <button type="button" className="mnum" onClick={onOpenDay} aria-label={day.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}>
@@ -628,9 +642,9 @@ function MonthCell({ day, other, today, data, onOpenDay, t, locale }) {
       {shown.map((b) => (
         <BlockChip key={b.id} block={b} />
       ))}
-      {items.length > 3 && (
+      {items.length > shown.length && (
         <button type="button" className="planned-toggle" onClick={onOpenDay}>
-          {t('cal.more', { n: items.length - 3 })}
+          {t('cal.more', { n: items.length - shown.length })}
         </button>
       )}
     </div>

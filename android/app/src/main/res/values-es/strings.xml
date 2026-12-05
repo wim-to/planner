@@ -409,7 +409,6 @@
     <string name="timer_discard_body">Este tiempo no se registra: la página va a la papelera de Notion.</string>
     <string name="timer_description_title">Se necesita una descripción</string>
     <string name="timer_needs_description">Añade una descripción en la app para detener este temporizador.</string>
-    <string name="day_no_events">Sin eventos</string>
     <string name="event_add">Añadir evento</string>
     <string name="time_db_change">Otra base de datos</string>
     <string name="time_not_time_db">%1$s no tiene campo de fecha ni de estado, así que no puede contener registros de tiempo.</string>

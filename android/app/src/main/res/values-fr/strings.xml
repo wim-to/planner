@@ -409,7 +409,6 @@
     <string name="timer_discard_body">Ce temps n’est pas enregistré : la page va dans la corbeille de Notion.</string>
     <string name="timer_description_title">Description nécessaire</string>
     <string name="timer_needs_description">Ajoutez une description dans l’app pour arrêter ce minuteur.</string>
-    <string name="day_no_events">Aucun événement</string>
     <string name="event_add">Ajouter un événement</string>
     <string name="time_db_change">Autre base de données</string>
     <string name="time_not_time_db">%1$s n’a pas de champ de date et de statut, il ne peut donc pas contenir de saisies de temps.</string>

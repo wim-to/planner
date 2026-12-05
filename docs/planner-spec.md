@@ -414,11 +414,18 @@ running entries as stopped (Toggl stops them itself).
   phone), the whole month always shows above them: opening it folds Taken down to its tab row (the
   website) or its peek (Android), and opening Taken again (a tab, the arrow, pulling the sheet up)
   folds the month back. On a very short screen the month scrolls instead of running under Taken.
+- **Month view** (Wim, 2026-12-05, every platform, as Google Calendar's): the weeks fill the whole
+  calendar area and each day shows as many items (events, time slots, planned tasks; all-day first,
+  then by start) as fit its cell, each a small chip in its colour; when not all fit, the last line
+  is "+N meer". A tap on a day (Android) or its number or "+N meer" (Windows/web) opens it in the
+  day view. Android leaves out a sixth week that holds no day of the month, and has no list of the
+  chosen day under the month any more.
 - **Month view drag and drop** (Wim, 2026-11-29): a task dropped on a day is planned on it for the
   whole day. While something is dragged, every day gets a thin primary outline, and the day under
-  the finger a thick one with a light fill. On Android an event or task can be dragged from the
-  chosen day's list below the month onto another day: an event keeps its time, a task becomes
-  planned for the whole day.
+  the finger a thick one with a light fill. On Android an event or task can be dragged from its
+  chip onto another day: an event keeps its time, a task becomes planned for the whole day.
+- **Vandaag in Planning** (Wim, 2026-12-05): the list starts at today again and scrolls back to it,
+  also when it already started at today and was only scrolled away.
 
 - **Where Planner opens** (Wim, 2026-12-03 and 2026-12-04, every platform): always on the Kalender
   tab, on today, whatever tab or date was shown when it closed; the chosen view (Dag, Week, …)

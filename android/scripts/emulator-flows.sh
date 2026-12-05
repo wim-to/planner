@@ -246,6 +246,10 @@ check_pref three-days-view view 3day
 check_tap view-3 Weergave --contains
 check_tap month Maand
 check_pref month-view view month
+# Each day shows as many items as fit, not only "+N meer" (2026-12-05): an all-day event on the 26th
+# and a meeting of an ordinary working day.
+check_text month-items "Tweede kerstdag"
+check_text month-meeting "Overleg 22/12"
 adb shell input swipe 900 1300 200 1300 150
 sleep 0.5
 # The month view steps to the 1st; the new month must show within a few seconds.
@@ -258,6 +262,24 @@ adb shell input swipe 540 1700 540 700 400
 sleep 2
 shot views-schedule-scrolled
 result OK schedule-scroll "scrolled down" views-schedule-scrolled.png
+# Vandaag in Planning: the list goes to today (2026-12-05: it did nothing). Today has "Verjaardag Lies".
+check_tap schedule-today Vandaag
+check_text schedule-today-shows "Verjaardag Lies"
+# Scrolled away from today, Vandaag (the list already starts there) scrolls back to it.
+adb shell input swipe 540 1700 540 500 300
+sleep 1
+adb shell input swipe 540 1700 540 500 300
+sleep 1.5
+dump
+if $UI find "$OUT/ui.xml" "Verjaardag Lies" --contains > /dev/null; then
+  shot "$FLOW-schedule-away"
+  result FAIL schedule-away "today still in view after scrolling down" "$FLOW-schedule-away.png"
+else
+  shot "$FLOW-schedule-away"
+  result OK schedule-away "today scrolled out of view" "$FLOW-schedule-away.png"
+fi
+check_tap schedule-today-2 Vandaag
+check_text schedule-today-back "Verjaardag Lies"
 check_tap view-5 Weergave --contains
 check_tap week Week
 check_pref week-view view week
