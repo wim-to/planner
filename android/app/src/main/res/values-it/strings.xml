@@ -6,7 +6,6 @@
     <string name="action_create">Crea</string>
     <string name="action_back">Indietro</string>
     <string name="action_cancel">Annulla</string>
-    <string name="action_change">Cambia</string>
     <string name="action_clear">Cancella</string>
     <string name="action_close">Chiudi</string>
     <string name="action_connect">Collega</string>
@@ -28,6 +27,8 @@
     <string name="action_skip">Salta</string>
     <string name="action_undo">Annulla</string>
     <string name="none">Nessuno</string>
+    <!-- A person on a task whose name Planner doesn't know (never their id). -->
+    <string name="person_unknown">Sconosciuto</string>
     <string name="off">Disattivato</string>
     <string name="no_title">(senza titolo)</string>
     <string name="time_empty">--:--</string>

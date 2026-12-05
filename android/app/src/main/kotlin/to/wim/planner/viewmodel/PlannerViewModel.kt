@@ -886,8 +886,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { onDone(repo.completeGoogleTask(task)) }
     }
 
-    fun deleteGoogleTask(task: Task, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.deleteGoogleTask(task)) }
+    /** Deletes a task in its service (Notion: to the trash), with its planning. */
+    fun deleteTask(task: Task, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.deleteTask(task)) }
     }
 
     fun running(): TimeEntry? = state.value.data.running

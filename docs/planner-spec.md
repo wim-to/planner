@@ -173,6 +173,7 @@ the deadline): `plans`. Per service (`planAccess` / `deadlineAccess`, Windows
 `lib/gtasktimes.js`, Android `GtaskTimes`):
 - Notion: title, status, deadline (day and time) and the planning property (start and end) are
   written; the other properties are shown only. Without a planning property: planning in Planner.
+- Every kind of task can be deleted (see "Verwijderen").
 - ClickUp: title, status, people and the due date (day and time) are written; the due date as the
   planning shows only its start (ClickUp keeps no end).
 - Google Tasks: title, notes, done and delete through the Tasks API; the date (the planning) its day
@@ -414,6 +415,8 @@ running entries as stopped (Toggl stops them itself).
   phone), the whole month always shows above them: opening it folds Taken down to its tab row (the
   website) or its peek (Android), and opening Taken again (a tab, the arrow, pulling the sheet up)
   folds the month back. On a very short screen the month scrolls instead of running under Taken.
+- In the month view the period title is the month's name only: no arrow and no fold-out month, the
+  view itself is the month (Wim, 2026-12-05, every platform).
 - **Month view** (Wim, 2026-12-05, every platform, as Google Calendar's): the weeks fill the whole
   calendar area and each day shows as many items (events, time slots, planned tasks; all-day first,
   then by start) as fit its cell, each a small chip in its colour; when not all fit, the last line
@@ -585,6 +588,23 @@ running entries as stopped (Toggl stops them itself).
 - **Side panel** (Windows/web; on Windows' Mica a rounded card inside the content frame, and Taken's filter on the Kalender tab exactly on top of the tasks sidebar it belongs to, Wim 2026-12-04) or full screen (Android) for an event (Afspraak: title, time, calendar, free/busy; Tijdslot:
   project + ordered tasks; Tijd: time entry edit; Taak: Wanneer first, then status, people, other
   simple props, relations by the related pages' titles, then Tijd).
+- **Choices in the task panel** (Wim, 2026-12-05, every platform): select, status, multi-select and
+  people are dropdowns: the property's name above its value (the chosen values joined with ", ", or
+  "Geen") with a dropdown arrow; a multi-select or people menu has a check box per option and stays
+  open while they are ticked. The extra fields of time entries show a multi-select the same way.
+  Filters keep their chips.
+- **People's names** (Wim, 2026-12-05, every platform): a person is never shown by their id. The
+  names come from the service's users (Notion's users list holds only the workspace's members), the
+  names on the task's own page and those seen on other tasks of the same account (kept while the
+  app runs); a person without a name is "Onbekend" (en Unknown, de Unbekannt, fr Inconnu, es
+  Desconocido, it Sconosciuto). The people menu lists the people known only from pages too, so
+  they stay chosen or can be taken off.
+- **Verwijderen** (Wim, 2026-12-05, every platform): every task's panel has Verwijderen below its
+  fields, asking first ("Taak verwijderen?" with the title). Notion: the page goes to Notion's
+  trash (`PATCH /pages/{id}` with `archived: true`); ClickUp: `DELETE /task/{id}`; Google Tasks:
+  delete through the Tasks API (not a task only Google's sync service shows). The task leaves the
+  lists at once (back when the call fails), and its plan and meeting link leave the `planning`
+  document; "Taak verwijderd" confirms it.
 - **Wanneer** (Wim, 2026-12-04, every platform; the task's side panel or task screen): the deadline
   and the planning together, the deadline working as before (with an optional time for Notion and ClickUp, Wim
   2026-12-04; Google Tasks keeps a date only). The planning is a day, a start and an optional
@@ -861,8 +881,9 @@ running entries as stopped (Toggl stops them itself).
   Lists in the widgets (Vandaag, Planning, Agenda en taken; Wim, 2026-12-04): a task is one small
   line, its start time and then its title; an all-day item has no "Hele dag", just its title; other
   events keep their title over their times.
-  Every widget's title is today's day and date ("Donderdag 3 december"), not a name such as
-  "Planning" or "Deze week" (Wim, 2026-12-03). Every widget shows today and the coming days
+  Every widget's title is today's day and date with short day and month names ("Do 3 dec", Wim
+  2026-12-05), not a name such as "Planning" or "Deze week" (Wim, 2026-12-03); the day headings in
+  the widgets' lists are short the same way ("Za 5 dec"; Vandaag and Morgen stay words). Every widget shows today and the coming days
   whatever range the app has open (Wim, 2026-11-29: the widgets showed only what the app had last
   loaded). What was loaded is saved on the phone and survives a restart; a load without network
   keeps what each calendar had for those days, never an empty day (Wim, 2026-12-03: widgets lost

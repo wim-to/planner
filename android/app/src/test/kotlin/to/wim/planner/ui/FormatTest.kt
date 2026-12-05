@@ -21,6 +21,14 @@ class FormatTest {
     }
 
     @Test
+    fun `a day heading has short day and month names`() {
+        Locale.setDefault(Locale.forLanguageTag("nl-BE"))
+        assertEquals("Za 5 dec", Format.dayHeading(LocalDate.of(2026, 12, 5)))
+        Locale.setDefault(Locale.ENGLISH)
+        assertEquals("Sat 5 Dec", Format.dayHeading(LocalDate.of(2026, 12, 5)))
+    }
+
+    @Test
     fun `month title leaves out the year in the current year`() {
         Locale.setDefault(Locale.forLanguageTag("nl-BE"))
         assertEquals("November", Format.monthTitle(LocalDate.of(2026, 11, 3), LocalDate.of(2026, 11, 28)))

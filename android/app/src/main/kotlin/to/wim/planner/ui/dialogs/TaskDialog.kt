@@ -3,8 +3,6 @@ package to.wim.planner.ui.dialogs
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import to.wim.planner.ui.components.ChipRow
-import to.wim.planner.ui.components.InputSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,16 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.SuggestionChip
@@ -53,7 +43,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -82,6 +71,7 @@ import to.wim.planner.data.api.CuStatus
 import to.wim.planner.data.api.NotionSchema
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Person
+import to.wim.planner.data.model.People
 import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.PlanChange
 import to.wim.planner.data.model.PlanFields
@@ -188,7 +178,6 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     var gtTitle by form::gtTitle
     var gtNotes by form::gtNotes
     var saving by remember { mutableStateOf(false) }
-    var pickPeople by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     val host = model.state.membership.hostOf[task.id]?.let { k -> model.data.events.firstOrNull { it.key == k } }
@@ -219,11 +208,11 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 form.relations = sc.props.filter { it.type == "relation" }.map { p ->
                     p.name to NotionProps.relationIds(page.o("properties").o(p.name)).map(Facets::pageKey)
                 }.filter { it.second.isNotEmpty() }
-                if (sc.props.any { it.type == "people" }) users = vm.repo.notionUsers(task)
+                if (sc.props.any { it.type == "people" }) users = vm.repo.taskPeople(task)
             }
         } else if (task.kind == SourceKind.CLICKUP) {
             statuses = vm.repo.clickUpStatuses(task)
-            users = vm.repo.clickUpMembers(task)
+            users = vm.repo.taskPeople(task)
         }
         loaded = true
     }
@@ -431,21 +420,19 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                                 onChoose = { values[p.name] = it },
                                 enabled = true,
                             ) { LabeledValue(p.name, (values[p.name] as? String) ?: stringResource(R.string.none)) }
-                            "multi_select" -> FormRow(fieldIcon(p.type), top = true) {
-                                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                                    Text(p.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    ChipRow {
-                                        val chosen = (values[p.name] as? List<*>).orEmpty().map { it.toString() }
-                                        p.options.forEach { o ->
-                                            FilterChip(
-                                                o.name in chosen,
-                                                { values[p.name] = if (o.name in chosen) chosen - o.name else chosen + o.name },
-                                                label = { Text(o.name) },
-                                                leadingIcon = if (o.name in chosen) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
-                                            )
-                                        }
-                                    }
-                                }
+                            "multi_select" -> {
+                                val chosen = (values[p.name] as? List<*>).orEmpty().map { it.toString() }
+                                // A value no longer among the options stays in the menu, so it can be taken off.
+                                val names = p.options.map { it.name } + chosen.filter { c -> p.options.none { it.name == c } }
+                                MultiMenuRow(
+                                    icon = fieldIcon(p.type),
+                                    label = p.name,
+                                    value = chosen.joinToString(", ").ifEmpty { stringResource(R.string.none) },
+                                    options = names,
+                                    optionLabel = { it },
+                                    checked = { it in chosen },
+                                    onToggle = { o, on -> values[p.name] = if (on) chosen + o else chosen - o },
+                                )
                             }
                             "checkbox" -> FormRow(fieldIcon(p.type), Modifier.toggleable(values[p.name] == true, role = Role.Switch) { values[p.name] = it }) {
                                 Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -467,7 +454,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                                     DeadlineTimeButton(minute, enabled = v != null, onChange = { m -> values[p.name] = NewKinds.deadlineValue(day, m, zone) })
                                 }
                             }
-                            "people" -> PeopleRow(p.name, (values[p.name] as? List<*>).orEmpty().map { it.toString() }, users) { pickPeople = p.name }
+                            "people" -> PeopleRow(p.name, (values[p.name] as? List<*>).orEmpty().map { it.toString() }, users) { values[p.name] = it }
                             else -> {
                                 val text = (values[p.name] as? String).orEmpty()
                                 val rich = p.type == "rich_text"
@@ -499,6 +486,8 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         }
                     }
                 }
+                // Every kind of task can be deleted here (Wim, 2026-12-05); Notion keeps the page in its trash.
+                DeleteButton(enabled = !saving) { confirmDelete = true }
                 FormDivider()
             }
             task.kind == SourceKind.GTASKS -> {
@@ -531,8 +520,9 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         onChoose = { cuStatus = it.name },
                         enabled = true,
                     ) { LabeledValue(stringResource(R.string.field_status), cuStatus ?: stringResource(R.string.none)) }
-                    PeopleRow(stringResource(R.string.field_people), cuPeople.toList(), users.ifEmpty { task.people }) { pickPeople = "" }
+                    PeopleRow(stringResource(R.string.field_people), cuPeople.toList(), users.ifEmpty { task.people }) { cuPeople = it.toSet() }
                 }
+                DeleteButton(enabled = !saving) { confirmDelete = true }
                 FormDivider()
             }
         }
@@ -544,18 +534,10 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             stringResource(R.string.task_delete_title),
             task.title,
             stringResource(R.string.action_delete),
-            onConfirm = { confirmDelete = false; saving = true; vm.deleteGoogleTask(task) { ok -> saving = false; if (ok) onDismiss() } },
+            onConfirm = { confirmDelete = false; saving = true; vm.deleteTask(task) { ok -> saving = false; if (ok) onDismiss() } },
             onDismiss = { confirmDelete = false },
             destructive = true,
         )
-    }
-
-    pickPeople?.let { prop ->
-        val chosen = if (task.kind == SourceKind.NOTION) (values[prop] as? List<*>).orEmpty().map { it.toString() }.toSet() else cuPeople
-        PeoplePicker(users.ifEmpty { task.people }, chosen, onDone = { picked ->
-            if (task.kind == SourceKind.NOTION) values[prop] = picked.toList() else cuPeople = picked
-            pickPeople = null
-        }, onDismiss = { pickPeople = null })
     }
 }
 
@@ -568,34 +550,31 @@ private fun LabeledValue(label: String, value: String) {
     }
 }
 
+/**
+ * A people property as a dropdown with a check box per person: the people Planner knows by name,
+ * and the chosen ones it doesn't as "Onbekend" (never their id, Wim 2026-12-05).
+ */
 @Composable
-private fun PeopleRow(label: String, ids: List<String>, users: List<Person>, onEdit: () -> Unit) {
-    FormRow(fieldIcon("people"), onClick = onEdit, onClickLabel = stringResource(R.string.action_change)) {
-        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(ids.map { id -> users.firstOrNull { it.id == id }?.name ?: id }.joinToString(", ").ifEmpty { stringResource(R.string.none) }, style = MaterialTheme.typography.bodyLarge)
-        }
-        Icon(Icons.Outlined.Edit, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+private fun PeopleRow(label: String, ids: List<String>, users: List<Person>, onChange: (List<String>) -> Unit) {
+    val unknown = stringResource(R.string.person_unknown)
+    val options = users.map { it.id } + ids.filter { id -> users.none { it.id == id } }
+    MultiMenuRow(
+        icon = fieldIcon("people"),
+        label = label,
+        value = People.names(ids, users, unknown).ifEmpty { stringResource(R.string.none) },
+        options = options,
+        optionLabel = { id -> People.name(id, users) ?: unknown },
+        checked = { it in ids },
+        onToggle = { id, on -> onChange(if (on) ids + id else ids - id) },
+    )
 }
 
+/** Verwijderen, below the task's fields: asks first. */
 @Composable
-private fun PeoplePicker(users: List<Person>, chosen: Set<String>, onDone: (Set<String>) -> Unit, onDismiss: () -> Unit) {
-    var picked by rememberSaveable { mutableStateOf(chosen.toList()) }
-    InputSheet(
-        title = stringResource(R.string.field_people),
-        onDismiss = onDismiss,
-        dirty = picked.toSet() != chosen,
-        confirmButton = { Button(onClick = { onDone(picked.toSet()) }) { Text(stringResource(R.string.action_ok)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    ) {
-        androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 400.dp)) {
-            items(users, key = { it.id }) { u ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(u.id in picked, role = Role.Checkbox) { picked = if (it) picked + u.id else picked - u.id }, verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(u.id in picked, null)
-                    Text(u.name, Modifier.padding(start = 12.dp))
-                }
-            }
+private fun DeleteButton(enabled: Boolean, onClick: () -> Unit) {
+    Row(Modifier.padding(start = 16.dp + FormIndent, end = 16.dp, top = 8.dp)) {
+        OutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.action_delete))
         }
     }
 }

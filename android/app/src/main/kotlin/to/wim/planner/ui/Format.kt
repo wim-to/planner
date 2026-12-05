@@ -77,6 +77,9 @@ object Format {
 
     fun dayMedium(day: LocalDate): String = DateTimeFormatter.ofPattern("EEE d MMM", locale).format(day).replace(".", "")
 
+    /** A day as a heading, with short day and month names: "Za 5 dec" (the widgets, Wim 2026-12-05). */
+    fun dayHeading(day: LocalDate): String = dayMedium(day).replaceFirstChar { it.titlecase(locale) }
+
     fun date(day: LocalDate): String = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(day)
 
     fun monthYear(day: LocalDate): String = DateTimeFormatter.ofPattern("LLLL yyyy", locale).format(day).replaceFirstChar { it.titlecase(locale) }
