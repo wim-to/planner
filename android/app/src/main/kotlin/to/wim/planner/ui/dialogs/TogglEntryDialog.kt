@@ -43,6 +43,9 @@ import to.wim.planner.ui.components.Tile
 import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.PlainField
+import to.wim.planner.ui.components.Place
+import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.components.ProjectLine
 import to.wim.planner.ui.components.TimeText
 import to.wim.planner.ui.components.openWeb
 import to.wim.planner.viewmodel.PlannerViewModel
@@ -114,6 +117,7 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
             style = MaterialTheme.typography.headlineSmall,
             singleLine = false,
         )
+        ProjectLine(hexColor(project?.color), project?.name.orEmpty(), Place.TOGGL)
         FormDivider()
         val cfg = project?.toggl
         if (cfg != null) TileGroup { Tile(padding = PaddingValues(vertical = 8.dp)) {

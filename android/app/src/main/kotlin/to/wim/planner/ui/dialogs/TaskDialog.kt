@@ -107,6 +107,7 @@ import to.wim.planner.ui.components.CheckSwitch
 import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
 import to.wim.planner.ui.components.PlaceIcon
+import to.wim.planner.ui.components.ProjectLine
 import to.wim.planner.ui.components.PlainField
 
 /** What the task screen holds while it is open: the loaded choices and what was changed. Kept over a rotation. */
@@ -340,13 +341,6 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     ) {
         // The title gets room to wrap here instead of being cut off in the top bar.
         val project = model.settings.project(task.projectId)
-        if (project != null) {
-            Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                ColorDot(hexColor(project.color), size = 10)
-                Spacer(Modifier.width(8.dp))
-                Text(project.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
         // The title itself is edited in place (Wim, 2026-12-05), except where the service can't
         // change it (a repeating task only Google's sync service shows).
         if (task.gOnly) {
@@ -362,6 +356,12 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             )
         }
+        val kept = when (task.kind) {
+            SourceKind.NOTION -> Place.NOTION
+            SourceKind.CLICKUP -> Place.CLICKUP
+            SourceKind.GTASKS -> Place.GTASKS
+        }
+        ProjectLine(hexColor(project?.color), project?.name.orEmpty(), kept)
         FormDivider()
         if (loaded && !failed) {
             val slots = PlanForm.slotChoices(model.data.events, model.settings, task.projectId, model.now, savedSlot?.key)

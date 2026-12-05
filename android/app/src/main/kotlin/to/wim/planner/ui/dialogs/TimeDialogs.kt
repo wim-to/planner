@@ -114,6 +114,8 @@ import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.components.ChoiceField
 import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.components.Place
+import to.wim.planner.ui.components.ProjectLine
 import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.hexColor
@@ -258,6 +260,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
             style = MaterialTheme.typography.headlineSmall,
             singleLine = false,
         )
+        ProjectLine(hexColor(project?.color), project?.name.orEmpty(), Place.NOTION)
         if (running) TileGroup {
             FormRow(Icons.Outlined.Timer) {
                 Text(
@@ -278,9 +281,6 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
         }
         FormDivider()
         TileGroup {
-        FormRow(null, leading = { ColorDot(hexColor(project?.color), size = 14) }) {
-            Text(project?.name.orEmpty(), style = MaterialTheme.typography.bodyLarge)
-        }
         if (cfg?.opdracht != null) {
             val list = options
             val name = list?.firstOrNull { it.first == opdracht }?.second

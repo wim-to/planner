@@ -67,7 +67,17 @@ test("titles are edited in place, never in a labelled title field", () => {
 
 test("Dutch uses the shared words", () => {
     const nl = read("../locales/nl-BE.js");
+    assert.ok(!/Ingepland op/.test(nl), "a row shows the planning after its icon, without words");
     for (const word of ["Bewaren", "Starttijd", "Eindtijd"]) {
         assert.ok(!new RegExp(`'${word}'`).test(nl), `"${word}" is not a shared word`);
     }
+});
+
+test("every item names its project with the one project line", () => {
+    const src = read("Panels.jsx");
+    // The task, the time entry and the Toggl entry: ProjectLine (ui.jsx), never a hand-made line.
+    assert.ok((src.match(/<ProjectLine\b/g) || []).length >= 3, "use <ProjectLine> on each item panel");
+    assert.ok(!/className="row muted small">\s*<span\s+className="sq"/.test(src), "no hand-made project line");
+    // A logged entry's description is its title, as on the phone.
+    assert.ok((src.match(/placeholder=\{t\("time\.descriptionHint"\)\}/g) || []).length >= 2, "a time entry's description is its TitleInput");
 });

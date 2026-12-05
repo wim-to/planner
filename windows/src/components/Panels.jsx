@@ -44,6 +44,7 @@ import {
     PanelActions,
     PanelForm,
     PlaceIcon,
+    ProjectLine,
     Segmented,
     SidePanel,
     TitleInput,
@@ -1405,17 +1406,7 @@ function TaskPanel({ taskKey, onClose }) {
                     readOnly={gOnly}
                     onChange={(title) => edit({ title })}
                 />
-                <div className="row muted small">
-                    <span
-                        className="sq"
-                        style={{ "--c": project ? project.color : undefined }}
-                        aria-hidden="true"
-                    />
-                    {joinParts([
-                        project ? project.name : "",
-                        t(`service.${task.src}`),
-                    ])}
-                </div>
+                <ProjectLine project={project} place={task.src} />
                 <section
                     className="stack"
                     style={{ gap: 8 }}
@@ -1808,27 +1799,14 @@ function TogglPanel({ id, onClose }) {
                     </button>
                 )}
             </PanelActions>
-            <div className="row" style={{ gap: 8 }}>
-                <PlaceIcon place="toggl" />
-                <span className="muted small grow row" style={{ gap: 6 }}>
-                    <span
-                        className="sq"
-                        style={{ "--c": project ? project.color : undefined }}
-                        aria-hidden="true"
-                    />{" "}
-                    {project ? project.name : ""}
-                </span>
-            </div>
-            <Field icon={FIELD_ICON.description} label={t("time.description")}>
-                <input
-                    className="input"
-                    value={form.description}
-                    onChange={(e) =>
-                        setForm({ ...form, description: e.target.value })
-                    }
-                    onKeyDown={(e) => e.key === "Enter" && save()}
-                />
-            </Field>
+            <TitleInput
+                label={t("time.description")}
+                placeholder={t("time.descriptionHint")}
+                value={form.description}
+                onChange={(description) => setForm({ ...form, description })}
+                onKeyDown={(e) => e.key === "Enter" && save()}
+            />
+            <ProjectLine project={project} place="toggl" />
             <TogglFields
                 cfg={cfg}
                 acct={acct}
@@ -2127,32 +2105,21 @@ function TimePanel({ id, onClose }) {
                     {t("common.save")}
                 </button>
             </PanelActions>
-            <Field icon={FIELD_ICON.description} label={t("time.description")}>
-                <input
-                    className="input"
-                    value={form.description}
-                    onChange={(e) => change({ description: e.target.value })}
-                    onBlur={() => running && saveNow("description")}
-                    onKeyDown={(e) => {
-                        if (e.key === "Enter" && running) {
-                            e.preventDefault();
-                            saveNow("description");
-                        }
-                    }}
-                />
-            </Field>
+            <TitleInput
+                label={t("time.description")}
+                placeholder={t("time.descriptionHint")}
+                value={form.description}
+                onChange={(description) => change({ description })}
+                onBlur={() => running && saveNow("description")}
+                onKeyDown={(e) => {
+                    if (e.key === "Enter" && running) {
+                        e.preventDefault();
+                        saveNow("description");
+                    }
+                }}
+            />
             {/* Where the entry is kept and its project, as in a Toggl entry's panel. */}
-            <div className="row" style={{ gap: 8 }}>
-                <PlaceIcon place="notion" />
-                <span className="muted small grow row" style={{ gap: 6 }}>
-                    <span
-                        className="sq"
-                        style={{ "--c": project ? project.color : undefined }}
-                        aria-hidden="true"
-                    />{" "}
-                    {project ? project.name : ""}
-                </span>
-            </div>
+            <ProjectLine project={project} place="notion" />
             {project && project.time.opdracht && (
                 <Field icon={FIELD_ICON.opdracht} label={t("time.opdracht")}>
                     <select

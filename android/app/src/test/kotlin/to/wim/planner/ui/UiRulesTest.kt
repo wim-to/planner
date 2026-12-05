@@ -86,4 +86,19 @@ class UiRulesTest {
         val found = banned.filter { it in nl }
         assertTrue("Dutch strings use a word the rules replaced: $found", found.isEmpty())
     }
+
+    @Test
+    fun `every item names its project with the one project line`() {
+        // Dot, project name, the service's icon, under the title: the same on a task, a time entry and a Toggl entry (ProjectLine in Common.kt).
+        val items = listOf("TaskDialog.kt", "TimeDialogs.kt", "TogglEntryDialog.kt").map { File(ui, "dialogs/$it") }
+        val missing = items.filter { "ProjectLine(" !in it.readText() }.map { it.name }
+        assertTrue("An item screen shows its project without ProjectLine: $missing", missing.isEmpty())
+    }
+
+    @Test
+    fun `row details are an icon and a value, not a sentence`() {
+        // A planned task shows the calendar-check icon and the day, not "Ingepland op …".
+        val nl = File(res, "values-nl/strings.xml").readText()
+        assertTrue("Dutch strings say \"Ingepland op\"", "Ingepland op" !in nl)
+    }
 }

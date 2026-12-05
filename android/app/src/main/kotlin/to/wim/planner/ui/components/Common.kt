@@ -229,6 +229,24 @@ fun SectionTitle(
     }
 }
 
+/**
+ * The one line under an item's title that says which project it belongs to and where it is kept
+ * (docs/ui-rules.md): the project's dot and name, then the service's icon. The same on a task, a
+ * time entry and a Toggl entry, and on the PC (`ProjectLine` in ui.jsx).
+ */
+@Composable
+fun ProjectLine(color: Color, name: String, place: Place?) {
+    Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        ColorDot(color, size = 10)
+        Spacer(Modifier.width(8.dp))
+        Text(name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        if (place != null) {
+            Spacer(Modifier.width(8.dp))
+            PlaceIcon(place)
+        }
+    }
+}
+
 /** A project's or calendar's colour. A [hollow] dot (outlined) marks something free or unplanned, so it never depends on colour alone. */
 @Composable
 fun ColorDot(color: Color, modifier: Modifier = Modifier, size: Int = 12, hollow: Boolean = false) {
