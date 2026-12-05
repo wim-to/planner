@@ -246,4 +246,15 @@ class PlanningTest {
         assertEquals(LocalDate.parse("2026-11-04"), Dates.localDay("2026-11-04", brussels))
         assertNull(Dates.localDay(null, brussels))
     }
+
+    @Test
+    fun `isLate - a day once it is over, a deadline with a time once that moment passed`() {
+        val now = at("2026-12-05", "14:00")
+        assertTrue(Planning.isLate(task(deadline = "2026-12-04"), now, zone))
+        assertFalse(Planning.isLate(task(deadline = "2026-12-05"), now, zone))
+        assertTrue(Planning.isLate(task(deadline = "2026-12-05").copy(deadlineFull = "2026-12-05T13:00:00+01:00"), now, zone))
+        assertFalse(Planning.isLate(task(deadline = "2026-12-05").copy(deadlineFull = "2026-12-05T15:00:00+01:00"), now, zone))
+        assertFalse(Planning.isLate(task(deadline = "2026-12-04").copy(statusGroup = "complete"), now, zone))
+        assertFalse(Planning.isLate(task(), now, zone))
+    }
 }

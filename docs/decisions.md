@@ -1311,3 +1311,23 @@ page rows (Accounts, Agenda's, Projecten, Meldingen, Weergave), the calendar rol
 Notification, Display and Time tracking rows, Back-up, and the Google Tasks times setting. All
 already complied, so no screen or string changed. Windows and the website were not checked and
 could follow if Wim wants.
+
+## 2026-12-05: Google Tasks' date is the planning, its own deadline the deadline
+
+Wim: "Google Tasks has a separate deadline property now: regular date and time goes in Planning,
+and Deadline date and time goes in Deadline." The Tasks API reference (updated 2026-12-01) still
+has only `due`, now described as "the day that the task should be done ... It doesn't represent the
+deadline of the task", and its discovery document (revision 20261201) has no deadline field. So
+Google's date (with its time through Google Tasks times) is always the planning (`dateIs` is no
+longer a choice for Google Tasks), and the deadline is read from Google's sync service, the same
+read as Google Tasks times. Its place in Google's data isn't documented anywhere: the worker takes
+the one day in a task's record outside the date and the date's schedule (`findDeadline`), and none
+when it finds two different days, so a wrong deadline is never shown. Google keeps no time for a
+deadline and Planner can't write it, so it is read-only (Wim's rule of 2026-12-04). Without Google
+Tasks times a Google task has no deadline field.
+
+A task only Google's sync service shows (`gOnly`) is now only an occurrence of a repeating task.
+Wim deleted a single task in Planner and it came back as a read-only "repeating" task: the Tasks API
+no longer gave it, so the sync service's answer (cached for up to five minutes) brought it back. The
+Tasks API decides which tasks exist; the sync service only adds the repeating occurrences the API
+leaves out, and times and the deadline.

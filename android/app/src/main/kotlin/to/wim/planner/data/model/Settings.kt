@@ -164,8 +164,11 @@ data class GoogleTasksSource(
     override val title: String,
     override val raw: JsonObject = JsonObject(emptyMap()),
     override val acct: String? = null,
-    /** What the task's one date is: [TaskSource.DEADLINE] (default) or [TaskSource.PLANNING]. */
-    val dateIs: String = TaskSource.DEADLINE,
+    /**
+     * Always [TaskSource.PLANNING]: Google's date is the planning and Google keeps the deadline in a
+     * field of its own (Wim, 2026-12-05). Still written, for older apps.
+     */
+    val dateIs: String = TaskSource.PLANNING,
     override val openOnly: Boolean = true,
 ) : TaskSource {
     override val key: String get() = "gtasks:$id"
@@ -327,7 +330,7 @@ object SettingsCodec {
                 val level = o.s("level")?.takeIf { it in listOf("workspace", "space", "folder", "list") } ?: return null
                 o.s("id")?.let { ClickUpSource(level, it, o.s("title").orEmpty(), o.b("mine") ?: true, o.s("team"), o, acctOf(o), TaskSource.dateIs(o.s("dateIs")), o.b("openOnly") != false) }
             }
-            "gtasks" -> o.s("id")?.let { GoogleTasksSource(it, o.s("title").orEmpty(), o, acctOf(o), TaskSource.dateIs(o.s("dateIs")), o.b("openOnly") != false) }
+            "gtasks" -> o.s("id")?.let { GoogleTasksSource(it, o.s("title").orEmpty(), o, acctOf(o), TaskSource.PLANNING, o.b("openOnly") != false) }
             else -> null
         }
     }

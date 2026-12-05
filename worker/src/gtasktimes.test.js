@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { accessForm, decodeSchedule, decodeSync, dechunk, epochOf, exchangeForm, findTask, handleGtaskTimes, parseAuthText, parseHttp, publicId, scheduleMutation, storeKey, SYNC_READ_BODY } from './gtasktimes.js';
+import { accessForm, decodeSchedule, decodeSync, dechunk, epochOf, exchangeForm, findDeadline, findTask, handleGtaskTimes, parseAuthText, parseHttp, publicId, scheduleMutation, storeKey, SYNC_READ_BODY } from './gtasktimes.js';
 import { unseal } from './tokens.js';
 
 const SECRET = 's'.repeat(40);
@@ -108,7 +108,7 @@ test('decodeSync: tasks by public id and private id, with time, repeat and done'
   const { tasks, lists, listCount } = decodeSync(`)]}'\n${SYNC_ANSWER}`);
   assert.deepEqual([...lists].sort(), [publicId('private-list'), 'private-list'].sort());
   assert.equal(listCount, 1);
-  assert.deepEqual(tasks[publicId('private-noon')], { raw: 'private-noon', title: 'Noon', list: publicId('private-list'), date: '2026-11-15', time: '12:00', tz: 'Europe/Brussels', at: 1794740400, done: false, recurring: false, series: null });
+  assert.deepEqual(tasks[publicId('private-noon')], { raw: 'private-noon', title: 'Noon', list: publicId('private-list'), date: '2026-11-15', time: '12:00', tz: 'Europe/Brussels', at: 1794740400, done: false, deadline: null, recurring: false, series: null });
   const weekly = tasks[publicId('private-weekly')];
   assert.equal(weekly.time, null);
   assert.equal(weekly.date, '2026-11-16');
@@ -117,6 +117,24 @@ test('decodeSync: tasks by public id and private id, with time, repeat and done'
   assert.equal(tasks[publicId('private-done')].done, true);
   assert.equal(tasks[publicId('private-done')].date, null);
   assert.throws(() => decodeSync('<html>'));
+});
+
+test('findDeadline: the one day outside the date and its schedule, else none', () => {
+  const base = ['id', [null, 'T', null, [2026, 12, 5]], ['1794680001', 0], 'list', null, null, null, [null, 7], [[null, [2026, 12, 5], [9], 'Europe/Brussels', null, [1]]], null];
+  assert.equal(findDeadline(base), null);
+  const withDetail = structuredClone(base);
+  withDetail[1][12] = [2026, 12, 19];
+  assert.equal(findDeadline(withDetail), '2026-12-19');
+  const nested = structuredClone(base);
+  nested[10] = [[null, [2027, 1, 2]]];
+  assert.equal(findDeadline(nested), '2027-01-02');
+  // Two different days: no guess.
+  const two = structuredClone(withDetail);
+  two[10] = [[2027, 1, 2]];
+  assert.equal(findDeadline(two), null);
+  // Not a day: a version, a timestamp, an hour.
+  assert.equal(findDeadline(['id', [null, 'T'], null, null, null, null, null, [null, 7], null, [1, 2, 3]]), null);
+  assert.equal(findDeadline(null), null);
 });
 
 test('connect exchanges the cookie, checks the account and stores the sign-in sealed', async () => {

@@ -75,8 +75,9 @@ class SettingsAndMergeTest {
         assertEquals("Wie", n.assignee)
         assertNull(n.planning)
         assertEquals(TaskSource.PLANNING, (src[1] as ClickUpSource).dateIs)
-        assertEquals(TaskSource.DEADLINE, (src[2] as GoogleTasksSource).dateIs)
-        assertEquals(TaskSource.DEADLINE, (src[3] as GoogleTasksSource).dateIs)
+        // Google's date is always the planning (Wim, 2026-12-05).
+        assertEquals(TaskSource.PLANNING, (src[2] as GoogleTasksSource).dateIs)
+        assertEquals(TaskSource.PLANNING, (src[3] as GoogleTasksSource).dateIs)
         val out = SettingsCodec.encode(s)
         val outSources = (out.a("projects")[0] as JsonObject).a("sources")
         assertEquals(JsonPrimitive(true), (outSources[0] as JsonObject)["manual"])

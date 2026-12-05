@@ -462,6 +462,7 @@ function TaskPanel({ taskKey, onClose }) {
   const events = useStore((s) => s.events);
   const slotCal = useStore((s) => s.settings.slotCal);
   const meetingLink = useStore((s) => (task ? s.planning.meetings[task.key] || null : null));
+  const gttConnected = useStore((s) => !!s.gtaskTimes?.connected);
   // Everything here is a draft until "Bewaren" (Wim, 2026-12-04: save live only where that makes
   // sense): title, notes, status, deadline and planning. Nothing goes to Notion, ClickUp, Google or
   // the calendar while a field is typed in.
@@ -521,9 +522,10 @@ function TaskPanel({ taskKey, onClose }) {
   // show as text where Planner can't write them, a day without a time where only that goes.
   const planAccess = useStore.getState().planAccess(task);
   const dlAccess = useStore.getState().deadlineAccess(task);
-  const hasDeadline = !task.calendarOnly && (task.src !== 'notion' || task.deadlineProp);
+  // Google's deadline is known only through Google Tasks times: without them, no deadline field.
+  const hasDeadline = !task.calendarOnly && (task.src === 'notion' ? !!task.deadlineProp : gtasks ? gttConnected : true);
   const dlEditable = hasDeadline && dlAccess !== 'none';
-  const deadlineTime = dlAccess === 'all' && (gtasks || deadlineHasTime({ type: task.src }));
+  const deadlineTime = dlEditable && deadlineHasTime({ type: task.src });
   const canPlan = planAccess !== 'none';
   const whenHint = gOnly ? 'gtasks.repeatingOnly' : gtasks && task.gRecurring ? 'gtasks.repeatingWhen' : gtasks && planAccess === 'day' ? 'gtasks.dayOnly' : null;
   const { when, slotId } = draft;

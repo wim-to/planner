@@ -66,7 +66,10 @@ export const acctOf = (x) => (x && isAcct(x.acct) ? x.acct : '0');
 /** The Google account of a Google Tasks source: its extra account, or "main". */
 export const googleAcctOf = (x) => (x && isAcct(x.acct) ? x.acct : 'main');
 
-/** What the one date of a ClickUp or Google Tasks task is: its deadline (default) or its planning. */
+/**
+ * What the one date of a ClickUp task is: its deadline (default) or its planning. Google Tasks'
+ * date is always the planning: Google keeps the deadline in a field of its own (Wim, 2026-12-05).
+ */
 const dateIs = (v) => (v === 'planning' ? 'planning' : 'deadline');
 /** `openOnly` ("Alleen onvoltooide taken"): load only open tasks; on unless switched off. */
 const openOnly = (s) => s.openOnly !== false;
@@ -82,7 +85,7 @@ function normalizeSource(s) {
     return withAcct({ ...s, type: 'clickup', level: s.level, id: String(s.id), title: str(s.title), mine: s.mine !== false, dateIs: dateIs(s.dateIs), openOnly: openOnly(s) });
   }
   if (s.type === 'gtasks' && typeof s.id === 'string' && s.id) {
-    return withAcct({ ...s, type: 'gtasks', id: s.id, title: str(s.title), dateIs: dateIs(s.dateIs), openOnly: openOnly(s) }, true);
+    return withAcct({ ...s, type: 'gtasks', id: s.id, title: str(s.title), dateIs: 'planning', openOnly: openOnly(s) }, true);
   }
   return null;
 }

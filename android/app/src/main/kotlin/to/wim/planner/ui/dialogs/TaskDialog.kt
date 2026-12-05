@@ -111,7 +111,7 @@ import to.wim.planner.ui.components.WhenRow
 import to.wim.planner.viewmodel.PlannerViewModel
 
 /** What the task screen holds while it is open: the loaded choices and what was changed. Kept over a rotation. */
-private class TaskForm(task: Task, cuDueMinute: Int?, gtDueMinute: Int?) {
+private class TaskForm(task: Task, cuDueMinute: Int?) {
     // Notion: the page's own properties. ClickUp: statuses and members of the list.
     var schema by mutableStateOf<NotionSchema?>(null)
     var loaded by mutableStateOf(false)
@@ -128,9 +128,6 @@ private class TaskForm(task: Task, cuDueMinute: Int?, gtDueMinute: Int?) {
     var cuPeople by mutableStateOf(task.people.map { it.id }.toSet())
     var gtTitle by mutableStateOf(task.title)
     var gtNotes by mutableStateOf(task.notes.orEmpty())
-    var gtDue by mutableStateOf(Dates.parseDay(task.deadline))
-    /** Google Tasks times: the deadline's time, when Google holds it. */
-    var gtDueMin by mutableStateOf(gtDueMinute)
 }
 
 /** The "Wanneer" card while the screen is open: the planning fields, the time slot and the meeting link. */
@@ -151,15 +148,14 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         TaskForm(
             task,
             if (task.kind == SourceKind.CLICKUP) NewKinds.deadlineMinute(task.deadlineFull, cuZone) else null,
-            if (task.kind == SourceKind.GTASKS) NewKinds.deadlineMinute(task.deadlineFull, zone) else null,
         )
     }
     // What can't be written to the service is read-only (Wim, 2026-12-04). Google Tasks keeps a time
     // only through Google Tasks times, and nothing of a repeating task can change here.
     val gtt by vm.gtaskTimes.collectAsState()
     val planAccess = remember(task, gtt) { vm.repo.planAccess(task) }
-    val dlAccess = remember(task, gtt) { vm.repo.deadlineAccess(task) }
-    val gtTime = task.kind == SourceKind.GTASKS && dlAccess == GtaskTimes.Access.ALL
+    // Google's deadline is known only through Google Tasks times, and Planner can't write it.
+    val gtDeadline = task.kind == SourceKind.GTASKS && gtt?.connected == true
     val whenHint = when {
         task.kind != SourceKind.GTASKS -> null
         task.gOnly -> stringResource(R.string.gtasks_repeating_only)
@@ -181,8 +177,6 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     var cuPeople by form::cuPeople
     var gtTitle by form::gtTitle
     var gtNotes by form::gtNotes
-    var gtDue by form::gtDue
-    var gtDueMin by form::gtDueMin
     var saving by remember { mutableStateOf(false) }
     var pickPeople by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
@@ -236,8 +230,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     val planChange = PlanForm.change(planDraft.saved, planDraft.fields, planDraft.savedSlot?.key, planDraft.slot, zone)
     val dirty = planChange != PlanChange.None || planDraft.leaveMeeting || when (task.kind) {
         SourceKind.NOTION -> before.toMap() != values.toMap()
-        SourceKind.GTASKS -> gtTitle != task.title || gtNotes != task.notes.orEmpty() || gtDue != Dates.parseDay(task.deadline) ||
-            (gtTime && gtDueMin != NewKinds.deadlineMinute(task.deadlineFull, zone))
+        SourceKind.GTASKS -> gtTitle != task.title || gtNotes != task.notes.orEmpty()
         SourceKind.CLICKUP -> cuStatus != task.status || cuDue != Dates.parseDay(task.deadline) || cuDueMin != NewKinds.deadlineMinute(task.deadlineFull, cuZone) || cuPeople != task.people.map { it.id }.toSet()
     }
 
@@ -267,17 +260,8 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 fwd["notes"] = JsonPrimitive(gtNotes)
                 back["notes"] = JsonPrimitive(task.notes.orEmpty())
             }
-            val oldDue = Dates.parseDay(task.deadline)
-            val oldMin = NewKinds.deadlineMinute(task.deadlineFull, zone)
-            val newMin = if (gtTime) gtDueMin else oldMin
-            if (gtDue != oldDue || newMin != oldMin) {
-                fwd["due"] = GoogleTasks.dueFor(gtDue)
-                back["due"] = GoogleTasks.dueFor(oldDue)
-            }
             if (fwd.isEmpty()) return done(task)
-            // The time goes to Google with Google Tasks times (PlannerRepository.updateGoogleTask).
-            val full = if (gtTime) NewKinds.deadlineValue(gtDue, gtDueMin, zone) else gtDue?.toString()
-            val updated = task.copy(title = title, notes = gtNotes, deadline = gtDue?.toString(), deadlineFull = full)
+            val updated = task.copy(title = title, notes = gtNotes)
             vm.saveGoogleTask(task, JsonObject(fwd), updated, JsonObject(back)) { ok -> saving = false; if (ok) done(updated) }
         } else if (task.kind == SourceKind.NOTION) {
             val (fwd, back) = TaskProps.diff(types, before.toMap(), values.toMap())
@@ -376,7 +360,16 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         planAccess = planAccess,
                     )
                 }
-                SourceKind.GTASKS -> WhenSection(task, model, planDraft, slots, meeting, gtDue, !task.calendarOnly, { gtDue = it; if (it == null) gtDueMin = null }, { vm.repo.ownMinutes(task) }, gtDueMin, gtTime, { gtDueMin = it }, planAccess, dlAccess != GtaskTimes.Access.NONE, whenHint)
+                SourceKind.GTASKS -> WhenSection(
+                    task, model, planDraft, slots, meeting,
+                    deadline = Dates.parseDay(task.deadline),
+                    hasDeadline = gtDeadline && !task.calendarOnly,
+                    onDeadline = {},
+                    ownMinutes = { vm.repo.ownMinutes(task) },
+                    planAccess = planAccess,
+                    deadlineEditable = false,
+                    hint = whenHint,
+                )
                 SourceKind.CLICKUP -> WhenSection(task, model, planDraft, slots, meeting, cuDue, !task.calendarOnly, { cuDue = it; if (it == null) cuDueMin = null }, { vm.repo.ownMinutes(task) }, cuDueMin, true, { cuDueMin = it }, planAccess)
             }
         }

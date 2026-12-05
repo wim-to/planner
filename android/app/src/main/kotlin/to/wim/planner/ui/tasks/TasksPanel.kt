@@ -71,7 +71,6 @@ import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragItem
 import to.wim.planner.ui.drag.DropHit
 import to.wim.planner.ui.drag.dragSource
-import java.time.LocalDate
 
 /**
  * Taken: every open task in one list, grouped by deadline (Te laat, per day, Volgende week, Later,
@@ -264,8 +263,7 @@ fun TaskRow(
     val project = model.settings.project(t.projectId)
     val color = hexColor(project?.color)
     val plan = Planning.planOf(t, model.zone)
-    val today = Dates.dayOf(model.now, model.zone)
-    val late = !t.done && t.deadline?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }?.isBefore(today) == true
+    val late = Planning.isLate(t, model.now, model.zone)
     val playable = project?.time?.ready == true
     Row(
         // A tile: 16dp from the edges, a 2dp gap to the next row of its group.

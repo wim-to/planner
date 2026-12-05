@@ -3,7 +3,7 @@
 // server reads and writes the real time in Google's internal sync service with a sign-in the user
 // pastes once (worker/src/gtasktimes.js). Here: matching Google's times to Planner's tasks.
 
-import { addMinutes, isDateOnly, offsetISO } from './dates.js';
+import { addMinutes, offsetISO } from './dates.js';
 
 /** Where the user gets the temporary sign-in token. */
 export const EMBEDDED_SETUP = 'https://accounts.google.com/EmbeddedSetup';
@@ -70,30 +70,31 @@ export function timesIndex(times) {
   return { byId, byTitleDay };
 }
 
-/** Google's entry for a Planner task on its day, or null. `day` is the task's Google day. */
+/**
+ * Google's entry for a Planner task, or null: by id (either form), else, for an occurrence of a
+ * repeating task, by title and `day` (the task's Google date).
+ */
 export function googleEntry(index, task, day) {
-  if (!index || !task || task.src !== 'gtasks' || !day) return null;
-  const hit = index.byId.get(task.id) || index.byTitleDay.get(`${task.title}\u0000${day}`) || null;
-  return hit && hit.date === day ? hit : null;
+  if (!index || !task || task.src !== 'gtasks') return null;
+  return index.byId.get(task.id) || (day ? index.byTitleDay.get(`${task.title}\u0000${day}`) : null) || null;
 }
 
 /**
- * A Google Tasks task with Google's real time applied. The day Google's API gives is kept as
- * `gDay` (for a deadline, which gets the time), so this can be applied again. With the planning
- * model ('service') the time becomes the planning (shown as its start only, the block an hour
- * long); otherwise it becomes the deadline's time. `gRecurring` says the task repeats: Planner
- * can't write its date or time to Google, so they are read-only.
+ * A Google Tasks task with what only Google's sync service knows (Wim, 2026-12-05: Google's date
+ * and time are the planning, Google's own deadline is the deadline): the time of its date becomes
+ * the planning's start (shown without an end, the block an hour long) while the days agree, and
+ * Google's deadline (a day; Google keeps no time for it) the deadline. `gRecurring` says the task
+ * repeats: Planner can't write its date or time to Google, so they are read-only.
  */
 export function withGoogleTime(task, index) {
   if (!task || task.src !== 'gtasks') return task;
-  const day = task.planWhere === 'service' ? task.serviceDate : task.gDay || (task.deadline && isDateOnly(task.deadline) ? task.deadline : null);
+  const day = task.serviceDate || null;
   const entry = googleEntry(index, task, day);
   if (!entry) return task;
-  const out = { ...task, gDay: day, gRecurring: !!entry.recurring };
-  if (!entry.time || entry.at == null) return out;
+  const out = { ...task, gRecurring: !!entry.recurring, deadline: entry.deadline || null };
+  if (!day || entry.date !== day || !entry.time || entry.at == null) return out;
   const at = new Date(entry.at * 1000);
-  if (task.planWhere === 'service') return { ...out, ps: offsetISO(at), pe: offsetISO(addMinutes(at, 60)), gTime: entry.time };
-  return { ...out, deadline: offsetISO(at), gTime: entry.time };
+  return { ...out, ps: offsetISO(at), pe: offsetISO(addMinutes(at, 60)), gTime: entry.time };
 }
 
 /**
@@ -127,13 +128,11 @@ export function planAccess(task, { timesConnected = false, index = null } = {}) 
 
 /**
  * What Planner can change of a task's deadline, by the same rule: Notion and ClickUp the day and
- * time; Google Tasks the day (a time with Google Tasks times), a repeating task nothing.
+ * time; Google Tasks nothing (its deadline is only in Google's sync service, which Planner reads).
  */
-export function deadlineAccess(task, { timesConnected = false, index = null } = {}) {
+export function deadlineAccess(task) {
   if (!task) return 'none';
-  if (task.src !== 'gtasks') return 'all';
-  if (task.gOnly || task.gRecurring) return 'none';
-  return googleTimeWritable(task, timesConnected, index) ? 'all' : 'day';
+  return task.src === 'gtasks' ? 'none' : 'all';
 }
 
 /**
@@ -141,8 +140,8 @@ export function deadlineAccess(task, { timesConnected = false, index = null } = 
  * most repeating tasks out. `list` is what the Tasks API gave for the list (Planner's tasks, ids
  * in the API's form). Google's list for it is the one holding those tasks; with none of them to go
  * by, the only list Google's answer has. Per repeating series the first open occurrence comes back
- * (as the Google Tasks app shows it), unless the API already gave one of the series; a task without
- * a series only when the API didn't give it. Shaped as the Tasks API's answer, with `gOnly`: the
+ * (as the Google Tasks app shows it), unless the API already gave one of the series. Never a task
+ * without a series: the Tasks API gives every single task, so one it leaves out was deleted. Shaped as the Tasks API's answer, with `gOnly`: the
  * Tasks API can't change these, so they are read-only in Planner.
  */
 export function googleOnlyTasks(list, times) {
@@ -153,7 +152,7 @@ export function googleOnlyTasks(list, times) {
     byId.set(id, t);
     if (t.raw) byId.set(t.raw, t);
   }
-  const seen = new Set((list || []).map((x) => `${x.title}\u0000${x.serviceDate || x.gDay || (x.deadline ? String(x.deadline).slice(0, 10) : '')}`));
+  const seen = new Set((list || []).map((x) => `${x.title}\u0000${x.serviceDate || ''}`));
   const matched = (list || []).map((x) => byId.get(x.id) || null).filter(Boolean);
   const lists = new Set(matched.map((t) => t.list).filter(Boolean));
   if (!lists.size) {
@@ -169,7 +168,10 @@ export function googleOnlyTasks(list, times) {
       if (t.series) shown.add(t.series);
       continue;
     }
-    const group = t.series || `id:${id}`;
+    // Only an occurrence of a repeating task: a single task the Tasks API doesn't give is gone (deleted,
+    // Wim 2026-12-05: it came back after a delete). The Tasks API decides what exists.
+    if (!t.series) continue;
+    const group = t.series;
     const cur = first.get(group);
     if (!cur || t.date < cur.t.date) first.set(group, { id, t });
   }

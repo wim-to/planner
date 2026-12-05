@@ -24,6 +24,8 @@ data class GttEntry(
     val done: Boolean = false,
     val recurring: Boolean = false,
     val series: String? = null,
+    /** Google's deadline (`YYYY-MM-DD`; Google keeps no time for it), or null. */
+    val deadline: String? = null,
 )
 
 /** Why a call to the Planner server's Google Tasks times failed: each has its own message. */
@@ -102,14 +104,12 @@ object GtaskTimes {
 
     /**
      * What Planner can change of a task's deadline, by the same rule: Notion and ClickUp the day
-     * and time; Google Tasks the day (a time with Google Tasks times), a repeating task nothing.
+     * and time; Google Tasks nothing (its deadline is only in Google's sync service, which Planner reads).
      */
-    fun deadlineAccess(task: Task?, connected: Boolean = false, index: GttIndex? = null): Access = when {
+    fun deadlineAccess(task: Task?): Access = when {
         task == null -> Access.NONE
-        task.kind != SourceKind.GTASKS -> Access.ALL
-        task.gOnly || task.gRecurring -> Access.NONE
-        timeWritable(task, connected, index) -> Access.ALL
-        else -> Access.DAY
+        task.kind == SourceKind.GTASKS -> Access.NONE
+        else -> Access.ALL
     }
 
     /** Where the user gets the temporary sign-in token. */
@@ -150,6 +150,7 @@ object GtaskTimes {
             done = t.b("done") == true,
             recurring = t.b("recurring") == true,
             series = t.s("series"),
+            deadline = t.s("deadline"),
         )
     }?.toMap().orEmpty()
 
@@ -172,30 +173,31 @@ object GtaskTimes {
         return GttIndex(byId, byTitleDay)
     }
 
-    /** Google's entry for a Google Tasks task on [day] (its Google day), or null. */
+    /**
+     * Google's entry for a Google Tasks task, or null: by id (either form), else, for an occurrence
+     * of a repeating task, by title and [day] (the task's Google date).
+     */
     fun googleEntry(index: GttIndex?, task: Task, day: String?): GttEntry? {
-        if (index == null || task.kind != SourceKind.GTASKS || day == null) return null
-        val hit = index.byId[task.rawId] ?: index.byTitleDay[titleDay(task.title, day)] ?: return null
-        return hit.takeIf { it.date == day }
+        if (index == null || task.kind != SourceKind.GTASKS) return null
+        return index.byId[task.rawId] ?: day?.let { index.byTitleDay[titleDay(task.title, it)] }
     }
 
     /**
-     * A Google Tasks task with Google's real time applied. Google's day is kept as [Task.gDay] so this
-     * can be applied again. With the planning model ([TaskDates.SERVICE]) the time becomes the
-     * planning (shown as its start only, the block an hour long); otherwise the deadline gets it.
+     * A Google Tasks task with what only Google's sync service knows (Wim, 2026-12-05: Google's date
+     * and time are the planning, Google's own deadline is the deadline): the time of its date
+     * becomes the planning's start (shown without an end, the block an hour long) while the days
+     * agree, and Google's deadline (a day; Google keeps no time for it) the deadline.
      * [Task.gRecurring]: the task repeats, so its date and time are read-only in Planner.
+     * The same rules as Windows' withGoogleTime.
      */
     fun withGoogleTime(task: Task, index: GttIndex?, zone: ZoneId): Task {
         if (task.kind != SourceKind.GTASKS) return task
-        val day = if (task.planIn == TaskDates.SERVICE) task.serviceDate else task.gDay ?: task.deadline?.takeIf { Dates.isDateOnly(it) }
+        val day = task.serviceDate
         val entry = googleEntry(index, task, day) ?: return task
-        val out = task.copy(gDay = day, gRecurring = entry.recurring)
-        if (entry.time == null || entry.at == null) return out
+        val out = task.copy(gRecurring = entry.recurring, deadline = entry.deadline, deadlineFull = entry.deadline)
+        if (day == null || entry.date != day || entry.time == null || entry.at == null) return out
         val at = entry.at * 1000
-        if (task.planIn == TaskDates.SERVICE) {
-            return out.copy(ps = Dates.offsetIso(at, zone), pe = Dates.offsetIso(at + 60 * Dates.MINUTE, zone), gTime = entry.time)
-        }
-        return out.copy(deadline = Dates.dayOf(at, zone).toString(), deadlineFull = Dates.offsetIso(at, zone), gTime = entry.time)
+        return out.copy(ps = Dates.offsetIso(at, zone), pe = Dates.offsetIso(at + 60 * Dates.MINUTE, zone), gTime = entry.time)
     }
 
     /**
@@ -204,11 +206,7 @@ object GtaskTimes {
      */
     fun reapply(task: Task, index: GttIndex?, zone: ZoneId): Task {
         if (task.kind != SourceKind.GTASKS) return task
-        val base = when {
-            task.planIn == TaskDates.SERVICE && task.serviceDate != null -> task.copy(ps = task.serviceDate, pe = null)
-            task.planIn != TaskDates.SERVICE && task.gDay != null -> task.copy(deadline = task.gDay, deadlineFull = task.gDay)
-            else -> task
-        }.copy(gDay = null, gRecurring = false, gTime = null)
+        val base = task.copy(ps = task.serviceDate, pe = null, deadline = null, deadlineFull = null, gRecurring = false, gTime = null)
         return withGoogleTime(base, index, zone)
     }
 
@@ -247,8 +245,8 @@ object GtaskTimes {
      * most repeating tasks out. [list] is what the Tasks API gave for the list. Google's list for it
      * is the one holding those tasks; with none of them to go by, the only list Google's answer has.
      * Per repeating series the first open occurrence comes back (as the Google Tasks app shows it),
-     * unless the API already gave one of the series; a task without a series only when the API
-     * didn't give it. Shaped as the Tasks API's answer, with `gOnly`: the Tasks API can't change
+     * unless the API already gave one of the series. Never a task without a series: the Tasks API
+     * gives every single task, so one it leaves out was deleted. Shaped as the Tasks API's answer, with `gOnly`: the Tasks API can't change
      * these, so Planner only plans them. The same rules as Windows' googleOnlyTasks.
      */
     fun googleOnlyTasks(list: List<Task>, times: Map<String, GttEntry>?): List<JsonObject> {
@@ -259,7 +257,7 @@ object GtaskTimes {
             byId[id] = t
             t.raw?.let { byId[it] = t }
         }
-        val seen = list.map { titleDay(it.title, it.serviceDate ?: it.gDay ?: it.deadline?.take(10).orEmpty()) }.toSet()
+        val seen = list.map { titleDay(it.title, it.serviceDate.orEmpty()) }.toSet()
         val matched = list.mapNotNull { byId[it.rawId] }
         val matchedIds = matched.map { it.id }.toSet()
         val lists = matched.mapNotNull { it.list }.toMutableSet<String?>()
@@ -277,7 +275,9 @@ object GtaskTimes {
                 t.series?.let { shown += it }
                 continue
             }
-            val group = t.series ?: "id:$id"
+            // Only an occurrence of a repeating task: a single task the Tasks API doesn't give is gone
+            // (deleted; Wim 2026-12-05: it came back after a delete). The Tasks API decides what exists.
+            val group = t.series ?: continue
             val cur = first[group]
             if (cur == null || date < cur.date.orEmpty()) first[group] = t
         }

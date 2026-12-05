@@ -81,40 +81,47 @@ class GtaskTimesTest {
     }
 
     @Test
-    fun `googleEntry - by id in either form, else by title and day, never another day`() {
+    fun `googleEntry - by id in either form on any day, else by title and day`() {
         val index = GtaskTimes.index(times)
         assertEquals("14:30", GtaskTimes.googleEntry(index, task("pub1", "x"), "2026-12-05")?.time)
         assertEquals("14:30", GtaskTimes.googleEntry(index, task("r1", "x"), "2026-12-05")?.time)
         assertEquals("o2", GtaskTimes.googleEntry(index, task("api-id", "Afval"), "2026-12-13")?.raw)
-        assertNull(GtaskTimes.googleEntry(index, task("pub1", "Bellen"), "2026-12-06"))
+        assertEquals("14:30", GtaskTimes.googleEntry(index, task("pub1", "Bellen"), null)?.time)
+        assertNull(GtaskTimes.googleEntry(index, task("api-id", "Afval"), null))
         assertNull(GtaskTimes.googleEntry(index, task("d1", "Klaar"), "2026-12-01"))
         assertNull(GtaskTimes.googleEntry(index, task("pub1", "Bellen", SourceKind.CLICKUP), "2026-12-05"))
         assertNull(GtaskTimes.googleEntry(null, task("pub1", "Bellen"), "2026-12-05"))
     }
 
     @Test
-    fun `withGoogleTime - the planning gets Google's time for an hour, a deadline gets the time`() {
-        val index = GtaskTimes.index(times)
+    fun `withGoogleTime - Google's time goes to the planning for an hour, Google's deadline to the deadline`() {
+        val withDeadline = times + ("nodate" to GttEntry("nodate", raw = "n1", title = "Ooit", deadline = "2026-12-20")) +
+            ("pub1" to times.getValue("pub1").copy(deadline = "2026-12-09"))
+        val index = GtaskTimes.index(withDeadline)
         val service = task("api", "Afval", planWhere = TaskDates.SERVICE).copy(serviceDate = "2026-12-06", ps = "2026-12-06")
         val planned = GtaskTimes.withGoogleTime(service, index, zone)
         assertEquals("2026-12-06T20:00:00+01:00", planned.ps)
         assertEquals("2026-12-06T21:00:00+01:00", planned.pe)
         assertTrue(planned.gRecurring)
         assertEquals("20:00", planned.gTime)
-        assertEquals("2026-12-06", planned.gDay)
+        assertNull(planned.deadline)
         val once = task("pub1", "Bellen", planWhere = TaskDates.SERVICE).copy(serviceDate = "2026-12-05", ps = "2026-12-05")
         val timed = GtaskTimes.withGoogleTime(once, index, zone)
         assertEquals("2026-12-05T14:30:00+01:00", timed.ps)
         assertEquals("2026-12-05T15:30:00+01:00", timed.pe)
-
-        val deadline = GtaskTimes.withGoogleTime(task("pub1", "Bellen", deadline = "2026-12-05"), index, zone)
-        assertEquals("2026-12-05", deadline.deadline)
-        assertEquals("2026-12-05T14:30:00+01:00", deadline.deadlineFull)
-        assertEquals("2026-12-05", deadline.gDay)
-        assertFalse(deadline.gRecurring)
-        // Applied again, it still finds the day.
-        assertEquals(deadline, GtaskTimes.withGoogleTime(deadline, index, zone))
-        val plain = task("zz", "Nothing", deadline = "2026-12-05")
+        assertEquals("2026-12-09", timed.deadline)
+        assertEquals("2026-12-09", timed.deadlineFull)
+        assertFalse(timed.gRecurring)
+        assertEquals(timed, GtaskTimes.withGoogleTime(timed, index, zone))
+        // No date in Google: the deadline still comes through, the planning stays empty.
+        val undated = GtaskTimes.withGoogleTime(task("n1", "Ooit", planWhere = TaskDates.SERVICE), index, zone)
+        assertEquals("2026-12-20", undated.deadline)
+        assertNull(undated.ps)
+        // Planner's day differs from Google's (just moved): the deadline, not Google's old time.
+        val moved = GtaskTimes.withGoogleTime(once.copy(serviceDate = "2026-12-07", ps = "2026-12-07"), index, zone)
+        assertEquals("2026-12-07", moved.ps)
+        assertEquals("2026-12-09", moved.deadline)
+        val plain = task("zz", "Nothing", planWhere = TaskDates.SERVICE).copy(serviceDate = "2026-12-05")
         assertSame(plain, GtaskTimes.withGoogleTime(plain, index, zone))
     }
 
@@ -140,10 +147,9 @@ class GtaskTimesTest {
         assertEquals(none, GtaskTimes.planAccess(service.copy(gOnly = true), true, index))
         assertEquals(none, GtaskTimes.planAccess(null))
         assertEquals(all, GtaskTimes.deadlineAccess(task("c", "C", SourceKind.CLICKUP)))
-        assertEquals(day, GtaskTimes.deadlineAccess(planner))
-        assertEquals(all, GtaskTimes.deadlineAccess(planner, true, index))
-        assertEquals(none, GtaskTimes.deadlineAccess(planner.copy(gRecurring = true), true, index))
-        assertEquals(none, GtaskTimes.deadlineAccess(planner.copy(gOnly = true)))
+        // Google's deadline is only in its sync service: read, never written.
+        assertEquals(none, GtaskTimes.deadlineAccess(service))
+        assertEquals(none, GtaskTimes.deadlineAccess(null))
     }
 
     @Test
@@ -155,33 +161,18 @@ class GtaskTimesTest {
     }
 
     @Test
-    fun `a whole day in Google keeps the task's own planning but notes the day`() {
-        val index = GtaskTimes.index(mapOf("x" to GttEntry("x", title = "Day", date = "2026-12-05")))
-        val t = task("x", "Day", deadline = "2026-12-05")
-        val out = GtaskTimes.withGoogleTime(t, index, zone)
-        assertEquals("2026-12-05", out.deadlineFull)
-        assertEquals("2026-12-05", out.gDay)
-        assertNull(out.gTime)
-    }
-
-    @Test
     fun `reapply goes back to Google's day without an index`() {
-        val index = GtaskTimes.index(times)
+        val index = GtaskTimes.index(times + ("pub1" to times.getValue("pub1").copy(deadline = "2026-12-09")))
         val service = task("pub1", "Bellen", planWhere = TaskDates.SERVICE).copy(serviceDate = "2026-12-05")
         val timed = GtaskTimes.reapply(service, index, zone)
         assertEquals("2026-12-05T14:30:00+01:00", timed.ps)
+        assertEquals("2026-12-09", timed.deadline)
         val back = GtaskTimes.reapply(timed, null, zone)
         assertEquals("2026-12-05", back.ps)
         assertNull(back.pe)
         assertNull(back.gTime)
+        assertNull(back.deadline)
         assertFalse(back.gRecurring)
-
-        val deadline = GtaskTimes.reapply(task("pub1", "Bellen", deadline = "2026-12-05"), index, zone)
-        assertEquals("2026-12-05T14:30:00+01:00", deadline.deadlineFull)
-        val plain = GtaskTimes.reapply(deadline, null, zone)
-        assertEquals("2026-12-05", plain.deadline)
-        assertEquals("2026-12-05", plain.deadlineFull)
-        assertNull(plain.gDay)
         // Other tasks stay as they are.
         val cu = task("pub1", "Bellen", SourceKind.CLICKUP)
         assertSame(cu, GtaskTimes.reapply(cu, index, zone))
@@ -190,14 +181,14 @@ class GtaskTimesTest {
     @Test
     fun `a written time replaces Google's old one for the next match`() {
         val st = GttState(connected = true, tasks = times)
-        val t = GtaskTimes.withGoogleTime(task("pub1", "Bellen", deadline = "2026-12-05"), GtaskTimes.index(times), zone)
+        val t = task("pub1", "Bellen", planWhere = TaskDates.SERVICE).copy(serviceDate = "2026-12-05")
         val ms = at(2026, 12, 7, 9, 0) * 1000
         val next = GtaskTimes.written(st, t, "2026-12-07", "09:00", ms)
         assertEquals(GttEntry("pub1", raw = "r1", title = "Bellen", date = "2026-12-07", time = "09:00", at = ms / 1000), next.tasks["pub1"])
-        val moved = GtaskTimes.reapply(t.copy(gDay = "2026-12-07"), GtaskTimes.index(next.tasks), zone)
-        assertEquals("2026-12-07T09:00:00+01:00", moved.deadlineFull)
+        val moved = GtaskTimes.reapply(t.copy(serviceDate = "2026-12-07"), GtaskTimes.index(next.tasks), zone)
+        assertEquals("2026-12-07T09:00:00+01:00", moved.ps)
         // A task Google doesn't have: nothing changes.
-        assertSame(st, GtaskTimes.written(st, task("zz", "Nothing").copy(gDay = "2026-12-05"), "2026-12-07", null, null))
+        assertSame(st, GtaskTimes.written(st, task("zz", "Nothing"), "2026-12-07", null, null))
     }
 
     @Test
@@ -237,26 +228,27 @@ class GtaskTimesTest {
         // The Tasks API gave Test (by id) and Tandarts (no id of Google's sync service, found by title and day).
         val list = listOf(
             task("pubTest", "Test", planWhere = TaskDates.SERVICE).copy(serviceDate = "2026-12-04"),
-            task("apiT", "Tandarts", deadline = "2027-09-01"),
+            task("apiT", "Tandarts", planWhere = TaskDates.SERVICE).copy(serviceDate = "2027-09-01"),
         )
         val out = GtaskTimes.googleOnlyTasks(list, times)
         assertEquals(
             listOf(
                 listOf("a2", "Afval", "2026-12-06T00:00:00.000Z"),
-                listOf("solo", "Los", "2026-12-08T00:00:00.000Z"),
             ),
             out.map { listOf(it.s("id"), it.s("title"), it.s("due")) },
         )
         assertTrue(out.all { it.b("gOnly") == true && it.s("status") == "needsAction" })
         // Nothing the API gave to go by: the only list Google has, else nothing.
-        assertEquals(1, GtaskTimes.googleOnlyTasks(emptyList(), mapOf("a" to GttEntry("a", title = "A", list = "L", date = "2026-12-06"))).size)
+        assertEquals(1, GtaskTimes.googleOnlyTasks(emptyList(), mapOf("a" to GttEntry("a", title = "A", list = "L", date = "2026-12-06", recurring = true, series = "S"))).size)
+        // A single task the Tasks API no longer gives was deleted: it never comes back.
+        assertEquals(0, GtaskTimes.googleOnlyTasks(emptyList(), mapOf("a" to GttEntry("a", title = "A", list = "L", date = "2026-12-06"))).size)
         assertEquals(0, GtaskTimes.googleOnlyTasks(emptyList(), times).size)
         assertEquals(emptyList<Any>(), GtaskTimes.googleOnlyTasks(list, null))
     }
 
     @Test
     fun `a google-only task is read as a Google Tasks task that Planner only plans`() {
-        val o = GtaskTimes.googleOnlyTasks(emptyList(), mapOf("a" to GttEntry("a", title = "A", list = "L", date = "2026-12-06"))).single()
+        val o = GtaskTimes.googleOnlyTasks(emptyList(), mapOf("a" to GttEntry("a", title = "A", list = "L", date = "2026-12-06", recurring = true, series = "S"))).single()
         val t = GoogleTasks.parseTask(o, "L", GoogleTasksSource("L", "Lijst"), "p", null)!!
         assertTrue(t.gOnly)
         assertEquals("gtasks:a", t.id)

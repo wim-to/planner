@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
+import { offsetISO } from './dates.js';
+import { isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
 import { noEnd, resizeEnd, scheduleItemHeight } from './planning.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -507,4 +508,14 @@ test('noEnd: a moment without an end, never a whole day or a planning with an en
   assert.equal(noEnd({ planWhere: 'notion', ps: '2026-12-04T11:30:00+01:00', pe: '2026-12-04T12:00:00+01:00' }), false);
   assert.equal(noEnd({ planWhere: 'service', ps: '2026-12-04' }), false);
   assert.equal(noEnd({ planWhere: 'planner', ps: null }), false);
+});
+
+test('isLate: a day once it is over, a deadline with a time once that moment passed', () => {
+  const now = new Date(2026, 11, 5, 14, 0);
+  assert.equal(isLate({ deadline: '2026-12-04' }, now), true);
+  assert.equal(isLate({ deadline: '2026-12-05' }, now), false);
+  assert.equal(isLate({ deadline: offsetISO(new Date(2026, 11, 5, 13, 0)) }, now), true);
+  assert.equal(isLate({ deadline: offsetISO(new Date(2026, 11, 5, 15, 0)) }, now), false);
+  assert.equal(isLate({ deadline: '2026-12-04', done: true }, now), false);
+  assert.equal(isLate({ deadline: null }, now), false);
 });

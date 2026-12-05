@@ -122,11 +122,9 @@ data class Task(
     /** Google Tasks with the planning model ([TaskDates.SERVICE]): Google's day, which the planning is built on. */
     val serviceDate: String? = null,
     /**
-     * Google Tasks times ([GtaskTimes]): the task's day in Google when Google's entry was found
-     * ([gDay]), whether it repeats ([gRecurring]: Planner can't write its time) and Google's time
-     * (`HH:MM`, [gTime]) when it has one.
+     * Google Tasks times ([GtaskTimes]): whether the task repeats ([gRecurring]: Planner can't write
+     * its date or time) and Google's time (`HH:MM`, [gTime]) when it has one.
      */
-    val gDay: String? = null,
     val gRecurring: Boolean = false,
     val gTime: String? = null,
     /**

@@ -20,8 +20,9 @@ class TaskDatesTest {
         assertEquals(DateModel(TaskDates.PLANNER, false), TaskDates.model(notion, DateFields(null, "Deadline")))
         assertEquals(DateModel(TaskDates.NOTION, true), TaskDates.model(notion, DateFields("Gepland", null)))
         assertEquals(DateModel(TaskDates.PLANNER, false), TaskDates.model(ClickUpSource("list", "1", "L")))
-        assertEquals(DateModel(TaskDates.PLANNER, false), TaskDates.model(GoogleTasksSource("l", "L", dateIs = TaskSource.DEADLINE)))
-        assertEquals(DateModel(TaskDates.SERVICE, true), TaskDates.model(GoogleTasksSource("l", "L", dateIs = TaskSource.PLANNING)))
+        // Google's date is always the planning; Google's own deadline sorts it into the buckets.
+        assertEquals(DateModel(TaskDates.SERVICE, false), TaskDates.model(GoogleTasksSource("l", "L", dateIs = TaskSource.DEADLINE)))
+        assertEquals(DateModel(TaskDates.SERVICE, false), TaskDates.model(GoogleTasksSource("l", "L", dateIs = TaskSource.PLANNING)))
         assertEquals(DateModel(TaskDates.SERVICE, true), TaskDates.model(ClickUpSource("list", "1", "L", dateIs = TaskSource.PLANNING)))
     }
 

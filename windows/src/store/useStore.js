@@ -1263,20 +1263,14 @@ export const useStore = create((set, get) => {
           const body = {};
           if (changes.title !== undefined) body.title = changes.title;
           if (changes.notes !== undefined) body.notes = changes.notes;
-          // Nothing of a task the Tasks API can't change, nor a read-only deadline, is written
-          // (Wim, 2026-12-04: what can't be written to the service is read-only).
-          if (task.gOnly || (changes.deadline !== undefined && get().deadlineAccess(task) === 'none')) throw new Error(t('gtasks.repeatingOnly'));
-          const dl = changes.deadline;
-          // A time goes to Google through Google Tasks times (day and time together); so does a
-          // day that drops the time Google had. A day alone goes through the Tasks API.
-          const viaTimes = !!dl && (!isDateOnly(dl) || !!task.gTime);
-          if (dl !== undefined && !viaTimes) body.due = dueToGoogle(dl || null);
-          if (Object.keys(body).length) await GT(task.acct).patch(task.listId, task.id, body);
-          if (viaTimes && !(await get().writeGoogleTime(task, dl))) return false;
-          if (dl !== undefined) {
-            const timed = viaTimes && !isDateOnly(dl);
-            changes = { ...changes, deadline: dl ? (timed ? dl : String(dl).slice(0, 10)) : null, gDay: dl ? String(dl).slice(0, 10) : null, gTime: timed ? hm(parseAny(dl)) : null };
+          // Nothing of a task the Tasks API can't change is written, and Google's deadline is
+          // read-only (Wim, 2026-12-04: what can't be written to the service is read-only).
+          if (task.gOnly) throw new Error(t('gtasks.repeatingOnly'));
+          if (changes.deadline !== undefined) {
+            changes = { ...changes };
+            delete changes.deadline;
           }
+          if (Object.keys(body).length) await GT(task.acct).patch(task.listId, task.id, body);
         } else {
           const body = {};
           if (changes.title !== undefined) body.name = changes.title;
@@ -1357,13 +1351,11 @@ export const useStore = create((set, get) => {
           if (ps && !fields.planning && page && page.id) planInPlanner(page.id, ps, pe);
           if (page && isTempId(page.id)) offlineTask = { ...withDateModel(taskFromPage(page, { schema, fields, projectId, status: statusInfo(schema) }), sourceDateModel(src, fields), get().planning.plans), acct: acctOf(src) };
         } else if (src.type === 'gtasks') {
-          // The one date is the planning (calendar only) or the deadline (the plan in Planner).
-          const due = src.dateIs === 'planning' ? ps : deadline;
-          const created = await GT(googleAcctOf(src)).create(src.id, { title: title.trim(), ...(due ? { due: dueToGoogle(due) } : {}) });
+          // Google's date is the planning; its deadline can't be written (Wim, 2026-12-05).
+          const created = await GT(googleAcctOf(src)).create(src.id, { title: title.trim(), ...(ps ? { due: dueToGoogle(ps) } : {}) });
           if (created && created.id) made = taskKey('gtasks', created.id);
-          if (ps && src.dateIs !== 'planning' && created && created.id) planInPlanner(created.id, ps, pe);
           // A planned time goes to Google through Google Tasks times, never into Planner's plans.
-          if (ps && src.dateIs === 'planning' && !isDateOnly(ps) && created && created.id && !isTempId(created.id)) {
+          if (ps && !isDateOnly(ps) && created && created.id && !isTempId(created.id)) {
             if (get().gtaskTimes?.connected) {
               await api.gtasktimes.setTime(created.id, ymd(parseAny(ps)), hm(parseAny(ps)), Intl.DateTimeFormat().resolvedOptions().timeZone).catch((e) => toast(t('gtt.writeFailed', { error: t(gttErrorKey(e)) }), 'error'));
               await get().loadGtaskTimes(true);

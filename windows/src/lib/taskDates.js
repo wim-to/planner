@@ -17,6 +17,9 @@ export function sourceDateModel(src, fields = {}) {
     if (fields.planning) return { planWhere: 'notion', calendarOnly: !fields.deadline };
     return { planWhere: 'planner', calendarOnly: false };
   }
+  // Google Tasks: the date is the planning and Google keeps a deadline of its own (read through
+  // Google Tasks times), so its tasks sort into the buckets like Notion's with both fields.
+  if (src && src.type === 'gtasks') return { planWhere: 'service', calendarOnly: false };
   if (src && src.dateIs === 'planning') return { planWhere: 'service', calendarOnly: true };
   return { planWhere: 'planner', calendarOnly: false };
 }

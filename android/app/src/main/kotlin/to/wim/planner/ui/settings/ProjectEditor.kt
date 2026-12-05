@@ -535,7 +535,7 @@ private fun GoogleTasksSourceRow(src: GoogleTasksSource, account: String?, onCha
         account,
         actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.source_remove)) } },
     ) {
-        DateIsField(src.dateIs) { onChange(src.copy(dateIs = it)) }
+        // Google's date is always the planning (Wim, 2026-12-05): nothing to choose.
         OpenOnlyRow(src.openOnly) { onChange(src.copy(openOnly = it)) }
     }
 }

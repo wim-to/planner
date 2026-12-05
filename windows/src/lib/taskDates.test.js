@@ -10,8 +10,9 @@ test('the date model of each kind of source', () => {
   assert.deepEqual(sourceDateModel({ type: 'notion' }, { planning: null, deadline: 'Deadline' }), { planWhere: 'planner', calendarOnly: false });
   assert.deepEqual(sourceDateModel({ type: 'notion' }, { planning: 'Gepland', deadline: null }), { planWhere: 'notion', calendarOnly: true });
   assert.deepEqual(sourceDateModel({ type: 'clickup' }), { planWhere: 'planner', calendarOnly: false });
-  assert.deepEqual(sourceDateModel({ type: 'gtasks', dateIs: 'deadline' }), { planWhere: 'planner', calendarOnly: false });
-  assert.deepEqual(sourceDateModel({ type: 'gtasks', dateIs: 'planning' }), { planWhere: 'service', calendarOnly: true });
+  // Google Tasks' date is always the planning; Google's own deadline sorts it into the buckets.
+  assert.deepEqual(sourceDateModel({ type: 'gtasks', dateIs: 'deadline' }), { planWhere: 'service', calendarOnly: false });
+  assert.deepEqual(sourceDateModel({ type: 'gtasks', dateIs: 'planning' }), { planWhere: 'service', calendarOnly: false });
 });
 
 test('a deadline-only task takes its plan from the plans document', () => {
