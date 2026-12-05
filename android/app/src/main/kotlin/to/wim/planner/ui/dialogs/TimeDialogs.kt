@@ -758,14 +758,16 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
     }
     val gtt by vm.gtaskTimes.collectAsState()
     val dayOnly = (target?.second as? GoogleTasksSource)?.dateIs == TaskSource.PLANNING && gtt?.connected != true
+    // Google Tasks and ClickUp's due date as the planning keep no end: only a start.
+    val startOnly = NewKinds.newTaskStartOnly(target?.second)
     val slots = if (dayOnly) emptyList() else PlanForm.slotChoices(model.data.events, model.settings, target?.first?.id, model.now, null)
-    val canAdd = target != null && title.isNotBlank() && !saving && fields != null && PlanForm.valid(planFields)
+    val canAdd = target != null && title.isNotBlank() && !saving && fields != null && PlanForm.valid(if (startOnly) planFields.copy(end = null) else planFields)
     val add = add@{
         val (p, src) = target ?: return@add
         if (!canAdd) return@add
         saving = true
         val picked = slot
-        val pl = if (picked != null) Plan(picked.start, picked.end, false) else PlanForm.plan(if (dayOnly) planFields.copy(start = null, end = null) else planFields, zone)
+        val pl = if (picked != null) Plan(picked.start, picked.end, false) else PlanForm.plan(if (dayOnly) planFields.copy(start = null, end = null) else if (startOnly) planFields.copy(end = null) else planFields, zone)
         vm.createTask(p.id, src.key, title.trim(), link.trim().ifEmpty { null }, deadline.takeIf { hasDeadline }, pl, fields.orEmpty(), values, deadlineMinute = deadlineMinute.takeIf { hasDeadline && NewKinds.deadlineHasTime(src) }, slotKey = picked?.key) { ok ->
             saving = false
             if (ok) onDismiss()
@@ -825,7 +827,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
                 today = Dates.dayOf(model.now, zone),
             )
         }
-        PlanRows(planFields, { planFields = it }, slot, { slot = it }, slots, model, dayOnly)
+        PlanRows(if (startOnly) planFields.copy(end = null) else planFields, { planFields = it }, slot, { slot = it }, slots, model, dayOnly, withEnd = !startOnly)
         val defs = fields
         if (defs == null) {
             SheetRow(null) { CircularProgressIndicator(Modifier.size(24.dp)) }
@@ -851,7 +853,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
  * Vandaag, Morgen and the next week's first day while there is none; and the project's time slots.
  */
 @Composable
-private fun PlanRows(f: PlanFields, onFields: (PlanFields) -> Unit, slot: CalEvent?, onSlot: (CalEvent?) -> Unit, slots: List<CalEvent>, model: CalendarModel, dayOnly: Boolean = false) {
+private fun PlanRows(f: PlanFields, onFields: (PlanFields) -> Unit, slot: CalEvent?, onSlot: (CalEvent?) -> Unit, slots: List<CalEvent>, model: CalendarModel, dayOnly: Boolean = false, withEnd: Boolean = true) {
     val zone = model.zone
     // The day, start and end in one row and one picker (Wim, 2026-12-05).
     SheetRow(Icons.Outlined.Schedule) {
@@ -861,7 +863,7 @@ private fun PlanRows(f: PlanFields, onFields: (PlanFields) -> Unit, slot: CalEve
             empty = stringResource(R.string.not_planned),
             clearLabel = stringResource(R.string.action_unplan),
             withStart = !dayOnly,
-            withEnd = true,
+            withEnd = withEnd,
             noStart = stringResource(R.string.all_day),
             onPick = { picked ->
                 if (slot != null && picked != f) onSlot(null)

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NEW_KINDS, canTrackTime, deadlineHasTime, deadlineValue, initialKind, offeredKinds, taskFieldDefs, taskTargets, timerMode } from './newKinds.js';
+import { NEW_KINDS, canTrackTime, deadlineHasTime, deadlineValue, initialKind, newTaskStartOnly, offeredKinds, taskFieldDefs, taskTargets, timerMode } from './newKinds.js';
 
 test('"+" offers Afspraak, Tijdslot, Taak and, with time tracking, Timer', () => {
   assert.deepEqual(NEW_KINDS, ['event', 'slot', 'task', 'timer']);
@@ -85,4 +85,12 @@ test('a deadline gets a time only where the source keeps one', () => {
   const v = deadlineValue('2026-12-05', '14:30');
   assert.match(v, /^2026-12-05T14:30:00[+-]\d\d:\d\d$/);
   assert.equal(new Date(v).getHours(), 14);
+});
+
+test('newTaskStartOnly: no end where the service plans in its one date', () => {
+  assert.equal(newTaskStartOnly({ type: 'gtasks' }), true);
+  assert.equal(newTaskStartOnly({ type: 'clickup', dateIs: 'planning' }), true);
+  assert.equal(newTaskStartOnly({ type: 'clickup', dateIs: 'deadline' }), false);
+  assert.equal(newTaskStartOnly({ type: 'notion' }), false);
+  assert.equal(newTaskStartOnly(null), false);
 });
