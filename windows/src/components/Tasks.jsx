@@ -6,7 +6,7 @@ import { Add20Regular, CalendarCheckmark16Regular, Dismiss12Regular, ErrorCircle
 import { useStore } from '../store/useStore.js';
 import { deadlineBuckets, isLate } from '../lib/planning.js';
 import { calendarsByAccount } from '../lib/calendars.js';
-import { deadlineHasTime, deadlineValue, taskFieldDefs, taskTargets } from '../lib/newKinds.js';
+import { deadlineHasTime, deadlineValue, newTaskStartOnly, taskFieldDefs, taskTargets } from '../lib/newKinds.js';
 import { filterActive, setShown, withoutHidden } from '../lib/projectFilter.js';
 import { extraProperties, initialExtraValues } from '../lib/extraFields.js';
 import { acctOf, sourceAccount, sourceFields } from '../lib/settings.js';
@@ -493,10 +493,13 @@ export function TaskForm({ title, onTitle: setTitle, start = null, end = null, m
   const hasDeadline = !!target && (target.src.type === 'notion' ? notionDeadline : target.src.dateIs !== 'planning');
   const planAccess = target && target.src.type === 'gtasks' && target.src.dateIs === 'planning' && !gttConnected ? 'day' : 'all';
   const withTime = hasDeadline && deadlineHasTime(target.src);
+  // Google Tasks and ClickUp's due date as the planning keep no end: only a start.
+  const startOnlyTarget = !!target && newTaskStartOnly(target.src);
+  const whenShown = startOnlyTarget && when.end ? { ...when, end: '' } : when;
   const db = target && target.src.type === 'notion' ? target.src.db : null;
   const slots = target ? slotChoices(events, { slotCal, projectName: target.project.name, now: new Date(now) }) : [];
   const slot = slotId ? slots.find((ev) => ev.id === slotId) || null : null;
-  const plan = planOf(when);
+  const plan = planOf(whenShown);
   const pickDay = (day) => {
     setWhen(withDay(when, day));
     if (slot && (!day || ymd(new Date(slot.start)) !== day)) setSlotId('');
@@ -531,11 +534,11 @@ export function TaskForm({ title, onTitle: setTitle, start = null, end = null, m
   }, [db, choice]);
   const submit = async (e) => {
     e.preventDefault();
-    if (!title.trim() || busy || !newTaskPlan(when, slot)) return;
+    if (!title.trim() || busy || !newTaskPlan(whenShown, slot)) return;
     const [projectId, i] = choice.split('#');
     setBusy(true);
     const properties = fields ? extraProperties(fields.defs, values) : {};
-    const range = newTaskPlan(planAccess === 'day' && when.day ? { day: when.day, start: '', end: '' } : when, planAccess === 'day' ? null : slot);
+    const range = newTaskPlan(planAccess === 'day' && when.day ? { day: when.day, start: '', end: '' } : whenShown, planAccess === 'day' ? null : slot);
     const key = await createTask({ projectId, sourceIndex: Number(i), title, deadline: hasDeadline ? deadlineValue(deadline, withTime ? deadlineTime : '') : null, ps: range.ps, pe: range.pe, properties });
     // Into the time slot picked, as from the task panel.
     if (key && slot && planAccess !== 'day') {
@@ -575,7 +578,8 @@ export function TaskForm({ title, onTitle: setTitle, start = null, end = null, m
         <h3 className="section-title">{t('task.when')}</h3>
         {withTime && <DeadlineInputs withTime day={deadline} time={deadlineTime} onDay={setDeadline} onTime={setDeadlineTime} />}
         <PlanInputs
-          when={when}
+          when={whenShown}
+          noEnd={startOnlyTarget}
           onDay={pickDay}
           onWhen={setWhen}
           slots={slots}

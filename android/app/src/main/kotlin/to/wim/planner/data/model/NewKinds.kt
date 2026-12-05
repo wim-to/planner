@@ -78,6 +78,13 @@ object NewKinds {
     fun deadlineHasTime(source: TaskSource?): Boolean = source is NotionSource || source is ClickUpSource
 
     /**
+     * Whether a new task in this source is planned in the service's one date (Google Tasks' date,
+     * ClickUp's due date as the planning): the service keeps no end, so the form offers only a start
+     * (Wim, 2026-12-05: an end picked there was never saved).
+     */
+    fun newTaskStartOnly(source: TaskSource?): Boolean = source != null && source !is NotionSource && TaskDates.model(source).planWhere == TaskDates.SERVICE
+
+    /**
      * A deadline from a [day] and an optional time ([minuteOfDay]): the day alone (`2026-12-05`), or
      * that moment with [zone]'s offset (`2026-12-05T14:30:00+01:00`). No day: no deadline.
      */

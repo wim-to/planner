@@ -252,6 +252,23 @@ export function extraProperties(defs, values, { clear = false } = {}) {
   return props;
 }
 
+/**
+ * A Notion task's simple properties edited in the task panel: the Notion values of the fields
+ * whose value differs from `saved` (an emptied field clears the property). Same as Android's
+ * TaskProps.diff.
+ */
+export function changedProperties(defs, saved, values) {
+  const changed = defs.filter((d) => JSON.stringify((saved || {})[d.name] ?? null) !== JSON.stringify((values || {})[d.name] ?? null));
+  return extraProperties(changed, values, { clear: true });
+}
+
+/** A task's `properties` with Notion values written over them (each keeps its type). */
+export function withProperties(properties, written) {
+  const out = { ...(properties || {}) };
+  for (const [name, v] of Object.entries(written || {})) out[name] = { ...(out[name] || {}), ...v, type: Object.keys(v)[0] };
+  return out;
+}
+
 /** The names of required fields that are empty (they block Stop). */
 export function missingRequired(defs, values) {
   return defs.filter((d) => d.required && isEmptyValue(d.type, (values || {})[d.name])).map((d) => d.name);

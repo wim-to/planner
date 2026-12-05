@@ -43,6 +43,10 @@ object TaskProps {
         return JsonObject(mapOf(type to v))
     }
 
+    /** A Notion title property's value: the page's title as one plain text run. */
+    fun title(text: String): JsonObject =
+        JsonObject(mapOf("title" to JsonArray(listOf(jsonOf("type" to "text", "text" to mapOf("content" to text))))))
+
     /** The properties whose value changed, with their old values as the undo. */
     fun diff(types: Map<String, String>, before: Map<String, Any?>, after: Map<String, Any?>): Pair<JsonObject, JsonObject> {
         val fwd = LinkedHashMap<String, JsonElement>()

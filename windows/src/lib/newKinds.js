@@ -2,6 +2,7 @@
 
 import { accountConnected, acctOf, sourceConnected } from './settings.js';
 import { offsetISO } from './dates.js';
+import { sourceDateModel } from './taskDates.js';
 
 /** Every kind, in the order the "+" panel shows them. */
 export const NEW_KINDS = ['event', 'slot', 'task', 'timer'];
@@ -61,6 +62,13 @@ export function taskFieldDefs(schema, { planning = null, deadline = null } = {})
 
 /** Whether a task source keeps a time with its deadline: Notion and ClickUp do, Google Tasks keeps the day only. */
 export const deadlineHasTime = (src) => !!src && (src.type === 'notion' || src.type === 'clickup');
+
+/**
+ * Whether a new task in this source is planned in the service's one date (Google Tasks' date,
+ * ClickUp's due date as the planning): the service keeps no end, so the form offers only a start
+ * (Wim, 2026-12-05: an end picked there was never saved).
+ */
+export const newTaskStartOnly = (src) => !!src && src.type !== 'notion' && sourceDateModel(src).planWhere === 'service';
 
 /** A deadline from a day ('YYYY-MM-DD') and an optional time ('HH:MM'): the day alone, or that moment with this computer's offset. */
 export function deadlineValue(day, time) {

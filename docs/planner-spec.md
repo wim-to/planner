@@ -187,7 +187,7 @@ the deadline): `plans`. Per service (`planAccess` / `deadlineAccess`, Windows
 - Toggl and the Notion time database: every field shown is written.
 A task whose planning is read-only can't be dropped on the calendar; one that takes only a day can
 be dropped on a day but not on a time, a time slot or a meeting, and isn't offered in a slot's or
-meeting's task picker. The new-task form shows a deadline only where the source keeps one.
+meeting's task picker. The new-task form shows a deadline only where the source keeps one, and no end where the planning is the service's one date (Google Tasks, ClickUp with its due date as the planning): those keep only a start.
 **Time database** (Wim, 2026-12-03): the description is always the database's title property
 (`title` follows the schema, there is no choice). `opdracht` is no longer a separate field: an
 `opdracht` from before moves into `extraProps` as the first entry, a required `relation`, and is

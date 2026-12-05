@@ -90,6 +90,14 @@ class NewKindsTest {
     }
 
     @Test
+    fun `a new task has no end where the service plans in its one date`() {
+        assertTrue(NewKinds.newTaskStartOnly(GoogleTasksSource("l", "Lijst")))
+        assertTrue(NewKinds.newTaskStartOnly(ClickUpSource("list", "l1", "Lijst", dateIs = TaskSource.PLANNING)))
+        assertFalse(NewKinds.newTaskStartOnly(ClickUpSource("list", "l1", "Lijst", dateIs = TaskSource.DEADLINE)))
+        assertFalse(NewKinds.newTaskStartOnly(null))
+    }
+
+    @Test
     fun `a deadline value is the day alone or that moment with the offset`() {
         val zone = java.time.ZoneId.of("Europe/Brussels")
         val day = java.time.LocalDate.parse("2026-12-05")

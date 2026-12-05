@@ -13,11 +13,11 @@ import { BlockMenu } from './BlockMenu.jsx';
 import { StopPanel, TimerForm, TogglFields, useOpdrachtOptions } from './Time.jsx';
 import { DeadlineInputs, FilterPanel, PlanInputs, TabFilterPanel, TaskForm } from './Tasks.jsx';
 import { Settings } from './Settings.jsx';
-import { canTrackTime, deadlineHasTime, deadlineValue, initialKind, offeredKinds, timerMode } from '../lib/newKinds.js';
+import { canTrackTime, deadlineHasTime, deadlineValue, initialKind, offeredKinds, taskFieldDefs, timerMode } from '../lib/newKinds.js';
 import { search } from '../lib/commands.js';
 import { DESCRIPTION_AUTOSAVE_DELAY_MS, shouldAutoSaveDescription, stopAt, stopAtNextDay } from '../lib/timeTracking.js';
-import { EXTRA_AUTOSAVE_DELAY_MS, initialExtraValues, missingRequired } from '../lib/extraFields.js';
-import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
+import { EXTRA_AUTOSAVE_DELAY_MS, changedProperties, initialExtraValues, missingRequired, parsePropertyValue } from '../lib/extraFields.js';
+import { ExtraFields, ExtraInput, useExtraDefs } from './ExtraFields.jsx';
 import { addGuests, canEditGuests, guestsOf, knownGuests, removeGuest, suggestGuests } from '../lib/guests.js';
 import { mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, calendarsByAccount } from '../lib/calendars.js';
@@ -463,6 +463,12 @@ function TaskPanel({ taskKey, onClose }) {
   const slotCal = useStore((s) => s.settings.slotCal);
   const meetingLink = useStore((s) => (task ? s.planning.meetings[task.key] || null : null));
   const gttConnected = useStore((s) => !!s.gtaskTimes?.connected);
+  // A Notion task's simple properties, edited here as on Android (TaskProps.EDITABLE): not the
+  // title, status, planning or deadline (own fields) and not relations (shown, not edited).
+  const propDefsOf = (x) => {
+    const schema = x && x.src === 'notion' ? useStore.getState().schemas[x.db] : null;
+    return schema ? taskFieldDefs(schema, { planning: x.planningProp, deadline: x.deadlineProp }).filter((d) => d.type !== 'status' && d.type !== 'relation') : [];
+  };
   // Everything here is a draft until "Bewaren" (Wim, 2026-12-04: save live only where that makes
   // sense): title, notes, status, deadline and planning. Nothing goes to Notion, ClickUp, Google or
   // the calendar while a field is typed in.
@@ -480,6 +486,8 @@ function TaskPanel({ taskKey, onClose }) {
       when: whenFields(times, !!own && noEnd(x)),
       slotId: slot ? slot.ev.id : '',
       leaveMeeting: false,
+      // Only the properties changed here; the rest show the task's own values (propValues).
+      props: {},
     };
   };
   const [draft, setDraft] = useState(() => (task ? savedOf(task) : null));
@@ -494,6 +502,10 @@ function TaskPanel({ taskKey, onClose }) {
     const saved = savedOf(task);
     setDraft((d) => (d ? Object.fromEntries(Object.keys(saved).map((k) => [k, touched.current.has(k) ? d[k] : saved[k]])) : saved));
   }, [task, events, meetingLink]);
+  // The database's properties, for the editable ones.
+  useEffect(() => {
+    if (task && task.src === 'notion' && !schemas[task.db]) useStore.getState().schemaFor(task.db, false, task.acct).catch(() => {});
+  }, [task, schemas]);
   useEffect(() => {
     if (task && task.src === 'clickup' && task.listId) clickupStatuses(task.listId, task.acct).then(setStatuses, () => setStatuses([]));
   }, [task, clickupStatuses]);
@@ -514,7 +526,8 @@ function TaskPanel({ taskKey, onClose }) {
   const logged = entries.filter((e) => e.taskIds.includes(task.id) || e.taskKey === task.key).reduce((m, e) => m + ((e.end || new Date()) - e.start) / 60000, 0);
   const tt = taskTimes(task);
   const plannedMin = tt && !tt.allDay ? (tt.end - tt.start) / 60000 : 0;
-  const simpleProps = task.src === 'notion' ? Object.entries(task.properties || {}).filter(([name, p]) => !['title', 'status', 'date', 'relation', 'formula', 'rollup', 'created_by', 'last_edited_by', 'created_time', 'last_edited_time', 'files', 'button', 'unique_id', 'verification'].includes(p.type) && name !== task.planningProp && propText(p)) : [];
+  const editedNames = new Set(propDefsOf(task).map((d) => d.name));
+  const simpleProps = task.src === 'notion' ? Object.entries(task.properties || {}).filter(([name, p]) => !editedNames.has(name) && !['title', 'status', 'date', 'relation', 'formula', 'rollup', 'created_by', 'last_edited_by', 'created_time', 'last_edited_time', 'files', 'button', 'unique_id', 'verification'].includes(p.type) && name !== task.planningProp && propText(p)) : [];
   const gtasks = task.src === 'gtasks';
   // A repeating Google task only Google's sync service shows: the Tasks API can't change it.
   const gOnly = gtasks && !!task.gOnly;
@@ -537,6 +550,11 @@ function TaskPanel({ taskKey, onClose }) {
   const changes = {};
   if (!gOnly && draft.title.trim() && draft.title !== saved.title) changes.title = draft.title;
   if (gtasks && !gOnly && draft.notes !== saved.notes) changes.notes = draft.notes;
+  const propDefs = propDefsOf(task);
+  const savedProps = Object.fromEntries(propDefs.map((d) => [d.name, parsePropertyValue(d.type, (task.properties || {})[d.name])]));
+  const propValues = { ...savedProps, ...draft.props };
+  const props = changedProperties(propDefs, savedProps, propValues);
+  if (Object.keys(props).length) changes.props = props;
   if (draft.status !== saved.status && draft.status) changes.status = draft.status;
   if (dlEditable && (draft.dlDay !== saved.dlDay || (deadlineTime && draft.dlTime !== saved.dlTime))) changes.deadline = deadlineTime ? deadlineValue(draft.dlDay, draft.dlDay ? draft.dlTime : '') : draft.dlDay || null;
   const changed = Object.keys(changes).length > 0 || planned.kind !== 'none' || (draft.leaveMeeting && !!meetingLink);
@@ -624,9 +642,8 @@ function TaskPanel({ taskKey, onClose }) {
         )}
       </PanelActions>
       <PanelForm id="task-form" onSubmit={save}>
-        <Field label={t('task.title')}>
-          <input className="input" value={draft.title} readOnly={gOnly} onChange={(e) => edit({ title: e.target.value })} />
-        </Field>
+        {/* The title itself is edited in place (Wim, 2026-12-05), read-only where the service can't change it. */}
+        <input className="title-edit" aria-label={t('task.title')} value={draft.title} readOnly={gOnly} onChange={(e) => edit({ title: e.target.value })} />
         <div className="row muted small">
           <span className="sq" style={{ '--c': project ? project.color : undefined }} aria-hidden="true" />
           {joinParts([project ? project.name : '', t(`service.${task.src}`)])}
@@ -688,6 +705,15 @@ function TaskPanel({ taskKey, onClose }) {
           </Field>
         )}
         {task.assignees && task.assignees.length > 0 && <p className="small" style={{ margin: 0 }}>{t('task.people')}: {task.assignees.join(', ')}</p>}
+        {propDefs.length > 0 && (
+          <div className="grid2">
+            {propDefs.map((d) => (
+              <Field key={d.name} label={d.name}>
+                <ExtraInput def={d} id={`tp-${d.name.replace(/\W/g, '')}`} value={propValues[d.name]} onChange={(v) => edit({ props: { ...draft.props, [d.name]: v } })} />
+              </Field>
+            ))}
+          </div>
+        )}
         {simpleProps.map(([name, p]) => (
           <div key={name} className="small">
             <span className="muted">{name}: </span>

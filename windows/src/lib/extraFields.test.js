@@ -147,3 +147,16 @@ test('a required relation with one option is filled in at stop; more options or 
   assert.deepEqual(autoFillRelations(defs, {}), { Opdracht: 'o1' });
   assert.deepEqual(autoFillRelations(defs, { Opdracht: 'x' }), { Opdracht: 'x' });
 });
+
+test('changedProperties: only fields whose value changed, an emptied one clears', async () => {
+  const { changedProperties, withProperties } = await import('./extraFields.js');
+  const defs = [
+    { name: 'Editie', type: 'select' },
+    { name: 'Notitie', type: 'rich_text' },
+    { name: 'Klaar', type: 'checkbox' },
+  ];
+  const saved = { Editie: '2026', Notitie: 'x', Klaar: false };
+  assert.deepEqual(changedProperties(defs, saved, { ...saved }), {});
+  assert.deepEqual(changedProperties(defs, saved, { ...saved, Editie: '', Klaar: true }), { Editie: { select: null }, Klaar: { checkbox: true } });
+  assert.deepEqual(withProperties({ Editie: { type: 'select', id: 'a', select: { name: '2026' } } }, { Editie: { select: null } }), { Editie: { type: 'select', id: 'a', select: null } });
+});
