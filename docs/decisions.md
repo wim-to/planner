@@ -1,5 +1,14 @@
 # Technical decisions
 
+## 2026-12-05: Delete Notion and ClickUp tasks; the Windows app may send one ClickUp DELETE
+
+Wim asked for a delete button for tasks of every source. Notion has no delete in its API: Planner
+archives the page (`PATCH pages/{id}` with `{"archived": true}`, already allowed), which puts it in
+Notion's trash. ClickUp deletes the task with `DELETE task/{id}`. The Windows app's request check
+(`windows/electron/apiRequest.cjs`) allowed no DELETE to ClickUp; it now allows exactly
+`DELETE task/<id>` (letters, digits, `_` and `-`) and nothing else, with tests. No new address: the
+website's pass-through (`worker/src/proxy.js`) already forwarded DELETE, so the worker is unchanged.
+
 ## 2026-12-05: Change messages at high priority, expedited refresh, local edits survive loads, late reminders
 
 Wim: the widget still lagged, showed an event deleted in Planner, and a Google task at noon gave no

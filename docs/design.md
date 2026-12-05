@@ -95,6 +95,16 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   it (three days on a phone) rather than cut off; the bar beside the day still shows it.
 - On a phone a board column (Taken, Tijd) is the screen's width less a strip of the next column.
 - A required extra field carries "* verplicht" after its name; its error shows under the field.
+- Select and multi-select fields are dropdowns everywhere (Wim, 2026-12-05: the task panel's
+  properties, the extra fields of time entries and their default values): a single select is a
+  `<select>`; a multi-select is one button showing the chosen values joined with ", " (or "Geen")
+  that opens a list of checkboxes under it (`MultiSelect` in `components/ExtraFields.jsx`). Escape,
+  Tab away or a click elsewhere closes it and the focus goes back to the button. Filter panels keep
+  their checkbox lists.
+- One icon per concept, as on Android (Wim, 2026-12-05): a project is a folder (`Folder16Regular`,
+  every Project field and Projecten in Settings), a time slot the list icon (`TaskListLtr`, calendar
+  blocks and the Tijdslot field). The "+" panel's close button is named Annuleren while it holds a
+  form; Sluiten only when the task form only says there is no task source.
 - One "+" in the top bar makes everything new (Afspraak · Tijdslot · Taak · Timer as a segmented
   choice at the top of its side panel); the only other ones are Taken's "Nieuwe taak" and Tijd's
   "Timer starten", which open the same panel with that kind chosen (Wim, 2026-12-02). A drag on

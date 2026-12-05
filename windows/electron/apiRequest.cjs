@@ -30,7 +30,8 @@ const METHODS = {
   // Google Contacts: guest suggestions only, never a change.
   contacts: ['GET'],
   notion: ['GET', 'POST', 'PATCH'],
-  clickup: ['GET', 'PUT', 'POST'],
+  // ClickUp: DELETE only for one task (CLICKUP_DELETE), the task panel's Verwijderen.
+  clickup: ['GET', 'PUT', 'POST', 'DELETE'],
   // Toggl Track: reading, starting and stopping a timer, and editing or deleting a time entry.
   toggl: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
   sync: ['GET', 'PUT'],
@@ -45,6 +46,8 @@ const TOGGL_WRITES = {
   PUT: /^workspaces\/\d+\/time_entries\/\d+$/,
   DELETE: /^workspaces\/\d+\/time_entries\/\d+$/,
 };
+// The one ClickUp delete: a task (DELETE task/<id>).
+const CLICKUP_DELETE = /^task\/[A-Za-z0-9_-]+$/;
 // The Planner server's own calls, signed with the Google sign-in.
 const SERVER_SERVICES = ['sync', 'calsync', 'push', 'gtasktimes'];
 // Services that use the Google sign-in.
@@ -95,6 +98,7 @@ function validate(service, req) {
   // Toggl: only time entries are written: start (POST workspaces/<wid>/time_entries), stop
   // (PATCH .../time_entries/<id>/stop), edit or delete (PUT/DELETE .../time_entries/<id>).
   if (service === 'toggl' && method !== 'GET' && !TOGGL_WRITES[method].test(path)) throw new Error('Invalid path');
+  if (service === 'clickup' && method === 'DELETE' && !CLICKUP_DELETE.test(path)) throw new Error('Invalid path');
   let acct;
   if (req.acct !== undefined && req.acct !== null) {
     const googleAccount = service === 'google' || service === 'gtasks' || service === 'contacts';

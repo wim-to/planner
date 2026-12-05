@@ -2027,6 +2027,37 @@ body.dragging-task .block.takes-tasks.drop-target {
     border-radius: var(--r-m, 8px);
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
 }
+.multi-menu {
+    position: relative;
+    display: flex;
+    min-width: 0;
+}
+.multi-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    text-align: start;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+.multi-pop {
+    position: absolute;
+    z-index: 30;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    min-width: 180px;
+    max-height: min(280px, calc(100vh - 16px));
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    padding: 4px 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-m, 8px);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
 .color-other {
     grid-column: 1 / -1;
     display: flex;

@@ -5,14 +5,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
     Add20Regular,
     CalendarCheckmark16Regular,
-    Flag16Regular,
     Dismiss12Regular,
     ErrorCircle16Regular,
     Filter20Filled,
     Filter20Regular,
+    Filter24Regular,
+    Flag16Regular,
+    Folder16Regular,
     Play16Filled,
     ReOrderDotsVertical16Regular,
-    Filter24Regular,
+    TaskListLtr20Regular,
     TaskListLtr24Regular,
 } from "@fluentui/react-icons";
 import { useStore } from "../store/useStore.js";
@@ -63,7 +65,8 @@ import {
     withStart,
 } from "../lib/planFields.js";
 import { useColors } from "./Calendar.jsx";
-import { ExtraFields } from "./ExtraFields.jsx";
+import { ExtraFields, usePeopleNames } from "./ExtraFields.jsx";
+import { PERSON_PREFIX, personFacetText } from "../lib/people.js";
 import { bucketTasks } from "../lib/taskDates.js";
 import { DATE_RANGES, datesOn, passesDates } from "../lib/taskRange.js";
 import { mergeLoadErrors, taskListState } from "../lib/emptyStates.js";
@@ -722,6 +725,27 @@ function FacetFilters({ tab }) {
     useEffect(() => {
         if (relKeys.size) loadPageTitles(relKeys);
     }, [relKeys, loadPageTitles]);
+    // A person whose page carries no name is named from the workspace's users list, never by id.
+    const peopleNames = usePeopleNames();
+    const unnamedAccts = useMemo(() => {
+        const out = new Set();
+        for (const x of items)
+            if (facetsOf(x).some(([, v]) => String(v).startsWith(PERSON_PREFIX)))
+                out.add(
+                    (time
+                        ? (projects.find((p) => p.id === x.projectId) || {})
+                              .time?.acct
+                        : x.acct) || "0",
+                );
+        return [...out].sort().join(",");
+    }, [items, facetsOf, projects, time]);
+    useEffect(() => {
+        for (const acct of unnamedAccts ? unnamedAccts.split(",") : [])
+            useStore
+                .getState()
+                .loadPeople(acct)
+                .catch(() => {});
+    }, [unnamedAccts]);
     const name = (id) =>
         id.startsWith("prop:") || id.startsWith("rel:")
             ? id.slice(id.indexOf(":") + 1)
@@ -737,7 +761,7 @@ function FacetFilters({ tab }) {
                   ? t("facet.no")
                   : v === DONE_VALUE
                     ? t("bucket.done")
-                    : v;
+                    : personFacetText(v, peopleNames, t("common.unknown"));
     const choices = facetChoices(items, facetsOf, filter).map((c) =>
         c.id.startsWith("rel:")
             ? {
@@ -1094,7 +1118,7 @@ export function TaskForm({
                     required
                 />
             </Field>
-            <Field label={t("task.project")}>
+            <Field label={t("task.project")} icon={<Folder16Regular />}>
                 <select
                     className="input"
                     value={choice}
@@ -1347,7 +1371,7 @@ export function PlanInputs({
             {((slots.length > 0 && !dayOnly) || extra) && (
                 <div className="grid2">
                     {slots.length > 0 && !dayOnly && (
-                        <Field label={t("task.slot")}>
+                        <Field label={t("task.slot")} icon={<TaskListLtr20Regular style={{ fontSize: 16 }} />}>
                             <select
                                 className="input"
                                 value={slotId}

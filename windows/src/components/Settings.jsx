@@ -1270,10 +1270,20 @@ function ExtraDefault({ def, value, onChange }) {
   if (!def || def.type === 'date' || def.type === 'files') return null;
   const current = coerceInputValue(def.type, value);
   if (def.type === 'checkbox') return <Check label={t('extra.defaultOn')} checked={current === true} onChange={(v) => onChange(defaultString(def.type, v))} />;
+  const id = `xd-${def.name.replace(/\W/g, '')}`;
+  const input = <ExtraInput def={def} id={id} labelId={`${id}-l`} value={current} onChange={(v) => onChange(defaultString(def.type, v))} onCommit={() => {}} />;
+  // A multi-select is a dropdown with checkboxes inside, so its name is not a <label> around it.
+  if (def.type === 'multi_select')
+    return (
+      <div className="field" style={{ flexBasis: '100%' }}>
+        <span id={`${id}-l`}>{t('extra.default')}</span>
+        {input}
+      </div>
+    );
   return (
     <label className="field" style={{ flexBasis: '100%' }}>
       <span>{t('extra.default')}</span>
-      <ExtraInput def={def} id={`xd-${def.name.replace(/\W/g, '')}`} value={current} onChange={(v) => onChange(defaultString(def.type, v))} onCommit={() => {}} />
+      {input}
     </label>
   );
 }

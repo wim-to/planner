@@ -50,10 +50,12 @@ export function IconButton({ label, children, ...rest }) {
     );
 }
 
-export function Field({ label, children, place, hint, icon = null }) {
+export function Field({ label, children, place, hint, icon = null, labelId = null }) {
+    // With `labelId` the name is a heading of its own (a dropdown with checkboxes inside can't sit in a <label>).
+    const Box = labelId ? "div" : "label";
     return (
-        <label className="field">
-            <span className="row">
+        <Box className="field">
+            <span className="row" id={labelId || undefined}>
                 {icon && (
                     <span className="field-icon" aria-hidden="true">
                         {icon}
@@ -64,7 +66,7 @@ export function Field({ label, children, place, hint, icon = null }) {
             </span>
             {children}
             {hint && <small className="field-hint">{hint}</small>}
-        </label>
+        </Box>
     );
 }
 
@@ -275,6 +277,7 @@ export function SidePanel({
     autoFocus = false,
     onBack = null,
     backLabel = "",
+    closeLabel = null,
 }) {
     const t = useT();
     const ref = useRef(null);
@@ -340,7 +343,10 @@ export function SidePanel({
                     </IconButton>
                 )}
                 <h2 className="ellipsis">{title}</h2>
-                <IconButton label={t("common.close")} onClick={onClose}>
+                <IconButton
+                    label={closeLabel || t("common.close")}
+                    onClick={onClose}
+                >
                     <Dismiss20Regular />
                 </IconButton>
             </div>

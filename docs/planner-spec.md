@@ -173,8 +173,16 @@ the deadline): `plans`. Per service (`planAccess` / `deadlineAccess`, Windows
 `lib/gtasktimes.js`, Android `GtaskTimes`):
 - Notion: title, status, deadline (day and time) and the planning property (start and end) are
   written; the other properties are shown only. Without a planning property: planning in Planner.
+  **Verwijderen** archives the page (`PATCH pages/{id}` with `{"archived": true}`: Notion's trash).
 - ClickUp: title, status, people and the due date (day and time) are written; the due date as the
-  planning shows only its start (ClickUp keeps no end).
+  planning shows only its start (ClickUp keeps no end). **Verwijderen** deletes the task
+  (`DELETE task/{id}`).
+- Verwijderen (Wim, 2026-12-05) is in the task panel for every source, with the same yes/no question
+  as an event's ("Taak verwijderen?", what happens to it in the service); afterwards the task leaves
+  the lists, its time slot and meeting link, and any plan Planner kept for it.
+- Notion people (Wim, 2026-12-05) are shown by name, never by user id: the name the page carries,
+  else the workspace's users list, else "Onbekend". A people picker offers the workspace's users and
+  the people known only from pages (Windows `lib/people.js`).
 - Google Tasks: title, notes, done and delete through the Tasks API; the date (the planning) its day
   through the Tasks API, its time only through Google Tasks times; the deadline is read-only. A
   repeating task (`gRecurring`): its date and

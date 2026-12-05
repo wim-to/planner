@@ -197,3 +197,18 @@ test('Notion tasks: not complete and, with "assigned to me", on the chosen or fi
   assert.equal(taskFilter({ mine: true }, schema, null, null), undefined);
   assert.deepEqual(taskFilter({ mine: true }, schema, null, 'me'), { and: [{ property: 'Eigenaar', people: { contains: 'me' } }] });
 });
+
+test('deleting a task: ClickUp deletes it, Notion archives the page', async () => {
+  const { request, calls } = fake([
+    { status: 200, data: {} },
+    { status: 200, data: { id: 'pg', archived: true } },
+  ]);
+  await createClickUp(request).remove('86abc');
+  assert.equal(calls[0].method, 'DELETE');
+  assert.equal(calls[0].path, 'task/86abc');
+  assert.equal(calls[0].body, undefined);
+  await createNotion(request).archive('pg');
+  assert.equal(calls[1].method, 'PATCH');
+  assert.equal(calls[1].path, 'pages/pg');
+  assert.deepEqual(calls[1].body, { archived: true });
+});

@@ -4,13 +4,14 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
     ArrowDown16Regular,
-    Flag16Regular,
     ArrowUp16Regular,
     Checkmark16Regular,
     Delete20Regular,
     Dismiss12Regular,
-    MoreHorizontal20Regular,
     Dismiss20Regular,
+    Flag16Regular,
+    Folder16Regular,
+    MoreHorizontal20Regular,
     Open16Regular,
     People16Regular,
     Play16Filled,
@@ -78,6 +79,7 @@ import {
     initialKind,
     offeredKinds,
     taskFieldDefs,
+    taskTargets,
     timerMode,
 } from "../lib/newKinds.js";
 import { search } from "../lib/commands.js";
@@ -94,7 +96,13 @@ import {
     missingRequired,
     parsePropertyValue,
 } from "../lib/extraFields.js";
-import { ExtraFields, ExtraInput, useExtraDefs } from "./ExtraFields.jsx";
+import {
+    ExtraFields,
+    ExtraInput,
+    useExtraDefs,
+    usePeopleNames,
+} from "./ExtraFields.jsx";
+import { peopleText } from "../lib/people.js";
 import {
     addGuests,
     canEditGuests,
@@ -741,7 +749,7 @@ function EventPanel({ calId, id, onClose }) {
                 </Field>
             )}
             {isSlot && (
-                <Field label={t("task.project")}>
+                <Field label={t("task.project")} icon={<Folder16Regular />}>
                     <select
                         className="input"
                         value={form.project}
@@ -1014,6 +1022,25 @@ function TaskPanel({ taskKey, onClose }) {
             );
     }, [task, clickupStatuses]);
     const pageTitles = useStore((s) => s.pageTitles);
+    // People show their names, never an id: the page's own, else the workspace's users list.
+    const peopleNames = usePeopleNames();
+    const unnamedPeople =
+        !!task &&
+        task.src === "notion" &&
+        Object.values(task.properties || {}).some(
+            (p) =>
+                p &&
+                p.type === "people" &&
+                (p.people || []).some((u) => u && !u.name),
+        );
+    const peopleAcct = (task && task.acct) || "0";
+    useEffect(() => {
+        if (unnamedPeople)
+            useStore
+                .getState()
+                .loadPeople(peopleAcct)
+                .catch(() => {});
+    }, [unnamedPeople, peopleAcct]);
     // Relation properties show the related pages' titles (Wim, 2026-12-04).
     const relProps = useMemo(
         () =>
@@ -1080,7 +1107,9 @@ function TaskPanel({ taskKey, onClose }) {
                           "verification",
                       ].includes(p.type) &&
                       name !== task.planningProp &&
-                      propText(p),
+                      (p.type === "people"
+                          ? (p.people || []).length > 0
+                          : propText(p)),
               )
             : [];
     const gtasks = task.src === "gtasks";
@@ -1241,6 +1270,14 @@ function TaskPanel({ taskKey, onClose }) {
             .getState()
             .ask({
                 title: t("gtasks.deleteTitle"),
+                // As an event's delete: what happens to it in the service.
+                body:
+                    task.src === "notion"
+                        ? t("task.deleteBodyNotion", { title: task.title })
+                        : t("task.deleteBody", {
+                              title: task.title,
+                              service: t(`service.${task.src}`),
+                          }),
                 options: [
                     {
                         value: true,
@@ -1290,7 +1327,7 @@ function TaskPanel({ taskKey, onClose }) {
                     </IconButton>
                 }
                 danger={
-                    gtasks &&
+                    // Every source (Wim, 2026-12-05): Google Tasks and ClickUp delete, Notion archives.
                     !gOnly && (
                         <IconButton
                             label={t("common.delete")}
@@ -1479,7 +1516,15 @@ function TaskPanel({ taskKey, onClose }) {
                 {propDefs.length > 0 && (
                     <div className="grid2">
                         {propDefs.map((d) => (
-                            <Field key={d.name} label={d.name}>
+                            <Field
+                                key={d.name}
+                                label={d.name}
+                                labelId={
+                                    d.type === "multi_select"
+                                        ? `tp-${d.name.replace(/\W/g, "")}-l`
+                                        : null
+                                }
+                            >
                                 <ExtraInput
                                     def={d}
                                     id={`tp-${d.name.replace(/\W/g, "")}`}
@@ -1500,7 +1545,9 @@ function TaskPanel({ taskKey, onClose }) {
                 {simpleProps.map(([name, p]) => (
                     <div key={name} className="small">
                         <span className="muted">{name}: </span>
-                        {propText(p)}
+                        {p.type === "people"
+                            ? peopleText(p, peopleNames, t("common.unknown"))
+                            : propText(p)}
                     </div>
                 ))}
                 {relProps.map(([name, p]) => (
@@ -2096,8 +2143,20 @@ function NewPanel({
     const [text, setText] = useState(
         task ? task.title : prefill ? prefill.title : "",
     );
+    // A form that is filled in is cancelled ("Annuleren"); only the task form that just says there
+    // is no task source to add to is closed (Android's new-task sheet does the same).
+    const noTaskTarget = useStore(
+        (s) =>
+            kind === "task" &&
+            taskTargets(s.settings.projects, s.accounts).length === 0,
+    );
     return (
-        <SidePanel title={t("new.title")} onClose={onClose} autoFocus>
+        <SidePanel
+            title={t("new.title")}
+            onClose={onClose}
+            autoFocus
+            closeLabel={noTaskTarget ? null : t("common.cancel")}
+        >
             <Segmented
                 label={t("new.kind")}
                 value={kind}
@@ -2266,7 +2325,7 @@ function TimeForm({
                     {!settings.slotCal && (
                         <p className="error-line">{t("slot.noCalendar")}</p>
                     )}
-                    <Field label={t("task.project")}>
+                    <Field label={t("task.project")} icon={<Folder16Regular />}>
                         <select
                             className="input"
                             value={projectName}
@@ -2282,7 +2341,7 @@ function TimeForm({
                 </>
             )}
             {kind === "timer" && (
-                <Field label={t("task.project")}>
+                <Field label={t("task.project")} icon={<Folder16Regular />}>
                     <select
                         className="input"
                         value={timeProject}
@@ -2519,7 +2578,7 @@ function AsSlotPanel({ calId, id, mode, onClose }) {
                 {!slotCal && (
                     <p className="error-line">{t("slot.noCalendar")}</p>
                 )}
-                <Field label={t("task.project")}>
+                <Field label={t("task.project")} icon={<Folder16Regular />}>
                     <select
                         className="input"
                         value={projectName}
