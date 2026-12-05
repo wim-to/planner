@@ -64,7 +64,7 @@ class BootReceiver : BroadcastReceiver() {
     }
 }
 
-/** The periodic background refresh (~30 min). */
+/** The periodic background refresh (~15 min) and the one-off refresh after a calendar changed elsewhere. */
 class RefreshJob : JobService() {
     private var job: Job? = null
 

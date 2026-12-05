@@ -61,6 +61,7 @@ import to.wim.planner.data.model.Facet
 import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.DeviceCalendar
 import to.wim.planner.data.model.DeviceCalendars
+import to.wim.planner.data.model.WatchTarget
 import to.wim.planner.data.model.EventCopy
 import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.MeetingLink
@@ -620,6 +621,14 @@ class PlannerRepository(
         if (writes == 0) setData(data, initial = false)
         _state.update { it.copy(errors = emptyMap(), loading = false, recentError = false) }
         cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), data))
+    }
+
+    /** The Google calendars the app shows (and the slot calendar), each with its account: what [CalendarWatcher] keeps a push channel on. */
+    fun watchTargets(): List<WatchTarget> {
+        val s = _settings.value
+        return _state.value.data.calendars
+            .filter { !DeviceCalendars.isDevice(it.id) && (s.cal[it.id]?.on != false || it.id == s.slotCal) }
+            .map { WatchTarget(it.id, it.acct.takeIf { a -> a != Accounts.MAIN }) }
     }
 
     /** Today and the next [AHEAD_DAYS] days: what the widgets and the reminders need. */
@@ -1330,7 +1339,8 @@ class PlannerRepository(
 
     private fun replaceEvent(e: CalEvent) {
         _state.update { st ->
-            val d = st.data.copy(events = st.data.events.map { if (it.key == e.key) e else it })
+            // The widgets' coming days too: the event may lie outside what the app loaded.
+            val d = st.data.copy(events = st.data.events.map { if (it.key == e.key) e else it }, ahead = st.data.ahead.map { if (it.key == e.key) e else it })
             st.copy(data = d, membership = membershipOf(d))
         }
     }
@@ -1423,7 +1433,7 @@ class PlannerRepository(
 
     private fun swapEvent(old: CalEvent, new: CalEvent) {
         _state.update { st ->
-            val d = st.data.copy(events = st.data.events.filter { it.key != old.key } + new)
+            val d = st.data.copy(events = st.data.events.filter { it.key != old.key } + new, ahead = st.data.ahead.filter { it.key != old.key })
             st.copy(data = d, membership = membershipOf(d))
         }
     }
@@ -1638,7 +1648,7 @@ class PlannerRepository(
                         (scope == SeriesScope.ALL || (scope == SeriesScope.FOLLOWING && x.start >= e.start))
                     )
             }
-            val d = st.data.copy(events = st.data.events.filterNot(gone))
+            val d = st.data.copy(events = st.data.events.filterNot(gone), ahead = st.data.ahead.filterNot(gone))
             st.copy(data = d, membership = membershipOf(d))
         }
         // Undo only puts back a single event without guests (a new copy with the same fields).

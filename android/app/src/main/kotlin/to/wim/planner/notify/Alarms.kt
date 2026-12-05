@@ -23,7 +23,12 @@ object Alarms {
     private const val KEY_IDS = "ids"
     /** Far above the ids WorkManager (used by Glance) hands out, which count up from 0. */
     const val REFRESH_JOB = 0x504C4E52
-    private const val REFRESH_MINUTES = 30L
+    /** A one-off refresh soon after a calendar changed elsewhere (push from the Planner server). */
+    const val REFRESH_SOON_JOB = 0x504C4E53
+    /** The shortest period Android allows; the system still groups it with other apps' work. */
+    private const val REFRESH_MINUTES = 15L
+    /** Several changes in a row (a moved series, a busy morning) become one load. */
+    private const val SOON_DELAY_MS = 5_000L
 
     fun exactAllowed(ctx: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
@@ -59,15 +64,31 @@ object Alarms {
         prefs.edit { putStringSet(KEY_IDS, now) }
     }
 
-    /** Every ~30 minutes with a network: sync, load, reschedule, refresh the widgets. */
+    /** Every ~15 minutes with a network: sync, load, reschedule, refresh the widgets. */
     fun scheduleRefresh(ctx: Context) {
         val js = ctx.getSystemService(JobScheduler::class.java) ?: return
-        if (js.getPendingJob(REFRESH_JOB) != null) return
+        // A job left from an older version with the old period is replaced once.
+        val pending = js.getPendingJob(REFRESH_JOB)
+        if (pending != null && pending.intervalMillis <= REFRESH_MINUTES * 60_000) return
         js.schedule(
             JobInfo.Builder(REFRESH_JOB, ComponentName(ctx, RefreshJob::class.java))
                 .setPeriodic(REFRESH_MINUTES * 60_000)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setPersisted(true)
+                .build(),
+        )
+    }
+
+    /**
+     * One refresh a few seconds from now, once there is a network. Asking again before it ran
+     * starts the wait over, so a burst of changes is loaded once.
+     */
+    fun refreshSoon(ctx: Context) {
+        val js = ctx.getSystemService(JobScheduler::class.java) ?: return
+        js.schedule(
+            JobInfo.Builder(REFRESH_SOON_JOB, ComponentName(ctx, RefreshJob::class.java))
+                .setMinimumLatency(SOON_DELAY_MS)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .build(),
         )
     }

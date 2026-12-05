@@ -256,3 +256,57 @@ test('the token request is a signed JWT for FCM that Google can check', async ()
   const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', publicKey, Buffer.from(signature, 'base64url'), new TextEncoder().encode(`${header}.${claims}`));
   assert.equal(ok, true);
 });
+
+function googlePing(token, state = 'exists') {
+  return handleRequest(
+    new Request(`${ORIGIN}/push/calendar`, {
+      method: 'POST',
+      headers: { 'X-Goog-Channel-ID': 'pl-1', 'X-Goog-Channel-Token': token, 'X-Goog-Resource-State': state, 'X-Goog-Resource-ID': 'r1' },
+    }),
+    env,
+    fakeServices().fetchImpl,
+  );
+}
+
+test('a watched calendar that changed reaches the phones of that account at normal priority, folded into one', async () => {
+  env.STATE_SECRET = 'state-secret';
+  const services = fakeServices();
+  await call('PUT', '/push/devices', 'good-alice', { token: 'phone-a' }, services.fetchImpl);
+  await call('PUT', '/push/devices', 'good-bob', { token: 'phone-bob' }, services.fetchImpl);
+  const answer = await call('GET', '/push/watch', 'good-alice', undefined, services.fetchImpl);
+  assert.equal(answer.status, 200);
+  const { token, address } = await answer.json();
+  assert.equal(address, `${ORIGIN}/push/calendar`);
+  assert.ok(token.startsWith('alice.') && token.length <= 256);
+
+  const response = await handleRequest(
+    new Request(address, { method: 'POST', headers: { 'X-Goog-Channel-Token': token, 'X-Goog-Resource-State': 'exists' } }),
+    env,
+    services.fetchImpl,
+  );
+  assert.deepEqual(await response.json(), { sent: 1 });
+  assert.deepEqual(services.sent.map((m) => m.token), ['phone-a']);
+  assert.deepEqual(services.sent[0].data, { type: 'calendar' });
+  assert.deepEqual(services.sent[0].android, { priority: 'NORMAL', ttl: '600s', collapse_key: 'calendar' });
+});
+
+test("a channel's first message only confirms it, and forged or foreign tokens send nothing", async () => {
+  env.STATE_SECRET = 'state-secret';
+  const services = fakeServices();
+  await call('PUT', '/push/devices', 'good-alice', { token: 'phone-a' }, services.fetchImpl);
+  const { token } = await (await call('GET', '/push/watch', 'good-alice', undefined, services.fetchImpl)).json();
+  assert.deepEqual(await (await googlePing(token, 'sync')).json(), { sent: 0 });
+  assert.equal((await googlePing('alice.forged')).status, 401);
+  assert.equal((await googlePing(token.replace('alice', 'bob'))).status, 401);
+  assert.equal((await googlePing('')).status, 401);
+  env.STATE_SECRET = 'another-secret';
+  assert.equal((await googlePing(token)).status, 401);
+});
+
+test('the watch token needs a Google sign-in and the server secret', async () => {
+  const services = fakeServices();
+  assert.equal((await call('GET', '/push/watch', 'good-alice', undefined, services.fetchImpl)).status, 503);
+  env.STATE_SECRET = 'state-secret';
+  assert.equal((await call('GET', '/push/watch', 'bad', undefined, services.fetchImpl)).status, 401);
+  assert.equal((await call('POST', '/push/watch', 'good-alice', {}, services.fetchImpl)).status, 405);
+});

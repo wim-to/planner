@@ -1331,3 +1331,26 @@ Wim deleted a single task in Planner and it came back as a read-only "repeating"
 no longer gave it, so the sync service's answer (cached for up to five minutes) brought it back. The
 Tasks API decides which tasks exist; the sync service only adds the repeating occurrences the API
 leaves out, and times and the deadline.
+
+## 2026-12-05: Google calendar changes are pushed to the phone
+
+Wim added an event and five minutes later it still wasn't in the widget: the phone loaded in the
+background only every 30 minutes, and Doze stretches that. Polling more often costs battery for
+nothing most of the time, so the calendars now come by push: the phone makes a Google Calendar push
+channel (`events.watch`) on each shown Google calendar, Google tells the Planner server when one
+changes, and the server sends the phone a small Firebase message (`{type: 'calendar'}`, normal
+priority, one collapse key) so it loads the coming days and redraws the widgets. No new setup at
+Google or Firebase: the channel uses the app's own Google sign-in and the server's existing
+Firebase key, and Google no longer asks to verify the address's domain. The server stores nothing
+new: the channel token is the Google account id with a signature. Firebase Cloud Messaging, so far
+for the timer only, now also carries this message.
+
+Considered and left out: running the channels from the server (it would need every user's Google
+refresh token, which it only keeps for calendar sync), watching Android's own calendar store (only
+with the "Agenda's op dit toestel" permission, and its sync writes would wake the app often), and
+push for Notion, ClickUp and Google Tasks (none offers it to an app without a webhook setup per
+workspace). Those stay on the 60-second refresh while open; the background refresh went from 30 to
+15 minutes, the shortest Android allows. Windows and the website keep their 60-second refresh while
+in sight, now with the tasks too, and slow down to every 5 minutes, calendars and time only, when
+out of sight.
+

@@ -262,6 +262,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
         pausedAt = null
         pollJob = viewModelScope.launch {
+            // A Google calendar changed elsewhere (push from the Planner server): load at once.
+            launch {
+                container.refreshRequests.collect {
+                    if (_view.value.ready && accounts.isConnected(Service.GOOGLE)) reloadNow()
+                }
+            }
             while (isActive) {
                 // On resume and then every minute; the first load after start is done by init.
                 if (_view.value.ready && accounts.isConnected(Service.GOOGLE)) {

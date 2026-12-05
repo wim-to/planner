@@ -6,6 +6,15 @@
 //   DELETE /push/devices  {token}  -> {removed: true}
 //   POST   /push/timer    {event: 'active', entry: {...}, previousEntryId?} | {event: 'stopped', entryId}
 //                                 -> {sent: <number of phones>}
+//   GET    /push/watch            -> {token, address}  what a phone puts in a Google Calendar watch
+//                                 channel (events.watch), so Google tells this server about changes
+//   POST   /push/calendar         Google's change notification for such a channel (no body; the
+//                                 X-Goog-* headers). The account's phones get {type: 'calendar'}
+//                                 and load the calendars again (Android: notify/Background.kt).
+//
+// The calendar notifications carry no event details: Google only says that a watched calendar
+// changed. The channel token is the Google account id with a signature (STATE_SECRET), so nothing
+// is stored for it and a notification for an unknown or forged token is ignored.
 //
 // Like /sync, every request carries the app's Google access token (sync.js, googleUser), and the
 // phones are filed under that Google account in KV (binding SYNC, key `dev:<googleSub>`). Stored:
@@ -16,6 +25,9 @@
 
 import { accessToken, readServiceAccount, sendToDevice } from './fcm.js';
 import { googleUser } from './sync.js';
+
+const encoder = new TextEncoder();
+const WATCH_PURPOSE = 'calendar-watch:';
 
 /** A Google account with more phones than this keeps the ones that registered most recently. */
 export const MAX_DEVICES = 10;
@@ -104,31 +116,26 @@ async function handleDevices(request, env, fetchImpl, now) {
   return json(200, { registered: true });
 }
 
-/** /push/timer: tells the account's phones about the timer. Phones Firebase no longer knows are forgotten. */
-async function handleTimer(request, env, fetchImpl, now) {
-  if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' });
-  const message = timerMessage(await readJson(request));
-  if (!message) return json(400, { error: 'invalid_event' });
-  const sub = await googleUser(request, env, fetchImpl, now);
-  if (!sub) return json(401, { error: 'unauthorized' });
-
+/**
+ * Sends `message` to every phone of the Google account `sub`; phones Firebase no longer knows are
+ * forgotten. Returns the number of phones reached, or null when Firebase could not be reached.
+ */
+async function sendToAccount(env, sub, message, { priority, collapseKey }, fetchImpl, now) {
   const account = readServiceAccount(env.FCM_SERVICE_ACCOUNT);
   // Not set up yet (no Firebase key in Cloudflare): nothing to send to, not an app error.
-  if (!account) return json(200, { sent: 0 });
+  if (!account) return 0;
   const devices = await readDevices(env, sub);
-  if (devices.length === 0) return json(200, { sent: 0 });
+  if (devices.length === 0) return 0;
 
   let token;
   try {
     token = await accessToken(account, fetchImpl, now);
   } catch {
-    return json(502, { error: 'push_unavailable' });
+    return null;
   }
-  // High priority for every event: at normal priority a dozing phone holds a message back, so a
-  // stop could arrive after the next timer's start.
   const results = await Promise.all(
     devices.map((d) =>
-      sendToDevice({ account, accessToken: token, deviceToken: d.token, data: message, priority: 'HIGH' }, fetchImpl).catch(() => 'failed'),
+      sendToDevice({ account, accessToken: token, deviceToken: d.token, data: message, priority, collapseKey }, fetchImpl).catch(() => 'failed'),
     ),
   );
   if (results.includes('gone')) {
@@ -136,7 +143,77 @@ async function handleTimer(request, env, fetchImpl, now) {
     // Read again: a phone may have registered meanwhile.
     await writeDevices(env, sub, (await readDevices(env, sub)).filter((d) => !gone.has(d.token)));
   }
-  return json(200, { sent: results.filter((r) => r === 'sent').length });
+  return results.filter((r) => r === 'sent').length;
+}
+
+/** /push/timer: tells the account's phones about the timer. */
+async function handleTimer(request, env, fetchImpl, now) {
+  if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' });
+  const message = timerMessage(await readJson(request));
+  if (!message) return json(400, { error: 'invalid_event' });
+  const sub = await googleUser(request, env, fetchImpl, now);
+  if (!sub) return json(401, { error: 'unauthorized' });
+  // High priority for every event: at normal priority a dozing phone holds a message back, so a
+  // stop could arrive after the next timer's start.
+  const sent = await sendToAccount(env, sub, message, { priority: 'HIGH' }, fetchImpl, now);
+  if (sent === null) return json(502, { error: 'push_unavailable' });
+  return json(200, { sent });
+}
+
+function base64url(bytes) {
+  let binary = '';
+  for (const b of new Uint8Array(bytes)) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function signature(sub, secret) {
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return base64url(await crypto.subtle.sign('HMAC', key, encoder.encode(WATCH_PURPOSE + sub)));
+}
+
+/** The channel token for the Google account `sub`: `<sub>.<signature>` (at most 256 characters, as Google allows). */
+export async function watchToken(sub, secret) {
+  return `${sub}.${await signature(sub, secret)}`;
+}
+
+/** The Google account a channel token belongs to, or null when the token was not made here. */
+export async function watchTokenOwner(token, secret) {
+  if (typeof token !== 'string' || token.length > 256 || !secret) return null;
+  const dot = token.lastIndexOf('.');
+  if (dot <= 0) return null;
+  const sub = token.slice(0, dot);
+  if (!/^[0-9A-Za-z_-]{1,128}$/.test(sub)) return null;
+  const expected = await signature(sub, secret);
+  const given = token.slice(dot + 1);
+  if (given.length !== expected.length) return null;
+  let diff = 0;
+  for (let i = 0; i < given.length; i += 1) diff |= given.charCodeAt(i) ^ expected.charCodeAt(i);
+  return diff === 0 ? sub : null;
+}
+
+/** /push/watch: the token and address a phone gives Google when it starts watching a calendar. */
+async function handleWatch(request, env, fetchImpl, now) {
+  if (request.method !== 'GET') return json(405, { error: 'method_not_allowed' });
+  if (!env.STATE_SECRET) return json(503, { error: 'not_configured' });
+  const sub = await googleUser(request, env, fetchImpl, now);
+  if (!sub) return json(401, { error: 'unauthorized' });
+  const origin = new URL(request.url).origin;
+  return json(200, { token: await watchToken(sub, env.STATE_SECRET), address: `${origin}/push/calendar` });
+}
+
+/**
+ * /push/calendar: Google says a watched calendar changed. The first message of a channel
+ * (`sync`) only confirms it. The phones get one small message at normal priority, folded into one
+ * while they doze (collapse key), and load the calendars when they next can.
+ */
+async function handleCalendar(request, env, fetchImpl, now) {
+  if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' });
+  const sub = await watchTokenOwner(request.headers.get('X-Goog-Channel-Token'), env.STATE_SECRET);
+  if (!sub) return json(401, { error: 'unknown_channel' });
+  if (request.headers.get('X-Goog-Resource-State') === 'sync') return json(200, { sent: 0 });
+  const sent = await sendToAccount(env, sub, { type: 'calendar' }, { priority: 'NORMAL', collapseKey: 'calendar' }, fetchImpl, now);
+  // Answered with 200 either way: Google would only send the same notification again.
+  return json(200, { sent: sent ?? 0 });
 }
 
 export async function handlePush(request, env, fetchImpl = fetch, now = Date.now()) {
@@ -144,5 +221,7 @@ export async function handlePush(request, env, fetchImpl = fetch, now = Date.now
   if (!env.SYNC) return json(503, { error: 'not_configured' });
   if (path === '/push/devices') return handleDevices(request, env, fetchImpl, now);
   if (path === '/push/timer') return handleTimer(request, env, fetchImpl, now);
+  if (path === '/push/watch') return handleWatch(request, env, fetchImpl, now);
+  if (path === '/push/calendar') return handleCalendar(request, env, fetchImpl, now);
   return json(404, { error: 'not_found' });
 }

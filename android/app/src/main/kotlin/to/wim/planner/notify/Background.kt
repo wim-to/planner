@@ -79,6 +79,24 @@ object Background {
             app.repository.refreshAhead()
         }
         update(app)
+        watchCalendars(app)
+    }
+
+    /**
+     * A Google calendar changed somewhere else (the Planner server passed on Google's note). In
+     * front, the open screen loads at once; otherwise a refresh runs a few seconds from now.
+     */
+    fun calendarChanged(app: PlannerApp) {
+        if (app.foreground && app.refreshRequests.subscriptionCount.value > 0 && app.refreshRequests.tryEmit(Unit)) return
+        Alarms.refreshSoon(app)
+    }
+
+    /** Makes or renews the push channels of the Google calendars the app shows. */
+    suspend fun watchCalendars(app: PlannerApp) {
+        val watcher = app.calendarWatcher ?: return
+        app.ensureStarted()
+        if (!app.accounts.isConnected(Service.GOOGLE)) return
+        runCatching { watcher.ensure(app.repository.watchTargets()) }
     }
 
     /** Stop from the notification. An opdracht that cannot be chosen alone sends the user to the app. */

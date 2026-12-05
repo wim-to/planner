@@ -32,12 +32,14 @@ import { buildSchedule, createNotifier, normalizeNotify } from '../lib/notify.js
 import { createTimerPush } from '../lib/timerPush.js';
 import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
 import { translate } from '../i18n.js';
+import { POLL_MS, pollTick } from '../lib/poll.js';
 import { normalizePeriod, periodQuery, periodRange } from '../lib/timePeriod.js';
 
-const POLL_MS = 60000;
 let docs = { settings: null, planning: null };
 let api = null;
 let pollTimer = null;
+// Minimized, closed to the tray or a background tab (platform onAway until onFocus).
+let away = false;
 const undo = createUndo();
 let notifier = null;
 let timerPush = null;
@@ -524,6 +526,7 @@ export const useStore = create((set, get) => {
       let awayAt = null;
       platform.onAway?.(() => {
         awayAt = Date.now();
+        away = true;
       });
       platform.onFocus(() => {
         if (backToToday(awayAt, Date.now()) && !get().panel) {
@@ -531,6 +534,7 @@ export const useStore = create((set, get) => {
           get().setAnchor(new Date());
         }
         awayAt = null;
+        away = false;
         get().refreshAll({ quiet: true });
       });
       if (typeof window !== 'undefined') {
@@ -550,7 +554,15 @@ export const useStore = create((set, get) => {
       set({ ready: true });
       if (get().accounts.google.connected) await get().afterGoogle();
       clearInterval(pollTimer);
-      pollTimer = setInterval(() => get().poll(), POLL_MS);
+      // In sight everything each minute; out of sight the calendars every few minutes (lib/poll.js).
+      let lastPollAt = null;
+      pollTimer = setInterval(() => {
+        const tick = pollTick({ away, lastAt: lastPollAt, now: Date.now() });
+        if (!tick.run) return;
+        lastPollAt = Date.now();
+        get().poll();
+        if (tick.tasks && get().accounts.google.connected) get().loadTasks({ quiet: true });
+      }, POLL_MS);
       setInterval(() => set({ now: Date.now() }), 15000);
     },
 
@@ -1055,7 +1067,8 @@ export const useStore = create((set, get) => {
       set((s) => ({ schemas: { ...s.schemas, [dbId]: schema } }));
       return schema;
     },
-    async loadTasks() {
+    /** `quiet` (the minute timer): no loading state, and the Notion schemas as they were read. */
+    async loadTasks({ quiet = false } = {}) {
       const { settings, accounts } = get();
       const ticket = tasksGuard.begin();
       const current = () => tasksGuard.verdict(ticket) === 'use';
@@ -1075,12 +1088,12 @@ export const useStore = create((set, get) => {
           const acct = src.type === 'gtasks' ? googleAcctOf(src) : acctOf(src);
           jobs.push(
             (async () => {
-              set((s) => ({ tasks: { ...s.tasks, [sid]: { list: s.tasks[sid]?.list || [], error: null, loading: true } } }));
+              if (!quiet || !get().tasks[sid]) set((s) => ({ tasks: { ...s.tasks, [sid]: { list: s.tasks[sid]?.list || [], error: null, loading: true } } }));
               try {
                 let list;
                 const plans = get().planning.plans;
                 if (src.type === 'notion') {
-                  const schema = await get().schemaFor(src.db, true, acct);
+                  const schema = await get().schemaFor(src.db, !quiet, acct);
                   const meId = src.mine ? await notionMe(acct) : null;
                   const model = sourceDateModel(src, sourceFields(src, dateProps(schema)));
                   list = (await N(acct).tasks(src, schema, p.id, meId)).map((x) => withDateModel(x, model, plans));
@@ -1118,7 +1131,7 @@ export const useStore = create((set, get) => {
       const verdict = tasksGuard.verdict(ticket);
       // A newer load answers instead; after a change here, these answers may miss it: load once more.
       if (verdict === 'superseded') return;
-      if (verdict === 'outdated') return get().loadTasks();
+      if (verdict === 'outdated') return get().loadTasks({ quiet });
       const valid = new Set(settings.projects.flatMap((p) => p.sources.map((_, i) => sourceId(p, i))));
       set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).filter(([k]) => valid.has(k))) }));
       saveCache();
