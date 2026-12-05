@@ -322,12 +322,12 @@
     <string name="notify_long_running">Herinnering na</string>
     <string name="calendar_birthdays">Verjaardagen</string>
     <string name="notify_birthdays">Melding bij verjaardagen</string>
-    <string name="notify_birthday_when">Wanneer</string>
-    <string name="notify_birthday_at">Om</string>
+    <string name="notify_birthday_when">Vooraf</string>
+    <string name="notify_birthday_at">Tijdstip</string>
     <string name="birthday_on_the_day">Op de dag zelf</string>
-    <string name="birthday_day_before">1 dag ervoor</string>
-    <string name="birthday_days_before">%1$d dagen ervoor</string>
-    <string name="birthday_week_before">1 week ervoor</string>
+    <string name="birthday_day_before">1 dag</string>
+    <string name="birthday_days_before">%1$d dagen</string>
+    <string name="birthday_week_before">1 week</string>
     <string name="lead_at_time">Op het moment zelf</string>
     <string name="lead_minutes">%1$d min</string>
     <string name="lead_hour">1 uur</string>

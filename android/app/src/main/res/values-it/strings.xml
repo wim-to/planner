@@ -325,12 +325,12 @@
     <string name="notify_long_running">Ricorda dopo</string>
     <string name="calendar_birthdays">Compleanni</string>
     <string name="notify_birthdays">Notifica per i compleanni</string>
-    <string name="notify_birthday_when">Quando</string>
-    <string name="notify_birthday_at">Alle</string>
+    <string name="notify_birthday_when">Prima</string>
+    <string name="notify_birthday_at">Orario</string>
     <string name="birthday_on_the_day">Il giorno stesso</string>
-    <string name="birthday_day_before">1 giorno prima</string>
-    <string name="birthday_days_before">%1$d giorni prima</string>
-    <string name="birthday_week_before">1 settimana prima</string>
+    <string name="birthday_day_before">1 giorno</string>
+    <string name="birthday_days_before">%1$d giorni</string>
+    <string name="birthday_week_before">1 settimana</string>
     <string name="lead_at_time">Al momento</string>
     <string name="lead_minutes">%1$d min</string>
     <string name="lead_hour">1 ora</string>

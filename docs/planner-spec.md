@@ -775,8 +775,8 @@ running entries as stopped (Toggl stops them itself).
   - **Verjaardagen** (first, and only while a Verjaardagen calendar is on; Wim, 2026-12-05):
     Google does not give its own birthday notification setting to apps (a birthday comes with
     `reminders.useDefault: false` and no overrides, checked 2026-12-05), so Planner has its own:
-    switch "Melding bij verjaardagen" (default on), "Wanneer": Op de dag zelf / 1 dag / 2 dagen /
-    1 week ervoor (default on the day), "Om" (default 09:00). A birthday that has its own popup
+    switch "Melding bij verjaardagen" (default on), "Vooraf": Op de dag zelf / 1 dag / 2 dagen /
+    1 week (default on the day), "Tijdstip" (default 09:00). A birthday that has its own popup
     reminders in Google uses those instead. Keys in `notify`: `birthdays`, `birthdayDays`,
     `birthdayTime`. The text says Vandaag / Morgen / Over n dagen. The Afspraken switch does not
     cover birthdays.

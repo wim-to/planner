@@ -322,12 +322,12 @@
     <string name="notify_long_running">Erinnern nach</string>
     <string name="calendar_birthdays">Geburtstage</string>
     <string name="notify_birthdays">Benachrichtigung bei Geburtstagen</string>
-    <string name="notify_birthday_when">Wann</string>
-    <string name="notify_birthday_at">Um</string>
+    <string name="notify_birthday_when">Vorher</string>
+    <string name="notify_birthday_at">Uhrzeit</string>
     <string name="birthday_on_the_day">Am Tag selbst</string>
-    <string name="birthday_day_before">1 Tag vorher</string>
-    <string name="birthday_days_before">%1$d Tage vorher</string>
-    <string name="birthday_week_before">1 Woche vorher</string>
+    <string name="birthday_day_before">1 Tag</string>
+    <string name="birthday_days_before">%1$d Tage</string>
+    <string name="birthday_week_before">1 Woche</string>
     <string name="lead_at_time">Zum Zeitpunkt</string>
     <string name="lead_minutes">%1$d Min.</string>
     <string name="lead_hour">1 Stunde</string>
