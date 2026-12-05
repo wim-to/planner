@@ -359,8 +359,13 @@
     <string name="widget_overview_name">Agenda et tâches</string>
     <string name="widget_overview_description">L’agenda du jour et les tâches qui arrivent à échéance aujourd’hui</string>
     <string name="widget_planning_empty">Rien de prévu dans les deux prochaines semaines</string>
+    <string name="widget_planning_columns_name">Planning sur deux colonnes</string>
+    <string name="widget_planning_columns_description">Aujourd’hui à côté des prochains jours</string>
+    <string name="widget_nothing_left_today">Plus rien aujourd’hui</string>
     <string name="widget_due_tasks">Échéance aujourd’hui</string>
     <string name="widget_no_due">Aucune tâche à échéance aujourd’hui</string>
+    <string name="widget_agenda_tasks_name">Agenda à côté des tâches</string>
+    <string name="widget_agenda_tasks_description">Les prochains jours à côté des tâches à échéance aujourd’hui</string>
     <string name="widget_in">dans %1$s</string>
     <string name="widget_now_busy">maintenant</string>
     <string name="widget_nothing_next">Plus rien aujourd’hui</string>

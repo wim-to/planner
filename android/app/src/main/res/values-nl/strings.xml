@@ -356,8 +356,13 @@
     <string name="widget_overview_name">Agenda en taken</string>
     <string name="widget_overview_description">De agenda van vandaag en de taken die vandaag af moeten</string>
     <string name="widget_planning_empty">Niets gepland de komende twee weken</string>
+    <string name="widget_planning_columns_name">Planning in twee kolommen</string>
+    <string name="widget_planning_columns_description">Vandaag naast de komende dagen</string>
+    <string name="widget_nothing_left_today">Verder niets vandaag</string>
     <string name="widget_due_tasks">Taken voor vandaag</string>
     <string name="widget_no_due">Geen taken voor vandaag</string>
+    <string name="widget_agenda_tasks_name">Agenda naast taken</string>
+    <string name="widget_agenda_tasks_description">De komende dagen naast de taken voor vandaag</string>
     <string name="widget_in">over %1$s</string>
     <string name="widget_now_busy">nu</string>
     <string name="widget_nothing_next">Niets meer vandaag</string>
