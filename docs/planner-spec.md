@@ -824,7 +824,9 @@ running entries as stopped (Toggl stops them itself).
   6b. **Planning in twee kolommen** (Wim, 2026-12-05): the same list, running on from the left
      column into the right one like newspaper columns, with only what fits the widget's size and no
      scrolling (Wim: separate scrolling columns weren't handy). A day that continues in the right
-     column gets its heading again there. Narrower than 260dp it is one column.
+     column just continues there, without its heading again, and no line separates the
+     columns (Wim, 2026-12-05). Narrower than 260dp it is one column that scrolls, as
+     Planning.
   7. **Agenda en taken**: today's agenda, then the open tasks that are overdue or due today, with
      the play button.
   7b. **Agenda naast taken** (Wim, 2026-12-05): the coming 14 days (as Planning) on the left, the

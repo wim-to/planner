@@ -645,7 +645,7 @@ class PlanningColumnsWidget : GlanceAppWidget() {
 
 /**
  * The coming days as one list that runs on from the left column into the right one, showing
- * what fits without scrolling (Wim, 2026-12-05); one column when the widget is narrow.
+ * what fits without scrolling (Wim, 2026-12-05); narrow, one column that scrolls.
  */
 @Composable
 internal fun PlanningColumnsContent(st: PlannerState, settings: PlannerSettings, now: Long) {
@@ -656,17 +656,20 @@ internal fun PlanningColumnsContent(st: PlannerState, settings: PlannerSettings,
     val columns = if (PlanningColumns.twoColumns(size.width.value)) 2 else 1
     // The frame's padding (2 × 12), the header (40) and the space under it (6).
     val room = size.height.value - 70f
-    val flow = PlanningColumns.flow(days, columns, room, ctx.resources.configuration.fontScale)
+    val flow = if (columns == 1) emptyList() else PlanningColumns.flow(days, columns, room, ctx.resources.configuration.fontScale)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
             Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new))
             Spacer(GlanceModifier.height(6.dp))
-            if (days.isEmpty()) {
+            if (columns == 1) {
+                // One column scrolls, as Planning (Wim, 2026-12-05).
+                DayList(days, today, now)
+            } else if (days.isEmpty()) {
                 Muted(ctx.getString(R.string.widget_planning_empty))
             } else {
                 Row(GlanceModifier.fillMaxSize()) {
                     flow.forEachIndexed { c, lines ->
-                        if (c > 0) ColumnDivider()
+                        if (c > 0) Spacer(GlanceModifier.width(16.dp))
                         Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
                             lines.forEachIndexed { i, line ->
                                 when (line) {
@@ -792,7 +795,7 @@ internal fun AgendaTasksContent(st: PlannerState, settings: PlannerSettings, now
             } else {
                 Row(GlanceModifier.fillMaxSize()) {
                     Column(GlanceModifier.defaultWeight().fillMaxHeight()) { DayList(days, today, now) }
-                    ColumnDivider()
+                    Spacer(GlanceModifier.width(16.dp))
                     Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
                         DueHeading(top = true)
                         if (due.isEmpty()) {
@@ -817,14 +820,6 @@ private fun DueHeading(top: Boolean) {
         style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
         maxLines = 1,
     )
-}
-
-/** The thin line between a two-column widget's columns. */
-@Composable
-private fun ColumnDivider() {
-    Spacer(GlanceModifier.width(8.dp))
-    Box(GlanceModifier.width(1.dp).fillMaxHeight().background(GlanceTheme.colors.outline)) {}
-    Spacer(GlanceModifier.width(8.dp))
 }
 
 class AgendaTasksWidgetReceiver : GlanceAppWidgetReceiver() {

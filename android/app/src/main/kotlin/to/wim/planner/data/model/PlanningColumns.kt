@@ -40,8 +40,9 @@ object PlanningColumns {
 
     /**
      * [days] (from [Agenda.upcoming]) as [columns] columns of at most [heightDp] each, filled in
-     * order: the first column, then the next. A day that runs on into the next column gets its
-     * heading again there; a heading never ends a column on its own. What doesn't fit is left out.
+     * order: the first column, then the next. A day that runs on into the next column just
+     * continues there, without its heading again (Wim, 2026-12-05); a heading never ends a column
+     * on its own. What doesn't fit is left out.
      */
     fun flow(days: List<Pair<LocalDate, List<AgendaItem>>>, columns: Int, heightDp: Float, fontScale: Float = 1f): List<List<Line>> {
         val result = List(columns) { mutableListOf<Line>() }
@@ -70,9 +71,7 @@ object PlanningColumns {
             for (item in items) {
                 val line = Line.Item(day, item)
                 if (!fits(line)) {
-                    if (!nextColumn()) return result
-                    add(heading)
-                    if (!fits(line)) return result
+                    if (!nextColumn() || !fits(line)) return result
                 }
                 add(line)
             }

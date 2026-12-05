@@ -28,11 +28,12 @@ class PlanningColumnsTest {
     }
 
     @Test
-    fun `a day that runs on into the next column gets its heading again`() {
-        val days = listOf(today to listOf(item("a"), item("b"), item("c")))
+    fun `a day that runs on into the next column continues without its heading again`() {
+        val days = listOf(today to listOf(item("a"), item("b"), item("c"), item("d")), today.plusDays(1) to listOf(item("e")))
         val cols = PlanningColumns.flow(days, 2, 110f)
         assertEquals(listOf("# 5", "a", "b"), keys(cols[0]))
-        assertEquals(listOf("# 5", "c"), keys(cols[1]))
+        // c and d (42 each) on top, then the next day's heading with e no longer fits.
+        assertEquals(listOf("c", "d"), keys(cols[1]))
     }
 
     @Test
