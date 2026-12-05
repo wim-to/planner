@@ -82,7 +82,6 @@
     <string name="field_deadline_time">Ora</string>
     <string name="field_status">Stato</string>
     <string name="field_people">Persone</string>
-    <string name="field_where">Luogo</string>
     <string name="field_description_required">Serve una descrizione</string>
     <string name="error_end_before_start">La fine è prima dell’inizio.</string>
     <string name="invitation">Invito</string>

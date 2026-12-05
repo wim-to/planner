@@ -214,7 +214,6 @@ export default {
 
   'quickAdd.needList': 'Choose a ClickUp list to create a task in.',
   'quickAdd.done': 'Task created',
-  'quickAdd.where': 'Add to',
   'quickAdd.noTarget': 'First add a Notion database, ClickUp list or Google Tasks list to a project.',
 
   'slot.noCalendar': 'First choose a calendar for time slots in Settings.',

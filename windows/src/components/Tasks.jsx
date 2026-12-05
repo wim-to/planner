@@ -568,7 +568,7 @@ export function TaskForm({ title, onTitle: setTitle, start = null, end = null, m
       <Field label={t('task.title')}>
         <input ref={titleRef} className="input" value={title} onChange={(e) => setTitle(e.target.value)} required />
       </Field>
-      <Field label={t('quickAdd.where')}>
+      <Field label={t('task.project')}>
         <select className="input" value={choice} onChange={(e) => setChoice(e.target.value)}>
           {options.map((o) => (
             <option key={o.value} value={o.value}>

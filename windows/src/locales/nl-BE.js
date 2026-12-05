@@ -214,7 +214,6 @@ export default {
 
   'quickAdd.needList': 'Kies een ClickUp-lijst om een taak in te maken.',
   'quickAdd.done': 'Taak gemaakt',
-  'quickAdd.where': 'Toevoegen aan',
   'quickAdd.noTarget': 'Voeg eerst een Notion-database, ClickUp-lijst of Google Tasks-lijst toe aan een project.',
 
   'slot.noCalendar': 'Kies eerst een agenda voor tijdsloten in Instellingen.',

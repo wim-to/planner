@@ -214,7 +214,6 @@ export default {
 
   'quickAdd.needList': 'Elige una lista de ClickUp donde crear la tarea.',
   'quickAdd.done': 'Tarea creada',
-  'quickAdd.where': 'Añadir a',
   'quickAdd.noTarget': 'Primero añade una base de datos de Notion, una lista de ClickUp o una lista de Google Tasks a un proyecto.',
 
   'slot.noCalendar': 'Primero elige un calendario para las franjas horarias en Ajustes.',

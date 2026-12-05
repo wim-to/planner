@@ -803,7 +803,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         }
         SheetRow(Icons.Outlined.FolderOpen) {
             ChoiceField(
-                label = stringResource(R.string.field_where),
+                label = stringResource(R.string.field_project),
                 value = target?.let { "${it.first.name}: ${it.second.title}" }.orEmpty(),
                 options = targets,
                 optionLabel = { "${it.first.name}: ${it.second.title}" },
