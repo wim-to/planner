@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DONE_VALUE, doneChosen, entryFacets, facetChoices, filterOn, linkedMap, missingLinked, normalizeFilter, notionFacets, pageKey, passes, relationKeys, taskFacets, tasksByProject, toggleValue } from './facets.js';
+import { DONE_VALUE, doneChosen, entryFacets, facetChoices, filterOn, linkedMap, missingLinked, normalizeFilter, notionFacets, pageKey, passes, notionStatuses, taskFacets, tasksByProject, toggleValue } from './facets.js';
 
 const notionTask = {
   src: 'notion',
@@ -100,11 +100,20 @@ test('a time entry filters on the status and properties of the Notion task it is
   assert.deepEqual(missingLinked([e1, e2, e3, { source: 'toggl', taskIds: ['x'] }], linked), ['eeee']);
 });
 
-test('a Notion relation is a filter on the related pages, by key', () => {
-  const props = { Klant: { type: 'relation', relation: [{ id: 'AAAA-bbbb' }, { id: 'cccc' }] }, Leeg: { type: 'relation', relation: [] } };
-  assert.deepEqual(notionFacets(props), [['rel:Klant', 'aaaabbbb'], ['rel:Klant', 'cccc']]);
-  const task = { src: 'notion', id: 't1', acct: '2', properties: props };
-  const keys = relationKeys([task], taskFacets, (x) => x.acct);
-  assert.deepEqual([...keys], [['aaaabbbb', '2'], ['cccc', '2']]);
-  assert.equal(passes(task, { 'rel:Klant': ['cccc'] }, taskFacets), true);
+test('a Notion relation is no filter, and an old relation filter is dropped', () => {
+  const props = { Klant: { type: 'relation', relation: [{ id: 'AAAA-bbbb' }] }, Soort: { type: 'select', select: { name: 'Overleg' } } };
+  assert.deepEqual(notionFacets(props), [['prop:Soort', 'Overleg']]);
+  assert.deepEqual(normalizeFilter({ 'rel:Klant': ['aaaabbbb'], status: ['Bezig'] }), { status: ['Bezig'] });
+});
+
+test('the status filter offers every Notion status in Notion\'s order, complete ones only where they load', () => {
+  const schema = { props: [{ type: 'status', name: 'Status', options: [{ id: 'a', name: 'Niet gestart' }, { id: 'b', name: 'In uitvoering' }, { id: 'c', name: 'On hold' }, { id: 'd', name: 'Gereed' }], groups: [{ name: 'To-do', optionIds: ['a'] }, { name: 'In progress', optionIds: ['b'] }, { name: 'Complete', optionIds: ['c', 'd'] }] }] };
+  const open = [{ sources: [{ type: 'notion', db: 'db1' }] }];
+  const all = [{ sources: [{ type: 'notion', db: 'db1', openOnly: false }] }];
+  assert.deepEqual(notionStatuses(open, { db1: schema }), ['Niet gestart', 'In uitvoering']);
+  assert.deepEqual(notionStatuses(all, { db1: schema }), ['Niet gestart', 'In uitvoering', 'On hold', 'Gereed']);
+  assert.deepEqual(notionStatuses(open, {}), []);
+  const items = [{ src: 'notion', properties: { Status: { type: 'status', status: { name: 'In uitvoering' } } } }];
+  const status = facetChoices(items, taskFacets, {}, { status: ['Niet gestart', 'In uitvoering'] }).find((c) => c.id === 'status');
+  assert.deepEqual(status.values, [{ value: 'Niet gestart', count: 0 }, { value: 'In uitvoering', count: 1 }]);
 });

@@ -66,12 +66,10 @@ import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
-import to.wim.planner.ui.components.ConnectedChoice
 import to.wim.planner.ui.components.tile
 import to.wim.planner.ui.theme.AppShapes
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.ColumnScope
-import to.wim.planner.ui.components.DatePickerButton
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.hexColor
@@ -118,7 +116,7 @@ fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpe
     }
     LazyColumn(modifier, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "period") {
-            PeriodBar(view.timePeriod, firstDay, endDay.minusDays(1), Format.duration(result.total, hour), vm)
+            PeriodBar(view.timePeriod, firstDay, endDay.minusDays(1), Format.duration(result.total, hour))
         }
         val errors = board.errors.values.toList()
         if (errors.isNotEmpty()) {
@@ -151,38 +149,22 @@ fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpe
     }
 }
 
-/** The period choice, the two days of "Aangepast", the days shown and the grand total. */
+/** The grand total and the days it covers; the period is chosen in Tijd's filter (Wim, 2026-12-05). */
 @Composable
-private fun PeriodBar(period: TimePeriod, first: java.time.LocalDate, last: java.time.LocalDate, total: String, vm: PlannerViewModel) {
-    val kinds = listOf(TimePeriod.Kind.WEEK to R.string.period_week, TimePeriod.Kind.MONTH to R.string.period_month, TimePeriod.Kind.CUSTOM to R.string.period_custom)
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // The total leads: it is what this screen is opened for. The days it covers sit under it.
-        val totalLabel = stringResource(R.string.period_total)
-        Column(Modifier.padding(start = 16.dp, top = 8.dp)) {
-            Text(
-                total,
-                style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
-                modifier = Modifier.semantics { contentDescription = "$totalLabel: $total" },
-            )
-            Text(
-                Format.dayMedium(first) + " – " + Format.dayMedium(last),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        ConnectedChoice(
-            options = kinds,
-            selected = kinds.first { it.first == period.kind },
-            optionLabel = { stringResource(it.second) },
-            // Aangepast starts from the days shown now, so the dates only need a small change.
-            onChoose = { (kind, _) -> vm.setTimePeriod(if (kind == TimePeriod.Kind.CUSTOM) TimePeriod(kind, first, last) else TimePeriod(kind)) },
+private fun PeriodBar(period: TimePeriod, first: java.time.LocalDate, last: java.time.LocalDate, total: String) {
+    // The total leads: it is what this screen is opened for. The days it covers sit under it.
+    val totalLabel = stringResource(R.string.period_total)
+    Column(Modifier.padding(start = 16.dp, top = 8.dp)) {
+        Text(
+            total,
+            style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+            modifier = Modifier.semantics { contentDescription = "$totalLabel: $total" },
         )
-        if (period.kind == TimePeriod.Kind.CUSTOM) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                DatePickerButton(stringResource(R.string.period_from), first, Format.dayMedium(first), { d -> vm.setTimePeriod(period.copy(from = d)) })
-                DatePickerButton(stringResource(R.string.period_to), last, Format.dayMedium(last), { d -> vm.setTimePeriod(period.copy(to = d)) })
-            }
-        }
+        Text(
+            if (period.kind == TimePeriod.Kind.ALL) stringResource(R.string.period_all) else Format.dayMedium(first) + " – " + Format.dayMedium(last),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

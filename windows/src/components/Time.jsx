@@ -4,16 +4,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, Folder16Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
-import { clock, hhmm, sameDay } from '../lib/dates.js';
-import { DateInput, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
+import { clock, hhmm, parseYMD, sameDay, ymd } from '../lib/dates.js';
+import { DateInput, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
 import { currentRunning, recentList, runningTimers, startAt } from '../lib/timeTracking.js';
 import { groupByProject } from '../lib/timeGroups.js';
-import { canTrackTime } from '../lib/newKinds.js';
+import { canTrackTime, timerLinkable } from '../lib/newKinds.js';
 import { filterActive } from '../lib/projectFilter.js';
 import { entryFacets, filterOn, passes } from '../lib/facets.js';
-import { periodRange, timeColumns } from '../lib/timePeriod.js';
+import { periodChanged, periodRange, timeColumns } from '../lib/timePeriod.js';
 import { TOGGL_EDIT_URL, scopeProjects, startProjectId } from '../lib/toggl.js';
-import { addDays, ymd } from '../lib/dates.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
 import { mergeLoadErrors, timeBoardState } from '../lib/emptyStates.js';
@@ -264,43 +263,24 @@ function RecentEntries() {
 function TimeBar({ total }) {
   const t = useT();
   const dur = useDuration();
+  const locale = useLocale();
   const period = useStore((s) => s.device.timePeriod);
-  const weekStart = useStore((s) => s.settings.weekStart);
-  const setTimePeriod = useStore((s) => s.setTimePeriod);
   const openPanel = useStore((s) => s.openPanel);
   const projects = useStore((s) => s.settings.projects);
   const hidden = useStore((s) => s.device.timeHidden);
   const canTrack = useStore((s) => canTrackTime(s.settings.projects, s.accounts));
   const facetFilter = useStore((s) => s.device.timeFilter);
-  const active = filterActive(hidden, projects) || filterOn(facetFilter);
+  const active = filterActive(hidden, projects) || filterOn(facetFilter) || periodChanged(period);
   const title = t('filter.time');
-  const pick = (kind) => {
-    if (kind !== 'custom') return setTimePeriod({ kind });
-    // Aangepast starts from the days shown now, so the dates only need a small change.
-    const r = periodRange(period, new Date(), weekStart);
-    return setTimePeriod({ kind: 'custom', from: ymd(r.from), to: ymd(addDays(r.to, -1)) });
-  };
-  const setDay = (key, value) => value && setTimePeriod({ ...period, [key]: value });
+  // The period is chosen in Tijd's filter (Wim, 2026-12-05); the bar names it.
+  const label =
+    period.kind === 'custom'
+      ? `${fmtDate(parseYMD(period.from), locale)} – ${fmtDate(parseYMD(period.to), locale)}`
+      : t(`period.${period.kind}`);
   return (
     <div className="board-bar time-head">
       <h2>{t('main.time')}</h2>
-      <Segmented
-        label={t('period.label')}
-        value={period.kind}
-        options={[
-          ['week', t('period.week')],
-          ['month', t('period.month')],
-          ['custom', t('period.custom')],
-        ]}
-        onChange={pick}
-      />
-      {period.kind === 'custom' && (
-        <span className="row period-dates" style={{ gap: 4 }}>
-          <DateInput aria-label={t('period.from')} value={period.from} max={period.to} onChange={(v) => setDay('from', v)} style={{ width: 'auto' }} />
-          <span aria-hidden="true">–</span>
-          <DateInput aria-label={t('period.to')} value={period.to} min={period.from} onChange={(v) => setDay('to', v)} style={{ width: 'auto' }} />
-        </span>
-      )}
+      <span className="muted period-label">{label}</span>
       <span className="grow bar-gap" />
       <span className="grand-total">
         <span className="muted">{t('period.total')}</span> <strong>{dur(total)}</strong>
@@ -639,11 +619,26 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
     return (task && projects.some((p) => p.id === task.projectId) && task.projectId) || (projects.some((p) => p.id === last) && last) || (projects[0] || {}).id || '';
   });
   const [opdracht, setOpdracht] = useState('');
+  // The task the timer is linked to: from the task's panel, or picked here (Wim, 2026-12-05).
+  const [taskKey, setTaskKey] = useState(task ? task.key : '');
+  const tasksMap = useStore((s) => s.tasks);
+  const linkable = useMemo(() => timerLinkable(Object.values(tasksMap).flatMap((v) => v.list), projectId), [tasksMap, projectId]);
+  const linked = linkable.find((x) => x.key === taskKey) || (task && task.key === taskKey && task.projectId === projectId ? task : null);
+  const pickTask = (key) => {
+    const next = linkable.find((x) => x.key === key) || null;
+    // An empty description, or the last task's title, becomes the picked task's title.
+    if (!description.trim() || (linked && description === linked.title)) setDescription(next ? next.title : '');
+    setTaskKey(key);
+  };
   const [busy, run] = useBusy();
   // "Starttijd" shows the current time until it is changed; untouched, the timer starts now.
   const [since, setSince] = useState('');
   const now = useStore((s) => s.now);
   const clockNow = hhmm(new Date(now));
+  // "Datum": today until another day is picked, as on the edit panel.
+  const today = ymd(new Date(now));
+  const [day, setDay] = useState('');
+  const startOf = () => (since || day ? startAt(since, new Date(), day) : null);
   const project = projects.find((p) => p.id === projectId);
   const options = useOpdrachtOptions(project);
   const info = useExtraDefs(projectId);
@@ -671,11 +666,11 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
     e.preventDefault();
     run(async () => {
       if (toggl) {
-        if (await startTogglTimer({ projectId, description, togglProjectId: tg.togglProjectId ? Number(tg.togglProjectId) : null, taskId: tg.taskId ? Number(tg.taskId) : null, billable: tg.touched || tg.loaded ? tg.billable : undefined, start: since ? startAt(since) : undefined })) onDone();
+        if (await startTogglTimer({ projectId, description, togglProjectId: tg.togglProjectId ? Number(tg.togglProjectId) : null, taskId: tg.taskId ? Number(tg.taskId) : null, billable: tg.touched || tg.loaded ? tg.billable : undefined, start: startOf() || undefined })) onDone();
         return;
       }
       if (!info) return;
-      if (await startTimer({ projectId, description, task, start: since ? startAt(since) : null, opdrachtId: opdracht || (options && options.length === 1 ? options[0].id : null), extraValues: extra })) onDone();
+      if (await startTimer({ projectId, description, task: linked, start: startOf(), opdrachtId: opdracht || (options && options.length === 1 ? options[0].id : null), extraValues: extra })) onDone();
     });
   };
   return (
@@ -692,6 +687,19 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
             ))}
           </select>
         </Field>
+        {!toggl && (linkable.length > 0 || linked) && (
+          <Field label={t('kind.task')}>
+            <select className="input" value={linked ? linked.key : ''} onChange={(e) => pickTask(e.target.value)}>
+              <option value="">{t('toggl.noTask')}</option>
+              {linked && !linkable.includes(linked) && <option value={linked.key}>{linked.title}</option>}
+              {linkable.map((x) => (
+                <option key={x.key} value={x.key}>
+                  {x.title}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         {toggl && <TogglFields key={projectId} cfg={project.toggl} acct={project.toggl.acct || '0'} value={tg} onChange={(v) => setTg({ ...v, touched: true })} onProjects={defaultTg} />}
         {project && project.time && project.time.opdracht && (
           <Field label={t('time.opdracht')}>
@@ -705,9 +713,14 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
             </select>
           </Field>
         )}
-        <Field label={t('timer.startedAt')}>
-          <TimeInput style={{ width: 'auto', alignSelf: 'flex-start' }} size={10} step={60} value={since || clockNow} onChange={setSince} />
-        </Field>
+        <div className="grid2">
+          <Field label={t('event.date')}>
+            <DateInput value={day || today} max={today} onChange={(v) => setDay(v && v !== today ? v : '')} />
+          </Field>
+          <Field label={t('timer.startedAt')}>
+            <TimeInput style={{ width: 'auto', alignSelf: 'flex-start' }} size={10} step={60} value={since || clockNow} onChange={setSince} />
+          </Field>
+        </div>
         {!toggl && <ExtraFields info={info} values={extra} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />}
         <PanelActions>
           <button type="submit" form="timer-form" className="btn primary" disabled={busy || !projectId || (!toggl && !info)} aria-busy={busy || undefined}>

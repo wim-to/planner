@@ -128,6 +128,14 @@ test('a typed start time is the latest such moment not after now', () => {
   assert.deepEqual(startAt('23:00', now), new Date(2026, 10, 27, 23, 0));
 });
 
+test('a picked start day is that day at the time, never later than now', () => {
+  const now = new Date(2026, 10, 28, 10, 30);
+  assert.deepEqual(startAt('14:00', now, '2026-11-26'), new Date(2026, 10, 26, 14, 0));
+  assert.deepEqual(startAt('', now, '2026-11-26'), new Date(2026, 10, 26, 10, 30));
+  assert.equal(startAt('', now, '2026-11-30'), now);
+  assert.deepEqual(startAt('23:00', now, '2026-11-28'), new Date(2026, 10, 27, 23, 0));
+});
+
 test('a chosen stop time is the first such moment after the start', () => {
   const start = new Date(2026, 10, 28, 22, 0);
   const now = new Date(2026, 10, 29, 9, 0);

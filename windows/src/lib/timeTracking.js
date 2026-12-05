@@ -314,8 +314,15 @@ export function deleteConfirmKeys(entry) {
 
 /** "HH:MM" as the latest such moment not after `now`: a start time typed for a new timer. Empty
  *  means now. A time later than now is yesterday (the timer started before midnight). */
-export function startAt(hhmm, now = new Date()) {
+export function startAt(hhmm, now = new Date(), day = '') {
   const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || '');
+  // A day picked by hand (the "Datum" field): that day at the time, never later than now.
+  const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day || '');
+  if (dm) {
+    const d = new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), m ? Number(m[1]) : now.getHours(), m ? Number(m[2]) : now.getMinutes());
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (d.getFullYear() !== today.getFullYear() || d.getMonth() !== today.getMonth() || d.getDate() !== today.getDate()) return d > now ? now : d;
+  }
   if (!m) return now;
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Number(m[1]), Number(m[2]));
   if (d > now) d.setDate(d.getDate() - 1);

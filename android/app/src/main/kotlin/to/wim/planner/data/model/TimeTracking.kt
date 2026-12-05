@@ -210,8 +210,11 @@ object TimeTracking {
     /**
      * "Starttijd" of a new timer: the latest moment at [minuteOfDay] not after [now]. Null (left
      * empty) means now; a time later than now is yesterday (the timer started before midnight).
+     * A [day] other than today is that day at the time.
      */
-    fun startAt(minuteOfDay: Int?, now: Long, zone: ZoneId): Long {
+    fun startAt(minuteOfDay: Int?, now: Long, zone: ZoneId, day: java.time.LocalDate? = null): Long {
+        // A day picked by hand (the "Datum" row): that day at the time, never later than now.
+        if (day != null && day != Dates.dayOf(now, zone)) return minOf(now, Dates.at(day, minuteOfDay ?: Dates.minuteOfDay(now, zone), zone))
         if (minuteOfDay == null) return now
         val today = Dates.at(Dates.dayOf(now, zone), minuteOfDay, zone)
         return if (today > now) Dates.at(Dates.dayOf(now, zone).minusDays(1), minuteOfDay, zone) else today

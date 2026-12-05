@@ -3,6 +3,7 @@
 import { normalizeDates } from "./taskRange.js";
 
 import { filterOn as facetsOn } from "./facets.js";
+import { periodChanged } from "./timePeriod.js";
 
 /** Whether Taken's filters (projects, dates, properties) differ from their start. */
 export function tasksChanged(device) {
@@ -18,15 +19,19 @@ export function tasksChanged(device) {
     );
 }
 
-/** Whether Tijd's filters (projects, properties) differ from their start. */
+/** Whether Tijd's filters (projects, period, properties) differ from their start (this week). */
 export function timeChanged(device) {
-    return (device.timeHidden || []).length > 0 || facetsOn(device.timeFilter);
+    return (
+        (device.timeHidden || []).length > 0 ||
+        facetsOn(device.timeFilter) ||
+        periodChanged(device.timePeriod)
+    );
 }
 
 /** The device values that put Taken's (`tab` 'tasks') or Tijd's ('time') filters back at their start. */
 export function resetPatch(tab) {
     return tab === "time"
-        ? { timeHidden: [], timeFilter: {} }
+        ? { timeHidden: [], timeFilter: {}, timePeriod: { kind: "week" } }
         : {
               tasksHidden: [],
               tasksFilter: {},

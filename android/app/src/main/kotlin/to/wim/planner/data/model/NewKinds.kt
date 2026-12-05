@@ -53,6 +53,10 @@ object NewKinds {
      */
     fun timerTask(task: Task?, timeProjectIds: Collection<String>): Task? = task?.takeIf { it.projectId in timeProjectIds }
 
+    /** The tasks a new timer of [projectId] can be linked to: the project's Notion tasks (a time entry links only to a Notion page). */
+    fun timerLinkable(tasks: List<Task>, projectId: String?): List<Task> =
+        if (projectId == null) emptyList() else tasks.filter { it.projectId == projectId && it.kind == SourceKind.NOTION }
+
     /** The range a picked time stands for: one hour from [start], as a new event. */
     fun pickedRange(start: Long): Pair<Long, Long> = start to start + Dates.HOUR
 

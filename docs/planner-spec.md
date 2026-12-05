@@ -282,7 +282,12 @@ and a calendar uses the first account that lists it (the main account first, the
 accounts in their order). Its colour comes from the account that owns it (its primary calendar,
 else an `owner` listing, else that first account), since Google keeps a colour per account and the
 owner's is the one people change (2026-12-05). Windows/web load the calendar list on every refresh,
-as Android, so a colour or name changed in Google shows without a restart. `cal`, `slotCal` and the meeting links keep plain calendar ids. Google
+as Android, so a colour or name changed in Google shows without a restart. A colour changed in
+Planner (Settings, Agenda's) is written to Google (Wim, 2026-12-05): `PATCH
+users/me/calendarList/<id>?colorRgbFormat=true` with `backgroundColor` and a black or white
+`foregroundColor`, through the account the calendar uses; Planner's own `cal.<id>.color` is then
+dropped. Only the Verjaardagen calendar and phone calendars keep their colour in Planner's
+settings (Google holds none for them). A failed write puts the old colour back and says so. `cal`, `slotCal` and the meeting links keep plain calendar ids. Google
 Tasks sources carry the `acct` of the extra account (`"main"` or no `acct` = the main account).
 A meeting link whose calendar is not in the loaded calendar list (its Google account failed to
 load, or is not connected on this device) is left alone: its event is not looked up and the link
@@ -503,12 +508,16 @@ running entries as stopped (Toggl stops them itself).
   time entry pages (not the timer's own status) and, the same as Taken, the status and properties
   of the Notion task each entry is logged on (Wim, 2026-12-04): from the tasks Taken loaded, else
   read from the task page itself (at most 60 pages a time, kept until a refresh). Notion
-  **relation** properties are filters too (Wim, 2026-12-04), in Taken and Tijd: the property's name
-  with the related pages' titles (read from those pages, "…" until known). Taken's filter has a **date filter** (Wim,
+  **relation** properties are no filters (Wim, 2026-12-05). Tijd's filter starts with the period:
+  Deze week, Deze maand, Altijd or Aangepast (from and to day), as Taken's date filter; Wissen
+  sets it back to Deze week. Taken's filter has a **date filter** (Wim,
   2026-12-03, device-only): Deadline or Planning, and Alle, Voorbij, Vandaag, Deze week, Volgende
   week, Deze maand, Zonder datum or Aangepast (from and to day). Complete tasks, from sources
   with "Alleen onvoltooide taken" switched off, show only when Taken's status filter picks their
-  status (Google Tasks: "Voltooid"; no separate switch, Wim 2026-12-03), in a last bucket "Voltooid". The calendar and reminders never show complete
+  status (Google Tasks: "Voltooid"; no separate switch, Wim 2026-12-03), in a last bucket "Voltooid".
+  The status filter lists every status of the Notion databases (their schema), not only the
+  ones the loaded tasks have and not the groups (Wim, 2026-12-05); complete ones only for a
+  source that loads complete tasks. The calendar and reminders never show complete
   tasks. The Kalender sidebar has no "+" (Taken's tab keeps its "Nieuwe taak").
   **Nothing to show** (Windows/web, 2026-12-03; `lib/emptyStates.js`): Taken says why. Still
   loading: "Laden…"; no task source in any project: a line on what to add and the button "Naar
@@ -661,7 +670,10 @@ running entries as stopped (Toggl stops them itself).
   led by an icon as in the event editor);
   adding closes the form and confirms it in a snackbar (Windows/web: a toast), as making an
   appointment, a time slot or a timer does (Wim, 2026-12-05); a failure shows and keeps the form. Timer: without a
-  chosen time it starts now (omschrijving, project (also Toggl projects), "Starttijd" (shows the current time until changed), extra
+  chosen time it starts now (omschrijving, project (also Toggl projects), the linked task (a Notion
+  task of the project, picked by title; its title fills an empty omschrijving; Wim, 2026-12-05),
+  "Datum" and "Starttijd" (show today and the current time until changed; a past day starts the
+  timer then, never later than now), opdracht, extra
   fields (not for Toggl), filled with their default values; the same on every platform); with a
   chosen time it records that range as a stopped entry (omschrijving, project, date, start, end).
   The only other ones are Taken's "Nieuwe taak" and Tijd's "Timer starten" buttons (Wim,
@@ -709,8 +721,10 @@ running entries as stopped (Toggl stops them itself).
   entry, also without an end (it then takes no time). The same on every platform (2026-12-03).
 - **Tijd** (Wim, 2026-12-03, every platform): a board with a column (Android: a block) per project
   that tracks time, in the order of Settings, entries without a project last. Above it the period:
-  **Week**, **Maand** or **Aangepast** (from and to day; it starts from the days shown before),
-  kept on the device, with the total of the period. Each column shows the project colour, name and
+  **Deze week**, **Deze maand**, **Altijd** or **Aangepast** (from and to day), chosen in Tijd's
+  filter (Wim, 2026-12-05) and kept on the device; the bar above the board shows the period and its
+  total. Toggl gives at most about three months back, so Altijd shows Toggl entries of the last 89
+  days. Each column shows the project colour, name and
   total, and its entries (running first, then newest first) with description, a Notion or Toggl
   mark, date, start–end ("nu" while running), duration and the actions: stop when running, else ▶
   (start again), open (with the "Openen in Notion" switch) and delete (with the delete switch). Entries
@@ -779,7 +793,11 @@ running entries as stopped (Toggl stops them itself).
   All Bearer = Google access token. Android never shows it and keeps the `calsync` key untouched.
 - **Notifications** (Wim, 2026-11-28). Android and Windows (Electron notifications); the web only
   while the page is open. Settings section "Meldingen":
-  - **Verjaardagen** (first, and only while a Verjaardagen calendar is on; Wim, 2026-12-05):
+  - **Afspraken** (first, Wim 2026-12-05; then Verjaardagen, Taken, Timer): switch "Afspraken en tijdsloten", one global switch (default on). When on, Planner follows each
+    event's own Google reminders (`reminders.useDefault` → that calendar's `defaultReminders`
+    from `calendarList`; method `popup` only), for visible calendars only. A link "Herinneringen
+    aanpassen in Google Agenda" opens https://calendar.google.com/calendar/r/settings.
+  - **Verjaardagen** (second, and only while a Verjaardagen calendar is on; Wim, 2026-12-05):
     Google does not give its own birthday notification setting to apps (a birthday comes with
     `reminders.useDefault: false` and no overrides, checked 2026-12-05), so Planner has its own:
     switch "Melding bij verjaardagen" (default on), then a list of up to 5 notifications, each
@@ -791,10 +809,6 @@ running entries as stopped (Toggl stops them itself).
     reminders in Google uses those instead. Keys in `notify`: `birthdays`, `birthdayAlerts`
     (`[{days, time}]`). The text says Vandaag / Morgen / Over n dagen. The Afspraken switch does not
     cover birthdays.
-  - **Afspraken en tijdsloten**: one global switch (default on). When on, Planner follows each
-    event's own Google reminders (`reminders.useDefault` → that calendar's `defaultReminders`
-    from `calendarList`; method `popup` only), for visible calendars only. A link "Herinneringen
-    aanpassen in Google Agenda" opens https://calendar.google.com/calendar/r/settings.
   - **Taken**: switch "Melding bij planning" (at the planned start, minus the lead time) and
     switch "Melding bij deadline"; "Vooraf": Op het moment zelf / 5 / 10 / 15 / 30 min / 1 uur /
     1 dag (default 15 min, applies to timed items); "Om … bij een hele dag" time picker (default
