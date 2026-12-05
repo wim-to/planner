@@ -41,6 +41,7 @@ A small Cloudflare Worker run for this app (`worker/`).
 - **Changes made without a connection**, until they are sent to Google, Notion or ClickUp (then they are removed): in the same place, on this device only.
 - **Signing out of your main Google account** on a device removes that account's copy of the two synced documents, the copy of what was last loaded, the changes that still waited to be sent from that device and the device's own choices that name that account's projects (such as the project you last started a timer for). The documents on the server stay, for your other devices and your next sign-in.
 - **Reminders** (Meldingen) are worked out and shown on your own device. They send nothing.
+- **Calendar files and links you open with Planner** (an .ics file, a Google Calendar or Outlook "add to calendar" link, or one dropped on or pasted into the app) are read on your device only to fill in the new appointment; Planner keeps nothing of them. Only the appointments you then save go to Google Calendar. A webcal:// link opens Google Calendar's own subscribe page in your browser; Planner itself does not fetch the feed.
 
 The Windows uninstaller keeps your settings folder, so a reinstall picks up where you left off; delete the folder above to remove them.
 
@@ -68,7 +69,7 @@ pass-through.
   them anywhere: they stay on the phone, apart from the copy of what was last loaded.
 - **A timer from the PC or the website** arrives as a push message and only changes the timer
   notification and the widgets on the phone; nothing is written to Notion for it.
-- **Sharing to Planner:** text you share from another app is only used to fill in the new task.
+- **Sharing to Planner:** text you share from another app is only used to fill in the new task (a calendar link or file the new appointment).
 
 Permissions:
 

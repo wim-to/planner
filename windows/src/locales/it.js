@@ -139,6 +139,13 @@ export default {
   'invite.bodyNew': 'Vuoi che Google invii un invito via email agli invitati?',
   'invite.bodyChanged': 'Hai aggiunto o rimosso invitati. Vuoi che Google invii loro un’email (un invito ai nuovi, un annullamento a quelli rimossi)?',
   'event.description': 'Descrizione',
+  'event.location': 'Luogo',
+  'event.repeats': 'Si ripete',
+  'import.title': 'Aggiungi eventi',
+  'import.add': 'Aggiungi {n}',
+  'import.none': 'Nessun evento trovato',
+  'import.notFound': 'Evento non trovato',
+  'import.added': 'Eventi aggiunti: {n}',
   'event.openGoogle': 'Apri in Google Calendar',
 
   'rsvp.yes': 'Sì',

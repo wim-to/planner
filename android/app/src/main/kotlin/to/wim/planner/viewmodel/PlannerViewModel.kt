@@ -1,8 +1,10 @@
 package to.wim.planner.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -15,6 +17,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import to.wim.planner.PlannerApp
 import to.wim.planner.data.api.EventDraft
@@ -27,6 +31,9 @@ import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.AuthServer
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.CalendarImport
+import to.wim.planner.data.model.CalendarLink
+import to.wim.planner.data.model.ImportedEvent
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.LoadedSpan
 import to.wim.planner.data.model.Plan
@@ -191,6 +198,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** Text shared to Planner (title, link): opens the new task dialog. */
     private val _shared = MutableStateFlow<Pair<String, String?>?>(null)
     val shared: StateFlow<Pair<String, String?>?> = _shared.asStateFlow()
+
+    /** A calendar file or link opened with or shared to Planner, waiting for the screen to show it. */
+    private val _calendarOpen = MutableStateFlow<CalendarOpen?>(null)
+    val calendarOpen: StateFlow<CalendarOpen?> = _calendarOpen.asStateFlow()
 
     private var pollJob: Job? = null
     private var pausedAt: Long? = null
@@ -498,10 +509,17 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         _openTarget.value = null
     }
 
-    /** "Delen naar Planner": the first link in [text] becomes the task's link, the rest its title. */
+    /**
+     * "Delen naar Planner": a calendar link opens that event or a new one filled in; otherwise the
+     * first link in [text] becomes the task's link, the rest its title.
+     */
     fun share(text: String?, subject: String?) {
         val t = text?.trim().orEmpty()
         if (t.isEmpty() && subject.isNullOrBlank()) return
+        CalendarImport.findLink(t, zone)?.let {
+            openCalendarLink(it)
+            return
+        }
         val link = Regex("https?://\\S+").find(t)?.value
         val rest = (link?.let { t.replace(it, "") } ?: t).trim()
         _shared.value = (subject?.takeIf { it.isNotBlank() } ?: rest.ifEmpty { link.orEmpty() }).take(200) to link
@@ -509,6 +527,72 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun consumeShared() {
         _shared.value = null
+    }
+
+    /** An .ics file opened with or shared to Planner: one event opens the new-event form, several the list to add. */
+    fun importIcs(text: String?) {
+        val events = CalendarImport.parseIcs(text, zone)
+        if (events.isEmpty()) {
+            _notices.tryEmit(Notice.ImportNone)
+            return
+        }
+        _calendarOpen.value = CalendarOpen.New(events)
+    }
+
+    /** Reads an opened or shared calendar file (at most 1 MB) off the main thread, then [importIcs]. */
+    fun importIcsFile(uri: Uri) {
+        viewModelScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        while (out.size() <= CalendarImport.MAX_BYTES) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                        }
+                        if (out.size() > CalendarImport.MAX_BYTES) null else out.toString(Charsets.UTF_8.name())
+                    }
+                }.getOrNull()
+            }
+            importIcs(text)
+        }
+    }
+
+    /** A webcal, Google Calendar or Outlook link opened with or shared to Planner. */
+    fun openCalendarLink(url: String?) {
+        when (val link = CalendarImport.parseLink(url, zone)) {
+            is CalendarLink.Events -> _calendarOpen.value = CalendarOpen.New(link.events)
+            is CalendarLink.Subscribe -> _calendarOpen.value = CalendarOpen.Subscribe(link.url)
+            is CalendarLink.Existing -> viewModelScope.launch {
+                // The calendars may still be loading when Planner was started by the link.
+                withTimeoutOrNull(15_000) { repo.state.first { it.data.calendars.isNotEmpty() } }
+                val ev = repo.findEvent(link.eventId, link.calendarId)
+                if (ev == null) _notices.emit(Notice.EventNotFound) else _calendarOpen.value = CalendarOpen.Event(ev)
+            }
+            null -> Unit
+        }
+    }
+
+    fun consumeCalendarOpen() {
+        _calendarOpen.value = null
+    }
+
+    /** Adds the chosen events of a calendar file to [calendarId], without guests. */
+    fun addImported(calendarId: String, events: List<ImportedEvent>, done: () -> Unit) {
+        viewModelScope.launch {
+            var made = 0
+            for (e in events) {
+                val draft = EventDraft(
+                    title = e.title, start = e.start, end = e.end, allDay = e.allDay,
+                    description = e.description.ifBlank { null }, location = e.location.ifBlank { null }, recurrence = e.recurrence,
+                )
+                if (repo.createEvent(calendarId, draft, quiet = true) != null) made++
+            }
+            if (made > 0) _notices.emit(Notice.EventsAdded(made))
+            if (made == events.size) done()
+        }
     }
 
     fun undo(action: suspend () -> Unit) {
@@ -1017,4 +1101,16 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val AHEAD_WEEKS = 2L
         private const val KEY_DYNAMIC_COLOR = "dynamic_color"
     }
+}
+
+/** What a calendar file or link opens on the screen. */
+sealed interface CalendarOpen {
+    /** New events, filled in: one opens the event form, several the list to add. */
+    data class New(val events: List<ImportedEvent>) : CalendarOpen
+
+    /** An existing Google Calendar event. */
+    data class Event(val event: CalEvent) : CalendarOpen
+
+    /** Google Calendar's page to subscribe to a webcal feed, opened in the browser. */
+    data class Subscribe(val url: String) : CalendarOpen
 }

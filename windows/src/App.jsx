@@ -20,6 +20,7 @@ import { ymd } from './lib/dates.js';
 import { closeTopLayer } from './lib/layers.js';
 import { arrowsMoveCalendar } from './lib/uiHelpers.js';
 import { isDragging } from './dnd.js';
+import { MAX_BYTES, findLink, isIcsName } from './lib/calendarImport.js';
 
 function useTheme() {
   const theme = useStore((s) => s.settings.theme);
@@ -65,6 +66,7 @@ export function App() {
   }, [returning, platform]);
 
   useShortcuts({ blocked: step !== null || help, openHelp: () => setHelp(true) });
+  useCalendarDrop();
 
   if (!ready) return <p className="empty">{t('common.loading')}</p>;
   if (step !== null) return <Onboarding step={step} onChange={saveOnboarding} />;
@@ -88,6 +90,50 @@ export function App() {
       <Toasts />
     </div>
   );
+}
+
+/**
+ * An .ics file or a calendar link dropped on the window, or a calendar link pasted outside a text
+ * field: the same as opening it with Planner (store.openCalendar).
+ */
+function useCalendarDrop() {
+  useEffect(() => {
+    const open = (item) => useStore.getState().openCalendar(item);
+    const carries = (dt) => !!dt && [...(dt.types || [])].some((type) => type === 'Files' || type === 'text/uri-list');
+    const onOver = (e) => {
+      if (!carries(e.dataTransfer)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    };
+    const onDrop = async (e) => {
+      const dt = e.dataTransfer;
+      if (!carries(dt)) return;
+      e.preventDefault();
+      const file = [...(dt.files || [])].find((f) => isIcsName(f.name) || f.type === 'text/calendar');
+      if (file) {
+        if (file.size <= MAX_BYTES) open({ kind: 'ics', text: await file.text() });
+        return;
+      }
+      const link = findLink(`${dt.getData('text/uri-list')}\n${dt.getData('text/plain')}`);
+      if (link) open({ kind: 'link', url: link });
+    };
+    const onPaste = (e) => {
+      const el = e.target instanceof Element ? e.target : null;
+      if (el && (el.closest('input, textarea, select') || el.isContentEditable)) return;
+      const link = findLink(e.clipboardData ? e.clipboardData.getData('text') : '');
+      if (!link) return;
+      e.preventDefault();
+      open({ kind: 'link', url: link });
+    };
+    window.addEventListener('dragover', onOver);
+    window.addEventListener('drop', onDrop);
+    window.addEventListener('paste', onPaste);
+    return () => {
+      window.removeEventListener('dragover', onOver);
+      window.removeEventListener('drop', onDrop);
+      window.removeEventListener('paste', onPaste);
+    };
+  }, []);
 }
 
 function useShortcuts({ blocked, openHelp }) {

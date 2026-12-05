@@ -13,6 +13,8 @@ module.exports = {
   // The installer's own ID (Windows' list of installed apps).
   // Never the real app's guid: then a Dev build would replace the real app.
   nsis: { ...pkg.build.nsis, guid: '21427c51-365e-5cdc-9e81-d6f8ad16d19a', artifactName: 'Planner-Dev-Setup-${version}.${ext}' },
+  // Its own file type for .ics files, so removing the Dev build leaves the real app's in place.
+  fileAssociations: pkg.build.fileAssociations.map((a) => ({ ...a, name: 'PlannerDev.iCalendar' })),
   // The Dev build never updates itself (electron/updater.cjs) and publishes no update files.
   publish: null,
   // The packaged package.json decides the app's name at runtime, and with it the settings

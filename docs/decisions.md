@@ -1352,6 +1352,20 @@ stoppen, Taken (`AppShortcuts` on Android, `jumpTasks` and `menuItems` in `elect
 - Every action opens what already exists ("+" with a kind, the Taken tab, Stop), so there is still
   one form per action.
 
+## 2026-12-05: Calendar files and links open in Planner
+
+Wim asked that Planner "captures calendar links and files" on Android and Windows. Planner offers
+itself, it doesn't take over: Android lists it next to other apps for .ics files, webcal links and
+shared text; Google Calendar links only reach it when the user turns them on in Planner's app info
+(the domain isn't Planner's, so it can't be verified). The Windows installer adds Planner to "Open
+with" for .ics (electron-builder `fileAssociations`; a choice made before in Windows stays); webcal
+is registered at start only when no other app has it, because electron-builder's `protocols` is
+macOS-only and `setAsDefaultProtocolClient` would otherwise take it from Outlook. The Dev build has
+its own file type name so removing it leaves the real app's. A webcal feed opens Google Calendar's
+own subscribe page: the Calendar API can't subscribe to a URL and fetching the feed would be a new
+host. Imported events get no guests (sending invitations for someone else's meeting would be
+wrong); their repeat rule is kept. No new dependency, permission or host.
+
 ## 2026-12-05: Google calendar changes are pushed to the phone
 
 Wim added an event and five minutes later it still wasn't in the widget: the phone loaded in the

@@ -34,6 +34,8 @@ data class EventDraft(
     val guests: List<Guest>? = null,
     /** One of Google's 11 event colours ("1".."11"); null: the calendar's colour. */
     val colorId: String? = null,
+    /** RRULE/EXDATE/RDATE lines of a new repeating event (from a calendar file or link). */
+    val recurrence: List<String> = emptyList(),
 )
 
 /** Google Calendar v3 (spec section 2). */
@@ -193,6 +195,7 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             m["transparency"] = JsonPrimitive(if (d.free) "transparent" else "opaque")
             d.guests?.takeIf { it.isNotEmpty() }?.let { m["attendees"] = Guests.merge(emptyList(), it) }
             d.colorId?.let { m["colorId"] = JsonPrimitive(it) }
+            if (d.recurrence.isNotEmpty()) m["recurrence"] = JsonArray(d.recurrence.map(::JsonPrimitive))
             return JsonObject(m)
         }
 

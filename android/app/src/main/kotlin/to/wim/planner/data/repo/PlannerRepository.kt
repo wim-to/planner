@@ -1371,6 +1371,21 @@ class PlannerRepository(
     }
 
     /** A new event; with guests, Google emails them an invitation only when [notify] is true. */
+    /**
+     * A Google Calendar event by its id (a link to it was opened): the loaded one, or read from
+     * [calendarId] or else from each primary calendar. Null when none of them has it.
+     */
+    suspend fun findEvent(eventId: String, calendarId: String?): CalEvent? {
+        val data = _state.value.data
+        (data.events.firstOrNull { it.id == eventId && (calendarId == null || it.calendarId == calendarId) } ?: data.events.firstOrNull { it.id == eventId })?.let { return it }
+        val tries = (listOf(calendarId) + data.calendars.filter { it.primary }.map { it.id }).filterNotNull().distinct().filter { id -> data.calendars.any { it.id == id } }
+        for (id in tries) {
+            val ev = runCatching { cal(id).event(id, eventId, zone()) }.getOrNull()
+            if (ev != null) return ev
+        }
+        return null
+    }
+
     suspend fun createEvent(calendarId: String, draft: EventDraft, notify: Boolean = false, quiet: Boolean = false): CalEvent? = try {
         cal(calendarId).insert(calendarId, draft, zone(), if (notify) "all" else "none")?.also { ev ->
             _state.update { st ->

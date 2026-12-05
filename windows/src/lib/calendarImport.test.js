@@ -1,0 +1,177 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { decodeEid, findLink, isIcsName, parseIcs, parseLink } from './calendarImport.js';
+
+const ics = (...lines) => ['BEGIN:VCALENDAR', 'VERSION:2.0', ...lines, 'END:VCALENDAR'].join('\r\n');
+const eid = (text) => btoa(text).replace(/=+$/, '');
+
+test('one event with a time zone, location and an escaped description', () => {
+  const [ev, ...rest] = parseIcs(
+    ics(
+      'BEGIN:VEVENT',
+      'UID:1@x',
+      'SUMMARY:Overleg\\, team',
+      'DTSTART;TZID=Europe/Brussels:20261208T100000',
+      'DTEND;TZID=Europe/Brussels:20261208T113000',
+      'LOCATION:Zaal 2',
+      'DESCRIPTION:Eerste regel\\nTweede',
+      ' regel',
+      'BEGIN:VALARM',
+      'DESCRIPTION:Alarm',
+      'END:VALARM',
+      'END:VEVENT',
+    ),
+  );
+  assert.equal(rest.length, 0);
+  assert.equal(ev.title, 'Overleg, team');
+  assert.equal(ev.start.toISOString(), '2026-12-08T09:00:00.000Z');
+  assert.equal(ev.end.toISOString(), '2026-12-08T10:30:00.000Z');
+  assert.equal(ev.allDay, false);
+  assert.equal(ev.location, 'Zaal 2');
+  assert.equal(ev.description, 'Eerste regel\nTweederegel');
+});
+
+test('UTC times, summer time and Outlook time zone names', () => {
+  const [a, b, c] = parseIcs(
+    ics(
+      'BEGIN:VEVENT',
+      'DTSTART:20261208T100000Z',
+      'DURATION:PT45M',
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'DTSTART;TZID="Europe/Brussels":20260701T100000',
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'DTSTART;TZID=Romance Standard Time:20261208T100000',
+      'DTEND;TZID=Romance Standard Time:20261208T110000',
+      'END:VEVENT',
+    ),
+  );
+  assert.equal(a.start.toISOString(), '2026-12-08T10:00:00.000Z');
+  assert.equal(a.end.toISOString(), '2026-12-08T10:45:00.000Z');
+  assert.equal(b.start.toISOString(), '2026-07-01T08:00:00.000Z');
+  // No end: one hour.
+  assert.equal(b.end - b.start, 3600000);
+  assert.equal(c.start.toISOString(), '2026-12-08T09:00:00.000Z');
+});
+
+test('all-day events end on the day after, as in Google', () => {
+  const [one, two, noEnd] = parseIcs(
+    ics(
+      'BEGIN:VEVENT',
+      'SUMMARY:Vrij',
+      'DTSTART;VALUE=DATE:20261224',
+      'DTEND;VALUE=DATE:20261225',
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'DTSTART;VALUE=DATE:20261224',
+      'DTEND;VALUE=DATE:20261227',
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'DTSTART;VALUE=DATE:20261231',
+      'END:VEVENT',
+    ),
+  );
+  assert.equal(one.allDay, true);
+  assert.deepEqual(one.start, new Date(2026, 11, 24));
+  assert.deepEqual(one.end, new Date(2026, 11, 25));
+  assert.deepEqual(two.end, new Date(2026, 11, 27));
+  assert.deepEqual(noEnd.end, new Date(2027, 0, 1));
+});
+
+test('floating times are this device’s time', () => {
+  const [ev] = parseIcs(ics('BEGIN:VEVENT', 'DTSTART:20261208T100000', 'DTEND:20261208T120000', 'END:VEVENT'));
+  assert.deepEqual(ev.start, new Date(2026, 11, 8, 10));
+  assert.deepEqual(ev.end, new Date(2026, 11, 8, 12));
+});
+
+test('a repeating event keeps its rules; its changed occurrences are left out', () => {
+  const list = parseIcs(
+    ics(
+      'BEGIN:VEVENT',
+      'UID:s@x',
+      'SUMMARY:Wekelijks',
+      'DTSTART:20261208T100000Z',
+      'RRULE:FREQ=WEEKLY;COUNT=5',
+      'EXDATE:20261215T100000Z',
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'UID:s@x',
+      'RECURRENCE-ID:20261222T100000Z',
+      'DTSTART:20261222T110000Z',
+      'END:VEVENT',
+    ),
+  );
+  assert.equal(list.length, 1);
+  assert.deepEqual(list[0].recurrence, ['RRULE:FREQ=WEEKLY;COUNT=5', 'EXDATE:20261215T100000Z']);
+});
+
+test('cancellations and broken events give nothing', () => {
+  assert.deepEqual(parseIcs(ics('METHOD:CANCEL', 'BEGIN:VEVENT', 'DTSTART:20261208T100000Z', 'END:VEVENT')), []);
+  assert.deepEqual(parseIcs(ics('BEGIN:VEVENT', 'STATUS:CANCELLED', 'DTSTART:20261208T100000Z', 'END:VEVENT')), []);
+  assert.deepEqual(parseIcs(ics('BEGIN:VEVENT', 'DTSTART:morgen', 'END:VEVENT')), []);
+  assert.deepEqual(parseIcs(ics('BEGIN:VTODO', 'DTSTART:20261208T100000Z', 'END:VTODO')), []);
+  assert.deepEqual(parseIcs('geen agenda'), []);
+  assert.deepEqual(parseIcs(null), []);
+});
+
+test('a Google Calendar "add to calendar" link', () => {
+  const r = parseLink('https://calendar.google.com/calendar/render?action=TEMPLATE&text=Lunch&dates=20261208T120000Z/20261208T130000Z&details=Bij+Jan&location=Gent');
+  assert.equal(r.kind, 'events');
+  const [ev] = r.events;
+  assert.equal(ev.title, 'Lunch');
+  assert.equal(ev.start.toISOString(), '2026-12-08T12:00:00.000Z');
+  assert.equal(ev.end.toISOString(), '2026-12-08T13:00:00.000Z');
+  assert.equal(ev.description, 'Bij Jan');
+  assert.equal(ev.location, 'Gent');
+});
+
+test('template links: all day, a time zone, a repeat rule, no dates', () => {
+  const day = parseLink('https://www.google.com/calendar/render?action=TEMPLATE&text=Feest&dates=20261231/20270101').events[0];
+  assert.equal(day.allDay, true);
+  assert.deepEqual(day.start, new Date(2026, 11, 31));
+  const zoned = parseLink('https://calendar.google.com/calendar/u/0/r/eventedit?text=X&dates=20261208T100000/20261208T110000&ctz=America/New_York').events[0];
+  assert.equal(zoned.start.toISOString(), '2026-12-08T15:00:00.000Z');
+  const rec = parseLink('https://calendar.google.com/calendar/render?action=TEMPLATE&text=Y&dates=20261208T100000Z/20261208T110000Z&recur=RRULE:FREQ%3DDAILY').events[0];
+  assert.deepEqual(rec.recurrence, ['RRULE:FREQ=DAILY']);
+  const now = new Date(2026, 11, 8, 9, 20).getTime();
+  const none = parseLink('https://calendar.google.com/calendar/render?action=TEMPLATE&text=Z', now).events[0];
+  assert.deepEqual(none.start, new Date(2026, 11, 8, 10));
+  assert.deepEqual(none.end, new Date(2026, 11, 8, 11));
+});
+
+test('a Google Calendar event link opens that event', () => {
+  assert.deepEqual(parseLink(`https://calendar.google.com/calendar/event?eid=${eid('abc123def jan@m')}`), { kind: 'existing', eventId: 'abc123def', calendarId: 'jan@gmail.com' });
+  assert.deepEqual(parseLink(`https://calendar.google.com/calendar/u/0/r/eventedit/${eid('abc_20261208T100000Z team@g')}`), { kind: 'existing', eventId: 'abc_20261208T100000Z', calendarId: 'team@group.calendar.google.com' });
+  assert.deepEqual(decodeEid(eid('xyz wim@example.be')), { eventId: 'xyz', calendarId: 'wim@example.be' });
+  assert.equal(decodeEid('%%%'), null);
+});
+
+test('an Outlook compose link', () => {
+  const ev = parseLink('https://outlook.live.com/calendar/0/deeplink/compose?subject=Demo&startdt=2026-12-08T10:00:00Z&enddt=2026-12-08T11:00:00Z&body=Hallo&location=Online').events[0];
+  assert.equal(ev.title, 'Demo');
+  assert.equal(ev.start.toISOString(), '2026-12-08T10:00:00.000Z');
+  assert.equal(ev.description, 'Hallo');
+  const day = parseLink('https://outlook.office.com/calendar/action/compose?subject=Dag&startdt=2026-12-08&enddt=2026-12-09&allday=true').events[0];
+  assert.equal(day.allDay, true);
+  assert.deepEqual(day.end, new Date(2026, 11, 9));
+});
+
+test('a webcal link goes to Google Calendar’s own subscribe page', () => {
+  assert.deepEqual(parseLink('webcal://example.com/feed.ics'), { kind: 'subscribe', url: 'https://calendar.google.com/calendar/r?cid=https%3A%2F%2Fexample.com%2Ffeed.ics' });
+});
+
+test('other links are no calendar links', () => {
+  assert.equal(parseLink('https://example.com/calendar?action=TEMPLATE'), null);
+  assert.equal(parseLink('https://calendar.google.com/calendar/r/week'), null);
+  assert.equal(parseLink('javascript:alert(1)'), null);
+  assert.equal(parseLink('gewoon tekst'), null);
+});
+
+test('the first calendar link in a text', () => {
+  assert.equal(findLink('Kijk: https://example.com en https://calendar.google.com/calendar/render?action=TEMPLATE&text=A tot dan'), 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=A');
+  assert.equal(findLink('https://example.com'), null);
+  assert.equal(findLink(''), null);
+  assert.equal(isIcsName('Uitnodiging.ICS'), true);
+  assert.equal(isIcsName('foto.png'), false);
+});

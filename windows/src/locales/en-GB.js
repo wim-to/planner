@@ -139,6 +139,13 @@ export default {
   'invite.bodyNew': 'Should Google email an invitation to the guests?',
   'invite.bodyChanged': 'You added or removed guests. Should Google email them (an invitation for new guests, a cancellation for removed ones)?',
   'event.description': 'Description',
+  'event.location': 'Location',
+  'event.repeats': 'Repeats',
+  'import.title': 'Add events',
+  'import.add': 'Add {n}',
+  'import.none': 'No events found',
+  'import.notFound': 'Event not found',
+  'import.added': 'Events added: {n}',
   'event.openGoogle': 'Open in Google Calendar',
 
   'rsvp.yes': 'Yes',
