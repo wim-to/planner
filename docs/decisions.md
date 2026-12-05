@@ -358,7 +358,8 @@ The Android app is rebuilt as Planner (application ID `to.wim.planner`, Dev buil
   adapters. The running timer in a widget is a RemoteViews `Chronometer`, so it ticks without
   updates.
 - **No Quick Settings tile and no app-icon shortcuts** (the owner dropped them from this release).
-  Keyboard shortcuts and the tray are desktop features.
+  Keyboard shortcuts and the tray are desktop features. *App-icon shortcuts came back on
+  2026-12-05, see that entry.*
 
 ## 2026-11-28: Planner: one worker for sign-in, the API pass-through and the web version
 
@@ -1331,3 +1332,23 @@ Wim deleted a single task in Planner and it came back as a read-only "repeating"
 no longer gave it, so the sync service's answer (cached for up to five minutes) brought it back. The
 Tasks API decides which tasks exist; the sync service only adds the repeating occurrences the API
 leaves out, and times and the deadline.
+
+## 2026-12-05: Launcher shortcuts, jump list and a fuller tray menu
+
+Wim asked for app shortcuts after all (he had dropped them on 2026-11-28), and approved a longer
+tray menu. The same four actions everywhere: Nieuwe afspraak, Nieuwe taak, Timer starten or
+stoppen, Taken (`AppShortcuts` on Android, `jumpTasks` and `menuItems` in `electron/tray.cjs`).
+
+- **Android: dynamic shortcuts only** (`ShortcutManagerCompat`, already in `androidx.core`; no new
+  dependency). Static shortcuts in XML can't name the Dev build's package (`.debug` suffix) and
+  can't switch between Timer starten and Timer stoppen. They are published from `Background.update`
+  (the same place as the timer notification and widgets) and only when the list changes, because
+  Android limits how often an app in the background may change them. The icons are adaptive
+  icons with a monochrome layer, so themed launchers draw them in the wallpaper's colours.
+- **Windows: jump list through `app.setUserTasks`.** A task starts `Planner.exe --open=<action>`;
+  the single-instance lock hands it to the running Planner, or the new window takes it once through
+  `tray:launchAction`. Only the five known actions are accepted from the command line (`openAction`).
+  The tasks use the app's own icon.
+- Every action opens what already exists ("+" with a kind, the Taken tab, Stop), so there is still
+  one form per action.
+

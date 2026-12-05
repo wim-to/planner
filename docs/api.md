@@ -18,7 +18,8 @@ Defined in `windows/electron/preload.cjs`; handlers in `windows/electron/main.cj
 | `setTheme(theme)`, `setLocale(locale)` | `app:setTheme`, `app:setLocale` (window frame, tray texts) | send |
 | `setTimerState(state)` | `timer:state` (tray tooltip and menu) | send |
 | `notify({id, title, body, target})` | `notify:show` (Windows notification) | send |
-| `onAuthChanged`, `onFocus`, `onAccentColorChanged`, `onNotificationClick`, `onTrayAction` | `auth:changed`, `window:focus`, `appearance:accent`, `notify:click`, `tray:action` | main → renderer |
+| `onAuthChanged`, `onFocus`, `onAccentColorChanged`, `onNotificationClick`, `onTrayAction` | `auth:changed`, `window:focus`, `appearance:accent`, `notify:click`, `tray:action` (tray menu and jump list: `new-event`, `new-task`, `start`, `stop`, `tasks`) | main → renderer |
+| `launchAction()` | `tray:launchAction` (the jump list action Planner was started with, once; else null) | invoke |
 
 The website offers the same interface from `src/platform/web.js` (tokens in `localStorage`, requests through `lib/webSession.js`).
 
@@ -27,6 +28,7 @@ The website offers the same interface from `src/platform/web.js` (tokens in `loc
 | Argument | Effect |
 |---|---|
 | `--hidden` | Start in the tray without showing the window (used by **Start bij aanmelden**) |
+| `--open=<action>` | Jump list task: `new-event`, `new-task`, `start`, `stop` or `tasks` (anything else is ignored) |
 
 ### Planner server (`worker/`, https://planner.wim.to)
 
@@ -161,7 +163,7 @@ Rules both apps follow:
 
 | Intent | Target | Effect |
 |---|---|---|
-| `ACTION_VIEW` with extras `preset_workspace_id`, `preset_id` | `MainActivity` | Starts the preset (used by the dynamic launcher shortcuts, max 4) |
+| Action `open:<target>` with extra `open` | `MainActivity` | Notifications, widgets and the launcher shortcuts (`notify/Shortcuts.kt`): `new:event`, `new:task`, `new:timer`, `timer:stop`, `tab:tasks`, `event:<key>`, `task:<id>`, `time:<id>`, `day:<date>` |
 | `ACTION_STOP_TIMER` | `TimerForegroundService` (not exported) | Notification **Stop** button: stops the entry in Notion |
 | Broadcast `to.wim.timetracker.TIMER_STOPPED` (extra: page id) | `MainActivity` receiver | Tells a visible UI the service stopped the timer (also sent when it was stopped on Windows) |
 | Broadcast `to.wim.timetracker.ACTIVE_TIMER_CHANGED` | `MainActivity` receiver | Tells a visible UI the active timer was started or changed on Windows |

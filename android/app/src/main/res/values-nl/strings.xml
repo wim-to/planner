@@ -610,4 +610,8 @@
         <item quantity="one">%1$d taak gelezen</item>
         <item quantity="other">%1$d taken gelezen</item>
     </plurals>
+    <!-- Launcher shortcuts (long press on the app icon). -->
+    <string name="shortcut_new_event">Nieuwe afspraak</string>
+    <string name="shortcut_new_task">Nieuwe taak</string>
+    <string name="shortcut_timer_stop">Timer stoppen</string>
 </resources>

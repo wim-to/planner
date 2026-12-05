@@ -623,4 +623,8 @@
         <item quantity="many">%1$d attività lette</item>
         <item quantity="other">%1$d attività lette</item>
     </plurals>
+    <!-- Launcher shortcuts (long press on the app icon). -->
+    <string name="shortcut_new_event">Nuovo evento</string>
+    <string name="shortcut_new_task">Nuova attività</string>
+    <string name="shortcut_timer_stop">Ferma timer</string>
 </resources>

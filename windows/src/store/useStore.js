@@ -30,6 +30,7 @@ import { calendarAcct, eventCopyBody, mergeAccountCalendars, transferMode, withB
 import { endSeriesBefore, followingSeriesBody, hasCount, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
 import { buildSchedule, createNotifier, normalizeNotify } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
+import { launchPanel, waitsForData } from '../lib/launchAction.js';
 import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
 import { translate } from '../i18n.js';
 import { normalizePeriod, periodQuery, periodRange } from '../lib/timePeriod.js';
@@ -537,18 +538,26 @@ export const useStore = create((set, get) => {
         window.addEventListener('online', () => get().refreshAll({ quiet: true }));
         window.addEventListener('offline', () => set({ online: false }));
       }
-      platform.onTrayAction((action) => {
+      // The tray menu and the taskbar's jump list (also when Planner was started from it).
+      const windowAction = (action) => {
         const running = get().running();
         // A stop that needs input (required fields) opens the stop dialog in the window.
         if (action === 'stop' && running) get().stopTimer(running);
-        if (action === 'start') set({ panel: { type: 'new', kind: 'timer' } });
-      });
+        const panel = launchPanel(action);
+        if (panel) set({ panel });
+        if (action === 'tasks') get().setMain('tasks');
+      };
+      platform.onTrayAction(windowAction);
+      // Started from the jump list: forms open at once, a stop waits until the timer is loaded.
+      const launched = await platform.launchAction?.().catch(() => null);
+      if (launched && !waitsForData(launched)) windowAction(launched);
       platform.onUpdateReady((version) => set({ updateReady: version }));
       platform.onMiniChanged((mini) => set({ mini: mini === true }));
       platform.getMini().then((mini) => set({ mini: mini === true }), () => {});
       platform.updateReady().then((version) => version && set({ updateReady: version }), () => {});
       set({ ready: true });
       if (get().accounts.google.connected) await get().afterGoogle();
+      if (launched && waitsForData(launched)) windowAction(launched);
       clearInterval(pollTimer);
       pollTimer = setInterval(() => get().poll(), POLL_MS);
       setInterval(() => set({ now: Date.now() }), 15000);

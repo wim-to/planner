@@ -79,6 +79,7 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
     requestNotifyPermission: async () => (N ? N.requestPermission() : 'unsupported'),
     onNotificationClick: (cb) => (clickListeners.add(cb), () => clickListeners.delete(cb)),
     onTrayAction: () => () => {},
+    launchAction: async () => null,
     getAutostart: async () => null,
     setAutostart: () => {},
     // The website is always the newest version; only the Windows app updates itself.

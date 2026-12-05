@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import to.wim.planner.PlannerApp
 import to.wim.planner.R
 import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.Reminders
 import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.data.model.TimeTracking
@@ -15,7 +16,7 @@ import to.wim.planner.ui.components.hexColor
 import to.wim.planner.widget.Widgets
 import java.time.ZoneId
 
-/** Keeps alarms, the timer notification and the widgets in step with the loaded data. */
+/** Keeps alarms, the timer notification, the launcher shortcuts and the widgets in step with the loaded data. */
 object Background {
     /** A stop from the notification that did not go through: (entry id, message), kept until it does. */
     @Volatile private var problem: Pair<String, String>? = null
@@ -61,6 +62,9 @@ object Background {
             problem = null
             Notifications.hideTimer(app)
         }
+        // Long press on the app icon: Timer starten or stoppen follows the timer.
+        val canTime = NewKinds.canTrackTime(settings.projects, { app.accounts.isConnected(Service.NOTION, it) }, { app.accounts.isConnected(Service.TOGGL, it) })
+        Shortcuts.update(app, running = run != null, canTime = canTime)
         Widgets.updateAll(app)
     }
 

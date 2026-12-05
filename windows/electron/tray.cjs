@@ -1,14 +1,14 @@
-// The tray icon's menu and tooltip (spec section 6, "Also in this release" 7). The window sends
+// The tray icon's menu and tooltip and the taskbar's jump list (spec section 6, "Also in this release" 7). The window sends
 // the timer state; the menu sends actions back. Electron-free so it is unit tested; the strings
 // live here because the main process has no access to the window's translations.
 
 const STRINGS = {
-  nl: { open: 'Planner openen', mini: 'Mini-timer', start: 'Timer starten', stop: 'Timer stoppen', autostart: 'Starten bij aanmelden', quit: 'Afsluiten', idle: 'Planner', running: 'Timer loopt' },
-  en: { open: 'Open Planner', mini: 'Mini timer', start: 'Start timer', stop: 'Stop timer', autostart: 'Start at sign-in', quit: 'Quit', idle: 'Planner', running: 'Timer running' },
-  fr: { open: 'Ouvrir Planner', mini: 'Mini-minuteur', start: 'Démarrer le minuteur', stop: 'Arrêter le minuteur', autostart: 'Lancer à l’ouverture de session', quit: 'Quitter', idle: 'Planner', running: 'Minuteur en cours' },
-  de: { open: 'Planner öffnen', mini: 'Mini-Timer', start: 'Timer starten', stop: 'Timer stoppen', autostart: 'Bei der Anmeldung starten', quit: 'Beenden', idle: 'Planner', running: 'Timer läuft' },
-  es: { open: 'Abrir Planner', mini: 'Minitemporizador', start: 'Iniciar temporizador', stop: 'Detener temporizador', autostart: 'Iniciar al iniciar sesión', quit: 'Salir', idle: 'Planner', running: 'Temporizador en marcha' },
-  it: { open: 'Apri Planner', mini: 'Mini timer', start: 'Avvia timer', stop: 'Ferma timer', autostart: 'Avvia all’accesso', quit: 'Esci', idle: 'Planner', running: 'Timer in corso' },
+  nl: { open: 'Planner openen', mini: 'Mini-timer', start: 'Timer starten', stop: 'Timer stoppen', newEvent: 'Nieuwe afspraak', newTask: 'Nieuwe taak', tasks: 'Taken', autostart: 'Starten bij aanmelden', quit: 'Afsluiten', idle: 'Planner', running: 'Timer loopt' },
+  en: { open: 'Open Planner', mini: 'Mini timer', start: 'Start timer', stop: 'Stop timer', newEvent: 'New event', newTask: 'New task', tasks: 'Tasks', autostart: 'Start at sign-in', quit: 'Quit', idle: 'Planner', running: 'Timer running' },
+  fr: { open: 'Ouvrir Planner', mini: 'Mini-minuteur', start: 'Démarrer le minuteur', stop: 'Arrêter le minuteur', newEvent: 'Nouvel événement', newTask: 'Nouvelle tâche', tasks: 'Tâches', autostart: 'Lancer à l’ouverture de session', quit: 'Quitter', idle: 'Planner', running: 'Minuteur en cours' },
+  de: { open: 'Planner öffnen', mini: 'Mini-Timer', start: 'Timer starten', stop: 'Timer stoppen', newEvent: 'Neuer Termin', newTask: 'Neue Aufgabe', tasks: 'Aufgaben', autostart: 'Bei der Anmeldung starten', quit: 'Beenden', idle: 'Planner', running: 'Timer läuft' },
+  es: { open: 'Abrir Planner', mini: 'Minitemporizador', start: 'Iniciar temporizador', stop: 'Detener temporizador', newEvent: 'Nuevo evento', newTask: 'Nueva tarea', tasks: 'Tareas', autostart: 'Iniciar al iniciar sesión', quit: 'Salir', idle: 'Planner', running: 'Temporizador en marcha' },
+  it: { open: 'Apri Planner', mini: 'Mini timer', start: 'Avvia timer', stop: 'Ferma timer', newEvent: 'Nuovo evento', newTask: 'Nuova attività', tasks: 'Attività', autostart: 'Avvia all’accesso', quit: 'Esci', idle: 'Planner', running: 'Timer in corso' },
 };
 /** The languages the window can send (`app:setLocale`); the same as the window's translations. */
 const LANGUAGES = Object.keys(STRINGS);
@@ -38,18 +38,51 @@ function tooltip(timer, locale, now = Date.now()) {
   return `${s.running} ${elapsed(now - timer.startedAt)}${timer.description ? `: ${timer.description}` : ''}`;
 }
 
-/** The menu as plain items: {id, label, type?, checked?}; ids are sent to the window. */
-function menuItems(timer, { locale, autostart }) {
+/** The actions the window carries out: the tray menu's and the jump list's (sent as 'tray:action'). */
+const WINDOW_ACTIONS = ['start', 'stop', 'new-event', 'new-task', 'tasks'];
+
+/**
+ * The menu as plain items: {id, label, type?, checked?, enabled?}. The running timer first (a line
+ * that only shows), then the same four actions as the jump list and the phone's launcher shortcuts.
+ */
+function menuItems(timer, { locale, autostart, now = Date.now() }) {
   const s = strings(locale);
+  const timerItems = timer.running
+    ? [{ id: 'status', label: `${timer.description || s.running} · ${elapsed(now - timer.startedAt)}`, enabled: false }, { id: 'stop', label: s.stop }]
+    : [{ id: 'start', label: s.start }];
   return [
+    ...timerItems,
+    { type: 'separator' },
+    { id: 'new-event', label: s.newEvent },
+    { id: 'new-task', label: s.newTask },
+    { id: 'tasks', label: s.tasks },
+    { type: 'separator' },
     { id: 'open', label: s.open },
     { id: 'mini', label: s.mini },
-    timer.running ? { id: 'stop', label: s.stop } : { id: 'start', label: s.start },
-    { type: 'separator' },
     { id: 'autostart', label: s.autostart, type: 'checkbox', checked: !!autostart },
     { type: 'separator' },
     { id: 'quit', label: s.quit },
   ];
+}
+
+/** The taskbar's jump list (right click on Planner): the same four, as {id, title}. */
+function jumpTasks(timer, locale) {
+  const s = strings(locale);
+  return [
+    { id: 'new-event', title: s.newEvent },
+    { id: 'new-task', title: s.newTask },
+    timer.running ? { id: 'stop', title: s.stop } : { id: 'start', title: s.start },
+    { id: 'tasks', title: s.tasks },
+  ];
+}
+
+/** A jump list task starts Planner with --open=<action>; anything else on the command line is ignored. */
+const OPEN_ARG = '--open=';
+function openAction(argv) {
+  if (!Array.isArray(argv)) return null;
+  const arg = argv.find((a) => typeof a === 'string' && a.startsWith(OPEN_ARG));
+  const id = arg && arg.slice(OPEN_ARG.length);
+  return WINDOW_ACTIONS.includes(id) ? id : null;
 }
 
 /** A notification the window asks for, cleaned: {id, title, body} or null. */
@@ -58,4 +91,4 @@ function cleanNotification(x) {
   return { id: x.id.slice(0, 200), title: x.title.slice(0, 200), body: typeof x.body === 'string' ? x.body.slice(0, 400) : '' };
 }
 
-module.exports = { LANGUAGES, cleanNotification, cleanTimerState, menuItems, tooltip };
+module.exports = { LANGUAGES, OPEN_ARG, WINDOW_ACTIONS, cleanNotification, cleanTimerState, jumpTasks, menuItems, openAction, tooltip };
