@@ -182,6 +182,11 @@
     <string name="notice_planned">%1$s planificada el %2$s</string>
     <string name="notice_read_only">Este calendario es de solo lectura.</string>
     <string name="notice_responded">Respuesta enviada</string>
+    <string name="notice_import_none">No se han encontrado eventos</string>
+    <string name="notice_event_not_found">Evento no encontrado</string>
+    <string name="event_repeats">Se repite</string>
+    <string name="import_title">Añadir eventos</string>
+    <string name="import_add">Añadir %1$d</string>
     <string name="notice_sign_in_expired">Vuelve a iniciar sesión en %1$s.</string>
     <string name="notice_sign_in_failed">No se pudo iniciar sesión en %1$s.</string>
     <string name="notice_signed_in">Conectado a %1$s</string>
@@ -622,5 +627,10 @@
         <item quantity="one">%1$d tarea leída</item>
         <item quantity="many">%1$d tareas leídas</item>
         <item quantity="other">%1$d tareas leídas</item>
+    </plurals>
+    <plurals name="notice_events_added">
+        <item quantity="one">%1$d evento añadido</item>
+        <item quantity="many">%1$d eventos añadidos</item>
+        <item quantity="other">%1$d eventos añadidos</item>
     </plurals>
 </resources>

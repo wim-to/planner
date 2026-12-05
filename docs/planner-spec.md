@@ -873,6 +873,30 @@ running entries as stopped (Toggl stops them itself).
      project's colour, as in Time Tracker), "Start bij aanmelden" setting,
      automatic updates (electron-updater from GitHub releases, as Time Tracker).
   8. (dropped by Wim: no Quick Settings tile, no app-icon shortcuts.)
+  9. Calendar files and links (Wim, 2026-12-05: "make sure the app captures calendar links and
+     files"). Planner offers itself for them next to other calendar apps and never makes itself the
+     default. What it takes, on every platform:
+     - an .ics file (Android: opened or shared; Windows: opened with Planner, the installer adds
+       Planner to "Open with" for .ics; web and Windows: dropped on the window). One event opens
+       "+" → Afspraak filled in (title, date and times, all day, location, description, its repeat
+       rule shown as "Herhaalt"), with the primary calendar chosen; several open a list "Afspraken
+       toevoegen" with a checkbox per event (all on), the calendar and "N toevoegen", which adds
+       them as they are; tapping an event's title opens it alone in the form. Guests and the
+       organizer are never copied (an invitation stays Google's own). A cancellation
+       (METHOD:CANCEL, STATUS:CANCELLED) and a changed occurrence of a series in the same file are
+       left out; none left gives "Geen afspraken gevonden".
+     - a Google Calendar "add to calendar" link (`calendar.google.com/calendar/render?action=TEMPLATE`,
+       `…/r/eventedit?…`) or an Outlook compose link (`outlook.live.com|outlook.office.com/calendar/…/compose`):
+       the same filled-in form.
+     - a Google Calendar event link (`…/calendar/event?eid=…`): opens that event in Planner (loaded,
+       or read from its calendar or a primary calendar), else "Afspraak niet gevonden".
+     - a webcal:// link: Google Calendar's own subscribe page (`calendar.google.com/calendar/r?cid=…`)
+       in the browser; Planner fetches no feed. Windows offers itself for webcal only when no other
+       app has it.
+     Android takes links when shared to Planner (a calendar link in shared text wins over a new
+     task) and, once the user allows Planner for calendar.google.com in its app info, when tapped.
+     Windows and the website take a link dropped on the window or pasted outside a text field.
+     Parsing: `windows/src/lib/calendarImport.js` and `android/…/data/model/CalendarImport.kt`.
   9. First run: a short guided setup (sign in to Google → choose calendars → choose or note the
      time-slot calendar → connect Notion/ClickUp → first project). Skippable ("Instellen overslaan"
      on Windows and the website; "Overslaan" on Android, not on its welcome step, because the phone

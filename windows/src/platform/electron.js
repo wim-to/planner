@@ -39,6 +39,9 @@ export function createElectronPlatform(api, storage) {
     getMini: () => api.getMini(),
     setMini: (value) => api.setMini(value),
     onMiniChanged: (cb) => api.onMiniChanged(cb),
+    // Calendar files and links opened with Planner: [{kind: 'ics', text} | {kind: 'link', url}].
+    takeCalendarOpen: () => api.takeCalendarOpen(),
+    onCalendarPending: (cb) => api.onCalendarPending(cb),
     getAlwaysOnTop: () => api.getAlwaysOnTop(),
     setAlwaysOnTop: (value) => api.setAlwaysOnTop(value),
   };

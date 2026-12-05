@@ -182,6 +182,11 @@
     <string name="notice_planned">%1$s planifiée le %2$s</string>
     <string name="notice_read_only">Cet agenda est en lecture seule.</string>
     <string name="notice_responded">Réponse envoyée</string>
+    <string name="notice_import_none">Aucun événement trouvé</string>
+    <string name="notice_event_not_found">Événement introuvable</string>
+    <string name="event_repeats">Se répète</string>
+    <string name="import_title">Ajouter des événements</string>
+    <string name="import_add">Ajouter %1$d</string>
     <string name="notice_sign_in_expired">Reconnectez-vous à %1$s.</string>
     <string name="notice_sign_in_failed">La connexion à %1$s a échoué.</string>
     <string name="notice_signed_in">Connecté à %1$s</string>
@@ -622,5 +627,10 @@
         <item quantity="one">%1$d tâche lue</item>
         <item quantity="many">%1$d tâches lues</item>
         <item quantity="other">%1$d tâches lues</item>
+    </plurals>
+    <plurals name="notice_events_added">
+        <item quantity="one">%1$d événement ajouté</item>
+        <item quantity="many">%1$d événements ajoutés</item>
+        <item quantity="other">%1$d événements ajoutés</item>
     </plurals>
 </resources>

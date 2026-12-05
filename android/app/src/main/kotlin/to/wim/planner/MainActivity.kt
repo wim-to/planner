@@ -3,6 +3,8 @@ package to.wim.planner
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
 import android.os.SystemClock
@@ -17,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import kotlinx.coroutines.flow.first
+import to.wim.planner.data.model.CalendarImport
 import kotlinx.coroutines.runBlocking
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.repo.DataStoreSyncState
@@ -87,15 +90,40 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
-    /** A sign-in link, a notification or widget (extra "open") or text shared from another app. */
+    /**
+     * A sign-in link, a notification or widget (extra "open"), text shared from another app, or a
+     * calendar file or link (an .ics file, webcal://, a Google Calendar or Outlook link).
+     */
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
         when (intent.action) {
-            Intent.ACTION_SEND -> vm.share(intent.getStringExtra(Intent.EXTRA_TEXT), intent.getStringExtra(Intent.EXTRA_SUBJECT))
-            Intent.ACTION_VIEW -> handleSignInLink(intent)
+            Intent.ACTION_SEND -> {
+                val stream = streamOf(intent)
+                if (stream != null && isCalendarFile(intent.type, stream)) readCalendarFile(stream)
+                else vm.share(intent.getStringExtra(Intent.EXTRA_TEXT), intent.getStringExtra(Intent.EXTRA_SUBJECT))
+            }
+            Intent.ACTION_VIEW -> {
+                val uri = intent.data
+                when (uri?.scheme?.lowercase()) {
+                    "content", "file" -> readCalendarFile(uri)
+                    "webcal", "webcals", "https", "http" -> vm.openCalendarLink(uri.toString())
+                    else -> handleSignInLink(intent)
+                }
+            }
         }
         vm.open(intent.getStringExtra(Notifications.EXTRA_OPEN))
     }
+
+    @Suppress("DEPRECATION")
+    private fun streamOf(intent: Intent): Uri? =
+        if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else intent.getParcelableExtra(Intent.EXTRA_STREAM)
+
+    private fun isCalendarFile(type: String?, uri: Uri): Boolean =
+        type?.lowercase()?.let { it == "text/calendar" || it == "text/x-vcalendar" || it == "application/ics" } == true ||
+            CalendarImport.isIcsName(uri.lastPathSegment)
+
+    /** An opened or shared calendar file: the view model reads it off the main thread. */
+    private fun readCalendarFile(uri: Uri) = vm.importIcsFile(uri)
 
     /** Every sign-in comes back as planner://auth?service=…&code=…&state=… (planner-debug:// for Dev). */
     private fun handleSignInLink(intent: Intent?) {

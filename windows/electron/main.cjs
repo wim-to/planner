@@ -2,6 +2,7 @@
 // sign-ins (tokens.cjs, auth.cjs) and makes every network call for the window (apiRequest.cjs),
 // so the page itself never sees a token and can only reach the four fixed hosts.
 const { app, BrowserWindow, Menu, Notification, Tray, ipcMain, nativeImage, nativeTheme, net, protocol, safeStorage, screen, shell, systemPreferences } = require('electron');
+const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -15,6 +16,7 @@ const { LANGUAGES, cleanNotification, cleanTimerState, menuItems, tooltip } = re
 const { DEFAULT_COLOR, encodePNG, tint } = require('./trayIcon.cjs');
 const { APP_ORIGIN, APP_SCHEME, resolveBundlePath } = require('./bundlePath.cjs');
 const { createUpdater, updatesEnabled } = require('./updater.cjs');
+const { openRequests, readRequest } = require('./openArgs.cjs');
 
 // encryptionKey only obfuscates the file; the sign-ins inside are encrypted with DPAPI (tokens.cjs).
 const store = new Store({ encryptionKey: 'planner-local-config-v1', defaults: { window: null, locale: 'nl', mini: false, miniPosition: null, alwaysOnTop: true } });
@@ -390,12 +392,41 @@ handle('update:install', () => {
   return updater.install();
 });
 
+// Calendar files and links opened with Planner (an .ics file, a webcal:// link). The page takes
+// them with calendar:take when it is ready, and again on calendar:pending.
+let pendingOpen = [];
+async function queueOpen(argv, cwd) {
+  const reqs = openRequests(argv).map((r) => (r.kind === 'file' ? { ...r, path: path.resolve(cwd || process.cwd(), r.path) } : r));
+  const read = (await Promise.all(reqs.map((r) => readRequest(r, fs.promises)))).filter(Boolean);
+  if (!read.length) return;
+  pendingOpen = [...pendingOpen, ...read].slice(-5);
+  mainWindow?.webContents.send('calendar:pending');
+}
+handle('calendar:take', () => {
+  const out = pendingOpen;
+  pendingOpen = [];
+  return out;
+});
+
+/**
+ * Planner offers itself for webcal:// links only when no other app handles them, so it never takes
+ * them from an app chosen before (.ics files are offered through the installer, see package.json).
+ */
+function offerWebcal() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  if (app.getApplicationNameForProtocol('webcal://')) return;
+  app.setAsDefaultProtocolClient('webcal');
+}
+
 // App lifecycle.
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => showWindow());
+  app.on('second-instance', (_event, argv, workingDirectory) => {
+    showWindow();
+    queueOpen(argv, workingDirectory);
+  });
   app.whenReady().then(() => {
     const distDir = path.join(__dirname, '..', 'dist');
     protocol.handle(APP_SCHEME, (request) => {
@@ -406,6 +437,8 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
     createTray();
     startUpdates();
+    offerWebcal();
+    queueOpen(process.argv, process.cwd());
     if (process.platform === 'win32') {
       systemPreferences.on('accent-color-changed', () => {
         const accent = accentColor();

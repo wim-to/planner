@@ -89,6 +89,9 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
     getMini: async () => false,
     setMini: () => {},
     onMiniChanged: () => () => {},
+    // Only the Windows app is opened with calendar files; the website takes them by drop or paste.
+    takeCalendarOpen: async () => [],
+    onCalendarPending: () => () => {},
     getAlwaysOnTop: async () => null,
     setAlwaysOnTop: () => {},
     /** Redeems ?service=&code=&state= after the sign-in; returns {service, owner?} or {service, error}, or null. */
