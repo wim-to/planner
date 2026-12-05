@@ -1299,6 +1299,19 @@ chosen form then starts as from "+" in the app. A bottom sheet and not a dialog,
 are only for yes/no/OK. The Timer widget's start button keeps opening the new-timer form at once:
 it is a start button, not a "+".
 
+## 2026-12-05: Rule for the line under settings rows (Android)
+
+Wim approved one rule for the subtext under settings rows in the Android app, following Android's
+own settings guidance ("show the setting status instead of describing the setting; longer
+explanations on a second screen"): a value row shows its value; a row that opens a page shows that
+page's state or nothing; a switch or action row gets one short sentence only for a consequence,
+where data goes or an unfamiliar term; longer text goes below the group or on the page. It is now
+in `CLAUDE.md` ("Subtext under settings rows"). Every settings row was checked against it: the main
+page rows (Accounts, Agenda's, Projecten, Meldingen, Weergave), the calendar role lines, the
+Notification, Display and Time tracking rows, Back-up, and the Google Tasks times setting. All
+already complied, so no screen or string changed. Windows and the website were not checked and
+could follow if Wim wants.
+
 ## 2026-12-05: Google Tasks' date is the planning, its own deadline the deadline
 
 Wim: "Google Tasks has a separate deadline property now: regular date and time goes in Planning,

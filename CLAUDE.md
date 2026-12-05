@@ -153,6 +153,18 @@ English, Dutch, German, French, Spanish and Italian).
   specials" needs no "Leave out special episodes"), describes a standard control (drag handles,
   switches, tapping a row) or explains why the app was built this way. One sentence where
   possible; longer setup steps go in an `ExpandableSetting` or the user guide.
+- **Subtext under settings rows (Android app).** The line under a row's title follows
+  [Android's settings pattern](https://developer.android.com/design/ui/mobile/guides/patterns/settings)
+  and [settings guidelines](https://source.android.com/docs/core/settings/settings-guidelines):
+  1. A row that holds a value (choice, text, time) shows the current value.
+  2. A row that opens another page shows that page's current state when it has one ("Off",
+     "3 of 5 shown", "Light · English"). No single state: no subtext. Never a list of what is
+     inside the page and never a description of it.
+  3. A switch or action row gets subtext only for a consequence, where data goes, or a term people
+     may not know: one short sentence. It never restates the label or describes what tapping does.
+  4. A longer explanation goes in footer text below the group or on the page the row opens, never
+     under the row. Warning and error lines, status lines such as "Offline" and the shared Dynamic
+     color line stay as they are.
 - Buttons name the action as briefly as the language allows; drop "mark as", "markeren als",
   "als … markieren" and the like when the screen already makes it clear ("Gezien", not
   "Markeren als gezien").
