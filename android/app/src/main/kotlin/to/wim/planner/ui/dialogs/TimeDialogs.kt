@@ -26,8 +26,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.input.ImeAction
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.ui.components.InputSheet
@@ -711,9 +709,9 @@ data class QuickAdd(val title: String = "", val link: String? = null, val start:
 /**
  * "+" → Taak, in the web app's order: title, where (a Notion database, ClickUp list or Google Tasks list), deadline
  * and, for a Notion database, its other simple properties (status first, NewKinds.taskFieldDefs);
- * then (for a shared link only) the link and the planning. Each row is led by an icon, as in the event editor. Toevoegen
- * (or Done on the keyboard) adds it and empties the fields for the next one, as on Windows; a task
- * from a shared link closes the sheet when it is added.
+ * then (for a shared link only) the link and the planning. Each row is led by an icon, as in the event editor. Maken
+ * (or Done on the keyboard) adds it, closes the sheet and the snackbar confirms it (Wim, 2026-12-05),
+ * as for an appointment, time slot or timer; a failure keeps the sheet open as it was.
  */
 @Composable
 fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit) {
@@ -731,7 +729,6 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
     var planFields by rememberKept { mutableStateOf(firstFields) }
     var slot by rememberKept { mutableStateOf<CalEvent?>(null) }
     var saving by remember { mutableStateOf(false) }
-    var added by rememberSaveable { mutableIntStateOf(0) }
     // The database's other properties; null while they load.
     var fields by rememberKept { mutableStateOf<List<ExtraDef>?>(emptyList()) }
     var values by rememberKept { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -771,26 +768,13 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         val pl = if (picked != null) Plan(picked.start, picked.end, false) else PlanForm.plan(if (dayOnly) planFields.copy(start = null, end = null) else planFields, zone)
         vm.createTask(p.id, src.key, title.trim(), link.trim().ifEmpty { null }, deadline.takeIf { hasDeadline }, pl, fields.orEmpty(), values, deadlineMinute = deadlineMinute.takeIf { hasDeadline && NewKinds.deadlineHasTime(src) }, slotKey = picked?.key) { ok ->
             saving = false
-            if (!ok) return@createTask
-            if (start.link != null) {
-                onDismiss()
-            } else {
-                added++
-                title = ""
-                link = ""
-                deadline = null
-                deadlineMinute = null
-                planFields = PlanFields(null, null, null)
-                slot = null
-                values = ExtraFields.initialValues(fields.orEmpty())
-            }
+            if (ok) onDismiss()
         }
     }
     InputSheet(
         title = stringResource(R.string.quick_add_task),
         onDismiss = onDismiss,
         confirmButton = { Button(onClick = add, enabled = canAdd) { Text(stringResource(R.string.action_create)) } },
-        // The form stays open after adding, for the next task: closing it is no cancel.
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
         dirty = title.trim() != start.title.trim() || link.trim() != start.link.orEmpty() || deadline != null || planFields != firstFields || slot != null,
     ) {
@@ -858,8 +842,6 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
                 OutlinedTextField(link, { link = it }, label = { Text(stringResource(R.string.field_link)) }, singleLine = true, modifier = Modifier.weight(1f))
             }
         }
-        // The snackbar is behind the sheet: say here that the last one was added.
-        if (added > 0) Text(stringResource(R.string.notice_task_created), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
 }
 

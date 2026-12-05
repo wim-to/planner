@@ -1018,7 +1018,7 @@ function NewPanel({ start, end, moment = false, kind: asked, task, onClose }) {
   return (
     <SidePanel title={t('new.title')} onClose={onClose} autoFocus>
       <Segmented label={t('new.kind')} value={kind} options={kinds.map((k) => [k, t(KIND_LABEL[k])])} onChange={setKind} />
-      {kind === 'task' && <TaskForm title={text} onTitle={setText} start={start} end={end} moment={moment} />}
+      {kind === 'task' && <TaskForm title={text} onTitle={setText} start={start} end={end} moment={moment} onDone={onClose} />}
       {kind === 'timer' && timerMode(start) === 'now' && <TimerForm key={task ? task.key : 'none'} task={task || null} description={text} onDescription={setText} onDone={onClose} />}
       {(kind === 'event' || kind === 'slot' || (kind === 'timer' && timerMode(start) === 'range')) && <TimeForm kind={kind} start={start} end={end} title={text} onTitle={setText} onClose={onClose} />}
     </SidePanel>

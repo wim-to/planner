@@ -4,6 +4,12 @@ import android.app.Application
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import androidx.glance.appwidget.updateAll
+import to.wim.planner.viewmodel.PanelFilter
+import to.wim.planner.widget.TasksWidget
 import to.wim.planner.data.api.ClickUpClient
 import to.wim.planner.data.api.ClickUpIdentity
 import to.wim.planner.data.api.TogglClient
@@ -201,6 +207,10 @@ class PlannerApp : Application() {
                 Format.timeFormat = it.timeFormat
                 Format.dateFormat = it.dateFormat
             }
+        }
+        // The Taken widget follows Taken's filters: redraw it when one changes in the app.
+        appScope.launch {
+            device.values.map { PanelFilter.tasks(it::get) }.distinctUntilChanged().drop(1).collect { TasksWidget().updateAll(this@PlannerApp) }
         }
         Notifications.createChannels(this)
         Background.watch(this)

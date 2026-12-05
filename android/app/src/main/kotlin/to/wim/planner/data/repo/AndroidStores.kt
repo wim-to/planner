@@ -12,7 +12,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -87,6 +89,10 @@ class DataStoreSyncState(private val store: DataStore<Preferences>, prefix: Stri
 /** Small device-only values (current view and date, remembered opdracht per task, ...). */
 class DevicePrefs(private val context: Context) {
     suspend fun get(key: String): String? = context.deviceStore.data.first()[stringPreferencesKey(key)]
+
+    /** Every value, each time one changes (the Taken widget follows Taken's filters). */
+    val values: Flow<Map<String, String>>
+        get() = context.deviceStore.data.map { p -> p.asMap().entries.mapNotNull { (k, v) -> (v as? String)?.let { k.name to it } }.toMap() }
 
     suspend fun set(key: String, value: String?) {
         context.deviceStore.edit { p -> if (value == null) p.remove(stringPreferencesKey(key)) else p[stringPreferencesKey(key)] = value }

@@ -10,6 +10,7 @@ object DeviceKeys {
     const val TASKS_HIDDEN = "tasks_hidden"
     const val TIME_HIDDEN = "time_hidden"
     const val TASKS_FILTER = "tasks_filter"
+    const val TASKS_DATES = "tasks_dates"
     const val TIME_FILTER = "time_filter"
     const val LAST_PROJECT = "last_time_project"
     const val OPDRACHT = "opdracht_"

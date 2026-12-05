@@ -571,8 +571,10 @@ running entries as stopped (Toggl stops them itself).
   length; while it is in a slot the start and end are not shown. A task linked to a meeting shows
   "Afspraak" with the meeting's title and a cross that unlinks it. On Android the deadline and the planning are one row each (Wim, 2026-12-05): a
   button with the day and times opens one picker with tabs for the day, Begin and Einde (the
-  deadline: the day and its time), each with the date picker or time dial and a button that
-  takes the time away (Hele dag, Geen einde, Geen uur). There are no buttons Inplannen,
+  deadline: the day and its time), each with the date picker or time dial. On a time tab the
+  button that takes the time away (Hele dag, Geen einde, Geen uur) sits on the left of the
+  dialog's action row, before Annuleren and OK (on its own line with large text); the dial scrolls
+  above the action row on a short screen. There are no buttons Inplannen,
   Planning bewaren or Terug naar Taken and no help texts. Every platform keeps the whole task panel
   (title, notes, status, deadline and Wanneer) as a draft and saves it with the one "Bewaren"
   (Wim, 2026-12-04: save live only where that makes sense). A date field that is typed in only
@@ -591,7 +593,8 @@ running entries as stopped (Toggl stops them itself).
   to Notion's defaults), the same fields in the same order on every platform (Android also
   planning, after them, and the link only for a link shared to Planner, Wim 2026-12-04; each row
   led by an icon as in the event editor);
-  adding keeps the form open with empty fields for the next task, and confirms it. Timer: without a
+  adding closes the form and confirms it in a snackbar (Windows/web: a toast), as making an
+  appointment, a time slot or a timer does (Wim, 2026-12-05); a failure shows and keeps the form. Timer: without a
   chosen time it starts now (omschrijving, project (also Toggl projects), "Starttijd" (shows the current time until changed), extra
   fields (not for Toggl), filled with their default values; the same on every platform); with a
   chosen time it records that range as a stopped entry (omschrijving, project, date, start, end).

@@ -717,6 +717,43 @@ fi
 check_tap calendar-again Kalender --last
 check_text sheet-down-on-tap Nieuw
 
+# ------------------------------------------------------------------ day and time picker
+# "Hele dag" under the time dial was cut off and pressed against Annuleren/OK (Wim, 2026-12-05):
+# it now sits on the left of the action row, also at the largest text size.
+FLOW=when
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
+for scale in 1.0 2.0; do
+  adb shell settings put system font_scale $scale
+  sleep 2
+  front
+  check_tap tasks-$scale Taken --last
+  check_tap new-task-$scale "Nieuwe taak"
+  check_tap planning-$scale "Planning:" --contains
+  # The start tab, still showing "Hele dag", gives the planning a time and opens the dial.
+  check_tap start-$scale "Hele dag"
+  check_text all-day-action-$scale "Hele dag"
+  dump
+  if all=$($UI find "$OUT/ui.xml" "Hele dag") && cancel=$($UI find "$OUT/ui.xml" Annuleren --last); then
+    dy=$(( ${cancel#* } - ${all#* } ))
+    if [ $scale = 1.0 ] && [ ${dy#-} -gt 20 ]; then
+      result FAIL all-day-row-$scale "Hele dag at $all, Annuleren at $cancel: not in one row" "$FLOW-all-day-action-$scale.png"
+    elif [ $dy -lt 0 ]; then
+      result FAIL all-day-row-$scale "Hele dag at $all is below Annuleren at $cancel" "$FLOW-all-day-action-$scale.png"
+    else
+      result OK all-day-row-$scale "Hele dag at $all, Annuleren at $cancel" "$FLOW-all-day-action-$scale.png"
+    fi
+  else
+    result FAIL all-day-row-$scale "Hele dag or Annuleren not on screen" "$FLOW-all-day-action-$scale.png"
+  fi
+  # Hele dag takes the time away again: back on the day tab, which shows the calendar.
+  check_tap all-day-$scale "Hele dag" --last
+  check_text day-tab-$scale "Hele dag"
+  check_tap cancel-$scale Annuleren --last
+  check_tap close-$scale Sluiten --last
+done
+adb shell settings put system font_scale 1.0
+sleep 2
+
 # ------------------------------------------------------------------ dark theme and empty data
 FLOW=dark
 demo_start "anchor=2026-12-28\nview=week\ntheme=dark\nlang=nl\n"

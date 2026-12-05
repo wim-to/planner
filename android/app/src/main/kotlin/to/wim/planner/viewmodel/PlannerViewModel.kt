@@ -996,7 +996,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_TASKS_FILTER = DeviceKeys.TASKS_FILTER
         private const val KEY_TIME_FILTER = DeviceKeys.TIME_FILTER
         private const val KEY_TASKS_GROUP = "tasks_group"
-        private const val KEY_TASKS_DATES = "tasks_dates"
+        private const val KEY_TASKS_DATES = DeviceKeys.TASKS_DATES
         const val KEY_ANCHOR = "anchor"
 
         /** Debug builds' demo mode only: the day the app opens on instead of today (docs/testing.md). */

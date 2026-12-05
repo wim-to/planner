@@ -53,6 +53,9 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
 - bottom sheets (flow `sheets`): the filters of Taken and Tijd, a new task and a new timer stand
   still once open (a sheet that reached the status bar used to jump up and down), and the Taken
   sheet pulled up on Kalender is folded down again after a visit to Tijd and when Kalender is tapped;
+- the day and time picker (flow `when`): on a new task's Planning, the start tab shows the dial
+  with "Hele dag" in the action row next to Annuleren (on a line above it at 200% text), and
+  "Hele dag" returns to the day tab;
 - a task in a slot dragged onto the all-day row, with the hours scrolled down, lands in that row;
 - offline after a restart: the app closed and opened twice without network still shows today's
   appointments (today's all-day item; the saved copy the widgets read too) and the offline cloud;
