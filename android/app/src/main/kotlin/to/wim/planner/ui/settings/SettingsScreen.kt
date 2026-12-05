@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Event
@@ -115,6 +118,7 @@ import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.CalendarPref
 import to.wim.planner.data.model.DeviceCalendars
+import to.wim.planner.data.model.BirthdayAlert
 import to.wim.planner.data.model.NotifySettings
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Project
@@ -567,18 +571,18 @@ private fun NotifySection(n: NotifySettings, vm: PlannerViewModel, birthdaysShow
         TileGroup {
             SwitchRow(title = stringResource(R.string.notify_birthdays), checked = n.birthdays, onChange = { v -> set { it.copy(birthdays = v) } })
             if (n.birthdays) {
-                ChoiceRow(
-                    title = stringResource(R.string.notify_birthday_when),
-                    value = birthdayDaysLabel(n.birthdayDays),
-                    options = NotifySettings.BIRTHDAY_DAYS,
-                    optionLabel = { birthdayDaysLabel(it) },
-                    onChoose = { v -> set { it.copy(birthdayDays = v) } },
-                    selected = n.birthdayDays,
-                )
-                var pickBirthday by rememberSaveable { mutableStateOf(false) }
-                SettingRow(title = stringResource(R.string.notify_birthday_at), subtitle = Format.minuteLabel(n.birthdayMinute), onClick = { pickBirthday = true })
-                if (pickBirthday) {
-                    TimePickerDialogFor(stringResource(R.string.notify_birthday_at), n.birthdayMinute, { m -> set { it.copy(birthdayTime = Format.minuteText(m)) } }, onDismiss = { pickBirthday = false })
+                n.birthdayAlerts.forEachIndexed { i, a ->
+                    BirthdayAlertRow(
+                        alert = a,
+                        canRemove = n.birthdayAlerts.size > 1,
+                        onChange = { b -> set { it.copy(birthdayAlerts = NotifySettings.cleanAlerts(it.birthdayAlerts.mapIndexed { j, x -> if (j == i) b else x })) } },
+                        onRemove = { set { it.copy(birthdayAlerts = it.birthdayAlerts.filterIndexed { j, _ -> j != i }) } },
+                    )
+                }
+                if (n.birthdayAlerts.size < NotifySettings.BIRTHDAY_MAX) {
+                    SettingRow(title = stringResource(R.string.birthday_add), icon = Icons.Outlined.Add, onClick = {
+                        set { it.copy(birthdayAlerts = it.birthdayAlerts + NotifySettings.nextAlert(it.birthdayAlerts)) }
+                    })
                 }
             }
         }
@@ -619,6 +623,38 @@ private fun NotifySection(n: NotifySettings, vm: PlannerViewModel, birthdaysShow
             onChoose = { v -> set { it.copy(longRunningHours = v) } },
             selected = n.longRunningHours,
         )
+    }
+}
+
+/**
+ * One birthday notification as one row, "1 dag ervoor om 09:00": a tap picks the day from a menu,
+ * then the time.
+ */
+@Composable
+private fun BirthdayAlertRow(alert: BirthdayAlert, canRemove: Boolean, onChange: (BirthdayAlert) -> Unit, onRemove: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    var pickDays by rememberSaveable { mutableStateOf<Int?>(null) }
+    Box {
+        SettingRow(
+            title = stringResource(R.string.birthday_alert, birthdayDaysLabel(alert.days), Format.minuteLabel(alert.minute)),
+            icon = Icons.Outlined.Notifications,
+            onClick = { menu = true },
+        ) {
+            if (canRemove) {
+                IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.birthday_remove)) }
+            }
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, offset = androidx.compose.ui.unit.DpOffset(16.dp, 0.dp)) {
+            NotifySettings.BIRTHDAY_DAYS.forEach { d ->
+                DropdownMenuItem(text = { Text(birthdayDaysLabel(d)) }, onClick = {
+                    menu = false
+                    pickDays = d
+                })
+            }
+        }
+    }
+    pickDays?.let { d ->
+        TimePickerDialogFor(birthdayDaysLabel(d), alert.minute, { m -> onChange(BirthdayAlert(d, Format.minuteText(m))) }, onDismiss = { pickDays = null })
     }
 }
 

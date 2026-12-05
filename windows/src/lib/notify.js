@@ -8,13 +8,40 @@ export const LEADS = [0, 5, 10, 15, 30, 60, 1440];
 export const LONG_RUNNING = [0, 4, 8, 10];
 /** Days before a birthday to notify (0 = on the day). */
 export const BIRTHDAY_DAYS = [0, 1, 2, 7];
+/** At most this many birthday notifications. */
+export const BIRTHDAY_MAX = 5;
+export const defaultBirthdayAlert = () => ({ days: 0, time: '09:00' });
 const MIN = 60000;
 
 export function defaultNotify() {
-  return { birthdays: true, birthdayDays: 0, birthdayTime: '09:00', events: true, taskPlanning: true, taskDeadline: true, lead: 15, allDayTime: '09:00', longRunningHours: 8 };
+  return { birthdays: true, birthdayAlerts: [defaultBirthdayAlert()], events: true, taskPlanning: true, taskDeadline: true, lead: 15, allDayTime: '09:00', longRunningHours: 8 };
 }
 
 const isTime = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+
+/**
+ * The birthday notifications `[{days, time}]`: valid ones, each once, at most BIRTHDAY_MAX, in
+ * the user's order; none valid gives the default one.
+ */
+export function birthdayAlerts(list) {
+  const seen = new Set();
+  const out = [];
+  for (const a of Array.isArray(list) ? list : []) {
+    if (!a || !BIRTHDAY_DAYS.includes(a.days) || !isTime(a.time)) continue;
+    const key = `${a.days}@${a.time}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ days: a.days, time: a.time });
+  }
+  return out.length ? out.slice(0, BIRTHDAY_MAX) : [defaultBirthdayAlert()];
+}
+
+/** The notification "Melding toevoegen" adds: the first lead not used yet, at the time of the last one. */
+export function nextBirthdayAlert(list) {
+  const time = list.length ? list[list.length - 1].time : '09:00';
+  const days = BIRTHDAY_DAYS.find((d) => !list.some((a) => a.days === d && a.time === time));
+  return { days: days ?? 0, time };
+}
 
 export function normalizeNotify(n) {
   const d = defaultNotify();
@@ -22,8 +49,7 @@ export function normalizeNotify(n) {
   return {
     ...x,
     birthdays: x.birthdays !== false,
-    birthdayDays: BIRTHDAY_DAYS.includes(x.birthdayDays) ? x.birthdayDays : d.birthdayDays,
-    birthdayTime: isTime(x.birthdayTime) ? x.birthdayTime : d.birthdayTime,
+    birthdayAlerts: birthdayAlerts(x.birthdayAlerts),
     events: x.events !== false,
     taskPlanning: x.taskPlanning !== false,
     taskDeadline: x.taskDeadline !== false,
@@ -54,9 +80,11 @@ export function allDayMoment(day, allDayTime, lead) {
 export function birthdayMoments(ev, n) {
   const own = eventReminderMinutes(ev);
   if (own.length) return own.map((minutes) => ({ minutes, at: new Date(ev.start.getTime() - minutes * MIN) }));
-  const [h, m] = n.birthdayTime.split(':').map(Number);
-  const day = addDays(dayStart(ev.start), -n.birthdayDays);
-  return [{ minutes: 'b', at: new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m) }];
+  return n.birthdayAlerts.map(({ days, time }) => {
+    const [h, m] = time.split(':').map(Number);
+    const day = addDays(dayStart(ev.start), -days);
+    return { minutes: `b${days}@${time}`, at: new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m) };
+  });
 }
 
 /** Whole days from `now`'s day to `day` (a birthday's day), for the notification's text. */

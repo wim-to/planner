@@ -158,10 +158,10 @@ class RemindersTest {
 
     @Test
     fun `birthdays notify at Planner's own time unless Google has reminders on them`() {
-        val s = settings.copy(notify = NotifySettings(birthdayDays = 1, birthdayTime = "20:00"))
+        val s = settings.copy(notify = NotifySettings(birthdayAlerts = listOf(BirthdayAlert(1, "20:00"), BirthdayAlert(0, "08:30"))))
         val r = Reminders.build(ScheduleInput(calendars, listOf(birthday("a"), birthday("b", reminders = listOf(900))), emptyList(), emptyList()), s, now, zone, horizon = 3 * Dates.DAY)
-        assertEquals(listOf("ev:me#birthdays|b:900", "ev:me#birthdays|a:b"), r.map { it.id })
-        assertEquals(listOf(at("09:00"), at("20:00")), r.map { it.at })
+        assertEquals(listOf("ev:me#birthdays|b:900", "ev:me#birthdays|a:b1@20:00", "ev:me#birthdays|a:b0@08:30"), r.map { it.id })
+        assertEquals(listOf(at("09:00"), at("20:00"), at("08:30", day.plusDays(1))), r.map { it.at })
         assertEquals(ReminderKind.BIRTHDAY, r[0].kind)
         // Off, or the calendar hidden: nothing. The events switch leaves birthdays alone.
         val off = Reminders.build(ScheduleInput(calendars, listOf(birthday("a")), emptyList(), emptyList()), settings.copy(notify = NotifySettings(birthdays = false)), now, zone)
@@ -170,5 +170,16 @@ class RemindersTest {
         assertTrue(Reminders.build(ScheduleInput(calendars, listOf(birthday("a")), emptyList(), emptyList()), hidden, now, zone).isEmpty())
         val noEvents = settings.copy(notify = NotifySettings(events = false))
         assertEquals(1, Reminders.build(ScheduleInput(calendars, listOf(birthday("a")), emptyList(), emptyList()), noEvents, now, zone).size)
+    }
+
+    @Test
+    fun `birthday notifications are cleaned, and a new one takes the first lead not used yet`() {
+        assertEquals(listOf(BirthdayAlert()), NotifySettings.cleanAlerts(listOf(BirthdayAlert(3, "09:00"))))
+        assertEquals(
+            listOf(BirthdayAlert(0, "09:00"), BirthdayAlert(7, "18:00")),
+            NotifySettings.cleanAlerts(listOf(BirthdayAlert(0, "09:00"), BirthdayAlert(7, "18:00"), BirthdayAlert(0, "09:00"), BirthdayAlert(1, "25:00"))),
+        )
+        assertEquals(BirthdayAlert(1, "09:00"), NotifySettings.nextAlert(listOf(BirthdayAlert())))
+        assertEquals(BirthdayAlert(0, "20:00"), NotifySettings.nextAlert(listOf(BirthdayAlert(0, "09:00"), BirthdayAlert(1, "20:00"))))
     }
 }

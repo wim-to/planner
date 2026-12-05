@@ -11,6 +11,7 @@ import {
   CalendarClock16Regular,
   CalendarLtr20Regular,
   ChevronRight16Regular,
+  Add16Regular,
   Delete16Regular,
   Desktop20Regular,
   Folder20Regular,
@@ -25,7 +26,7 @@ import { useStore } from '../store/useStore.js';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
 import { LANGUAGE_CHOICES, LANGUAGE_NAMES } from '../lib/language.js';
-import { BIRTHDAY_DAYS, LEADS, LONG_RUNNING, normalizeNotify } from '../lib/notify.js';
+import { BIRTHDAY_DAYS, BIRTHDAY_MAX, LEADS, LONG_RUNNING, nextBirthdayAlert, normalizeNotify } from '../lib/notify.js';
 import { calendarsShown, connectedServices, notifyParts, projectNames } from '../lib/settingsOverview.js';
 import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
 import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
@@ -1377,13 +1378,27 @@ function Notifications() {
           <h3>{t('notifySet.birthdays')}</h3>
           <Toggle label={t('notifySet.birthdaysSwitch')} checked={n.birthdays} onChange={(v) => set({ birthdays: v })} />
           {n.birthdays && (
-            <div className="grid2">
-              <Field label={t('notifySet.birthdayWhen')}>
-                <Select value={String(n.birthdayDays)} onChange={(v) => set({ birthdayDays: Number(v) })} options={BIRTHDAY_DAYS.map((d) => [String(d), daysLabel(d)])} />
-              </Field>
-              <Field label={t('notifySet.birthdayTime')}>
-                <TimeInput value={n.birthdayTime} onChange={(v) => v && set({ birthdayTime: v })} />
-              </Field>
+            <div className="stack" style={{ gap: 6 }}>
+              {n.birthdayAlerts.map((a, i) => {
+                const edit = (patch) => set({ birthdayAlerts: n.birthdayAlerts.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+                return (
+                  <div key={i} className="row wrap extra-row">
+                    <Select label={t('notifySet.birthdayWhen')} value={String(a.days)} onChange={(v) => edit({ days: Number(v) })} options={BIRTHDAY_DAYS.map((d) => [String(d), daysLabel(d)])} />
+                    <span>{t('notifySet.at')}</span>
+                    <TimeInput aria-label={t('notifySet.birthdayTime')} value={a.time} onChange={(v) => v && edit({ time: v })} />
+                    {n.birthdayAlerts.length > 1 && (
+                      <IconButton label={t('notifySet.birthdayRemove')} onClick={() => set({ birthdayAlerts: n.birthdayAlerts.filter((_, j) => j !== i) })}>
+                        <Delete16Regular />
+                      </IconButton>
+                    )}
+                  </div>
+                );
+              })}
+              {n.birthdayAlerts.length < BIRTHDAY_MAX && (
+                <button type="button" className="btn small" style={{ alignSelf: 'flex-start' }} onClick={() => set({ birthdayAlerts: [...n.birthdayAlerts, nextBirthdayAlert(n.birthdayAlerts)] })}>
+                  <Add16Regular /> {t('notifySet.birthdayAdd')}
+                </button>
+              )}
             </div>
           )}
         </>

@@ -41,8 +41,8 @@ object Reminders {
     fun birthdayMoments(e: CalEvent, n: NotifySettings, zone: ZoneId): List<Pair<String, Long>> {
         val own = e.reminders.orEmpty()
         if (own.isNotEmpty()) return own.map { m -> m.toString() to e.start - m * Dates.MINUTE }
-        val day = Dates.dayOf(e.start, zone).minusDays(n.birthdayDays.toLong())
-        return listOf("b" to Dates.at(day, n.birthdayMinute, zone))
+        val day = Dates.dayOf(e.start, zone)
+        return n.birthdayAlerts.map { a -> "b${a.days}@${a.time}" to Dates.at(day.minusDays(a.days.toLong()), a.minute, zone) }
     }
 
     /**

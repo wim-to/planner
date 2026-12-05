@@ -1458,5 +1458,5 @@ from there (`eventTypes=birthday`) and shows them as a separate, read-only calen
 with its own colour and switch, made by the app (id `<primary id>#birthdays`), not stored anywhere.
 No new scope, host or stored data. Google's own birthday notification setting can't be read through
 the API (birthdays come without reminders), so Planner has its own setting in Meldingen; a reminder
-set on one birthday in Google is still followed. Three keys were added to `notify` in the synced
-settings (`birthdays`, `birthdayDays`, `birthdayTime`); older app versions keep them untouched.
+set on one birthday in Google is still followed. Two keys were added to `notify` in the synced
+settings (`birthdays`, `birthdayAlerts`); older app versions keep them untouched.
