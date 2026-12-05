@@ -70,6 +70,27 @@ export function Field({ label, children, place, hint, icon = null, labelId = nul
     );
 }
 
+/**
+ * The title of an item, edited in place as the panel's heading (an event, a task, a new item; Wim,
+ * 2026-12-05: the same on every panel and on the phone). `placeholder` names it while it is empty.
+ */
+export function TitleInput({ value, onChange, label, placeholder, readOnly = false, disabled = false, autoFocus = false, required = false, inputRef }) {
+    return (
+        <input
+            ref={inputRef}
+            className="title-edit"
+            required={required}
+            aria-label={label}
+            placeholder={placeholder}
+            value={value}
+            readOnly={readOnly}
+            disabled={disabled}
+            autoFocus={autoFocus}
+            onChange={(e) => onChange(e.target.value)}
+        />
+    );
+}
+
 /** One choice out of a few. One tab stop; the arrow keys, Home and End move the choice, as in any radio group. */
 export function Segmented({ label, value, options, onChange }) {
     const ref = useRef(null);

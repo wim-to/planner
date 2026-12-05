@@ -31,7 +31,6 @@
     <string name="person_unknown">Desconocido</string>
     <string name="off">Desactivado</string>
     <string name="no_title">(sin título)</string>
-    <string name="time_empty">--:--</string>
     <string name="load_failed">No se pudo cargar. Comprueba la conexión e inténtalo de nuevo.</string>
     <string name="move_up">Subir</string>
     <string name="move_down">Bajar</string>
@@ -156,9 +155,8 @@
     <string name="timer_start">Iniciar temporizador</string>
     <string name="timer_start_for">Iniciar temporizador para %1$s</string>
     <string name="timer_stop">Detener</string>
-    <string name="timer_started_at">Hora de inicio</string>
-    <string name="timer_stop_at">Hora de fin</string>
-    <string name="timer_stop_at_hint">Vacío: ahora.</string>
+    <string name="timer_started_at">Inicio</string>
+    <string name="timer_stop_at">Fin</string>
     <string name="timer_switch_title">¿Cambiar de temporizador?</string>
     <string name="timer_switch_body">\"%1$s\" está en marcha. ¿Detenerlo e iniciar \"%2$s\"?</string>
     <string name="timer_switch_confirm">Cambiar</string>
@@ -405,7 +403,6 @@
     <string name="description_hint">Añadir descripción</string>
     <string name="availability_busy">Ocupado</string>
     <string name="availability_free">Disponible</string>
-    <string name="field_availability">Disponibilidad</string>
     <string name="field_start_date">Fecha de inicio</string>
     <string name="field_end_date">Fecha de fin</string>
     <string name="slot_no_tasks_new">Aún no hay tareas.</string>

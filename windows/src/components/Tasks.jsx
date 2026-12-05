@@ -50,12 +50,14 @@ import {
     PlaceIcon,
     Segmented,
     SidePanel,
+    TitleInput,
     fmtDate,
     fmtTime,
     useBusy,
     useLocale,
     useT,
 } from "./ui.jsx";
+import { FIELD_ICON } from "./fieldIcons.jsx";
 import {
     fieldsOf,
     newTaskPlan,
@@ -1109,15 +1111,14 @@ export function TaskForm({
     }
     return (
         <PanelForm id="task-form" onSubmit={submit}>
-            <Field label={t("task.title")}>
-                <input
-                    ref={titleRef}
-                    className="input"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    required
-                />
-            </Field>
+            <TitleInput
+                inputRef={titleRef}
+                label={t("task.title")}
+                placeholder={t("event.titleHint")}
+                value={title}
+                onChange={setTitle}
+                required
+            />
             <Field label={t("task.project")} icon={<Folder16Regular />}>
                 <select
                     className="input"
@@ -1137,7 +1138,6 @@ export function TaskForm({
                 style={{ gap: 8 }}
                 aria-label={t("task.when")}
             >
-                <h3 className="section-title">{t("task.when")}</h3>
                 {withTime && (
                     <DeadlineInputs
                         withTime
@@ -1227,7 +1227,7 @@ export function DeadlineInputs({
             <Field label={t("task.deadline")} icon={<Flag16Regular />}>
                 <DateInput value={day} onChange={onDay} />
             </Field>
-            <Field label={t("task.deadlineTime")}>
+            <Field label={t("task.deadlineTime")} icon={FIELD_ICON.time}>
                 <TimeInput
                     step={300}
                     value={time}
@@ -1257,6 +1257,7 @@ export function PlanInputs({
     extra = null,
     noEnd = false,
     access = "all",
+    place = null,
 }) {
     const t = useT();
     const locale = useLocale();
@@ -1306,12 +1307,13 @@ export function PlanInputs({
                                 <Dismiss12Regular />
                             </IconButton>
                         )}
+                        {place}
                     </span>
                 </Field>
             </div>
             {when.day && !slotId && !dayOnly && (
                 <div className="grid2">
-                    <Field label={t("task.start")}>
+                    <Field label={t("task.start")} icon={FIELD_ICON.time}>
                         <span
                             className="row"
                             style={{ gap: 4, flexWrap: "nowrap" }}
@@ -1333,7 +1335,7 @@ export function PlanInputs({
                         </span>
                     </Field>
                     {when.start && !noEnd && (
-                        <Field label={t("task.end")}>
+                        <Field label={t("task.end")} icon={FIELD_ICON.time}>
                             <span
                                 className="row"
                                 style={{ gap: 4, flexWrap: "nowrap" }}

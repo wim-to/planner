@@ -2700,6 +2700,10 @@ kbd {
 .title-edit[readonly] {
     cursor: default;
 }
+.title-edit::placeholder {
+    color: var(--text-2);
+    font-weight: 400;
+}
 /* ---- events from a calendar file ---- */
 .import-list {
     list-style: none;

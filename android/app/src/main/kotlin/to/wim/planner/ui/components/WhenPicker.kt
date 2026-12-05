@@ -1,6 +1,8 @@
 package to.wim.planner.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,19 +14,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Event
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -94,28 +89,32 @@ fun WhenRow(
 ) {
     var open by remember { mutableStateOf(false) }
     val text = whenText(f, empty, noEnd)
+    // The value as text at the end of the row, as every date and time in a form (docs/ui-rules.md).
     val button: @Composable () -> Unit = {
-        OutlinedButton(
-            onClick = { open = true },
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 16.dp),
-            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $text" },
+        Box(
+            Modifier.heightIn(min = 48.dp).clickable(onClickLabel = label) { open = true }.padding(start = 8.dp).semantics { contentDescription = "$label: $text" },
+            contentAlignment = Alignment.CenterEnd,
         ) {
-            Icon(Icons.Outlined.Event, null, Modifier.size(ButtonDefaults.IconSize))
-            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-            Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (f.day == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
     if (LocalDensity.current.fontScale > LARGE_TEXT) {
         // With large text the label gets a line of its own above the button, instead of being cut to "Deadli…".
         Column(modifier) {
-            Text(label, Modifier.padding(top = 8.dp))
+            Text(label, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 button()
             }
         }
     } else {
         Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             button()
         }
     }

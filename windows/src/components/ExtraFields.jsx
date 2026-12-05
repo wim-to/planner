@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown16Regular, ErrorCircle16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { knownPeople, pagePeople, peopleOptions } from '../lib/people.js';
+import { propIcon } from './fieldIcons.jsx';
 import { DateInput, TimeInput, useLayer, useT } from './ui.jsx';
 
 /**
@@ -224,6 +225,7 @@ export function ExtraFields({ info, values, onChange, onCommit = () => {}, inval
         return (
           <div key={d.name} className="field">
             <Name id={`${id}-l`} htmlFor={d.type === 'multi_select' ? undefined : id} className="field-label row">
+              <span className="field-icon" aria-hidden="true">{propIcon(d.type)}</span>
               {label}
             </Name>
             <ExtraInput def={d} id={id} value={values[d.name]} invalid={bad} required={d.required} describedBy={errorId} onChange={(v) => onChange(d.name, v)} onCommit={() => leave(d.name)} />

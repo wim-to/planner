@@ -1,6 +1,7 @@
 package to.wim.planner.ui.dialogs
 
 import to.wim.planner.ui.components.ChipRow
+import to.wim.planner.ui.components.ConnectedChoice
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.ui.graphics.Color
 import to.wim.planner.ui.components.InputSheet
@@ -333,6 +334,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 optionLeading = { ColorDot(hexColor(it.color)) },
                 onChoose = { project = it.id },
                 enabled = canEdit,
+                named = false,
             ) {
                 Text(p?.name ?: stringResource(R.string.field_project), style = heading, color = if (p == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -386,14 +388,20 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                     enabled = existing == null,
                 ) { Text(c?.name ?: stringResource(R.string.none), style = MaterialTheme.typography.bodyLarge) }
             }
-            MenuRow(
-                icon = Icons.Outlined.WorkOutline,
-                label = stringResource(R.string.field_availability),
-                options = listOf(false, true),
-                optionLabel = { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
-                onChoose = { free = it },
-                enabled = canEdit,
-            ) { Text(stringResource(if (free) R.string.availability_free else R.string.availability_busy), style = MaterialTheme.typography.bodyLarge) }
+            // Busy or free: a choice of two, so the connected buttons, as Tonen als on the PC.
+            FormRow(Icons.Outlined.WorkOutline) {
+                if (canEdit) {
+                    ConnectedChoice(
+                        listOf(false, true),
+                        free,
+                        { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
+                        { free = it },
+                        Modifier.weight(1f).padding(vertical = 8.dp),
+                    )
+                } else {
+                    Text(stringResource(if (free) R.string.availability_free else R.string.availability_busy), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                }
+            }
             }
             FormDivider()
             if (editGuests) {
@@ -528,7 +536,11 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
 @Composable
 internal fun FormDivider() = Spacer(Modifier.height(12.dp))
 
-/** A form row that opens a menu of [options] (calendar, project, busy/free). */
+/**
+ * A form row that opens a menu of [options] (calendar, project, status): the same look as
+ * [ChoiceField], the [label] small above the value. [named] = false only where the value is the
+ * form's heading (a time slot's project).
+ */
 @Composable
 internal fun <T> MenuRow(
     icon: ImageVector?,
@@ -539,12 +551,20 @@ internal fun <T> MenuRow(
     enabled: Boolean,
     leading: (@Composable () -> Unit)? = null,
     optionLeading: (@Composable (T) -> Unit)? = null,
+    named: Boolean = true,
     value: @Composable RowScope.() -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
         FormRow(icon, leading = leading, onClick = if (enabled) ({ open = true }) else null, onClickLabel = label) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { value() }
+            if (named) {
+                Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) { value() }
+                }
+            } else {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { value() }
+            }
             if (enabled) Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         DropdownMenu(open, onDismissRequest = { open = false }, offset = DpOffset(FormIndent, 0.dp)) {
@@ -577,8 +597,8 @@ internal fun <T> MultiMenuRow(
     var open by remember { mutableStateOf(false) }
     Box {
         FormRow(icon, onClick = { open = true }, onClickLabel = label) {
-            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(value, style = MaterialTheme.typography.bodyLarge)
             }
             Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)

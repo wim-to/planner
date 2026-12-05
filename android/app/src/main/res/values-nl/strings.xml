@@ -31,7 +31,6 @@
     <string name="person_unknown">Onbekend</string>
     <string name="off">Uit</string>
     <string name="no_title">(geen titel)</string>
-    <string name="time_empty">--:--</string>
     <string name="load_failed">Dit kon niet geladen worden. Controleer de verbinding en probeer opnieuw.</string>
     <string name="move_up">Omhoog</string>
     <string name="move_down">Omlaag</string>
@@ -156,9 +155,8 @@
     <string name="timer_start">Timer starten</string>
     <string name="timer_start_for">Timer starten voor %1$s</string>
     <string name="timer_stop">Stoppen</string>
-    <string name="timer_started_at">Starttijd</string>
-    <string name="timer_stop_at">Eindtijd</string>
-    <string name="timer_stop_at_hint">Leeg: nu.</string>
+    <string name="timer_started_at">Begin</string>
+    <string name="timer_stop_at">Einde</string>
     <string name="timer_switch_title">Timer wisselen?</string>
     <string name="timer_switch_body">\"%1$s\" loopt. Stoppen en \"%2$s\" starten?</string>
     <string name="timer_switch_confirm">Wisselen</string>
@@ -402,7 +400,6 @@
     <string name="description_hint">Beschrijving toevoegen</string>
     <string name="availability_busy">Bezet</string>
     <string name="availability_free">Beschikbaar</string>
-    <string name="field_availability">Beschikbaarheid</string>
     <string name="field_start_date">Begindatum</string>
     <string name="field_end_date">Einddatum</string>
     <string name="slot_no_tasks_new">Nog geen taken.</string>

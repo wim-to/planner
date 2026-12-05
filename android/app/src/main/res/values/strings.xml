@@ -31,7 +31,6 @@
     <string name="person_unknown">Unknown</string>
     <string name="off">Off</string>
     <string name="no_title">(no title)</string>
-    <string name="time_empty">--:--</string>
     <string name="load_failed">Could not load this. Check the connection and try again.</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
@@ -156,9 +155,8 @@
     <string name="timer_start">Start timer</string>
     <string name="timer_start_for">Start timer for %1$s</string>
     <string name="timer_stop">Stop</string>
-    <string name="timer_started_at">Start time</string>
-    <string name="timer_stop_at">End time</string>
-    <string name="timer_stop_at_hint">Empty: now.</string>
+    <string name="timer_started_at">Start</string>
+    <string name="timer_stop_at">End</string>
     <string name="timer_switch_title">Switch timer?</string>
     <string name="timer_switch_body">\"%1$s\" is running. Stop it and start \"%2$s\"?</string>
     <string name="timer_switch_confirm">Switch</string>
@@ -402,7 +400,6 @@
     <string name="description_hint">Add description</string>
     <string name="availability_busy">Busy</string>
     <string name="availability_free">Free</string>
-    <string name="field_availability">Availability</string>
     <string name="field_start_date">Start date</string>
     <string name="field_end_date">End date</string>
     <string name="slot_no_tasks_new">No tasks yet.</string>

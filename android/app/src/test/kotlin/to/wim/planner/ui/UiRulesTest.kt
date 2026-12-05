@@ -1,0 +1,89 @@
+package to.wim.planner.ui
+
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Guards the rules in docs/ui-rules.md: every screen builds its fields, choices, dates and row
+ * actions from the shared components, so one screen can't drift from the others again. A failure
+ * names the file and line; fix the screen (use the shared component), don't widen the list here.
+ */
+class UiRulesTest {
+    // Unit tests run in the app module's folder.
+    private val ui = File("src/main/kotlin/to/wim/planner/ui")
+    private val res = File("src/main/res")
+
+    /** The item forms: full-screen editors, bottom sheets and the rows in Taken and Tijd. */
+    private val forms = listOf("dialogs", "tasks", "time").map { File(ui, it) } + File(ui, "components/ExtraFieldInput.kt")
+
+    private fun kt(roots: List<File>) = roots.flatMap { r -> if (r.isFile) listOf(r) else r.walk().filter { it.extension == "kt" }.toList() }
+
+    /** Every line of [files] that matches [pattern], as "file:line: text", leaving out comments. */
+    private fun hits(files: List<File>, pattern: Regex): List<String> = files.flatMap { f ->
+        f.readLines().mapIndexedNotNull { i, line ->
+            val code = line.substringBefore("//").trim()
+            if (code.startsWith("*") || code.startsWith("/*")) null
+            else if (pattern.containsMatchIn(code)) "${f.path.substringAfter("src/main/")}:${i + 1}: ${line.trim()}" else null
+        }
+    }
+
+    private fun assertNone(what: String, found: List<String>) =
+        assertTrue("$what (docs/ui-rules.md):\n" + found.joinToString("\n"), found.isEmpty())
+
+    @Test
+    fun `forms have no boxed text fields`() {
+        // Title = PlainField as the heading; other text = PlainField in a FormRow or SheetRow.
+        assertNone("A form uses an outlined or filled text field", hits(kt(forms), Regex("""\b(Outlined)?TextField\(""")))
+    }
+
+    @Test
+    fun `dates and times in forms are text, not buttons`() {
+        // DateText / TimeText at the end of the row. DatePickerButton stays for a date standing on its own (a filter's range, Tijd's period).
+        val allowed = setOf("PanelFilterSheet.kt", "TimeScreen.kt")
+        val found = hits(kt(forms).filter { it.name !in allowed }, Regex("""\b(DatePickerButton|TimePickerButton)\("""))
+        assertNone("A form shows a date or time as a button", found)
+    }
+
+    @Test
+    fun `every choice is a ChoiceField or MenuRow`() {
+        // One look: the name small above the value, the arrow at the end, the whole row opens the menu.
+        val found = hits(kt(listOf(ui)).filter { it.name != "Common.kt" }, Regex("""\bExposedDropdownMenuBox\b"""))
+        assertNone("A screen builds its own dropdown field", found)
+    }
+
+    @Test
+    fun `row actions are plain icon buttons`() {
+        // Start on a task row and on a Tijd row look the same.
+        val rows = kt(listOf(File(ui, "tasks"), File(ui, "time")))
+        assertNone("A list row uses a filled icon button", hits(rows, Regex("""\bFilled(Tonal)?IconButton\(""")))
+    }
+
+    @Test
+    fun `forms have no dividers`() {
+        // Groups of tiles are set apart by space (FormDivider), not lines.
+        assertNone("A form draws a divider line", hits(kt(forms), Regex("""\b(Horizontal|Vertical)?Divider\(""")))
+    }
+
+    @Test
+    fun `text sizes and weights come from the type scale`() {
+        // MaterialTheme.typography, not a size or weight per screen. The calendar grids are drawn by hand and keep theirs.
+        val screens = kt(listOf(ui)).filter { "/calendar/" !in it.path && "/theme/" !in it.path }
+        assertNone("A screen sets its own text size or weight", hits(screens, Regex("""\bfontSize\s*=|\bfontWeight\s*=|\b\d+(\.\d+)?\.sp\b""")))
+    }
+
+    @Test
+    fun `colours come from the theme`() {
+        val screens = kt(listOf(ui)).filter { "/theme/" !in it.path && it.name != "Common.kt" }
+        assertNone("A screen sets a colour of its own", hits(screens, Regex("""\bColor\(0x""")))
+    }
+
+    @Test
+    fun `shared words stay the same`() {
+        // CLAUDE.md, Shared wording, and docs/ui-rules.md, Words.
+        val nl = File(res, "values-nl/strings.xml").readText()
+        val banned = listOf(">Bewaren<", ">Starttijd<", ">Eindtijd<")
+        val found = banned.filter { it in nl }
+        assertTrue("Dutch strings use a word the rules replaced: $found", found.isEmpty())
+    }
+}

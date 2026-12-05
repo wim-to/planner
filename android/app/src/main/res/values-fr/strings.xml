@@ -31,7 +31,6 @@
     <string name="person_unknown">Inconnu</string>
     <string name="off">Désactivé</string>
     <string name="no_title">(sans titre)</string>
-    <string name="time_empty">--:--</string>
     <string name="load_failed">Impossible de charger. Vérifiez la connexion et réessayez.</string>
     <string name="move_up">Monter</string>
     <string name="move_down">Descendre</string>
@@ -156,9 +155,8 @@
     <string name="timer_start">Démarrer le minuteur</string>
     <string name="timer_start_for">Démarrer le minuteur pour %1$s</string>
     <string name="timer_stop">Arrêter</string>
-    <string name="timer_started_at">Heure de début</string>
-    <string name="timer_stop_at">Heure de fin</string>
-    <string name="timer_stop_at_hint">Vide : maintenant.</string>
+    <string name="timer_started_at">Début</string>
+    <string name="timer_stop_at">Fin</string>
     <string name="timer_switch_title">Changer de minuteur ?</string>
     <string name="timer_switch_body">« %1$s » est en cours. L’arrêter et démarrer « %2$s » ?</string>
     <string name="timer_switch_confirm">Changer</string>
@@ -405,7 +403,6 @@
     <string name="description_hint">Ajouter une description</string>
     <string name="availability_busy">Occupé</string>
     <string name="availability_free">Disponible</string>
-    <string name="field_availability">Disponibilité</string>
     <string name="field_start_date">Date de début</string>
     <string name="field_end_date">Date de fin</string>
     <string name="slot_no_tasks_new">Aucune tâche pour l’instant.</string>

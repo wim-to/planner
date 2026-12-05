@@ -1483,3 +1483,14 @@ Opslaan filled), matching the PC side panel's footer; the delete icons left the 
 entry now shows the task it is linked to (Android and PC), and the PC task panel lists its time
 entries as the phone already did. The planned mark in Android's task rows takes the same grey as the
 deadline flag, as on the PC (a late deadline stays red). No new data, host or dependency.
+
+## 2026-12-05: One look per pattern, written down and tested
+
+Wim found basic inconsistencies again after many UX rounds ("Het gaat natuurlijk niet alleen om
+knoppen"). Every screen of both apps was laid side by side and each pattern got one look:
+the title is always the heading (no "Titel" box), every field starts with its concept's icon
+(`fieldIcons.jsx` on Windows/web, the same concepts as Android's rows), Android forms use flat
+rows with one drop-down look and dates as text, two-option choices such as Bezet / Beschikbaar are
+connected buttons, Begin / Einde everywhere, and help lines left out. The rules are in
+`docs/ui-rules.md`; `UiRulesTest` (Android) and `uiRules.test.js` (Windows/web) scan the source and
+fail on a screen that drifts. No new data, host or dependency.
