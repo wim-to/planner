@@ -819,7 +819,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         } else {
             // A running or visible entry, or one of "Recent".
             val live = state.data.entries.firstOrNull { it.id == e.id } ?: state.data.recent.firstOrNull { it.id == e.id } ?: e
-            TimeEntryDialog(live, model, vm, onDismiss = { entryOpen = null })
+            TimeEntryDialog(live, model, vm, onOpenTask = { t -> entryOpen = null; taskOpen = t }, onDismiss = { entryOpen = null })
         }
     }
     if (newTimer) NewTimerSheet(model, vm, task = newTimerTask, onDismiss = { newTimer = false; newTimerTask = null })

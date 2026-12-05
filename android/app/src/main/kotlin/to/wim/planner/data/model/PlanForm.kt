@@ -11,7 +11,7 @@ import java.time.ZoneId
  */
 data class PlanFields(val day: LocalDate?, val start: Int?, val end: Int?)
 
-/** What "Bewaren" does with the planning, worked out from the fields and the time slot picked. */
+/** What "Opslaan" does with the planning, worked out from the fields and the time slot picked. */
 sealed interface PlanChange {
     data object None : PlanChange
     data object Unplan : PlanChange

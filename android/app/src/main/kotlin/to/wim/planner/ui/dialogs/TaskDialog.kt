@@ -40,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -233,7 +232,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         SourceKind.CLICKUP -> gtTitle != task.title || cuStatus != task.status || cuDue != Dates.parseDay(task.deadline) || cuDueMin != NewKinds.deadlineMinute(task.deadlineFull, cuZone) || cuPeople != task.people.map { it.id }.toSet()
     }
 
-    // "Bewaren" saves the whole form: a planning changed here goes along, on the task as just saved.
+    // "Opslaan" saves the whole form: a planning changed here goes along, on the task as just saved.
     // Planning it anew also takes it out of its slot and meeting (spec "Plan by dragging").
     fun done(updated: Task) {
         when (val c = planChange) {
@@ -330,6 +329,8 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         saving = saving,
         onDismiss = onDismiss,
         onConfirm = ::save,
+        // Every kind of task can be deleted (Wim, 2026-12-05), except a repeating Google task only Google's sync service shows; Notion keeps the page in its trash.
+        onDelete = if (task.kind == SourceKind.GTASKS && task.gOnly) null else ({ confirmDelete = true }),
         actions = { IconButton(onClick = { context.openWeb(task.url) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(
             when (task.kind) {
                 SourceKind.NOTION -> R.string.open_in_notion
@@ -486,8 +487,6 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         }
                     }
                 }
-                // Every kind of task can be deleted here (Wim, 2026-12-05); Notion keeps the page in its trash.
-                DeleteButton(enabled = !saving) { confirmDelete = true }
                 FormDivider()
             }
             task.kind == SourceKind.GTASKS -> {
@@ -504,9 +503,6 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     FilledTonalButton(onClick = { saving = true; vm.completeGoogleTask(task) { ok -> saving = false; if (ok) onDismiss() } }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.action_complete))
                     }
-                    OutlinedButton(onClick = { confirmDelete = true }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.action_delete))
-                    }
                 }
                 if (!gOnly) FormDivider()
             }
@@ -522,7 +518,6 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     ) { LabeledValue(stringResource(R.string.field_status), cuStatus ?: stringResource(R.string.none)) }
                     PeopleRow(stringResource(R.string.field_people), cuPeople.toList(), users.ifEmpty { task.people }) { cuPeople = it.toSet() }
                 }
-                DeleteButton(enabled = !saving) { confirmDelete = true }
                 FormDivider()
             }
         }
@@ -569,19 +564,9 @@ private fun PeopleRow(label: String, ids: List<String>, users: List<Person>, onC
     )
 }
 
-/** Verwijderen, below the task's fields: asks first. */
-@Composable
-private fun DeleteButton(enabled: Boolean, onClick: () -> Unit) {
-    Row(Modifier.padding(start = 16.dp + FormIndent, end = 16.dp, top = 8.dp)) {
-        OutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.action_delete))
-        }
-    }
-}
-
 /**
  * Wanneer: the deadline, then the planning as a day (none = not planned), a start (none = the
- * whole day) and an end; the project's time slots; the meeting it is linked to. Saved with Bewaren.
+ * whole day) and an end; the project's time slots; the meeting it is linked to. Saved with Opslaan.
  */
 @Composable
 private fun WhenSection(

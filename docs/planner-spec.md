@@ -394,7 +394,7 @@ running entries as stopped (Toggl stops them itself).
   time lane (project colour muted like a past event, Wim 2026-12-03; full colour on hover, striped while running), in the day totals and the day's list in Tijd.
   Clicking one opens the time entry side panel (on Android full screen, as a Notion time entry):
   **Beschrijving**, **Toggl-project** (the projects of that workspace, or none), date, start and end
-  (end not shown while running) and the duration, with **Bewaren**, **Stoppen** while it runs and **Verwijderen** (yes/no
+  (end not shown while running) and the duration, with **Opslaan**, **Stoppen** while it runs and **Verwijderen** (yes/no
   confirmation) and **Openen in Toggl** (`https://track.toggl.com/timer`; Toggl has no link to a
   single entry; on Android the open icon in the top bar, as an event's "Openen in Google"). Dragging a Toggl entry in the calendar is not offered.
 
@@ -641,8 +641,8 @@ running entries as stopped (Toggl stops them itself).
   button that takes the time away (Hele dag, Geen einde, Geen uur) sits on the left of the
   dialog's action row, before Annuleren and OK (on its own line with large text); the dial scrolls
   above the action row on a short screen. There are no buttons Inplannen,
-  Planning bewaren or Terug naar Taken and no help texts. Every platform keeps the whole task panel
-  (title, notes, status, deadline and Wanneer) as a draft and saves it with the one "Bewaren"
+  Planning opslaan or Terug naar Taken and no help texts. Every platform keeps the whole task panel
+  (title, notes, status, deadline and Wanneer) as a draft and saves it with the one "Opslaan"
   (Wim, 2026-12-04: save live only where that makes sense). A date field that is typed in only
   counts once the date is complete, so a half-typed year is never saved or shown back. An end at or before the start is refused with an error under the fields.
   Without a Notion planning property only the deadline shows.
@@ -700,7 +700,7 @@ running entries as stopped (Toggl stops them itself).
   another kind is chosen. Android: an open form and what was typed in it survive a rotation
   (`viewmodel/FormStore.kt`, `ui/components/Kept.kt`); closing a form with changes asks
   "Wijzigingen weggooien?" (Weggooien / Verder bewerken); messages (an error, "Ongedaan maken")
-  show above the open form or sheet; "Bewaren" on a task also saves a planning, time slot or
+  show above the open form or sheet; "Opslaan" on a task also saves a planning, time slot or
   meeting link changed in its Wanneer card (`data/model/PlanForm.kt`); a required extra field says "(verplicht)" in its label; a guest
   is removed only with the cross on its chip; each form has one filled button.
 - **Timer**: header chip with running time + stop (Notion or Toggl); start from task card/panel
@@ -856,8 +856,12 @@ running entries as stopped (Toggl stops them itself).
     keeps them) and no timer button: a new timer is made with +. While the Taken sheet is pulled up the + button rides on its top edge (the sheet never slides under it) and hides once the sheet opens fully; it also hides while a panel is open.
   - Month: a chosen day without events shows "Geen afspraken" (adding goes through +), in an area
     of fixed height so the weeks above don't move.
+  - Every edit screen (afspraak, tijdslot, taak, tijdregistratie, Toggl entry, project) saves with
+    "Opslaan" in a bar at the bottom of the screen, with "Verwijderen" next to it where the item can
+    be deleted (Wim, 2026-12-05), as the side panel's footer on the PC. The top bar keeps close and
+    the icons (open in the service, restart, stop).
   - Afspraak and Tijdslot form as in Google Calendar: a large title without a box ("Titel
-    toevoegen"; a slot shows its project there), "Bewaren" filled in the top bar, then rows led by
+    toevoegen"; a slot shows its project there), then rows led by
     an icon and separated by dividers: Hele dag, start date and time, end date and time, calendar
     (dot and name) or the slot's tasks, Bezet/Beschikbaar, Locatie toevoegen, Beschrijving
     toevoegen, Gasten toevoegen (your own events; while typing it suggests the guests of the loaded
@@ -874,7 +878,9 @@ running entries as stopped (Toggl stops them itself).
     #039BE5, #0B8043, #F4511E, #8E24AA, #D50000, #3F51B5, #F6BF26, #E67C73, #33B679, #7986CB,
     #616161; a project without a valid colour shows #039BE5. Same lists as the website.
   - Tijd: a running entry is edited like a stopped one (description, opdracht, date, start);
-    "Stoppen" saves the edits first, "Bewaren" saves without stopping. Stop asks for a required
+    "Stoppen" saves the edits first, "Opslaan" saves without stopping. A Notion entry linked to a
+    task shows that task (row "Taak"); tapping it opens the task, or its page in Notion when the task
+    isn't loaded. The task screen lists its entries the other way round (Windows and website too). Stop asks for a required
     description first, then a missing opdracht (bottom sheets); those prompts and the dialog offer "Timer
     weggooien" (the page goes to the trash, nothing is recorded), which is never blocked. Tapping
     the timer bar edits it.

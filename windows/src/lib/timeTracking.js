@@ -3,7 +3,8 @@
 
 import { offsetISO } from './dates.js';
 import { extraValuesFromPage } from './extraFields.js';
-import { notionFacets } from './facets.js';
+import { notionFacets, pageKey } from './facets.js';
+import { taskKey } from './planning.js';
 import { pagePeople } from './people.js';
 import { DATE_FORMATS, formatDate } from './format.js';
 import { withoutHidden } from './projectFilter.js';
@@ -348,4 +349,24 @@ export const DESCRIPTION_AUTOSAVE_DELAY_MS = 800;
 export function shouldAutoSaveDescription(draft, saved) {
   const d = String(draft ?? '').trim();
   return d !== '' && d !== String(saved ?? '').trim();
+}
+
+/**
+ * The tasks a time entry is linked to (its Notion task relation), the other way round from a task's
+ * time list: the loaded task where there is one, else the page's title as read (null: not known yet).
+ */
+export function linkedTasks(entry, findTask, titles = {}) {
+  return [...new Set((entry.taskIds || []).map(pageKey))].filter(Boolean).map((id) => {
+    const key = taskKey('notion', id);
+    const task = findTask(key);
+    return { id, key, task, title: task ? task.title : titles[id] ?? null };
+  });
+}
+
+/** A task's own time entries (linked by its Notion relation or a timer started for it), newest first. */
+export function entriesOfTask(entries, task) {
+  const id = pageKey(task.id);
+  return entries
+    .filter((e) => (e.taskIds || []).some((x) => pageKey(x) === id) || e.taskKey === task.key)
+    .sort((a, b) => b.start - a.start);
 }

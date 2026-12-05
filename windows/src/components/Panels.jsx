@@ -86,6 +86,8 @@ import { search } from "../lib/commands.js";
 import {
     DESCRIPTION_AUTOSAVE_DELAY_MS,
     shouldAutoSaveDescription,
+    entriesOfTask,
+    linkedTasks,
     stopAt,
     stopAtNextDay,
 } from "../lib/timeTracking.js";
@@ -626,7 +628,7 @@ function EventPanel({ calId, id, onClose }) {
                 changes.description = form.description;
             const saved = await saveEvent(ev, changes);
             if (!saved) return;
-            // A slot's project is its name: written with Bewaren like every other field of the panel.
+            // A slot's project is its name: written with Opslaan like every other field of the panel.
             if (
                 isSlot &&
                 form.project !== (projectName || "") &&
@@ -954,7 +956,7 @@ function TaskPanel({ taskKey, onClose }) {
               }).filter((d) => d.type !== "status" && d.type !== "relation")
             : [];
     };
-    // Everything here is a draft until "Bewaren" (Wim, 2026-12-04: save live only where that makes
+    // Everything here is a draft until "Opslaan" (Wim, 2026-12-04: save live only where that makes
     // sense): title, notes, status, deadline and planning. Nothing goes to Notion, ClickUp, Google or
     // the calendar while a field is typed in.
     const savedOf = (x) => {
@@ -1079,9 +1081,11 @@ function TaskPanel({ taskKey, onClose }) {
                   }
               ).options.map((o) => o.name)
             : statuses.map((s) => s.name);
-    const logged = entries
-        .filter((e) => e.taskIds.includes(task.id) || e.taskKey === task.key)
-        .reduce((m, e) => m + ((e.end || new Date()) - e.start) / 60000, 0);
+    const taskEntries = entriesOfTask(entries, task);
+    const logged = taskEntries.reduce(
+        (m, e) => m + ((e.end || new Date()) - e.start) / 60000,
+        0,
+    );
     const tt = taskTimes(task);
     const plannedMin = tt && !tt.allDay ? (tt.end - tt.start) / 60000 : 0;
     const editedNames = new Set(propDefsOf(task).map((d) => d.name));
@@ -1266,28 +1270,26 @@ function TaskPanel({ taskKey, onClose }) {
         });
     };
     const remove = async () => {
-        const ok = await useStore
-            .getState()
-            .ask({
-                title: t("gtasks.deleteTitle"),
-                // As an event's delete: what happens to it in the service.
-                body:
-                    task.src === "notion"
-                        ? t("task.deleteBodyNotion", { title: task.title })
-                        : t("task.deleteBody", {
-                              title: task.title,
-                              service: t(`service.${task.src}`),
-                          }),
-                options: [
-                    {
-                        value: true,
-                        label: t("common.delete"),
-                        danger: true,
-                        primary: true,
-                    },
-                ],
-                cancel: true,
-            });
+        const ok = await useStore.getState().ask({
+            title: t("gtasks.deleteTitle"),
+            // As an event's delete: what happens to it in the service.
+            body:
+                task.src === "notion"
+                    ? t("task.deleteBodyNotion", { title: task.title })
+                    : t("task.deleteBody", {
+                          title: task.title,
+                          service: t(`service.${task.src}`),
+                      }),
+            options: [
+                {
+                    value: true,
+                    label: t("common.delete"),
+                    danger: true,
+                    primary: true,
+                },
+            ],
+            cancel: true,
+        });
         if (ok && (await useStore.getState().deleteTask(task))) onClose();
     };
     const openLabel =
@@ -1569,10 +1571,89 @@ function TaskPanel({ taskKey, onClose }) {
                                     : t("time.notPlanned"),
                             })}
                         </p>
+                        {/* Its time entries, each opening its own panel (as on the phone). */}
+                        {taskEntries.map((e) => (
+                            <button
+                                key={e.id}
+                                type="button"
+                                className="btn subtle"
+                                style={{
+                                    justifyContent: "space-between",
+                                    gap: 8,
+                                    minWidth: 0,
+                                }}
+                                onClick={() =>
+                                    useStore
+                                        .getState()
+                                        .openPanel({ type: "time", id: e.id })
+                                }
+                            >
+                                <span className="ellipsis">
+                                    {e.description || task.title}
+                                </span>
+                                <span
+                                    className="muted small"
+                                    style={{ flex: "none" }}
+                                >
+                                    {fmtDate(e.start, locale)},{" "}
+                                    {fmtTime(e.start)} –{" "}
+                                    {fmtTime(e.end || new Date(now))}
+                                </span>
+                            </button>
+                        ))}
                     </section>
                 )}
             </PanelForm>
         </SidePanel>
+    );
+}
+
+/**
+ * The task a time entry is linked to, the other way round from the task panel's time list: a click
+ * opens the task's panel, or the page in Notion when the task is not among the loaded ones.
+ */
+function EntryTasks({ entry, project }) {
+    const t = useT();
+    // Read again when the loaded tasks or the read titles change.
+    useStore((s) => s.tasks);
+    const titles = useStore((s) => s.pageTitles);
+    const linked = linkedTasks(entry, useStore.getState().findTask, titles);
+    const acct = (project && project.time && project.time.acct) || "0";
+    const unknown = linked
+        .filter((x) => !x.task)
+        .map((x) => x.id)
+        .join(",");
+    useEffect(() => {
+        if (!unknown) return;
+        useStore
+            .getState()
+            .loadPageTitles(
+                new Map(unknown.split(",").map((id) => [id, acct])),
+            );
+    }, [unknown, acct]);
+    if (!linked.length) return null;
+    const open = (x) =>
+        x.task
+            ? useStore.getState().openPanel({ type: "task", key: x.key })
+            : useStore
+                  .getState()
+                  .platform.openExternal(`https://www.notion.so/${x.id}`);
+    return (
+        <Field label={t("task.panel")}>
+            <div className="stack" style={{ gap: 2 }}>
+                {linked.map((x) => (
+                    <button
+                        key={x.id}
+                        type="button"
+                        className="btn subtle"
+                        style={{ justifyContent: "flex-start", minWidth: 0 }}
+                        onClick={() => open(x)}
+                    >
+                        <span className="ellipsis">{x.title || "…"}</span>
+                    </button>
+                ))}
+            </div>
+        </Field>
     );
 }
 
@@ -1586,7 +1667,7 @@ const fieldsOf = (entry) => ({
 
 /**
  * A Toggl Track entry (spec section 3, "Toggl Track"): description, Toggl project, date, start and
- * end (no end while it runs) and the duration, with Bewaren, Stoppen (while it runs), Verwijderen
+ * end (no end while it runs) and the duration, with Opslaan, Stoppen (while it runs), Verwijderen
  * and Openen in Toggl.
  */
 function TogglPanel({ id, onClose }) {
@@ -2079,6 +2160,7 @@ function TimePanel({ id, onClose }) {
                     </select>
                 </Field>
             )}
+            <EntryTasks entry={entry} project={project} />
             <TimeFields
                 value={form}
                 onChange={(v) => change({ start: v.start, end: v.end })}

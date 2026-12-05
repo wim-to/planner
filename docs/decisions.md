@@ -1473,3 +1473,13 @@ No new scope, host or stored data. Google's own birthday notification setting ca
 the API (birthdays come without reminders), so Planner has its own setting in Meldingen; a reminder
 set on one birthday in Google is still followed. Two keys were added to `notify` in the synced
 settings (`birthdays`, `birthdayAlerts`); older app versions keep them untouched.
+
+## 2026-12-05: Opslaan at the bottom, linked task on a time entry
+
+Wim found Verwijderen in an odd place on Android's task screen and asked for the save action at the
+bottom with Verwijderen next to it, and for "Opslaan" instead of "Bewaren" (the CLAUDE.md wording
+table already says Opslaan). Every Android edit screen now has one bottom bar (Verwijderen outlined,
+Opslaan filled), matching the PC side panel's footer; the delete icons left the top bars. A time
+entry now shows the task it is linked to (Android and PC), and the PC task panel lists its time
+entries as the phone already did. The planned mark in Android's task rows takes the same grey as the
+deadline flag, as on the PC (a late deadline stays red). No new data, host or dependency.

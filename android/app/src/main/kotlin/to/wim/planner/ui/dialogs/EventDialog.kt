@@ -25,7 +25,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.HowToReg
 import androidx.compose.material.icons.outlined.Place
@@ -274,6 +273,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         saving = saving,
         onDismiss = onDismiss,
         onConfirm = ::save,
+        onDelete = if (existing != null && canEdit) ({ confirmDelete = true }) else null,
         actions = {
             existing?.htmlLink?.let { link ->
                 IconButton(onClick = { context.openWeb(link) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_google)) }
@@ -291,7 +291,6 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                     }
                 }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_calendar_app)) }
             }
-            if (existing != null && canEdit) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_delete)) }
             // The same actions as the block's long-press menu in the calendar.
             if (existing != null) {
                 val kind = when {
