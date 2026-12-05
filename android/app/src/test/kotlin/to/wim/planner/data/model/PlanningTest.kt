@@ -254,7 +254,7 @@ class PlanningTest {
         assertFalse(Planning.isLate(task(deadline = "2026-12-05"), now, zone))
         assertTrue(Planning.isLate(task(deadline = "2026-12-05").copy(deadlineFull = "2026-12-05T13:00:00+01:00"), now, zone))
         assertFalse(Planning.isLate(task(deadline = "2026-12-05").copy(deadlineFull = "2026-12-05T15:00:00+01:00"), now, zone))
-        assertFalse(Planning.isLate(task(deadline = "2026-12-04").copy(done = true), now, zone))
+        assertFalse(Planning.isLate(task(deadline = "2026-12-04").copy(statusGroup = "complete"), now, zone))
         assertFalse(Planning.isLate(task(), now, zone))
     }
 }
