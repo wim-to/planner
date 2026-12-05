@@ -356,8 +356,13 @@
     <string name="widget_overview_name">Kalender und Aufgaben</string>
     <string name="widget_overview_description">Der Kalender von heute und die heute fälligen Aufgaben</string>
     <string name="widget_planning_empty">In den nächsten zwei Wochen nichts geplant</string>
+    <string name="widget_planning_columns_name">Planung in zwei Spalten</string>
+    <string name="widget_planning_columns_description">Heute neben den nächsten Tagen</string>
+    <string name="widget_nothing_left_today">Heute nichts mehr</string>
     <string name="widget_due_tasks">Heute fällig</string>
     <string name="widget_no_due">Heute keine fälligen Aufgaben</string>
+    <string name="widget_agenda_tasks_name">Kalender neben Aufgaben</string>
+    <string name="widget_agenda_tasks_description">Die nächsten Tage neben den heute fälligen Aufgaben</string>
     <string name="widget_in">in %1$s</string>
     <string name="widget_now_busy">jetzt</string>
     <string name="widget_nothing_next">Heute nichts mehr</string>
