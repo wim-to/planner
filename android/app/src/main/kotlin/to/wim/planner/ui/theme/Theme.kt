@@ -2,10 +2,11 @@ package to.wim.planner.ui.theme
 
 import android.app.Activity
 import android.os.Build
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -126,7 +127,11 @@ fun PlannerTheme(theme: String = "system", dynamicColor: Boolean = false, conten
         dark -> DarkColors
         else -> LightColors
     }
-    MaterialTheme(colorScheme = colors, typography = PlannerTypography, content = content)
+    // Material 3 Expressive (2026-12-05, owner's choice for all Android apps): its springier motion
+    // for buttons, switches, menus and sheets. Page transitions keep their own shared axis.
+    MaterialExpressiveTheme(
+        motionScheme = MotionScheme.expressive(),
+        colorScheme = colors, typography = PlannerTypography, content = content)
 }
 
 /**

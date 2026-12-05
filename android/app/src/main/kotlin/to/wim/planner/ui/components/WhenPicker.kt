@@ -25,9 +25,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -248,22 +245,19 @@ private fun WhenPickerContent(
     onChange: (PlanFields) -> Unit,
 ) {
     if (parts.size > 1) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
-            parts.forEachIndexed { i, p ->
-                val text = when (p) {
+        ConnectedChoice(
+            options = parts,
+            selected = part,
+            optionLabel = { p ->
+                when (p) {
                     WhenPart.DAY -> Format.dayMedium(f.day!!)
                     WhenPart.START -> f.start?.let(Format::minuteLabel) ?: noStart
                     WhenPart.END -> f.end?.let { Format.minuteLabel(it % DAY_END) } ?: stringResource(R.string.no_end)
                 }
-                SegmentedButton(
-                    selected = part == p,
-                    onClick = { select(p) },
-                    shape = SegmentedButtonDefaults.itemShape(i, parts.size),
-                    icon = {},
-                    label = { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                )
-            }
-        }
+            },
+            onChoose = select,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+        )
         // The end tab only while there is a start; an end that is not after the start can't be saved.
         if (!valid) ErrorText(stringResource(R.string.error_end_before_start), Modifier.padding(top = 8.dp))
     }

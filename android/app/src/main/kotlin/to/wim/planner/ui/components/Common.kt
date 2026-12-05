@@ -41,6 +41,10 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,6 +59,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
@@ -924,39 +929,33 @@ fun <T> ChoiceRow(
 }
 
 /**
- * Two to four exclusive options side by side (theme, time format, the period on Time): the
- * chosen one is a filled pill with a check, the others sit in the row's rounded ends.
+ * Two to four exclusive options side by side (theme, time format, the period on Time): Material 3
+ * Expressive's connected button group (2026-12-05, owner's choice for all Android apps), separate
+ * buttons with a small gap, the chosen one a full pill with a check. Tapping the chosen one again
+ * keeps it. [fill] spreads the buttons over the full width; without it they take the room they need.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun <T> ConnectedChoice(options: List<T>, selected: T, optionLabel: @Composable (T) -> String, onChoose: (T) -> Unit, modifier: Modifier = Modifier) {
-    val scheme = MaterialTheme.colorScheme
-    Row(modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+fun <T> ConnectedChoice(options: List<T>, selected: T, optionLabel: @Composable (T) -> String, onChoose: (T) -> Unit, modifier: Modifier = Modifier, fill: Boolean = true) {
+    Row((if (fill) modifier.fillMaxWidth() else modifier).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
         options.forEachIndexed { i, o ->
             val on = o == selected
-            val container by animateColorAsState(if (on) scheme.primary else scheme.surfaceContainerHighest, Motion.fadeSpec(), label = "choice")
-            val shape = when {
-                on -> CircleShape
-                i == 0 -> androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 4.dp, bottomEnd = 4.dp)
-                i == options.lastIndex -> androidx.compose.foundation.shape.RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 20.dp, bottomEnd = 20.dp)
-                else -> AppShapes.Tile
-            }
-            Row(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .clip(shape)
-                    .background(container)
-                    .selectable(selected = on, role = Role.RadioButton, onClick = { onChoose(o) })
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
+            ToggleButton(
+                checked = on,
+                onCheckedChange = { if (!on) onChoose(o) },
+                modifier = if (fill) Modifier.weight(1f) else Modifier,
+                shapes = when (i) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
             ) {
                 if (on) {
-                    Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = scheme.onPrimary)
-                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Rounded.Check, null, Modifier.size(ToggleButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
                 }
                 // Two lines rather than a cut-off word when the text is large.
-                Text(optionLabel(o), style = MaterialTheme.typography.labelLarge, color = if (on) scheme.onPrimary else scheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(optionLabel(o), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }
