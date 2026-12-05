@@ -13,7 +13,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,9 +30,6 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.ui.platform.LocalLayoutDirection
 import to.wim.planner.R
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.FilterChipDefaults
 import to.wim.planner.data.model.ExtraDef
 import to.wim.planner.data.model.ExtraFields
 import to.wim.planner.ui.Format
@@ -83,6 +79,8 @@ fun ExtraFieldInputs(
                         value = when {
                             value.isEmpty() -> none
                             known != null -> known
+                            // A person is never shown by their id.
+                            d.type == "people" -> stringResource(R.string.person_unknown)
                             else -> value
                         },
                         options = listOf("") + d.options.map { it.first },
@@ -92,20 +90,18 @@ fun ExtraFieldInputs(
                         isError = bad,
                     )
                 }
-                "multi_select" -> Column(Modifier.padding(contentPadding)) {
-                    Text(label, style = MaterialTheme.typography.bodySmall, color = labelColor)
+                // A dropdown with a check box per option, as the task screen's (Wim, 2026-12-05).
+                "multi_select" -> {
                     val chosen = ExtraFields.list(value)
-                    ChipRow {
-                        d.options.forEach { (name, _) ->
-                            val on = name in chosen
-                            FilterChip(
-                                selected = on,
-                                onClick = { onChange(d.name, (if (on) chosen - name else chosen + name).joinToString(",")) },
-                                label = { Text(name) },
-                                leadingIcon = if (on) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
-                            )
-                        }
-                    }
+                    MultiChoiceField(
+                        label = label,
+                        value = chosen.joinToString(", ").ifEmpty { stringResource(R.string.extra_choose) },
+                        options = d.options.map { it.first } + chosen.filter { c -> d.options.none { it.first == c } },
+                        chosen = chosen,
+                        onChange = { onChange(d.name, it.joinToString(",")) },
+                        contentPadding = contentPadding,
+                        isError = bad,
+                    )
                 }
                 "date" -> {
                     val day = ExtraFields.dayOf(value)

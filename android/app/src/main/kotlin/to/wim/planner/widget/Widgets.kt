@@ -267,8 +267,8 @@ private fun useDefaultLocale(locale: Locale) {
     if (Locale.getDefault() != locale) Locale.setDefault(locale)
 }
 
-/** A widget's title: today's day and date ("Donderdag 3 december"), not a name that says nothing (Wim, 2026-12-03). */
-private fun dayTitle(today: LocalDate): String = Format.dayLong(today).replaceFirstChar { it.titlecase() }
+/** A widget's title: today's day and date, short ("Do 3 dec"), not a name that says nothing (Wim, 2026-12-03 and 12-05). */
+private fun dayTitle(today: LocalDate): String = Format.dayHeading(today)
 
 private suspend fun started(ctx: Context): PlannerApp = (ctx.applicationContext as PlannerApp).also { it.ensureStarted() }
 
@@ -601,7 +601,7 @@ private fun DayHeading(d: LocalDate, today: LocalDate, top: Boolean) {
     val label = when (d) {
         today -> ctx.getString(R.string.group_today)
         today.plusDays(1) -> ctx.getString(R.string.group_tomorrow)
-        else -> Format.dayLong(d).replaceFirstChar { it.titlecase() }
+        else -> Format.dayHeading(d)
     }
     Text(
         label,

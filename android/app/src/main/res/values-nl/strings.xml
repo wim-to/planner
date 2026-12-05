@@ -6,7 +6,6 @@
     <string name="action_create">Maken</string>
     <string name="action_back">Terug</string>
     <string name="action_cancel">Annuleren</string>
-    <string name="action_change">Wijzigen</string>
     <string name="action_clear">Wissen</string>
     <string name="action_close">Sluiten</string>
     <string name="action_connect">Verbinden</string>
@@ -28,6 +27,8 @@
     <string name="action_skip">Overslaan</string>
     <string name="action_undo">Ongedaan maken</string>
     <string name="none">Geen</string>
+    <!-- A person on a task whose name Planner doesn't know (never their id). -->
+    <string name="person_unknown">Onbekend</string>
     <string name="off">Uit</string>
     <string name="no_title">(geen titel)</string>
     <string name="time_empty">--:--</string>

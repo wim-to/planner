@@ -63,6 +63,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import to.wim.planner.data.model.BlockMenu
@@ -550,6 +554,47 @@ internal fun <T> MenuRow(
                     text = { Text(optionLabel(o)) },
                     leadingIcon = optionLeading?.let { { it(o) } },
                     onClick = { open = false; onChoose(o) },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * A form row for a choice of several (a multi-select or people property): [label] above the
+ * chosen [value], with the same dropdown arrow as [MenuRow]. Its menu has a check box per option
+ * and stays open while they are ticked (Wim, 2026-12-05: select and multi-select as dropdowns).
+ */
+@Composable
+internal fun <T> MultiMenuRow(
+    icon: ImageVector?,
+    label: String,
+    value: String,
+    options: List<T>,
+    optionLabel: (T) -> String,
+    checked: (T) -> Boolean,
+    onToggle: (T, Boolean) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FormRow(icon, onClick = { open = true }, onClickLabel = label) {
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(value, style = MaterialTheme.typography.bodyLarge)
+            }
+            Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        DropdownMenu(open, onDismissRequest = { open = false }, offset = DpOffset(FormIndent, 0.dp)) {
+            options.forEach { o ->
+                val on = checked(o)
+                DropdownMenuItem(
+                    text = { Text(optionLabel(o)) },
+                    leadingIcon = { Checkbox(on, null) },
+                    onClick = { onToggle(o, !on) },
+                    modifier = Modifier.semantics {
+                        role = Role.Checkbox
+                        toggleableState = ToggleableState(on)
+                    },
                 )
             }
         }

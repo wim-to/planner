@@ -6,7 +6,6 @@
     <string name="action_create">Erstellen</string>
     <string name="action_back">Zurück</string>
     <string name="action_cancel">Abbrechen</string>
-    <string name="action_change">Ändern</string>
     <string name="action_clear">Leeren</string>
     <string name="action_close">Schließen</string>
     <string name="action_connect">Verbinden</string>
@@ -28,6 +27,8 @@
     <string name="action_skip">Überspringen</string>
     <string name="action_undo">Rückgängig</string>
     <string name="none">Keine</string>
+    <!-- A person on a task whose name Planner doesn't know (never their id). -->
+    <string name="person_unknown">Unbekannt</string>
     <string name="off">Aus</string>
     <string name="no_title">(kein Titel)</string>
     <string name="time_empty">--:--</string>

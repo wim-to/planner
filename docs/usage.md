@@ -32,7 +32,7 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 - **Drag a task into the calendar** to plan it (in **Maand** and **Planning**: onto a day, for the whole day). While you drag, the time slots and meetings it can go into are outlined. Where the planning goes depends on the task source: if it has a planning date, it is written there; if it only has a deadline, Planner keeps the planning itself.
 - **Task sources** (**Instellingen › Projecten › Bewerken**): for a Notion database choose which date property is the **Planning** and which the **Deadline** (or **Geen**). A ClickUp list or Google Tasks list has one date: choose whether it is the deadline or the planning. A source with only a planning shows its tasks in the calendar only. **Alleen taken die aan mij toegewezen zijn** limits a Notion database or ClickUp source to your own tasks. Switch off **Alleen onvoltooide taken** to also load complete tasks (Notion: those changed in the last 90 days).
 - **Drag a task onto a time slot** to add it to that slot, or onto a meeting to link it. A time slot lists its tasks in order; reorder or remove them in its panel.
-- Click a task to open it: status, deadline, planning, and a link to open it in Notion, ClickUp or Google Tasks. A Google Tasks task also has **Notities**, **Voltooid** (undo opens it again) and delete (it asks first).
+- Click a task to open it: status, deadline, planning, and a link to open it in Notion, ClickUp or Google Tasks. Select, multi-select and people fields are dropdowns: tick as many as you like in a multi-select or people list. A person Planner has no name for shows as **Onbekend**. A Google Tasks task also has **Notities** and **Voltooid** (undo opens it again). **Verwijderen** deletes any task (it asks first); a Notion page goes to Notion's trash.
 - **Google Tasks**: in **Instellingen**, a project's **Google Tasks-lijst toevoegen** adds one of your Google Tasks lists as a task source; it uses your Google sign-in. A sign-in from before Google Tasks support shows **Opnieuw aanmelden**: sign in to Google once more.
 
 ## 4. Tracking time
@@ -88,7 +88,7 @@ The Android app works like the website and Windows, with these differences:
 - **Plan a task:** touch and hold it, then drag it into the calendar, onto a time slot or meeting, or
   back onto Tasks. A task inside a slot or meeting can be dragged out the same way.
 - **Another day or week:** swipe the calendar left or right, or tap the month at the top to fold
-  out a month and tap a day (Taken folds down while it is open). The ☰ button opens the menu with the views (Dag, 3 dagen, Week, Maand,
+  out a month and tap a day (Taken folds down while it is open; not in the month view, which is the month already). The ☰ button opens the menu with the views (Dag, 3 dagen, Week, Maand,
   Planning), calendars and projects.
 - **Month view:** each day shows as many items as fit, then **+N meer**; tap a day to open it in
   Dag or Planning (whichever you used last), and Back to return to the month. Drag a

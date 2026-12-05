@@ -94,6 +94,11 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
 
     suspend fun updateTask(id: String, fields: JsonObject): JsonObject = caller.obj("PUT", "$base/task/$id", fields)
 
+    /** Deletes a task in ClickUp (the task screen's Verwijderen). */
+    suspend fun deleteTask(id: String) {
+        caller.call("DELETE", "$base/task/${enc(id)}")
+    }
+
     /** The webhooks this account made in a workspace (ClickUp shows no one else's). */
     suspend fun webhooks(team: String): List<CuHook> =
         caller.obj("GET", "$base/team/$team/webhook").a("webhooks").mapNotNull { parseHook(it as? JsonObject) }

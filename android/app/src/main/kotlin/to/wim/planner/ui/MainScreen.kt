@@ -318,6 +318,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     // A widget's "+": the choice what to make, with no time picked.
     var chooseNew by rememberSaveable { mutableStateOf(false) }
     var monthOpen by rememberSaveable { mutableStateOf(false) }
+    // The month view has no folded-out month of its own.
+    LaunchedEffect(view.view) { if (view.view == CalView.MONTH) monthOpen = false }
     // The block menu's actions, from a long press in the calendar or the event's own screen.
     val blockAction = { e: CalEvent, a: BlockMenu.Action ->
         when (a) {
@@ -511,15 +513,20 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val calendarBar: @Composable () -> Unit = {
                 TopAppBar(
                     title = {
-                        // The period is the title; tapping it folds a month out below, as in Google Calendar.
-                        val choose = stringResource(R.string.choose_date)
-                        val turn by animateFloatAsState(if (monthOpen) 180f else 0f, label = "month-arrow")
-                        Row(
-                            Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = choose) { monthOpen = !monthOpen }.padding(end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(Format.monthTitle(view.anchor, today, short = shortTitle), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.graphicsLayer { rotationZ = turn })
+                        // The month view already is a month: its title is only the month's name (Wim, 2026-12-05).
+                        if (view.view == CalView.MONTH) {
+                            Text(Format.monthTitle(view.anchor, today, short = shortTitle), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        } else {
+                            // The period is the title; tapping it folds a month out below, as in Google Calendar.
+                            val choose = stringResource(R.string.choose_date)
+                            val turn by animateFloatAsState(if (monthOpen) 180f else 0f, label = "month-arrow")
+                            Row(
+                                Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = choose) { monthOpen = !monthOpen }.padding(end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(Format.monthTitle(view.anchor, today, short = shortTitle), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.graphicsLayer { rotationZ = turn })
+                            }
                         }
                     },
                     actions = {

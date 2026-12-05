@@ -110,6 +110,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -283,6 +286,52 @@ fun <T> ChoiceField(
                         onChoose(o)
                     },
                     contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * [ChoiceField] for a choice of several (a multi-select): the chosen values joined with ", ", and a
+ * menu with a check box per option that stays open while they are ticked (Wim, 2026-12-05).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MultiChoiceField(
+    label: String,
+    value: String,
+    options: List<String>,
+    chosen: List<String>,
+    onChange: (List<String>) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+    isError: Boolean = false,
+) {
+    var open by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }, modifier = modifier.tile(LocalTileColor.current).padding(contentPadding)) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = {},
+            readOnly = true,
+            isError = isError,
+            singleLine = true,
+            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
+            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true),
+        )
+        ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { o ->
+                val on = o in chosen
+                DropdownMenuItem(
+                    text = { Text(o) },
+                    leadingIcon = { Checkbox(on, null) },
+                    onClick = { onChange(if (on) chosen - o else chosen + o) },
+                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                    modifier = Modifier.semantics {
+                        role = Role.Checkbox
+                        toggleableState = ToggleableState(on)
+                    },
                 )
             }
         }
