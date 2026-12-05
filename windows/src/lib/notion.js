@@ -4,7 +4,7 @@ import { call } from './google.js';
 import { taskKey } from './planning.js';
 import { sourceFields } from './settings.js';
 
-const COMPLETE_RE = /^(complete|completed|done|voltooid|klaar|afgerond)$/i;
+export const COMPLETE_RE = /^(complete|completed|done|voltooid|klaar|afgerond)$/i;
 const plain = (rich) => (rich || []).map((r) => r.plain_text ?? r.text?.content ?? '').join('');
 
 /** {id, title, url, titleProp, props: [{id, name, type, options, groups, relationDb}]} */

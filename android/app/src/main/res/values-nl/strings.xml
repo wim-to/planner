@@ -150,8 +150,6 @@
 
     <!-- Time tracking -->
     <string name="time_logged">%1$s geregistreerd</string>
-    <string name="time_logged_unplanned">%1$s geregistreerd (niet ingepland)</string>
-    <string name="time_logged_vs_planned">%1$s geregistreerd van %2$s gepland</string>
     <string name="hour_short">u</string>
     <string name="timer_start">Timer starten</string>
     <string name="timer_start_for">Timer starten voor %1$s</string>
@@ -551,6 +549,8 @@
     <string name="main_calendar">Kalender</string>
     <string name="period_week">Deze week</string>
     <string name="period_month">Deze maand</string>
+    <string name="period_all">Altijd</string>
+    <string name="period_label">Periode</string>
     <string name="period_custom">Aangepast</string>
     <string name="period_from">Van</string>
     <string name="period_to">Tot en met</string>

@@ -38,6 +38,15 @@ class NewKindsTest {
     }
 
     @Test
+    fun `a new timer links only to the project's Notion tasks`() {
+        val notion = Task("a".repeat(32), SourceKind.NOTION, "https://notion.so/x", "p1", "notion:db1", "Offerte")
+        val other = Task("b".repeat(32), SourceKind.NOTION, "https://notion.so/y", "p2", "notion:db2", "Factuur")
+        val clickup = Task("c1", SourceKind.CLICKUP, "https://app.clickup.com/t/c1", "p1", "clickup:l1", "Mail")
+        assertEquals(listOf(notion), NewKinds.timerLinkable(listOf(notion, other, clickup), "p1"))
+        assertEquals(emptyList<Task>(), NewKinds.timerLinkable(listOf(notion), null))
+    }
+
+    @Test
     fun `a picked time stands for one hour`() {
         assertEquals(1_000L to 1_000L + Dates.HOUR, NewKinds.pickedRange(1_000L))
     }

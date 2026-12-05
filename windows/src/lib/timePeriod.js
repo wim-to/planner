@@ -1,5 +1,5 @@
-// The Tijd tab (spec section 6, "Tijd"): the period it shows (this week, this month or two chosen
-// days, a device-only choice), the Notion query for that period and the project columns with their
+// The Tijd tab (spec section 6, "Tijd"): the period it shows (this week, this month, always or two
+// chosen days, a device-only choice in Tijd's filter), the Notion query for that period and the project columns with their
 // totals. The calendar's loaded entries are not used: a month is often wider than the calendar's view.
 
 import { addDays, dayStart, parseYMD, weekday, ymd } from './dates.js';
@@ -12,13 +12,21 @@ export function normalizePeriod(p) {
   if (x.kind === 'custom' && day(x.from) && day(x.to)) {
     return x.from <= x.to ? { kind: 'custom', from: x.from, to: x.to } : { kind: 'custom', from: x.to, to: x.from };
   }
-  return { kind: x.kind === 'month' ? 'month' : 'week' };
+  return { kind: ['month', 'all'].includes(x.kind) ? x.kind : 'week' };
 }
+
+/** The period kinds Tijd's filter offers, in order (Wim, 2026-12-05: as Taken's date filter). */
+export const PERIOD_KINDS = ['week', 'month', 'all', 'custom'];
+
+/** "Altijd": every entry, from long before Planner up to far ahead. */
+const ALL_FROM = new Date(2000, 0, 1);
+const ALL_TO = new Date(2100, 0, 1);
 
 /** { from, to } for a period: the first day and the day after the last (local midnights). */
 export function periodRange(period, now = new Date(), weekStart = 1) {
   const p = normalizePeriod(period);
   if (p.kind === 'custom') return { from: parseYMD(p.from), to: addDays(parseYMD(p.to), 1) };
+  if (p.kind === 'all') return { from: ALL_FROM, to: ALL_TO };
   const today = dayStart(now);
   if (p.kind === 'month') return { from: new Date(today.getFullYear(), today.getMonth(), 1), to: new Date(today.getFullYear(), today.getMonth() + 1, 1) };
   const from = addDays(today, -weekday(today, weekStart));
@@ -35,6 +43,15 @@ export function periodQuery(cfg, from, to) {
     sorts: [{ property: cfg.date, direction: 'descending' }],
   };
 }
+
+/** Toggl Track gives time entries of at most three months back: the start it can be asked for. */
+export function togglFrom(from, now = new Date()) {
+  const earliest = addDays(dayStart(now), -89);
+  return from < earliest ? earliest : from;
+}
+
+/** The period shown as changed in Tijd's filter: anything but this week. */
+export const periodChanged = (p) => normalizePeriod(p).kind !== 'week';
 
 const inside = (e, from, to) => e.start && e.start >= from && e.start < to;
 

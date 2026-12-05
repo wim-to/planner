@@ -108,6 +108,7 @@ import to.wim.planner.data.model.AccountGroups
 import to.wim.planner.data.repo.TogglConnect
 import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.InputSheet
+import to.wim.planner.ui.components.PanelAction
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.rememberCoroutineScope
@@ -232,8 +233,14 @@ fun SettingsScreen(
         )
     }
     colorFor?.let { id ->
-        ColorPicker(current = settings.cal[id]?.color, onPick = { color ->
-            vm.updateSettings { s -> s.copy(cal = s.cal + (id to (s.cal[id] ?: CalendarPref()).copy(color = color))) }
+        val info = calendars.firstOrNull { it.id == id }
+        val local = info == null || info.birthdays || DeviceCalendars.isDevice(id)
+        ColorPicker(current = settings.cal[id]?.color ?: info?.color, allowDefault = local, onPick = { color ->
+            if (color != null && !local) {
+                vm.setCalendarColor(id, color)
+            } else {
+                vm.updateSettings { s -> s.copy(cal = s.cal + (id to (s.cal[id] ?: CalendarPref()).copy(color = color))) }
+            }
             colorFor = null
         }, onDismiss = { colorFor = null })
     }
@@ -566,6 +573,15 @@ private fun NotifySection(n: NotifySettings, vm: PlannerViewModel, birthdaysShow
             context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri()))
         }
     }
+    // Order (Wim, 2026-12-05): Afspraken, Verjaardagen, Taken, Timer.
+    SectionTitle(stringResource(R.string.events))
+    MainSwitchRow(title = stringResource(R.string.notify_events), checked = n.events, onChange = { v -> set { it.copy(events = v) } }, subtitle = stringResource(R.string.notify_events_help))
+    Spacer(Modifier.size(8.dp))
+    TileGroup {
+        SettingRow(title = stringResource(R.string.notify_google_link), icon = Icons.AutoMirrored.Outlined.OpenInNew, onClick = {
+            context.openWeb("https://calendar.google.com/calendar/r/settings")
+        })
+    }
     // Google's birthdays: Planner's own setting, only while a birthdays calendar is shown (Wim, 2026-12-05).
     if (birthdaysShown) {
         SectionTitle(stringResource(R.string.calendar_birthdays))
@@ -588,13 +604,6 @@ private fun NotifySection(n: NotifySettings, vm: PlannerViewModel, birthdaysShow
             }
         }
         Spacer(Modifier.size(8.dp))
-    }
-    MainSwitchRow(title = stringResource(R.string.notify_events), checked = n.events, onChange = { v -> set { it.copy(events = v) } }, subtitle = stringResource(R.string.notify_events_help))
-    Spacer(Modifier.size(8.dp))
-    TileGroup {
-        SettingRow(title = stringResource(R.string.notify_google_link), icon = Icons.AutoMirrored.Outlined.OpenInNew, onClick = {
-            context.openWeb("https://calendar.google.com/calendar/r/settings")
-        })
     }
     SectionTitle(stringResource(R.string.tasks))
     TileGroup {
@@ -855,18 +864,13 @@ internal fun TogglKeySheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
         title = stringResource(R.string.toggl_add_title),
         onDismiss = onDismiss,
         dirty = key.isNotBlank(),
-        confirmButton = {
-            Button(
-                onClick = {
-                    busy = true
-                    scope.launch {
-                        error = togglError(vm.repo.connectToggl(key))
-                        busy = false
-                        if (error == null) onDismiss()
-                    }
-                },
-                enabled = key.isNotBlank() && !busy,
-            ) { Text(stringResource(R.string.action_connect)) }
+        primary = PanelAction(stringResource(R.string.action_connect), enabled = key.isNotBlank(), busy = busy) {
+            busy = true
+            scope.launch {
+                error = togglError(vm.repo.connectToggl(key))
+                busy = false
+                if (error == null) onDismiss()
+            }
         },
     ) {
         OutlinedTextField(
@@ -982,19 +986,14 @@ private fun GtaskTimesSheet(vm: PlannerViewModel, googleAccounts: List<AccountIn
         title = stringResource(R.string.gtt_connect_title),
         onDismiss = onDismiss,
         dirty = token.isNotBlank(),
-        confirmButton = {
-            Button(
-                onClick = {
-                    busy = true
-                    error = null
-                    scope.launch {
-                        error = vm.connectGtaskTimes(email, token, hints.lists)
-                        busy = false
-                        if (error == null) onDismiss()
-                    }
-                },
-                enabled = email.isNotBlank() && token.isNotBlank() && !busy,
-            ) { Text(stringResource(R.string.action_connect)) }
+        primary = PanelAction(stringResource(R.string.action_connect), enabled = email.isNotBlank() && token.isNotBlank(), busy = busy) {
+            busy = true
+            error = null
+            scope.launch {
+                error = vm.connectGtaskTimes(email, token, hints.lists)
+                busy = false
+                if (error == null) onDismiss()
+            }
         },
     ) {
         Text(stringResource(R.string.gtt_warning), style = MaterialTheme.typography.bodyMedium)

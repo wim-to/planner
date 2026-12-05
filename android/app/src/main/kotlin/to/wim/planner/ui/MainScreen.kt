@@ -1,5 +1,6 @@
 package to.wim.planner.ui
 
+import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.theme.RefreshBox
 import to.wim.planner.ui.components.ConnectedChoice
 import to.wim.planner.data.model.BlockMenu
@@ -61,11 +62,13 @@ import androidx.compose.material3.NavigationRailItem
 import to.wim.planner.ui.tasks.PanelFilterSheet
 import to.wim.planner.data.model.TaskGrouping
 import to.wim.planner.data.model.Facets
+import to.wim.planner.data.model.NotionSource
 import to.wim.planner.data.model.Toggl
 import to.wim.planner.data.model.TimePeriods
 import to.wim.planner.data.auth.Accounts
 import to.wim.planner.ui.tasks.FacetFilters
 import to.wim.planner.ui.tasks.TaskDatesChoice
+import to.wim.planner.ui.tasks.TimePeriodChoice
 import to.wim.planner.ui.tasks.TasksGroupChoice
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.outlined.AddTask
@@ -837,26 +840,30 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     }
     quickAdd?.let { TaskSheet(it, model, vm, onDismiss = { quickAdd = null }) }
     panelFilter?.let { tab ->
+        // Every Notion status, not only the ones the loaded tasks have (Wim, 2026-12-05).
+        val statuses = remember(settings.projects, state.data.schemas) {
+            Facets.notionStatuses(
+                settings.projects.flatMap { it.sources }.filterIsInstance<NotionSource>().mapNotNull { src ->
+                    state.data.schemas[src.db]?.let { sc -> Facets.StatusList(sc.statusOptions.map { it.name }, sc.doneOptions, src.openOnly) }
+                },
+            )
+        }
         if (tab == 2) {
             CalendarFilterSheet(state.data.calendars, settings, vm, onDismiss = { panelFilter = null })
         } else if (tab == 1) {
             // Tijd lists the projects that record time (a Notion time database or Toggl Track).
             val board by vm.timeBoard.collectAsState()
             val linked = remember(state.data.tasks, board.linked) { Facets.linkedMap(state.data.tasks, board.linked) }
-            val titles by vm.pageTitles.collectAsState()
             PanelFilterSheet(
                 stringResource(R.string.filter_time), settings.projects.filter(TimePeriods::tracks), view.timeHidden, vm::setTimeHidden, onDismiss = { panelFilter = null },
-                changed = PanelFilter.timeChanged(view.timeHidden, view.timeFilter), onReset = vm::resetTimeFilters,
+                changed = PanelFilter.timeChanged(view.timeHidden, view.timeFilter, view.timePeriod), onReset = vm::resetTimeFilters,
+                extra = { TimePeriodChoice(view.timePeriod, settings.weekStart, Dates.dayOf(model.now, model.zone), vm::setTimePeriod) },
                 after = {
                     val facetsOf = { e: to.wim.planner.data.model.TimeEntry -> Facets.entryFacets(e, settings::extraType, linked) }
-                    // Relation filters name the related pages: their titles are read with the time database's Notion account.
-                    val keys = Facets.relationKeys(board.entries, facetsOf) { e -> settings.project(e.projectId)?.time?.acct }
-                    LaunchedEffect(keys) { vm.loadPageTitles(keys) }
-                    FacetFilters(Facets.sortRelations(Facets.choices(board.entries, facetsOf, view.timeFilter), titles), view.timeFilter, vm::setTimeFilter, titles)
+                    FacetFilters(Facets.choices(board.entries, facetsOf, view.timeFilter, mapOf(Facets.STATUS to statuses)), view.timeFilter, vm::setTimeFilter)
                 },
             )
         } else {
-            val titles by vm.pageTitles.collectAsState()
             PanelFilterSheet(
                 stringResource(R.string.filter_tasks), settings.projects, view.tasksHidden, vm::setTasksHidden, onDismiss = { panelFilter = null },
                 changed = PanelFilter.tasksChanged(view.tasksHidden, view.tasksFilter, view.tasksDates), onReset = vm::resetTasksFilters,
@@ -866,10 +873,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 },
                 after = {
                     val all = state.data.tasks.filter { !it.calendarOnly && it.projectId !in view.tasksHidden }
-                    // Relation filters name the related pages: their titles are read with the task's Notion account.
-                    val keys = Facets.relationKeys(all, Facets::taskFacets) { t -> settings.project(t.projectId)?.sources?.firstOrNull { it.key == t.sourceKey }?.acct }
-                    LaunchedEffect(keys) { vm.loadPageTitles(keys) }
-                    FacetFilters(Facets.sortRelations(Facets.choices(all, Facets::taskFacets, view.tasksFilter), titles), view.tasksFilter, vm::setTasksFilter, titles)
+                    FacetFilters(Facets.choices(all, Facets::taskFacets, view.tasksFilter, mapOf(Facets.STATUS to statuses)), view.tasksFilter, vm::setTasksFilter)
                 },
             )
         }
@@ -894,7 +898,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             onDismissRequest = { moveAsk = null },
             title = { Text(stringResource(R.string.notify_guests_title)) },
             text = { Text(stringResource(R.string.notify_guests_body)) },
-            confirmButton = { Button(onClick = { moveAsk = null; save(false) }) { Text(stringResource(R.string.notify_guests_no)) } },
+            confirmButton = { TextButton(onClick = { moveAsk = null; save(false) }) { Text(stringResource(R.string.notify_guests_no)) } },
             dismissButton = { TextButton(onClick = { moveAsk = null; save(true) }) { Text(stringResource(R.string.notify_guests_yes)) } },
         )
     }
@@ -1003,12 +1007,9 @@ private fun CalendarFilterSheet(calendars: List<to.wim.planner.data.model.Calend
     InputSheet(
         title = stringResource(R.string.filter_calendar),
         onDismiss = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_done)) } },
+        primary = PanelAction(stringResource(R.string.action_done), onClick = onDismiss),
         // Every calendar and project shown again, only while one is left out (Wim, 2026-12-05).
-        dismissButton = {
-            val ids = calendars.map { it.id }
-            TextButton(onClick = { vm.resetCalendarFilter(ids) }, enabled = PanelFilter.calendarChanged(settings, ids)) { Text(stringResource(R.string.action_clear)) }
-        },
+        secondary = calendars.map { it.id }.let { ids -> PanelAction(stringResource(R.string.action_clear), enabled = PanelFilter.calendarChanged(settings, ids)) { vm.resetCalendarFilter(ids) } },
     ) {
         FilterSection(stringResource(R.string.settings_calendars), list = true) {
             calendars.forEach { c ->

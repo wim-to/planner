@@ -4,9 +4,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import java.time.LocalDate
 
-/** The period the Tijd tab shows: this week, this month, or two chosen days ([from] up to and including [to]). */
+/** The period the Tijd tab shows: this week, this month, always, or two chosen days ([from] up to and including [to]). */
 data class TimePeriod(val kind: Kind = Kind.WEEK, val from: LocalDate? = null, val to: LocalDate? = null) {
-    enum class Kind(val id: String) { WEEK("week"), MONTH("month"), CUSTOM("custom") }
+    /** In the order Tijd's filter offers them (Wim, 2026-12-05: as Taken's date filter). */
+    enum class Kind(val id: String) { WEEK("week"), MONTH("month"), ALL("all"), CUSTOM("custom") }
 }
 
 /** One block of the Tijd tab: a time project (null: entries of an unknown project), its entries and their total. */
@@ -21,6 +22,15 @@ data class TimeColumns(val columns: List<TimeColumn>, val total: Long)
  * often wider than the calendar's range.
  */
 object TimePeriods {
+    private val ALL_FROM: LocalDate = LocalDate.of(2000, 1, 1)
+    private val ALL_TO: LocalDate = LocalDate.of(2100, 1, 1)
+
+    /** The period shown as changed in Tijd's filter: anything but this week. */
+    fun changed(p: TimePeriod): Boolean = normalize(p).kind != TimePeriod.Kind.WEEK
+
+    /** Toggl Track gives time entries of at most three months back: the start it can be asked for. */
+    fun togglFrom(from: Long, today: Long): Long = maxOf(from, today - 89 * Dates.DAY)
+
     /** A stored period choice (see [encode]) to a valid one. Custom needs two days; without them it falls back to this week. */
     fun normalize(kind: String?, from: String?, to: String?): TimePeriod {
         val day = { s: String? -> s?.let { runCatching { LocalDate.parse(it) }.getOrNull() } }
@@ -29,7 +39,13 @@ object TimePeriods {
         if (kind == TimePeriod.Kind.CUSTOM.id && a != null && b != null) {
             return if (a <= b) TimePeriod(TimePeriod.Kind.CUSTOM, a, b) else TimePeriod(TimePeriod.Kind.CUSTOM, b, a)
         }
-        return TimePeriod(if (kind == TimePeriod.Kind.MONTH.id) TimePeriod.Kind.MONTH else TimePeriod.Kind.WEEK)
+        return TimePeriod(
+            when (kind) {
+                TimePeriod.Kind.MONTH.id -> TimePeriod.Kind.MONTH
+                TimePeriod.Kind.ALL.id -> TimePeriod.Kind.ALL
+                else -> TimePeriod.Kind.WEEK
+            },
+        )
     }
 
     /** [p] made valid: a custom period without both days is this week, its days in order. */
@@ -52,6 +68,8 @@ object TimePeriods {
         return when (p.kind) {
             TimePeriod.Kind.CUSTOM -> p.from!! to p.to!!.plusDays(1)
             TimePeriod.Kind.MONTH -> today.withDayOfMonth(1) to today.withDayOfMonth(1).plusMonths(1)
+            // "Altijd": every entry, from long before Planner up to far ahead.
+            TimePeriod.Kind.ALL -> ALL_FROM to ALL_TO
             TimePeriod.Kind.WEEK -> Dates.weekStartOf(today, weekStart).let { it to it.plusDays(7) }
         }
     }

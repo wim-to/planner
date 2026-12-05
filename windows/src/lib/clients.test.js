@@ -1,7 +1,7 @@
 // The Google, Notion and ClickUp clients against a recorded fake `request`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGoogle, fromGoogle, isBirthdays, isNetworkError, sourceCalendar, withAccount, withBirthdays } from './google.js';
+import { calendarColorBody, createGoogle, fromGoogle, isBirthdays, isNetworkError, sourceCalendar, withAccount, withBirthdays } from './google.js';
 import { VIEW_TTL_MS, assigneeProp, createNotion, parseSchema, statusInfo, taskFilter, taskFromPage } from './notion.js';
 import { createClickUp, dueFromClickUp, dueToClickUp, taskFromClickUp } from './clickup.js';
 
@@ -51,6 +51,17 @@ test('Google: a new event with guests is inserted with its attendees; invitation
   assert.equal(ev.organizerSelf, true);
   await g.insert('ik@x.be', body, 'all');
   assert.equal(calls[1].query.sendUpdates, 'all');
+});
+
+test("Google: a calendar's colour is written to the account's calendar list, with readable text", async () => {
+  assert.deepEqual(calendarColorBody('#FBD75B'), { backgroundColor: '#fbd75b', foregroundColor: '#000000' });
+  assert.deepEqual(calendarColorBody('#3F51B5'), { backgroundColor: '#3f51b5', foregroundColor: '#ffffff' });
+  const { request, calls } = fake([{ status: 200, data: { id: 'wim@x.be', summary: 'Wim', backgroundColor: '#3f51b5', accessRole: 'owner' } }]);
+  const cal = await createGoogle(request).setCalendarColor('wim@x.be', '#3F51B5');
+  assert.equal(calls[0].method, 'PATCH');
+  assert.equal(calls[0].path, 'users/me/calendarList/wim%40x.be');
+  assert.deepEqual(calls[0].query, { colorRgbFormat: true });
+  assert.equal(cal.color, '#3f51b5');
 });
 
 test('Google: an event with only the user as attendee has no guests', () => {

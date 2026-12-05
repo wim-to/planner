@@ -436,6 +436,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun resetTimeFilters() {
         setTimeHidden(emptySet())
         setTimeFilter(emptyMap())
+        setTimePeriod(TimePeriod())
     }
 
     /** The calendar filter's Wissen: every calendar of [calendarIds] and every project shown again. */
@@ -763,6 +764,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun markOnboarded() {
         _view.value = _view.value.copy(onboarded = true)
         viewModelScope.launch { device.set(KEY_ONBOARDED, "1") }
+    }
+
+    /** A calendar's colour: written to Google where Google holds it. */
+    fun setCalendarColor(calendarId: String, color: String) {
+        viewModelScope.launch { repo.setCalendarColor(calendarId, color) }
     }
 
     fun updateSettings(transform: (PlannerSettings) -> PlannerSettings) {

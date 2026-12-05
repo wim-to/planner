@@ -377,7 +377,7 @@ function CalendarRows({ calendars }) {
             <span className="ellipsis">{c.name}</span>
           </label>
           <CalendarRole cal={c} />
-          <ColorPicker value={calColor(c.id)} label={t('settings.calColor', { name: c.name })} onChange={(color) => setCal(c.id, { color })} />
+          <ColorPicker value={calColor(c.id)} label={t('settings.calColor', { name: c.name })} onChange={(color) => useStore.getState().setCalendarColor(c.id, color)} />
         </div>
       ))}
     </div>
@@ -1373,6 +1373,13 @@ function Notifications() {
           )}
         </div>
       )}
+      <h3>{t('notifySet.events')}</h3>
+      <Toggle label={t('notifySet.eventsSwitch')} checked={n.events} onChange={(v) => set({ events: v })} />
+      <div>
+        <button type="button" className="btn small subtle" onClick={() => platform.openExternal(GOOGLE_REMINDERS)}>
+          <Open16Regular /> {t('notifySet.googleLink')}
+        </button>
+      </div>
       {birthdaysShown && (
         <>
           <h3>{t('notifySet.birthdays')}</h3>
@@ -1403,13 +1410,6 @@ function Notifications() {
           )}
         </>
       )}
-      <h3>{t('notifySet.events')}</h3>
-      <Toggle label={t('notifySet.eventsSwitch')} checked={n.events} onChange={(v) => set({ events: v })} />
-      <div>
-        <button type="button" className="btn small subtle" onClick={() => platform.openExternal(GOOGLE_REMINDERS)}>
-          <Open16Regular /> {t('notifySet.googleLink')}
-        </button>
-      </div>
       <h3>{t('notifySet.tasks')}</h3>
       <Toggle label={t('notifySet.planning')} checked={n.taskPlanning} onChange={(v) => set({ taskPlanning: v })} />
       <Toggle label={t('notifySet.deadline')} checked={n.taskDeadline} onChange={(v) => set({ taskDeadline: v })} />
@@ -1421,7 +1421,7 @@ function Notifications() {
           <TimeInput value={n.allDayTime} onChange={(v) => v && set({ allDayTime: v })} />
         </Field>
       </div>
-      <h3>{t('notifySet.time')}</h3>
+      <h3>{t('kind.timer')}</h3>
       <div className="grid2">
         <Field label={t('notifySet.longRunning')}>
           <Select value={String(n.longRunningHours)} onChange={(v) => set({ longRunningHours: Number(v) })} options={LONG_RUNNING.map((h) => [String(h), h ? t('notifySet.hours', { n: h }) : t('notifySet.off')])} />

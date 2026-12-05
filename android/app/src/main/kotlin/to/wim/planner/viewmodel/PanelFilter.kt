@@ -5,6 +5,8 @@ import to.wim.planner.data.model.PanelTaskFilter
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.TaskDateFilter
 import to.wim.planner.data.model.TaskRange
+import to.wim.planner.data.model.TimePeriod
+import to.wim.planner.data.model.TimePeriods
 import to.wim.planner.data.repo.DeviceKeys
 
 /**
@@ -34,7 +36,8 @@ object PanelFilter {
         hidden.isNotEmpty() || Facets.on(filter) || dates != TaskDateFilter()
 
     /** Whether Tijd's filters differ from their start (projects, properties). */
-    fun timeChanged(hidden: Set<String>, filter: Map<String, List<String>>): Boolean = hidden.isNotEmpty() || Facets.on(filter)
+    fun timeChanged(hidden: Set<String>, filter: Map<String, List<String>>, period: TimePeriod = TimePeriod()): Boolean =
+        hidden.isNotEmpty() || Facets.on(filter) || TimePeriods.changed(period)
 
     /** Whether the calendar filter leaves out a calendar of [calendarIds] or a project. */
     fun calendarChanged(settings: PlannerSettings, calendarIds: List<String>): Boolean =

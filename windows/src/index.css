@@ -2434,13 +2434,6 @@ kbd {
     padding: 0;
     list-style: none;
 }
-/* The order numbers take the same width, so the titles line up. */
-.linked-num {
-    min-width: 2.5ch;
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-    flex: none;
-}
 .tabs > .icon-btn {
     margin-bottom: 4px;
 }
