@@ -43,6 +43,10 @@ use the app; Notion and ClickUp are optional and each can be connected/disconnec
 - Notion (`https://api.notion.com/v1`, `Notion-Version: 2022-06-28`): `search` (filter object
   database) to pick databases, `databases/{id}` (schema), `databases/{id}/query` (filter + sorts,
   paging), `pages` create, `pages/{id}` read (titles of related pages, task pages Tijd's filter needs) and patch (properties, `archived: true`), `users`.
+  Property order: `views?database_id=…&page_size=1` and `views/{id}` (with `Notion-Version: 2026-03-11`)
+  give the database's first view (its first tab in Notion); a schema lists its properties in that view's
+  column order, hidden columns included, then any it doesn't name. Kept per database for 30 minutes; without
+  access to the view (or offline) the order is Notion's `properties` map as before. Both apps.
   Web must go through `https://planner.wim.to/api/notion/<path>` (same origin); Windows calls
   from the Electron main process; Android calls directly.
 - Google Tasks v1 (`https://www.googleapis.com/tasks/v1`, bearer Google token): see section 4.
@@ -275,7 +279,10 @@ Which account a thing uses: sources, time databases and Toggl settings carry an 
 (section 3 above); without one they use account `"0"` (or, when that is gone, nothing: the source
 shows its load error). Google calendars need no setting: each account's `calendarList` is loaded
 and a calendar uses the first account that lists it (the main account first, then the extra
-accounts in their order); `cal`, `slotCal` and the meeting links keep plain calendar ids. Google
+accounts in their order). Its colour comes from the account that owns it (its primary calendar,
+else an `owner` listing, else that first account), since Google keeps a colour per account and the
+owner's is the one people change (2026-12-05). Windows/web load the calendar list on every refresh,
+as Android, so a colour or name changed in Google shows without a restart. `cal`, `slotCal` and the meeting links keep plain calendar ids. Google
 Tasks sources carry the `acct` of the extra account (`"main"` or no `acct` = the main account).
 A meeting link whose calendar is not in the loaded calendar list (its Google account failed to
 load, or is not connected on this device) is left alone: its event is not looked up and the link

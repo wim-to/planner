@@ -1,7 +1,10 @@
 package to.wim.planner.ui.calendar
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -126,6 +129,9 @@ fun MonthView(
         BoxWithConstraints(
             Modifier.fillMaxWidth().weight(1f).padding(bottom = 4.dp)
                 .onGloballyPositioned { weeksArea[0] = it }
+                // The month doesn't scroll, but a pull downwards goes on to pull-to-refresh, and a
+                // finger that moved is a pull, not a tap that opens a day.
+                .scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
                 .pointerInput(shown) {
                     detectTapGestures { p -> MonthGrid.dayAt(shown, p.x, p.y, size.width.toFloat(), size.height.toFloat())?.let(open) }
                 },

@@ -120,6 +120,54 @@ class ApiClientsTest {
         assertEquals("abc", sc.prop("Klant")!!.relationDb)
     }
 
+    private fun notionWithViews(viewAnswer: (String) -> HttpResponse, clock: () -> Long = { 0L }): Pair<NotionClient, FakeHttp> {
+        val store = MemoryTokenStore().apply { save(Service.NOTION, StoredAccount("nt", null, null)) }
+        val http = FakeHttp { _, url, _, _ ->
+            if ("/views" in url) viewAnswer(url) else HttpResponse(200, database.toString())
+        }
+        val caller = ServiceCaller(http, Accounts(store, FakeAuthApi()), Service.NOTION, extraHeaders = mapOf("Notion-Version" to NotionClient.VERSION))
+        return NotionClient(caller, clock = clock) to http
+    }
+
+    @Test
+    fun `notion properties follow the database's first view`() = runBlocking {
+        var now = 0L
+        val (client, http) = notionWithViews({ url ->
+            if ("views?" in url) {
+                HttpResponse(200, """{"results":[{"object":"view","id":"v1"},{"object":"view","id":"v2"}]}""")
+            } else {
+                HttpResponse(200, """{"object":"view","id":"v1","configuration":{"type":"table","properties":[
+                  {"property_name":"Naam","visible":true},{"property_name":"Deadline","visible":true},
+                  {"property_name":"Klant","visible":false},{"property_name":"Status","visible":true}]}}""")
+            }
+        }, clock = { now })
+        val sc = client.schema("11111111-2222-3333-4444-555555555555")
+        assertEquals(listOf("Naam", "Deadline", "Klant", "Status", "Gepland", "Wie"), sc.props.map { it.name })
+        assertTrue(http.requests[1].startsWith("GET https://api.notion.com/v1/views?database_id=11111111222233334444555555555555"))
+        assertTrue(http.requests[2].startsWith("GET https://api.notion.com/v1/views/v1 "))
+        // Read again within half an hour: the view order is remembered, only the database is asked.
+        now = NotionClient.VIEW_TTL_MS - 1
+        client.account(null).schema("11111111-2222-3333-4444-555555555555")
+        assertEquals(4, http.requests.size)
+        now = NotionClient.VIEW_TTL_MS
+        client.schema("11111111-2222-3333-4444-555555555555")
+        assertEquals(7, http.requests.size)
+    }
+
+    @Test
+    fun `views use the newer notion version and a refused view keeps notion's own order`() = runBlocking {
+        val seen = mutableListOf<String>()
+        val store = MemoryTokenStore().apply { save(Service.NOTION, StoredAccount("nt", null, null)) }
+        val http = FakeHttp { _, url, h, _ ->
+            seen += "${url.substringAfter("/v1/").substringBefore('?')} ${h["Notion-Version"]}"
+            if ("/views" in url) HttpResponse(404, """{"object":"error","code":"object_not_found"}""") else HttpResponse(200, database.toString())
+        }
+        val caller = ServiceCaller(http, Accounts(store, FakeAuthApi()), Service.NOTION, extraHeaders = mapOf("Notion-Version" to NotionClient.VERSION))
+        val sc = NotionClient(caller).schema("11111111-2222-3333-4444-555555555555")
+        assertEquals(NotionClient.parseSchema(database).props, sc.props)
+        assertEquals(listOf("databases/11111111222233334444555555555555 2022-06-28", "views 2026-03-11"), seen)
+    }
+
     @Test
     fun `notion task filter adds assigned to me only with mine and a known user`() {
         val sc = NotionClient.parseSchema(database)

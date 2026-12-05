@@ -54,9 +54,15 @@ data class NotionSchema(
 data class DatabaseHit(val id: String, val title: String)
 
 /** Notion API (`Notion-Version: 2022-06-28`, spec section 2). Android calls it directly. */
-class NotionClient(private val caller: ServiceCaller, private val base: String = BASE) {
+class NotionClient(
+    private val caller: ServiceCaller,
+    private val base: String = BASE,
+    private val clock: () -> Long = System::currentTimeMillis,
+    /** Per database: when its view order was read and the order (null: none), shared by every account's client. */
+    private val viewCache: MutableMap<String, Pair<Long, List<String>?>> = java.util.concurrent.ConcurrentHashMap(),
+) {
     /** The same client for another account of the service (null = the default account). */
-    fun account(acct: String?): NotionClient = NotionClient(caller.forAccount(acct), base)
+    fun account(acct: String?): NotionClient = NotionClient(caller.forAccount(acct), base, clock, viewCache)
 
     suspend fun searchDatabases(query: String): List<DatabaseHit> {
         val body = jsonOf(
@@ -71,7 +77,34 @@ class NotionClient(private val caller: ServiceCaller, private val base: String =
         }
     }
 
-    suspend fun schema(databaseId: String): NotionSchema = parseSchema(caller.obj("GET", "$base/databases/${dashless(databaseId)}"))
+    /** The schema, its properties in the order of the database's first view (as in Notion) when Notion gives it. */
+    suspend fun schema(databaseId: String): NotionSchema {
+        val sc = parseSchema(caller.obj("GET", "$base/databases/${dashless(databaseId)}"))
+        return viewOrder(databaseId)?.let { orderByView(sc, it) } ?: sc
+    }
+
+    /**
+     * The column names of the database's first view (its first tab in Notion), kept for [VIEW_TTL_MS];
+     * null when Notion doesn't give them (no access, an older workspace, a temporary id). Views need a
+     * newer Notion-Version than the rest ([VIEWS_VERSION]).
+     */
+    private suspend fun viewOrder(databaseId: String): List<String>? {
+        if (Outbox.isTempId(databaseId)) return null
+        val db = dashless(databaseId)
+        val now = clock()
+        viewCache[db]?.let { (at, names) -> if (now - at < VIEW_TTL_MS) return names }
+        val views = caller.withHeaders(mapOf("Notion-Version" to VIEWS_VERSION))
+        val names = try {
+            val first = views.obj("GET", "$base/views?database_id=$db&page_size=1")
+                .a("results").firstNotNullOfOrNull { (it as? JsonObject).s("id") }
+            first?.let { viewColumns(views.obj("GET", "$base/views/$it")) }
+        } catch (e: ApiException) {
+            if (e.offline) return null
+            null
+        }
+        viewCache[db] = now to names
+        return names
+    }
 
     /** All pages matching [filter], following Notion's paging (at most [maxPages] pages of 100). */
     suspend fun query(databaseId: String, filter: JsonElement?, sorts: JsonElement? = null, maxPages: Int = 10): List<JsonObject> {
@@ -146,6 +179,12 @@ class NotionClient(private val caller: ServiceCaller, private val base: String =
         const val BASE = "https://api.notion.com/v1"
         const val VERSION = "2022-06-28"
 
+        /** The Notion-Version of the views calls (Notion added views to its API in 2026). */
+        const val VIEWS_VERSION = "2026-03-11"
+
+        /** How long a database's view order is used before it is read again. */
+        const val VIEW_TTL_MS = 30 * 60 * 1000L
+
         /** Complete tasks of a source that loads them: only the ones edited in this many days. */
         private const val RECENT_DONE_DAYS = 90L
 
@@ -175,6 +214,16 @@ class NotionClient(private val caller: ServiceCaller, private val base: String =
                 statusType = status?.type,
                 props = props,
             )
+        }
+
+        /** The property names of a Notion view object's columns, in order (hidden ones included); null without any. */
+        fun viewColumns(view: JsonObject): List<String>? =
+            view.o("configuration").a("properties").mapNotNull { (it as? JsonObject).s("property_name") }.ifEmpty { null }
+
+        /** [sc] with its properties in the order of [names]: those first, then the ones not named, in their old order. */
+        fun orderByView(sc: NotionSchema, names: List<String>): NotionSchema {
+            val rank = names.withIndex().associate { (i, n) -> n to i }
+            return sc.copy(props = sc.props.sortedBy { rank[it.name] ?: Int.MAX_VALUE })
         }
 
         /** Status options with their group as to_do / in_progress / complete. */

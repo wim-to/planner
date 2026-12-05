@@ -255,6 +255,10 @@ check_tap month-day "15 december" --contains
 check_pref month-day-view view day
 back
 check_pref month-back view month
+# Pull to refresh in the month refreshes and stays in the month, not a tap that opens a day (2026-12-05).
+adb shell input swipe 540 700 540 1500 400
+sleep 1.5
+check_pref month-pull view month
 adb shell input swipe 900 1300 200 1300 150
 sleep 0.5
 # The month view steps to the 1st; the new month must show within a few seconds.

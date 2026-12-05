@@ -1,204 +1,381 @@
 // Notion client (2022-06-28): database picker, schema, paged queries, tasks, page writes.
 
-import { call } from './google.js';
-import { taskKey } from './planning.js';
-import { sourceFields } from './settings.js';
+import { call } from "./google.js";
+import { taskKey } from "./planning.js";
+import { sourceFields } from "./settings.js";
 
 const COMPLETE_RE = /^(complete|completed|done|voltooid|klaar|afgerond)$/i;
-const plain = (rich) => (rich || []).map((r) => r.plain_text ?? r.text?.content ?? '').join('');
+const plain = (rich) =>
+    (rich || []).map((r) => r.plain_text ?? r.text?.content ?? "").join("");
 
 /** {id, title, url, titleProp, props: [{id, name, type, options, groups, relationDb}]} */
 export function parseSchema(db) {
-  const props = Object.entries(db.properties || {}).map(([name, p]) => {
-    const conf = p[p.type] || {};
+    const props = Object.entries(db.properties || {}).map(([name, p]) => {
+        const conf = p[p.type] || {};
+        return {
+            id: p.id,
+            name,
+            type: p.type,
+            options: (conf.options || []).map((o) => ({
+                id: o.id,
+                name: o.name,
+                color: o.color || "default",
+            })),
+            groups: (conf.groups || []).map((gr) => ({
+                name: gr.name,
+                optionIds: gr.option_ids || [],
+            })),
+            relationDb: p.type === "relation" ? conf.database_id || null : null,
+        };
+    });
     return {
-      id: p.id,
-      name,
-      type: p.type,
-      options: (conf.options || []).map((o) => ({ id: o.id, name: o.name, color: o.color || 'default' })),
-      groups: (conf.groups || []).map((gr) => ({ name: gr.name, optionIds: gr.option_ids || [] })),
-      relationDb: p.type === 'relation' ? conf.database_id || null : null,
+        id: db.id,
+        title: plain(db.title) || "Untitled",
+        url: db.url || "",
+        titleProp: (props.find((p) => p.type === "title") || {}).name || "Name",
+        props,
     };
-  });
-  return { id: db.id, title: plain(db.title) || 'Untitled', url: db.url || '', titleProp: (props.find((p) => p.type === 'title') || {}).name || 'Name', props };
 }
+
+/** The column names of a Notion view object, in order (hidden ones included); null without any. */
+export function viewColumns(view) {
+    const names = (view?.configuration?.properties || [])
+        .map((p) => p?.property_name)
+        .filter((n) => typeof n === "string");
+    return names.length ? names : null;
+}
+
+/** `schema` with its properties in the order of `names`: those first, then the ones not named, in their old order. */
+export function orderByView(schema, names) {
+    const rank = new Map(names.map((n, i) => [n, i]));
+    const at = (p) => (rank.has(p.name) ? rank.get(p.name) : Infinity);
+    return {
+        ...schema,
+        props: [...schema.props].sort((a, b) =>
+            at(a) === at(b) ? 0 : at(a) < at(b) ? -1 : 1,
+        ),
+    };
+}
+
+/** How long a database's view order is used before it is read again. */
+export const VIEW_TTL_MS = 30 * 60 * 1000;
+// Per database: {at, names}; shared by every account's client, as on Android.
+const viewCache = new Map();
 
 /** The status property (type status) and the names of its options in the "Complete" group. */
 export function statusInfo(schema) {
-  const status = schema.props.find((p) => p.type === 'status');
-  if (!status) return null;
-  const doneIds = new Set(status.groups.filter((gr) => COMPLETE_RE.test(gr.name)).flatMap((gr) => gr.optionIds));
-  return { name: status.name, options: status.options, done: status.options.filter((o) => doneIds.has(o.id)).map((o) => o.name) };
+    const status = schema.props.find((p) => p.type === "status");
+    if (!status) return null;
+    const doneIds = new Set(
+        status.groups
+            .filter((gr) => COMPLETE_RE.test(gr.name))
+            .flatMap((gr) => gr.optionIds),
+    );
+    return {
+        name: status.name,
+        options: status.options,
+        done: status.options
+            .filter((o) => doneIds.has(o.id))
+            .map((o) => o.name),
+    };
 }
 
-export const dateProps = (schema) => schema.props.filter((p) => p.type === 'date').map((p) => p.name);
+export const dateProps = (schema) =>
+    schema.props.filter((p) => p.type === "date").map((p) => p.name);
 
 /** A Notion date property value for a planning or deadline. */
 export function dateValue(ps, pe) {
-  if (!ps) return { date: null };
-  return { date: pe ? { start: ps, end: pe } : { start: ps } };
+    if (!ps) return { date: null };
+    return { date: pe ? { start: ps, end: pe } : { start: ps } };
 }
 
 /** A page's title (the value of its title property). */
 export function pageTitle(page) {
-  const prop = Object.values((page && page.properties) || {}).find((p) => p && p.type === 'title');
-  return (prop && plain(prop.title)) || '';
+    const prop = Object.values((page && page.properties) || {}).find(
+        (p) => p && p.type === "title",
+    );
+    return (prop && plain(prop.title)) || "";
 }
 
 /** A simple property's display value (for the task panel). */
 export function propText(prop) {
-  if (!prop) return '';
-  switch (prop.type) {
-    case 'title':
-      return plain(prop.title);
-    case 'rich_text':
-      return plain(prop.rich_text);
-    case 'number':
-      return prop.number == null ? '' : String(prop.number);
-    case 'select':
-      return prop.select?.name || '';
-    case 'status':
-      return prop.status?.name || '';
-    case 'multi_select':
-      return (prop.multi_select || []).map((o) => o.name).join(', ');
-    case 'checkbox':
-      return prop.checkbox ? '✓' : '';
-    case 'url':
-      return prop.url || '';
-    case 'email':
-      return prop.email || '';
-    case 'phone_number':
-      return prop.phone_number || '';
-    case 'people':
-      return (prop.people || []).map((u) => u.name || '').filter(Boolean).join(', ');
-    case 'date':
-      return prop.date?.start || '';
-    default:
-      return '';
-  }
+    if (!prop) return "";
+    switch (prop.type) {
+        case "title":
+            return plain(prop.title);
+        case "rich_text":
+            return plain(prop.rich_text);
+        case "number":
+            return prop.number == null ? "" : String(prop.number);
+        case "select":
+            return prop.select?.name || "";
+        case "status":
+            return prop.status?.name || "";
+        case "multi_select":
+            return (prop.multi_select || []).map((o) => o.name).join(", ");
+        case "checkbox":
+            return prop.checkbox ? "✓" : "";
+        case "url":
+            return prop.url || "";
+        case "email":
+            return prop.email || "";
+        case "phone_number":
+            return prop.phone_number || "";
+        case "people":
+            return (prop.people || [])
+                .map((u) => u.name || "")
+                .filter(Boolean)
+                .join(", ");
+        case "date":
+            return prop.date?.start || "";
+        default:
+            return "";
+    }
 }
 
 export function taskFromPage(page, { schema, fields, projectId, status }) {
-  const p = page.properties || {};
-  const plan = fields.planning ? p[fields.planning]?.date : null;
-  const dl = fields.deadline ? p[fields.deadline]?.date : null;
-  const statusProp = status ? p[status.name]?.status : null;
-  return {
-    key: taskKey('notion', page.id),
-    src: 'notion',
-    id: page.id,
-    db: schema.id,
-    title: plain(p[schema.titleProp]?.title) || '',
-    url: page.url,
-    projectId,
-    ps: plan?.start || null,
-    pe: plan?.end || null,
-    deadline: dl?.start || null,
-    status: statusProp ? { name: statusProp.name, color: statusProp.color || 'default' } : null,
-    done: !!(statusProp && status.done.includes(statusProp.name)),
-    planningProp: fields.planning,
-    deadlineProp: fields.deadline,
-    properties: p,
-  };
+    const p = page.properties || {};
+    const plan = fields.planning ? p[fields.planning]?.date : null;
+    const dl = fields.deadline ? p[fields.deadline]?.date : null;
+    const statusProp = status ? p[status.name]?.status : null;
+    return {
+        key: taskKey("notion", page.id),
+        src: "notion",
+        id: page.id,
+        db: schema.id,
+        title: plain(p[schema.titleProp]?.title) || "",
+        url: page.url,
+        projectId,
+        ps: plan?.start || null,
+        pe: plan?.end || null,
+        deadline: dl?.start || null,
+        status: statusProp
+            ? { name: statusProp.name, color: statusProp.color || "default" }
+            : null,
+        done: !!(statusProp && status.done.includes(statusProp.name)),
+        planningProp: fields.planning,
+        deadlineProp: fields.deadline,
+        properties: p,
+    };
 }
 
 /** The people property "Alleen taken die aan mij toegewezen zijn" looks at: the chosen one, else the first. */
 export function assigneeProp(source, schema) {
-  const people = schema.props.filter((p) => p.type === 'people').map((p) => p.name);
-  return source.assignee && people.includes(source.assignee) ? source.assignee : people[0] || null;
+    const people = schema.props
+        .filter((p) => p.type === "people")
+        .map((p) => p.name);
+    return source.assignee && people.includes(source.assignee)
+        ? source.assignee
+        : people[0] || null;
 }
 
 /** The query filter for a source's tasks: not complete and, with `mine`, assigned to the signed-in person. */
 export function taskFilter(source, schema, status, meId, now = new Date()) {
-  const open = status && status.done.length ? status.done.map((name) => ({ property: status.name, status: { does_not_equal: name } })) : [];
-  const who = source.mine && meId ? assigneeProp(source, schema) : null;
-  const mine = who ? [{ property: who, people: { contains: meId } }] : [];
-  // Complete tasks too (`openOnly` false): only the ones changed in the last 90 days, so years of done
-  // work don't load. Notion nests compound filters two levels deep at most, so the person filter
-  // goes into each branch of the "or" (open, or recently changed) instead of around it.
-  if (open.length && source.openOnly === false) {
-    const recent = { timestamp: 'last_edited_time', last_edited_time: { on_or_after: new Date(now.getTime() - 90 * 86400000).toISOString() } };
-    const branch = (xs) => (xs.length === 1 ? xs[0] : { and: xs });
-    return { or: [branch([...open, ...mine]), branch([recent, ...mine])] };
-  }
-  const and = [...open, ...mine];
-  return and.length ? { and } : undefined;
+    const open =
+        status && status.done.length
+            ? status.done.map((name) => ({
+                  property: status.name,
+                  status: { does_not_equal: name },
+              }))
+            : [];
+    const who = source.mine && meId ? assigneeProp(source, schema) : null;
+    const mine = who ? [{ property: who, people: { contains: meId } }] : [];
+    // Complete tasks too (`openOnly` false): only the ones changed in the last 90 days, so years of done
+    // work don't load. Notion nests compound filters two levels deep at most, so the person filter
+    // goes into each branch of the "or" (open, or recently changed) instead of around it.
+    if (open.length && source.openOnly === false) {
+        const recent = {
+            timestamp: "last_edited_time",
+            last_edited_time: {
+                on_or_after: new Date(
+                    now.getTime() - 90 * 86400000,
+                ).toISOString(),
+            },
+        };
+        const branch = (xs) => (xs.length === 1 ? xs[0] : { and: xs });
+        return { or: [branch([...open, ...mine]), branch([recent, ...mine])] };
+    }
+    const and = [...open, ...mine];
+    return and.length ? { and } : undefined;
 }
 
-export function createNotion(request) {
-  const n = (req) => call(request, 'notion', req);
-  async function queryAll(dbId, body = {}, maxPages = 10) {
-    const out = [];
-    let cursor;
-    let pages = 0;
-    do {
-      const data = await n({ method: 'POST', path: `databases/${dbId}/query`, body: { ...body, page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) } });
-      out.push(...(data.results || []));
-      cursor = data.has_more ? data.next_cursor : null;
-      pages += 1;
-    } while (cursor && pages < maxPages);
-    return out;
-  }
-  return {
-    queryAll,
-    /** One page of a query, with the body's own page_size and sorts (the recent entries). */
-    async query(dbId, body = {}) {
-      const data = await n({ method: 'POST', path: `databases/${dbId}/query`, body });
-      return data.results || [];
-    },
-    async searchDatabases(query = '') {
-      const data = await n({ method: 'POST', path: 'search', body: { query, filter: { property: 'object', value: 'database' }, page_size: 50 } });
-      return (data.results || []).map((db) => ({ id: db.id, title: plain(db.title) || 'Untitled' }));
-    },
-    schema: async (dbId) => parseSchema(await n({ path: `databases/${dbId}` })),
-    /** The signed-in Notion person: the owner of this connection, or null (an internal integration). */
-    async me() {
-      const data = await n({ path: 'users/me' });
-      return data?.bot?.owner?.user?.id || null;
-    },
-    async tasks(source, schema, projectId, meId = null) {
-      const fields = sourceFields(source, dateProps(schema));
-      const status = statusInfo(schema);
-      const filter = taskFilter(source, schema, status, meId);
-      const pages = await queryAll(schema.id, filter ? { filter } : {});
-      return pages.filter((pg) => !pg.archived).map((pg) => taskFromPage(pg, { schema, fields, projectId, status }));
-    },
-    /** Pages of a related database that are not complete (for the opdracht picker). */
-    async activeOptions(dbId) {
-      const schema = parseSchema(await n({ path: `databases/${dbId}` }));
-      const status = statusInfo(schema);
-      const pages = await queryAll(dbId, {}, 5);
-      return pages
-        .filter((pg) => !pg.archived)
-        .filter((pg) => !status || !status.done.includes(pg.properties?.[status.name]?.status?.name))
-        .map((pg) => ({ id: pg.id, title: plain(pg.properties?.[schema.titleProp]?.title) || 'Untitled' }));
-    },
-    /** The pages of a related database that are not complete, for an extra field of type relation. */
-    async relationPages(dbId) {
-      const schema = parseSchema(await n({ path: `databases/${dbId}` }));
-      const status = statusInfo(schema);
-      const pages = await queryAll(dbId, {}, 5);
-      return pages
-        .filter((pg) => !pg.archived)
-        .filter((pg) => !status || !status.done.includes(pg.properties?.[status.name]?.status?.name))
-        .map((pg) => ({ id: pg.id, name: plain(pg.properties?.[schema.titleProp]?.title) || 'Untitled' }));
-    },
-    /** The workspace's people (not bots), for an extra field of type people. */
-    async users() {
-      const out = [];
-      let cursor;
-      let pages = 0;
-      do {
-        const data = await n({ path: 'users', query: { page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) } });
-        for (const u of data.results || []) if (u.type === 'person') out.push({ id: u.id, name: u.name || u.person?.email || '' });
-        cursor = data.has_more ? data.next_cursor : null;
-        pages += 1;
-      } while (cursor && pages < 5);
-      return out;
-    },
-    page: (id) => n({ path: `pages/${id}` }),
-    update: (id, properties) => n({ method: 'PATCH', path: `pages/${id}`, body: { properties } }),
-    archive: (id) => n({ method: 'PATCH', path: `pages/${id}`, body: { archived: true } }),
-    create: (dbId, properties) => n({ method: 'POST', path: 'pages', body: { parent: { database_id: dbId }, properties } }),
-  };
+export function createNotion(
+    request,
+    { now = Date.now, cache = viewCache } = {},
+) {
+    const n = (req) => call(request, "notion", req);
+    /**
+     * The column names of the database's first view (its first tab in Notion), kept for VIEW_TTL_MS;
+     * null when Notion doesn't give them (no access, a temporary id). Offline is not remembered.
+     */
+    async function viewOrder(dbId) {
+        const db = String(dbId).replace(/-/g, "");
+        if (!/^[0-9a-f]{32}$/i.test(db)) return null;
+        const t = now();
+        const hit = cache.get(db);
+        if (hit && t - hit.at < VIEW_TTL_MS) return hit.names;
+        let names = null;
+        try {
+            const list = await n({
+                path: "views",
+                query: { database_id: db, page_size: 1 },
+            });
+            const first = (list?.results || []).find((v) => v && v.id)?.id;
+            if (first) names = viewColumns(await n({ path: `views/${first}` }));
+        } catch (e) {
+            if (!e || !e.status) return null;
+        }
+        cache.set(db, { at: t, names });
+        return names;
+    }
+    async function queryAll(dbId, body = {}, maxPages = 10) {
+        const out = [];
+        let cursor;
+        let pages = 0;
+        do {
+            const data = await n({
+                method: "POST",
+                path: `databases/${dbId}/query`,
+                body: {
+                    ...body,
+                    page_size: 100,
+                    ...(cursor ? { start_cursor: cursor } : {}),
+                },
+            });
+            out.push(...(data.results || []));
+            cursor = data.has_more ? data.next_cursor : null;
+            pages += 1;
+        } while (cursor && pages < maxPages);
+        return out;
+    }
+    return {
+        queryAll,
+        /** One page of a query, with the body's own page_size and sorts (the recent entries). */
+        async query(dbId, body = {}) {
+            const data = await n({
+                method: "POST",
+                path: `databases/${dbId}/query`,
+                body,
+            });
+            return data.results || [];
+        },
+        async searchDatabases(query = "") {
+            const data = await n({
+                method: "POST",
+                path: "search",
+                body: {
+                    query,
+                    filter: { property: "object", value: "database" },
+                    page_size: 50,
+                },
+            });
+            return (data.results || []).map((db) => ({
+                id: db.id,
+                title: plain(db.title) || "Untitled",
+            }));
+        },
+        /** The schema, its properties in the order of the database's first view (as in Notion) when Notion gives it. */
+        async schema(dbId) {
+            const schema = parseSchema(await n({ path: `databases/${dbId}` }));
+            const names = await viewOrder(dbId);
+            return names ? orderByView(schema, names) : schema;
+        },
+        /** The signed-in Notion person: the owner of this connection, or null (an internal integration). */
+        async me() {
+            const data = await n({ path: "users/me" });
+            return data?.bot?.owner?.user?.id || null;
+        },
+        async tasks(source, schema, projectId, meId = null) {
+            const fields = sourceFields(source, dateProps(schema));
+            const status = statusInfo(schema);
+            const filter = taskFilter(source, schema, status, meId);
+            const pages = await queryAll(schema.id, filter ? { filter } : {});
+            return pages
+                .filter((pg) => !pg.archived)
+                .map((pg) =>
+                    taskFromPage(pg, { schema, fields, projectId, status }),
+                );
+        },
+        /** Pages of a related database that are not complete (for the opdracht picker). */
+        async activeOptions(dbId) {
+            const schema = parseSchema(await n({ path: `databases/${dbId}` }));
+            const status = statusInfo(schema);
+            const pages = await queryAll(dbId, {}, 5);
+            return pages
+                .filter((pg) => !pg.archived)
+                .filter(
+                    (pg) =>
+                        !status ||
+                        !status.done.includes(
+                            pg.properties?.[status.name]?.status?.name,
+                        ),
+                )
+                .map((pg) => ({
+                    id: pg.id,
+                    title:
+                        plain(pg.properties?.[schema.titleProp]?.title) ||
+                        "Untitled",
+                }));
+        },
+        /** The pages of a related database that are not complete, for an extra field of type relation. */
+        async relationPages(dbId) {
+            const schema = parseSchema(await n({ path: `databases/${dbId}` }));
+            const status = statusInfo(schema);
+            const pages = await queryAll(dbId, {}, 5);
+            return pages
+                .filter((pg) => !pg.archived)
+                .filter(
+                    (pg) =>
+                        !status ||
+                        !status.done.includes(
+                            pg.properties?.[status.name]?.status?.name,
+                        ),
+                )
+                .map((pg) => ({
+                    id: pg.id,
+                    name:
+                        plain(pg.properties?.[schema.titleProp]?.title) ||
+                        "Untitled",
+                }));
+        },
+        /** The workspace's people (not bots), for an extra field of type people. */
+        async users() {
+            const out = [];
+            let cursor;
+            let pages = 0;
+            do {
+                const data = await n({
+                    path: "users",
+                    query: {
+                        page_size: 100,
+                        ...(cursor ? { start_cursor: cursor } : {}),
+                    },
+                });
+                for (const u of data.results || [])
+                    if (u.type === "person")
+                        out.push({
+                            id: u.id,
+                            name: u.name || u.person?.email || "",
+                        });
+                cursor = data.has_more ? data.next_cursor : null;
+                pages += 1;
+            } while (cursor && pages < 5);
+            return out;
+        },
+        page: (id) => n({ path: `pages/${id}` }),
+        update: (id, properties) =>
+            n({ method: "PATCH", path: `pages/${id}`, body: { properties } }),
+        archive: (id) =>
+            n({
+                method: "PATCH",
+                path: `pages/${id}`,
+                body: { archived: true },
+            }),
+        create: (dbId, properties) =>
+            n({
+                method: "POST",
+                path: "pages",
+                body: { parent: { database_id: dbId }, properties },
+            }),
+    };
 }
