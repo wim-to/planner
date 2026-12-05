@@ -993,7 +993,8 @@ private fun servicePlace(service: Service): Place = when (service) {
 private fun AccountTile(place: Place, name: String, status: String, error: Boolean, actions: @Composable RowScope.() -> Unit) {
     Tile(padding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            PlaceIcon(place)
+            // Full size here: it leads the tile as the icons of the other settings tiles do.
+            PlaceIcon(place, glyph = 24.dp)
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(status, style = MaterialTheme.typography.bodyMedium, color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)

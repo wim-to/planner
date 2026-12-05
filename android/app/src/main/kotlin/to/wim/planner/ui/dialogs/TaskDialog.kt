@@ -113,7 +113,7 @@ import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import to.wim.planner.ui.components.CheckSwitch
 import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
@@ -707,7 +707,7 @@ private fun WhenSection(
     }
     if (slots.isNotEmpty() && !dayOnly) {
         MenuRow(
-            icon = Icons.Outlined.ViewAgenda,
+            icon = Icons.AutoMirrored.Outlined.ListAlt,
             label = stringResource(R.string.kind_slot),
             options = listOf<CalEvent?>(null) + slots,
             optionLabel = { it?.let { e -> slotLabel(e, zone) } ?: stringResource(R.string.none) },

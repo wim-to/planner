@@ -111,6 +111,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -138,7 +139,7 @@ fun hexColor(hex: String?, fallback: Color = Color(0xFF039BE5)): Color {
 enum class Place { GOOGLE, NOTION, CLICKUP, GTASKS, TOGGL, PLANNER }
 
 @Composable
-fun PlaceIcon(place: Place, modifier: Modifier = Modifier) {
+fun PlaceIcon(place: Place, modifier: Modifier = Modifier, glyph: Dp = 16.dp) {
     val label = stringResource(
         when (place) {
             Place.GOOGLE -> R.string.place_google
@@ -152,12 +153,12 @@ fun PlaceIcon(place: Place, modifier: Modifier = Modifier) {
     val tint = MaterialTheme.colorScheme.onSurfaceVariant
     Box(modifier.size(24.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         when (place) {
-            Place.GOOGLE -> Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(16.dp), tint = tint)
-            Place.PLANNER -> Icon(Icons.Outlined.Cloud, null, Modifier.size(16.dp), tint = tint)
-            Place.NOTION -> Icon(painterResource(R.drawable.ic_place_notion), null, Modifier.size(16.dp), tint = tint)
-            Place.CLICKUP -> Icon(painterResource(R.drawable.ic_place_clickup), null, Modifier.size(16.dp), tint = tint)
-            Place.GTASKS -> Icon(Icons.Outlined.TaskAlt, null, Modifier.size(16.dp), tint = tint)
-            Place.TOGGL -> Icon(Icons.Outlined.Timer, null, Modifier.size(16.dp), tint = tint)
+            Place.GOOGLE -> Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(glyph), tint = tint)
+            Place.PLANNER -> Icon(Icons.Outlined.Cloud, null, Modifier.size(glyph), tint = tint)
+            Place.NOTION -> Icon(painterResource(R.drawable.ic_place_notion), null, Modifier.size(glyph), tint = tint)
+            Place.CLICKUP -> Icon(painterResource(R.drawable.ic_place_clickup), null, Modifier.size(glyph), tint = tint)
+            Place.GTASKS -> Icon(Icons.Outlined.TaskAlt, null, Modifier.size(glyph), tint = tint)
+            Place.TOGGL -> Icon(Icons.Outlined.Timer, null, Modifier.size(glyph), tint = tint)
         }
     }
 }
