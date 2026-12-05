@@ -29,7 +29,6 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.HowToReg
 import androidx.compose.material.icons.outlined.Place
-import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.WorkOutline
@@ -113,6 +112,7 @@ import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Guest
 import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.Plan
+import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.SeriesScope
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.Task
@@ -399,13 +399,13 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 // The tasks linked to this event live in Planner's own synced storage (any timed event, as a meeting).
                 SectionTitle(stringResource(R.string.meeting_tasks), place = Place.PLANNER)
                 val kids = model.state.membership.members[existing.key].orEmpty()
-                if (kids.isEmpty()) Text(stringResource(R.string.meeting_no_tasks), Modifier.padding(horizontal = 32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (kids.isEmpty()) TaskListEmpty(stringResource(R.string.meeting_no_tasks))
                 val up = stringResource(R.string.move_up)
                 val down = stringResource(R.string.move_down)
                 var dragging by remember { mutableIntStateOf(-1) }
                 var offset by remember { mutableFloatStateOf(0f) }
                 // A row and the 2dp gap to the next one.
-                val rowPx = with(LocalDensity.current) { 58.dp.toPx() }
+                val rowPx = with(LocalDensity.current) { (TaskRowHeight + 2.dp).toPx() }
                 if (kids.isNotEmpty()) TileGroup {
                 val tile = LocalTileColor.current
                 kids.forEachIndexed { i, t ->
@@ -413,47 +413,35 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                         // Dragging the handle or TalkBack's up and down, as a slot's tasks: they write
                         // the links' order numbers once the row is let go.
                         fun moveTo(to: Int) { if (to != i) vm.dropTask(t, existing.start, existing.key, Slots.moveIndex(i, to)) }
-                        val lifted = dragging == i
-                        Row(
-                            Modifier
-                                .zIndex(if (lifted) 1f else 0f)
-                                .graphicsLayer { translationY = if (lifted) offset else 0f }
-                                .fillMaxWidth()
-                                .heightIn(min = 56.dp)
-                                .background(if (lifted) MaterialTheme.colorScheme.surfaceContainerHighest else tile, AppShapes.Tile)
-                                .clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpenTask(t) }
-                                .semantics {
-                                    customActions = listOfNotNull(
-                                        CustomAccessibilityAction(up) { moveTo(i - 1); true }.takeIf { i > 0 },
-                                        CustomAccessibilityAction(down) { moveTo(i + 1); true }.takeIf { i < kids.size - 1 },
-                                    )
+                        TaskOrderRow(
+                            task = t,
+                            model = model,
+                            lifted = dragging == i,
+                            offset = { offset },
+                            tile = tile,
+                            actions = listOfNotNull(
+                                CustomAccessibilityAction(up) { moveTo(i - 1); true }.takeIf { i > 0 },
+                                CustomAccessibilityAction(down) { moveTo(i + 1); true }.takeIf { i < kids.size - 1 },
+                            ),
+                            handle = Modifier.pointerInput(t.id, i, kids.size) {
+                                detectDragGestures(
+                                    onDragStart = { dragging = i; offset = 0f },
+                                    onDragEnd = {
+                                        val to = ListReorder.target(i, offset, rowPx, kids.size)
+                                        dragging = -1
+                                        offset = 0f
+                                        moveTo(to)
+                                    },
+                                    onDragCancel = { dragging = -1; offset = 0f },
+                                ) { change, amount ->
+                                    change.consume()
+                                    offset += amount.y
                                 }
-                                .padding(start = 4.dp, end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            // The handle: a 48dp target whose icon sits in the form's 24dp icon column.
-                            Box(
-                                Modifier.size(48.dp).pointerInput(t.id, i, kids.size) {
-                                    detectDragGestures(
-                                        onDragStart = { dragging = i; offset = 0f },
-                                        onDragEnd = {
-                                            val to = ListReorder.target(i, offset, rowPx, kids.size)
-                                            dragging = -1
-                                            offset = 0f
-                                            moveTo(to)
-                                        },
-                                        onDragCancel = { dragging = -1; offset = 0f },
-                                    ) { change, amount ->
-                                        change.consume()
-                                        offset += amount.y
-                                    }
-                                },
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(Icons.Rounded.DragIndicator, stringResource(R.string.drag_to_reorder), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            Spacer(Modifier.width(4.dp))
-                            Text(t.title, Modifier.weight(1f).padding(vertical = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            IconButton(onClick = { vm.leaveMeeting(t) }) { Icon(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.remove_from_meeting)) }
-                        }
+                            },
+                            removeLabel = stringResource(R.string.remove_from_meeting),
+                            onRemove = { vm.leaveMeeting(t) },
+                            onOpen = { onOpenTask(t) },
+                        )
                     }
                 }
                 }
@@ -470,6 +458,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     if (pickingMeeting && existing != null) {
         val linked = model.state.membership.members[existing.key].orEmpty().map { it.id }.toSet()
         TaskPicker(
+            model = model,
             // A meeting gives the task its time: only tasks whose time Planner can write (Wim, 2026-12-04).
             tasks = model.data.tasks.filter { t -> model.taskVisible(t) && t.id !in linked && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
             onPick = { t -> pickingMeeting = false; vm.planTask(t, Plan(existing.start, existing.end, false), existing.key) },
@@ -478,6 +467,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     }
     if (picking) {
         TaskPicker(
+            model = model,
             tasks = model.data.tasks.filter { t -> model.taskVisible(t) && slotTasks.none { it.id == t.id } && (project == null || t.projectId == project) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
             onPick = { slotTasks.add(it); picking = false },
             onDismiss = { picking = false },
@@ -559,78 +549,49 @@ internal fun <T> MenuRow(
 @Composable
 private fun SlotTasks(slotTasks: MutableList<Task>, saved: Boolean, model: CalendarModel, onOpenTask: (Task) -> Unit, onAdd: () -> Unit) {
     SectionTitle(stringResource(R.string.slot_tasks))
-    if (slotTasks.isEmpty()) {
-        Text(
-            stringResource(if (saved) R.string.slot_no_tasks_saved else R.string.slot_no_tasks_new),
-            Modifier.padding(start = 32.dp, end = 32.dp, bottom = 8.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+    if (slotTasks.isEmpty()) TaskListEmpty(stringResource(if (saved) R.string.slot_no_tasks_saved else R.string.slot_no_tasks_new))
     var dragging by remember { mutableIntStateOf(-1) }
     var offset by remember { mutableFloatStateOf(0f) }
     // A row and the 2dp gap to the next one.
-    val rowPx = with(LocalDensity.current) { 66.dp.toPx() }
+    val rowPx = with(LocalDensity.current) { (TaskRowHeight + 2.dp).toPx() }
     val up = stringResource(R.string.move_up)
     val down = stringResource(R.string.move_down)
     if (slotTasks.isNotEmpty()) TileGroup {
     val tile = LocalTileColor.current
     slotTasks.forEachIndexed { i, t ->
         key(t.id) {
-            val lifted = dragging == i
-            val project = model.settings.project(t.projectId)
-            Row(
-                Modifier
-                    .zIndex(if (lifted) 1f else 0f)
-                    .graphicsLayer { translationY = if (lifted) offset else 0f }
-                    .fillMaxWidth()
-                    .heightIn(min = 64.dp)
-                    .background(if (lifted) MaterialTheme.colorScheme.surfaceContainerHighest else tile, AppShapes.Tile)
-                    .clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpenTask(t) }
-                    .semantics {
-                        customActions = listOfNotNull(
-                            CustomAccessibilityAction(up) { slotTasks.add(i - 1, slotTasks.removeAt(i)); true }.takeIf { i > 0 },
-                            CustomAccessibilityAction(down) { slotTasks.add(i + 1, slotTasks.removeAt(i)); true }.takeIf { i < slotTasks.size - 1 },
-                        )
-                    }
-                    .padding(start = 4.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // The handle: a 48dp target whose icon sits in the form's 24dp icon column.
-                Box(
-                    Modifier.size(48.dp).pointerInput(t.id) {
-                        detectDragGestures(
-                            onDragStart = { dragging = slotTasks.indexOf(t); offset = 0f },
-                            onDragEnd = { dragging = -1; offset = 0f },
-                            onDragCancel = { dragging = -1; offset = 0f },
-                        ) { change, amount ->
-                            change.consume()
-                            val from = dragging
-                            if (from < 0) return@detectDragGestures
-                            offset += amount.y
-                            val to = ListReorder.target(from, offset, rowPx, slotTasks.size)
-                            if (to != from) {
-                                slotTasks.add(to, slotTasks.removeAt(from))
-                                offset -= (to - from) * rowPx
-                                dragging = to
-                            }
-                        }
-                    },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Rounded.DragIndicator, stringResource(R.string.drag_to_reorder), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                Spacer(Modifier.width(4.dp))
-                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                    Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (project != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ColorDot(hexColor(project.color), size = 8)
-                            Spacer(Modifier.width(6.dp))
-                            Text(project.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TaskOrderRow(
+                task = t,
+                model = model,
+                lifted = dragging == i,
+                offset = { offset },
+                tile = tile,
+                actions = listOfNotNull(
+                    CustomAccessibilityAction(up) { slotTasks.add(i - 1, slotTasks.removeAt(i)); true }.takeIf { i > 0 },
+                    CustomAccessibilityAction(down) { slotTasks.add(i + 1, slotTasks.removeAt(i)); true }.takeIf { i < slotTasks.size - 1 },
+                ),
+                handle = Modifier.pointerInput(t.id) {
+                    detectDragGestures(
+                        onDragStart = { dragging = slotTasks.indexOf(t); offset = 0f },
+                        onDragEnd = { dragging = -1; offset = 0f },
+                        onDragCancel = { dragging = -1; offset = 0f },
+                    ) { change, amount ->
+                        change.consume()
+                        val from = dragging
+                        if (from < 0) return@detectDragGestures
+                        offset += amount.y
+                        val to = ListReorder.target(from, offset, rowPx, slotTasks.size)
+                        if (to != from) {
+                            slotTasks.add(to, slotTasks.removeAt(from))
+                            offset -= (to - from) * rowPx
+                            dragging = to
                         }
                     }
-                }
-                IconButton(onClick = { slotTasks.removeAt(i) }) { Icon(Icons.Rounded.Close, stringResource(R.string.remove_from_slot)) }
-            }
+                },
+                removeLabel = stringResource(R.string.remove_from_slot),
+                onRemove = { slotTasks.removeAt(i) },
+                onOpen = { onOpenTask(t) },
+            )
         }
     }
     }
@@ -638,6 +599,70 @@ private fun SlotTasks(slotTasks: MutableList<Task>, saved: Boolean, model: Calen
         Icon(Icons.Rounded.Add, null, Modifier.size(ButtonDefaults.IconSize))
         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
         Text(stringResource(R.string.slot_add_task))
+    }
+}
+
+/** A slot's or an event's task rows: at least this high (design.md), plus a 2dp gap between them. */
+private val TaskRowHeight = 64.dp
+
+/** "Nog geen taken." under a slot's or an event's task heading, lined up with the heading. */
+@Composable
+private fun TaskListEmpty(text: String) {
+    Text(
+        text,
+        Modifier.padding(start = 32.dp, end = 32.dp, bottom = 8.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/**
+ * One task of a time slot or an event, in the same row for both: the drag handle in the form's
+ * icon column ([handle] takes the drag), the title over the project's dot and name, and remove.
+ * Move up and down are TalkBack [actions]; [lifted] draws the row being dragged above the others.
+ */
+@Composable
+private fun TaskOrderRow(
+    task: Task,
+    model: CalendarModel,
+    lifted: Boolean,
+    offset: () -> Float,
+    tile: Color,
+    actions: List<CustomAccessibilityAction>,
+    handle: Modifier,
+    removeLabel: String,
+    onRemove: () -> Unit,
+    onOpen: () -> Unit,
+) {
+    val project = model.settings.project(task.projectId)
+    Row(
+        Modifier
+            .zIndex(if (lifted) 1f else 0f)
+            .graphicsLayer { translationY = if (lifted) offset() else 0f }
+            .fillMaxWidth()
+            .heightIn(min = TaskRowHeight)
+            .background(if (lifted) MaterialTheme.colorScheme.surfaceContainerHighest else tile, AppShapes.Tile)
+            .clickable(onClickLabel = stringResource(R.string.action_edit), onClick = onOpen)
+            .semantics { customActions = actions }
+            .padding(start = 4.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // The handle: a 48dp target whose icon sits in the form's 24dp icon column.
+        Box(Modifier.size(48.dp).then(handle), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.DragIndicator, stringResource(R.string.drag_to_reorder), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(4.dp))
+        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            Text(task.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (project != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ColorDot(hexColor(project.color), size = 8)
+                    Spacer(Modifier.width(6.dp))
+                    Text(project.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, removeLabel) }
     }
 }
 
@@ -770,9 +795,9 @@ fun ScopeDialog(onPick: (SeriesScope) -> Unit, onDismiss: () -> Unit) {
     )
 }
 
-/** Choose a task (for a slot): open tasks first, by title. */
+/** Choose a task (for a slot or an event), by title; each with its project and planning, as in Taken. */
 @Composable
-fun TaskPicker(tasks: List<Task>, onPick: (Task) -> Unit, onDismiss: () -> Unit) {
+fun TaskPicker(model: CalendarModel, tasks: List<Task>, onPick: (Task) -> Unit, onDismiss: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     InputSheet(
         title = stringResource(R.string.slot_add_task),
@@ -784,9 +809,12 @@ fun TaskPicker(tasks: List<Task>, onPick: (Task) -> Unit, onDismiss: () -> Unit)
         if (list.isEmpty()) Text(stringResource(if (query.isBlank()) R.string.tasks_empty else R.string.search_no_results), Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(Modifier.heightIn(max = 360.dp)) {
             items(list, key = { it.id }) { t ->
+                val project = model.settings.project(t.projectId)
+                val planned = Planning.planOf(t, model.zone)?.let { Format.planned(t, it) } ?: stringResource(R.string.not_planned)
                 ListItem(
                     headlineContent = { Text(t.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = { Text(Format.value(t.ps).ifEmpty { stringResource(R.string.not_planned) }) },
+                    leadingContent = { ColorDot(hexColor(project?.color)) },
+                    supportingContent = { Text(listOfNotNull(project?.name, planned).joinToString(" · "), maxLines = 2, overflow = TextOverflow.Ellipsis) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier.selectable(false, onClick = { onPick(t) }, role = Role.Button),
                 )
