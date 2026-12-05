@@ -1,6 +1,10 @@
 package to.wim.planner.ui.dialogs
 
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import to.wim.planner.ui.components.ChipRow
 import to.wim.planner.ui.components.InputSheet
@@ -229,9 +233,9 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
 
     val planChange = PlanForm.change(planDraft.saved, planDraft.fields, planDraft.savedSlot?.key, planDraft.slot, zone)
     val dirty = planChange != PlanChange.None || planDraft.leaveMeeting || when (task.kind) {
-        SourceKind.NOTION -> before.toMap() != values.toMap()
+        SourceKind.NOTION -> gtTitle != task.title || before.toMap() != values.toMap()
         SourceKind.GTASKS -> gtTitle != task.title || gtNotes != task.notes.orEmpty()
-        SourceKind.CLICKUP -> cuStatus != task.status || cuDue != Dates.parseDay(task.deadline) || cuDueMin != NewKinds.deadlineMinute(task.deadlineFull, cuZone) || cuPeople != task.people.map { it.id }.toSet()
+        SourceKind.CLICKUP -> gtTitle != task.title || cuStatus != task.status || cuDue != Dates.parseDay(task.deadline) || cuDueMin != NewKinds.deadlineMinute(task.deadlineFull, cuZone) || cuPeople != task.people.map { it.id }.toSet()
     }
 
     // "Bewaren" saves the whole form: a planning changed here goes along, on the task as just saved.
@@ -264,12 +268,18 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             val updated = task.copy(title = title, notes = gtNotes)
             vm.saveGoogleTask(task, JsonObject(fwd), updated, JsonObject(back)) { ok -> saving = false; if (ok) done(updated) }
         } else if (task.kind == SourceKind.NOTION) {
-            val (fwd, back) = TaskProps.diff(types, before.toMap(), values.toMap())
+            val (props, undo) = TaskProps.diff(types, before.toMap(), values.toMap())
+            // The title is a property too: Notion keeps it (Wim, 2026-12-05).
+            val title = gtTitle.trim().ifEmpty { task.title }
+            val titleProp = schema?.titleProp?.takeIf { it.isNotEmpty() && title != task.title }
+            val fwd = if (titleProp != null) JsonObject(props + (titleProp to TaskProps.title(title))) else props
+            val back = if (titleProp != null) JsonObject(undo + (titleProp to TaskProps.title(task.title))) else undo
             if (fwd.isEmpty()) return done(task)
             val st = schema?.statusProp?.let { values[it] as? String } ?: task.status
             val opt = schema?.statusOptions?.firstOrNull { it.name == st }
             val dl = task.deadlineProp?.let { values[it] as? String }
             val updated = task.copy(
+                title = title,
                 status = st,
                 statusGroup = opt?.group ?: task.statusGroup,
                 statusColor = opt?.color ?: task.statusColor,
@@ -280,6 +290,11 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         } else {
             val fwd = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
             val back = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
+            val title = gtTitle.trim().ifEmpty { task.title }
+            if (title != task.title) {
+                fwd["name"] = JsonPrimitive(title)
+                back["name"] = JsonPrimitive(task.title)
+            }
             if (cuStatus != task.status && cuStatus != null) {
                 fwd["status"] = JsonPrimitive(cuStatus)
                 task.status?.let { back["status"] = JsonPrimitive(it) }
@@ -299,6 +314,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             if (fwd.isEmpty()) return done(task)
             val st = statuses.firstOrNull { it.name == cuStatus }
             val updated = task.copy(
+                title = title,
                 status = cuStatus,
                 statusGroup = st?.type ?: task.statusGroup,
                 statusColor = st?.color ?: task.statusColor,
@@ -337,7 +353,21 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     Text(project.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Text(task.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+            // The title itself is edited in place (Wim, 2026-12-05), except where the service can't
+            // change it (a repeating task only Google's sync service shows).
+            if (task.gOnly) {
+                Text(task.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+            } else {
+                val titleLabel = stringResource(R.string.field_title)
+                BasicTextField(
+                    gtTitle,
+                    { gtTitle = it.replace('\n', ' ') },
+                    textStyle = MaterialTheme.typography.headlineSmall.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth().semantics { heading(); contentDescription = titleLabel },
+                )
+            }
         }
         if (loaded && !failed) {
             val slots = PlanForm.slotChoices(model.data.events, model.settings, task.projectId, model.now, savedSlot?.key)
@@ -457,19 +487,10 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 }
             }
             task.kind == SourceKind.GTASKS -> {
-                SectionTitle(stringResource(R.string.task_properties), place = Place.GTASKS)
                 // A repeating task only Google's sync service shows: the Tasks API can't change it (read-only).
                 val gOnly = task.gOnly
-                TileGroup {
-                OutlinedTextField(
-                    gtTitle,
-                    { gtTitle = it },
-                    readOnly = gOnly,
-                    label = { Text(stringResource(R.string.field_title)) },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    modifier = Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-                if (!gOnly) {
+                if (!gOnly) SectionTitle(stringResource(R.string.task_properties), place = Place.GTASKS)
+                if (!gOnly) TileGroup {
                     OutlinedTextField(
                         gtNotes,
                         { gtNotes = it },
@@ -478,7 +499,6 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(horizontal = 16.dp, vertical = 8.dp),
                     )
-                }
                 }
                 // A calendar-only task's one date is its planning (below), not a deadline.
                 if (!gOnly) Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -19,7 +19,7 @@ import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from 
 import { checkMeetingLink, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
-import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations } from '../lib/extraFields.js';
+import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
 import { createGtaskTimesClient, deadlineAccess, errorKey as gttErrorKey, googleOnlyTasks, googleTimeWritable, planAccess, timesIndex, withGoogleTime } from '../lib/gtasktimes.js';
 import { signInReason } from '../lib/pkce.js';
@@ -1258,6 +1258,8 @@ export const useStore = create((set, get) => {
             if (st) props[st.name] = { status: { name: changes.status } };
           }
           if (changes.deadline !== undefined && task.deadlineProp) props[task.deadlineProp] = dateValue(changes.deadline || null, null);
+          // The other simple properties edited in the task panel, as Notion values.
+          if (changes.props) Object.assign(props, changes.props);
           await N(task.acct).update(task.id, props);
         } else if (task.src === 'gtasks') {
           const body = {};
@@ -1279,6 +1281,8 @@ export const useStore = create((set, get) => {
           await CU(task.acct).update(task.id, body);
         }
         const patch = { ...changes };
+        delete patch.props;
+        if (changes.props) patch.properties = withProperties(task.properties, changes.props);
         if (changes.status !== undefined) patch.status = { ...(task.status || {}), name: changes.status };
         patchTask(task.key, patch);
         if (changes.status !== undefined && !changes.noUndo && task.status) get().pushUndo(t('undo.status'), () => get().updateTask(findTask(task.key) || task, { status: task.status.name, noUndo: true }));

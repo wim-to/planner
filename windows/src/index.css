@@ -545,3 +545,20 @@ kbd { font: 12px var(--font); border: 1px solid var(--border-strong); border-bot
 @media (max-width: 899px) { .setting-card { min-height: 64px; } .switch { width: 44px; height: 24px; border-radius: 12px; } .switch::after { top: 4px; left: 4px; width: 14px; height: 14px; } .switch:checked::after { transform: translateX(20px); } }
 /* What an empty screen is about, above its one line and its one way out. */
 .empty-icon { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; background: var(--surface-2); color: var(--text-2); }
+
+/* A task's title, edited in place as the panel's heading. */
+.title-edit {
+  width: calc(100% + 12px);
+  font: inherit;
+  font-size: 20px;
+  font-weight: 600;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-s);
+  padding: 4px 6px;
+  margin: 0 -6px;
+}
+.title-edit:hover:not([readonly]) { border-color: var(--border-strong); }
+.title-edit:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.title-edit[readonly] { cursor: default; }
