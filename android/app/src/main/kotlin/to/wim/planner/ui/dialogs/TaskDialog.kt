@@ -106,13 +106,10 @@ import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.WhenRow
 import to.wim.planner.viewmodel.PlannerViewModel
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.ViewAgenda
@@ -492,7 +489,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     }
                     // Relation properties: "Name: title1, title2" (shown, not edited here).
                     relations.forEach { (name, keys) ->
-                        FormRow(Icons.Outlined.Link) {
+                        FormRow(fieldIcon("relation")) {
                             Text(
                                 "$name: " + keys.joinToString(", ") { titles[it]?.takeIf { t -> t.isNotEmpty() } ?: "…" },
                                 Modifier.weight(1f).padding(vertical = 12.dp),
@@ -526,7 +523,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             else -> {
                 TileGroup {
                     MenuRow(
-                        icon = Icons.AutoMirrored.Outlined.Label,
+                        icon = fieldIcon("status"),
                         label = stringResource(R.string.field_status),
                         options = statuses,
                         optionLabel = { it.name },
@@ -572,7 +569,7 @@ private fun LabeledValue(label: String, value: String) {
 
 @Composable
 private fun PeopleRow(label: String, ids: List<String>, users: List<Person>, onEdit: () -> Unit) {
-    FormRow(Icons.Outlined.Person, onClick = onEdit, onClickLabel = stringResource(R.string.action_change)) {
+    FormRow(fieldIcon("people"), onClick = onEdit, onClickLabel = stringResource(R.string.action_change)) {
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(ids.map { id -> users.firstOrNull { it.id == id }?.name ?: id }.joinToString(", ").ifEmpty { stringResource(R.string.none) }, style = MaterialTheme.typography.bodyLarge)
@@ -653,7 +650,7 @@ private fun WhenSection(
             stringResource(R.string.field_deadline),
             PlanFields(deadline, deadlineMinute.takeIf { withTime && deadline != null }, null),
             empty = stringResource(R.string.none),
-            clearLabel = stringResource(R.string.action_clear),
+            clearLabel = stringResource(R.string.action_delete),
             withStart = withTime,
             withEnd = false,
             noStart = stringResource(R.string.no_time),
@@ -680,7 +677,7 @@ private fun WhenSection(
             stringResource(R.string.planning),
             f,
             empty = stringResource(R.string.not_planned),
-            clearLabel = stringResource(R.string.action_unplan),
+            clearLabel = stringResource(R.string.action_delete),
             withStart = !dayOnly,
             withEnd = true,
             noStart = stringResource(R.string.all_day),
