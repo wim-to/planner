@@ -33,6 +33,7 @@ import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
 import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
 import { translate } from '../i18n.js';
+import { parseIcs, parseLink } from '../lib/calendarImport.js';
 import { normalizePeriod, periodQuery, periodRange } from '../lib/timePeriod.js';
 
 const POLL_MS = 60000;
@@ -558,6 +559,14 @@ export const useStore = create((set, get) => {
       set({ ready: true });
       if (get().accounts.google.connected) await get().afterGoogle();
       if (launched && waitsForData(launched)) windowAction(launched);
+      // An .ics file or webcal link Planner was opened with (Windows), now and later.
+      const takeOpened = () =>
+        platform.takeCalendarOpen().then(
+          (items) => (items || []).forEach((item) => get().openCalendar(item)),
+          () => {},
+        );
+      platform.onCalendarPending(takeOpened);
+      takeOpened();
       clearInterval(pollTimer);
       pollTimer = setInterval(() => get().poll(), POLL_MS);
       setInterval(() => set({ now: Date.now() }), 15000);
@@ -884,13 +893,67 @@ export const useStore = create((set, get) => {
     },
 
     /** A new event; with `guests`, Google emails them an invitation only when `sendUpdates` is 'all'. */
-    async createEvent({ calId, title, start, end, allDay = false, transparency, description, guests, colorId, sendUpdates = 'none' }) {
+    async createEvent({ calId, title, start, end, allDay = false, transparency, description, location, recurrence, guests, colorId, sendUpdates = 'none' }) {
       return get().eventWrite(async () => {
         const attendees = guests && guests.length ? { attendees: mergeAttendees([], guests) } : {};
-        const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(start, end, allDay), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}), ...(colorId ? { colorId } : {}), ...attendees }, sendUpdates);
+        const extra = { ...(location ? { location } : {}), ...(recurrence && recurrence.length ? { recurrence } : {}) };
+        const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(start, end, allDay), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}), ...(colorId ? { colorId } : {}), ...attendees, ...extra }, sendUpdates);
         set((s) => ({ events: [...s.events, ev] }));
         return ev;
       });
+    },
+
+    /**
+     * A calendar file or link opened with, dropped on or pasted into Planner ({kind: 'ics', text} or
+     * {kind: 'link', url}): one event opens the new-event panel filled in, several open the list to
+     * add, a Google Calendar event link opens that event, a webcal feed Google Calendar's subscribe page.
+     */
+    async openCalendar(item) {
+      if (!item) return false;
+      const link = item.kind === 'link' ? parseLink(item.url) : null;
+      if (item.kind === 'link' && !link) return false;
+      if (link && link.kind === 'subscribe') {
+        get().platform.openExternal(link.url);
+        return true;
+      }
+      if (link && link.kind === 'existing') return get().openEventById(link.eventId, link.calendarId);
+      const events = link ? link.events : parseIcs(item.text);
+      if (!events.length) {
+        toast(t('import.none'), 'error');
+        return false;
+      }
+      set({ panel: events.length === 1 ? { type: 'new', kind: 'event', prefill: events[0], seq: Date.now() } : { type: 'import', events, seq: Date.now() } });
+      return true;
+    },
+
+    /** Opens a Google Calendar event by its id: loaded, or read from its calendar (or each primary calendar). */
+    async openEventById(eventId, calendarId) {
+      const { events, calendars } = get();
+      const loaded = events.find((e) => e.id === eventId && (!calendarId || e.calId === calendarId)) || events.find((e) => e.id === eventId);
+      if (loaded) {
+        set({ panel: { type: 'event', calId: loaded.calId, id: loaded.id } });
+        return true;
+      }
+      const tryCals = [...new Set([calendarId, ...calendars.filter((c) => c.primary).map((c) => c.id)].filter((id) => id && calendars.some((c) => c.id === id)))];
+      for (const calId of tryCals) {
+        const ev = await api.google.event(calId, eventId).catch(() => null);
+        if (ev) {
+          set((s) => ({ events: s.events.some((x) => x.calId === ev.calId && x.id === ev.id) ? s.events : [...s.events, ev], panel: { type: 'event', calId: ev.calId, id: ev.id } }));
+          return true;
+        }
+      }
+      toast(t('import.notFound'), 'error');
+      return false;
+    },
+
+    /** Adds the chosen events of a calendar file to one calendar, without guests. */
+    async addImported(calId, events) {
+      let made = 0;
+      for (const ev of events) {
+        if (await get().createEvent({ calId, title: ev.title || t('event.untitled'), start: ev.start, end: ev.end, allDay: ev.allDay, description: ev.description || undefined, location: ev.location || undefined, recurrence: ev.recurrence })) made += 1;
+      }
+      if (made) toast(t('import.added', { n: made }));
+      return made === events.length;
     },
 
     /** For a repeating event: 'this' | 'following' | 'all', or null when cancelled. */

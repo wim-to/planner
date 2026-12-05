@@ -37,6 +37,8 @@ contextBridge.exposeInMainWorld('plannerAPI', {
   getMini: () => ipcRenderer.invoke('window:getMini'),
   setMini: (value) => ipcRenderer.invoke('window:setMini', value),
   onMiniChanged: subscribe('window:mini'),
+  takeCalendarOpen: () => ipcRenderer.invoke('calendar:take'),
+  onCalendarPending: subscribe('calendar:pending'),
   getAlwaysOnTop: () => ipcRenderer.invoke('window:getAlwaysOnTop'),
   setAlwaysOnTop: (value) => ipcRenderer.invoke('window:setAlwaysOnTop', value),
 });

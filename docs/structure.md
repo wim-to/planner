@@ -50,7 +50,8 @@ planner/
 │   │   ├── tray.cjs                  Tray menu and tooltip (with the running timer), taskbar jump list
 │   │   ├── updater.cjs               Automatic updates from GitHub Releases (not in the Dev build)
 │   │   ├── windowState.cjs           Window size and position (and the mini timer's), kept on a screen that still exists
-│   │   └── bundlePath.cjs            Safe app://bundle/ → dist/ file mapping
+│   │   ├── bundlePath.cjs            Safe app://bundle/ → dist/ file mapping
+│   │   └── openArgs.cjs              .ics files and webcal links Windows opens Planner with (command line)
 │   └── src/
 │       ├── main.jsx                  React root
 │       ├── App.jsx                   Theme, first-run gate, top bar, views, sidebar/dock, shortcuts, shortcuts help
@@ -79,6 +80,7 @@ planner/
 │       │   ├── notify.js             Which reminders to show when
 │       │   ├── commands.js           Search, keyboard shortcuts, undo
 │       │   ├── newKinds.js           What "+" offers (Afspraak, Tijdslot, Taak, Timer), timer now or for a chosen range, where a task can go
+│       │   ├── calendarImport.js     Calendar files (.ics) and links (Google Calendar, Outlook, webcal) opened, dropped or pasted
 │       │   ├── recurring.js          "This event / this and following / all" edits; the new series of a split (its COUNT or UNTIL)
 │       │   ├── layers.js             The open layers (panels, pop-ups, menus): Escape closes the top one only
 │       │   ├── formState.js          Form rules: what a reload may overwrite, end after start, when a range needs an end date
@@ -116,21 +118,21 @@ planner/
         ├── src/test/kotlin/…/        JVM unit tests (see testing.md)
         ├── src/testDebug/kotlin/…/   JVM unit tests of the debug-only demo mode
         └── src/main/
-            ├── AndroidManifest.xml   Permissions, sign-in link, share target, receivers, refresh job, widgets
+            ├── AndroidManifest.xml   Permissions, sign-in link, share target, calendar files and links, receivers, refresh job, widgets
             ├── kotlin/to/wim/planner/
             │   ├── PlannerApp.kt     Creates accounts, repository and stores; starts notifications and the refresh
-            │   ├── MainActivity.kt   Compose host; sign-in links, notification and widget targets, shared text
+            │   ├── MainActivity.kt   Compose host; sign-in links, notification and widget targets, shared text, calendar files and links
             │   ├── data/
             │   │   ├── api/          GoogleCalendarClient, GoogleTasksClient, GoogleScope, NotionClient, ClickUpClient, SyncClient, PushClient, Http (retries)
             │   │   ├── auth/         Accounts and Auth: PKCE sign-in through the server, token renewal
-            │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, PlanForm (the task's Wanneer card), TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Guests, Agenda, LoadedSpan (weeks kept loaded), TaskProps, SyncMerge, Outbox (offline writes), EventCopy (an event copied to a calendar of another Google account)
+            │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, PlanForm (the task's Wanneer card), TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Guests, Agenda, LoadedSpan (weeks kept loaded), TaskProps, SyncMerge, Outbox (offline writes), EventCopy (an event copied to a calendar of another Google account), CalendarImport (.ics files and calendar links)
             │   │   └── repo/         PlannerRepository, DocSyncer (synced documents), PushRegistrar (push token), AndroidStores (DataStore, tokens, offline copy, outbox file), Notices
             │   ├── notify/           Notifications, Alarms, Background (reschedule, timer notification), Receivers (reminder, Stop, boot, refresh job), TimerPushService (timer pushes)
             │   ├── widget/           Widgets.kt: the five Glance widgets and their receivers
             │   ├── ui/
             │   │   ├── calendar/     TimeGrid (day, 3 days, week; sideways swipe, marking a range), MonthView, MiniMonth, ScheduleView, DayDots, TimeMark
             │   │   ├── tasks/        TasksPanel (the Tasks sheet or pane), PanelFilterSheet (Taken's and Tijd's own filter)
-            │   │   ├── dialogs/      EventDialog, TaskDialog (with its Wanneer card), TimeDialogs (time entry; the new timer, timer-for-a-time, stop and new task sheets), AsSlotSheet (an event into a time slot, from the block menu)
+            │   │   ├── dialogs/      EventDialog, TaskDialog (with its Wanneer card), TimeDialogs (time entry; the new timer, timer-for-a-time, stop and new task sheets), AsSlotSheet (an event into a time slot, from the block menu), ImportSheet (several events of a calendar file)
             │   │   ├── settings/     SettingsScreen (the list of pages and the pages), SettingsOverview, ThemePreview, ProjectEditor, ColorPicker
             │   │   ├── time/         TimeScreen (the menu's Tijd: Lopende timers, Recent)
             │   │   ├── onboarding/   First-run steps
