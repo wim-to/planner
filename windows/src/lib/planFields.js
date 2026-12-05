@@ -114,7 +114,7 @@ const samePlan = (a, b) =>
         (a.start.getTime() === b.start.getTime() && a.minutes === b.minutes));
 
 /**
- * What "Bewaren" does with the planning (Android's PlanForm.change): {kind: 'none'}, {kind: 'slot',
+ * What "Opslaan" does with the planning (Android's PlanForm.change): {kind: 'none'}, {kind: 'slot',
  * id} (into that time slot, at its times) or what planOf gives for the fields. The slot picked wins
  * when it changed; leaving a slot always saves the fields, even when they look the same.
  */

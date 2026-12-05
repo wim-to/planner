@@ -19,7 +19,7 @@
     <string name="action_next">Volgende</string>
     <string name="action_ok">OK</string>
     <string name="action_retry">Opnieuw proberen</string>
-    <string name="action_save">Bewaren</string>
+    <string name="action_save">Opslaan</string>
     <string name="discard_title">Wijzigingen weggooien?</string>
     <string name="discard_confirm">Weggooien</string>
     <string name="discard_keep">Verder bewerken</string>
@@ -197,7 +197,7 @@
     <string name="notice_timer_saved">Tijdregistratie bewaard</string>
     <string name="notice_timer_stopped">Timer gestopt</string>
     <string name="notice_unplanned">%1$s staat terug in Taken</string>
-    <string name="notice_write_failed">Bewaren in %1$s lukte niet.</string>
+    <string name="notice_write_failed">Opslaan in %1$s lukte niet.</string>
     <string name="notice_write_offline">Je bent offline. Er is niets gewijzigd.</string>
     <string name="notice_offline_conflict">“%1$s” is intussen elders gewijzigd. Je offline wijziging is niet bewaard.</string>
     <string name="notice_offline_gone">“%1$s” bestaat niet meer. Je offline wijziging is niet bewaard.</string>

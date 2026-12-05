@@ -3,7 +3,7 @@ export default {
   'common.cancel': 'Annuleren',
   'common.close': 'Sluiten',
   'common.delete': 'Verwijderen',
-  'common.save': 'Bewaren',
+  'common.save': 'Opslaan',
   'common.loading': 'Laden…',
 
   'service.google': 'Google',

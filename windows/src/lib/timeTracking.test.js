@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, totalsByDay } from './timeTracking.js';
+import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, totalsByDay, linkedTasks, entriesOfTask } from './timeTracking.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (h, m) => new Date(2026, 10, 28, h, m);
@@ -267,4 +267,24 @@ test('entryFromPage reads a date without a time as that day here, as the phone d
   const page = { id: 'p', properties: { Name: { title: [] }, Date: { date: { start: '2026-12-04', end: '2026-12-05' } }, Status: { status: { name: 'Done' } } } };
   const e = entryFromPage(page, cfg, 'proj');
   assert.deepEqual([e.start.getDate(), e.start.getHours(), e.end.getDate(), e.end.getHours()], [4, 0, 5, 0]);
+});
+
+test('linkedTasks: the loaded task, else the title as read, else not known yet', () => {
+  const a = '1234abcd1234abcd1234abcd1234abcd';
+  const b = '9999abcd1234abcd1234abcd1234abcd';
+  const c = 'ffffabcd1234abcd1234abcd1234abcd';
+  const loaded = { key: `notion:${a}`, title: 'Offerte' };
+  const find = (k) => (k === loaded.key ? loaded : null);
+  const dashed = `${b.slice(0, 8)}-${b.slice(8, 12)}-${b.slice(12, 16)}-${b.slice(16, 20)}-${b.slice(20)}`;
+  const out = linkedTasks({ taskIds: [a, dashed, c, a] }, find, { [b]: 'Factuur' });
+  assert.deepEqual(out.map((x) => [x.id, x.title, !!x.task]), [[a, 'Offerte', true], [b, 'Factuur', false], [c, null, false]]);
+  assert.deepEqual(linkedTasks({}, find), []);
+});
+
+test('entriesOfTask: linked by relation or started for the task, newest first', () => {
+  const task = { id: '1234abcd1234abcd1234abcd1234abcd', key: 'notion:1234abcd1234abcd1234abcd1234abcd' };
+  const e1 = { id: '1', taskIds: [task.id], start: at(9, 0) };
+  const e2 = { id: '2', taskIds: [], taskKey: task.key, start: at(11, 0) };
+  const e3 = { id: '3', taskIds: ['other'], start: at(12, 0) };
+  assert.deepEqual(entriesOfTask([e1, e2, e3], task).map((e) => e.id), ['2', '1']);
 });

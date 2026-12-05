@@ -150,7 +150,7 @@ fun ProjectEditor(
         dirty = name != project.name || color != project.color || sources.toList() != project.sources || tracking.time != project.time || tracking.toggl != project.toggl,
         onDismiss = onDismiss,
         onConfirm = { onSave(project.copy(name = name.trim(), color = color, sources = sources.toList(), time = tracking.time, toggl = tracking.toggl)) },
-        actions = { if (!isNew) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_delete)) } },
+        onDelete = if (!isNew) ({ confirmDelete = true }) else null,
     ) {
         TileGroup {
             Tile { OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.field_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth()) }

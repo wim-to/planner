@@ -13,6 +13,19 @@ import java.time.ZoneId
  * {start, end} and status = done.
  */
 object TimeTracking {
+    /** A task a time entry is linked to: [task] when it is among the loaded ones, else [title] as read (null: not known yet). */
+    data class LinkedTask(val id: String, val task: Task?, val title: String?)
+
+    /**
+     * The tasks [entry] is linked to (its Notion task relation), the other way round from a task's
+     * time list; [titles]: page key to title of pages read.
+     */
+    fun linkedTasks(entry: TimeEntry, tasks: List<Task>, titles: Map<String, String> = emptyMap()): List<LinkedTask> =
+        entry.taskIds.map(Facets::pageKey).filter { it.isNotEmpty() }.distinct().map { id ->
+            val task = tasks.firstOrNull { it.kind == SourceKind.NOTION && Facets.pageKey(it.id) == id }
+            LinkedTask(id, task, task?.title ?: titles[id])
+        }
+
     /**
      * Start and end written at Stop, as Time Tracker and the web app (`roundEntry`): with rounding
      * on, start and end are each rounded to the nearest whole step of [roundingMinutes] (half up),

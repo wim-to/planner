@@ -315,9 +315,18 @@ check_tap tasks Taken --last
 check_text tasks-list "Offerte uitwerken"
 check_tap open-task "Facturen nakijken"
 check_text task-details Status
+# Opslaan sits at the bottom with Verwijderen next to it (Wim, 2026-12-05).
+check_text task-save Opslaan
+check_text task-delete Verwijderen
 back
 check_tap time Tijd --last
 check_text time-running "Offerte uitwerken"
+# A time entry shows the task it is linked to (Wim, 2026-12-05), and a tap opens that task.
+check_tap open-entry "Offerte uitwerken"
+check_text entry-task Taak
+check_tap entry-open-task Taak
+check_text entry-task-opened Status
+back
 
 # ------------------------------------------------------------------ new, search, settings
 FLOW=more

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -350,6 +351,8 @@ fun MultiChoiceField(
  * 640dp wide on a wide window. [dirty]: closing asks before it throws the changes away.
  * [saving]: the confirm action is busy (no second tap). Messages show over the form.
  * [pageKey]: the page shown, for a dialog with pages (settings): a new page starts at its top.
+ * A [filledConfirm] form saves with "Opslaan" at the bottom of the screen, with [onDelete] ("Verwijderen",
+ * or [deleteLabel]) next to it (Wim, 2026-12-05), as the side panel's footer on the PC.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -366,6 +369,8 @@ fun FullScreenDialog(
     saving: Boolean = false,
     actions: @Composable () -> Unit = {},
     pageKey: Any? = null,
+    onDelete: (() -> Unit)? = null,
+    deleteLabel: String? = null,
     content: @Composable () -> Unit,
 ) {
     var askDiscard by rememberSaveable { mutableStateOf(false) }
@@ -413,9 +418,7 @@ fun FullScreenDialog(
                 }
                 Text(confirm.orEmpty())
             }
-            if (confirm != null && filledConfirm) {
-                Button(onClick = onConfirm, enabled = confirmEnabled && !saving, modifier = Modifier.padding(start = 4.dp, end = 12.dp), content = label)
-            } else if (confirm != null) {
+            if (confirm != null && !filledConfirm) {
                 TextButton(onClick = onConfirm, enabled = confirmEnabled && !saving, modifier = Modifier.padding(end = 4.dp), content = label)
             }
         }
@@ -427,6 +430,30 @@ fun FullScreenDialog(
                     LargeTopAppBar(title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = nav, actions = barActions, colors = barColors, scrollBehavior = scroll)
                 } else {
                     TopAppBar(title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = nav, actions = barActions, colors = barColors, scrollBehavior = scroll)
+                }
+            },
+            bottomBar = {
+                if (filledConfirm && (confirm != null || onDelete != null)) {
+                    Row(
+                        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (onDelete != null) {
+                            OutlinedButton(onClick = onDelete, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text(deleteLabel ?: stringResource(R.string.action_delete))
+                            }
+                        }
+                        if (confirm != null) {
+                            Button(onClick = onConfirm, enabled = confirmEnabled && !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+                                if (saving) {
+                                    CircularProgressIndicator(Modifier.size(ButtonDefaults.IconSize), color = LocalContentColor.current, strokeWidth = 2.dp)
+                                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                                }
+                                Text(confirm)
+                            }
+                        }
+                    }
                 }
             },
         ) { pad ->

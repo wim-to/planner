@@ -2,6 +2,8 @@ package to.wim.planner.ui.dialogs
 
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.automirrored.outlined.Notes
@@ -51,7 +53,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.WorkOutline
@@ -129,10 +130,10 @@ import androidx.compose.material3.SuggestionChip
 /**
  * Tijd: edit a time entry, running or logged, laid out like the event form: description, project,
  * opdracht (when the project has that relation), date, start and (when stopped) end. A running
- * entry has "Stoppen", which saves the edits first; Bewaren saves without stopping.
+ * entry has "Stoppen", which saves the edits first; Opslaan saves without stopping.
  */
 @Composable
-fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit) {
+fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel, onOpenTask: (Task) -> Unit, onDismiss: () -> Unit) {
     val zone = model.zone
     val context = LocalContext.current
     val project = model.settings.project(entry.projectId)
@@ -243,12 +244,10 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
             if (model.settings.showNotionLink && url != null) {
                 IconButton(onClick = { context.openWeb(url) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_notion)) }
             }
-            // A running timer is discarded, never blocked by what a stop would require.
-            if (model.settings.showArchiveAction) {
-                val label = stringResource(if (TimeTracking.deleteConfirm(entry) == TimeTracking.DeleteConfirm.DISCARD_TIMER) R.string.timer_discard else R.string.action_delete)
-                IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, label) }
-            }
         },
+        // A running timer is discarded, never blocked by what a stop would require.
+        onDelete = if (model.settings.showArchiveAction) ({ confirmDelete = true }) else null,
+        deleteLabel = stringResource(if (TimeTracking.deleteConfirm(entry) == TimeTracking.DeleteConfirm.DISCARD_TIMER) R.string.timer_discard else R.string.action_delete),
     ) {
         PlainField(
             description,
@@ -268,7 +267,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                     Modifier.weight(1f).semantics { contentDescription = "" },
                     style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                 )
-                // Bewaren is the form's one filled button.
+                // Opslaan is the form's one filled button.
                 FilledTonalButton(
                     onClick = { if (TimeTracking.stopAtNextDay(start, stopMin, zone)) confirmNextDay = true else stop() },
                     enabled = valid && !saving,
@@ -305,6 +304,23 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                     style = MaterialTheme.typography.bodyLarge,
                     color = if (opdracht.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 )
+            }
+        }
+        // The task it is linked to, the other way round from the task screen's time list: a tap opens
+        // the task, or its page in Notion when the task is not among the loaded ones.
+        val titles by vm.pageTitles.collectAsState()
+        val linked = TimeTracking.linkedTasks(entry, model.data.tasks, titles)
+        val unknown = linked.filter { it.task == null }.map { it.id }
+        LaunchedEffect(unknown) { if (unknown.isNotEmpty()) vm.loadPageTitles(unknown.associateWith { cfg?.acct }) }
+        linked.forEach { l ->
+            FormRow(
+                Icons.Outlined.TaskAlt,
+                onClick = { l.task?.let(onOpenTask) ?: context.openWeb("https://www.notion.so/" + l.id) },
+            ) {
+                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                    Text(stringResource(R.string.kind_task), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(l.title ?: "…", style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
         }

@@ -312,9 +312,10 @@ fun TaskRow(
                 }
                 plan?.let {
                     if (project != null || t.deadline != null) Text(" · ", style = small, color = variant)
-                    // Planned: a small calendar mark before the planned day and its start and end (Wim: end times, not durations).
+                    // Planned: a small calendar mark before the planned day and its start and end (Wim: end times, not durations),
+                    // in the same colour as the deadline's flag (Wim, 2026-12-05), as on the PC.
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.EventAvailable, stringResource(R.string.task_planned), Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Outlined.EventAvailable, stringResource(R.string.task_planned), Modifier.size(14.dp), tint = variant)
                         Spacer(Modifier.width(2.dp))
                         Text(Format.planned(t, it), style = small, color = variant, maxLines = 1)
                     }

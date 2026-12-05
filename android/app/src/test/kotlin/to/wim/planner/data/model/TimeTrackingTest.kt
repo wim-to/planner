@@ -359,4 +359,20 @@ class TimeTrackingTest {
         assertEquals(false, done.running)
         assertEquals(at("10:00"), done.end)
     }
+
+    @Test
+    fun `a time entry shows the tasks it is linked to, loaded or by the title read`() {
+        val a = "1234abcd".repeat(4)
+        val b = "9999abcd".repeat(4)
+        val c = "ffffabcd".repeat(4)
+        val loaded = Task(a, SourceKind.NOTION, "", "p", "k", "Offerte")
+        val dashed = b.substring(0, 8) + "-" + b.substring(8, 12) + "-" + b.substring(12, 16) + "-" + b.substring(16, 20) + "-" + b.substring(20)
+        val entry = TimeEntry("e", "p", "", 0L, taskIds = listOf(a, dashed, c, a))
+        val out = TimeTracking.linkedTasks(entry, listOf(loaded), mapOf(b to "Factuur"))
+        assertEquals(listOf(a, b, c), out.map { it.id })
+        assertEquals(listOf("Offerte", "Factuur", null), out.map { it.title })
+        assertEquals(loaded, out[0].task)
+        assertNull(out[1].task)
+        assertTrue(TimeTracking.linkedTasks(TimeEntry("e", "p", "", 0L), listOf(loaded)).isEmpty())
+    }
 }
