@@ -905,7 +905,8 @@ fun <T> ConnectedChoice(options: List<T>, selected: T, optionLabel: @Composable 
                     Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = scheme.onPrimary)
                     Spacer(Modifier.width(6.dp))
                 }
-                Text(optionLabel(o), style = MaterialTheme.typography.labelLarge, color = if (on) scheme.onPrimary else scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Two lines rather than a cut-off word when the text is large.
+                Text(optionLabel(o), style = MaterialTheme.typography.labelLarge, color = if (on) scheme.onPrimary else scheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }

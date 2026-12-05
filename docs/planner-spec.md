@@ -379,7 +379,7 @@ running entries as stopped (Toggl stops them itself).
   **Beschrijving**, **Toggl-project** (the projects of that workspace, or none), date, start and end
   (end not shown while running) and the duration, with **Bewaren**, **Stoppen** while it runs and **Verwijderen** (yes/no
   confirmation) and **Openen in Toggl** (`https://track.toggl.com/timer`; Toggl has no link to a
-  single entry). Dragging a Toggl entry in the calendar is not offered.
+  single entry; on Android the open icon in the top bar, as an event's "Openen in Google"). Dragging a Toggl entry in the calendar is not offered.
 
 ## 6. Screens and behaviour (reference: planner-shadcn artifact; Android: mockups canvas)
 

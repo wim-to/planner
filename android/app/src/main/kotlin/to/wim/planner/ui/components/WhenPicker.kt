@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -98,8 +99,7 @@ fun WhenRow(
 ) {
     var open by remember { mutableStateOf(false) }
     val text = whenText(f, empty, noEnd)
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val button: @Composable () -> Unit = {
         OutlinedButton(
             onClick = { open = true },
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 16.dp),
@@ -107,9 +107,26 @@ fun WhenRow(
         ) {
             Icon(Icons.Outlined.Event, null, Modifier.size(ButtonDefaults.IconSize))
             Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-            Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (f.day != null) IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, clearLabel) }
+    }
+    val clear: @Composable () -> Unit = { if (f.day != null) IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, clearLabel) } }
+    if (LocalDensity.current.fontScale > LARGE_TEXT) {
+        // With large text the label gets a line of its own above the button, instead of being cut to "Deadli…".
+        Column(modifier) {
+            Text(label, Modifier.padding(top = 8.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                button()
+                Spacer(Modifier.weight(1f))
+                clear()
+            }
+        }
+    } else {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            button()
+            clear()
+        }
     }
     if (open) {
         WhenPickerDialog(f, withStart, withEnd && !noEnd, noStart, today, onPick = onPick, onDismiss = { open = false })
@@ -198,6 +215,9 @@ fun WhenPickerDialog(
     }
 }
 
+/** Text scaled up more than this (Android's font size setting) counts as large. */
+private const val LARGE_TEXT = 1.3f
+
 /** Material's date picker dialog width. */
 private val DialogWidth = 360.dp
 
@@ -249,7 +269,7 @@ private fun WhenPickerContent(
             }
         }
         // The end tab only while there is a start; an end that is not after the start can't be saved.
-        if (!valid) Text(stringResource(R.string.error_end_before_start), Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        if (!valid) ErrorText(stringResource(R.string.error_end_before_start), Modifier.padding(top = 8.dp))
     }
     when (part) {
         WhenPart.DAY -> DatePicker(dateState, title = null, headline = null, showModeToggle = false)

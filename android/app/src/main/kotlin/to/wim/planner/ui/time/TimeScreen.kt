@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -242,22 +243,27 @@ private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, 
             Modifier.weight(1f).heightIn(min = 64.dp).clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpenEntry(e) }.padding(start = 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // With large text the three buttons leave the title too little room: the length joins the line under it.
+            val large = LocalDensity.current.fontScale > LARGE_TEXT
+            val length = Format.duration(minutes, hour)
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = if (large) 2 else 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PlaceIcon(if (e.readOnly) Place.TOGGL else Place.NOTION, Modifier.size(20.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        Format.shortDate(Dates.dayOf(e.start, model.zone)) + " " + times,
+                        Format.shortDate(Dates.dayOf(e.start, model.zone)) + " " + times + if (large) " · $length" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = if (large) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            Spacer(Modifier.width(8.dp))
-            Text(Format.duration(minutes, hour), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
+            if (!large) {
+                Spacer(Modifier.width(8.dp))
+                Text(length, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
+            }
         }
         if (model.settings.showNotionLink) {
             val url = if (e.readOnly) Toggl.TIMER_URL else e.url
@@ -282,6 +288,9 @@ private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, 
         }
     }
 }
+
+/** Text scaled up more than this (Android's font size setting) counts as large: rows give the title more room. */
+private const val LARGE_TEXT = 1.3f
 
 /** "Lopende timers": every running entry when more than one runs, as Time Tracker; a tap continues it here. */
 @Composable
