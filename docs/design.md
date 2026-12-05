@@ -244,3 +244,4 @@ switch on Android 12+ (device-only, off by default).
   (`readableWidth`, `ui/theme/Layout.kt`), centred.
 - Tijd without a project that keeps time shows the empty state (`EmptyState`) with a button to Settings.
 - Widgets use the phone's Material You colours on Android 12+ (the app's own light and dark schemes before that) on a rounded, wallpaper-tinted background.
+- Where connected buttons get less than 112dp each (scaled with the text size: a three-way choice with large text), they use 8dp side padding and the chosen one shows only its fill, without the check, so a word never breaks in the middle ("Syst-em" before 2026-12-05).
