@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Event
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.BasicAlertDialog
@@ -24,7 +23,6 @@ import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
@@ -79,8 +77,8 @@ fun whenText(f: PlanFields, empty: String, noEnd: Boolean = false): String {
 
 /**
  * One compact row for a day with an optional time (Wim, 2026-12-05: the Wanneer card took too much
- * room): the label, a button with the day and times that opens [WhenPickerDialog], and a cross
- * that clears it. [withStart]/[withEnd]: whether the picker offers a start and an end.
+ * room): the label and a button with the day and times that opens [WhenPickerDialog]; that
+ * dialog's [clearLabel] button clears it (Wim, 2026-12-05: no cross next to the button). [withStart]/[withEnd]: whether the picker offers a start and an end.
  */
 @Composable
 fun WhenRow(
@@ -110,26 +108,22 @@ fun WhenRow(
             Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
-    val clear: @Composable () -> Unit = { if (f.day != null) IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, clearLabel) } }
     if (LocalDensity.current.fontScale > LARGE_TEXT) {
         // With large text the label gets a line of its own above the button, instead of being cut to "Deadli…".
         Column(modifier) {
             Text(label, Modifier.padding(top = 8.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 button()
-                Spacer(Modifier.weight(1f))
-                clear()
             }
         }
     } else {
         Row(modifier, verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             button()
-            clear()
         }
     }
     if (open) {
-        WhenPickerDialog(f, withStart, withEnd && !noEnd, noStart, today, onPick = onPick, onDismiss = { open = false })
+        WhenPickerDialog(f, withStart, withEnd && !noEnd, noStart, today, onPick = onPick, onDismiss = { open = false }, clear = if (f.day != null) clearLabel to onClear else null)
     }
 }
 
@@ -150,6 +144,7 @@ fun WhenPickerDialog(
     today: LocalDate,
     onPick: (PlanFields) -> Unit,
     onDismiss: () -> Unit,
+    clear: Pair<String, () -> Unit>? = null,
 ) {
     var f by remember { mutableStateOf(initial.copy(day = initial.day ?: today)) }
     var part by remember { mutableStateOf(WhenPart.DAY) }
@@ -174,8 +169,9 @@ fun WhenPickerDialog(
     val valid = PlanForm.valid(f)
     // On a time tab the button that takes the time away again sits left in the action row, as
     // Material's dialogs place a third action, instead of under the dial where it got cut off.
-    val clear: Pair<String, () -> Unit>? = when (part) {
-        WhenPart.DAY -> null
+    // On the day tab: take the whole date away ("Verwijderen"), for a date that is set.
+    val clearAction: Pair<String, () -> Unit>? = when (part) {
+        WhenPart.DAY -> clear?.let { (label, action) -> label to { action(); onDismiss() } }
         WhenPart.START -> noStart to {
             f = PlanForm.withStart(f, null)
             part = WhenPart.DAY
@@ -202,7 +198,7 @@ fun WhenPickerDialog(
                     WhenPickerContent(f, part, parts, valid, noStart, dateState, select = select, onChange = { f = it })
                 }
                 WhenActions(
-                    clear = clear,
+                    clear = clearAction,
                     valid = valid,
                     onCancel = onDismiss,
                     onOk = {
