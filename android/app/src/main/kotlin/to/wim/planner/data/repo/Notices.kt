@@ -19,6 +19,13 @@ sealed interface Notice {
 
     data object EventSaved : Notice
 
+    /** Made with "+": the form closes and this confirms it (spec: create forms close after Maken). */
+    data object EventCreated : Notice
+
+    data object SlotCreated : Notice
+
+    data object TimerCreated : Notice
+
     /** A task snapped into a time slot of its project (a new one or one it touched); [undo] takes it back out. */
     data class Merged(val undo: (suspend () -> Unit)? = null) : Notice
 

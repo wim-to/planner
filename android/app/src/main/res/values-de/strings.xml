@@ -173,6 +173,9 @@
     <string name="notice_description_required">Dieses Projekt braucht eine Beschreibung.</string>
     <string name="notice_event_deleted">Termin gelöscht</string>
     <string name="notice_event_saved">Termin gespeichert</string>
+    <string name="notice_event_created">Termin erstellt</string>
+    <string name="notice_slot_created">Zeitfenster erstellt</string>
+    <string name="notice_timer_created">Zeiteintrag erstellt</string>
     <string name="notice_import_failed">Diese Datei konnte nicht gelesen werden.</string>
     <string name="notice_imported">Einstellungen importiert</string>
     <string name="notice_moved">Termin verschoben</string>

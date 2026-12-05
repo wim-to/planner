@@ -92,7 +92,7 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   "Timer starten", which open the same panel with that kind chosen (Wim, 2026-12-02). A drag on
   the empty grid opens the same panel for that time. Maken closes the form and a toast confirms it
   ("Afspraak gemaakt", "Tijdslot gemaakt", "Taak gemaakt", "Tijdregistratie gemaakt"); a failure
-  keeps the form open. The mini timer, which has no top bar, keeps "Nieuwe timer".
+  keeps the form open. Android shows the same words in its snackbar. The mini timer, which has no top bar, keeps "Nieuwe timer".
 - Pop-ups only for a yes / no / OK question and the shortcut list; every input (new item, stop
   form, Tonen, Zoeken, Settings and its Notion and ClickUp pickers) opens in a side panel.
 - One side panel design for all of them, built once (`SidePanel` in `components/ui.jsx`; no
@@ -160,7 +160,7 @@ switch on Android 12+ (device-only, off by default).
   the icon column, the title over the project's dot and name, and remove (×); a lifted row takes
   surfaceContainerHigh. The task picker behind "Taak toevoegen" / "Taak koppelen" shows each task's
   project dot, project and planning, as Taken does.
-- A task row in Taken shows its planning as the day with start and end ("za 5 dec 10:00–11:00", only
+- A task row in Taken (Android, and Windows/web after "Ingepland op") shows its planning as the day with start and end ("za 5 dec 10:00–11:00", only
   the start for a task that keeps no end); the project, deadline and planning wrap onto a second
   line when they don't fit, so the project's name is never cut to nothing.
 - Large text (Android's font size): rows give the title the room first. The hour labels of the day

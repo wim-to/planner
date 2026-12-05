@@ -173,6 +173,9 @@
     <string name="notice_description_required">Questo progetto richiede una descrizione.</string>
     <string name="notice_event_deleted">Evento eliminato</string>
     <string name="notice_event_saved">Evento salvato</string>
+    <string name="notice_event_created">Evento creato</string>
+    <string name="notice_slot_created">Fascia oraria creata</string>
+    <string name="notice_timer_created">Registrazione creata</string>
     <string name="notice_import_failed">Impossibile leggere questo file.</string>
     <string name="notice_imported">Impostazioni importate</string>
     <string name="notice_moved">Evento spostato</string>

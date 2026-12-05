@@ -173,6 +173,9 @@
     <string name="notice_description_required">Ce projet exige une description.</string>
     <string name="notice_event_deleted">Événement supprimé</string>
     <string name="notice_event_saved">Événement enregistré</string>
+    <string name="notice_event_created">Événement créé</string>
+    <string name="notice_slot_created">Créneau créé</string>
+    <string name="notice_timer_created">Entrée de temps créée</string>
     <string name="notice_import_failed">Impossible de lire ce fichier.</string>
     <string name="notice_imported">Paramètres importés</string>
     <string name="notice_moved">Événement déplacé</string>

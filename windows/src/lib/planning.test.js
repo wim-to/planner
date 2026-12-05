@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
 import { isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
-import { noEnd, resizeEnd, scheduleItemHeight } from './planning.js';
+import { noEnd, plannedLabel, resizeEnd, scheduleItemHeight } from './planning.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -518,4 +518,16 @@ test('isLate: a day once it is over, a deadline with a time once that moment pas
   assert.equal(isLate({ deadline: offsetISO(new Date(2026, 11, 5, 15, 0)) }, now), false);
   assert.equal(isLate({ deadline: '2026-12-04', done: true }, now), false);
   assert.equal(isLate({ deadline: null }, now), false);
+});
+
+test('plannedLabel: day with start and end, only a start without an end, only the day for a whole day', () => {
+  const date = (d) => `${d.getDate()}/${d.getMonth() + 1}`;
+  const time = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const s = offsetISO(new Date(2026, 11, 5, 10, 0));
+  const e = offsetISO(new Date(2026, 11, 5, 11, 30));
+  assert.equal(plannedLabel({ ps: s, pe: e }, date, time), '5/12 10:00–11:30');
+  assert.equal(plannedLabel({ ps: s, pe: null }, date, time), '5/12 10:00');
+  assert.equal(plannedLabel({ ps: s, pe: e, planWhere: 'service' }, date, time), '5/12 10:00');
+  assert.equal(plannedLabel({ ps: '2026-12-05' }, date, time), '5/12');
+  assert.equal(plannedLabel({ ps: null }, date, time), '');
 });

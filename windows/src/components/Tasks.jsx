@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Add20Regular, CalendarCheckmark16Regular, Dismiss12Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Play16Filled, ReOrderDotsVertical16Regular, Filter24Regular, TaskListLtr24Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { deadlineBuckets, isLate } from '../lib/planning.js';
+import { deadlineBuckets, isLate, plannedLabel } from '../lib/planning.js';
 import { calendarsByAccount } from '../lib/calendars.js';
 import { deadlineHasTime, deadlineValue, taskFieldDefs, taskTargets } from '../lib/newKinds.js';
 import { filterActive, setShown, withoutHidden } from '../lib/projectFilter.js';
@@ -98,7 +98,7 @@ export function TaskCard({ task }) {
           {task.ps && (
             <span className="planned-at">
               <CalendarCheckmark16Regular aria-hidden="true" />
-              {t('task.plannedAt', { when: fmtDate(parseAny(task.ps), locale) })}
+              {t('task.plannedAt', { when: plannedLabel(task, (d) => fmtDate(d, locale), fmtTime) })}
             </span>
           )}
         </div>

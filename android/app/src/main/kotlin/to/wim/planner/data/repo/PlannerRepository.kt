@@ -1361,13 +1361,13 @@ class PlannerRepository(
     }
 
     /** A new event; with guests, Google emails them an invitation only when [notify] is true. */
-    suspend fun createEvent(calendarId: String, draft: EventDraft, notify: Boolean = false, quiet: Boolean = false): CalEvent? = try {
+    suspend fun createEvent(calendarId: String, draft: EventDraft, notify: Boolean = false, quiet: Boolean = false, created: Notice = Notice.EventCreated): CalEvent? = try {
         cal(calendarId).insert(calendarId, draft, zone(), if (notify) "all" else "none")?.also { ev ->
             _state.update { st ->
                 val d = st.data.copy(events = st.data.events + ev)
                 st.copy(data = d, membership = membershipOf(d))
             }
-            if (!quiet) _notices.emit(Notice.EventSaved)
+            if (!quiet) _notices.emit(created)
         }
     } catch (e: Exception) {
         report(e, Service.GOOGLE)
@@ -1379,7 +1379,7 @@ class PlannerRepository(
         val cal = _settings.value.slotCal ?: return null.also { _notices.emit(Notice.NoSlotCalendar) }
         val project = _settings.value.project(projectId)
         val desc = Slots.format(project?.name, tasks.map { it.title to it.url }, minutes)
-        val ev = createEvent(cal, EventDraft(project?.name ?: "Tijdslot", start, end, false, desc, colorId = GoogleCalendarClient.nearestColor(project?.color)), quiet = quiet) ?: return null
+        val ev = createEvent(cal, EventDraft(project?.name ?: "Tijdslot", start, end, false, desc, colorId = GoogleCalendarClient.nearestColor(project?.color)), quiet = quiet, created = Notice.SlotCreated) ?: return null
         for (t in tasks) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)
         return ev
     }
@@ -1643,7 +1643,7 @@ class PlannerRepository(
         }
         // Undo only puts back a single event without guests (a new copy with the same fields).
         val undo: (suspend () -> Unit)? = if (series == null && e.guests.isEmpty()) {
-            { createEvent(e.calendarId, EventDraft(e.title, e.start, e.end, e.allDay, e.description.ifEmpty { null }, e.location.ifEmpty { null }, e.free)) }
+            { createEvent(e.calendarId, EventDraft(e.title, e.start, e.end, e.allDay, e.description.ifEmpty { null }, e.location.ifEmpty { null }, e.free), created = Notice.EventSaved) }
         } else {
             null
         }
@@ -2114,7 +2114,7 @@ class PlannerRepository(
                 ?: TimeEntry(Slots.notionId(page.s("id").orEmpty()) ?: "", p.id, description, start, end, false, emptyList())
             replaceEntries { it + entry }
             _state.update { st -> st.copy(data = st.data.copy(recent = TimeTracking.mergeRecent(listOf(listOf(entry), st.data.recent)))) }
-            _notices.emit(Notice.TimerSaved)
+            _notices.emit(Notice.TimerCreated)
             true
         } catch (e: Exception) {
             report(e, Service.NOTION)
