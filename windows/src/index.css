@@ -391,6 +391,23 @@ textarea.input {
     margin: 0;
     padding: 8px 16px;
 }
+/* The same band as the calendar's load error (.cal-banner): one look for every failed load. In a narrow
+   column the button moves under the message instead of squeezing it into a few words per line. */
+.load-errors[role="alert"] {
+    background: var(--danger-bg);
+    color: var(--text);
+    border-radius: var(--r-m);
+    padding: 8px 12px;
+}
+.load-errors[role="alert"] > svg {
+    color: var(--danger);
+}
+.load-errors > .grow {
+    flex: 1 1 160px;
+}
+.load-errors > .btn {
+    margin-left: 22px;
+}
 .load-errors .btn {
     color: var(--text);
 }
@@ -700,7 +717,8 @@ textarea.input {
     flex: none;
     font-weight: 600;
 }
-.time-card .meta {
+/* .card.time-card: the general .card .meta (later in this file) wraps; the place icon and the day stay on one line. */
+.card.time-card .meta {
     align-items: center;
     gap: 6px;
     flex-wrap: nowrap;
@@ -803,6 +821,13 @@ textarea.input {
 /* While a task is dragged the dates take it for a whole day: a dashed frame and "Hele dag" show it. */
 .grid-head .day-head.drop-target {
     background-color: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+/* Too narrow for the day's tracked time next to the date (three days on a phone): leave it out rather
+   than cut it to "2 u…"; the bar beside the day still shows it. */
+@container (max-width: 124px) {
+    .day-head .total {
+        display: none;
+    }
 }
 .day-head .total {
     margin-left: auto;
@@ -2127,8 +2152,10 @@ kbd {
         left: 8px;
         right: 8px;
     }
+    /* A phone shows one column at a time, as wide as leaves a strip of the next one to show it scrolls,
+       so a Tijd card keeps its day and times next to its three 44 px buttons. */
     .board-body .bucket {
-        width: min(300px, calc(100vw - 48px));
+        width: min(360px, calc(100vw - 48px));
     }
     .mweek {
         min-height: 64px;

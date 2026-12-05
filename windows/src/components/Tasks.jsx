@@ -422,7 +422,14 @@ function TasksEmpty({ state }) {
             </div>
         );
     }
-    return <p className="empty">{t("tasks.empty")}</p>;
+    return (
+        <div className="empty">
+            <span className="empty-icon" aria-hidden="true">
+                <TaskListLtr24Regular />
+            </span>
+            <p>{t("tasks.empty")}</p>
+        </div>
+    );
 }
 
 export function TaskList({ board = false }) {
@@ -1190,8 +1197,9 @@ export function DeadlineInputs({
             </Field>
         );
     }
+    // The time sits beside its day, as Van and Tot do in an appointment, so "Uur" reads as the deadline's.
     return (
-        <div className="grid2">
+        <div className="row" style={{ alignItems: "flex-end" }}>
             <Field label={t("task.deadline")} icon={<Flag16Regular />}>
                 <DateInput value={day} onChange={onDay} />
             </Field>

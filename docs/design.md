@@ -86,6 +86,14 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   high (`pointer: coarse` in `src/index.css`).
 - An empty list says why and offers the way out: no task or time source yet (Naar instellingen),
   nothing with these filters (Filters wissen), or a failed load (one message for all sources).
+  A failed load looks the same everywhere: a light red band with the error icon, the message and
+  Opnieuw proberen (the calendar's across its frame, Taken's and Tijd's as a rounded band in their
+  list); in a narrow column the button goes under the message. No open tasks shows the empty state
+  with its icon too.
+- A deadline with a time shows Deadline and Uur side by side, as Van and Tot in an appointment.
+- A day's tracked time in the calendar's day header is left out when the column is too narrow for
+  it (three days on a phone) rather than cut off; the bar beside the day still shows it.
+- On a phone a board column (Taken, Tijd) is the screen's width less a strip of the next column.
 - A required extra field carries "* verplicht" after its name; its error shows under the field.
 - One "+" in the top bar makes everything new (Afspraak · Tijdslot · Taak · Timer as a segmented
   choice at the top of its side panel); the only other ones are Taken's "Nieuwe taak" and Tijd's
