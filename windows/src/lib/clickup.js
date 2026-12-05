@@ -108,6 +108,7 @@ export function createClickUp(request) {
       return out;
     },
     update: (id, body) => c({ method: 'PUT', path: `task/${id}`, body }),
+    remove: (id) => c({ method: 'DELETE', path: `task/${id}` }),
     create: (listId, body) => c({ method: 'POST', path: `list/${listId}/task`, body }),
   };
 }

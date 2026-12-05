@@ -20,6 +20,10 @@ test('facets of Notion, ClickUp and Google Tasks tasks', () => {
   assert.deepEqual(taskFacets({ src: 'gtasks', status: null }), [['src', 'gtasks']]);
 });
 
+test('a person without a name on the page is a filter value by id, not left out', () => {
+  assert.deepEqual(notionFacets({ Wie: { type: 'people', people: [{ id: 'u1', name: 'Wim' }, { id: 'u2' }] } }), [['prop:Wie', 'Wim'], ['prop:Wie', 'person:u2']]);
+});
+
 test('facets of time entries: Toggl tags, billable and project; Notion extra fields without ids', () => {
   assert.deepEqual(entryFacets({ source: 'toggl', tags: ['klant'], billable: true, togglProject: 'Site' }), [['src', 'toggl'], ['tags', 'klant'], ['billable', 'yes'], ['prop:Toggl', 'Site']]);
   const e = entryFacets({ source: 'notion', extraValues: { Soort: 'Overleg', Opdracht: '0d5b0a6e-8a3c-4e0f-9b1c-2a3b4c5d6e7f', Fact: true, Tags: ['a'] } });

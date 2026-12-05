@@ -55,6 +55,14 @@ class ApiClientsTest {
     }
 
     @Test
+    fun `a clickup task is deleted with DELETE on the task`() = runBlocking {
+        val store = MemoryTokenStore().apply { save(Service.CLICKUP, StoredAccount("pk", null, null)) }
+        val http = FakeHttp { _, _, _, _ -> HttpResponse(200, "{}") }
+        ClickUpClient(ServiceCaller(http, Accounts(store, FakeAuthApi()), Service.CLICKUP, authHeader = { "Authorization" to it })).deleteTask("86abc")
+        assertEquals("DELETE https://api.clickup.com/api/v2/task/86abc pk", http.requests.single())
+    }
+
+    @Test
     fun `sync put returns the remote document on 409`() = runBlocking {
         val store = MemoryTokenStore().apply { save(Service.GOOGLE, StoredAccount("g", "r", null)) }
         val http = FakeHttp { _, _, _, _ -> HttpResponse(409, """{"updatedAt":5,"data":{"theme":"dark"}}""") }

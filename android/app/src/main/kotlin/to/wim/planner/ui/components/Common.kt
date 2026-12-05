@@ -115,7 +115,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -143,7 +147,7 @@ fun hexColor(hex: String?, fallback: Color = Color(0xFF039BE5)): Color {
 enum class Place { GOOGLE, NOTION, CLICKUP, GTASKS, TOGGL, PLANNER }
 
 @Composable
-fun PlaceIcon(place: Place, modifier: Modifier = Modifier) {
+fun PlaceIcon(place: Place, modifier: Modifier = Modifier, glyph: Dp = 16.dp) {
     val label = stringResource(
         when (place) {
             Place.GOOGLE -> R.string.place_google
@@ -157,12 +161,12 @@ fun PlaceIcon(place: Place, modifier: Modifier = Modifier) {
     val tint = MaterialTheme.colorScheme.onSurfaceVariant
     Box(modifier.size(24.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         when (place) {
-            Place.GOOGLE -> Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(16.dp), tint = tint)
-            Place.PLANNER -> Icon(Icons.Outlined.Cloud, null, Modifier.size(16.dp), tint = tint)
-            Place.NOTION -> Icon(painterResource(R.drawable.ic_place_notion), null, Modifier.size(16.dp), tint = tint)
-            Place.CLICKUP -> Icon(painterResource(R.drawable.ic_place_clickup), null, Modifier.size(16.dp), tint = tint)
-            Place.GTASKS -> Icon(Icons.Outlined.TaskAlt, null, Modifier.size(16.dp), tint = tint)
-            Place.TOGGL -> Icon(Icons.Outlined.Timer, null, Modifier.size(16.dp), tint = tint)
+            Place.GOOGLE -> Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(glyph), tint = tint)
+            Place.PLANNER -> Icon(Icons.Outlined.Cloud, null, Modifier.size(glyph), tint = tint)
+            Place.NOTION -> Icon(painterResource(R.drawable.ic_place_notion), null, Modifier.size(glyph), tint = tint)
+            Place.CLICKUP -> Icon(painterResource(R.drawable.ic_place_clickup), null, Modifier.size(glyph), tint = tint)
+            Place.GTASKS -> Icon(Icons.Outlined.TaskAlt, null, Modifier.size(glyph), tint = tint)
+            Place.TOGGL -> Icon(Icons.Outlined.Timer, null, Modifier.size(glyph), tint = tint)
         }
     }
 }
@@ -287,6 +291,52 @@ fun <T> ChoiceField(
                         onChoose(o)
                     },
                     contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * [ChoiceField] for a choice of several (a multi-select): the chosen values joined with ", ", and a
+ * menu with a check box per option that stays open while they are ticked (Wim, 2026-12-05).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MultiChoiceField(
+    label: String,
+    value: String,
+    options: List<String>,
+    chosen: List<String>,
+    onChange: (List<String>) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+    isError: Boolean = false,
+) {
+    var open by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }, modifier = modifier.tile(LocalTileColor.current).padding(contentPadding)) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = {},
+            readOnly = true,
+            isError = isError,
+            singleLine = true,
+            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
+            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true),
+        )
+        ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { o ->
+                val on = o in chosen
+                DropdownMenuItem(
+                    text = { Text(o) },
+                    leadingIcon = { Checkbox(on, null) },
+                    onClick = { onChange(if (on) chosen - o else chosen + o) },
+                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                    modifier = Modifier.semantics {
+                        role = Role.Checkbox
+                        toggleableState = ToggleableState(on)
+                    },
                 )
             }
         }
@@ -934,5 +984,20 @@ fun CheckRow(
         Checkbox(checked, onCheckedChange = null)
         if (color != null) ColorDot(color)
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * One section of a filter sheet (Kalender, Taken, Tijd): its heading sits nearer its own items
+ * than the section above (Wim, 2026-12-05). [list] = rows of checkboxes, 48dp each with no gap;
+ * otherwise chips or buttons 8dp apart.
+ */
+@Composable
+fun FilterSection(title: String?, list: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(if (list) 0.dp else 8.dp)) {
+        if (title != null) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { heading() })
+        }
+        content()
     }
 }

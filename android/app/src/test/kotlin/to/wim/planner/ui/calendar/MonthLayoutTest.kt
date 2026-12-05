@@ -48,4 +48,15 @@ class MonthLayoutTest {
         assertEquals(1, w.hidden[1])
         assertEquals(0, w.moreLine[1])
     }
+
+    @Test
+    fun aBarOverSeveralPagesIsCutAtEachPageEdge() {
+        // Day view: the day before, the day shown and the day after are pages of one day each.
+        val bars = listOf(MonthLayout.Bar("trip", 0, 2, 0), MonthLayout.Bar("x", 1, 1, 1))
+        val cut = MonthLayout.splitPages(bars, 1)
+        assertEquals(listOf(0 to 0, 1 to 1, 2 to 2, 1 to 1), cut.map { it.first to it.last })
+        // Week view, a bar from Saturday to the next Tuesday.
+        val week = MonthLayout.splitPages(listOf(MonthLayout.Bar("trip", 12, 15, 0)), 7)
+        assertEquals(listOf(12 to 13, 14 to 15), week.map { it.first to it.last })
+    }
 }

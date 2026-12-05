@@ -1,9 +1,97 @@
 // The extra fields of a project's time database on the timer forms (new timer, the Tijd panel,
 // the stop form): one input per Notion type. The label is the property's own name.
-import { useEffect, useState } from 'react';
-import { ErrorCircle16Regular } from '@fluentui/react-icons';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown16Regular, ErrorCircle16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { DateInput, TimeInput, useT } from './ui.jsx';
+import { knownPeople, pagePeople, peopleOptions } from '../lib/people.js';
+import { DateInput, TimeInput, useLayer, useT } from './ui.jsx';
+
+/**
+ * Every Notion person's name Planner knows (lib/people.js): the workspaces' users lists and the
+ * names the loaded task and time entry pages carry. A raw user id is never shown.
+ */
+export function usePeopleNames() {
+  const users = useStore((s) => s.notionPeople);
+  const tasks = useStore((s) => s.tasks);
+  const entries = useStore((s) => s.entries);
+  const board = useStore((s) => s.timeBoard.entries);
+  return useMemo(() => {
+    const pages = [];
+    for (const v of Object.values(tasks || {})) for (const x of v.list || []) if (x.src === 'notion') pages.push(pagePeople(x.properties));
+    for (const e of [...(entries || []), ...(board || [])]) if (e.people) pages.push(e.people);
+    return knownPeople(users, pages);
+  }, [users, tasks, entries, board]);
+}
+
+/**
+ * Multi-select as one dropdown (Wim, 2026-12-05): a button that shows the chosen values joined with
+ * ", " (or "Geen") and opens a list of checkboxes. Escape or a click elsewhere closes it, and the
+ * focus goes back to the button. `labelId`: the id of the field's visible name.
+ */
+export function MultiSelect({ id, labelId, options, value, onChange, onCommit, invalid, describedBy }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  const btn = useRef(null);
+  const pop = useRef(null);
+  const list = Array.isArray(value) ? value : [];
+  // Chosen values Notion no longer offers stay visible and can be unticked.
+  const names = [...(options || []).map((o) => o.name), ...list.filter((n) => !(options || []).some((o) => o.name === n))];
+  useLayer(() => {
+    setOpen(false);
+    btn.current?.focus();
+  }, open);
+  useEffect(() => {
+    if (!open) return undefined;
+    pop.current?.querySelector('input')?.focus();
+    const away = (e) => ref.current && !ref.current.contains(e.target) && setOpen(false);
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [open]);
+  const valueId = `${id}-v`;
+  return (
+    <span
+      className="multi-menu"
+      ref={ref}
+      onBlur={(e) => {
+        if (ref.current && ref.current.contains(e.relatedTarget)) return;
+        setOpen(false);
+        if (onCommit) onCommit();
+      }}
+    >
+      <button
+        id={id}
+        ref={btn}
+        type="button"
+        className="input multi-btn"
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-labelledby={labelId ? `${labelId} ${valueId}` : undefined}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
+        onClick={() => setOpen(!open)}
+      >
+        <span id={valueId} className={`ellipsis grow${list.length ? '' : ' muted'}`}>
+          {list.length ? list.join(', ') : t('settings.none')}
+        </span>
+        <ChevronDown16Regular aria-hidden="true" style={{ flex: 'none' }} />
+      </button>
+      {open && (
+        <div className="multi-pop" role="group" aria-labelledby={labelId} ref={pop}>
+          {names.map((n) => {
+            const on = list.includes(n);
+            return (
+              <label key={n} className="check">
+                <input type="checkbox" checked={on} onChange={() => onChange(on ? list.filter((x) => x !== n) : [...list, n])} />
+                <span>{n}</span>
+              </label>
+            );
+          })}
+        </div>
+      )}
+    </span>
+  );
+}
 
 /** {defs, missing, optionsFailed} for a project's extra fields, null while loading. */
 export function useExtraDefs(projectId) {
@@ -33,8 +121,9 @@ export function useExtraDefs(projectId) {
   return info;
 }
 
-export function ExtraInput({ def, value, onChange, onCommit, invalid, id, describedBy, required }) {
+export function ExtraInput({ def, value, onChange, onCommit, invalid, id, describedBy, required, labelId }) {
   const t = useT();
+  const people = usePeopleNames();
   const common = { id, className: 'input', 'aria-invalid': invalid || undefined, 'aria-describedby': describedBy, 'aria-required': required || undefined, onBlur: onCommit };
   const text = (type, extra = {}) => <input {...common} {...extra} type={type} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
   switch (def.type) {
@@ -59,12 +148,13 @@ export function ExtraInput({ def, value, onChange, onCommit, invalid, id, descri
     case 'status':
     case 'people':
     case 'relation': {
-      const opts = def.options || [];
+      // People: the workspace's users plus the people known only from pages, never an id (lib/people.js).
+      const opts = def.type === 'people' ? peopleOptions(def.options, people, value, t('common.unknown')) : def.options || [];
       const known = !value || opts.some((o) => o.id === value);
       return (
         <select {...common} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
           <option value="">{t('extra.choose')}</option>
-          {!known && <option value={value}>{value}</option>}
+          {!known && <option value={value}>{def.type === 'relation' ? t('common.unknown') : value}</option>}
           {opts.map((o) => (
             <option key={o.id} value={o.id}>
               {o.name}
@@ -73,21 +163,8 @@ export function ExtraInput({ def, value, onChange, onCommit, invalid, id, descri
         </select>
       );
     }
-    case 'multi_select': {
-      const list = Array.isArray(value) ? value : [];
-      return (
-        <div className="row wrap" style={{ gap: 4 }} role="group" aria-labelledby={`${id}-l`} aria-describedby={describedBy} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && onCommit && onCommit()}>
-          {(def.options || []).map((o) => {
-            const on = list.includes(o.name);
-            return (
-              <button key={o.name} type="button" className={`btn small ${on ? 'primary' : ''}`} aria-pressed={on} onClick={() => onChange(on ? list.filter((n) => n !== o.name) : [...list, o.name])}>
-                {o.name}
-              </button>
-            );
-          })}
-        </div>
-      );
-    }
+    case 'multi_select':
+      return <MultiSelect id={id} labelId={labelId ?? `${id}-l`} options={def.options} value={value} onChange={onChange} onCommit={onCommit} invalid={invalid} describedBy={describedBy} />;
     default:
       return text('text');
   }
@@ -142,7 +219,7 @@ export function ExtraFields({ info, values, onChange, onCommit = () => {}, inval
             </div>
           );
         }
-        // Multi-select is a group of buttons, so its name is a heading, not a <label>.
+        // Multi-select is a dropdown with a list of checkboxes, so its name is a heading, not a <label>.
         const Name = d.type === 'multi_select' ? 'span' : 'label';
         return (
           <div key={d.name} className="field">

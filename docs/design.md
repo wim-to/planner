@@ -86,7 +86,25 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   high (`pointer: coarse` in `src/index.css`).
 - An empty list says why and offers the way out: no task or time source yet (Naar instellingen),
   nothing with these filters (Filters wissen), or a failed load (one message for all sources).
+  A failed load looks the same everywhere: a light red band with the error icon, the message and
+  Opnieuw proberen (the calendar's across its frame, Taken's and Tijd's as a rounded band in their
+  list); in a narrow column the button goes under the message. No open tasks shows the empty state
+  with its icon too.
+- A deadline with a time shows Deadline and Uur side by side, as Van and Tot in an appointment.
+- A day's tracked time in the calendar's day header is left out when the column is too narrow for
+  it (three days on a phone) rather than cut off; the bar beside the day still shows it.
+- On a phone a board column (Taken, Tijd) is the screen's width less a strip of the next column.
 - A required extra field carries "* verplicht" after its name; its error shows under the field.
+- Select and multi-select fields are dropdowns everywhere (Wim, 2026-12-05: the task panel's
+  properties, the extra fields of time entries and their default values): a single select is a
+  `<select>`; a multi-select is one button showing the chosen values joined with ", " (or "Geen")
+  that opens a list of checkboxes under it (`MultiSelect` in `components/ExtraFields.jsx`). Escape,
+  Tab away or a click elsewhere closes it and the focus goes back to the button. Filter panels keep
+  their checkbox lists.
+- One icon per concept, as on Android (Wim, 2026-12-05): a project is a folder (`Folder16Regular`,
+  every Project field and Projecten in Settings), a time slot the list icon (`TaskListLtr`, calendar
+  blocks and the Tijdslot field). The "+" panel's close button is named Annuleren while it holds a
+  form; Sluiten only when the task form only says there is no task source.
 - One "+" in the top bar makes everything new (Afspraak · Tijdslot · Taak · Timer as a segmented
   choice at the top of its side panel); the only other ones are Taken's "Nieuwe taak" and Tijd's
   "Timer starten", which open the same panel with that kind chosen (Wim, 2026-12-02). A drag on
@@ -154,6 +172,12 @@ switch on Android 12+ (device-only, off by default).
   opens the same choice in a bottom sheet, at that time. No other "new task" or "new timer"
   buttons (Taken, the Tijd screen and the top bar have none). While Taken is pulled up, + rides on
   the sheet's top edge instead of the sheet sliding under it.
+- One icon per concept on every screen (Wim, 2026-12-05): a project is a folder (Projecten in
+  Settings, the Project field of a new task and a new timer), a time slot is the list icon
+  (`ListAlt`: the + menu, calendar blocks, Planning and the Tijdslot field of a task), Bezet/Vrij
+  keeps the briefcase. A form sheet's dismiss button is Annuleren; Sluiten only where the sheet has
+  nothing to fill in. The Accounts tiles show the service's icon at full size (24dp), as the other
+  settings tiles do. Every widget's title is the same 40dp line (16sp bold), the Week widget too.
 - The new-task sheet leads each row with an icon, as the event editor (title, where, deadline,
   the database's other properties with an icon per type, link, planning).
 - A time slot's tasks and an event's tasks are the same list rows (at least 64dp): a drag handle in

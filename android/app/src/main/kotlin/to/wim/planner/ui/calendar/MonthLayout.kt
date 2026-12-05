@@ -52,4 +52,15 @@ object MonthLayout {
         val moreLine = IntArray(n) { c -> if (hidden[c] > 0) shown.filter { c in it.first..it.last }.maxOfOrNull { it.line + 1 } ?: 0 else 0 }
         return Week(shown, hidden, moreLine)
     }
+
+    /**
+     * The day views lay out the page before and after the visible one too, so a swipe slides them
+     * in. A bar from an earlier page would then have its title off screen; cut it at each page
+     * edge ([page] days) so every page's piece shows the title (Wim, 2026-12-05).
+     */
+    fun <T> splitPages(bars: List<Bar<T>>, page: Int): List<Bar<T>> = bars.flatMap { b ->
+        (b.first / page..b.last / page).map { p ->
+            b.copy(first = maxOf(b.first, p * page), last = minOf(b.last, p * page + page - 1))
+        }
+    }
 }

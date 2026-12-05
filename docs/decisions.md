@@ -2,7 +2,7 @@
 
 ## 2026-12-05: Material 3 Expressive on Android, experimental APIs included
 
-Wim's choice, for all of his Android apps: use the newest Material 3 Expressive components,
+Wim's choice, for all Android apps: use the newest Material 3 Expressive components,
 experimental ones included. This replaces the kit's earlier rule of stable Compose Material 3 APIs
 only. Android only: Windows and the web keep Fluent.
 
@@ -21,6 +21,15 @@ only. Android only: Windows and the web keep Fluent.
   yet).
 - Risk accepted: experimental APIs may change name in a later Compose update; CI catches that at the
   update.
+
+## 2026-12-05: Delete Notion and ClickUp tasks; the Windows app may send one ClickUp DELETE
+
+Wim asked for a delete button for tasks of every source. Notion has no delete in its API: Planner
+archives the page (`PATCH pages/{id}` with `{"archived": true}`, already allowed), which puts it in
+Notion's trash. ClickUp deletes the task with `DELETE task/{id}`. The Windows app's request check
+(`windows/electron/apiRequest.cjs`) allowed no DELETE to ClickUp; it now allows exactly
+`DELETE task/<id>` (letters, digits, `_` and `-`) and nothing else, with tests. No new address: the
+website's pass-through (`worker/src/proxy.js`) already forwarded DELETE, so the worker is unchanged.
 
 ## 2026-12-05: Change messages at high priority, expedited refresh, local edits survive loads, late reminders
 
