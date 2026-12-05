@@ -383,17 +383,29 @@ internal fun NextContent(st: PlannerState, settings: PlannerSettings, now: Long)
     val ctx = LocalContext.current
     val run = st.data.running
     val next = Agenda.next(now, input(st), st.membership, settings, zone)
+    val compact = run != null && LocalSize.current.height < 100.dp
     Frame(onClick = Widgets.open(ctx, next?.event?.let { "event:${it.key}" } ?: next?.task?.let { "task:${it.id}" } ?: "")) {
         Column(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             if (next == null) {
                 Muted(ctx.getString(R.string.widget_nothing_next))
             } else {
-                Text(next.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-                Muted(Format.nextWhen(next.start, next.end, now, ctx.getString(R.string.widget_now_busy), { ctx.getString(R.string.widget_in, it) }, ctx.getString(R.string.group_tomorrow)))
+                val title = next.title.ifBlank { ctx.getString(R.string.no_title) }
+                val time = Format.nextWhen(next.start, next.end, now, ctx.getString(R.string.widget_now_busy), { ctx.getString(R.string.widget_in, it) }, ctx.getString(R.string.group_tomorrow))
+                if (compact) {
+                    // One row high with a running timer: title and time on one line, so nothing is cut off.
+                    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                        Spacer(GlanceModifier.width(6.dp))
+                        Text(time, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp), maxLines = 1)
+                    }
+                } else {
+                    Text(title, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                    Muted(time)
+                }
             }
             if (run != null) {
-                Spacer(GlanceModifier.height(4.dp))
-                Row(GlanceModifier.height(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(GlanceModifier.height(if (compact) 2.dp else 4.dp))
+                Row(GlanceModifier.height(if (compact) 24.dp else 28.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(GlanceModifier.size(8.dp).cornerRadius(4.dp).background(fixed(hexColor(settings.project(run.projectId)?.color)))) {}
                     Spacer(GlanceModifier.width(6.dp))
                     // A timer icon, so the running time doesn't read as a clock time.
@@ -645,7 +657,7 @@ class PlanningColumnsWidget : GlanceAppWidget() {
 
 /**
  * The coming days as one list that runs on from the left column into the right one, showing
- * what fits without scrolling (Wim, 2026-12-05); one column when the widget is narrow.
+ * what fits without scrolling (Wim, 2026-12-05); narrow, one column that scrolls.
  */
 @Composable
 internal fun PlanningColumnsContent(st: PlannerState, settings: PlannerSettings, now: Long) {
@@ -656,29 +668,47 @@ internal fun PlanningColumnsContent(st: PlannerState, settings: PlannerSettings,
     val columns = if (PlanningColumns.twoColumns(size.width.value)) 2 else 1
     // The frame's padding (2 × 12), the header (40) and the space under it (6).
     val room = size.height.value - 70f
-    val flow = PlanningColumns.flow(days, columns, room, ctx.resources.configuration.fontScale)
+    val flow = if (columns == 1) emptyList() else PlanningColumns.flow(days, columns, room, ctx.resources.configuration.fontScale)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
             Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new))
             Spacer(GlanceModifier.height(6.dp))
-            if (days.isEmpty()) {
+            if (columns == 1) {
+                // One column scrolls, as Planning (Wim, 2026-12-05).
+                DayList(days, today, now)
+            } else if (days.isEmpty()) {
                 Muted(ctx.getString(R.string.widget_planning_empty))
             } else {
                 Row(GlanceModifier.fillMaxSize()) {
                     flow.forEachIndexed { c, lines ->
-                        if (c > 0) ColumnDivider()
-                        Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
-                            lines.forEachIndexed { i, line ->
-                                when (line) {
-                                    is PlanningColumns.Line.Heading -> DayHeading(line.day, today, i == 0)
-                                    is PlanningColumns.Line.Item -> AgendaLine(line.item, now)
-                                }
-                            }
-                        }
+                        if (c > 0) Spacer(GlanceModifier.width(16.dp))
+                        Column(GlanceModifier.defaultWeight().fillMaxHeight()) { FlowLines(lines, today, now) }
                     }
                 }
             }
         }
+    }
+}
+
+/** One column of [PlanningColumns.flow]: day headings and agenda lines, nothing scrolls. */
+@Composable
+private fun FlowLines(lines: List<PlanningColumns.Line>, today: LocalDate, now: Long) {
+    Chunked(lines.size) { i ->
+        when (val line = lines[i]) {
+            is PlanningColumns.Line.Heading -> DayHeading(line.day, today, i == 0)
+            is PlanningColumns.Line.Item -> AgendaLine(line.item, now)
+        }
+    }
+}
+
+/**
+ * [count] rows in groups of ten: a Glance container holds at most ten children and drops the
+ * rest, so a column of short task lines would lose its last lines.
+ */
+@Composable
+private fun Chunked(count: Int, row: @Composable (Int) -> Unit) {
+    (0 until count).chunked(10).forEach { chunk ->
+        Column(GlanceModifier.fillMaxWidth()) { chunk.forEach { row(it) } }
     }
 }
 
@@ -763,8 +793,9 @@ class AgendaTasksWidget : GlanceAppWidget() {
 }
 
 /**
- * The coming days on the left, the tasks due today or overdue on the right (Wim, 2026-12-05);
- * narrow, the tasks go under the days.
+ * The coming days on the left, the tasks due today or overdue on the right (Wim, 2026-12-05),
+ * each showing what fits without scrolling; narrow, one list that scrolls with the tasks under
+ * the days.
  */
 @Composable
 internal fun AgendaTasksContent(st: PlannerState, settings: PlannerSettings, now: Long) {
@@ -790,18 +821,26 @@ internal fun AgendaTasksContent(st: PlannerState, settings: PlannerSettings, now
                     due.forEach { g -> items(g.open, itemId = { it.id.hashCode().toLong() }) { t -> DueTaskRow(t, g.group, settings, running) } }
                 }
             } else {
+                // Two columns show what fits, without scrolling (Wim, 2026-12-05).
+                val room = LocalSize.current.height.value - 70f
+                val fontScale = ctx.resources.configuration.fontScale
+                val agenda = PlanningColumns.flow(days, 1, room, fontScale).first()
+                val open = due.flatMap { g -> g.open.map { it to g.group } }
+                val shown = open.take(
+                    PlanningColumns.fitting(
+                        open.map { (t, group) -> PlanningColumns.dueHeight(group == DeadlineGroup.Late, settings.project(t.projectId)?.time?.ready == true, fontScale) },
+                        room - PlanningColumns.height(PlanningColumns.Line.Heading(today), true, fontScale),
+                    ),
+                )
                 Row(GlanceModifier.fillMaxSize()) {
-                    Column(GlanceModifier.defaultWeight().fillMaxHeight()) { DayList(days, today, now) }
-                    ColumnDivider()
+                    Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
+                        if (days.isEmpty()) Muted(ctx.getString(R.string.widget_planning_empty)) else FlowLines(agenda, today, now)
+                    }
+                    Spacer(GlanceModifier.width(16.dp))
                     Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
                         DueHeading(top = true)
-                        if (due.isEmpty()) {
-                            Muted(ctx.getString(R.string.widget_no_due))
-                        } else {
-                            LazyColumn {
-                                due.forEach { g -> items(g.open, itemId = { it.id.hashCode().toLong() }) { t -> DueTaskRow(t, g.group, settings, running) } }
-                            }
-                        }
+                        if (due.isEmpty()) Muted(ctx.getString(R.string.widget_no_due))
+                        Chunked(shown.size) { i -> DueTaskRow(shown[i].first, shown[i].second, settings, running) }
                     }
                 }
             }
@@ -817,14 +856,6 @@ private fun DueHeading(top: Boolean) {
         style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
         maxLines = 1,
     )
-}
-
-/** The thin line between a two-column widget's columns. */
-@Composable
-private fun ColumnDivider() {
-    Spacer(GlanceModifier.width(8.dp))
-    Box(GlanceModifier.width(1.dp).fillMaxHeight().background(GlanceTheme.colors.outline)) {}
-    Spacer(GlanceModifier.width(8.dp))
 }
 
 class AgendaTasksWidgetReceiver : GlanceAppWidgetReceiver() {
