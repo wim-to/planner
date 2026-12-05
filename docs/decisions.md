@@ -1453,6 +1453,16 @@ Considered and left out: having the server make the ClickUp and Toggl webhooks (
 the synced settings for every account on its 15-minute run, which the Free plan's limits don't
 leave room for), and a webhook per Notion database (Notion doesn't offer it).
 
+## 2026-12-05: Notion properties in the order of the database's first view
+
+Wim asked why the task form showed Notion's properties in a different order than Notion. The
+`properties` map of `GET databases/{id}` has no order. Notion added views to its API in 2026
+(`GET views`, `GET views/{id}`, `Notion-Version: 2026-03-11`); a view's `configuration.properties`
+lists its columns in order. Wim asked to take the order from the database's default view, so both
+apps read the first view (the first tab) and keep that order for 30 minutes per database. Only those
+two calls use the newer Notion-Version: the other calls stay on 2022-06-28, because moving them all
+would change how databases and data sources are addressed. Same host, no new network access.
+
 ## 2026-12-05: Google's birthdays as a calendar of their own
 
 Wim asked for Google's built-in birthdays in Planner. Google moved them out of the old "Birthdays"

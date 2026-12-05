@@ -255,6 +255,10 @@ check_tap month-day "15 december" --contains
 check_pref month-day-view view day
 back
 check_pref month-back view month
+# Pull to refresh in the month refreshes and stays in the month, not a tap that opens a day (2026-12-05).
+adb shell input swipe 540 700 540 1500 400
+sleep 1.5
+check_pref month-pull view month
 adb shell input swipe 900 1300 200 1300 150
 sleep 0.5
 # The month view steps to the 1st; the new month must show within a few seconds.
@@ -706,8 +710,9 @@ check_tap tasks-filter "Taken filteren" --contains
 check_steady tasks-filter-still Klaar
 back
 check_tap new-task "Nieuwe taak"
-check_steady new-task-still Sluiten
-check_tap new-task-close Sluiten
+# The new-task sheet closes with Annuleren (2026-12-05, PR #122).
+check_steady new-task-still Annuleren
+check_tap new-task-close Annuleren
 check_tap time Tijd --last
 check_tap time-filter "Tijd filteren" --contains
 check_steady time-filter-still Klaar
@@ -781,7 +786,7 @@ for scale in 1.0 2.0; do
   check_tap all-day-$scale "Hele dag" --last
   check_text day-tab-$scale "Hele dag"
   check_tap cancel-$scale Annuleren --last
-  check_tap close-$scale Sluiten --last
+  check_tap close-$scale Annuleren --last
 done
 adb shell settings put system font_scale 1.0
 sleep 2

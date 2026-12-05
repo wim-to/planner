@@ -886,14 +886,13 @@ internal fun TogglKeySheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
 /**
  * Google Tasks times, an advanced option under the Google account it reads (data/model/GtaskTimes.kt):
  * Planner reads and writes the real time of Google Tasks tasks through the Planner server. Folded
- * away until opened (open by itself while connected), as on Windows.
+ * away until opened, also while connected, as on Windows.
  */
 @Composable
 private fun GtaskTimesSetting(vm: PlannerViewModel, googleAccounts: List<AccountInfo>) {
     val state by vm.gtaskTimes.collectAsState()
     val connected = state?.connected == true
-    var open by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    val expanded = open ?: connected
+    var expanded by rememberSaveable { mutableStateOf(false) }
     var connect by rememberSaveable { mutableStateOf(false) }
     var confirm by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -903,7 +902,7 @@ private fun GtaskTimesSetting(vm: PlannerViewModel, googleAccounts: List<Account
 
     Spacer(Modifier.height(12.dp))
     TileGroup {
-        SettingRow(title = stringResource(R.string.gtt_title), onClick = { open = !expanded }) {
+        SettingRow(title = stringResource(R.string.gtt_title), onClick = { expanded = !expanded }) {
             Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
         }
     }

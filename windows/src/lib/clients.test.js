@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGoogle, fromGoogle, isBirthdays, isNetworkError, sourceCalendar, withAccount, withBirthdays } from './google.js';
-import { assigneeProp, createNotion, parseSchema, statusInfo, taskFilter, taskFromPage } from './notion.js';
+import { VIEW_TTL_MS, assigneeProp, createNotion, parseSchema, statusInfo, taskFilter, taskFromPage } from './notion.js';
 import { createClickUp, dueFromClickUp, dueToClickUp, taskFromClickUp } from './clickup.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -68,6 +68,31 @@ const DB = {
     Deadline: { id: 'd', type: 'date', date: {} },
   },
 };
+
+test("Notion: properties follow the database's first view, remembered for half an hour", async () => {
+  const id = '11111111-2222-3333-4444-555555555555';
+  const view = { status: 200, data: { object: 'view', id: 'v1', configuration: { type: 'table', properties: [{ property_name: 'Naam' }, { property_name: 'Deadline', visible: false }, { property_name: 'Status' }] } } };
+  const { request, calls } = fake([{ status: 200, data: DB }, { status: 200, data: { results: [{ object: 'view', id: 'v1' }] } }, view, { status: 200, data: DB }, { status: 200, data: DB }, { status: 200, data: { results: [] } }]);
+  let t = 0;
+  const notion = createNotion(request, { now: () => t, cache: new Map() });
+  const schema = await notion.schema(id);
+  assert.deepEqual(schema.props.map((p) => p.name), ['Naam', 'Deadline', 'Status', 'Gepland']);
+  assert.deepEqual(calls[1], { service: 'notion', path: 'views', query: { database_id: id.replace(/-/g, ''), page_size: 1 } });
+  assert.equal(calls[2].path, 'views/v1');
+  t = VIEW_TTL_MS - 1;
+  await notion.schema(id);
+  assert.equal(calls.length, 4, 'the order is remembered: only the database is read');
+  t = VIEW_TTL_MS;
+  const again = await notion.schema(id);
+  assert.equal(calls.length, 6);
+  assert.deepEqual(again.props.map((p) => p.name), ['Naam', 'Status', 'Gepland', 'Deadline'], "no view: Notion's own order");
+});
+
+test("Notion: a refused view keeps Notion's own order", async () => {
+  const { request } = fake([{ status: 200, data: DB }, { status: 404, data: { code: 'object_not_found' } }]);
+  const schema = await createNotion(request, { cache: new Map() }).schema('11111111222233334444555555555555');
+  assert.deepEqual(schema.props, parseSchema(DB).props);
+});
 
 test('Notion: schema, complete statuses filtered out, paging, task fields', async () => {
   const schema = parseSchema(DB);

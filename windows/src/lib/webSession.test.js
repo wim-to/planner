@@ -261,6 +261,26 @@ test('a Notion 401 asks the server to renew that account; 410 marks it expired',
   assert.deepEqual(s.accounts().list.notion, [{ acct: '0', name: 'Werk', expired: true }]);
 });
 
+test('Notion views go with the newer Notion-Version, other Notion calls with the usual one', async () => {
+  const { server } = tokenServer({ notion: [{ acct: '0', access_token: 'n1', expires_at: null, workspace_name: 'Werk' }] });
+  server.good = 'n1';
+  const versions = [];
+  const fetchImpl = (url, init) => {
+    if (url.startsWith(`${ORIGIN}/api/notion/`)) versions.push([url.slice(ORIGIN.length), init.headers['Notion-Version']]);
+    return server.fetchImpl(url, init);
+  };
+  const s = createWebSessions({ storage: withGoogle(), fetchImpl, origin: ORIGIN });
+  await s.sync();
+  await s.request('notion', { path: 'views', query: { database_id: 'abc' } });
+  await s.request('notion', { path: 'views/v1' });
+  await s.request('notion', { path: 'databases/abc' });
+  assert.deepEqual(versions, [
+    ['/api/notion/views?database_id=abc', '2026-03-11'],
+    ['/api/notion/views/v1', '2026-03-11'],
+    ['/api/notion/databases/abc', '2022-06-28'],
+  ]);
+});
+
 test('a Notion token close to expiry is fetched again from the server, which renews it', async () => {
   const { server } = tokenServer({ notion: [{ acct: '0', access_token: 'n1', expires_at: 1_100_000 }] });
   const s = createWebSessions({ storage: withGoogle(), fetchImpl: server.fetchImpl, origin: ORIGIN, now: () => 1_000_000 });

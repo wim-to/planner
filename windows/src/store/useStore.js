@@ -630,6 +630,8 @@ export const useStore = create((set, get) => {
       if (!get().accounts.google.connected) return;
       await get().flushOutbox();
       if (quiet) await Promise.all([docs.settings.pull(), docs.planning.pull(), get().syncAccounts()]);
+      // The calendar list too: a colour or name changed in Google shows without a restart.
+      await get().loadCalendars();
       await Promise.all([get().loadEvents({ quiet, fresh: true }), get().loadTasks(), get().loadTime({ fresh: true }), get().loadRecent()]);
       await get().reconcileMeetings();
       get().scheduleNotifications();

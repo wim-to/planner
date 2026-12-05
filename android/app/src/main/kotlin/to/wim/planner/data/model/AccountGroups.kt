@@ -15,7 +15,19 @@ object AccountGroups {
      */
     fun mergeCalendars(lists: List<Pair<String, List<CalendarInfo>>>): List<CalendarInfo> {
         val seen = HashSet<String>()
-        return lists.flatMap { (acct, calendars) -> calendars.filter { seen.add(it.id) }.map { it.copy(acct = acct) } }
+        val all = lists.flatMap { (_, calendars) -> calendars }
+        return lists.flatMap { (acct, calendars) -> calendars.filter { seen.add(it.id) }.map { it.copy(acct = acct) } }.map { c ->
+            // A calendar in several accounts: Google keeps its colour per account; the owner's is the one people change.
+            val colorFrom = all.filter { it.id == c.id }.minByOrNull(::colorRank)
+            if (colorFrom != null && colorFrom.color != null) c.copy(color = colorFrom.color) else c
+        }
+    }
+
+    /** Which listing of a calendar gives its colour: its own account's (primary), then an owner's, then the first. */
+    private fun colorRank(c: CalendarInfo) = when {
+        c.primary -> 0
+        c.accessRole == "owner" -> 1
+        else -> 2
     }
 
     /**

@@ -73,6 +73,7 @@ The interfaces below belong to the Time Tracker for Notion app in `android/` and
 | `testConnection(key, dbId?)` | `POST /databases/{dbId}/query` or `GET /users/me` | `{ page_size: 1 }` | throws on failure |
 | `searchDatabases` | `POST /search` | `filter.object = database`, paginated | `[{ id, name }]` |
 | `getDatabaseSchema(dbId)` | `GET /databases/{dbId}` | none | raw `properties` map |
+| property order | `GET /views?database_id={dbId}&page_size=1`, then `GET /views/{id}` (`Notion-Version: 2026-03-11`) | none | the first view's `configuration.properties` (column order) |
 | `fetchDatabasePages(dbId)` | `POST /databases/{dbId}/query` | paginated | `[{ id, name }]` (relation options) |
 | `listUsers` | `GET /users?page_size=100` | paginated | `[{ id, name }]` (people options) |
 | `createTimeEntry` | `POST /pages` | see below | `{ pageId }` |

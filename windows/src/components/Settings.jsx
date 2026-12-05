@@ -1460,7 +1460,7 @@ function GtaskTimes() {
   };
   const counts = connected ? testCounts(state.tasks) : null;
   return (
-    <details className="small gtt-sub" open={connected || undefined}>
+    <details className="small gtt-sub">
       <summary>{t('gtt.title')}</summary>
       <div className="stack" style={{ gap: 6, marginTop: 6 }}>
         <p className="muted small" style={{ margin: 0 }}>{t('gtt.intro')}</p>

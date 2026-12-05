@@ -35,6 +35,20 @@ test('events of a busy-only calendar get the busy title, others keep theirs', ()
   assert.equal(withBusyTitles(events, cals.slice(0, 2), 'Bezet'), events);
 });
 
+test('a calendar in several accounts takes its colour from the account that owns it', () => {
+  const merged = mergeAccountCalendars([
+    { acct: 'main', calendars: [{ id: 'ik@x.be', color: '#111111', primary: true, accessRole: 'owner' }, { id: 'thuis@x.be', color: '#222222', accessRole: 'writer' }] },
+    { acct: 'a0123456789', calendars: [{ id: 'thuis@x.be', color: '#333333', primary: true, accessRole: 'owner' }, { id: 'ik@x.be', color: '#444444' }] },
+  ]);
+  assert.deepEqual(
+    merged.map((c) => [c.id, c.acct, c.color]),
+    [
+      ['ik@x.be', 'main', '#111111'],
+      ['thuis@x.be', 'main', '#333333'],
+    ],
+  );
+});
+
 test('several Google accounts: a calendar goes with the first account that lists it, main first', () => {
   const merged = mergeAccountCalendars([
     { acct: 'main', calendars: [{ id: 'ik@x.be' }, { id: 'team@x.be' }] },

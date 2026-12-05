@@ -24,6 +24,10 @@ const BASES = {
   gtasktimes: 'https://planner.wim.to/gtasktimes/',
 };
 const NOTION_VERSION = '2022-06-28';
+// Database views (the order of a database's columns) came to Notion's API in 2026, under a newer version.
+const NOTION_VIEWS_VERSION = '2026-03-11';
+/** The Notion-Version for a Notion path: the newer one for views, the usual one for everything else. */
+const notionVersion = (path) => (path === 'views' || path.startsWith('views/') ? NOTION_VIEWS_VERSION : NOTION_VERSION);
 const METHODS = {
   google: ['GET', 'POST', 'PATCH', 'DELETE'],
   gtasks: ['GET', 'POST', 'PATCH', 'DELETE'],
@@ -150,7 +154,7 @@ function createApi({ auth, fetchImpl = (...args) => fetch(...args) }) {
     if (service === 'clickup') headers.Authorization = token;
     else if (service === 'toggl') headers.Authorization = `Basic ${Buffer.from(`${token}:api_token`).toString('base64')}`;
     else headers.Authorization = `Bearer ${token}`;
-    if (service === 'notion') headers['Notion-Version'] = NOTION_VERSION;
+    if (service === 'notion') headers['Notion-Version'] = notionVersion(clean.path);
     const response = await fetchImpl(buildUrl(service, clean.path, clean.query), { method: clean.method, headers, body: clean.body });
     const text = await response.text();
     let data;
@@ -192,4 +196,4 @@ function createApi({ auth, fetchImpl = (...args) => fetch(...args) }) {
   return { request };
 }
 
-module.exports = { ACCT_RE, BASES, NOTION_VERSION, buildUrl, createApi, validate };
+module.exports = { ACCT_RE, BASES, NOTION_VERSION, NOTION_VIEWS_VERSION, buildUrl, createApi, validate };

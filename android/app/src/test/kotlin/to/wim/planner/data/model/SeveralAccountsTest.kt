@@ -55,6 +55,15 @@ class AccountGroupsTest {
     }
 
     @Test
+    fun `a calendar in several accounts takes its colour from the account that owns it`() {
+        val main = listOf(CalendarInfo("me@x.nl", "Ik", color = "#111111", accessRole = "owner", primary = true), CalendarInfo("home@x.nl", "Thuis", color = "#222222"))
+        val extra = listOf(CalendarInfo("home@x.nl", "Thuis", color = "#333333", accessRole = "owner", primary = true), CalendarInfo("me@x.nl", "Ik", color = "#444444"))
+        val out = AccountGroups.mergeCalendars(listOf("main" to main, "a0123456789" to extra))
+        assertEquals(listOf("#111111", "#333333"), out.map { it.color })
+        assertEquals(listOf("main", "main"), out.map { it.acct })
+    }
+
+    @Test
     fun `items are grouped in the order of the accounts, unknown ones last`() {
         val items = listOf("x" to "b", "y" to "gone", "z" to "a", "w" to "b")
         val out = AccountGroups.group(items, listOf("a", "b", "c")) { it.second }

@@ -232,3 +232,22 @@ test('calendar sync: only its five calls; turning it on adds the refresh token h
   assert.throws(() => validate('calsync', { method: 'PUT', path: 'token', body: { refresh_token: 'x' } }));
   assert.throws(() => validate('calsync', { method: 'POST', path: 'other' }));
 });
+
+test('Notion views are asked with the newer Notion-Version, the rest with the usual one', async () => {
+  const seen = [];
+  const api = createApi({
+    auth: fakeAuth({ notion: 'n1' }),
+    fetchImpl: async (url, init) => {
+      seen.push({ url, version: init.headers['Notion-Version'] });
+      return { status: 200, text: async () => '{}' };
+    },
+  });
+  await api.request('notion', { path: 'views', query: { database_id: 'abc', page_size: 1 } });
+  await api.request('notion', { path: 'views/v1' });
+  await api.request('notion', { path: 'viewsx' });
+  assert.deepEqual(seen, [
+    { url: 'https://api.notion.com/v1/views?database_id=abc&page_size=1', version: '2026-03-11' },
+    { url: 'https://api.notion.com/v1/views/v1', version: '2026-03-11' },
+    { url: 'https://api.notion.com/v1/viewsx', version: '2022-06-28' },
+  ]);
+});

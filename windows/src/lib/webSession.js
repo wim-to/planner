@@ -14,6 +14,8 @@
 import { mainOwner, otherMain, sessionFrom } from './pkce.js';
 
 const NOTION_VERSION = '2022-06-28';
+// Database views came to Notion's API in 2026, under a newer version (as electron/apiRequest.cjs).
+const NOTION_VIEWS_VERSION = '2026-03-11';
 const RENEW_EARLY_MS = 5 * 60 * 1000;
 const SERVICES = ['google', 'notion', 'clickup', 'toggl'];
 /** The services whose accounts the server keeps per main Google account (`google`: the extra ones). */
@@ -491,7 +493,7 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     const headers = { Accept: 'application/json' };
     if (req.body !== undefined) headers['Content-Type'] = 'application/json';
     headers.Authorization = service === 'clickup' ? tok : service === 'toggl' ? togglAuthorization(tok) : `Bearer ${tok}`;
-    if (service === 'notion') headers['Notion-Version'] = NOTION_VERSION;
+    if (service === 'notion') headers['Notion-Version'] = req.path === 'views' || String(req.path).startsWith('views/') ? NOTION_VIEWS_VERSION : NOTION_VERSION;
     const response = await fetchImpl(buildWebUrl(service, origin, req.path, req.query), {
       method,
       headers,

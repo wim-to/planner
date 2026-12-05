@@ -91,6 +91,10 @@ class ServiceCaller(
     fun forAccount(acct: String?): ServiceCaller =
         if (acct == this.acct) this else ServiceCaller(http, accounts, service, authHeader, extraHeaders, refusedCodes, acct, outbox)
 
+    /** The same calls with [headers] added to (or replacing) the fixed ones. */
+    fun withHeaders(headers: Map<String, String>): ServiceCaller =
+        ServiceCaller(http, accounts, service, authHeader, extraHeaders + headers, refusedCodes, acct, outbox)
+
     suspend fun call(method: String, url: String, body: JsonElement? = null): JsonElement? {
         val ob = outbox
         val routed = ob?.route(method, url, body)

@@ -23,6 +23,24 @@ export function parseSchema(db) {
   return { id: db.id, title: plain(db.title) || 'Untitled', url: db.url || '', titleProp: (props.find((p) => p.type === 'title') || {}).name || 'Name', props };
 }
 
+/** The column names of a Notion view object, in order (hidden ones included); null without any. */
+export function viewColumns(view) {
+  const names = (view?.configuration?.properties || []).map((p) => p?.property_name).filter((n) => typeof n === 'string');
+  return names.length ? names : null;
+}
+
+/** `schema` with its properties in the order of `names`: those first, then the ones not named, in their old order. */
+export function orderByView(schema, names) {
+  const rank = new Map(names.map((n, i) => [n, i]));
+  const at = (p) => (rank.has(p.name) ? rank.get(p.name) : Infinity);
+  return { ...schema, props: [...schema.props].sort((a, b) => (at(a) === at(b) ? 0 : at(a) < at(b) ? -1 : 1)) };
+}
+
+/** How long a database's view order is used before it is read again. */
+export const VIEW_TTL_MS = 30 * 60 * 1000;
+// Per database: {at, names}; shared by every account's client, as on Android.
+const viewCache = new Map();
+
 /** The status property (type status) and the names of its options in the "Complete" group. */
 export function statusInfo(schema) {
   const status = schema.props.find((p) => p.type === 'status');
@@ -125,8 +143,29 @@ export function taskFilter(source, schema, status, meId, now = new Date()) {
   return and.length ? { and } : undefined;
 }
 
-export function createNotion(request) {
+export function createNotion(request, { now = Date.now, cache = viewCache } = {}) {
   const n = (req) => call(request, 'notion', req);
+  /**
+   * The column names of the database's first view (its first tab in Notion), kept for VIEW_TTL_MS;
+   * null when Notion doesn't give them (no access, a temporary id). Offline is not remembered.
+   */
+  async function viewOrder(dbId) {
+    const db = String(dbId).replace(/-/g, '');
+    if (!/^[0-9a-f]{32}$/i.test(db)) return null;
+    const t = now();
+    const hit = cache.get(db);
+    if (hit && t - hit.at < VIEW_TTL_MS) return hit.names;
+    let names = null;
+    try {
+      const list = await n({ path: 'views', query: { database_id: db, page_size: 1 } });
+      const first = (list?.results || []).find((v) => v && v.id)?.id;
+      if (first) names = viewColumns(await n({ path: `views/${first}` }));
+    } catch (e) {
+      if (!e || !e.status) return null;
+    }
+    cache.set(db, { at: t, names });
+    return names;
+  }
   async function queryAll(dbId, body = {}, maxPages = 10) {
     const out = [];
     let cursor;
@@ -150,7 +189,12 @@ export function createNotion(request) {
       const data = await n({ method: 'POST', path: 'search', body: { query, filter: { property: 'object', value: 'database' }, page_size: 50 } });
       return (data.results || []).map((db) => ({ id: db.id, title: plain(db.title) || 'Untitled' }));
     },
-    schema: async (dbId) => parseSchema(await n({ path: `databases/${dbId}` })),
+    /** The schema, its properties in the order of the database's first view (as in Notion) when Notion gives it. */
+    async schema(dbId) {
+      const schema = parseSchema(await n({ path: `databases/${dbId}` }));
+      const names = await viewOrder(dbId);
+      return names ? orderByView(schema, names) : schema;
+    },
     /** The signed-in Notion person: the owner of this connection, or null (an internal integration). */
     async me() {
       const data = await n({ path: 'users/me' });
