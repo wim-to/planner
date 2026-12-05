@@ -458,10 +458,10 @@ export function FilterPanel({ onClose }) {
 
 /**
  * Taak in "+": title, the Notion database or ClickUp list, a deadline and, for a Notion database,
- * its other simple properties (status first; lib/newKinds.js taskFieldDefs). Enter adds the task,
- * clears the fields and puts the cursor back in the title, for the next one (a toast confirms).
+ * its other simple properties (status first; lib/newKinds.js taskFieldDefs). Enter adds the task
+ * and closes the panel; a toast confirms it (Wim, 2026-12-05). A failure keeps the form as it was.
  */
-export function TaskForm({ title, onTitle: setTitle, start = null, end = null, moment = false }) {
+export function TaskForm({ title, onTitle: setTitle, start = null, end = null, moment = false, onDone }) {
   const t = useT();
   const projects = useStore((s) => s.settings.projects);
   const accounts = useStore((s) => s.accounts);
@@ -544,15 +544,8 @@ export function TaskForm({ title, onTitle: setTitle, start = null, end = null, m
       if (made) await st.snapIntoSlot(made, slot);
     }
     setBusy(false);
-    if (key) {
-      setTitle('');
-      setDeadline('');
-      setDeadlineTime('');
-      setWhen(emptyWhen);
-      setSlotId('');
-      if (fields) setValues(initialExtraValues(fields.defs));
-    }
-    titleRef.current?.focus();
+    if (key) onDone?.();
+    else titleRef.current?.focus();
   };
   if (!options.length) {
     return (

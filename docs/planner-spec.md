@@ -593,7 +593,8 @@ running entries as stopped (Toggl stops them itself).
   to Notion's defaults), the same fields in the same order on every platform (Android also
   planning, after them, and the link only for a link shared to Planner, Wim 2026-12-04; each row
   led by an icon as in the event editor);
-  adding keeps the form open with empty fields for the next task, and confirms it. Timer: without a
+  adding closes the form and confirms it in a snackbar (Windows/web: a toast), as making an
+  appointment, a time slot or a timer does (Wim, 2026-12-05); a failure shows and keeps the form. Timer: without a
   chosen time it starts now (omschrijving, project (also Toggl projects), "Starttijd" (shows the current time until changed), extra
   fields (not for Toggl), filled with their default values; the same on every platform); with a
   chosen time it records that range as a stopped entry (omschrijving, project, date, start, end).
