@@ -1,13 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allDayMoment, buildSchedule, createNotifier, eventReminderMinutes, normalizeNotify } from './notify.js';
+import { allDayMoment, buildSchedule, createNotifier, daysUntil, eventReminderMinutes, normalizeNotify } from './notify.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (d, h, m = 0) => new Date(2026, 10, d, h, m);
 const NOW = at(28, 8).getTime();
 
 test('defaults and cleaning', () => {
-  assert.deepEqual(normalizeNotify(undefined), { events: true, taskPlanning: true, taskDeadline: true, lead: 15, allDayTime: '09:00', longRunningHours: 8 });
+  assert.deepEqual(normalizeNotify(undefined), { birthdays: true, birthdayDays: 0, birthdayTime: '09:00', events: true, taskPlanning: true, taskDeadline: true, lead: 15, allDayTime: '09:00', longRunningHours: 8 });
+  assert.equal(normalizeNotify({ birthdayDays: 3 }).birthdayDays, 0);
   assert.equal(normalizeNotify({ lead: 7, allDayTime: '25:00', longRunningHours: 3 }).lead, 15);
 });
 
@@ -59,4 +60,29 @@ test('the notifier keeps one timer per item and drops removed ones', () => {
   assert.deepEqual(shown, ['a']);
   notifier.update([{ id: 'a', at: 100 }]);
   assert.deepEqual(notifier.pending(), []);
+});
+
+test('birthdays: Planner\'s own time unless Google has reminders on the birthday; only when shown and on', () => {
+  const bday = (id, calId, reminders = { useDefault: false }) => ({ id, calId, title: 'Verjaardag van Jan', eventType: 'birthday', allDay: true, start: at(29, 0), end: at(30, 0), reminders });
+  const events = [
+    bday('a', 'p#birthdays'),
+    bday('b', 'p#birthdays', { useDefault: false, overrides: [{ method: 'popup', minutes: 900 }] }),
+    bday('c', 'q#birthdays'),
+  ];
+  const isVisible = (id) => id !== 'q#birthdays';
+  const run = (notify) => buildSchedule({ events, calendars: [], isVisible, notify, now: NOW, horizonMs: 3 * 86400000 });
+  const day = run({ birthdayDays: 1, birthdayTime: '20:00' });
+  assert.deepEqual(day.map((x) => [x.target.id, x.kind, x.at]), [
+    ['b', 'birthday', at(28, 9).getTime()],
+    ['a', 'birthday', at(28, 20).getTime()],
+  ]);
+  assert.deepEqual(run({ birthdays: false }), []);
+  // The events switch is about appointments: birthdays keep their own.
+  assert.equal(run({ events: false }).length, 2);
+});
+
+test('daysUntil: whole days between the days, whatever the hour', () => {
+  assert.equal(daysUntil(at(28, 0), at(28, 23)), 0);
+  assert.equal(daysUntil(at(29, 0), at(28, 23)), 1);
+  assert.equal(daysUntil(at(5, 0), at(28, 8)), -23);
 });

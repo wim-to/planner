@@ -6,22 +6,29 @@ import { taskTimes } from './planning.js';
 
 export const LEADS = [0, 5, 10, 15, 30, 60, 1440];
 export const LONG_RUNNING = [0, 4, 8, 10];
+/** Days before a birthday to notify (0 = on the day). */
+export const BIRTHDAY_DAYS = [0, 1, 2, 7];
 const MIN = 60000;
 
 export function defaultNotify() {
-  return { events: true, taskPlanning: true, taskDeadline: true, lead: 15, allDayTime: '09:00', longRunningHours: 8 };
+  return { birthdays: true, birthdayDays: 0, birthdayTime: '09:00', events: true, taskPlanning: true, taskDeadline: true, lead: 15, allDayTime: '09:00', longRunningHours: 8 };
 }
+
+const isTime = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
 export function normalizeNotify(n) {
   const d = defaultNotify();
   const x = n && typeof n === 'object' ? n : {};
   return {
     ...x,
+    birthdays: x.birthdays !== false,
+    birthdayDays: BIRTHDAY_DAYS.includes(x.birthdayDays) ? x.birthdayDays : d.birthdayDays,
+    birthdayTime: isTime(x.birthdayTime) ? x.birthdayTime : d.birthdayTime,
     events: x.events !== false,
     taskPlanning: x.taskPlanning !== false,
     taskDeadline: x.taskDeadline !== false,
     lead: LEADS.includes(x.lead) ? x.lead : d.lead,
-    allDayTime: typeof x.allDayTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.allDayTime) ? x.allDayTime : d.allDayTime,
+    allDayTime: isTime(x.allDayTime) ? x.allDayTime : d.allDayTime,
     longRunningHours: LONG_RUNNING.includes(x.longRunningHours) ? x.longRunningHours : d.longRunningHours,
   };
 }
@@ -41,8 +48,25 @@ export function allDayMoment(day, allDayTime, lead) {
 }
 
 /**
+ * When to notify for a birthday (a local day): the reminders set on it in Google when it has any,
+ * else Planner's own setting (Google does not share its birthday notification setting).
+ */
+export function birthdayMoments(ev, n) {
+  const own = eventReminderMinutes(ev);
+  if (own.length) return own.map((minutes) => ({ minutes, at: new Date(ev.start.getTime() - minutes * MIN) }));
+  const [h, m] = n.birthdayTime.split(':').map(Number);
+  const day = addDays(dayStart(ev.start), -n.birthdayDays);
+  return [{ minutes: 'b', at: new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m) }];
+}
+
+/** Whole days from `now`'s day to `day` (a birthday's day), for the notification's text. */
+export function daysUntil(day, now) {
+  return Math.round((dayStart(day).getTime() - dayStart(now).getTime()) / 86400000);
+}
+
+/**
  * Every notification due in [now, now + horizonMs): [{id, at, kind, title, when, target}].
- * kind: 'event' | 'planning' | 'deadline' | 'longRunning'. target: {type, ...} for the panel.
+ * kind: 'event' | 'birthday' | 'planning' | 'deadline' | 'longRunning'. target: {type, ...} for the panel.
  */
 export function buildSchedule({ events = [], tasks = [], entries = [], calendars = [], isVisible = () => true, notify, now, horizonMs = 24 * 3600000 }) {
   const n = normalizeNotify(notify);
@@ -55,9 +79,17 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
   if (n.events) {
     const defaults = Object.fromEntries(calendars.map((c) => [c.id, c.defaultReminders || []]));
     for (const ev of events) {
-      if (!isVisible(ev.calId) || ev.status === 'cancelled' || ev.selfDeclined) continue;
+      if (ev.eventType === 'birthday' || !isVisible(ev.calId) || ev.status === 'cancelled' || ev.selfDeclined) continue;
       for (const minutes of eventReminderMinutes(ev, defaults[ev.calId])) {
         add({ id: `ev:${ev.calId}:${ev.id}:${minutes}`, at: new Date(ev.start.getTime() - minutes * MIN), kind: 'event', title: ev.title, when: ev.start.getTime(), allDay: ev.allDay, target: { type: 'event', calId: ev.calId, id: ev.id } });
+      }
+    }
+  }
+  if (n.birthdays) {
+    for (const ev of events) {
+      if (ev.eventType !== 'birthday' || !isVisible(ev.calId) || ev.status === 'cancelled') continue;
+      for (const { minutes, at } of birthdayMoments(ev, n)) {
+        add({ id: `ev:${ev.calId}:${ev.id}:${minutes}`, at, kind: 'birthday', title: ev.title, when: ev.start.getTime(), allDay: true, target: { type: 'event', calId: ev.calId, id: ev.id } });
       }
     }
   }

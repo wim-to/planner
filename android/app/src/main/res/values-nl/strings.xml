@@ -320,6 +320,14 @@
     <string name="notify_lead">Vooraf</string>
     <string name="notify_all_day_at">Melding voor hele dagen om</string>
     <string name="notify_long_running">Herinnering na</string>
+    <string name="calendar_birthdays">Verjaardagen</string>
+    <string name="notify_birthdays">Melding bij verjaardagen</string>
+    <string name="notify_birthday_when">Wanneer</string>
+    <string name="notify_birthday_at">Om</string>
+    <string name="birthday_on_the_day">Op de dag zelf</string>
+    <string name="birthday_day_before">1 dag ervoor</string>
+    <string name="birthday_days_before">%1$d dagen ervoor</string>
+    <string name="birthday_week_before">1 week ervoor</string>
     <string name="lead_at_time">Op het moment zelf</string>
     <string name="lead_minutes">%1$d min</string>
     <string name="lead_hour">1 uur</string>
@@ -418,6 +426,10 @@
     <plurals name="after_hours">
         <item quantity="one">%1$d uur</item>
         <item quantity="other">%1$d uur</item>
+    </plurals>
+    <plurals name="notify_birthday_in">
+        <item quantity="one">Over %1$d dag</item>
+        <item quantity="other">Over %1$d dagen</item>
     </plurals>
     <plurals name="notify_long_running_text">
         <item quantity="one">Timer loopt al %1$d uur</item>

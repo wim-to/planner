@@ -150,4 +150,25 @@ class RemindersTest {
         val r = late(listOf(event("c", "08:30", reminders = listOf(60, 40))), fired = emptySet())
         assertEquals(listOf("ev:work|c:40"), r.map { it.id })
     }
+
+    private fun birthday(id: String, cal: String = "me#birthdays", reminders: List<Int>? = emptyList()) = CalEvent(
+        cal, id, "Verjaardag van $id", start = Dates.startOfDay(day.plusDays(1), zone), end = Dates.startOfDay(day.plusDays(2), zone),
+        allDay = true, eventType = "birthday", reminders = reminders,
+    )
+
+    @Test
+    fun `birthdays notify at Planner's own time unless Google has reminders on them`() {
+        val s = settings.copy(notify = NotifySettings(birthdayDays = 1, birthdayTime = "20:00"))
+        val r = Reminders.build(ScheduleInput(calendars, listOf(birthday("a"), birthday("b", reminders = listOf(900))), emptyList(), emptyList()), s, now, zone, horizon = 3 * Dates.DAY)
+        assertEquals(listOf("ev:me#birthdays|b:900", "ev:me#birthdays|a:b"), r.map { it.id })
+        assertEquals(listOf(at("09:00"), at("20:00")), r.map { it.at })
+        assertEquals(ReminderKind.BIRTHDAY, r[0].kind)
+        // Off, or the calendar hidden: nothing. The events switch leaves birthdays alone.
+        val off = Reminders.build(ScheduleInput(calendars, listOf(birthday("a")), emptyList(), emptyList()), settings.copy(notify = NotifySettings(birthdays = false)), now, zone)
+        assertTrue(off.isEmpty())
+        val hidden = settings.copy(cal = mapOf("me#birthdays" to CalendarPref(on = false)))
+        assertTrue(Reminders.build(ScheduleInput(calendars, listOf(birthday("a")), emptyList(), emptyList()), hidden, now, zone).isEmpty())
+        val noEvents = settings.copy(notify = NotifySettings(events = false))
+        assertEquals(1, Reminders.build(ScheduleInput(calendars, listOf(birthday("a")), emptyList(), emptyList()), noEvents, now, zone).size)
+    }
 }

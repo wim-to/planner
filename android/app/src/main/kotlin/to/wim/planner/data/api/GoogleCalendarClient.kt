@@ -53,7 +53,7 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             r.a("items").forEach { (it as? JsonObject)?.let(::parseCalendar)?.let(out::add) }
             page = r.s("nextPageToken")
         } while (page != null && ++n < 5)
-        return out
+        return withBirthdays(out)
     }
 
     suspend fun events(calendarId: String, from: Long, to: Long, zone: ZoneId): List<CalEvent> {
@@ -61,9 +61,9 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
         var page: String? = null
         var n = 0
         do {
-            val url = "$base/calendars/${enc(calendarId)}/events?singleEvents=true&orderBy=startTime&maxResults=250" +
+            val url = "${eventsUrl(calendarId)}?singleEvents=true&orderBy=startTime&maxResults=250" +
                 "&timeMin=${enc(Dates.offsetIso(from, zone))}&timeMax=${enc(Dates.offsetIso(to, zone))}" +
-                EVENT_TYPES.joinToString("") { "&eventTypes=$it" } +
+                (if (isBirthdays(calendarId)) listOf(BIRTHDAY) else EVENT_TYPES).joinToString("") { "&eventTypes=$it" } +
                 (page?.let { "&pageToken=${enc(it)}" } ?: "")
             val r = caller.obj("GET", url)
             r.a("items").forEach { item -> (item as? JsonObject)?.let { parseEvent(calendarId, it, zone) }?.let(out::add) }
@@ -72,9 +72,13 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
         return out
     }
 
+    private fun eventsUrl(calendarId: String) = "$base/calendars/${enc(sourceCalendar(calendarId))}/events"
+
     /** One event, or null when it was deleted (404/410 or status cancelled). */
     suspend fun event(calendarId: String, eventId: String, zone: ZoneId): CalEvent? = try {
-        parseEvent(calendarId, caller.obj("GET", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}"), zone)
+        val o = caller.obj("GET", "${eventsUrl(calendarId)}/${enc(eventId)}")
+        // A birthday asked as an ordinary event of the primary calendar (or the other way round) is not one.
+        if (isBirthdays(calendarId) != (o.s("eventType") == BIRTHDAY)) null else parseEvent(calendarId, o, zone)
     } catch (e: ApiException) {
         if (e.notFound) null else throw e
     }
@@ -165,6 +169,29 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
     companion object {
         const val BASE = "https://www.googleapis.com/calendar/v3"
         val EVENT_TYPES = listOf("default", "outOfOffice", "focusTime", "fromGmail")
+
+        /**
+         * Google's birthdays (eventType "birthday") live in each account's primary calendar. Planner
+         * shows them as a calendar of their own, read only, whose id is the primary calendar's id
+         * with this ending. Windows: lib/google.js BIRTHDAYS.
+         */
+        const val BIRTHDAYS = "#birthdays"
+        const val BIRTHDAY = "birthday"
+        const val BIRTHDAY_COLOR = "#33B679"
+
+        fun isBirthdays(calendarId: String) = calendarId.endsWith(BIRTHDAYS)
+
+        /** The Google calendar a (birthdays) calendar id is read from. */
+        fun sourceCalendar(calendarId: String) = if (isBirthdays(calendarId)) calendarId.removeSuffix(BIRTHDAYS) else calendarId
+
+        /** [list] with the birthdays calendar after its own primary calendar; none without one. */
+        fun withBirthdays(list: List<CalendarInfo>): List<CalendarInfo> = list.flatMap { c ->
+            if (c.primary && c.accessRole == "owner") {
+                listOf(c, CalendarInfo(id = c.id + BIRTHDAYS, name = c.name, color = BIRTHDAY_COLOR, accessRole = "reader", acct = c.acct, birthdays = true))
+            } else {
+                listOf(c)
+            }
+        }
 
         private fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
 

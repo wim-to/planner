@@ -51,6 +51,11 @@ data class PlannerSettings(
  * [longRunningHours] 0 = off.
  */
 data class NotifySettings(
+    /** Google's birthdays: Planner's own notification (Google does not share its birthday setting). */
+    val birthdays: Boolean = true,
+    /** Days before the birthday (0 = on the day), one of [BIRTHDAY_DAYS]. */
+    val birthdayDays: Int = 0,
+    val birthdayTime: String = "09:00",
     val events: Boolean = true,
     val taskPlanning: Boolean = true,
     val taskDeadline: Boolean = true,
@@ -62,9 +67,13 @@ data class NotifySettings(
     /** Minute of the day of [allDayTime]. */
     val allDayMinute: Int get() = allDayTime.substringBefore(':').toInt() * 60 + allDayTime.substringAfter(':').toInt()
 
+    /** Minute of the day of [birthdayTime]. */
+    val birthdayMinute: Int get() = birthdayTime.substringBefore(':').toInt() * 60 + birthdayTime.substringAfter(':').toInt()
+
     companion object {
         val LEADS = listOf(0, 5, 10, 15, 30, 60, 1440)
         val LONG_RUNNING = listOf(0, 4, 8, 10)
+        val BIRTHDAY_DAYS = listOf(0, 1, 2, 7)
         private val TIME = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
 
         fun isTime(v: String) = TIME.matches(v)
@@ -254,6 +263,9 @@ object SettingsCodec {
     private fun decodeNotify(o: JsonObject?): NotifySettings {
         val n = o ?: JsonObject(emptyMap())
         return NotifySettings(
+            birthdays = n.b("birthdays") ?: true,
+            birthdayDays = n.i("birthdayDays")?.takeIf { it in NotifySettings.BIRTHDAY_DAYS } ?: 0,
+            birthdayTime = n.s("birthdayTime")?.takeIf(NotifySettings::isTime) ?: "09:00",
             events = n.b("events") ?: true,
             taskPlanning = n.b("taskPlanning") ?: true,
             taskDeadline = n.b("taskDeadline") ?: true,
@@ -267,6 +279,9 @@ object SettingsCodec {
     private fun encodeNotify(n: NotifySettings): JsonObject = overlay(
         n.raw,
         mapOf(
+            "birthdays" to JsonPrimitive(n.birthdays),
+            "birthdayDays" to JsonPrimitive(n.birthdayDays),
+            "birthdayTime" to JsonPrimitive(n.birthdayTime),
             "events" to JsonPrimitive(n.events),
             "taskPlanning" to JsonPrimitive(n.taskPlanning),
             "taskDeadline" to JsonPrimitive(n.taskDeadline),

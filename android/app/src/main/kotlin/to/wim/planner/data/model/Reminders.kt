@@ -4,7 +4,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** What a notification is about; [target] opens the right panel when it is tapped. */
-enum class ReminderKind { EVENT, PLANNING, DEADLINE, LONG_RUNNING }
+enum class ReminderKind { EVENT, BIRTHDAY, PLANNING, DEADLINE, LONG_RUNNING }
 
 data class Reminder(
     /** Stable id: the same reminder keeps its id across reschedules. */
@@ -32,6 +32,18 @@ object Reminders {
     /** Popup reminder minutes of [e]: its own, or its calendar's defaults. */
     fun eventMinutes(e: CalEvent, calendars: List<CalendarInfo>): List<Int> =
         e.reminders ?: calendars.firstOrNull { it.id == e.calendarId }?.defaultReminders.orEmpty()
+
+    /**
+     * When to notify for the birthday [e]: the reminders set on it in Google when it has any, else
+     * Planner's own setting [n] (Google does not share its birthday notification setting). Pairs of
+     * an id part and the moment. Same rules as notify.js birthdayMoments.
+     */
+    fun birthdayMoments(e: CalEvent, n: NotifySettings, zone: ZoneId): List<Pair<String, Long>> {
+        val own = e.reminders.orEmpty()
+        if (own.isNotEmpty()) return own.map { m -> m.toString() to e.start - m * Dates.MINUTE }
+        val day = Dates.dayOf(e.start, zone).minusDays(n.birthdayDays.toLong())
+        return listOf("b" to Dates.at(day, n.birthdayMinute, zone))
+    }
 
     /**
      * Every notification due in [now, now + horizon). With [fired] (the ids already shown), one
@@ -62,9 +74,17 @@ object Reminders {
         if (n.events) {
             for (e in data.events) {
                 val visible = settings.cal[e.calendarId]?.on != false || e.calendarId == settings.slotCal
-                if (!visible || e.declined) continue
+                if (!visible || e.declined || e.eventType == BIRTHDAY) continue
                 for (m in eventMinutes(e, data.calendars)) {
                     add(Reminder("ev:${e.key}:$m", e.start - m * Dates.MINUTE, ReminderKind.EVENT, e.title, e.start, e.allDay, "event:${e.key}"))
+                }
+            }
+        }
+        if (n.birthdays) {
+            for (e in data.events) {
+                if (e.eventType != BIRTHDAY || settings.cal[e.calendarId]?.on == false) continue
+                for ((part, at) in birthdayMoments(e, n, zone)) {
+                    add(Reminder("ev:${e.key}:$part", at, ReminderKind.BIRTHDAY, e.title, e.start, true, "event:${e.key}"))
                 }
             }
         }
@@ -98,6 +118,8 @@ object Reminders {
         late.values.filter { it.target !in coming }.forEach { out.add(it.copy(at = now + LATE_DELAY_MS)) }
         return out.sortedBy { it.at }
     }
+
+    private const val BIRTHDAY = "birthday"
 
     /** A late notification comes a moment after it is found, not in the same instant as the load. */
     const val LATE_DELAY_MS = 2_000L

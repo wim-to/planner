@@ -202,7 +202,7 @@ fun SettingsScreen(
                     SettingsPage.ACCOUNTS -> AccountsSection(vm, accounts, accountLists, onSignIn)
                     SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), onColor = { colorFor = it })
                     SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onEdit = { editing = it })
-                    SettingsPage.NOTIFICATIONS -> NotifySection(settings.notify, vm)
+                    SettingsPage.NOTIFICATIONS -> NotifySection(settings.notify, vm, birthdaysShown = calendars.any { it.birthdays && settings.cal[it.id]?.on != false })
                     SettingsPage.DISPLAY -> DisplayPage(vm, settings, view.dynamicColor)
                 }
             }
@@ -546,7 +546,7 @@ private fun themeLabel(t: String) = when (t) {
 
 /** Meldingen: events follow Google's reminders; tasks at planning and deadline; long timers. */
 @Composable
-private fun NotifySection(n: NotifySettings, vm: PlannerViewModel) {
+private fun NotifySection(n: NotifySettings, vm: PlannerViewModel, birthdaysShown: Boolean) {
     val context = LocalContext.current
     fun set(t: (NotifySettings) -> NotifySettings) = vm.updateSettings { it.copy(notify = t(it.notify)) }
     val notificationsOff = !NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -560,6 +560,29 @@ private fun NotifySection(n: NotifySettings, vm: PlannerViewModel) {
         WarningTile(stringResource(R.string.exact_alarms_off), stringResource(R.string.exact_alarms_help)) {
             context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri()))
         }
+    }
+    // Google's birthdays: Planner's own setting, only while a birthdays calendar is shown (Wim, 2026-12-05).
+    if (birthdaysShown) {
+        SectionTitle(stringResource(R.string.calendar_birthdays))
+        TileGroup {
+            SwitchRow(title = stringResource(R.string.notify_birthdays), checked = n.birthdays, onChange = { v -> set { it.copy(birthdays = v) } })
+            if (n.birthdays) {
+                ChoiceRow(
+                    title = stringResource(R.string.notify_birthday_when),
+                    value = birthdayDaysLabel(n.birthdayDays),
+                    options = NotifySettings.BIRTHDAY_DAYS,
+                    optionLabel = { birthdayDaysLabel(it) },
+                    onChoose = { v -> set { it.copy(birthdayDays = v) } },
+                    selected = n.birthdayDays,
+                )
+                var pickBirthday by rememberSaveable { mutableStateOf(false) }
+                SettingRow(title = stringResource(R.string.notify_birthday_at), subtitle = Format.minuteLabel(n.birthdayMinute), onClick = { pickBirthday = true })
+                if (pickBirthday) {
+                    TimePickerDialogFor(stringResource(R.string.notify_birthday_at), n.birthdayMinute, { m -> set { it.copy(birthdayTime = Format.minuteText(m)) } }, onDismiss = { pickBirthday = false })
+                }
+            }
+        }
+        Spacer(Modifier.size(8.dp))
     }
     MainSwitchRow(title = stringResource(R.string.notify_events), checked = n.events, onChange = { v -> set { it.copy(events = v) } }, subtitle = stringResource(R.string.notify_events_help))
     Spacer(Modifier.size(8.dp))
@@ -597,6 +620,14 @@ private fun NotifySection(n: NotifySettings, vm: PlannerViewModel) {
             selected = n.longRunningHours,
         )
     }
+}
+
+@Composable
+private fun birthdayDaysLabel(days: Int): String = when (days) {
+    0 -> stringResource(R.string.birthday_on_the_day)
+    1 -> stringResource(R.string.birthday_day_before)
+    7 -> stringResource(R.string.birthday_week_before)
+    else -> stringResource(R.string.birthday_days_before, days)
 }
 
 /** Something on the phone keeps notifications from working: what, and a tap to put it right. */

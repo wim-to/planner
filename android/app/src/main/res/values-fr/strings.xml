@@ -323,6 +323,14 @@
     <string name="notify_lead">Avant</string>
     <string name="notify_all_day_at">Rappel des éléments d’une journée entière à</string>
     <string name="notify_long_running">Rappeler après</string>
+    <string name="calendar_birthdays">Anniversaires</string>
+    <string name="notify_birthdays">Notification pour les anniversaires</string>
+    <string name="notify_birthday_when">Quand</string>
+    <string name="notify_birthday_at">À</string>
+    <string name="birthday_on_the_day">Le jour même</string>
+    <string name="birthday_day_before">1 jour avant</string>
+    <string name="birthday_days_before">%1$d jours avant</string>
+    <string name="birthday_week_before">1 semaine avant</string>
     <string name="lead_at_time">Au moment même</string>
     <string name="lead_minutes">%1$d min</string>
     <string name="lead_hour">1 heure</string>
@@ -424,6 +432,10 @@
         <item quantity="one">%1$d heure</item>
         <item quantity="many">%1$d heures</item>
         <item quantity="other">%1$d heures</item>
+    </plurals>
+    <plurals name="notify_birthday_in">
+        <item quantity="one">Dans %1$d jour</item>
+        <item quantity="other">Dans %1$d jours</item>
     </plurals>
     <plurals name="notify_long_running_text">
         <item quantity="one">Le minuteur tourne depuis %1$d heure</item>

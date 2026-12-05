@@ -5,6 +5,29 @@ import { offsetISO, parseYMD, ymd } from './dates.js';
 import { joinLink } from './commands.js';
 
 export const EVENT_TYPES = ['default', 'outOfOffice', 'focusTime', 'fromGmail'];
+
+/**
+ * Google's birthdays (eventType 'birthday') live in each account's primary calendar. Planner shows
+ * them as a calendar of their own, "Verjaardagen", read only: its id is the primary calendar's id
+ * with this ending. Android: GoogleCalendarClient.BIRTHDAYS.
+ */
+export const BIRTHDAYS = '#birthdays';
+export const BIRTHDAY_COLOR = '#33B679';
+export const isBirthdays = (calId) => typeof calId === 'string' && calId.endsWith(BIRTHDAYS);
+/** The Google calendar a (birthdays) calendar id is read from. */
+export const sourceCalendar = (calId) => (isBirthdays(calId) ? calId.slice(0, -BIRTHDAYS.length) : calId);
+
+/** The birthdays calendar of an account's calendar list, after its primary calendar; none without a primary calendar. */
+export function withBirthdays(calendars) {
+  const out = [];
+  for (const c of calendars) {
+    out.push(c);
+    if (c.primary && c.accessRole === 'owner') {
+      out.push({ id: c.id + BIRTHDAYS, name: c.name, color: BIRTHDAY_COLOR, primary: false, defaultReminders: [], accessRole: 'reader', writable: false, birthdays: true, ...(c.acct ? { acct: c.acct } : {}) });
+    }
+  }
+  return out;
+}
 const enc = encodeURIComponent;
 
 export class ApiError extends Error {
@@ -140,6 +163,9 @@ export function toGoogleTimes(start, end, allDay) {
 export function createGoogle(request, { acctOf = () => undefined } = {}) {
   const withAcct = (req, acct) => (acct ? { ...req, acct } : req);
   const forCal = (calId, req) => call(request, 'google', withAcct(req, acctOf(calId)));
+  // A birthdays calendar is read from its primary calendar, with only the birthday events.
+  const eventsPath = (calId) => `calendars/${enc(sourceCalendar(calId))}/events`;
+  const typesOf = (calId) => (isBirthdays(calId) ? ['birthday'] : EVENT_TYPES);
   return {
     /** One Google account's calendar list ("main" or missing: the main account); each calendar gets `acct`. */
     async calendars(acct) {
@@ -150,7 +176,7 @@ export function createGoogle(request, { acctOf = () => undefined } = {}) {
         out.push(...(data.items || []));
         pageToken = data.nextPageToken;
       } while (pageToken);
-      return out.map((c) => ({ ...calendarFromGoogle(c), acct: acct || 'main' }));
+      return withBirthdays(out.map((c) => ({ ...calendarFromGoogle(c), acct: acct || 'main' })));
     },
     async events(calId, timeMin, timeMax) {
       const out = [];
@@ -158,8 +184,8 @@ export function createGoogle(request, { acctOf = () => undefined } = {}) {
       let pages = 0;
       do {
         const data = await forCal(calId, {
-          path: `calendars/${enc(calId)}/events`,
-          query: { singleEvents: true, orderBy: 'startTime', timeMin: timeMin.toISOString(), timeMax: timeMax.toISOString(), maxResults: 2500, eventTypes: EVENT_TYPES, pageToken },
+          path: eventsPath(calId),
+          query: { singleEvents: true, orderBy: 'startTime', timeMin: timeMin.toISOString(), timeMax: timeMax.toISOString(), maxResults: 2500, eventTypes: typesOf(calId), pageToken },
         });
         out.push(...(data.items || []));
         pageToken = data.nextPageToken;
@@ -171,7 +197,10 @@ export function createGoogle(request, { acctOf = () => undefined } = {}) {
     search: async (calId, q, maxResults = 10) => ((await forCal(calId, { path: `calendars/${enc(calId)}/events`, query: { q, maxResults, singleEvents: true } })).items || []).map((e) => ({ id: e.id, title: e.summary || '', description: e.description || '' })),
     async event(calId, id) {
       try {
-        return fromGoogle(await forCal(calId, { path: `calendars/${enc(calId)}/events/${enc(id)}` }), calId);
+        const item = await forCal(calId, { path: `${eventsPath(calId)}/${enc(id)}` });
+        // An event id of the primary calendar opened as a birthday (or the other way round) is not found.
+        if (isBirthdays(calId) !== (item.eventType === 'birthday')) return null;
+        return fromGoogle(item, calId);
       } catch (e) {
         if (e.status === 404 || e.status === 410) return null;
         throw e;

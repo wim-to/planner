@@ -320,6 +320,14 @@
     <string name="notify_lead">Before</string>
     <string name="notify_all_day_at">Notify for all-day items at</string>
     <string name="notify_long_running">Remind after</string>
+    <string name="calendar_birthdays">Birthdays</string>
+    <string name="notify_birthdays">Notify on birthdays</string>
+    <string name="notify_birthday_when">When</string>
+    <string name="notify_birthday_at">At</string>
+    <string name="birthday_on_the_day">On the day</string>
+    <string name="birthday_day_before">1 day before</string>
+    <string name="birthday_days_before">%1$d days before</string>
+    <string name="birthday_week_before">1 week before</string>
     <string name="lead_at_time">At the time</string>
     <string name="lead_minutes">%1$d min</string>
     <string name="lead_hour">1 hour</string>
@@ -418,6 +426,10 @@
     <plurals name="after_hours">
         <item quantity="one">%1$d hour</item>
         <item quantity="other">%1$d hours</item>
+    </plurals>
+    <plurals name="notify_birthday_in">
+        <item quantity="one">In %1$d day</item>
+        <item quantity="other">In %1$d days</item>
     </plurals>
     <plurals name="notify_long_running_text">
         <item quantity="one">Timer running for %1$d hour</item>
