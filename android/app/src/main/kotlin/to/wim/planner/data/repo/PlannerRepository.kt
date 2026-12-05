@@ -63,6 +63,7 @@ import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Facet
 import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.DeviceCalendar
+import to.wim.planner.data.model.CalendarPref
 import to.wim.planner.data.model.DeviceCalendars
 import to.wim.planner.data.model.WatchTarget
 import to.wim.planner.data.model.EventCopy
@@ -702,6 +703,36 @@ class PlannerRepository(
         (google + DeviceCalendars.extra(phone, google).map(DeviceCalendars::info)) to phone
     }
 
+    /**
+     * Gives a calendar a new colour. A Google calendar gets it in the account's calendar list, so
+     * Google Calendar shows it too, and Planner's own override is dropped. Birthdays and phone
+     * calendars have no colour at Google, so theirs stays a Planner setting.
+     */
+    suspend fun setCalendarColor(calendarId: String, color: String) {
+        val info = _state.value.data.calendars.firstOrNull { it.id == calendarId }
+        if (info == null || info.birthdays || DeviceCalendars.isDevice(calendarId)) {
+            updateSettings { s -> s.copy(cal = s.cal + (calendarId to (s.cal[calendarId] ?: CalendarPref()).copy(color = color))) }
+            return
+        }
+        val old = info.color
+        fun put(c: String?) = _state.update { st ->
+            st.copy(data = st.data.copy(calendars = st.data.calendars.map { if (it.id == calendarId) it.copy(color = c) else it }))
+        }
+        put(color)
+        try {
+            val saved = cal(calendarId).setCalendarColor(calendarId, color)
+            put(saved?.color ?: color)
+            if (_settings.value.cal[calendarId]?.color != null) {
+                updateSettings { s -> s.cal[calendarId]?.let { p -> s.copy(cal = s.cal + (calendarId to p.copy(color = null))) } ?: s }
+            }
+            cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), _state.value.data))
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            put(old)
+            report(e, Service.GOOGLE)
+        }
+    }
+
     /** The calendar client of the Google account [calendarId] belongs to (the main one when unknown). */
     private fun cal(calendarId: String, calendars: List<CalendarInfo> = _state.value.data.calendars): GoogleCalendarClient =
         google.account(calendars.firstOrNull { it.id == calendarId }?.acct)
@@ -997,7 +1028,9 @@ class PlannerRepository(
                 if (!TogglThrottle.shouldLoad(stamp.at, stamp.from, stamp.to, from, to, now, force)) return@async kept()
                 try {
                     if (!accounts.isConnected(Service.TOGGL, acct)) throw NotSignedInException(Service.TOGGL, acct)
-                    val raw = toggl.account(acct).timeEntries(from, to, acct)
+                    // Toggl answers no more than three months back (Altijd, a long Aangepast).
+                    val start = TimePeriods.togglFrom(from, now)
+                    val raw = if (start >= to) emptyList() else toggl.account(acct).timeEntries(start, to, acct)
                     togglPeriodStamps[acct] = TogglStamp(now, from, to)
                     Toggl.entries(raw, s.projects, catalog).filter { e -> mine.any { it.id == e.projectId } }
                 } catch (e: kotlinx.coroutines.CancellationException) {

@@ -1,5 +1,6 @@
 package to.wim.planner.ui.settings
 
+import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.InputSheet
 import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.Arrangement
@@ -73,13 +74,11 @@ fun ColorPicker(current: String?, onPick: (String?) -> Unit, onDismiss: () -> Un
     InputSheet(
         title = stringResource(R.string.color),
         onDismiss = onDismiss,
-        confirmButton = {
-            when {
-                custom -> Button(onClick = { onPick(hex) }, enabled = valid) { Text(stringResource(R.string.action_ok)) }
-                allowDefault -> TextButton(onClick = { onPick(null) }) { Text(stringResource(R.string.color_default)) }
-            }
+        primary = when {
+            custom -> PanelAction(stringResource(R.string.action_ok), enabled = valid) { onPick(hex) }
+            allowDefault -> PanelAction(stringResource(R.string.color_default)) { onPick(null) }
+            else -> null
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

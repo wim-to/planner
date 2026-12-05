@@ -56,6 +56,10 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
         return withBirthdays(out)
     }
 
+    /** Writes a calendar's colour to the account's calendar list (what Google Calendar shows). */
+    suspend fun setCalendarColor(calendarId: String, color: String): CalendarInfo? =
+        parseCalendar(caller.obj("PATCH", "$base/users/me/calendarList/${enc(calendarId)}?colorRgbFormat=true", colorBody(color)))
+
     suspend fun events(calendarId: String, from: Long, to: Long, zone: ZoneId): List<CalEvent> {
         val out = mutableListOf<CalEvent>()
         var page: String? = null
@@ -224,6 +228,20 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             d.colorId?.let { m["colorId"] = JsonPrimitive(it) }
             if (d.recurrence.isNotEmpty()) m["recurrence"] = JsonArray(d.recurrence.map(::JsonPrimitive))
             return JsonObject(m)
+        }
+
+        /** Body for a calendar-list colour change; the text colour is black or white, whichever reads better. */
+        fun colorBody(color: String): JsonObject {
+            val hex = color.removePrefix("#").take(6).padEnd(6, '0')
+            fun ch(i: Int): Double {
+                val c = (hex.substring(i, i + 2).toIntOrNull(16) ?: 0) / 255.0
+                return if (c <= 0.03928) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+            }
+            val lum = 0.2126 * ch(0) + 0.7152 * ch(2) + 0.0722 * ch(4)
+            return JsonObject(mapOf(
+                "backgroundColor" to JsonPrimitive("#" + hex.lowercase()),
+                "foregroundColor" to JsonPrimitive(if (lum > 0.179) "#000000" else "#ffffff"),
+            ))
         }
 
         fun parseCalendar(o: JsonObject): CalendarInfo? {

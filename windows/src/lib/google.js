@@ -134,6 +134,14 @@ export function toGoogleRaw(ev) {
   };
 }
 
+/** The calendarList body for a colour: the colour and black or white text on it, whichever reads better. */
+export function calendarColorBody(color) {
+  const hex = String(color).replace('#', '');
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179;
+  return { backgroundColor: `#${hex.toLowerCase()}`, foregroundColor: light ? '#000000' : '#ffffff' };
+}
+
 /** A `calendarList` entry. `accessRole` decides what Planner may do with it (see lib/calendars.js). */
 export function calendarFromGoogle(c) {
   const accessRole = c.accessRole || 'reader';
@@ -232,6 +240,11 @@ export function createGoogle(request, { acctOf = () => undefined } = {}) {
      */
     insert: async (calId, body, sendUpdates = 'none') => fromGoogle(await forCal(calId, { method: 'POST', path: `calendars/${enc(calId)}/events`, query: { sendUpdates, ...(body && body.conferenceData ? { conferenceDataVersion: 1 } : {}) }, body }), calId),
     patch: async (calId, id, body, sendUpdates = 'none') => fromGoogle(await forCal(calId, { method: 'PATCH', path: `calendars/${enc(calId)}/events/${enc(id)}`, query: { sendUpdates }, body }), calId),
+    /**
+     * A calendar's colour in the account's calendar list (Wim, 2026-12-05: a colour changed in Planner
+     * is Google's colour), with a text colour that reads on it.
+     */
+    setCalendarColor: async (calId, color) => calendarFromGoogle(await forCal(calId, { method: 'PATCH', path: `users/me/calendarList/${enc(calId)}`, query: { colorRgbFormat: true }, body: calendarColorBody(color) })),
     remove: (calId, id, sendUpdates = 'none') => forCal(calId, { method: 'DELETE', path: `calendars/${enc(calId)}/events/${enc(id)}`, query: { sendUpdates } }),
     /** Moves an event to another calendar of the same Google account (organizer only). */
     move: async (calId, id, destination) => fromGoogle(await forCal(calId, { method: 'POST', path: `calendars/${enc(calId)}/events/${enc(id)}/move`, query: { destination, sendUpdates: 'none' } }), destination),

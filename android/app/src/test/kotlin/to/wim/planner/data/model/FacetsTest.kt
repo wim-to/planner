@@ -131,27 +131,23 @@ class FacetsTest {
     }
 
     @Test
-    fun `a Notion relation is a filter on the related pages, by key`() {
+    fun `a Notion relation is no filter, and an old relation filter is dropped`() {
         val props = PlannerJson.parseToJsonElement(
-            """{"Klant":{"type":"relation","relation":[{"id":"AAAA-bbbb"},{"id":"cccc"}]},"Leeg":{"type":"relation","relation":[]}}""",
+            """{"Klant":{"type":"relation","relation":[{"id":"AAAA-bbbb"}]},"Soort":{"type":"select","select":{"name":"Overleg"}}}""",
         ).jsonObject
-        assertEquals(f("rel:Klant" to "aaaabbbb", "rel:Klant" to "cccc"), Facets.notionFacets(props))
-        val t = task("t1", SourceKind.NOTION, propFacets = Facets.notionFacets(props))
-        val keys = Facets.relationKeys(listOf(t), Facets::taskFacets) { "2" }
-        assertEquals(mapOf<String, String?>("aaaabbbb" to "2", "cccc" to "2"), keys)
-        assertTrue(Facets.passes(t, mapOf("rel:Klant" to listOf("cccc")), Facets::taskFacets))
-        assertFalse(Facets.passes(t, mapOf("rel:Klant" to listOf("zzzz")), Facets::taskFacets))
+        assertEquals(f("prop:Soort" to "Overleg"), Facets.notionFacets(props))
+        assertEquals(mapOf("status" to listOf("Bezig")), Facets.decode("""{"rel:Klant":["aaaabbbb"],"status":["Bezig"]}"""))
     }
 
     @Test
-    fun `relation values are sorted by the page title, unnamed ones as an ellipsis`() {
-        val a = task("a", SourceKind.NOTION, propFacets = f("rel:Klant" to "k1", "prop:Type" to "Z"))
-        val b = task("b", SourceKind.NOTION, propFacets = f("rel:Klant" to "k2", "prop:Type" to "A"))
-        val choices = Facets.choices(listOf(a, b), Facets::taskFacets)
-        val sorted = Facets.sortRelations(choices, mapOf("k1" to "Zeta", "k2" to "alfa"))
-        assertEquals(listOf("k2", "k1"), sorted.first { it.id == "rel:Klant" }.values.map { it.first })
-        // Other facets stay as they were.
-        assertEquals(choices.first { it.id == "prop:Type" }, sorted.first { it.id == "prop:Type" })
+    fun `the status filter offers every Notion status in Notion's order, complete ones only where they load`() {
+        val options = listOf("Niet gestart", "In uitvoering", "On hold", "Gereed")
+        val done = setOf("On hold", "Gereed")
+        assertEquals(listOf("Niet gestart", "In uitvoering"), Facets.notionStatuses(listOf(Facets.StatusList(options, done, openOnly = true))))
+        assertEquals(options, Facets.notionStatuses(listOf(Facets.StatusList(options, done, openOnly = false))))
+        val t = task("t1", SourceKind.NOTION, propFacets = f("status" to "In uitvoering"))
+        val status = Facets.choices(listOf(t), Facets::taskFacets, known = mapOf("status" to listOf("Niet gestart", "In uitvoering"))).first { it.id == "status" }
+        assertEquals(listOf("Niet gestart" to 0, "In uitvoering" to 1), status.values)
     }
 
     @Test

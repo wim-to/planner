@@ -31,7 +31,8 @@ import { filterActive, setShown, withoutHidden } from "../lib/projectFilter.js";
 import { extraProperties, initialExtraValues } from "../lib/extraFields.js";
 import { acctOf, sourceAccount, sourceFields } from "../lib/settings.js";
 import { dateProps } from "../lib/notion.js";
-import { parseAny, isDateOnly, ymd } from "../lib/dates.js";
+import { addDays, parseAny, isDateOnly, ymd } from "../lib/dates.js";
+import { PERIOD_KINDS, periodRange } from "../lib/timePeriod.js";
 import { startDrag, useDropTarget } from "../dnd.js";
 import {
     calendarChanged,
@@ -81,7 +82,7 @@ import {
     filterOn,
     linkedMap,
     passes,
-    relationKeys,
+    notionStatuses,
     taskFacets,
     tasksByProject,
     toggleValue,
@@ -568,6 +569,7 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
                 </div>
             )}
             {tab !== "time" && <DateFilter />}
+            {tab === "time" && <PeriodFilter />}
             {list.length > 0 && (
                 <fieldset
                     className="stack"
@@ -604,6 +606,9 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
             <FacetFilters tab={tab} />
             {/* Every filter back at its start, only while one is on (Wim, 2026-12-05); the grouping stays. */}
             <PanelActions>
+                <button type="button" className="btn primary" onClick={onClose}>
+                    {t("common.done")}
+                </button>
                 <button
                     type="button"
                     className="btn"
@@ -631,6 +636,68 @@ const RANGE_LABEL = {
     none: "filter.rangeNone",
     custom: "filter.rangeCustom",
 };
+
+/**
+ * Tijd's period (Wim, 2026-12-05: in its filter, as Taken's dates): Deze week, Deze maand, Altijd
+ * or Aangepast between two days. Aangepast starts from the days shown, so they only need a small change.
+ */
+function PeriodFilter() {
+    const t = useT();
+    const period = useStore((s) => s.device.timePeriod);
+    const weekStart = useStore((s) => s.settings.weekStart);
+    const setTimePeriod = useStore((s) => s.setTimePeriod);
+    const pick = (kind) => {
+        if (kind !== "custom") return setTimePeriod({ kind });
+        const shown = period.kind === "all" ? { kind: "week" } : period;
+        const r = periodRange(shown, new Date(), weekStart);
+        return setTimePeriod({
+            kind: "custom",
+            from: ymd(r.from),
+            to: ymd(addDays(r.to, -1)),
+        });
+    };
+    const setDay = (key, value) =>
+        value && setTimePeriod({ ...period, [key]: value });
+    return (
+        <fieldset
+            className="stack"
+            style={{ border: 0, padding: 0, margin: 0 }}
+        >
+            <legend className="section-title">{t("period.label")}</legend>
+            <select
+                className="input"
+                aria-label={t("period.label")}
+                value={period.kind}
+                onChange={(e) => pick(e.target.value)}
+            >
+                {PERIOD_KINDS.map((k) => (
+                    <option key={k} value={k}>
+                        {t(`period.${k}`)}
+                    </option>
+                ))}
+            </select>
+            {period.kind === "custom" && (
+                <span className="row" style={{ gap: 4 }}>
+                    <DateInput
+                        aria-label={t("period.from")}
+                        value={period.from}
+                        max={period.to}
+                        onChange={(v) => setDay("from", v)}
+                        style={{ width: "auto" }}
+                    />
+                    <span aria-hidden="true">–</span>
+                    <DateInput
+                        aria-label={t("period.to")}
+                        value={period.to}
+                        min={period.from}
+                        onChange={(v) => setDay("to", v)}
+                        style={{ width: "auto" }}
+                    />
+                </span>
+            )}
+        </fieldset>
+    );
+}
 
 /** Taken's date filter: deadline or planning, in a period relative to today, without one, or between two days. */
 function DateFilter() {
@@ -703,30 +770,12 @@ function FacetFilters({ tab }) {
     const setDevice = useStore((s) => s.setDevice);
     const linked = useLinkedTasks();
     const projects = useStore((s) => s.settings.projects);
-    const titles = useStore((s) => s.pageTitles);
-    const loadPageTitles = useStore((s) => s.loadPageTitles);
+    const schemas = useStore((s) => s.schemas);
     const items = time ? entries : tasks;
     const facetsOf = useMemo(
         () => (time ? (e) => entryFacets(e, linked) : taskFacets),
         [time, linked],
     );
-    // Relation filters name the related pages: their titles are read with the item's Notion account.
-    const relKeys = useMemo(
-        () =>
-            relationKeys(
-                items,
-                facetsOf,
-                (x) =>
-                    (time
-                        ? (projects.find((p) => p.id === x.projectId) || {})
-                              .time?.acct
-                        : x.acct) || "0",
-            ),
-        [items, facetsOf, projects, time],
-    );
-    useEffect(() => {
-        if (relKeys.size) loadPageTitles(relKeys);
-    }, [relKeys, loadPageTitles]);
     // A person whose page carries no name is named from the workspace's users list, never by id.
     const peopleNames = usePeopleNames();
     const unnamedAccts = useMemo(() => {
@@ -749,13 +798,11 @@ function FacetFilters({ tab }) {
                 .catch(() => {});
     }, [unnamedAccts]);
     const name = (id) =>
-        id.startsWith("prop:") || id.startsWith("rel:")
+        id.startsWith("prop:")
             ? id.slice(id.indexOf(":") + 1)
             : t(`facet.${id}`);
     const show = (id, v) =>
-        id.startsWith("rel:")
-            ? titles[v] || "…"
-            : id === "src"
+        id === "src"
               ? t(`service.${v}`)
               : v === "yes"
                 ? t("facet.yes")
@@ -764,16 +811,14 @@ function FacetFilters({ tab }) {
                   : v === DONE_VALUE
                     ? t("bucket.done")
                     : personFacetText(v, peopleNames, t("common.unknown"));
-    const choices = facetChoices(items, facetsOf, filter).map((c) =>
-        c.id.startsWith("rel:")
-            ? {
-                  ...c,
-                  values: [...c.values].sort((a, b) =>
-                      show(c.id, a.value).localeCompare(show(c.id, b.value)),
-                  ),
-              }
-            : c,
+    // Every Notion status, not only the ones the loaded tasks have (Wim, 2026-12-05).
+    const statuses = useMemo(
+        () => notionStatuses(projects, schemas),
+        [projects, schemas],
     );
+    const choices = facetChoices(items, facetsOf, filter, {
+        status: statuses,
+    });
     if (!choices.length) return null;
     const key = time ? "timeFilter" : "tasksFilter";
     return (
@@ -906,6 +951,9 @@ export function FilterPanel({ onClose }) {
             )}
             {/* Every calendar and project shown again, only while one is left out (Wim, 2026-12-05). */}
             <PanelActions>
+                <button type="button" className="btn primary" onClick={onClose}>
+                    {t("common.done")}
+                </button>
                 <button
                     type="button"
                     className="btn"

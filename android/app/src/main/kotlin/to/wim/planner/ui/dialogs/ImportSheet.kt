@@ -32,6 +32,7 @@ import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.ChoiceField
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.InputSheet
+import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.hexColor
 import java.time.ZoneId
 
@@ -60,14 +61,9 @@ fun ImportSheet(
     InputSheet(
         title = stringResource(R.string.import_title),
         onDismiss = onDismiss,
-        confirmButton = {
-            Button(
-                onClick = {
-                    adding = true
-                    onAdd(calId, chosen)
-                },
-                enabled = cal != null && chosen.isNotEmpty() && !adding,
-            ) { Text(stringResource(R.string.import_add, chosen.size)) }
+        primary = PanelAction(stringResource(R.string.import_add, chosen.size), enabled = cal != null && chosen.isNotEmpty(), busy = adding) {
+            adding = true
+            onAdd(calId, chosen)
         },
     ) {
         ChoiceField(

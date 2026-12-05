@@ -1,5 +1,6 @@
 package to.wim.planner.ui.settings
 
+import to.wim.planner.ui.components.PanelAction
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Button
@@ -146,7 +147,6 @@ fun ProjectEditor(
         title = stringResource(if (isNew) R.string.project_new else R.string.project_edit),
         confirm = stringResource(R.string.action_save),
         confirmEnabled = name.isNotBlank(),
-        filledConfirm = true,
         dirty = name != project.name || color != project.color || sources.toList() != project.sources || tracking.time != project.time || tracking.toggl != project.toggl,
         onDismiss = onDismiss,
         onConfirm = { onSave(project.copy(name = name.trim(), color = color, sources = sources.toList(), time = tracking.time, toggl = tracking.toggl)) },
@@ -739,7 +739,6 @@ fun DatabasePicker(vm: PlannerViewModel, onPick: (DatabaseHit, String) -> Unit, 
     InputSheet(
         title = stringResource(R.string.pick_database),
         onDismiss = onDismiss,
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     ) {
         OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.search)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         val groups = hits
@@ -798,12 +797,8 @@ private fun ClickUpPicker(vm: PlannerViewModel, onPick: (CuNode, String) -> Unit
     InputSheet(
         title = path.lastOrNull()?.name ?: stringResource(R.string.source_add_clickup),
         onDismiss = onDismiss,
-        confirmButton = { path.lastOrNull()?.let { here -> Button(onClick = { onPick(here, acct) }) { Text(stringResource(R.string.pick_this, here.name)) } } },
-        dismissButton = {
-            TextButton(onClick = { if (path.isEmpty()) onDismiss() else { path.removeAt(path.size - 1); load() } }) {
-                Text(stringResource(if (path.isEmpty()) R.string.action_cancel else R.string.action_back))
-            }
-        },
+        primary = path.lastOrNull()?.let { here -> PanelAction(stringResource(R.string.pick_this, here.name)) { onPick(here, acct) } },
+        secondary = PanelAction(stringResource(if (path.isEmpty()) R.string.action_cancel else R.string.action_back)) { if (path.isEmpty()) onDismiss() else { path.removeAt(path.size - 1); load() } },
     ) {
         val list = nodes
         when {
@@ -853,11 +848,7 @@ private fun GoogleTasksPicker(vm: PlannerViewModel, onPick: (GTaskList, String) 
     InputSheet(
         title = stringResource(R.string.gtasks_pick_list),
         onDismiss = onDismiss,
-        confirmButton = {
-            if (scopeMissing) {
-                Button(onClick = { context.openWeb(vm.signInUrl(Service.GOOGLE)) }) { Text(stringResource(R.string.action_sign_in_again)) }
-            }
-        },
+        primary = PanelAction(stringResource(R.string.action_sign_in_again)) { context.openWeb(vm.signInUrl(Service.GOOGLE)) }.takeIf { scopeMissing },
     ) {
         val groups = lists
         when {

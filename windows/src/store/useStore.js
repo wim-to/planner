@@ -4,7 +4,7 @@
 // gets no answer waits in the outbox (lib/outbox.js) and is sent once the connection is back.
 import { backToToday } from '../lib/startView.js';
 import { create } from 'zustand';
-import { createGoogle, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
+import { createGoogle, isBirthdays, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
 import { accountKnown, createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
 import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
 import { createNotion, dateProps, dateValue, pageTitle, statusInfo, taskFromPage } from '../lib/notion.js';
@@ -36,7 +36,7 @@ import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLo
 import { translate } from '../i18n.js';
 import { parseIcs, parseLink } from '../lib/calendarImport.js';
 import { POLL_MS, pollTick } from '../lib/poll.js';
-import { normalizePeriod, periodQuery, periodRange } from '../lib/timePeriod.js';
+import { normalizePeriod, periodQuery, periodRange, togglFrom } from '../lib/timePeriod.js';
 import { dayOpenTarget, isDetail } from '../lib/dayOpen.js';
 
 let docs = { settings: null, planning: null };
@@ -53,6 +53,8 @@ const CACHED = ['calendars', 'tasks', 'cu', 'events', 'entries', 'recent', 'togg
 // Toggl Track: per Toggl account the last load {key, at}, and each workspace's projects {at, list}
 // (by "<acct>:<wid>"), against Toggl's hourly limit (lib/toggl.js shouldLoad).
 const togglLast = new Map();
+// Calendar colours waiting to go to Google: calendar id -> {before, timer, cancel}.
+const colorWrites = new Map();
 const togglProjectsCache = new Map();
 const togglBoardLast = new Map();
 /** Related pages whose title was asked for (the relation filters), so a slow answer is not asked twice. */
@@ -892,6 +894,40 @@ export const useStore = create((set, get) => {
     calOn(id) {
       const c = get().settings.cal[id];
       return c ? c.on !== false : true;
+    },
+    /**
+     * A calendar's colour, changed in Planner: written to the Google account's calendar list (Wim,
+     * 2026-12-05), so Google and every device show it. Planner keeps no copy of its own, except for
+     * the birthdays calendar, which has no entry in that list.
+     */
+    async setCalendarColor(id, color) {
+      const drop = (s) => ({ ...s, cal: { ...s.cal, [id]: { ...(s.cal[id] || {}), color: null } } });
+      if (isBirthdays(id)) {
+        get().updateSettings((s) => ({ ...s, cal: { ...s.cal, [id]: { ...(s.cal[id] || {}), color } } }));
+        return true;
+      }
+      const before = colorWrites.get(id)?.before ?? (get().calendars.find((c) => c.id === id) || {}).color;
+      set((x) => ({ calendars: x.calendars.map((c) => (c.id === id ? { ...c, color } : c)) }));
+      // The colour wheel reports every step of a drag: only where it stops goes to Google.
+      const prev = colorWrites.get(id);
+      if (prev) {
+        clearTimeout(prev.timer);
+        prev.cancel();
+      }
+      const settled = await new Promise((resolve) => colorWrites.set(id, { before, timer: setTimeout(() => resolve(true), 600), cancel: () => resolve(false) }));
+      if (!settled) return false;
+      colorWrites.delete(id);
+      try {
+        const cal = await api.google.setCalendarColor(id, color);
+        set((x) => ({ calendars: x.calendars.map((c) => (c.id === id ? { ...c, color: cal.color } : c)) }));
+        if (get().settings.cal[id]?.color) get().updateSettings(drop);
+        saveCache();
+        return true;
+      } catch (e) {
+        set((x) => ({ calendars: x.calendars.map((c) => (c.id === id ? { ...c, color: before } : c)) }));
+        toast(t('calendar.colorFailed', { error: errText(e) }), 'error');
+        return false;
+      }
     },
     calColor(id) {
       const c = get().settings.cal[id];
@@ -2121,7 +2157,10 @@ export const useStore = create((set, get) => {
           if (!shouldLoad(togglBoardLast.get(acct), tkey, Date.now(), force)) return kept();
           togglBoardLast.set(acct, { key: tkey, at: Date.now() });
           try {
-            const raws = await TG(acct).timeEntries(from, to);
+            // Toggl answers no more than three months back (Altijd, a long Aangepast).
+            const start = togglFrom(from);
+            if (start >= to) return [];
+            const raws = await TG(acct).timeEntries(start, to);
             const byWs = {};
             for (const wid of new Set(list.map((p) => p.toggl.workspaceId))) {
               byWs[wid] = await get().togglWorkspaceProjects(wid, { acct }).catch(() => togglProjectsCache.get(`${acct}:${wid}`)?.list || []);

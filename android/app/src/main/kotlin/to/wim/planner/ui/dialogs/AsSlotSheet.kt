@@ -18,6 +18,7 @@ import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.ChoiceField
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.InputSheet
+import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.hexColor
 
 /**
@@ -32,11 +33,7 @@ fun AsSlotSheet(e: CalEvent, convert: Boolean, projects: List<Project>, hasSlotC
     InputSheet(
         title = stringResource(if (convert) R.string.menu_convert else R.string.menu_clone),
         onDismiss = onDismiss,
-        confirmButton = {
-            Button(onClick = { projectId?.let(onDone) }, enabled = project != null && hasSlotCalendar) {
-                Text(stringResource(if (convert) R.string.menu_convert_do else R.string.menu_clone_do))
-            }
-        },
+        primary = PanelAction(stringResource(if (convert) R.string.menu_convert_do else R.string.menu_clone_do), enabled = project != null && hasSlotCalendar) { projectId?.let(onDone) },
     ) {
         Text("${e.title.ifBlank { stringResource(R.string.no_title) }} · ${Format.range(e.start, e.end)}", style = MaterialTheme.typography.bodyLarge)
         Text(stringResource(if (convert) R.string.menu_convert_hint else R.string.menu_clone_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

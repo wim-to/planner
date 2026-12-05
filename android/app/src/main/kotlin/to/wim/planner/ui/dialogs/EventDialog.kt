@@ -1,5 +1,6 @@
 package to.wim.planner.ui.dialogs
 
+import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.ChipRow
 import to.wim.planner.ui.components.ConnectedChoice
 import androidx.compose.material3.ListItemDefaults
@@ -37,7 +38,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragIndicator
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -130,7 +130,6 @@ import to.wim.planner.ui.components.Tile
 import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.components.tile
 import to.wim.planner.ui.components.tileListItemColors
-import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.DateText
 import to.wim.planner.ui.components.FormIndent
@@ -270,7 +269,6 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         title = "",
         confirm = if (!canEdit) null else stringResource(if (existing == null) R.string.action_create else R.string.action_save),
         confirmEnabled = valid,
-        filledConfirm = true,
         dirty = canEdit && filled != opened,
         saving = saving,
         onDismiss = onDismiss,
@@ -505,7 +503,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             onDismissRequest = { askNotify = null },
             title = { Text(stringResource(R.string.notify_guests_title)) },
             text = { Text(stringResource(R.string.notify_guests_body)) },
-            confirmButton = { Button(onClick = { askNotify = null; go(false) }) { Text(stringResource(R.string.notify_guests_no)) } },
+            confirmButton = { TextButton(onClick = { askNotify = null; go(false) }) { Text(stringResource(R.string.notify_guests_no)) } },
             dismissButton = { TextButton(onClick = { askNotify = null; go(true) }) { Text(stringResource(R.string.notify_guests_yes)) } },
         )
     }
@@ -514,7 +512,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             onDismissRequest = { askInvite = null },
             title = { Text(stringResource(R.string.invite_guests_title)) },
             text = { Text(stringResource(if (existing == null) R.string.invite_guests_body_new else R.string.invite_guests_body_changed)) },
-            confirmButton = { Button(onClick = { askInvite = null; go(true) }) { Text(stringResource(R.string.notify_guests_yes)) } },
+            confirmButton = { TextButton(onClick = { askInvite = null; go(true) }) { Text(stringResource(R.string.notify_guests_yes)) } },
             dismissButton = { TextButton(onClick = { askInvite = null; go(false) }) { Text(stringResource(R.string.notify_guests_no)) } },
         )
     }
@@ -682,8 +680,8 @@ private fun SlotTasks(slotTasks: MutableList<Task>, saved: Boolean, model: Calen
     }
 }
 
-/** A slot's or an event's task rows: at least this high (design.md), plus a 2dp gap between them. */
-private val TaskRowHeight = 64.dp
+/** A slot's or an event's task rows: a two-line list row (design.md), plus a 2dp gap between them. */
+private val TaskRowHeight = 72.dp
 
 /** "Nog geen taken." under a slot's or an event's task heading, lined up with the heading. */
 @Composable
@@ -697,9 +695,10 @@ private fun TaskListEmpty(text: String) {
 }
 
 /**
- * One task of a time slot or an event, in the same row for both: the drag handle in the form's
- * icon column ([handle] takes the drag), the title over the project's dot and name, and remove.
- * Move up and down are TalkBack [actions]; [lifted] draws the row being dragged above the others.
+ * One task of a time slot or an event, in the same row for both and in the look of the time
+ * entries on a task's screen (Wim, 2026-12-05): a list row with the title over the project's dot
+ * and name, then remove and the drag handle ([handle] takes the drag). Move up and down are
+ * TalkBack [actions]; [lifted] draws the row being dragged above the others.
  */
 @Composable
 private fun TaskOrderRow(
@@ -715,35 +714,35 @@ private fun TaskOrderRow(
     onOpen: () -> Unit,
 ) {
     val project = model.settings.project(task.projectId)
-    Row(
-        Modifier
+    ListItem(
+        headlineContent = { Text(task.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = project?.let { p ->
+            {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ColorDot(hexColor(p.color), size = 8)
+                    Spacer(Modifier.width(6.dp))
+                    Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, removeLabel) }
+                // The handle: a 48dp target at the row's end, as Material's reorderable lists.
+                Box(Modifier.size(48.dp).then(handle), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.DragIndicator, stringResource(R.string.drag_to_reorder), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = if (lifted) MaterialTheme.colorScheme.surfaceContainerHighest else tile),
+        modifier = Modifier
             .zIndex(if (lifted) 1f else 0f)
             .graphicsLayer { translationY = if (lifted) offset() else 0f }
             .fillMaxWidth()
-            .heightIn(min = TaskRowHeight)
-            .background(if (lifted) MaterialTheme.colorScheme.surfaceContainerHighest else tile, AppShapes.Tile)
+            .height(TaskRowHeight)
             .clickable(onClickLabel = stringResource(R.string.action_edit), onClick = onOpen)
-            .semantics { customActions = actions }
-            .padding(start = 4.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // The handle: a 48dp target whose icon sits in the form's 24dp icon column.
-        Box(Modifier.size(48.dp).then(handle), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.DragIndicator, stringResource(R.string.drag_to_reorder), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(Modifier.width(4.dp))
-        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-            Text(task.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (project != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ColorDot(hexColor(project.color), size = 8)
-                    Spacer(Modifier.width(6.dp))
-                    Text(project.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, removeLabel) }
-    }
+            .semantics { customActions = actions },
+    )
 }
 
 /** Ja / Nee / Misschien for an invitation, Deelnemen for a video call, and the guests: rows led by an icon. */
@@ -882,7 +881,6 @@ fun TaskPicker(model: CalendarModel, tasks: List<Task>, onPick: (Task) -> Unit, 
     InputSheet(
         title = stringResource(R.string.slot_add_task),
         onDismiss = onDismiss,
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     ) {
         SheetRow(Icons.Rounded.Search) { PlainField(query, { query = it }, stringResource(R.string.search), Modifier.weight(1f)) }
         val list = remember(tasks, query) { tasks.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }.sortedBy { it.title.lowercase() } }

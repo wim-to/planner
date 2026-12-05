@@ -465,20 +465,29 @@ function TaskPicker({ exclude, onPick, label }) {
  */
 function LinkedTasks({ items, onOpen, onReorder, onRemove }) {
     const t = useT();
+    const projects = useStore((s) => s.settings.projects);
     return (
         <ol className="list linked-tasks">
-            {items.map((it, i) => (
+            {items.map((it, i) => {
+                const project = it.task && projects.find((p) => p.id === it.task.projectId);
+                return (
                 <li key={it.key} className="list-row">
-                    <span className="muted small linked-num">{i + 1}.</span>
+                    {/* The look of a task's time entries: the title, then the project in small muted text. */}
                     <button
                         type="button"
                         className="btn subtle grow"
-                        style={{ justifyContent: "flex-start", minWidth: 0 }}
+                        style={{ justifyContent: "space-between", gap: 8, minWidth: 0 }}
                         onClick={() => onOpen(it)}
                     >
                         <span className="ellipsis">
                             {it.title || t("slot.unknownTask")}
                         </span>
+                        {project && (
+                            <span className="muted small row" style={{ flex: "none", gap: 6 }}>
+                                <span className="sq" style={{ "--c": project.color }} aria-hidden="true" />
+                                {project.name}
+                            </span>
+                        )}
                     </button>
                     <IconButton
                         label={t("slot.up")}
@@ -501,7 +510,8 @@ function LinkedTasks({ items, onOpen, onReorder, onRemove }) {
                         <Dismiss20Regular />
                     </IconButton>
                 </li>
-            ))}
+                );
+            })}
         </ol>
     );
 }
@@ -1097,8 +1107,6 @@ function TaskPanel({ taskKey, onClose }) {
         (m, e) => m + ((e.end || new Date()) - e.start) / 60000,
         0,
     );
-    const tt = taskTimes(task);
-    const plannedMin = tt && !tt.allDay ? (tt.end - tt.start) / 60000 : 0;
     const editedNames = new Set(propDefsOf(task).map((d) => d.name));
     const simpleProps =
         task.src === "notion"
@@ -1574,12 +1582,8 @@ function TaskPanel({ taskKey, onClose }) {
                     <section className="stack" style={{ gap: 4 }}>
                         <h3 className="section-title">{t("time.section")}</h3>
                         <p style={{ margin: 0 }}>
-                            {t("time.loggedVsPlanned", {
-                                logged: dur(logged),
-                                planned: plannedMin
-                                    ? dur(plannedMin)
-                                    : t("time.notPlanned"),
-                            })}
+                            {/* A planning is no target for the time (Wim, 2026-12-05): only what was logged. */}
+                            {t("time.logged", { logged: dur(logged) })}
                         </p>
                         {/* Its time entries, each opening its own panel (as on the phone). */}
                         {taskEntries.map((e) => (

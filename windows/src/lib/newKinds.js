@@ -78,3 +78,9 @@ export function deadlineValue(day, time) {
   const [h, min] = time.split(':').map(Number);
   return offsetISO(new Date(y, m - 1, d, h, min));
 }
+
+/** The tasks a new timer of [projectId] can be linked to: the project's open Notion tasks (a time entry links only to a Notion page), by title. */
+export function timerLinkable(tasks, projectId) {
+  if (!projectId) return [];
+  return tasks.filter((x) => x.projectId === projectId && x.src === 'notion' && !x.done).sort((a, b) => a.title.localeCompare(b.title));
+}

@@ -1,5 +1,6 @@
 package to.wim.planner.ui.tasks
 
+import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.ConnectedChoice
 import to.wim.planner.ui.components.ChipRow
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +19,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +39,8 @@ import to.wim.planner.ui.components.DatePickerButton
 import to.wim.planner.ui.components.CheckRow
 import to.wim.planner.ui.components.FilterSection
 import to.wim.planner.ui.components.InputSheet
+import to.wim.planner.data.model.TimePeriod
+import to.wim.planner.data.model.TimePeriods
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.viewmodel.PanelFilter
 import to.wim.planner.viewmodel.TasksGroup
@@ -62,9 +65,9 @@ fun PanelFilterSheet(
     InputSheet(
         title = title,
         onDismiss = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_done)) } },
+        primary = PanelAction(stringResource(R.string.action_done), onClick = onDismiss),
         // Every filter back at its start, only while one is on (Wim, 2026-12-05).
-        dismissButton = { TextButton(onClick = onReset, enabled = changed) { Text(stringResource(R.string.action_clear)) } },
+        secondary = PanelAction(stringResource(R.string.action_clear), enabled = changed, onClick = onReset),
     ) {
         extra()
         if (projects.isEmpty()) {
@@ -137,6 +140,49 @@ fun TaskDatesChoice(dates: TaskDateFilter, onChange: (TaskDateFilter) -> Unit) {
     }
 }
 
+/**
+ * Tijd's period (Wim, 2026-12-05: in its filter, as Taken's dates): Deze week, Deze maand, Altijd
+ * or Aangepast between two days. Aangepast starts from the days shown, so they only need a small change.
+ */
+@Composable
+fun TimePeriodChoice(period: TimePeriod, weekStart: Int, today: java.time.LocalDate, onChange: (TimePeriod) -> Unit) {
+    FilterSection(stringResource(R.string.period_label)) {
+        ChipRow {
+            TimePeriod.Kind.entries.forEach { k ->
+                val selected = period.kind == k
+                FilterChip(
+                    selected = selected,
+                    onClick = {
+                        if (k != TimePeriod.Kind.CUSTOM) {
+                            onChange(TimePeriod(k))
+                        } else if (!selected) {
+                            val shown = if (period.kind == TimePeriod.Kind.ALL) TimePeriod() else period
+                            val (first, end) = TimePeriods.range(shown, today, weekStart)
+                            onChange(TimePeriod(k, first, end.minusDays(1)))
+                        }
+                    },
+                    label = { Text(stringResource(periodLabel(k))) },
+                    leadingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                )
+            }
+        }
+        if (period.kind == TimePeriod.Kind.CUSTOM && period.from != null && period.to != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                DatePickerButton(stringResource(R.string.period_from), period.from, Format.dayMedium(period.from), { d -> onChange(period.copy(from = d)) })
+                DatePickerButton(stringResource(R.string.period_to), period.to, Format.dayMedium(period.to), { d -> onChange(period.copy(to = d)) })
+            }
+        }
+    }
+}
+
+/** The name of a period kind, as the Tijd tab shows it. */
+fun periodLabel(k: TimePeriod.Kind): Int = when (k) {
+    TimePeriod.Kind.WEEK -> R.string.period_week
+    TimePeriod.Kind.MONTH -> R.string.period_month
+    TimePeriod.Kind.ALL -> R.string.period_all
+    TimePeriod.Kind.CUSTOM -> R.string.period_custom
+}
+
 private fun rangeLabel(r: TaskDateRange): Int = when (r) {
     TaskDateRange.ANY -> R.string.filter_range_any
     TaskDateRange.OVERDUE -> R.string.filter_range_overdue
@@ -154,7 +200,7 @@ private fun rangeLabel(r: TaskDateRange): Int = when (r) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FacetFilters(choices: List<FacetChoice>, filter: Map<String, List<String>>, onChange: (Map<String, List<String>>) -> Unit, titles: Map<String, String> = emptyMap()) {
+fun FacetFilters(choices: List<FacetChoice>, filter: Map<String, List<String>>, onChange: (Map<String, List<String>>) -> Unit) {
     choices.forEach { c ->
         FilterSection(facetName(c.id)) {
             ChipRow {
@@ -163,7 +209,7 @@ fun FacetFilters(choices: List<FacetChoice>, filter: Map<String, List<String>>, 
                     FilterChip(
                         selected = selected,
                         onClick = { onChange(Facets.toggle(filter, c.id, value, !selected)) },
-                        label = { Text(facetValue(c.id, value, titles) + "  " + count) },
+                        label = { Text(facetValue(c.id, value) + "  " + count) },
                         leadingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
                     )
                 }
@@ -184,9 +230,7 @@ private fun facetName(id: String): String = when (id) {
 }
 
 @Composable
-private fun facetValue(id: String, value: String, titles: Map<String, String>): String = when {
-    // A relation's value is the related page's key; its title is read from Notion ("…" until then or when it can't be).
-    id.startsWith(Facets.REL) -> titles[value]?.takeIf { it.isNotEmpty() } ?: "…"
+private fun facetValue(id: String, value: String): String = when {
     id == Facets.SRC -> when (value) {
         "notion" -> stringResource(R.string.place_notion)
         "clickup" -> stringResource(R.string.place_clickup)

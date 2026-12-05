@@ -149,8 +149,6 @@
 
     <!-- Time tracking -->
     <string name="time_logged">%1$s enregistré</string>
-    <string name="time_logged_unplanned">%1$s enregistré (non planifié)</string>
-    <string name="time_logged_vs_planned">%1$s enregistré sur %2$s planifié</string>
     <string name="hour_short">h</string>
     <string name="timer_start">Démarrer le minuteur</string>
     <string name="timer_start_for">Démarrer le minuteur pour %1$s</string>
@@ -557,6 +555,8 @@
     <string name="main_calendar">Calendrier</string>
     <string name="period_week">Cette semaine</string>
     <string name="period_month">Ce mois-ci</string>
+    <string name="period_all">Toujours</string>
+    <string name="period_label">Période</string>
     <string name="period_custom">Personnalisée</string>
     <string name="period_from">Du</string>
     <string name="period_to">Au</string>

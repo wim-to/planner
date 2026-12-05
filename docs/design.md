@@ -181,9 +181,9 @@ switch on Android 12+ (device-only, off by default).
   settings tiles do. Every widget's title is the same 40dp line (16sp bold), the Week widget too.
 - The new-task sheet leads each row with an icon, as the event editor (title, where, deadline,
   the database's other properties with an icon per type, link, planning).
-- A time slot's tasks and an event's tasks are the same list rows (at least 64dp): a drag handle in
-  the icon column, the title over the project's dot and name, and remove (×); a lifted row takes
-  surfaceContainerHigh. The task picker behind "Taak toevoegen" / "Taak koppelen" shows each task's
+- A time slot's tasks and an event's tasks are the same two-line list rows (72dp) in the look of
+  the time entries on a task's screen: the title over the project's dot and name, then remove (×)
+  and the drag handle at the row's end; a lifted row takes surfaceContainerHighest. The task picker behind "Taak toevoegen" / "Taak koppelen" shows each task's
   project dot, project and planning, as Taken does.
 - A task row in Taken (Android, and Windows/web after "Ingepland op") shows its planning as the day with start and end ("za 5 dec 10:00–11:00", only
   the start for a task that keeps no end); the project, deadline and planning wrap onto a second
@@ -197,8 +197,16 @@ switch on Android 12+ (device-only, off by default).
   "Account toevoegen".
 - Pop-ups (AlertDialog) only for a yes / no / OK question; input goes in a bottom sheet or a
   full-screen form. Every bottom sheet is the one `InputSheet` (`ui/components/Common.kt`): a
-  Title Large heading, the fields 8dp apart with 24dp side margins, then the buttons at the end
-  in Material's order (Cancel or Back, then the primary action on the right). The system's date and
+  Title Large heading, the fields 8dp apart with 24dp side margins, then its `PanelActions`.
+- Panel buttons (Wim, 2026-12-05: "zeker die buttons is echt de absolute basics"): every bottom
+  sheet and full-screen form ends with the one `PanelActions` row (`ui/components/Common.kt`), on
+  the right: delete or discard outlined in the error colour, then the way out or secondary action
+  (Annuleren, Wissen, Terug) outlined, then the one main action (Maken, Opslaan, Starten, Stoppen,
+  Klaar) filled. Screens pass `PanelAction` values, never buttons; `PanelActionsRuleTest` fails
+  on a hand-built panel button. Yes / no questions (AlertDialog) and the date, time and Wanneer
+  pickers keep Material's text buttons. On Windows and the web the same rule holds inside
+  `PanelActions` (one `btn primary` first, `btn` secondaries, delete as the red icon at the end;
+  `panelActions.rule.test.js`); filters end with Klaar and Wissen there too. The system's date and
   time pickers stay as they are. The running timer is a primaryContainer
   bar with 24dp corners and the time in tabular figures.
 - Grouped tiles (Wim, 2026-12-04, the look approved on the Planner canvas): rows that belong

@@ -1484,6 +1484,20 @@ entry now shows the task it is linked to (Android and PC), and the PC task panel
 entries as the phone already did. The planned mark in Android's task rows takes the same grey as the
 deadline flag, as on the PC (a late deadline stays red). No new data, host or dependency.
 
+## 2026-12-05: Calendar colours are written to Google; one panel-actions row
+
+- **Calendar colour.** Wim: "Kleur van agenda aanpassen in planner = doorvoeren in Google." A colour
+  picked in Planner's settings is written to the account's calendar list (`calendarList.patch`,
+  `colorRgbFormat=true`, a black or white text colour by contrast), which the `calendar.calendarlist`
+  scope Planner already has allows. Planner's own colour override is then dropped, so Google is the
+  one place the colour lives (Wim's rule that a field the service holds is the service's). The
+  Verjaardagen calendar and phone calendars keep a Planner colour: Google holds none for them.
+- **Panel buttons.** Wim found the buttons of new, edit and filter panels still inconsistent after
+  several UX rounds. Instead of fixing each screen again, every Android sheet and full-screen form
+  now takes its buttons from one `PanelActions` row (actions as data, the screen can't style them),
+  and Windows/web keep theirs in `PanelActions` with a fixed hierarchy. A source-scanning test on
+  each platform (`PanelActionsRuleTest`, `panelActions.rule.test.js`) fails when a screen builds a
+  panel button itself. Details in `docs/design.md`.
 ## 2026-12-05: One look per pattern, written down and tested
 
 Wim found basic inconsistencies again after many UX rounds ("Het gaat natuurlijk niet alleen om

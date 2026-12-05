@@ -324,7 +324,6 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         title = "",
         confirm = stringResource(R.string.action_save),
         confirmEnabled = loaded && !failed && PlanForm.valid(planDraft.fields),
-        filledConfirm = true,
         dirty = dirty,
         saving = saving,
         onDismiss = onDismiss,
@@ -716,12 +715,12 @@ private fun TimeSection(task: Task, model: CalendarModel, onOpenEntry: (TimeEntr
     if (project?.time?.ready != true) return
     val entries = model.data.entries.filter { task.id in it.taskIds }.sortedByDescending { it.start }
     val logged = TimeTracking.minutes(entries, model.now)
-    val planned = Planning.planOf(task, model.zone)?.takeIf { !it.allDay }?.let { (it.end - it.start) / Dates.MINUTE }
     SectionTitle(stringResource(R.string.time))
     TileGroup {
     FormRow(Icons.Outlined.Timer) {
         Text(
-            if (planned != null) stringResource(R.string.time_logged_vs_planned, Format.duration(logged, stringResource(R.string.hour_short)), Format.duration(planned, stringResource(R.string.hour_short))) else stringResource(R.string.time_logged_unplanned, Format.duration(logged, stringResource(R.string.hour_short))),
+            // A planning is no target for the time (Wim, 2026-12-05): only what was logged.
+            stringResource(R.string.time_logged, Format.duration(logged, stringResource(R.string.hour_short))),
             Modifier.weight(1f),
             style = MaterialTheme.typography.bodyLarge,
         )
