@@ -12,10 +12,12 @@
 //  - /push/...                          timer notifications and change messages on the phones through
 //                                       Firebase Cloud Messaging (push.js, fcm.js; phone tokens per Google
 //                                       account and the Notion workspace list in KV)
+//  - /places/...                        place suggestions for an event's location (Google Places API,
+//                                       places.js; nothing stored)
 //  - everything else                    the web version itself (../web/dist, built from windows/)
 // Client IDs are in wrangler.toml (public). Secrets, set in the Cloudflare dashboard and never in this
 // repository: GOOGLE_CLIENT_SECRET, NOTION_CLIENT_SECRET, CLICKUP_CLIENT_SECRET, STATE_SECRET and (optional)
-// FCM_SERVICE_ACCOUNT and NOTION_WEBHOOK_SECRET.
+// FCM_SERVICE_ACCOUNT, NOTION_WEBHOOK_SECRET and PLACES_API_KEY.
 // See docs/sign-in-setup.md.
 
 import { appRedirect, authorizeUrl, challengeFor, exchangeToken, parseStart, SERVICES, signState, verifyState } from './oauth.js';
@@ -26,6 +28,7 @@ import { handleCalsync, scheduledCalsync } from './calsync.js';
 import { handleTokens } from './tokens.js';
 import { handlePush } from './push.js';
 import { handleGtaskTimes } from './gtasktimes.js';
+import { handlePlaces } from './places.js';
 import { isTimeout, withTimeout } from './timeout.js';
 
 const json = (status, body) =>
@@ -106,6 +109,7 @@ async function route(request, env, fetchImpl, { wait, now } = {}) {
   if (url.pathname.startsWith('/calsync/')) return handleCalsync(request, env, fetchImpl);
   if (url.pathname.startsWith('/push/')) return handlePush(request, env, fetchImpl);
   if (url.pathname.startsWith('/gtasktimes/')) return handleGtaskTimes(request, env, fetchImpl);
+  if (url.pathname.startsWith('/places/')) return handlePlaces(request, env, fetchImpl);
   if (env.ASSETS) return env.ASSETS.fetch(request);
   return json(404, { error: 'not_found' });
 }

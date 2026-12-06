@@ -2,6 +2,7 @@ package to.wim.planner.ui.dialogs
 
 import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.ChipRow
+import to.wim.planner.ui.components.GoogleMapsAttribution
 import to.wim.planner.ui.components.ConnectedChoice
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.ui.graphics.Color
@@ -144,6 +145,14 @@ import to.wim.planner.ui.components.TimeText
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.viewmodel.PlannerViewModel
 import java.time.LocalDate
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import to.wim.planner.data.model.PlaceSearch
+import to.wim.planner.data.model.PlaceSuggestion
+import to.wim.planner.data.model.Places
 
 /** What the event dialog edits: an existing event, or a new Afspraak or Tijdslot at [start]. */
 sealed interface EventTarget {
@@ -412,9 +421,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 FormDivider()
             }
             TileGroup {
-            FormRow(Icons.Outlined.Place) {
-                PlainField(location, { location = it }, stringResource(R.string.location_hint), Modifier.weight(1f), enabled = canEdit)
-            }
+            LocationField(location, { location = it }, vm.repo.places, enabled = canEdit)
             FormRow(Icons.AutoMirrored.Outlined.Notes, top = true) {
                 PlainField(description, { description = it }, stringResource(R.string.description_hint), Modifier.weight(1f), enabled = canEdit, singleLine = false)
             }
@@ -852,6 +859,70 @@ private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, te
             modifier = Modifier.tile(LocalTileColor.current).padding(start = FormIndent - 16.dp).selectable(false, onClick = { commit(g.email) }, role = Role.Button),
         )
     }
+}
+
+/**
+ * An event's location: a text field with Google Maps places under it while typing (addresses,
+ * businesses, landmarks). A tap fills in "Name, address" as Google Calendar shows it; free text stays
+ * possible. The same field as Windows' LocationInput.
+ */
+@Composable
+private fun LocationField(value: String, onChange: (String) -> Unit, search: PlaceSearch?, enabled: Boolean) {
+    var typing by remember { mutableStateOf(false) }
+    // The text of the last pick: not asked about again.
+    var picked by remember { mutableStateOf("") }
+    var list by remember { mutableStateOf(emptyList<PlaceSuggestion>()) }
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    // A newer text cancels the question before it (and its answer).
+    LaunchedEffect(value, typing, enabled) {
+        if (!typing || !enabled || search == null || !Places.shouldSearch(value, picked)) {
+            list = emptyList()
+            return@LaunchedEffect
+        }
+        delay(Places.DEBOUNCE_MS)
+        list = search.suggest(value)
+    }
+    FormRow(Icons.Outlined.Place) {
+        PlainField(
+            value,
+            {
+                typing = true
+                onChange(it)
+            },
+            stringResource(R.string.location_hint),
+            Modifier.weight(1f).onFocusChanged {
+                if (!it.isFocused && typing) {
+                    typing = false
+                    search?.reset()
+                }
+            },
+            enabled = enabled,
+        )
+    }
+    if (list.isEmpty()) return
+    list.forEach { s ->
+        ListItem(
+            headlineContent = { Text(s.main, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            supportingContent = if (s.secondary.isNotEmpty()) ({ Text(s.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }) else null,
+            colors = tileListItemColors(),
+            modifier = Modifier.tile(LocalTileColor.current).padding(start = FormIndent - 16.dp).selectable(false, role = Role.Button, onClick = {
+                list = emptyList()
+                typing = false
+                picked = s.text
+                onChange(s.text)
+                focus.clearFocus()
+                if (search != null) {
+                    scope.launch {
+                        val place = search.pick(s)
+                        picked = place
+                        onChange(place)
+                    }
+                }
+            }),
+        )
+    }
+    GoogleMapsAttribution(Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(end = 16.dp, bottom = 8.dp))
 }
 
 /**

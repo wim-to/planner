@@ -16,6 +16,7 @@ import {
     Video16Regular,
 } from "@fluentui/react-icons";
 import { useStore } from "../store/useStore.js";
+import { LocationInput } from "./LocationInput.jsx";
 import {
     addMinutes,
     hm,
@@ -563,6 +564,7 @@ function EventPanel({ calId, id, onClose }) {
                         calId: ev.calId,
                         transparency: ev.transparency,
                         description: ev.description,
+                        location: ev.location || "",
                         guests: guestsOf(ev.rawAttendees),
                         project:
                             parseSlot(ev.description, ev.title).project || "",
@@ -639,6 +641,8 @@ function EventPanel({ calId, id, onClose }) {
                 });
             if (!isSlot && form.description !== ev.description)
                 changes.description = form.description;
+            if (!isSlot && form.location !== (ev.location || ""))
+                changes.location = form.location.trim();
             const saved = await saveEvent(ev, changes);
             if (!saved) return;
             // A slot's project is its name: written with Opslaan like every other field of the panel.
@@ -878,6 +882,20 @@ function EventPanel({ calId, id, onClose }) {
                             : t("event.guests", { n: guestCount })}
                     </p>
                 )
+            )}
+            {!isSlot && canEdit && (
+                <LocationInput
+                    value={form.location}
+                    onChange={(location) => edit({ location })}
+                />
+            )}
+            {!isSlot && !canEdit && ev.location && (
+                <p className="row" style={{ margin: 0, gap: 8 }}>
+                    <span className="field-icon" aria-hidden="true">
+                        {FIELD_ICON.location}
+                    </span>
+                    <span>{ev.location}</span>
+                </p>
             )}
             {!isSlot && canEdit && (
                 <Field icon={FIELD_ICON.description} label={t("event.description")}>
@@ -2293,7 +2311,7 @@ function TimeForm({
     useEffect(() => {
         if (!calId && firstCal) setCalId(firstCal);
     }, [calId, firstCal]);
-    const [location, setLocation] = useState(prefill ? prefill.location : "");
+    const [location, setLocation] = useState((prefill && prefill.location) || "");
     const [description, setDescription] = useState(
         prefill ? prefill.description : "",
     );
@@ -2445,15 +2463,11 @@ function TimeForm({
                     own={ownAddresses(calId)}
                 />
             )}
+            {kind === "event" && (
+                <LocationInput value={location} onChange={setLocation} />
+            )}
             {kind === "event" && prefill && (
                 <>
-                    <Field icon={FIELD_ICON.location} label={t("event.location")}>
-                        <input
-                            className="input"
-                            value={location}
-                            onChange={(e) => setLocation(e.target.value)}
-                        />
-                    </Field>
                     <Field icon={FIELD_ICON.description} label={t("event.description")}>
                         <textarea
                             className="input"
