@@ -27,7 +27,8 @@ planner/
 │                                     calsync.js (calendar sync on a schedule), tokens.js (Notion, ClickUp and Toggl
 │                                     sign-ins per Google account), push.js + fcm.js (timer notifications to the
 │                                     phones through Firebase Cloud Messaging), gtasktimes.js (Google Tasks times
-│                                     test: unofficial Android sign-in and Tasks sync), page.js (browser pages), tests
+│                                     test: unofficial Android sign-in and Tasks sync), places.js (Google Maps place
+│                                     suggestions for an event's location), page.js (browser pages), tests
 ├── windows/                          The Electron app, and the React UI shared with the website
 │   ├── .nvmrc                        Node.js version (24), used by CI and for development
 │   ├── package.json                  Scripts (dev, build, build:web, check, dist, dist:dev), electron-builder config
@@ -76,6 +77,7 @@ planner/
 │       │   ├── outbox.js             Offline writes: the queue at the request door, made-up answers, sending again, conflicts
 │       │   ├── calsync.js            Calendar sync settings and server calls
 │       │   ├── gtasktimes.js         Google Tasks times: server calls and matching Google's times to tasks
+│       │   ├── places.js             Google Maps place suggestions for an event's location (POST /places/)
 │       │   ├── timerPush.js          Tells the phones about timer actions (POST /push/timer)
 │       │   ├── notify.js             Which reminders to show when
 │       │   ├── commands.js           Search, keyboard shortcuts, undo

@@ -1869,6 +1869,40 @@ body.dragging-task .block.takes-tasks.drop-target {
 .result:hover {
     background: var(--surface-2);
 }
+.place-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-s);
+}
+.place-list ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.place-list .result {
+    cursor: pointer;
+}
+.place-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+/* Google Maps attribution (Google's terms): 12px or more, regular weight, gray, never translated. */
+.gmp-attribution {
+    align-self: flex-end;
+    padding: 2px 8px;
+    font-family: Roboto, sans-serif;
+    font-size: 12px;
+    font-weight: 400;
+    white-space: nowrap;
+    color: #5e5e5e;
+}
+:root[data-theme="dark"] .gmp-attribution {
+    color: #ffffff;
+}
 .result .chip {
     min-width: 72px;
     justify-content: center;

@@ -808,6 +808,23 @@ fun FormRow(
     }
 }
 
+/**
+ * "Google Maps" under places shown without a map, as Google's terms ask: 12sp, regular weight, gray
+ * (#5E5E5E) or white on a dark background, never translated. Not a help text.
+ */
+@Composable
+fun GoogleMapsAttribution(modifier: Modifier = Modifier) {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    Text(
+        "Google Maps",
+        modifier,
+        color = if (dark) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0xFF5E5E5E),
+        style = MaterialTheme.typography.bodySmall,
+        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+        maxLines = 1,
+    )
+}
+
 /** The content start of a [FormRow] (16dp padding, 24dp icon, 16dp gap), for text lined up with it. */
 val FormIndent = 56.dp
 
