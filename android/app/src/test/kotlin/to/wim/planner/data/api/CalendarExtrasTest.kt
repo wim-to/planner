@@ -129,7 +129,25 @@ class CalendarExtrasTest {
         val light = GoogleCalendarClient.colorBody("#FAD165")
         assertEquals("#fad165", light["backgroundColor"]!!.jsonPrimitive.content)
         assertEquals("#000000", light["foregroundColor"]!!.jsonPrimitive.content)
-        assertEquals("#ffffff", GoogleCalendarClient.colorBody("#3F51B5")["foregroundColor"]!!.jsonPrimitive.content)
+        assertEquals("#ffffff", GoogleCalendarClient.colorBody("#123456")["foregroundColor"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `Google's own calendar colours are read and written as Google Calendar shows them`() {
+        val all = to.wim.planner.data.model.SettingsCodec.CALENDAR_COLORS
+        assertEquals(24, all.size)
+        assertEquals(24, all.map { it.key }.toSet().size)
+        assertEquals((1..24).toList(), all.map { it.id.toInt() }.sorted())
+        // The eleven event colours are among them, with the same colour.
+        to.wim.planner.data.model.SettingsCodec.GOOGLE_COLORS.forEach { (key, c) -> assertEquals(key, c, all.first { it.key == key }.color) }
+        // The API reports Peacock as the old #9fe1e7: Planner shows Google's #039BE5.
+        assertEquals("#039BE5", GoogleCalendarClient.parseCalendar(json("""{"id":"a","backgroundColor":"#9fe1e7"}"""))!!.color)
+        assertEquals("#795548", GoogleCalendarClient.calendarColor("#AC725E"))
+        assertEquals("#123456", GoogleCalendarClient.calendarColor("#123456"))
+        // Picking Cocoa writes Google's own Cocoa (colorId 1), so Google shows it by name.
+        val cocoa = GoogleCalendarClient.colorBody("#795548")
+        assertEquals("1", cocoa["colorId"]!!.jsonPrimitive.content)
+        assertEquals("#ac725e", cocoa["backgroundColor"]!!.jsonPrimitive.content)
     }
 
     @Test

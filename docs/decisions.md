@@ -1576,3 +1576,21 @@ write path found these gaps, closed on every platform:
 Kept as it was, on purpose: no `If-Match`/etag on event saves. With only changed fields written,
 an etag would mostly refuse saves for harmless changes (a guest's RSVP changes the etag); the
 offline queue already checks the item's change time before sending a queued write again.
+
+## 2026-12-06: Every Google Calendar colour
+
+Wim asked whether Planner has an equivalent for every Google Calendar colour option. Checked against
+Google's `colors.get` palette: the 11 event colours (`colorId` 1–11, read, written and shown with the
+colours Google Calendar shows) were complete on both apps. Calendar colours were not:
+- Google offers 24 calendar colours, Planner's picker only the 11 event colours. A calendar's colour
+  picker (Android, PC, web) now offers all 24 in Google's order, with Google's names in every
+  language (the 13 extra: Radicchio, Kersenbloesem, Pompoen, Mango, Citroen, Avocado, Pistache,
+  Eucalyptus, Kobalt, Blauwe regen, Amethist, Berk, Cacao). Projects keep the 11 event colours,
+  because a project's colour goes to its events.
+- For its own 24 colours the API still reports the old, paler colours (`backgroundColor`, e.g.
+  Pauw as `#9fe1e7`), so Planner showed calendars paler than Google Calendar does. Those are now
+  read as the colour Google shows (Pauw `#039BE5`); a colour of your own stays as it is.
+- Picking one of the 24 writes Google's own colour (`colorId` plus its old `backgroundColor`), so
+  Google Calendar shows it under its name instead of as a custom colour. Any other colour is still
+  written as a custom colour (`colorRgbFormat=true`).
+No new data, host or dependency.

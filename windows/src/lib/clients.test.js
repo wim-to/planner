@@ -1,7 +1,8 @@
 // The Google, Notion and ClickUp clients against a recorded fake `request`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calendarColorBody, createGoogle, fromGoogle, isBirthdays, isNetworkError, sourceCalendar, withAccount, withBirthdays } from './google.js';
+import { CALENDAR_COLORS, GOOGLE_COLORS } from './settings.js';
+import { calendarColorBody, calendarColorFromGoogle, calendarFromGoogle, createGoogle, fromGoogle, isBirthdays, isNetworkError, sourceCalendar, withAccount, withBirthdays } from './google.js';
 import { VIEW_TTL_MS, assigneeProp, createNotion, parseSchema, statusInfo, taskFilter, taskFromPage } from './notion.js';
 import { createClickUp, dueFromClickUp, dueToClickUp, taskFromClickUp } from './clickup.js';
 
@@ -55,13 +56,31 @@ test('Google: a new event with guests is inserted with its attendees; invitation
 
 test("Google: a calendar's colour is written to the account's calendar list, with readable text", async () => {
   assert.deepEqual(calendarColorBody('#FBD75B'), { backgroundColor: '#fbd75b', foregroundColor: '#000000' });
-  assert.deepEqual(calendarColorBody('#3F51B5'), { backgroundColor: '#3f51b5', foregroundColor: '#ffffff' });
-  const { request, calls } = fake([{ status: 200, data: { id: 'wim@x.be', summary: 'Wim', backgroundColor: '#3f51b5', accessRole: 'owner' } }]);
-  const cal = await createGoogle(request).setCalendarColor('wim@x.be', '#3F51B5');
+  assert.deepEqual(calendarColorBody('#123456'), { backgroundColor: '#123456', foregroundColor: '#ffffff' });
+  const { request, calls } = fake([{ status: 200, data: { id: 'wim@x.be', summary: 'Wim', backgroundColor: '#123456', accessRole: 'owner' } }]);
+  const cal = await createGoogle(request).setCalendarColor('wim@x.be', '#123456');
   assert.equal(calls[0].method, 'PATCH');
   assert.equal(calls[0].path, 'users/me/calendarList/wim%40x.be');
   assert.deepEqual(calls[0].query, { colorRgbFormat: true });
-  assert.equal(cal.color, '#3f51b5');
+  assert.equal(cal.color, '#123456');
+});
+
+test("Google: Google's own calendar colours are read and written as Google Calendar shows them", async () => {
+  // 24 colours, each name once; the eleven event colours are among them with the same colour.
+  assert.equal(CALENDAR_COLORS.length, 24);
+  assert.equal(new Set(CALENDAR_COLORS.map(([n]) => n)).size, 24);
+  assert.deepEqual(CALENDAR_COLORS.map(([, , id]) => Number(id)).sort((a, b) => a - b), Array.from({ length: 24 }, (_, i) => i + 1));
+  for (const [name, c] of GOOGLE_COLORS) assert.equal(CALENDAR_COLORS.find(([n]) => n === name)[1], c, name);
+  // The API reports Peacock as the old #9fe1e7: Planner shows Google's #039BE5.
+  assert.equal(calendarFromGoogle({ id: 'a', backgroundColor: '#9fe1e7' }).color, '#039BE5');
+  assert.equal(calendarColorFromGoogle('#AC725E'), '#795548');
+  assert.equal(calendarColorFromGoogle('#123456'), '#123456');
+  // Picking Cocoa writes Google's own Cocoa (colorId 1), so Google shows it by name.
+  assert.deepEqual(calendarColorBody('#795548'), { colorId: '1', backgroundColor: '#ac725e', foregroundColor: '#1d1d1d' });
+  const { request, calls } = fake([{ status: 200, data: { id: 'wim@x.be', summary: 'Wim', colorId: '3', backgroundColor: '#f83a22', accessRole: 'owner' } }]);
+  const cal = await createGoogle(request).setCalendarColor('wim@x.be', '#D50000');
+  assert.deepEqual(calls[0].body, { colorId: '3', backgroundColor: '#f83a22', foregroundColor: '#1d1d1d' });
+  assert.equal(cal.color, '#D50000');
 });
 
 test('Google: an event with only the user as attendee has no guests', () => {

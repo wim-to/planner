@@ -377,7 +377,7 @@ function CalendarRows({ calendars }) {
             <span className="ellipsis">{c.name}</span>
           </label>
           <CalendarRole cal={c} />
-          <ColorPicker value={calColor(c.id)} label={t('settings.calColor', { name: c.name })} onChange={(color) => useStore.getState().setCalendarColor(c.id, color)} />
+          <ColorPicker calendar value={calColor(c.id)} label={t('settings.calColor', { name: c.name })} onChange={(color) => useStore.getState().setCalendarColor(c.id, color)} />
         </div>
       ))}
     </div>

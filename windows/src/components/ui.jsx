@@ -9,7 +9,7 @@ import {
 } from "@fluentui/react-icons";
 import { useStore } from "../store/useStore.js";
 import { intlLocale, translate } from "../i18n.js";
-import { GOOGLE_COLORS } from "../lib/settings.js";
+import { CALENDAR_COLORS, GOOGLE_COLORS } from "../lib/settings.js";
 import {
     clockText,
     clockTyped,
@@ -868,17 +868,20 @@ export function BrandMark({ size = 24 }) {
 export const capitalize = (s) =>
     s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 
-/** A colour from Google Calendar's palette, or any other colour. Shows the current colour. */
-export function ColorPicker({ value, onChange, label }) {
+/**
+ * A colour from Google Calendar's palette, or any other colour. Shows the current colour. A
+ * calendar (`calendar`) gets Google's 24 calendar colours, anything else its 11 event colours.
+ */
+export function ColorPicker({ value, onChange, label, calendar = false }) {
     const t = useT();
     const [open, setOpen] = useState(false);
     const [up, setUp] = useState(false);
     const ref = useRef(null);
     const toggle = () => {
-        // Open upward when the palette (about 220 px) would run past the bottom of the window.
+        // Open upward when the palette (about 220 px, 300 px with 24 colours) would run past the bottom of the window.
         if (!open && ref.current)
             setUp(
-                ref.current.getBoundingClientRect().bottom + 230 >
+                ref.current.getBoundingClientRect().bottom + (calendar ? 310 : 230) >
                     window.innerHeight,
             );
         setOpen(!open);
@@ -915,7 +918,7 @@ export function ColorPicker({ value, onChange, label }) {
                     role="radiogroup"
                     aria-label={label}
                 >
-                    {GOOGLE_COLORS.map(([name, c]) => (
+                    {(calendar ? CALENDAR_COLORS : GOOGLE_COLORS).map(([name, c]) => (
                         <button
                             key={c}
                             type="button"

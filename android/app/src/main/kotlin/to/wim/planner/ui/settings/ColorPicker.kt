@@ -58,16 +58,31 @@ fun googleColorLabel(key: String): Int = when (key) {
     "blueberry" -> R.string.color_blueberry
     "lavender" -> R.string.color_lavender
     "grape" -> R.string.color_grape
+    "radicchio" -> R.string.color_radicchio
+    "cherryBlossom" -> R.string.color_cherry_blossom
+    "pumpkin" -> R.string.color_pumpkin
+    "mango" -> R.string.color_mango
+    "citron" -> R.string.color_citron
+    "avocado" -> R.string.color_avocado
+    "pistachio" -> R.string.color_pistachio
+    "eucalyptus" -> R.string.color_eucalyptus
+    "cobalt" -> R.string.color_cobalt
+    "wisteria" -> R.string.color_wisteria
+    "amethyst" -> R.string.color_amethyst
+    "birch" -> R.string.color_birch
+    "cocoa" -> R.string.color_cocoa
     else -> R.string.color_graphite
 }
 
 /**
- * Google Calendar's eleven colours as swatches (named for screen readers), and "Andere kleur"
- * for any colour by hue or hex code. [allowDefault] offers the calendar's own colour (null).
+ * Google Calendar's colours as swatches (named for screen readers), and "Andere kleur" for any
+ * colour by hue or hex code: a [calendar] gets Google's 24 calendar colours, anything else its 11
+ * event colours. [allowDefault] offers the calendar's own colour (null).
  */
 @Composable
-fun ColorPicker(current: String?, onPick: (String?) -> Unit, onDismiss: () -> Unit, allowDefault: Boolean = true) {
-    val known = SettingsCodec.GOOGLE_COLORS.any { it.second.equals(current, true) }
+fun ColorPicker(current: String?, onPick: (String?) -> Unit, onDismiss: () -> Unit, allowDefault: Boolean = true, calendar: Boolean = false) {
+    val palette = if (calendar) SettingsCodec.CALENDAR_COLORS.map { it.key to it.color } else SettingsCodec.GOOGLE_COLORS
+    val known = palette.any { it.second.equals(current, true) }
     var custom by remember { mutableStateOf(current != null && !known) }
     var hex by remember { mutableStateOf(current?.uppercase() ?: SettingsCodec.DEFAULT_COLOR) }
     var hue by remember { mutableFloatStateOf(hueOf(hexColor(current))) }
@@ -83,7 +98,7 @@ fun ColorPicker(current: String?, onPick: (String?) -> Unit, onDismiss: () -> Un
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                SettingsCodec.GOOGLE_COLORS.forEach { (key, c) ->
+                palette.forEach { (key, c) ->
                     val name = stringResource(googleColorLabel(key))
                     Swatch(hexColor(c), !custom && c.equals(current, true), name) { onPick(c) }
                 }
