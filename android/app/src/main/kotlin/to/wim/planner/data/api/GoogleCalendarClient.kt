@@ -256,7 +256,8 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
                 return JsonObject(mapOf(
                     "colorId" to JsonPrimitive(own.id),
                     "backgroundColor" to JsonPrimitive(own.old.lowercase()),
-                    "foregroundColor" to JsonPrimitive("#1d1d1d"),
+                    // Only black or white: Google answers "Invalid foreground color" to the #1d1d1d of its colour list.
+                    "foregroundColor" to JsonPrimitive("#000000"),
                 ))
             }
             val hex = color.removePrefix("#").take(6).padEnd(6, '0')

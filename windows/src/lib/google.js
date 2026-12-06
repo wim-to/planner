@@ -150,10 +150,12 @@ export function calendarColorFromGoogle(color) {
  * The calendarList body for a colour. One of Google's 24 calendar colours is written as that
  * colour (its `colorId` and the old colour the API knows it by), so Google Calendar shows it under
  * its own name; any other colour as it is, with black or white text on it, whichever reads better.
+ * Google only takes black or white text: the #1d1d1d of its colour list is refused ("Invalid
+ * foreground color").
  */
 export function calendarColorBody(color) {
   const own = CALENDAR_COLORS.find(([, c]) => c.toLowerCase() === String(color).toLowerCase());
-  if (own) return { colorId: own[2], backgroundColor: own[3].toLowerCase(), foregroundColor: '#1d1d1d' };
+  if (own) return { colorId: own[2], backgroundColor: own[3].toLowerCase(), foregroundColor: '#000000' };
   const hex = String(color).replace('#', '');
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   const light = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179;
