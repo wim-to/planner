@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.ListReorder
+import to.wim.planner.data.model.NewKinds
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -506,7 +507,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             model = model,
             // A meeting gives the task its time: only tasks whose time Planner can write (Wim, 2026-12-04).
             // An event with a project offers that project's tasks.
-            tasks = model.data.tasks.filter { t -> model.taskVisible(t) && t.id !in linked && (eventProject == null || t.projectId == eventProject) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
+            tasks = NewKinds.linkPickable(model.data.tasks, linked, eventProject).filter { t -> model.taskVisible(t) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
             onPick = { t -> pickingMeeting = false; vm.planTask(t, Plan(existing.start, existing.end, false), existing.key) },
             onDismiss = { pickingMeeting = false },
         )
@@ -514,7 +515,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     if (picking) {
         TaskPicker(
             model = model,
-            tasks = model.data.tasks.filter { t -> model.taskVisible(t) && slotTasks.none { it.id == t.id } && (project == null || t.projectId == project) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
+            tasks = NewKinds.linkPickable(model.data.tasks, slotTasks.map { it.id }.toSet(), project).filter { t -> model.taskVisible(t) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
             onPick = { slotTasks.add(it); picking = false },
             onDismiss = { picking = false },
         )

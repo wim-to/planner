@@ -621,7 +621,9 @@ running entries as stopped (Toggl stops them itself).
   colour picked later in Google Calendar counts as the event's own. Which colour shows: the event's
   own colour, else its project's, else its calendar's (Planner's calendar colour or Google's). A
   slot keeps its project's colour. The linked-task picker of an event or slot with a project lists
-  only that project's tasks. Only the changed fields are written (a patch merges extended
+  only that project's tasks. The linked-task pickers (event, slot, timer) list only open tasks: a
+  completed task is never offered, but one that is already linked stays in the linked list
+  (Wim, 2026-12-06; `linkPickable`/`timerLinkable`, Android `NewKinds`). Only the changed fields are written (a patch merges extended
   properties key by key).
   **Slot description** (synced, every app reads it): `Tijdslot van de Planner`, `Project: <name>`,
   an empty line, `Taken:`, then per task `N. <title>` with its own length as ` (45 min)` when known
@@ -720,7 +722,7 @@ running entries as stopped (Toggl stops them itself).
   led by an icon as in the event editor);
   adding closes the form and confirms it in a snackbar (Windows/web: a toast), as making an
   appointment, a time slot or a timer does (Wim, 2026-12-05); a failure shows and keeps the form. Timer:
-  omschrijving, project (also Toggl projects), the linked task (a Notion task of the project,
+  omschrijving, project (also Toggl projects), the linked task (an open Notion task of the project,
   picked by title; its title fills an empty omschrijving; Wim, 2026-12-05), the day and its times,
   opdracht and extra fields (not for Toggl), filled with their default values; the same on every
   platform. The day and times are given the way an appointment's and a task's are (Wim,

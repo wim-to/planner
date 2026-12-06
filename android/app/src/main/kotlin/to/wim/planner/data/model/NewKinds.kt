@@ -55,7 +55,15 @@ object NewKinds {
 
     /** The tasks a new timer of [projectId] can be linked to: the project's Notion tasks (a time entry links only to a Notion page). */
     fun timerLinkable(tasks: List<Task>, projectId: String?): List<Task> =
-        if (projectId == null) emptyList() else tasks.filter { it.projectId == projectId && it.kind == SourceKind.NOTION }
+        if (projectId == null) emptyList() else tasks.filter { it.projectId == projectId && it.kind == SourceKind.NOTION && !it.done }
+
+    /**
+     * The tasks the + row of a slot's or event's tasks offers: open tasks only (Wim, 2026-12-06: completed
+     * ones made the list too long), not the ones already linked ([linkedIds]), and with a project only that
+     * project's. A completed task that is already linked stays in the linked list itself.
+     */
+    fun linkPickable(tasks: List<Task>, linkedIds: Set<String>, projectId: String?): List<Task> =
+        tasks.filter { !it.done && it.id !in linkedIds && (projectId == null || it.projectId == projectId) }
 
     /** The range a picked time stands for: one hour from [start], as a new event. */
     fun pickedRange(start: Long): Pair<Long, Long> = start to start + Dates.HOUR

@@ -83,6 +83,7 @@ import {
     deadlineHasTime,
     deadlineValue,
     initialKind,
+    linkPickable,
     offeredKinds,
     taskFieldDefs,
     taskTargets,
@@ -278,15 +279,10 @@ function TaskPicker({ exclude, onPick, label, projectId = null }) {
     // A slot or meeting gives the task its time: only tasks whose time Planner can write.
     const list = useMemo(
         () =>
-            Object.values(tasks)
-                .flatMap((v) => v.list)
-                .filter(
-                    (x) =>
-                        !exclude.includes(x.key) &&
-                        // An event or slot with a project offers that project's tasks.
-                        (!projectId || x.projectId === projectId) &&
-                        useStore.getState().planAccess(x) === "all",
-                ),
+            linkPickable(
+                Object.values(tasks).flatMap((v) => v.list),
+                { exclude, projectId },
+            ).filter((x) => useStore.getState().planAccess(x) === "all"),
         [tasks, exclude, projectId],
     );
     return (
