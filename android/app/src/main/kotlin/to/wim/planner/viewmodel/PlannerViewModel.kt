@@ -439,11 +439,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         setTasksDates(TaskDateFilter())
     }
 
-    /** Tijd's Wissen: projects and properties back at their start. */
+    /** Tijd's Wissen: projects, properties and an Aangepast period back at their start; the bar's toggle stays. */
     fun resetTimeFilters() {
         setTimeHidden(emptySet())
         setTimeFilter(emptyMap())
-        setTimePeriod(TimePeriod())
+        if (TimePeriods.changed(_view.value.timePeriod)) setTimePeriod(TimePeriod())
     }
 
     /** The calendar filter's Wissen: every calendar of [calendarIds] and every project shown again. */

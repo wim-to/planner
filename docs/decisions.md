@@ -1704,6 +1704,15 @@ project; it is not on the Play Store and is installed from the release with adb 
 - The phone's own timer notification is not bridged to the watch (Android doesn't bridge ongoing
   notifications), so the watch shows its own ongoing notification while a timer runs.
 
+## 2026-12-06: Tijd's period toggles back on the tab, Zonder deadline by planning
+
+- Wim asked for Deze week, Deze maand and Altijd as visible toggles on Tijd again (they moved into
+  Tijd's filter on 2026-12-05, PR #128). They are a segmented control (Windows/web) and a connected
+  button group (Android) on Tijd's bar. Aangepast, two chosen days, stays in Tijd's filter; there is
+  one period on the device, so the two never disagree. Only Aangepast counts as a filter (the dot,
+  Wissen).
+- Taken's Zonder deadline group sorts by planning: planned tasks first by day and time, then the
+  unplanned ones.
 ## 2026-12-06: Widget tick circle is only a mark; widget buttons are at least 48dp
 
 Wim, 2026-12-06, the same day: "Ik vind ook dat dat rondje op de widget veel te klein is om
