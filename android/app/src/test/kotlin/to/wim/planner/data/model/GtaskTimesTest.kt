@@ -246,7 +246,7 @@ class GtaskTimesTest {
             task("pubTest", "Test", planWhere = TaskDates.SERVICE).copy(serviceDate = "2026-12-04"),
             task("apiT", "Tandarts", planWhere = TaskDates.SERVICE).copy(serviceDate = "2027-09-01"),
         )
-        val out = GtaskTimes.googleOnlyTasks(list, times)
+        val out = GtaskTimes.googleOnlyTasks(list, times, "L")
         assertEquals(
             listOf(
                 listOf("a2", "Afval", "2026-12-06T00:00:00.000Z"),
@@ -254,17 +254,40 @@ class GtaskTimesTest {
             out.map { listOf(it.s("id"), it.s("title"), it.s("due")) },
         )
         assertTrue(out.all { it.b("gOnly") == true && it.s("status") == "needsAction" })
-        // Nothing the API gave to go by: the only list Google has, else nothing.
-        assertEquals(1, GtaskTimes.googleOnlyTasks(emptyList(), mapOf("a" to GttEntry("a", title = "A", list = "L", date = "2026-12-06", recurring = true, series = "S"))).size)
+        // Without the list id (Google's ids in another form): the list holding the source's own tasks.
+        assertEquals(listOf("a2"), GtaskTimes.googleOnlyTasks(list, times, "other-form").map { it.s("id") })
+        // An empty list of this account: its repeating tasks.
+        assertEquals(1, GtaskTimes.googleOnlyTasks(emptyList(), mapOf("a" to GttEntry("a", title = "A", list = "L", date = "2026-12-06", recurring = true, series = "S")), "L").size)
         // A single task the Tasks API no longer gives was deleted: it never comes back.
-        assertEquals(0, GtaskTimes.googleOnlyTasks(emptyList(), mapOf("a" to GttEntry("a", title = "A", list = "L", date = "2026-12-06"))).size)
-        assertEquals(0, GtaskTimes.googleOnlyTasks(emptyList(), times).size)
-        assertEquals(emptyList<Any>(), GtaskTimes.googleOnlyTasks(list, null))
+        assertEquals(0, GtaskTimes.googleOnlyTasks(emptyList(), mapOf("a" to GttEntry("a", title = "A", list = "L", date = "2026-12-06")), "L").size)
+        assertEquals(emptyList<Any>(), GtaskTimes.googleOnlyTasks(list, null, "L"))
+    }
+
+    @Test
+    fun `two Google accounts - Google Tasks times of one account never show in the other account's list`() {
+        // Google Tasks times are connected for the personal account (list P); the work project's list
+        // W is on another Google account (2026-12-06: the work project showed the personal "Afval").
+        val times = listOf(
+            GttEntry("a1", raw = "ra1", title = "Afval (rest, pmd)", list = "P", date = "2026-12-06", time = "20:00", at = at(2026, 12, 6, 20, 0), recurring = true, series = "S1"),
+            GttEntry("b1", raw = "rb1", title = "Boodschappen", list = "P", date = "2026-12-07", time = "10:00", at = at(2026, 12, 7, 10, 0)),
+        ).associateBy { it.id }
+        // The work list is empty, or has only its own tasks: none of the personal tasks come in.
+        assertEquals(emptyList<Any>(), GtaskTimes.googleOnlyTasks(emptyList(), times, "W"))
+        val own = task("w1", "Rapport", planWhere = TaskDates.SERVICE).copy(listId = "W", serviceDate = "2026-12-08")
+        assertEquals(emptyList<Any>(), GtaskTimes.googleOnlyTasks(listOf(own), times, "W"))
+        // A work task with the same title and day gets no time, deadline or repeat of the personal one.
+        val index = GtaskTimes.index(times)
+        val work = task("w2", "Boodschappen", planWhere = TaskDates.SERVICE).copy(listId = "W", serviceDate = "2026-12-07")
+        assertNull(GtaskTimes.googleEntry(index, work, "2026-12-07"))
+        assertSame(work, GtaskTimes.withGoogleTime(work, index, zone))
+        // The personal list still gets its own.
+        assertEquals(listOf("a1"), GtaskTimes.googleOnlyTasks(emptyList(), times, "P").map { it.s("id") })
+        assertEquals("10:00", GtaskTimes.googleEntry(index, work.copy(listId = "P"), "2026-12-07")?.time)
     }
 
     @Test
     fun `a google-only task is read as a Google Tasks task that Planner only plans`() {
-        val o = GtaskTimes.googleOnlyTasks(emptyList(), mapOf("a" to GttEntry("a", title = "A", list = "L", date = "2026-12-06", recurring = true, series = "S"))).single()
+        val o = GtaskTimes.googleOnlyTasks(emptyList(), mapOf("a" to GttEntry("a", title = "A", list = "L", date = "2026-12-06", recurring = true, series = "S")), "L").single()
         val t = GoogleTasks.parseTask(o, "L", GoogleTasksSource("L", "Lijst"), "p", null)!!
         assertTrue(t.gOnly)
         assertEquals("gtasks:a", t.id)

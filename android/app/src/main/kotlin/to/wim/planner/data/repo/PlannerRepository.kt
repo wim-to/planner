@@ -2673,7 +2673,7 @@ class PlannerRepository(
     /** A Google Tasks source's tasks that the Tasks API leaves out (repeating ones), as Planner tasks. */
     private fun googleOnlyOf(list: List<Task>, src: GoogleTasksSource, projectId: String, plans: Map<String, PlanValues>): List<Task> {
         val times = gttTasks() ?: return emptyList()
-        return GtaskTimes.googleOnlyTasks(list, times).mapNotNull { gtaskOf(it, src, projectId, plans) }
+        return GtaskTimes.googleOnlyTasks(list, times, src.id).mapNotNull { gtaskOf(it, src, projectId, plans) }
     }
 
     /** The Google Tasks tasks only Google's sync service shows, again after reading Google's times. */

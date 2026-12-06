@@ -139,7 +139,7 @@ let gttTimes = null;
 /** A Google Tasks source's tasks that the Tasks API leaves out (repeating ones), as Planner tasks. */
 function googleOnlyOf(list, src, p, plans) {
   if (!gttTimes) return [];
-  return googleOnlyTasks(list, gttTimes)
+  return googleOnlyTasks(list, gttTimes, src.id)
     .map((x) => taskFromGoogleTasks(x, { projectId: p.id, listId: src.id, listName: src.title, plans }))
     .map((x) => withGoogleTime(withDateModel(x, sourceDateModel(src), plans), gttIndex));
 }
