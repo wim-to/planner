@@ -1,5 +1,15 @@
 # Technical decisions
 
+## 2026-12-06: Widget lists keep their scroll position (fixed row ids)
+
+Wim saw the Planning widget jump back to the top while he scrolled, around a refresh. A widget
+list that is drawn again only returns to its place when its rows have stable ids of 0 or more
+(Android's `AbsListView` saves the first row's id and restores only a non-negative one; Glance's
+docs say the same about `itemId`). The rows had none (Glance counts them, negative) or task ids
+from `hashCode` (negative for half of them). Every row of the three scrolling widget lists now
+gets an id from its own key (`WidgetData.ListIds`, a 64-bit hash, never negative, a repeat
+numbered).
+
 ## 2026-12-06: Timers pick their day and times as tasks do; an end saves the time; one required mark
 
 Wim: "Zouden we voor timers niet dezelfde manier van datum, begin en eindtijd gebruiken? En bij het
