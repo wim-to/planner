@@ -523,15 +523,17 @@ private fun InnerTasks(a: AgendaItem, settings: PlannerSettings) {
 
 /** Days with their items under a heading each (today without one), or a line saying nothing is planned. */
 @Composable
-private fun DayList(days: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalDate, now: Long, settings: PlannerSettings, tail: (androidx.glance.appwidget.lazy.LazyListScope.() -> Unit)? = null) {
+private fun DayList(days: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalDate, now: Long, settings: PlannerSettings, tail: (androidx.glance.appwidget.lazy.LazyListScope.(WidgetData.ListIds) -> Unit)? = null) {
     val ctx = LocalContext.current
+    val ids = WidgetData.ListIds()
     LazyColumn {
-        if (days.isEmpty()) item { Muted(ctx.getString(R.string.widget_planning_empty)) }
+        if (days.isEmpty()) item(ids.id("empty")) { Muted(ctx.getString(R.string.widget_planning_empty)) }
         days.forEachIndexed { i, (d, items) ->
-            if (d != today) item { DayHeading(d, today, i == 0) }
-            items(items.size) { j -> AgendaLine(items[j], now, settings) }
+            if (d != today) item(ids.id("day:$d")) { DayHeading(d, today, i == 0) }
+            val rowIds = items.map { ids.id("item:$d:${it.key}") }
+            items(items.size, itemId = { rowIds[it] }) { j -> AgendaLine(items[j], now, settings) }
         }
-        tail?.invoke(this)
+        tail?.invoke(this, ids)
     }
 }
 
@@ -672,12 +674,13 @@ internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: L
             Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), sub = weekSub(today, settings))
             Spacer(GlanceModifier.height(6.dp))
             if (!PlanningColumns.twoColumns(size.width.value)) {
-                DayList(days, today, now, settings) {
-                    item { DueHeading(top = false, count = count) }
-                    if (due.isEmpty()) item { Muted(ctx.getString(R.string.widget_no_due)) }
+                DayList(days, today, now, settings) { ids ->
+                    item(ids.id("due")) { DueHeading(top = false, count = count) }
+                    if (due.isEmpty()) item(ids.id("due:none")) { Muted(ctx.getString(R.string.widget_no_due)) }
                     due.forEach { g ->
-                        if (g.group == DeadlineGroup.Late) item { GroupHead(Format.group(ctx.resources, g.group), g.open.size, late = true, top = false) }
-                        items(g.open, itemId = { it.id.hashCode().toLong() }) { t -> TaskRow(t, settings, run) }
+                        if (g.group == DeadlineGroup.Late) item(ids.id("group:${g.group}")) { GroupHead(Format.group(ctx.resources, g.group), g.open.size, late = true, top = false) }
+                        val rowIds = g.open.map { ids.id("task:${it.id}") }
+                        items(g.open.size, itemId = { rowIds[it] }) { j -> TaskRow(g.open[j], settings, run) }
                     }
                 }
             } else {
@@ -741,10 +744,12 @@ internal fun TasksContent(st: PlannerState, settings: PlannerSettings, now: Long
             Header(ctx.getString(R.string.tasks), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), count = groups.sumOf { it.open.size })
             Spacer(GlanceModifier.height(4.dp))
             if (groups.isEmpty()) Muted(ctx.getString(R.string.tasks_empty))
+            val ids = WidgetData.ListIds()
             LazyColumn {
                 groups.forEachIndexed { i, g ->
-                    item { GroupHead(Format.group(ctx.resources, g.group), g.open.size, g.group == DeadlineGroup.Late, top = i == 0) }
-                    items(g.open, itemId = { it.id.hashCode().toLong() }) { t -> TaskRow(t, settings, run) }
+                    item(ids.id("group:${g.group}")) { GroupHead(Format.group(ctx.resources, g.group), g.open.size, g.group == DeadlineGroup.Late, top = i == 0) }
+                    val rowIds = g.open.map { ids.id("task:${it.id}") }
+                    items(g.open.size, itemId = { rowIds[it] }) { j -> TaskRow(g.open[j], settings, run) }
                 }
             }
         }

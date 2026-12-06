@@ -120,6 +120,11 @@ month days, week numbers) is in `data/model/WidgetData.kt`, unit tested.
 
 A tap on a widget's title opens the app.
 
+The scrolling lists (Planning, Agenda en taken and Taken when narrow) give every row a fixed id
+(`WidgetData.ListIds`: a day heading by its date, an item by day and key, a task by its id,
+never negative). Android brings a widget list back to where it was scrolled after a redraw only
+when the rows have such ids; with Glance's own ids the list jumped back to the top on a refresh.
+
 Every widget shows the coming days whatever the app has open (see "The coming days" above).
 
 ## Data storage
