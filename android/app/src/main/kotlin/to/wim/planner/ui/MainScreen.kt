@@ -186,6 +186,7 @@ import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.repo.Notice
 import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.calendar.MiniMonth
+import to.wim.planner.ui.calendar.MiniMonthLayout
 import to.wim.planner.ui.calendar.MonthView
 import to.wim.planner.ui.calendar.ScheduleView
 import to.wim.planner.ui.calendar.TimeGrid
@@ -564,6 +565,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         MiniMonth(
                             view.anchor, today, settings.weekStart, onPick = { vm.setAnchor(it); monthOpen = false },
                             modifier = Modifier.heightIn(max = monthMax).verticalScroll(rememberScrollState()),
+                            range = remember(view.view, view.anchor, settings.weekStart) { MiniMonthLayout.shownRange(view.view, view.anchor, settings.weekStart) },
                             dots = { d -> DayDots.colors(Dates.startOfDay(d, zone), Dates.startOfDay(d.plusDays(1), zone), dotItems, { it.first }, { it.second }, { it.third }) },
                         )
                     }

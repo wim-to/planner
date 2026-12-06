@@ -16,7 +16,7 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 ## 2. The calendar
 
 - Three tabs at the top (on a phone, at the bottom): **Kalender**, **Taken** and **Tijd**. The running timer shows on every tab.
-- **Dag**, **3 dagen**, **Week**, **Maand**, **Planning** at the top (on a phone, a list). **Vandaag** and the arrows move through time. Click the period title to fold out a month (not in Maand, which already shows it) and pick a day. On a phone, Taken folds down to its tabs while the month is open; tap Taken or Tijd to open it again.
+- **Dag**, **3 dagen**, **Week**, **Maand**, **Planning** at the top (on a phone, a list). **Vandaag** and the arrows move through time. Click the period title to fold out the months (not in Maand, which already shows it) and pick a day: as many months side by side as the window is wide, starting with the month you are in. Today has a ring, the chosen day is filled and the days on screen (the week, the three days) lie on a band. On a phone, Taken folds down to its tabs while the month is open; tap Taken or Tijd to open it again.
 - **Planning** lists the days from the chosen day, like Google Calendar's schedule; scroll down or up and it keeps going. Longer appointments are taller. Days without anything are left out.
 - Appointments show an icon for their kind: a plain appointment, a meeting with guests, or a time slot with its tasks listed.
 - Click an appointment to open it on the right: change the title, time and calendar, answer an invitation (**Ja**, **Nee**, **Misschien**), or **Deelnemen** to join the video call. Drag it to move it to another time or day.
@@ -88,7 +88,7 @@ The Android app works like the website and Windows, with these differences:
 - **Plan a task:** touch and hold it, then drag it into the calendar, onto a time slot or meeting, or
   back onto Tasks. A task inside a slot or meeting can be dragged out the same way.
 - **Another day or week:** swipe the calendar left or right, or tap the month at the top to fold
-  out a month and tap a day (Taken folds down while it is open; not in the month view, which is the month already). The ☰ button opens the menu with the views (Dag, 3 dagen, Week, Maand,
+  out the months (one on a phone, more on a tablet or a phone turned sideways) and tap a day (Taken folds down while it is open; not in the month view, which is the month already). The ☰ button opens the menu with the views (Dag, 3 dagen, Week, Maand,
   Planning), calendars and projects.
 - **Month view:** each day shows as many items as fit, then **+N meer**; tap a day to open it in
   Dag or Planning (whichever you used last), and Back to return to the month. Drag a

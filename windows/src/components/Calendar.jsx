@@ -47,6 +47,12 @@ import { BlockMenu } from "./BlockMenu.jsx";
 import { hourLabel } from "../lib/format.js";
 import { defaultView } from "../lib/settings.js";
 import { linesThatFit, weekLayout } from "../lib/monthCells.js";
+import {
+    bandPart,
+    monthsThatFit,
+    shownMonths,
+    shownRange,
+} from "../lib/miniMonths.js";
 
 /** Pixels: the height of a task with no end, and the least height of any block (one line of text). */
 const NO_END_ROW = 20;
@@ -1401,10 +1407,13 @@ function ScheduleItem({ block, day, t }) {
 }
 
 /**
- * The month folded out under the period title, as in Google Calendar: a click on a day goes there
- * and folds it back; the arrows, the mouse wheel (or a sideways trackpad swipe) and PageUp /
- * PageDown show another month. Six weeks, so it keeps its height. Under each day up to three dots
- * in the colours of that day's events and planned tasks.
+ * The months folded out under the period title, as in Google Calendar: as many side by side as the
+ * width allows, from one on a narrow window up to six (Wim, 2026-12-06), the first one the month
+ * of the chosen day. A click on a day goes there and folds it back; the arrows, the mouse wheel
+ * over the months (or a sideways trackpad swipe) and PageUp / PageDown move one month. Six weeks
+ * each, so it keeps its height. Today has a ring, the chosen day is filled and the days the
+ * calendar shows (the week, the three days) lie on a band. Under each day up to three dots in the
+ * colours of that day's events and planned tasks.
  */
 function MiniMonth() {
     const open = useStore(
@@ -1422,6 +1431,9 @@ function MiniMonthBody({ anchor }) {
     const toggleMonth = useStore((s) => s.toggleMonth);
     const setAnchor = useStore((s) => s.setAnchor);
     const weekStart = useStore((s) => s.settings.weekStart);
+    const view = useStore(
+        (s) => s.device.view || defaultView(s.settings.view, window.innerWidth),
+    );
     const now = useStore((s) => s.now);
     const locale = useLocale();
     const t = useT();
@@ -1431,14 +1443,48 @@ function MiniMonthBody({ anchor }) {
         const a = parseYMD(anchor);
         return new Date(a.getFullYear(), a.getMonth(), 1);
     });
-    const days = useMemo(
-        () => viewRange("month", month, weekStart).days.slice(0, 42),
-        [month, weekStart],
+    // How many months fit: measured before the first paint, again when the window changes size.
+    const box = useRef(null);
+    const [count, setCount] = useState(1);
+    useLayoutEffect(() => {
+        const el = box.current;
+        if (!el) return undefined;
+        const fit = () => {
+            const cs = getComputedStyle(el);
+            const inner =
+                el.clientWidth -
+                parseFloat(cs.paddingLeft) -
+                parseFloat(cs.paddingRight);
+            const one = el.querySelector(".mini-one");
+            setCount(monthsThatFit(inner, one ? one.offsetWidth : undefined));
+        };
+        fit();
+        if (typeof ResizeObserver === "undefined") return undefined;
+        const ro = new ResizeObserver(fit);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
+    const months = useMemo(
+        () =>
+            shownMonths(month, count).map((m) => ({
+                month: m,
+                days: viewRange("month", m, weekStart).days.slice(0, 42),
+            })),
+        [month, count, weekStart],
+    );
+    const range = useMemo(
+        () => shownRange(view, parseYMD(anchor), weekStart),
+        [view, anchor, weekStart],
     );
     const todayKey = ymd(new Date(now));
     const dots = useMemo(
-        () => dotColorsByDay(days, data, colors.blockColor),
-        [days, data, colors],
+        () =>
+            dotColorsByDay(
+                months.flatMap((m) => m.days),
+                data,
+                colors.blockColor,
+            ),
+        [months, data, colors],
     );
     const step = (dir) =>
         setMonth((m) => new Date(m.getFullYear(), m.getMonth() + dir, 1));
@@ -1463,59 +1509,102 @@ function MiniMonthBody({ anchor }) {
     };
     return (
         <div
+            ref={box}
             className="mini-month"
             role="group"
             aria-label={t("view.chooseDate")}
             aria-keyshortcuts="PageUp PageDown"
-            onWheel={onWheel}
             onKeyDown={onKeyDown}
         >
-            <div className="mini-head">
-                <span className="mini-title">
-                    {month.toLocaleDateString(locale, {
-                        month: "long",
-                        year: "numeric",
-                    })}
-                </span>
-                <IconButton
-                    label={t("view.prevMonth")}
-                    onClick={() => step(-1)}
-                >
-                    <ChevronLeft20Regular />
-                </IconButton>
-                <IconButton label={t("view.nextMonth")} onClick={() => step(1)}>
-                    <ChevronRight20Regular />
-                </IconButton>
-            </div>
-            <div className="mini-grid">
-                {days.slice(0, 7).map((d) => (
-                    <span
-                        key={`h${weekday(d, weekStart)}`}
-                        className="mini-dname"
-                    >
-                        {d.toLocaleDateString(locale, { weekday: "narrow" })}
-                    </span>
-                ))}
-                {days.map((d) => (
-                    <button
-                        type="button"
-                        key={ymd(d)}
-                        className={`mini-day ${d.getMonth() !== month.getMonth() ? "other" : ""} ${ymd(d) === todayKey ? "today" : ""} ${ymd(d) === anchor ? "sel" : ""}`}
-                        aria-pressed={ymd(d) === anchor}
-                        aria-label={d.toLocaleDateString(locale, {
-                            weekday: "long",
-                            day: "numeric",
-                            month: "long",
-                        })}
-                        onClick={() => (setAnchor(d), toggleMonth())}
-                    >
-                        <span className="mini-num">{d.getDate()}</span>
-                        <span className="mini-dots" aria-hidden="true">
-                            {(dots[ymd(d)] || []).map((c) => (
-                                <i key={c} style={{ "--c": c }} />
+            <div className="mini-months" onWheel={onWheel}>
+                {months.map(({ month: m, days }, i) => (
+                    <div className="mini-one" key={ymd(m)}>
+                        <div className="mini-head">
+                            <span className="mini-title">
+                                {m.toLocaleDateString(locale, {
+                                    month: "long",
+                                    year: "numeric",
+                                })}
+                            </span>
+                            {i === months.length - 1 && (
+                                <>
+                                    <IconButton
+                                        label={t("view.prevMonth")}
+                                        onClick={() => step(-1)}
+                                    >
+                                        <ChevronLeft20Regular />
+                                    </IconButton>
+                                    <IconButton
+                                        label={t("view.nextMonth")}
+                                        onClick={() => step(1)}
+                                    >
+                                        <ChevronRight20Regular />
+                                    </IconButton>
+                                </>
+                            )}
+                        </div>
+                        <div className="mini-grid">
+                            {days.slice(0, 7).map((d) => (
+                                <span
+                                    key={`h${weekday(d, weekStart)}`}
+                                    className="mini-dname"
+                                >
+                                    {d.toLocaleDateString(locale, {
+                                        weekday: "narrow",
+                                    })}
+                                </span>
                             ))}
-                        </span>
-                    </button>
+                            {days.map((d, j) => {
+                                const key = ymd(d);
+                                const band = bandPart(days, j, range);
+                                const cls = [
+                                    "mini-day",
+                                    d.getMonth() !== m.getMonth() && "other",
+                                    key === todayKey && "today",
+                                    key === anchor && "sel",
+                                    band && "band",
+                                    band?.start && "band-start",
+                                    band?.end && "band-end",
+                                ]
+                                    .filter(Boolean)
+                                    .join(" ");
+                                return (
+                                    <button
+                                        type="button"
+                                        key={key}
+                                        className={cls}
+                                        aria-pressed={key === anchor}
+                                        aria-label={d.toLocaleDateString(
+                                            locale,
+                                            {
+                                                weekday: "long",
+                                                day: "numeric",
+                                                month: "long",
+                                            },
+                                        )}
+                                        onClick={() => (
+                                            setAnchor(d), toggleMonth()
+                                        )}
+                                    >
+                                        <span className="mini-num">
+                                            {d.getDate()}
+                                        </span>
+                                        <span
+                                            className="mini-dots"
+                                            aria-hidden="true"
+                                        >
+                                            {(dots[key] || []).map((c) => (
+                                                <i
+                                                    key={c}
+                                                    style={{ "--c": c }}
+                                                />
+                                            ))}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
                 ))}
             </div>
         </div>

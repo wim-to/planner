@@ -62,7 +62,7 @@ Google account, and the two synced documents.
   Alle afspraken". "This and following" ends the old series just before the instance (RRULE UNTIL)
   and starts a new one with the same rule.
 - **Undo:** moving or deleting an event and saving a task show a snackbar with Undo for 6 seconds.
-- **Moving around:** tap the month in the top bar to fold out a month (`ui/calendar/MiniMonth.kt`)
+- **Moving around:** tap the month in the top bar to fold out the months (`ui/calendar/MiniMonth.kt`; as many side by side as fit, `MiniMonthLayout.kt`, with a band under the days on screen)
   and tap a day to go there. The view (Dag, 3 dagen, Week, Maand, Planning: `ui/calendar/ScheduleView.kt`) is chosen in the menu, or on a wide screen (tablet, unfolded phone) with the
   segmented buttons in the top bar.
 - **Time:** the menu's **Tijd** opens Recent (the last 15 stopped entries, with ▶) and, when more

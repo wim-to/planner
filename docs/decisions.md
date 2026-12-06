@@ -1795,3 +1795,14 @@ event's own colour and Windows/web ignored the event's colour; both now follow G
 - Niet ingepland is its own value, not the date filter's Planning + Zonder datum: it also keeps tasks
   whose planning ended before today (they need planning again, as the Taken widget already counted
   them), and it combines with a deadline range ("unplanned, due this week").
+## 2026-12-06: Several months side by side in the date picker
+
+- **What:** the months that fold out under the period title show as many months side by side as
+  the width allows, at most six: one on a phone or a narrow window, three or four on a normal PC
+  window (Windows/web `lib/miniMonths.js`, Android `MiniMonthLayout.kt`). The first is the month of
+  the chosen day; the arrows move one month. Today keeps its ring, the chosen day stays filled, and
+  the days the calendar shows in Week and 3 dagen lie on a band.
+- **Why:** Wim (2026-12-06): "Hier zou je wel minstens drie maanden kunnen tonen, nee? Hou wel
+  rekening met verschillende venstergroottes." One month sat alone in a wide empty panel.
+- **Rejected:** a fixed three months (too wide for a narrow window), and the chosen month in the
+  middle (the months ahead are what people plan in).
