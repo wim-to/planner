@@ -185,6 +185,12 @@ switch on Android 12+ (device-only, off by default).
   the time entries on a task's screen: the title over the project's dot and name, then remove (×)
   and the drag handle at the row's end; a lifted row takes surfaceContainerHighest. The task picker behind "Taak toevoegen" / "Taak koppelen" shows each task's
   project dot, project and planning, as Taken does.
+- Linked lists (a slot's tasks, an event's tasks; on Windows and the website also a task's time
+  entries) are one block under a Title Small heading without a place icon: the rows, then as the
+  last row a list item led by a + in the primary colour ("Taak toevoegen", "Taak koppelen"). Empty,
+  the block holds only that + row, never a "Nog geen taken." line. Android: `LinkedSection` and
+  `AddRow` in Common.kt; Windows/web: `LinkedSection` in Panels.jsx. Rule tests on both apps keep
+  every list on it.
 - A task row in Taken (Android and Windows/web, after the calendar-check icon, no words) shows its planning as the day with start and end ("za 5 dec 10:00–11:00", only
   the start for a task that keeps no end); the project, deadline and planning wrap onto a second
   line when they don't fit, so the project's name is never cut to nothing.

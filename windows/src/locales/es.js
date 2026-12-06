@@ -225,17 +225,14 @@ export default {
   'slot.mergeHint': 'Juntar en una franja',
   'slot.title': 'Franja horaria',
   'slot.unknownTask': 'Tarea desconocida',
-  'slot.chooseTask': 'Elige una tarea',
   'slot.noProject': 'Sin proyecto',
   'slot.tasks': 'Tareas de esta franja horaria',
   'slot.up': 'Subir',
   'slot.down': 'Bajar',
   'slot.remove': 'Quitar de la franja horaria',
-  'slot.empty': 'Aún no hay tareas. Añade una abajo o arrastra una tarea a esta franja horaria en el calendario.',
   'slot.add': 'Añadir tarea',
 
   'meeting.tasks': 'Tareas de este evento',
-  'meeting.empty': 'Aún no hay tareas vinculadas.',
   'meeting.add': 'Vincular tarea',
 
   'timer.noConfig': 'Este proyecto no tiene registro de tiempo. Configúralo en Ajustes, Proyectos.',

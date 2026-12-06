@@ -34,7 +34,6 @@ import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.WorkOutline
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragIndicator
@@ -61,7 +60,6 @@ import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.ListReorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Checkbox
 import androidx.compose.ui.semantics.role
@@ -138,8 +136,7 @@ import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.PlainField
 import androidx.compose.material.icons.rounded.Search
 import to.wim.planner.ui.components.SheetRow
-import to.wim.planner.ui.components.Place
-import to.wim.planner.ui.components.SectionTitle
+import to.wim.planner.ui.components.LinkedSection
 import to.wim.planner.ui.components.TimeText
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.viewmodel.PlannerViewModel
@@ -370,7 +367,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         }
         FormDivider()
         if (isSlot) {
-            SlotTasks(slotTasks, saved = existing != null, model = model, onOpenTask = onOpenTask, onAdd = { picking = true })
+            SlotTasks(slotTasks, model = model, onOpenTask = onOpenTask, onAdd = { picking = true })
         } else {
             TileGroup {
             if (writable.isNotEmpty() && (existing == null || canEdit)) {
@@ -422,16 +419,15 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             }
             if (existing != null && !existing.allDay && !model.isSlot(existing)) {
                 // The tasks linked to this event live in Planner's own synced storage (any timed event, as a meeting).
-                SectionTitle(stringResource(R.string.meeting_tasks), place = Place.PLANNER)
                 val kids = model.state.membership.members[existing.key].orEmpty()
-                if (kids.isEmpty()) TaskListEmpty(stringResource(R.string.meeting_no_tasks))
                 val up = stringResource(R.string.move_up)
                 val down = stringResource(R.string.move_down)
                 var dragging by remember { mutableIntStateOf(-1) }
                 var offset by remember { mutableFloatStateOf(0f) }
                 // A row and the 2dp gap to the next one.
                 val rowPx = with(LocalDensity.current) { (TaskRowHeight + 2.dp).toPx() }
-                if (kids.isNotEmpty()) TileGroup {
+                // Linking here does what dropping a task on the meeting does.
+                LinkedSection(stringResource(R.string.meeting_tasks), stringResource(R.string.meeting_link_task), onAdd = { pickingMeeting = true }) {
                 val tile = LocalTileColor.current
                 kids.forEachIndexed { i, t ->
                     key(t.id) {
@@ -469,12 +465,6 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                         )
                     }
                 }
-                }
-                // Linking here does what dropping a task on the meeting does.
-                TextButton(onClick = { pickingMeeting = true }, modifier = Modifier.padding(start = 20.dp)) {
-                    Icon(Icons.Rounded.Add, null, Modifier.size(ButtonDefaults.IconSize))
-                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                    Text(stringResource(R.string.meeting_link_task))
                 }
             }
         }
@@ -621,20 +611,18 @@ internal fun <T> MultiMenuRow(
 
 /**
  * A time slot's tasks in their order: list rows with the drag handle (drag to reorder; move up and
- * down are accessibility actions), the project's colour, the title and Remove; then "Taak
- * toevoegen". Empty, a new slot only says so; a saved one also says a task can be dragged onto it.
+ * down are accessibility actions), the project's colour, the title and Remove; then the "Taak
+ * toevoegen" row of [LinkedSection].
  */
 @Composable
-private fun SlotTasks(slotTasks: MutableList<Task>, saved: Boolean, model: CalendarModel, onOpenTask: (Task) -> Unit, onAdd: () -> Unit) {
-    SectionTitle(stringResource(R.string.slot_tasks))
-    if (slotTasks.isEmpty()) TaskListEmpty(stringResource(if (saved) R.string.slot_no_tasks_saved else R.string.slot_no_tasks_new))
+private fun SlotTasks(slotTasks: MutableList<Task>, model: CalendarModel, onOpenTask: (Task) -> Unit, onAdd: () -> Unit) {
     var dragging by remember { mutableIntStateOf(-1) }
     var offset by remember { mutableFloatStateOf(0f) }
     // A row and the 2dp gap to the next one.
     val rowPx = with(LocalDensity.current) { (TaskRowHeight + 2.dp).toPx() }
     val up = stringResource(R.string.move_up)
     val down = stringResource(R.string.move_down)
-    if (slotTasks.isNotEmpty()) TileGroup {
+    LinkedSection(stringResource(R.string.slot_tasks), stringResource(R.string.slot_add_task), onAdd = onAdd) {
     val tile = LocalTileColor.current
     slotTasks.forEachIndexed { i, t ->
         key(t.id) {
@@ -673,26 +661,10 @@ private fun SlotTasks(slotTasks: MutableList<Task>, saved: Boolean, model: Calen
         }
     }
     }
-    TextButton(onClick = onAdd, modifier = Modifier.padding(start = 20.dp)) {
-        Icon(Icons.Rounded.Add, null, Modifier.size(ButtonDefaults.IconSize))
-        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-        Text(stringResource(R.string.slot_add_task))
-    }
 }
 
 /** A slot's or an event's task rows: a two-line list row (design.md), plus a 2dp gap between them. */
 private val TaskRowHeight = 72.dp
-
-/** "Nog geen taken." under a slot's or an event's task heading, lined up with the heading. */
-@Composable
-private fun TaskListEmpty(text: String) {
-    Text(
-        text,
-        Modifier.padding(start = 32.dp, end = 32.dp, bottom = 8.dp),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
 
 /**
  * One task of a time slot or an event, in the same row for both and in the look of the time
