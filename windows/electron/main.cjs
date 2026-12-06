@@ -323,8 +323,8 @@ function trayAction(id) {
   }
   showWindow();
   if (id === 'mini') setMini(true);
-  // A new event, task or the Taken tab needs the full window, not the mini timer.
-  if (id === 'new-event' || id === 'new-task' || id === 'tasks') setMini(false);
+  // Planner openen, a new event, task or the Taken tab needs the full window, not the mini timer.
+  if (id === 'open' || id === 'new-event' || id === 'new-task' || id === 'tasks') setMini(false);
   if (WINDOW_ACTIONS.includes(id)) mainWindow?.webContents.send('tray:action', id);
 }
 

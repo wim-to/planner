@@ -1062,14 +1062,17 @@ running entries as stopped (Toggl stops them itself).
      RSVPs) and an "Deelnemen" button for hangoutLink / conferenceData entry points.
   7. Windows: tray icon with the running timer (the icon takes the running project's colour, as
      in Time Tracker), "Start bij aanmelden" setting, automatic updates (electron-updater from
-     GitHub releases, as Time Tracker). Left click opens Planner. The menu (Wim, 2026-12-05):
-     the running timer as a greyed line ("Offerte · 1:05", its description or "Timer loopt") with
-     Timer stoppen, or Timer starten; then Nieuwe afspraak, Nieuwe taak, Taken; then Planner
-     openen, Mini-timer, Starten bij aanmelden; then Afsluiten.
+     GitHub releases, as Time Tracker). Left click opens Planner. The menu (Wim, 2026-12-06),
+     grouped as Windows tray menus are: Planner openen (back to the full window, also from the
+     mini timer), Taken; then the timer: the running one as a greyed line ("Offerte · 1:05", its
+     description or "Timer loopt") with Timer stoppen, or Timer starten, and Mini-timer; then
+     Nieuwe afspraak, Nieuwe taak; then Start bij aanmelden with a check mark (the same words as
+     Instellingen); then Afsluiten.
   8. Shortcuts (Wim, 2026-12-05; no Quick Settings tile): the same four actions on the Android
-     launcher (long press on the app icon) and in the Windows taskbar's jump list (right click):
-     Nieuwe afspraak, Nieuwe taak, Timer starten (Timer stoppen while one runs; on Android only
-     with time tracking set up, as "+"), Taken. Each opens what "+" or the tab opens (the new-item
+     launcher (long press on the app icon) and in the Windows taskbar's jump list (right click),
+     in the tray menu's order: Taken, Timer starten (Timer stoppen while one runs; on Android only
+     with time tracking set up, as "+"), Nieuwe afspraak, Nieuwe taak. Never more than four, the
+     most an Android launcher shows. Each opens what "+" or the tab opens (the new-item
      form with that kind, the Taken tab); Timer stoppen works as Stop in the app (required fields
      are asked first). A jump list task started while Planner is closed opens Planner and then
      does it; Timer stoppen waits until the timer is loaded.

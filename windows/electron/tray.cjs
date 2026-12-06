@@ -3,8 +3,8 @@
 // live here because the main process has no access to the window's translations.
 
 const STRINGS = {
-  nl: { open: 'Planner openen', mini: 'Mini-timer', start: 'Timer starten', stop: 'Timer stoppen', newEvent: 'Nieuwe afspraak', newTask: 'Nieuwe taak', tasks: 'Taken', autostart: 'Starten bij aanmelden', quit: 'Afsluiten', idle: 'Planner', running: 'Timer loopt' },
-  en: { open: 'Open Planner', mini: 'Mini timer', start: 'Start timer', stop: 'Stop timer', newEvent: 'New event', newTask: 'New task', tasks: 'Tasks', autostart: 'Start at sign-in', quit: 'Quit', idle: 'Planner', running: 'Timer running' },
+  nl: { open: 'Planner openen', mini: 'Mini-timer', start: 'Timer starten', stop: 'Timer stoppen', newEvent: 'Nieuwe afspraak', newTask: 'Nieuwe taak', tasks: 'Taken', autostart: 'Start bij aanmelden', quit: 'Afsluiten', idle: 'Planner', running: 'Timer loopt' },
+  en: { open: 'Open Planner', mini: 'Mini timer', start: 'Start timer', stop: 'Stop timer', newEvent: 'New event', newTask: 'New task', tasks: 'Tasks', autostart: 'Start when I sign in', quit: 'Quit', idle: 'Planner', running: 'Timer running' },
   fr: { open: 'Ouvrir Planner', mini: 'Mini-minuteur', start: 'Démarrer le minuteur', stop: 'Arrêter le minuteur', newEvent: 'Nouvel événement', newTask: 'Nouvelle tâche', tasks: 'Tâches', autostart: 'Lancer à l’ouverture de session', quit: 'Quitter', idle: 'Planner', running: 'Minuteur en cours' },
   de: { open: 'Planner öffnen', mini: 'Mini-Timer', start: 'Timer starten', stop: 'Timer stoppen', newEvent: 'Neuer Termin', newTask: 'Neue Aufgabe', tasks: 'Aufgaben', autostart: 'Bei der Anmeldung starten', quit: 'Beenden', idle: 'Planner', running: 'Timer läuft' },
   es: { open: 'Abrir Planner', mini: 'Minitemporizador', start: 'Iniciar temporizador', stop: 'Detener temporizador', newEvent: 'Nuevo evento', newTask: 'Nueva tarea', tasks: 'Tareas', autostart: 'Iniciar al iniciar sesión', quit: 'Salir', idle: 'Planner', running: 'Temporizador en marcha' },
@@ -42,8 +42,9 @@ function tooltip(timer, locale, now = Date.now()) {
 const WINDOW_ACTIONS = ['start', 'stop', 'new-event', 'new-task', 'tasks'];
 
 /**
- * The menu as plain items: {id, label, type?, checked?, enabled?}. The running timer first (a line
- * that only shows), then the same four actions as the jump list and the phone's launcher shortcuts.
+ * The menu as plain items: {id, label, type?, checked?, enabled?}, grouped as Windows tray menus are:
+ * open Planner first, then the timer (the running one as a line that only shows, start or stop,
+ * the mini timer), then making something new, then the setting as a check mark, and Afsluiten last.
  */
 function menuItems(timer, { locale, autostart, now = Date.now() }) {
   const s = strings(locale);
@@ -51,28 +52,32 @@ function menuItems(timer, { locale, autostart, now = Date.now() }) {
     ? [{ id: 'status', label: `${timer.description || s.running} · ${elapsed(now - timer.startedAt)}`, enabled: false }, { id: 'stop', label: s.stop }]
     : [{ id: 'start', label: s.start }];
   return [
+    { id: 'open', label: s.open },
+    { id: 'tasks', label: s.tasks },
+    { type: 'separator' },
     ...timerItems,
+    { id: 'mini', label: s.mini },
     { type: 'separator' },
     { id: 'new-event', label: s.newEvent },
     { id: 'new-task', label: s.newTask },
-    { id: 'tasks', label: s.tasks },
     { type: 'separator' },
-    { id: 'open', label: s.open },
-    { id: 'mini', label: s.mini },
     { id: 'autostart', label: s.autostart, type: 'checkbox', checked: !!autostart },
     { type: 'separator' },
     { id: 'quit', label: s.quit },
   ];
 }
 
-/** The taskbar's jump list (right click on Planner): the same four, as {id, title}. */
+/**
+ * The taskbar's jump list (right click on Planner): the tray's four actions in the tray's order,
+ * as {id, title}. The Android launcher shortcuts (AppShortcuts.kt) use the same order.
+ */
 function jumpTasks(timer, locale) {
   const s = strings(locale);
   return [
+    { id: 'tasks', title: s.tasks },
+    timer.running ? { id: 'stop', title: s.stop } : { id: 'start', title: s.start },
     { id: 'new-event', title: s.newEvent },
     { id: 'new-task', title: s.newTask },
-    timer.running ? { id: 'stop', title: s.stop } : { id: 'start', title: s.start },
-    { id: 'tasks', title: s.tasks },
   ];
 }
 
