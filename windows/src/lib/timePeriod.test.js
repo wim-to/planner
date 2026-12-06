@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PERIOD_KINDS, normalizePeriod, periodChanged, periodQuery, periodRange, timeColumns, togglFrom } from './timePeriod.js';
+import { PERIOD_KINDS, QUICK_PERIODS, normalizePeriod, periodChanged, periodQuery, periodRange, timeColumns, togglFrom } from './timePeriod.js';
 import { ymd } from './dates.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -90,13 +90,16 @@ test('entries of a removed project share a last column', () => {
   assert.equal(columns[2].minutes, 10);
 });
 
-test('Altijd covers every entry; only this week is no filter', () => {
+test('Altijd covers every entry; only Aangepast counts as a filter, the bar toggles do not', () => {
   assert.deepEqual(PERIOD_KINDS, ['week', 'month', 'all', 'custom']);
   assert.deepEqual(normalizePeriod({ kind: 'all' }), { kind: 'all' });
   const r = periodRange({ kind: 'all' }, new Date(2026, 11, 5));
   assert.ok(r.from <= new Date(2001, 0, 1) && r.to >= new Date(2099, 0, 1));
   assert.equal(periodChanged({ kind: 'week' }), false);
-  assert.equal(periodChanged({ kind: 'all' }), true);
+  assert.equal(periodChanged({ kind: 'all' }), false);
+  assert.equal(periodChanged({ kind: 'month' }), false);
+  assert.equal(periodChanged({ kind: 'custom', from: '2026-12-01', to: '2026-12-03' }), true);
+  assert.deepEqual(QUICK_PERIODS, ['week', 'month', 'all']);
   assert.equal(periodChanged(null), false);
 });
 

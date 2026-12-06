@@ -270,10 +270,13 @@ export function deadlineBuckets(tasks, today, weekStart = 1, projectOrder = []) 
     buckets[i].tasks.push(task);
   }
   // Within a bucket: deadline, then the project's place in the settings, then title (Android: TaskGrouping.group).
-  const moment = (t) => {
-    const d = t.deadline ? parseAny(t.deadline) : null;
+  // Zonder deadline goes by planning instead (Wim, 2026-12-06): planned tasks first, by their day and
+  // time (a whole day at its start), the unplanned ones after them.
+  const at = (s) => {
+    const d = s ? parseAny(s) : null;
     return d && !Number.isNaN(d.getTime()) ? d.getTime() : Infinity;
   };
+  const moment = (t) => at(t.deadline);
   const place = (t) => {
     const i = projectOrder.indexOf(t.projectId);
     return i === -1 ? projectOrder.length : i;
@@ -283,10 +286,16 @@ export function deadlineBuckets(tasks, today, weekStart = 1, projectOrder = []) 
     if (da !== db) return da < db ? -1 : 1;
     return place(a) - place(b) || String(a.title).toLowerCase().localeCompare(String(b.title).toLowerCase());
   };
+  const byPlanning = (a, b) => {
+    const [pa, pb] = [at(a.ps), at(b.ps)];
+    if (pa !== pb) return pa < pb ? -1 : 1;
+    return order(a, b);
+  };
   for (const b of buckets) {
-    b.tasks.sort(order);
-    b.open.sort(order);
-    b.planned.sort(order);
+    const sort = b.kind === 'none' ? byPlanning : order;
+    b.tasks.sort(sort);
+    b.open.sort(sort);
+    b.planned.sort(sort);
   }
   return buckets.filter((b) => b.tasks.length);
 }

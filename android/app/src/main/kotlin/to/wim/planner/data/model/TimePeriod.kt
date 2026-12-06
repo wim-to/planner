@@ -25,8 +25,11 @@ object TimePeriods {
     private val ALL_FROM: LocalDate = LocalDate.of(2000, 1, 1)
     private val ALL_TO: LocalDate = LocalDate.of(2100, 1, 1)
 
-    /** The period shown as changed in Tijd's filter: anything but this week. */
-    fun changed(p: TimePeriod): Boolean = normalize(p).kind != TimePeriod.Kind.WEEK
+    /** The periods Tijd's bar offers as toggles (Wim, 2026-12-06); Aangepast, two chosen days, stays in Tijd's filter. */
+    val QUICK: List<TimePeriod.Kind> = listOf(TimePeriod.Kind.WEEK, TimePeriod.Kind.MONTH, TimePeriod.Kind.ALL)
+
+    /** The period shown as changed in Tijd's filter: only Aangepast, which the filter sets; the bar's toggles show themselves. */
+    fun changed(p: TimePeriod): Boolean = normalize(p).kind == TimePeriod.Kind.CUSTOM
 
     /** Toggl Track gives time entries of at most three months back: the start it can be asked for. */
     fun togglFrom(from: Long, today: Long): Long = maxOf(from, today - 89 * Dates.DAY)

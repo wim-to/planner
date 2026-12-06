@@ -97,6 +97,22 @@ class PlanningTest {
     }
 
     @Test
+    fun `Zonder deadline lists planned tasks first by their planning, then the unplanned ones`() {
+        val today = LocalDate.parse("2026-12-06")
+        val zone = java.time.ZoneId.of("Europe/Brussels")
+        val tasks = listOf(
+            task(id = "1".repeat(32), title = "Beta"),
+            task(id = "2".repeat(32), title = "Zeta", ps = "2026-12-09T10:00:00+01:00"),
+            task(id = "3".repeat(32), title = "Alfa"),
+            task(id = "4".repeat(32), title = "Omega", ps = "2026-12-08"),
+            task(id = "5".repeat(32), title = "Gamma", ps = "2026-12-09"),
+            task(id = "6".repeat(32), title = "Delta", ps = "2026-12-07T15:00:00+01:00"),
+        )
+        val none = TaskGrouping.group(tasks, today, 1, listOf("p1"), zone) { false }.single { it.group == DeadlineGroup.NoDeadline }
+        assertEquals(listOf("Delta", "Omega", "Gamma", "Zeta", "Alfa", "Beta"), none.open.map { it.title })
+    }
+
+    @Test
     fun `the Taken widget leaves out groups with only planned tasks`() {
         val today = LocalDate.parse("2026-11-04")
         val tasks = listOf(

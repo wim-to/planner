@@ -486,6 +486,21 @@ test('deadline buckets: within a bucket by deadline, then project order, then ti
   assert.deepEqual(keys(), ['c', 'b', 'e', 'd', 'f', 'a']);
 });
 
+test('Zonder deadline: planned tasks first by their planning, then the unplanned ones', () => {
+  const today = new Date(2026, 11, 6);
+  const tasks = [
+    { key: 'open-b', title: 'Beta', projectId: 'p1' },
+    { key: 'dec9-10', title: 'Zeta', projectId: 'p1', ps: '2026-12-09T10:00:00+01:00' },
+    { key: 'open-a', title: 'Alfa', projectId: 'p1' },
+    { key: 'dec8', title: 'Omega', projectId: 'p2', ps: '2026-12-08' },
+    { key: 'dec9-whole', title: 'Gamma', projectId: 'p1', ps: '2026-12-09' },
+    { key: 'dec7-15', title: 'Delta', projectId: 'p2', ps: '2026-12-07T15:00:00+01:00' },
+  ];
+  const none = deadlineBuckets(tasks, today, 1, ['p1', 'p2']).find((b) => b.kind === 'none');
+  assert.deepEqual(none.tasks.map((t) => t.key), ['dec7-15', 'dec8', 'dec9-whole', 'dec9-10', 'open-a', 'open-b']);
+  assert.deepEqual(none.planned.map((t) => t.key), ['dec7-15', 'dec8', 'dec9-whole', 'dec9-10']);
+});
+
 test('a task with a start and no end takes half an hour of room in the day grid, one row high', () => {
   const day = new Date(2026, 11, 4);
   const clickup = { key: 'clickup:1', title: 'Factuur', planWhere: 'service', ps: '2026-12-04T11:30:00+01:00', pe: '2026-12-04T12:30:00+01:00' };
