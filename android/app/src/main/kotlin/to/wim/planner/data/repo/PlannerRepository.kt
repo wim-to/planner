@@ -28,6 +28,7 @@ import to.wim.planner.data.api.GoogleScope
 import to.wim.planner.data.api.GoogleContactsClient
 import to.wim.planner.data.api.GoogleTasksClient
 import to.wim.planner.data.api.GtaskTimesClient
+import to.wim.planner.data.api.PlacesClient
 import to.wim.planner.data.api.GtaskTimesException
 import to.wim.planner.data.api.CuUser
 import to.wim.planner.data.api.EventDraft
@@ -59,7 +60,10 @@ import to.wim.planner.data.model.GttCache
 import to.wim.planner.data.model.GttEntry
 import to.wim.planner.data.model.GttError
 import to.wim.planner.data.model.GttIndex
+import to.wim.planner.data.model.AppLanguage
 import to.wim.planner.data.model.GttState
+import to.wim.planner.data.model.PlaceSearch
+import to.wim.planner.data.model.Places
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Facet
 import to.wim.planner.data.model.Facets
@@ -249,7 +253,17 @@ class PlannerRepository(
     private val contactsClient: GoogleContactsClient? = null,
     /** Google Tasks times through the Planner server (null: not used, as in demo mode). */
     private val gtaskTimesClient: GtaskTimesClient? = null,
+    /** Google Maps places for an event's location through the Planner server (null: none, as in demo mode). */
+    private val placesClient: PlacesClient? = null,
 ) {
+    /** Place suggestions for an event's location (data/model/Places.kt); null when not used. */
+    val places: PlaceSearch? = placesClient?.let { client ->
+        PlaceSearch(
+            call = client::post,
+            where = { Places.locale(AppLanguage.resolve(_settings.value.lang, java.util.Locale.getDefault()), java.util.Locale.getDefault().toLanguageTag()) },
+        )
+    }
+
     private val _settings = MutableStateFlow(PlannerSettings())
     val settings: StateFlow<PlannerSettings> = _settings.asStateFlow()
 

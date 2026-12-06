@@ -5,8 +5,8 @@
 // Hosts (and nothing else): Google Calendar and Google Tasks (both www.googleapis.com, with a
 // Google sign-in), Google Contacts (people.googleapis.com, read only, the same sign-in), the Notion API, the ClickUp API, the Toggl Track API (read, edit and delete
 // time entries) and the Planner server's /sync/ documents, /calsync/ (calendar sync on the server),
-// /push/timer (timer notifications on the phones) and /gtasktimes/ (the Google Tasks times test),
-// these four always with the main Google
+// /push/timer (timer notifications on the phones), /gtasktimes/ (the Google Tasks times test) and
+// /places/ (place suggestions for an event's location), these five always with the main Google
 // account. `req.acct` picks the account (spec section 3, "Several accounts per connection"):
 // missing or "main" is the main Google account for google/gtasks/contacts, missing is account "0" for
 // Notion, ClickUp and Toggl. Electron-free, unit tested in apiRequest.test.cjs.
@@ -22,6 +22,7 @@ const BASES = {
   calsync: 'https://planner.wim.to/calsync/',
   push: 'https://planner.wim.to/push/',
   gtasktimes: 'https://planner.wim.to/gtasktimes/',
+  places: 'https://planner.wim.to/places/',
 };
 const NOTION_VERSION = '2022-06-28';
 // Database views (the order of a database's columns) came to Notion's API in 2026, under a newer version.
@@ -42,6 +43,7 @@ const METHODS = {
   calsync: ['GET', 'PUT', 'POST', 'DELETE'],
   push: ['POST'],
   gtasktimes: ['GET', 'POST', 'PUT', 'DELETE'],
+  places: ['POST'],
 };
 const SYNC_DOCS = ['settings', 'planning'];
 const TOGGL_WRITES = {
@@ -53,7 +55,7 @@ const TOGGL_WRITES = {
 // The one ClickUp delete: a task (DELETE task/<id>).
 const CLICKUP_DELETE = /^task\/[A-Za-z0-9_-]+$/;
 // The Planner server's own calls, signed with the Google sign-in.
-const SERVER_SERVICES = ['sync', 'calsync', 'push', 'gtasktimes'];
+const SERVER_SERVICES = ['sync', 'calsync', 'push', 'gtasktimes', 'places'];
 // Services that use the Google sign-in.
 const GOOGLE_ACCOUNT = ['gtasks', 'contacts', ...SERVER_SERVICES];
 // The Google Contacts reads: your contacts, your organisation's directory and "other contacts".
@@ -62,6 +64,8 @@ const CONTACTS_PATHS = ['people/me/connections', 'people:listDirectoryPeople', '
 const CALSYNC = ['PUT token', 'DELETE token', 'GET status', 'POST run', 'POST clear'];
 // Google Tasks times: connect (the pasted sign-in), read the times, write one task's time, forget.
 const GTASKTIMES = ['POST connect', 'DELETE connect', 'GET tasks', 'PUT time', 'PUT deadline'];
+// Place suggestions: the suggestions while typing, then the chosen place's address.
+const PLACES = ['autocomplete', 'pick'];
 const MAX_BODY = 512 * 1024;
 /** An account id: "0" or one the Planner server gave out ("a" + 10 lowercase letters and digits). */
 const ACCT_RE = /^(0|a[a-z0-9]{10})$/;
@@ -96,6 +100,7 @@ function validate(service, req) {
   if (service === 'contacts' && !CONTACTS_PATHS.includes(path)) throw new Error('Invalid path');
   if (service === 'calsync' && !CALSYNC.includes(`${method} ${path}`)) throw new Error('Invalid path');
   if (service === 'gtasktimes' && !GTASKTIMES.includes(`${method} ${path}`)) throw new Error('Invalid path');
+  if (service === 'places' && !PLACES.includes(path)) throw new Error('Invalid path');
   // Windows only sends timer events; registering phones is the Android app's.
   if (service === 'push' && path !== 'timer') throw new Error('Invalid path');
   if (service === 'calsync' && path === 'token' && req.body !== undefined) throw new Error('Body not allowed');

@@ -899,7 +899,13 @@ running entries as stopped (Toggl stops them itself).
   - Afspraak and Tijdslot form as in Google Calendar: a large title without a box ("Titel
     toevoegen"; a slot shows its project there), then rows led by
     an icon and separated by dividers: Hele dag, start date and time, end date and time, calendar
-    (dot and name) or the slot's tasks, Bezet/Beschikbaar, Locatie toevoegen, Beschrijving
+    (dot and name) or the slot's tasks, Bezet/Beschikbaar, Locatie toevoegen (from 3 typed
+    characters, after a quarter second, up to 5 Google Maps places: addresses, businesses and
+    landmarks, name over the rest of the address, with "Google Maps" under the list as Google's terms
+    ask; a tap writes "Name, address" as Google Calendar shows a place; free text stays possible;
+    asked through the Planner server's `/places/` with one session per typing session, nothing
+    stored; without the server's key there are no suggestions and the field is plain text; same
+    field on new and existing events, on Windows and the website too), Beschrijving
     toevoegen, Gasten toevoegen (your own events; while typing it suggests the guests of the loaded
     events and, read through the People API, your Google contacts, "other contacts" and your
     Workspace directory of every Google account, kept in memory only and loaded again after half an

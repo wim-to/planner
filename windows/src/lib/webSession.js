@@ -30,7 +30,7 @@ export const KEYED = ['toggl'];
 export const MAIN = 'main';
 /** An account id the server gives out: "0" or "a" + 10 lowercase letters and digits. */
 export const isAcct = (value) => value === '0' || (typeof value === 'string' && /^a[a-z0-9]{10}$/.test(value));
-const SERVER_SERVICES = ['sync', 'calsync', 'push', 'gtasktimes'];
+const SERVER_SERVICES = ['sync', 'calsync', 'push', 'gtasktimes', 'places'];
 
 /** Toggl's Basic authorization for an API token. */
 export const togglAuthorization = (key) => `Basic ${btoa(`${key}:api_token`)}`;
@@ -97,6 +97,7 @@ export function webBase(service, origin) {
   if (service === 'calsync') return `${origin}/calsync/`;
   if (service === 'push') return `${origin}/push/`;
   if (service === 'gtasktimes') return `${origin}/gtasktimes/`;
+  if (service === 'places') return `${origin}/places/`;
   throw new Error('Unknown service');
 }
 

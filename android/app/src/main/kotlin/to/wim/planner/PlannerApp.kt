@@ -18,6 +18,7 @@ import to.wim.planner.data.api.GoogleCalendarClient
 import to.wim.planner.data.api.GoogleContactsClient
 import to.wim.planner.data.api.GoogleTasksClient
 import to.wim.planner.data.api.GtaskTimesClient
+import to.wim.planner.data.api.PlacesClient
 import to.wim.planner.data.api.NotionClient
 import to.wim.planner.data.api.OkHttpTransport
 import to.wim.planner.data.api.CalendarWatchApi
@@ -200,6 +201,7 @@ class PlannerApp : Application() {
             demo = demo?.server,
             contactsClient = GoogleContactsClient(googleCaller),
             gtaskTimesClient = if (demo == null) GtaskTimesClient(googleCaller) else null,
+            placesClient = if (demo == null) PlacesClient(googleCaller) else null,
         )
         val watchApi = CalendarWatchApi(googleCaller, GoogleCalendarClient(googleCaller))
         calendarWatcher = if (demo == null) CalendarWatcher(watchApi, DeviceWatchStore(device)) else null

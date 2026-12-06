@@ -416,3 +416,13 @@ test('signing out of the main account also drops sign-ins the server never got a
   assert.equal(s.accounts().notion.connected, false);
   assert.ok(!storage.get('planner.unlink.clickup'));
 });
+
+test('Place suggestions on the web: same-origin server calls with the main Google token', async () => {
+  const storage = memStorage();
+  storage.set('planner.auth.google', { accessToken: 'g', refreshToken: 'r', expiresAt: null });
+  const seen = [];
+  const s = createWebSessions({ storage, fetchImpl: async (url, init) => (seen.push([url, init]), reply(200, { suggestions: [] })), origin: ORIGIN });
+  await s.request('places', { method: 'POST', path: 'autocomplete', body: { input: 'x', session: 'abcdefgh' } });
+  assert.equal(seen[0][0], `${ORIGIN}/places/autocomplete`);
+  assert.equal(seen[0][1].headers.Authorization, 'Bearer g');
+});
