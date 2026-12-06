@@ -239,6 +239,8 @@ export default {
   'meeting.add': 'Collega attività',
 
   'timer.noConfig': 'Questo progetto non ha il monitoraggio del tempo. Configuralo in Impostazioni, Progetti.',
+  'timer.taskRequired': 'Questo progetto richiede un’attività collegata.',
+  'timer.taskRequiredField': 'Un’attività è obbligatoria',
   'timer.switchTitle': 'Cambiare timer?',
   'timer.switchBody': '«{title}» è ancora in corso. Quel timer si ferma prima.',
   'timer.switch': 'Cambia',
@@ -517,7 +519,7 @@ export default {
   'settings.rounding': 'Arrotondamento',
   'settings.noRounding': 'Nessun arrotondamento',
   'settings.minutes': '{n} min',
-  'settings.descriptionRequired': 'Descrizione obbligatoria quando fermi',
+  'settings.descriptionRequired': 'Titolo obbligatorio',
   'settings.deleteProject': 'Elimina progetto',
   'settings.deleteProjectTitle': 'Eliminare {name}?',
   'settings.deleteProjectBody': 'Il progetto viene rimosso da Planner. Le tue attività e il tuo tempo in Notion, ClickUp, Google Tasks e Toggl restano.',

@@ -83,6 +83,7 @@
     <string name="field_status">Status</string>
     <string name="field_people">Personen</string>
     <string name="field_description_required">Een beschrijving is verplicht</string>
+    <string name="field_task_required">Een taak is verplicht</string>
     <string name="error_end_before_start">Het einde ligt voor het begin.</string>
     <string name="invitation">Uitnodiging</string>
     <string name="rsvp_yes">Ja</string>
@@ -165,6 +166,7 @@
 
     <!-- Notices -->
     <string name="notice_description_required">Dit project vraagt een beschrijving.</string>
+    <string name="notice_task_required">Dit project vraagt een gekoppelde taak.</string>
     <string name="notice_event_deleted">Afspraak verwijderd</string>
     <string name="notice_event_saved">Afspraak bewaard</string>
     <string name="notice_event_created">Afspraak gemaakt</string>
@@ -272,7 +274,7 @@
     <string name="time_running_option">Status terwijl de timer loopt</string>
     <string name="time_done_option">Status na het stoppen</string>
     <string name="time_task_relation">Relatie naar taak</string>
-    <string name="time_description_required">Beschrijving verplicht</string>
+    <string name="time_description_required">Titel verplicht</string>
     <string name="time_rounding">Afronden op</string>
     <string name="time_incomplete">Kies de database, het datumveld en het statusveld.</string>
     <string name="theme">Thema</string>

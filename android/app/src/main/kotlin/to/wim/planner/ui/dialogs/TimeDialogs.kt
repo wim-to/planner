@@ -473,6 +473,8 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
         opdrachtenFor = key
     }
     val required = model.settings.project(project)?.time?.descriptionRequired == true
+    // "Verplicht" next to Relatie naar taak: Starten waits for a linked task of this project.
+    val taskMissing = TimeTracking.taskMissing(model.settings.project(project)?.time, linkedTask?.takeIf { it.projectId == project }?.id)
     // A Toggl Track project: the timer runs in Toggl, without extra fields.
     val toggl = NewKinds.isToggl(model.settings.project(project))
     val togglCfg = model.settings.project(project)?.toggl?.takeIf { toggl }
@@ -488,7 +490,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
         dirty = description != fromTask?.title.orEmpty(),
         primary = PanelAction(
             stringResource(R.string.timer_start),
-            enabled = project != null && (toggl || info != null) && (!required || description.isNotBlank()),
+            enabled = project != null && (toggl || info != null) && (!required || description.isNotBlank()) && (toggl || !taskMissing),
         ) {
                     val start = if (since == null && startDay == null) null else TimeTracking.startAt(since, System.currentTimeMillis(), model.zone, startDay?.let(LocalDate::parse))
                     val chosen = opdracht.ifEmpty { opdrachten?.singleOrNull()?.first.orEmpty() }.ifEmpty { null }
@@ -522,12 +524,12 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
             )
         }
         // The linked task: a Notion task of the project, picked by title. Toggl has no link.
-        if (!toggl && (linkable.isNotEmpty() || linkedTask != null)) {
+        if (!toggl && (linkable.isNotEmpty() || linkedTask != null || taskMissing)) {
             SheetRow(Icons.Outlined.TaskAlt) {
                 Column(Modifier.weight(1f).clickable(role = Role.Button) { pickingTask = true }.padding(vertical = 8.dp)) {
                     Text(stringResource(R.string.kind_task), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        linkedTask?.title ?: stringResource(R.string.toggl_no_task),
+                        linkedTask?.title ?: stringResource(if (taskMissing) R.string.field_task_required else R.string.toggl_no_task),
                         style = MaterialTheme.typography.bodyLarge,
                         color = if (linkedTask == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,

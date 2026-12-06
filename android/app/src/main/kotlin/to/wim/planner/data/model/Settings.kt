@@ -207,6 +207,8 @@ data class TimeConfig(
     val opdracht: String? = null,
     val roundingMinutes: Int = 15,
     val descriptionRequired: Boolean = false,
+    /** A timer can only start with a linked task ([taskRelation] set; Wim, 2026-12-06). */
+    val taskRequired: Boolean = false,
     /** Display name of the database (not in the spec; kept for Settings). */
     val dbTitle: String? = null,
     /** Extra fields (Time Tracker's extraProps), at most [ExtraFields.MAX], in display order. */
@@ -387,6 +389,7 @@ object SettingsCodec {
             opdracht = null,
             roundingMinutes = (o.i("roundingMinutes") ?: 15).takeIf { it in ROUNDING } ?: 15,
             descriptionRequired = o.b("descriptionRequired") ?: false,
+            taskRequired = o.b("taskRequired") ?: false,
             dbTitle = o.s("dbTitle"),
             extraProps = extraProps,
             raw = o,
@@ -476,6 +479,8 @@ object SettingsCodec {
             "taskRelation" to str(t.taskRelation), "opdracht" to str(t.opdracht),
             "roundingMinutes" to JsonPrimitive(t.roundingMinutes), "descriptionRequired" to JsonPrimitive(t.descriptionRequired),
             "dbTitle" to t.dbTitle?.let(::JsonPrimitive),
+            // Only written once it is on (or was), so an older document stays as it was.
+            "taskRequired" to if (!t.taskRequired && "taskRequired" !in t.raw) null else JsonPrimitive(t.taskRequired),
             // Only written once there are fields (or were), so an older document stays as it was.
             "extraProps" to if (t.extraProps.isEmpty() && "extraProps" !in t.raw) null else ExtraFields.encode(t.extraProps),
             "acct" to t.acct?.let(::JsonPrimitive),

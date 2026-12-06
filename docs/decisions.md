@@ -1,5 +1,16 @@
 # Technical decisions
 
+## 2026-12-06: Indented dependent fields, "Titel verplicht", required linked task
+
+Wim's request, both apps. A field that belongs to the one above it (the running and stopped values
+of Statusveld, an extra field's default, the assignee, Toggl's client or project) is indented with
+one shared component (`Nested`), checked by a rule test on each app. "Beschrijving verplicht" is now
+"Titel verplicht" and the first setting of the time database. The linked task gets a "Verplicht"
+switch like an extra field: new optional key `taskRequired` in the project's `time` (written only
+once set, so older documents stay as they were; older app versions ignore it). It is checked when a
+timer starts, the only moment a task can be linked: the running-timer and logged-entry screens
+can't change the link, so blocking Stop would leave no way out.
+
 ## 2026-12-05: Material 3 Expressive on Android, experimental APIs included
 
 Wim's choice, for all Android apps: use the newest Material 3 Expressive components,

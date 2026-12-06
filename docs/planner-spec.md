@@ -97,6 +97,8 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
                     status: <status/select prop>, running: <option>, done: <option>,
                     taskRelation: <relation prop>|null, opdracht: null,
                     roundingMinutes: 0|5|10|15|30, descriptionRequired: bool,
+                    taskRequired?: bool,   // only written once set; true: a timer only starts
+                                           // with a linked task (needs taskRelation)
                     extraProps: [ {propName: <property>, type: <Notion type>|null,
                                    required: bool, defaultValue: <text>|null} ], acct? },
      toggl: null | { workspaceId: <number>, workspaceName: <text>,
@@ -824,6 +826,11 @@ running entries as stopped (Toggl stops them itself).
     app closed; failed stop → failed state with retry. Improvement over Time Tracker: a reminder
     "Timer loopt al <n> uur" after 8 hours (setting "Melding als een timer langer loopt dan" on
     Windows and the website, "Herinnering na" on Android: Uit / 4 / 8 / 10 uur).
+    When the project requires a linked task ("Verplicht" next to Relatie naar taak), a timer
+    only starts with one: Starten on the new-timer form waits for a task, and a start without one
+    (▶ on an entry without a task) says "Dit project vraagt een gekoppelde taak." A timer already
+    running, an entry made from a picked time and a logged entry are not checked: those forms
+    have no task field.
     When the project requires a description and the timer has none, Stop opens the timer in the
     app instead (a notification can't ask for text). The notification has the project's colour,
     and follows a timer started, changed or stopped on Windows or the website within seconds

@@ -31,6 +31,7 @@ import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.AuthServer
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.CalendarImport
 import to.wim.planner.data.model.CalendarLink
 import to.wim.planner.data.model.ImportedEvent
@@ -938,6 +939,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             _notices.emit(Notice.DescriptionRequired)
             return
         }
+        if (TimeTracking.taskMissing(cfg, d.taskId)) {
+            _notices.emit(Notice.TaskRequired)
+            return
+        }
         if (repo.startTimer(d.projectId, d.description, null, d.opdrachtId, null, d.extraValues, taskPageId = d.taskId) != null) device.set(KEY_LAST_PROJECT, d.projectId)
     }
 
@@ -948,6 +953,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val cfg = settings.value.project(projectId)?.time
         if (cfg?.descriptionRequired == true && description.isBlank()) {
             _notices.emit(Notice.DescriptionRequired)
+            return
+        }
+        if (TimeTracking.taskMissing(cfg, task?.takeIf { it.kind == SourceKind.NOTION }?.id)) {
+            _notices.emit(Notice.TaskRequired)
             return
         }
         val remembered = task?.let { device.get(KEY_OPDRACHT + it.id) }

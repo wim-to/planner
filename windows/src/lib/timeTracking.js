@@ -126,6 +126,14 @@ export function editProperties(cfg, { description, start, end = null, opdrachtId
 }
 
 /**
+ * A timer of this project can't start without a linked task (Android `TimeTracking.taskMissing`):
+ * "Verplicht" next to Relatie naar taak is on and `taskPageId` (a Notion task page) is empty.
+ */
+export function taskMissing(cfg, taskPageId) {
+  return !!(cfg && cfg.taskRequired && cfg.taskRelation && !String(taskPageId || '').trim());
+}
+
+/**
  * What blocks a stop: 'description' or 'opdracht' when required and missing, then 'extra' when a
  * required extra field is empty (`missingExtra`: their names), else null.
  */

@@ -41,6 +41,17 @@ class SettingsAndMergeTest {
     }
 
     @Test
+    fun `taskRequired is read, and only written once it was on`() {
+        val t = SettingsCodec.decode(doc).projects.single().time!!
+        assertEquals(false, t.taskRequired)
+        val plain = SettingsCodec.encode(SettingsCodec.decode(doc)).toString()
+        assertEquals(false, "taskRequired" in plain)
+        val on = SettingsCodec.decode(doc).let { s -> s.copy(projects = s.projects.map { p -> p.copy(time = p.time!!.copy(taskRequired = true)) }) }
+        val back = SettingsCodec.decode(SettingsCodec.encode(on)).projects.single().time!!
+        assertEquals(true, back.taskRequired)
+    }
+
+    @Test
     fun `the old opdracht becomes a required relation field placed first`() {
         val s = SettingsCodec.decode(
             json(

@@ -109,6 +109,8 @@ function normalizeTime(t) {
     opdracht: null,
     roundingMinutes: ROUNDING.includes(t.roundingMinutes) ? t.roundingMinutes : 15,
     descriptionRequired: t.descriptionRequired === true,
+    // Only kept once it was set, so an older document stays as it was.
+    ...(t.taskRequired !== undefined ? { taskRequired: t.taskRequired === true } : {}),
     extraProps,
   });
 }

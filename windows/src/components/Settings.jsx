@@ -36,7 +36,7 @@ import { dateProps } from '../lib/notion.js';
 import { TOGGL_SCOPES } from '../lib/toggl.js';
 import { isScopeError } from '../lib/google.js';
 import { EMBEDDED_SETUP, connectHints, errorKey, gttHost, testCounts } from '../lib/gtasktimes.js';
-import { ColorPicker, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
+import { ColorPicker, TimeInput, Field, IconButton, Nested, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
 
 const GOOGLE_REMINDERS = 'https://calendar.google.com/calendar/r/settings';
 
@@ -663,9 +663,11 @@ function NotionFields({ project, index, src }) {
       {hint && <p className="muted small" style={{ margin: 0 }}>{t(hint)}</p>}
       {people.length > 0 && <Check label={t('settings.mine')} checked={src.mine} onChange={(v) => updateSource(project.id, index, { mine: v })} />}
       {src.mine && people.length > 1 && (
-        <Field label={t('settings.assigneeProp')}>
-          <Select value={people.includes(src.assignee) ? src.assignee : people[0]} onChange={(v) => updateSource(project.id, index, { assignee: v })} options={people.map((n) => [n, n])} />
-        </Field>
+        <Nested>
+          <Field label={t('settings.assigneeProp')}>
+            <Select value={people.includes(src.assignee) ? src.assignee : people[0]} onChange={(v) => updateSource(project.id, index, { assignee: v })} options={people.map((n) => [n, n])} />
+          </Field>
+        </Nested>
       )}
       <OpenOnlyCheck project={project} index={index} src={src} />
     </>
@@ -993,13 +995,14 @@ function TimeTracking({ project: p, onChanged }) {
           <Delete16Regular />
         </IconButton>
       </TimeHeading>
+      {/* "Titel verplicht" first (Wim, 2026-12-06). */}
+      <Check label={t('settings.descriptionRequired')} checked={c.descriptionRequired} onChange={(v) => set({ descriptionRequired: v })} />
       <TimeFieldsEditor cfg={c} set={set} />
       <div className="grid2">
         <Field label={t('settings.rounding')}>
           <Select value={String(c.roundingMinutes)} onChange={(v) => set({ roundingMinutes: Number(v) })} options={ROUNDING.map((m) => [String(m), m ? t('settings.minutes', { n: m }) : t('settings.noRounding')])} />
         </Field>
       </div>
-      <Check label={t('settings.descriptionRequired')} checked={c.descriptionRequired} onChange={(v) => set({ descriptionRequired: v })} />
       {picker && <NotionPicker title={t('settings.chooseTimeDb')} onClose={() => setPicker(false)} onPick={pick} />}
     </>
   );
@@ -1145,9 +1148,11 @@ function TogglTime({ project: p, onChanged, onOff }) {
         </Field>
       </div>
       {scope !== 'workspace' && wid && (
-        <Field label={t(`toggl.scope.${scope}`)}>
-          <Select value={itemValue} onChange={(v) => save({ acct, workspaceId: wid, scope, id: Number(v) })} options={itemOptions} disabled={!choices} />
-        </Field>
+        <Nested>
+          <Field label={t(`toggl.scope.${scope}`)}>
+            <Select value={itemValue} onChange={(v) => save({ acct, workspaceId: wid, scope, id: Number(v) })} options={itemOptions} disabled={!choices} />
+          </Field>
+        </Nested>
       )}
     </>
   );
@@ -1181,22 +1186,28 @@ function TimeFieldsEditor({ cfg, set }) {
   const opts = (list, value, optional = false) => [...(optional ? [['', t('settings.none')]] : []), ...[...new Set([...(value ? [value] : []), ...list])].map((n) => [n, n])];
   const values = o.statusOptions[cfg.status] || [];
   return (
-    <div className="grid2">
+    <div className="stack" style={{ gap: 10 }}>
       <Field label={t('settings.timeDateProp')}>
         <Select value={cfg.date || ''} onChange={(v) => set({ date: v })} options={opts(o.date, cfg.date)} />
       </Field>
       <Field label={t('settings.timeStatusProp')}>
         <Select value={cfg.status || ''} onChange={(v) => set(withStatus(cfg, schema, v))} options={opts(o.status, cfg.status)} />
       </Field>
-      <Field label={t('settings.timeRunning')}>
-        <Select value={cfg.running || ''} onChange={(v) => set({ running: v })} options={opts(values, cfg.running)} />
-      </Field>
-      <Field label={t('settings.timeDone')}>
-        <Select value={cfg.done || ''} onChange={(v) => set({ done: v })} options={opts(values, cfg.done)} />
-      </Field>
-      <Field label={t('settings.timeTaskProp')}>
-        <Select value={cfg.taskRelation || ''} onChange={(v) => set({ taskRelation: v || null })} options={opts(o.relation, cfg.taskRelation, true)} />
-      </Field>
+      <Nested>
+        <Field label={t('settings.timeRunning')}>
+          <Select value={cfg.running || ''} onChange={(v) => set({ running: v })} options={opts(values, cfg.running)} />
+        </Field>
+        <Field label={t('settings.timeDone')}>
+          <Select value={cfg.done || ''} onChange={(v) => set({ done: v })} options={opts(values, cfg.done)} />
+        </Field>
+      </Nested>
+      {/* "Verplicht" as on an extra field: a timer only starts with a linked task. */}
+      <div className="row wrap extra-row" style={{ alignItems: 'flex-end' }}>
+        <Field label={t('settings.timeTaskProp')}>
+          <Select value={cfg.taskRelation || ''} onChange={(v) => set({ taskRelation: v || null, taskRequired: !!(v && cfg.taskRequired) })} options={opts(o.relation, cfg.taskRelation, true)} />
+        </Field>
+        {cfg.taskRelation && <Check label={t('extra.required')} checked={cfg.taskRequired === true} onChange={(v) => set({ taskRequired: v })} />}
+      </div>
       <ExtraPropsEditor cfg={cfg} schema={schema} set={set} />
     </div>
   );
@@ -1270,22 +1281,31 @@ function ExtraDefault({ def, value, onChange }) {
   const t = useT();
   if (!def || def.type === 'date' || def.type === 'files') return null;
   const current = coerceInputValue(def.type, value);
-  if (def.type === 'checkbox') return <Check label={t('extra.defaultOn')} checked={current === true} onChange={(v) => onChange(defaultString(def.type, v))} />;
+  if (def.type === 'checkbox')
+    return (
+      <Nested>
+        <Check label={t('extra.defaultOn')} checked={current === true} onChange={(v) => onChange(defaultString(def.type, v))} />
+      </Nested>
+    );
   const id = `xd-${def.name.replace(/\W/g, '')}`;
   const input = <ExtraInput def={def} id={id} labelId={`${id}-l`} value={current} onChange={(v) => onChange(defaultString(def.type, v))} onCommit={() => {}} />;
   // A multi-select is a dropdown with checkboxes inside, so its name is not a <label> around it.
   if (def.type === 'multi_select')
     return (
-      <div className="field" style={{ flexBasis: '100%' }}>
-        <span id={`${id}-l`}>{t('extra.default')}</span>
-        {input}
-      </div>
+      <Nested>
+        <div className="field">
+          <span id={`${id}-l`}>{t('extra.default')}</span>
+          {input}
+        </div>
+      </Nested>
     );
   return (
-    <label className="field" style={{ flexBasis: '100%' }}>
-      <span>{t('extra.default')}</span>
-      {input}
-    </label>
+    <Nested>
+      <label className="field">
+        <span>{t('extra.default')}</span>
+        {input}
+      </label>
+    </Nested>
   );
 }
 

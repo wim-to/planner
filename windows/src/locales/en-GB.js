@@ -239,6 +239,8 @@ export default {
   'meeting.add': 'Link task',
 
   'timer.noConfig': 'This project has no time tracking. Set it up in Settings, Projects.',
+  'timer.taskRequired': 'This project needs a linked task.',
+  'timer.taskRequiredField': 'A task is required',
   'timer.switchTitle': 'Switch timer?',
   'timer.switchBody': '“{title}” is still running. That timer stops first.',
   'timer.switch': 'Switch',
@@ -517,7 +519,7 @@ export default {
   'settings.rounding': 'Rounding',
   'settings.noRounding': 'No rounding',
   'settings.minutes': '{n} min',
-  'settings.descriptionRequired': 'Description required when stopping',
+  'settings.descriptionRequired': 'Title required',
   'settings.deleteProject': 'Delete project',
   'settings.deleteProjectTitle': 'Delete {name}?',
   'settings.deleteProjectBody': 'The project is removed from Planner. Your tasks and time in Notion, ClickUp, Google Tasks and Toggl stay.',

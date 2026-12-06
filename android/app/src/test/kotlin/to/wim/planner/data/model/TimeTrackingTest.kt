@@ -169,6 +169,18 @@ class TimeTrackingTest {
     }
 
     @Test
+    fun `a required linked task blocks a start without one`() {
+        val req = cfg.copy(taskRelation = "Taak", taskRequired = true)
+        assertTrue(TimeTracking.taskMissing(req, null))
+        assertTrue(TimeTracking.taskMissing(req, " "))
+        assertTrue(!TimeTracking.taskMissing(req, "page1"))
+        // Off, or no relation to write it to: nothing is required.
+        assertTrue(!TimeTracking.taskMissing(req.copy(taskRequired = false), null))
+        assertTrue(!TimeTracking.taskMissing(req.copy(taskRelation = null), null))
+        assertTrue(!TimeTracking.taskMissing(null, null))
+    }
+
+    @Test
     fun `stop asks for a required description first, then a missing opdracht`() {
         val req = cfg.copy(descriptionRequired = true)
         assertEquals(TimeTracking.StopBlocker.DESCRIPTION, TimeTracking.stopBlocker(req, " ", "o", true))

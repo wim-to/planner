@@ -239,6 +239,8 @@ export default {
   'meeting.add': 'Taak koppelen',
 
   'timer.noConfig': 'Dit project heeft geen tijdregistratie. Stel ze in bij Instellingen, Projecten.',
+  'timer.taskRequired': 'Dit project vraagt een gekoppelde taak.',
+  'timer.taskRequiredField': 'Een taak is verplicht',
   'timer.switchTitle': 'Timer wisselen?',
   'timer.switchBody': '“{title}” loopt nog. Die timer stopt eerst.',
   'timer.switch': 'Wisselen',
@@ -517,7 +519,7 @@ export default {
   'settings.rounding': 'Afronden',
   'settings.noRounding': 'Niet afronden',
   'settings.minutes': '{n} min',
-  'settings.descriptionRequired': 'Beschrijving verplicht bij het stoppen',
+  'settings.descriptionRequired': 'Titel verplicht',
   'settings.deleteProject': 'Project verwijderen',
   'settings.deleteProjectTitle': '{name} verwijderen?',
   'settings.deleteProjectBody': 'Het project verdwijnt uit Planner. Je taken en tijd in Notion, ClickUp, Google Tasks en Toggl blijven staan.',

@@ -175,6 +175,13 @@ object TimeTracking {
         else -> null
     }
 
+    /**
+     * A timer of this project can't start without a linked task (web `taskMissing`): "Verplicht"
+     * next to Relatie naar taak is on and [taskId] (a Notion task page) is empty.
+     */
+    fun taskMissing(cfg: TimeConfig?, taskId: String?): Boolean =
+        cfg != null && cfg.taskRequired && cfg.taskRelation != null && taskId.isNullOrBlank()
+
     /** What keeps a timer from stopping until the user supplies it. */
     enum class StopBlocker { DESCRIPTION, OPDRACHT, EXTRA }
 

@@ -29,6 +29,16 @@ export function useT() {
     const lang = useStore((s) => s.settings.lang);
     return (key, vars) => translate(lang, key, vars);
 }
+
+/**
+ * Fields that belong to the field above them (a status field's values, an extra field's default):
+ * indented so they read as part of it, as on Android (`Nested`). nested.rule.test.js checks the
+ * project panel.
+ */
+export function Nested({ children }) {
+    return <div className="nested">{children}</div>;
+}
+
 /** The page's locale. A component that shows dates or times calls this, so it also redraws when the date or time format changes. */
 export function useLocale() {
     useStore((s) => s.settings.timeFormat);

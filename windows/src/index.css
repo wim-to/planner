@@ -2722,3 +2722,14 @@ fieldset > legend.section-title {
     padding: 0;
     margin: 12px 0 4px;
 }
+
+/* Fields that belong to the field above (Nested in ui.jsx): indented as on Android (16 dp). */
+.nested {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-left: 16px;
+    grid-column: 1 / -1;
+    flex-basis: 100%;
+    min-width: 0;
+}
