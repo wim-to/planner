@@ -145,13 +145,13 @@ test('a chosen stop time is the first such moment after the start', () => {
   assert.deepEqual(stopAt(start, '01:00', now), new Date(2026, 10, 29, 1, 0));
 });
 
-test('an empty description is written as the start date and read back as empty', async () => {
+test('an empty description is an empty title; a Time Tracker date title reads back as empty', async () => {
   const { fallbackTitle, isFallbackTitle } = await import('./timeTracking.js');
   const cfg = { title: 'Naam', date: 'Datum', status: 'Status', running: 'Lopend', done: 'Gestopt', roundingMinutes: 15, extraProps: [{ propName: 'Notitie' }] };
   const start = at(9, 5);
   assert.equal(fallbackTitle(start), '28/11/2026');
-  assert.equal(startProperties(cfg, 'status', { description: ' ', start }).Naam.title[0].text.content, '28/11/2026');
-  assert.equal(stopProperties(cfg, 'status', { start, end: at(10, 0), description: '' }).Naam.title[0].text.content, '28/11/2026');
+  assert.equal(startProperties(cfg, 'status', { description: ' ', start }).Naam.title[0].text.content, '');
+  assert.equal(stopProperties(cfg, 'status', { start, end: at(10, 0), description: '' }).Naam.title[0].text.content, '');
   assert.ok(isFallbackTitle('2026-11-28', start));
   assert.ok(isFallbackTitle('11/28/2026', start));
   assert.ok(!isFallbackTitle('29/11/2026', start));
@@ -166,8 +166,8 @@ test('start and edit write the extra values; an edit writes only what is given',
   const extra = { Notitie: { rich_text: [] } };
   assert.deepEqual(startProperties(cfg, 'status', { description: 'a', start: at(9, 0), extra }).Notitie, { rich_text: [] });
   assert.deepEqual(Object.keys(editProperties(cfg, { extra })), ['Notitie']);
-  assert.deepEqual(Object.keys(editProperties(cfg, { description: '', titleStart: at(9, 0) })), ['Naam']);
-  assert.equal(editProperties(cfg, { description: '', titleStart: at(9, 0) }).Naam.title[0].text.content, '28/11/2026');
+  assert.deepEqual(Object.keys(editProperties(cfg, { description: '' })), ['Naam']);
+  assert.equal(editProperties(cfg, { description: '' }).Naam.title[0].text.content, '');
 });
 
 test('a required linked task blocks a start without one', () => {
@@ -236,14 +236,12 @@ test('the description of a running timer is auto-saved only when it really chang
   assert.equal(shouldAutoSaveDescription('Mails', 'Mail'), true);
 });
 
-test('the empty-description title follows the chosen date format', async () => {
-  const { fallbackTitle } = await import('./timeTracking.js');
-  const cfg = { title: 'Naam', date: 'Datum', status: 'Status', running: 'Lopend', done: 'Gestopt', roundingMinutes: 15 };
-  const start = at(9, 5);
-  assert.equal(fallbackTitle(start, 'YYYY-MM-DD'), '2026-11-28');
-  assert.equal(startProperties(cfg, 'status', { description: '', start, dateFormat: 'MM/DD/YYYY' }).Naam.title[0].text.content, '11/28/2026');
-  assert.equal(stopProperties(cfg, 'status', { start, end: at(10, 0), description: '', dateFormat: 'YYYY-MM-DD' }).Naam.title[0].text.content, '2026-11-28');
-  assert.equal(editProperties(cfg, { description: '', titleStart: start, dateFormat: 'YYYY-MM-DD' }).Naam.title[0].text.content, '2026-11-28');
+test('a new entry without description takes the title of the linked task, else stays empty', async () => {
+  const { newEntryTitle } = await import('./timeTracking.js');
+  assert.equal(newEntryTitle(' Overleg ', 'Taak A'), 'Overleg');
+  assert.equal(newEntryTitle('', 'Taak A'), 'Taak A');
+  assert.equal(newEntryTitle(undefined, ' Taak A '), 'Taak A');
+  assert.equal(newEntryTitle('  ', null), '');
 });
 
 test('"Hier verdergaan": the chosen running timer wins while it runs; all running timers, newest first', async () => {

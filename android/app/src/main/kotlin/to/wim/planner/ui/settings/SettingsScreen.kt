@@ -11,6 +11,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import to.wim.planner.ui.components.tile
+import to.wim.planner.ui.components.OptionsMenu
 import to.wim.planner.ui.components.LocalTileColor
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Surface
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DateRange
@@ -672,8 +672,9 @@ private fun BirthdayAlertRow(alert: BirthdayAlert, canRemove: Boolean, onChange:
                 IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.birthday_remove)) }
             }
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, offset = androidx.compose.ui.unit.DpOffset(16.dp, 0.dp)) {
-            NotifySettings.BIRTHDAY_DAYS.forEach { d ->
+        val days = NotifySettings.BIRTHDAY_DAYS
+        OptionsMenu(menu, onDismissRequest = { menu = false }, options = days, labels = days.map { birthdayDaysLabel(it) }, offset = androidx.compose.ui.unit.DpOffset(16.dp, 0.dp)) { shown ->
+            shown.forEach { d ->
                 DropdownMenuItem(text = { Text(birthdayDaysLabel(d)) }, onClick = {
                     menu = false
                     pickDays = d

@@ -23,7 +23,6 @@ import {
     hm,
     isDateOnly,
     parseAny,
-    shiftEnd,
     ymd,
 } from "../lib/dates.js";
 import {
@@ -58,7 +57,9 @@ import {
     useMedia,
     useT,
 } from "./ui.jsx";
+import { Select } from "./Select.jsx";
 import { BlockMenu } from "./BlockMenu.jsx";
+import { TimeFields } from "./TimeFields.jsx";
 import { FIELD_ICON, propIcon } from "./fieldIcons.jsx";
 import {
     StopPanel,
@@ -118,13 +119,7 @@ import {
 import { mergeGuestLists } from "../lib/contacts.js";
 import { calendarAcct, calendarsByAccount } from "../lib/calendars.js";
 import { togglEditProblem } from "../lib/toggl.js";
-import {
-    isMultiDay,
-    lastDay,
-    mergeClean,
-    onDay,
-    rangeProblem,
-} from "../lib/formState.js";
+import { mergeClean, rangeProblem } from "../lib/formState.js";
 import {
     fieldsOf as whenFields,
     planChange,
@@ -139,167 +134,12 @@ import { startOnly } from "../lib/gtasktimes.js";
 // One empty list for selectors: a new [] on every call would make React render again and again.
 const NO_ACCOUNTS = [];
 
-/** The calendars of a calendar select, grouped under each Google account's e-mail when there is more than one. */
-function CalendarOptions({ calendars }) {
-    const accounts = useStore((s) => s.accounts.list?.google || NO_ACCOUNTS);
+/** The options of a calendar select, grouped under each Google account's e-mail when there is more than one. */
+function calendarOptions(calendars, accounts) {
     const groups = calendarsByAccount(calendars, accounts);
-    const options = (list) =>
-        list.map((c) => (
-            <option key={c.id} value={c.id}>
-                {c.name}
-            </option>
-        ));
+    const options = (list) => list.map((c) => [c.id, c.name]);
     if (groups.length < 2) return options(calendars);
-    return groups.map((g) => (
-        <optgroup key={g.acct} label={g.name || g.acct}>
-            {options(g.calendars)}
-        </optgroup>
-    ));
-}
-
-const join = (date, time) => {
-    const [y, m, d] = date.split("-").map(Number);
-    const [h, mi] = (time || "00:00").split(":").map(Number);
-    return new Date(y, m - 1, d, h, mi);
-};
-
-/**
- * Date + start + end (+ whole day) editor; onChange({start, end, allDay}). A range over more than
- * one day shows its end date too. An end that is not after the start shows an error under the
- * fields (the panel keeps its save button off meanwhile, see rangeProblem). An open range (a
- * running timer) shows `endField` next to the start instead of the end.
- */
-function TimeFields({
-    value,
-    onChange,
-    allowAllDay = true,
-    open = false,
-    fromLabel,
-    toLabel,
-    endField = null,
-}) {
-    const t = useT();
-    const errorId = useId();
-    const { start, end, allDay } = value;
-    const set = (patch) => onChange({ ...value, ...patch });
-    const multi = !open && isMultiDay(value);
-    const problem = rangeProblem({ start, end, allDay, open });
-    const described = problem ? errorId : undefined;
-    return (
-        <div className="stack" style={{ gap: 8 }}>
-            <div className="grid2">
-                <Field icon={FIELD_ICON.date} label={t("event.date")}>
-                    <DateInput
-                        value={ymd(start)}
-                        onChange={(v) => {
-                            if (!v) return;
-                            const s = join(v, hm(start));
-                            set({ start: s, end: shiftEnd(start, end, s) });
-                        }}
-                    />
-                </Field>
-                {!allDay && (
-                    <div className="row" style={{ alignItems: "flex-end" }}>
-                        <Field icon={FIELD_ICON.time} label={fromLabel || t("event.from")}>
-                            <TimeInput
-                                value={hm(start)}
-                                onChange={(v) => {
-                                    if (!v) return;
-                                    const s = join(ymd(start), v);
-                                    set({
-                                        start: s,
-                                        end: new Date(
-                                            s.getTime() + (end - start),
-                                        ),
-                                    });
-                                }}
-                            />
-                        </Field>
-                        {!open && (
-                            <Field icon={FIELD_ICON.time} label={toLabel || t("event.to")}>
-                                <TimeInput
-                                    value={hm(end)}
-                                    aria-invalid={!!problem || undefined}
-                                    aria-describedby={described}
-                                    onChange={(v) =>
-                                        v &&
-                                        set({
-                                            end: join(
-                                                ymd(multi ? end : start),
-                                                v,
-                                            ),
-                                        })
-                                    }
-                                />
-                            </Field>
-                        )}
-                        {open && endField}
-                    </div>
-                )}
-                {multi && (
-                    <Field icon={FIELD_ICON.date} label={t("event.endDate")}>
-                        <DateInput
-                            value={ymd(allDay ? lastDay(end) : end)}
-                            min={ymd(start)}
-                            aria-invalid={!!problem || undefined}
-                            aria-describedby={described}
-                            onChange={(v) => {
-                                if (!v) return;
-                                const day = onDay(end, v);
-                                set({
-                                    end: allDay
-                                        ? new Date(
-                                              day.getFullYear(),
-                                              day.getMonth(),
-                                              day.getDate() + 1,
-                                          )
-                                        : day,
-                                });
-                            }}
-                        />
-                    </Field>
-                )}
-            </div>
-            {problem && (
-                <p
-                    id={errorId}
-                    className="error-line"
-                    role="alert"
-                    style={{ margin: 0 }}
-                >
-                    {t("event.endBeforeStart")}
-                </p>
-            )}
-            {allowAllDay && (
-                <label className="check">
-                    <input
-                        type="checkbox"
-                        checked={allDay}
-                        onChange={(e) =>
-                            set({
-                                allDay: e.target.checked,
-                                end: e.target.checked
-                                    ? new Date(
-                                          start.getFullYear(),
-                                          start.getMonth(),
-                                          start.getDate() + 1,
-                                      )
-                                    : addMinutes(join(ymd(start), "09:00"), 60),
-                                start: e.target.checked
-                                    ? new Date(
-                                          start.getFullYear(),
-                                          start.getMonth(),
-                                          start.getDate(),
-                                      )
-                                    : join(ymd(start), "09:00"),
-                            })
-                        }
-                    />
-                    {t("event.allDay")}
-                </label>
-            )}
-        </div>
-    );
+    return groups.map((g) => ({ group: g.name || g.acct, options: options(g.calendars) }));
 }
 
 /**
@@ -447,24 +287,16 @@ function TaskPicker({ exclude, onPick, label }) {
     return (
         <li className="list-row add-row">
             <Add20Regular aria-hidden="true" />
-            <select
+            <Select
                 className="add-select"
-                aria-label={label}
+                label={label}
+                placeholder={label}
                 value=""
-                onChange={(e) =>
-                    e.target.value &&
-                    onPick(list.find((x) => x.key === e.target.value))
+                onChange={(v) =>
+                    v && onPick(list.find((x) => x.key === v))
                 }
-            >
-                <option value="" disabled hidden>
-                    {label}
-                </option>
-                {list.map((x) => (
-                    <option key={x.key} value={x.key}>
-                        {x.title}
-                    </option>
-                ))}
-            </select>
+                options={list.map((x) => [x.key, x.title])}
+            />
         </li>
     );
 }
@@ -603,6 +435,7 @@ function EventPanel({ calId, id, onClose }) {
         for (const k of Object.keys(patch)) dirty.current.add(k);
         setForm((f) => ({ ...f, ...patch }));
     };
+    const googleAccounts = useStore((s) => s.accounts.list?.google || NO_ACCOUNTS);
     if (!ev || !form)
         return (
             <SidePanel title={t("event.title")} onClose={onClose}>
@@ -619,6 +452,7 @@ function EventPanel({ calId, id, onClose }) {
             c.writable &&
             (c.acct || "main") === calendarAcct(calendars, ev.calId),
     );
+    const calendarChoices = calendarOptions(writable, googleAccounts);
     const byKey = Object.fromEntries(
         Object.values(tasksMap)
             .flatMap((v) => v.list)
@@ -794,24 +628,18 @@ function EventPanel({ calId, id, onClose }) {
             )}
             {isSlot && (
                 <Field icon={FIELD_ICON.project} label={t("task.project")}>
-                    <select
-                        className="input"
+                    <Select
                         value={form.project}
-                        onChange={(e) => edit({ project: e.target.value })}
-                    >
-                        {!settings.projects.some(
-                            (p) => p.name === projectName,
-                        ) && (
-                            <option value={projectName || ""}>
-                                {projectName || t("slot.noProject")}
-                            </option>
-                        )}
-                        {settings.projects.map((p) => (
-                            <option key={p.id} value={p.name}>
-                                {p.name}
-                            </option>
-                        ))}
-                    </select>
+                        onChange={(v) => edit({ project: v })}
+                        options={[
+                            ...(settings.projects.some(
+                                (p) => p.name === projectName,
+                            )
+                                ? []
+                                : [[projectName || "", projectName || t("slot.noProject")]]),
+                            ...settings.projects.map((p) => [p.name, p.name]),
+                        ]}
+                    />
                 </Field>
             )}
             {canEdit ? (
@@ -836,14 +664,12 @@ function EventPanel({ calId, id, onClose }) {
             {canEdit && (
                 <div className="grid2">
                     <Field icon={FIELD_ICON.calendar} label={t("event.calendar")}>
-                        <select
-                            className="input"
+                        <Select
                             value={form.calId}
-                            onChange={(e) => edit({ calId: e.target.value })}
+                            onChange={(v) => edit({ calId: v })}
                             disabled={ev.hasGuests && !ev.organizerSelf}
-                        >
-                            <CalendarOptions calendars={writable} />
-                        </select>
+                            options={calendarChoices}
+                        />
                     </Field>
                     <div className="field">
                         <span className="field-label row">
@@ -1523,20 +1349,14 @@ function TaskPanel({ taskKey, onClose }) {
                 {statusOptions.length > 0 && (
                     <div className="grid2">
                         <Field icon={FIELD_ICON.status} label={t("task.status")}>
-                            <select
-                                className="input"
+                            <Select
                                 value={draft.status}
-                                onChange={(e) =>
-                                    edit({ status: e.target.value })
-                                }
-                            >
-                                {!draft.status && <option value="" />}
-                                {statusOptions.map((n) => (
-                                    <option key={n} value={n}>
-                                        {n}
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={(v) => edit({ status: v })}
+                                options={[
+                                    ...(draft.status ? [] : [["", ""]]),
+                                    ...statusOptions.map((n) => [n, n]),
+                                ]}
+                            />
                         </Field>
                     </div>
                 )}
@@ -2067,6 +1887,9 @@ function TimePanel({ id, onClose }) {
             dirty.current.clear();
     };
     const missing = info ? missingRequired(info.defs, form.extra) : [];
+    // "Titel verplicht": marked here; a logged entry can't be saved without it, a running timer asks at Stop.
+    const needDesc = !!(project && project.time.descriptionRequired);
+    const descMissing = needDesc && !running && !form.description.trim();
     return (
         <SidePanel
             title={running ? t("timer.running") : t("time.entry")}
@@ -2130,7 +1953,7 @@ function TimePanel({ id, onClose }) {
                 <button
                     type="button"
                     className={running ? "btn" : "btn primary"}
-                    disabled={busy || !!problem}
+                    disabled={busy || !!problem || descMissing}
                     aria-busy={(!running && busy) || undefined}
                     onClick={save}
                 >
@@ -2140,6 +1963,7 @@ function TimePanel({ id, onClose }) {
             <TitleInput
                 label={t("time.description")}
                 placeholder={t("time.descriptionHint")}
+                required={needDesc}
                 value={form.description}
                 onChange={(description) => change({ description })}
                 onBlur={() => running && saveNow("description")}
@@ -2154,23 +1978,15 @@ function TimePanel({ id, onClose }) {
             <ProjectLine project={project} place="notion" />
             {project && project.time.opdracht && (
                 <Field icon={FIELD_ICON.opdracht} label={t("time.opdracht")}>
-                    <select
-                        className="input"
+                    <Select
                         value={form.opdrachtId}
-                        onChange={(e) => change({ opdrachtId: e.target.value })}
+                        onChange={(v) => change({ opdrachtId: v })}
                         disabled={!options}
-                    >
-                        <option value="">
-                            {options
-                                ? t("time.opdrachtLater")
-                                : t("common.loading")}
-                        </option>
-                        {(options || []).map((o) => (
-                            <option key={o.id} value={o.id}>
-                                {o.title}
-                            </option>
-                        ))}
-                    </select>
+                        options={[
+                            ["", options ? t("time.opdrachtLater") : t("common.loading")],
+                            ...(options || []).map((o) => [o.id, o.title]),
+                        ]}
+                    />
                 </Field>
             )}
             <EntryTasks entry={entry} project={project} />
@@ -2268,18 +2084,18 @@ function NewPanel({
                     onDone={onClose}
                 />
             )}
-            {kind === "timer" && timerMode(start) === "now" && (
+            {kind === "timer" && (
                 <TimerForm
                     key={task ? task.key : "none"}
                     task={task || null}
                     description={text}
                     onDescription={setText}
+                    start={timerMode(start) === "range" ? start : null}
+                    end={timerMode(start) === "range" ? end : null}
                     onDone={onClose}
                 />
             )}
-            {(kind === "event" ||
-                kind === "slot" ||
-                (kind === "timer" && timerMode(start) === "range")) && (
+            {(kind === "event" || kind === "slot") && (
                 <TimeForm
                     kind={kind}
                     start={start}
@@ -2295,7 +2111,7 @@ function NewPanel({
 }
 
 /**
- * Afspraak, Tijdslot, or a timer entry for the chosen range, at a chosen (or the next) time.
+ * Afspraak or Tijdslot, at a chosen (or the next) time.
  * `prefill`: an event from a calendar file or link, with its place, description and repeat rule.
  */
 function TimeForm({
@@ -2313,13 +2129,13 @@ function TimeForm({
     const {
         createEvent,
         createSlot,
-        createEntry,
         askInvite,
         ownAddresses,
         toast,
     } = useStore.getState();
     const writable = calendars.filter((c) => c.writable);
-    const timeProjects = settings.projects.filter((p) => p.time);
+    const googleAccounts = useStore((s) => s.accounts.list?.google || NO_ACCOUNTS);
+    const calendarChoices = calendarOptions(writable, googleAccounts);
     const [busy, run] = useBusy();
     const firstCal =
         (writable.find((c) => c.primary) || writable[0] || {}).id || "";
@@ -2336,9 +2152,6 @@ function TimeForm({
         (kind === "event" && prefill && prefill.recurrence) || [];
     const [projectName, setProjectName] = useState(
         (settings.projects[0] || {}).name || "",
-    );
-    const [timeProject, setTimeProject] = useState(
-        (timeProjects[0] || {}).id || "",
     );
     const [guests, setGuests] = useState([]);
     const [when, setWhen] = useState(() => {
@@ -2386,13 +2199,6 @@ function TimeForm({
                 end: when.end,
                 projectName,
             });
-        if (kind === "timer")
-            made = await createEntry({
-                projectId: timeProject,
-                description: title,
-                start: when.start,
-                end: when.end,
-            });
         // Made: the form closes and a toast confirms it (as a new task does). A failure keeps the form open.
         if (!made) return;
         onClose();
@@ -2400,16 +2206,7 @@ function TimeForm({
     };
     return (
         <PanelForm id="time-form" onSubmit={submit}>
-            {kind === "timer" && (
-                <Field icon={FIELD_ICON.description} label={t("time.description")}>
-                    <input
-                        className="input"
-                        value={title}
-                        onChange={(e) => setTitle(e.target.value)}
-                    />
-                </Field>
-            )}
-            {kind !== "slot" && kind !== "timer" && (
+            {kind !== "slot" && (
                 <TitleInput
                     label={t("event.name")}
                     placeholder={t("event.titleHint")}
@@ -2423,54 +2220,29 @@ function TimeForm({
                         <p className="error-line">{t("slot.noCalendar")}</p>
                     )}
                     <Field icon={FIELD_ICON.project} label={t("task.project")}>
-                        <select
-                            className="input"
+                        <Select
                             value={projectName}
-                            onChange={(e) => setProjectName(e.target.value)}
-                        >
-                            {settings.projects.map((p) => (
-                                <option key={p.id} value={p.name}>
-                                    {p.name}
-                                </option>
-                            ))}
-                        </select>
+                            onChange={setProjectName}
+                            options={settings.projects.map((p) => [p.name, p.name])}
+                        />
                     </Field>
                 </>
-            )}
-            {kind === "timer" && (
-                <Field icon={FIELD_ICON.project} label={t("task.project")}>
-                    <select
-                        className="input"
-                        value={timeProject}
-                        onChange={(e) => setTimeProject(e.target.value)}
-                    >
-                        {timeProjects.map((p) => (
-                            <option key={p.id} value={p.id}>
-                                {p.name}
-                            </option>
-                        ))}
-                    </select>
-                </Field>
             )}
             <TimeFields
                 value={when}
                 onChange={setWhen}
                 allowAllDay={kind === "event"}
-                fromLabel={kind === "timer" ? t("timer.startedAt") : undefined}
-                toLabel={kind === "timer" ? t("timer.stopAt") : undefined}
             />
             {recurrence.length > 0 && (
                 <p className="muted small">{t("event.repeats")}</p>
             )}
             {kind === "event" && (
                 <Field icon={FIELD_ICON.calendar} label={t("event.calendar")}>
-                    <select
-                        className="input"
+                    <Select
                         value={calId}
-                        onChange={(e) => setCalId(e.target.value)}
-                    >
-                        <CalendarOptions calendars={writable} />
-                    </select>
+                        onChange={setCalId}
+                        options={calendarChoices}
+                    />
                 </Field>
             )}
             {kind === "event" && (
@@ -2522,6 +2294,8 @@ function ImportPanel({ events, onClose }) {
     const calendars = useStore((s) => s.calendars);
     const { addImported, openPanel } = useStore.getState();
     const writable = calendars.filter((c) => c.writable);
+    const googleAccounts = useStore((s) => s.accounts.list?.google || NO_ACCOUNTS);
+    const calendarChoices = calendarOptions(writable, googleAccounts);
     const firstCal =
         (writable.find((c) => c.primary) || writable[0] || {}).id || "";
     const [calId, setCalId] = useState(firstCal);
@@ -2559,13 +2333,11 @@ function ImportPanel({ events, onClose }) {
         <SidePanel title={t("import.title")} onClose={onClose} autoFocus>
             <PanelForm id="import-form" onSubmit={submit}>
                 <Field icon={FIELD_ICON.calendar} label={t("event.calendar")}>
-                    <select
-                        className="input"
+                    <Select
                         value={calId}
-                        onChange={(e) => setCalId(e.target.value)}
-                    >
-                        <CalendarOptions calendars={writable} />
-                    </select>
+                        onChange={setCalId}
+                        options={calendarChoices}
+                    />
                 </Field>
                 <ul className="stack import-list">
                     {events.map((ev, i) => (
@@ -2672,17 +2444,11 @@ function AsSlotPanel({ calId, id, mode, onClose }) {
                     <p className="error-line">{t("slot.noCalendar")}</p>
                 )}
                 <Field icon={FIELD_ICON.project} label={t("task.project")}>
-                    <select
-                        className="input"
+                    <Select
                         value={projectName}
-                        onChange={(e) => setProjectName(e.target.value)}
-                    >
-                        {projects.map((p) => (
-                            <option key={p.id} value={p.name}>
-                                {p.name}
-                            </option>
-                        ))}
-                    </select>
+                        onChange={setProjectName}
+                        options={projects.map((p) => [p.name, p.name])}
+                    />
                 </Field>
                 <PanelActions>
                     <button

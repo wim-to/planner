@@ -1,6 +1,7 @@
 package to.wim.planner.ui.dialogs
 
 import to.wim.planner.ui.components.PanelAction
+import to.wim.planner.ui.components.OptionsMenu
 import to.wim.planner.ui.components.ChipRow
 import to.wim.planner.ui.components.GoogleMapsAttribution
 import to.wim.planner.ui.components.ConnectedChoice
@@ -563,8 +564,9 @@ internal fun <T> MenuRow(
             }
             if (enabled) Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        DropdownMenu(open, onDismissRequest = { open = false }, offset = DpOffset(FormIndent, 0.dp)) {
-            options.forEach { o ->
+        val labels = options.map { optionLabel(it) }
+        OptionsMenu(open, onDismissRequest = { open = false }, options = options, labels = labels, offset = DpOffset(FormIndent, 0.dp)) { shown ->
+            shown.forEach { o ->
                 DropdownMenuItem(
                     text = { Text(optionLabel(o)) },
                     leadingIcon = optionLeading?.let { { it(o) } },
@@ -599,8 +601,8 @@ internal fun <T> MultiMenuRow(
             }
             Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        DropdownMenu(open, onDismissRequest = { open = false }, offset = DpOffset(FormIndent, 0.dp)) {
-            options.forEach { o ->
+        OptionsMenu(open, onDismissRequest = { open = false }, options = options, labels = options.map(optionLabel), offset = DpOffset(FormIndent, 0.dp)) { shown ->
+            shown.forEach { o ->
                 val on = checked(o)
                 DropdownMenuItem(
                     text = { Text(optionLabel(o)) },

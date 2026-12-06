@@ -201,7 +201,6 @@ import to.wim.planner.ui.dialogs.EventTarget
 import to.wim.planner.ui.dialogs.NewTimerSheet
 import to.wim.planner.ui.dialogs.QuickAdd
 import to.wim.planner.ui.dialogs.TaskSheet
-import to.wim.planner.ui.dialogs.TimerRangeSheet
 import to.wim.planner.ui.components.InputSheet
 import to.wim.planner.ui.components.BaseSnackbarHost
 import to.wim.planner.ui.components.LocalSnackbars
@@ -829,7 +828,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     if (newTimer) NewTimerSheet(model, vm, task = newTimerTask, onDismiss = { newTimer = false; newTimerTask = null })
     newAt?.let { at -> NewAtSheet(at, newEnd, kinds, zone, onPick = { onNew(it, at) }, onDismiss = { newAt = null; newEnd = null }) }
     if (chooseNew) NewAtSheet(null, null, kinds, zone, onPick = { onNew(it, null) }, onDismiss = { chooseNew = false })
-    timerAt?.let { at -> TimerRangeSheet(at, model, vm, onDismiss = { timerAt = null }) }
+    timerAt?.let { at -> NewTimerSheet(model, vm, onDismiss = { timerAt = null }, range = NewKinds.pickedRange(at)) }
     if (pageGone) {
         // As Time Tracker: the time entry's page was deleted in Notion (or is no longer shared).
         AlertDialog(

@@ -6,6 +6,7 @@ export default {
   'common.delete': 'Supprimer',
   'common.save': 'Enregistrer',
   'common.loading': 'Chargement…',
+  'common.search': 'Rechercher',
 
   'service.google': 'Google',
   'service.notion': 'Notion',
@@ -202,7 +203,6 @@ export default {
   'task.deleteBody': '« {title} » sera retiré de {service}.',
   'task.deleteBodyNotion': '« {title} » ira dans la corbeille de Notion.',
   'task.planning': 'Planification',
-  'task.when': 'Quand',
   'task.start': 'Début',
   'task.end': 'Fin',
   'task.slot': 'Créneau',
@@ -237,7 +237,6 @@ export default {
 
   'timer.noConfig': 'Ce projet n’a pas de suivi du temps. Configurez-le dans Paramètres, Projets.',
   'timer.taskRequired': 'Ce projet exige une tâche liée.',
-  'timer.taskRequiredField': 'Une tâche est obligatoire',
   'timer.switchTitle': 'Changer de minuteur ?',
   'timer.switchBody': '« {title} » tourne encore. Ce minuteur s’arrête d’abord.',
   'timer.switch': 'Changer',

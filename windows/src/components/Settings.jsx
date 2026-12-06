@@ -36,6 +36,7 @@ import { dateProps } from '../lib/notion.js';
 import { TOGGL_SCOPES } from '../lib/toggl.js';
 import { isScopeError } from '../lib/google.js';
 import { EMBEDDED_SETUP, accountTimes, errorKey } from '../lib/gtasktimes.js';
+import { Select } from './Select.jsx';
 import { ColorPicker, TimeInput, Field, IconButton, Nested, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
 
 const GOOGLE_REMINDERS = 'https://calendar.google.com/calendar/r/settings';
@@ -188,28 +189,6 @@ function Toggle({ label, hint, checked, onChange, disabled }) {
       </span>
       <input type="checkbox" role="switch" className="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
     </label>
-  );
-}
-
-/** A select; an entry `{ group, options }` is an option group (the accounts of a service). */
-function Select({ value, onChange, options, label, ...rest }) {
-  const option = ([v, l]) => (
-    <option key={String(v)} value={v}>
-      {l}
-    </option>
-  );
-  return (
-    <select className="input" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} {...rest}>
-      {options.map((o) =>
-        Array.isArray(o) ? (
-          option(o)
-        ) : (
-          <optgroup key={o.group} label={o.group}>
-            {o.options.map(option)}
-          </optgroup>
-        ),
-      )}
-    </select>
   );
 }
 

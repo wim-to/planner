@@ -37,8 +37,8 @@ import java.time.LocalDateTime
 
 /**
  * The extra fields of a time database on the timer forms, one input per Notion type; the label
- * is the property's own name (with * when required). [invalid]: names shown in red and with
- * "(verplicht)" behind them (required and empty). [onDone]: a text field was finished (Done on the keyboard or focus left).
+ * is the property's own name (with * when required, [requiredLabel]). [invalid]: required and
+ * empty: the name in red and "Vul dit veld in." under the field. [onDone]: a text field was finished (Done on the keyboard or focus left).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -58,9 +58,7 @@ fun ExtraFieldInputs(
         defs.forEach { d ->
             val value = values[d.name].orEmpty()
             val bad = d.name in invalid
-            val name = if (d.required) "${d.name} *" else d.name
-            // The error colour alone does not say it: the label says so too.
-            val label = if (bad) stringResource(R.string.extra_required_label, name) else name
+            val label = requiredLabel(d.name, d.required)
             val labelColor = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
             when (d.type) {
                 // The box lines up with the start of the other fields (the form's indent), not the icon column.
@@ -137,6 +135,8 @@ fun ExtraFieldInputs(
                     )
                 }
             }
+            // The error colour alone does not say it: a line under the field says so too (as on Windows).
+            if (bad) ErrorText(stringResource(R.string.extra_required_error), Modifier.padding(contentPadding))
         }
         if (missing > 0) ErrorText(stringResource(R.string.extra_missing), Modifier.padding(contentPadding))
         if (optionsFailed) ErrorText(stringResource(R.string.extra_options_failed), Modifier.padding(contentPadding))

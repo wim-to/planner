@@ -9,7 +9,7 @@ import { pagePeople } from './people.js';
 import { DATE_FORMATS, formatDate } from './format.js';
 import { withoutHidden } from './projectFilter.js';
 
-/** The Notion title of an entry without description: its start date in the chosen date format (never "Untitled"), as Time Tracker. */
+/** The date title Time Tracker gave an entry without description; Planner reads it as empty. */
 export const fallbackTitle = (start, dateFormat = DATE_FORMATS[0]) => formatDate(start, dateFormat);
 
 /** True when `title` is such a date title of the entry (any of Time Tracker's date formats): it reads as empty. */
@@ -18,7 +18,16 @@ export function isFallbackTitle(title, start) {
   return !!t && !!start && DATE_FORMATS.some((f) => formatDate(start, f) === t);
 }
 
-const titleValue = (description, start, dateFormat) => ({ title: [{ type: 'text', text: { content: String(description || '').trim() || fallbackTitle(start, dateFormat) } }] });
+// An empty description is an empty title (Wim, 2026-12-06), no longer Time Tracker's date title.
+const titleValue = (description) => ({ title: [{ type: 'text', text: { content: String(description || '').trim() } }] });
+
+/**
+ * The title of a new entry (a timer started or time saved): its description, else the title of
+ * the task it is linked to, else empty (Wim, 2026-12-06). Android `TimeTracking.newEntryTitle`.
+ */
+export function newEntryTitle(description, taskTitle) {
+  return String(description || '').trim() || String(taskTitle || '').trim();
+}
 
 const MIN = 60000;
 const roundTo = (ms, step) => Math.round(ms / (step * MIN)) * step * MIN;
@@ -85,10 +94,10 @@ const statusValue = (type, name) => (type === 'select' ? { select: { name } } : 
 const relation = (ids) => ({ relation: ids.map((id) => ({ id })) });
 
 /** Properties of a new running entry. */
-export function startProperties(cfg, statusType, { description, start, taskPageId = null, opdrachtId = null, extra = {}, dateFormat }) {
+export function startProperties(cfg, statusType, { description, start, taskPageId = null, opdrachtId = null, extra = {} }) {
   const props = {
     ...extra,
-    [cfg.title]: titleValue(description, start, dateFormat),
+    [cfg.title]: titleValue(description),
     [cfg.date]: { date: { start: offsetISO(start) } },
     [cfg.status]: statusValue(statusType, cfg.running),
   };
@@ -98,14 +107,14 @@ export function startProperties(cfg, statusType, { description, start, taskPageI
 }
 
 /** Properties that stop an entry: rounded range and the done status. */
-export function stopProperties(cfg, statusType, { start, end, description, opdrachtId = null, extra = {}, dateFormat }) {
+export function stopProperties(cfg, statusType, { start, end, description, opdrachtId = null, extra = {} }) {
   const r = roundEntry(start, end, cfg.roundingMinutes);
   const props = {
     ...extra,
     [cfg.date]: { date: { start: offsetISO(r.start), end: offsetISO(r.end) } },
     [cfg.status]: statusValue(statusType, cfg.done),
   };
-  if (description !== undefined) props[cfg.title] = titleValue(description, start, dateFormat);
+  if (description !== undefined) props[cfg.title] = titleValue(description);
   if (cfg.opdracht && opdrachtId) props[cfg.opdracht] = relation([opdrachtId]);
   return props;
 }
@@ -114,12 +123,11 @@ export function stopProperties(cfg, statusType, { start, end, description, opdra
  * Properties for editing an entry, running or not: description, start (and end when stopped), the
  * opdracht and the extra fields (`extra`, already Notion values). A running entry keeps its open
  * range and its running status. Edited times are kept as typed, without rounding. A field left
- * undefined is not written (the auto-save of a running timer writes only what changed); the date
- * title of an empty description needs the start (`titleStart`, else `start`).
+ * undefined is not written (the auto-save of a running timer writes only what changed).
  */
-export function editProperties(cfg, { description, start, end = null, opdrachtId, extra = {}, titleStart, dateFormat }) {
+export function editProperties(cfg, { description, start, end = null, opdrachtId, extra = {} }) {
   const props = { ...extra };
-  if (description !== undefined) props[cfg.title] = titleValue(description, titleStart || start, dateFormat);
+  if (description !== undefined) props[cfg.title] = titleValue(description);
   if (start) props[cfg.date] = { date: end ? { start: offsetISO(start), end: offsetISO(end) } : { start: offsetISO(start) } };
   if (cfg.opdracht && opdrachtId !== undefined) props[cfg.opdracht] = relation(opdrachtId ? [opdrachtId] : []);
   return props;

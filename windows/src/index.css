@@ -251,6 +251,11 @@ textarea.input {
     font-size: 13px;
     font-weight: 600;
 }
+/* A dropdown's own wrapper is a span too: it keeps the text style of the value. */
+.field > .multi-menu {
+    font-size: inherit;
+    font-weight: inherit;
+}
 .check {
     display: flex;
     align-items: center;
@@ -411,10 +416,10 @@ textarea.input {
 .load-errors .btn {
     color: var(--text);
 }
+/* The asterisk of a required field, right after its name (RequiredMark). */
 .req {
-    font-size: 12px;
-    font-weight: 400;
-    color: var(--text-2);
+    margin-inline-start: 2px;
+    color: inherit;
 }
 .add-row {
     align-items: flex-end;
@@ -2118,6 +2123,68 @@ body.dragging-task .block.takes-tasks.drop-target {
     border-radius: var(--r-m, 8px);
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
 }
+/* The searchable dropdown (Select.jsx): the multi-select's menu with a search field on top. */
+.select-menu {
+    flex-direction: column;
+}
+.select-menu > .multi-btn {
+    width: 100%;
+}
+.select-pop {
+    padding: 4px;
+    gap: 2px;
+    max-height: min(340px, calc(100vh - 16px));
+}
+.select-search {
+    position: sticky;
+    top: -4px;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: -4px -4px 2px;
+    padding: 8px 10px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    color: var(--text-2);
+}
+.select-search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+}
+.select-pop ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.select-pop .result {
+    cursor: pointer;
+}
+.select-pop .result[aria-selected="true"] {
+    background: transparent;
+}
+.select-pop .result.active {
+    background: var(--surface-2);
+}
+.select-group {
+    padding: 8px 10px 2px;
+}
+.select-none {
+    padding: 8px 10px;
+}
+.select-required {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
 .color-other {
     grid-column: 1 / -1;
     display: flex;
@@ -2823,5 +2890,12 @@ fieldset > legend.section-title {
     padding-left: 16px;
     grid-column: 1 / -1;
     flex-basis: 100%;
+    min-width: 0;
+}
+.select-pop > .check {
+    padding: 2px 6px;
+}
+.add-row > .select-menu {
+    flex: 1;
     min-width: 0;
 }
