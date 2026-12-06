@@ -260,7 +260,7 @@ switch on Android 12+ (device-only, off by default).
   (`readableWidth`, `ui/theme/Layout.kt`), centred.
 - Tijd without a project that keeps time shows the empty state (`EmptyState`) with a button to Settings.
 - Widgets use the phone's Material You colours on Android 12+ (the app's own light and dark schemes before that) on a rounded, wallpaper-tinted background.
-- Where connected buttons get less than 112dp each (scaled with the text size: a three-way choice with large text), they use 8dp side padding and the chosen one shows only its fill, without the check, so a word never breaks in the middle ("Syst-em" before 2026-12-05).
+- A connected button's label is always one line (`ConnectedFit`): when the widest label doesn't fit beside the check, the chosen button shows only its fill; when it doesn't fit Material's 24dp padding either, every button gets 8dp side padding. All buttons of a group follow the same choice so they stay one height ("Deze maand" broke over two lines on 2026-12-06, "Syst-em" before 2026-12-05).
 
 ### Planner on a Wear OS watch
 

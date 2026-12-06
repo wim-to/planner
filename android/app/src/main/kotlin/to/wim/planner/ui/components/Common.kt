@@ -1125,15 +1125,32 @@ fun <T> ChoiceRow(
  * Expressive's connected button group (2026-12-05, owner's choice for all Android apps), separate
  * buttons with a small gap, the chosen one a full pill with a check, the others on a tonal fill so they read as buttons on a tile. Tapping the chosen one again
  * keeps it. [fill] spreads the buttons over the full width; without it they take the room they need.
+ * A label is always one line (Wim, 2026-12-06: "Deze maand" broke over two lines next to its check):
+ * [ConnectedFit] drops the check and then the padding, for every button alike, before a word could wrap.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun <T> ConnectedChoice(options: List<T>, selected: T, optionLabel: @Composable (T) -> String, onChoose: (T) -> Unit, modifier: Modifier = Modifier, fill: Boolean = true) {
+    val labels = options.map { optionLabel(it) }
+    val style = MaterialTheme.typography.labelLarge
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = LocalDensity.current
     BoxWithConstraints(if (fill) modifier.fillMaxWidth() else modifier) {
-        // In a narrow place (large text) a share of the width can't hold the check, a word and Material's
-        // 24dp padding, so words broke mid-word. There the buttons get less padding and no check.
         val gaps = ButtonGroupDefaults.ConnectedSpaceBetween * (options.size - 1)
-        val narrow = fill && (maxWidth - gaps) / options.size < 112.dp * LocalDensity.current.fontScale
+        val fit = if (!fill) {
+            ConnectedFit.Fit(check = true, padding = ConnectedFit.Padding.FULL)
+        } else {
+            with(density) {
+                val widest = labels.maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width }.toFloat()
+                ConnectedFit.fit(
+                    labelWidth = widest,
+                    slotWidth = ((maxWidth - gaps) / options.size).toPx(),
+                    iconWidth = (ToggleButtonDefaults.IconSize + ToggleButtonDefaults.IconSpacing).toPx(),
+                    fullPadding = 2 * 24.dp.toPx(),
+                    smallPadding = 2 * 8.dp.toPx(),
+                )
+            }
+        }
         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
             options.forEachIndexed { i, o ->
                 val on = o == selected
@@ -1147,14 +1164,16 @@ fun <T> ConnectedChoice(options: List<T>, selected: T, optionLabel: @Composable 
                         options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                         else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                     },
-                    contentPadding = if (narrow) PaddingValues(horizontal = 8.dp) else ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
+                    contentPadding = when (fit.padding) {
+                        ConnectedFit.Padding.FULL -> ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight)
+                        ConnectedFit.Padding.SMALL -> PaddingValues(horizontal = 8.dp)
+                    },
                 ) {
-                    if (on && !narrow) {
+                    if (on && fit.check) {
                         Icon(Icons.Rounded.Check, null, Modifier.size(ToggleButtonDefaults.IconSize))
                         Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
                     }
-                    // Two lines rather than a cut-off word when the text is large.
-                    Text(optionLabel(o), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text(labels[i], style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
