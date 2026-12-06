@@ -2,6 +2,7 @@
 // today, without that date, or between two chosen days. Kept on this device only, like the other
 // filters of Taken: device.tasksDates = {field: 'deadline'|'planning', range, from, to}.
 import { addDays, dayStart, parseAny } from './dates.js';
+import { taskTimes } from './planning.js';
 
 export const DATE_FIELDS = ['deadline', 'planning'];
 export const DATE_RANGES = ['any', 'overdue', 'today', 'thisWeek', 'nextWeek', 'thisMonth', 'none', 'custom'];
@@ -61,3 +62,21 @@ export function passesDates(task, df, today = new Date(), weekStart = 1) {
   const [a, b] = rangeDays(df.range, today, weekStart);
   return day >= a && day < b;
 }
+
+// Taken's "Niet ingepland / Alle" toggle (Wim, 2026-12-06): on Taken's bar and in its filter, one
+// value on this device (device.tasksScope). A view choice like Tijd's period toggles: it lights no
+// filter mark and Wissen keeps it. Separate from the date filter, so it combines with a deadline range.
+export const TASK_SCOPES = ['unplanned', 'all'];
+export const normalizeScope = (x) => (x === 'unplanned' ? 'unplanned' : 'all');
+
+/**
+ * Niet ingepland: a task with no planning, or one whose planning ended before today (it still has to
+ * be planned again), the same rule as the Taken widget on Android (Planning.inTaken).
+ */
+export function stillToPlan(task, today = new Date()) {
+  const p = taskTimes(task);
+  return !p || p.end <= dayStart(today);
+}
+
+/** True when a task passes Taken's toggle. */
+export const passesScope = (task, scope, today = new Date()) => scope !== 'unplanned' || stillToPlan(task, today);

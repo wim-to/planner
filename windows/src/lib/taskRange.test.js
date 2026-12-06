@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { datesOn, normalizeDates, passesDates } from './taskRange.js';
+import { datesOn, normalizeDates, normalizeScope, passesDates, passesScope, stillToPlan } from './taskRange.js';
 
 const today = new Date(2026, 11, 3, 15, 0); // Thursday 3 December 2026
 const t = (deadline, ps = null) => ({ deadline, ps });
@@ -44,4 +44,21 @@ test('by planning, and between two chosen days', () => {
   assert.equal(passesDates(t('2026-12-12'), custom, today), true);
   assert.equal(passesDates(t('2026-12-13'), custom, today), false);
   assert.equal(passesDates(t('2026-12-01'), normalizeDates({ range: 'custom', to: '2026-12-02' }), today), true);
+});
+
+test('Niet ingepland: no planning, or a planning that ended before today', () => {
+  assert.equal(normalizeScope('unplanned'), 'unplanned');
+  assert.equal(normalizeScope('x'), 'all');
+  assert.equal(normalizeScope(undefined), 'all');
+  assert.equal(stillToPlan(t(null), today), true);
+  assert.equal(stillToPlan(t(null, '2026-12-02'), today), true);
+  assert.equal(stillToPlan(t(null, '2026-12-02T10:00:00+01:00'), today), true);
+  assert.equal(stillToPlan(t(null, '2026-12-03'), today), false);
+  assert.equal(stillToPlan(t(null, '2026-12-03T08:00:00+01:00'), today), false);
+  assert.equal(stillToPlan(t(null, '2026-12-09'), today), false);
+  // A whole-day plan over several days counts until its last day.
+  assert.equal(stillToPlan({ ps: '2026-12-01', pe: '2026-12-03' }, today), false);
+  assert.equal(passesScope(t(null, '2026-12-09'), 'all', today), true);
+  assert.equal(passesScope(t(null, '2026-12-09'), 'unplanned', today), false);
+  assert.equal(passesScope(t('2026-12-09'), 'unplanned', today), true);
 });

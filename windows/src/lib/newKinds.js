@@ -79,6 +79,15 @@ export function deadlineValue(day, time) {
   return offsetISO(new Date(y, m - 1, d, h, min));
 }
 
+/**
+ * The tasks the + row of a slot's or event's tasks offers: open tasks only (Wim, 2026-12-06: completed
+ * ones made the list too long), not the ones already linked (`exclude`, keys), and with a project
+ * only that project's. A completed task that is already linked stays in the linked list itself.
+ */
+export function linkPickable(tasks, { exclude = [], projectId = null } = {}) {
+  return tasks.filter((x) => !x.done && !exclude.includes(x.key) && (!projectId || x.projectId === projectId));
+}
+
 /** The tasks a new timer of [projectId] can be linked to: the project's open Notion tasks (a time entry links only to a Notion page), by title. */
 export function timerLinkable(tasks, projectId) {
   if (!projectId) return [];

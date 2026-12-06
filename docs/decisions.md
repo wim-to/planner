@@ -1,5 +1,17 @@
 # Technical decisions
 
+## 2026-12-06: A timer's description is its title, everywhere
+
+Wim: "Op desktop mag Beschrijving van een timer een titelveld worden zoals bij events en taken
+[...] En je mag dat titel noemen hoor, ook in instellingen." The description of a time entry is
+already the Notion page's title (and Toggl's description), so every timer form shows it as the
+heading edited in place, as events and tasks do: the new-timer form and the stop form on
+Windows/web (`TitleInput`), the new-timer sheet and the "Titel nodig" stop sheet on Android
+(`PlainField` in headline style), next to the logged entry and Toggl entry that already did. The
+word "Beschrijving" is gone for timers in every language: "Titel", "Titel toevoegen", "(geen
+titel)", "Dit project vraagt een titel." The project setting was already "Titel verplicht".
+Event descriptions keep their name. The stored settings key (`descriptionRequired`) is unchanged.
+
 ## 2026-12-06: Widget lists keep their scroll position (fixed row ids)
 
 Wim saw the Planning widget jump back to the top while he scrolled, around a refresh. A widget
@@ -1461,6 +1473,17 @@ stoppen, Taken (`AppShortcuts` on Android, `jumpTasks` and `menuItems` in `elect
 - Every action opens what already exists ("+" with a kind, the Taken tab, Stop), so there is still
   one form per action.
 
+## 2026-12-06: Tray menu grouped as Windows does it
+
+Wim found the tray menu "heel raar ingedeeld": the timer came first and Planner openen sat in the
+middle. Windows tray menus open the app first, group the actions, put settings as check marks near
+the bottom and end with the quit item. New order: Planner openen, Taken | the timer (running line,
+start or stop, Mini-timer) | Nieuwe afspraak, Nieuwe taak | ✓ Start bij aanmelden | Afsluiten.
+Planner openen now also leaves the mini timer. The jump list and the Android launcher shortcuts
+follow the same order (Taken, timer, Nieuwe afspraak, Nieuwe taak) and stay at four at most, the
+most a launcher shows (`AppShortcuts.MAX`); a test keeps the jump list in the tray's order. The tray
+uses the settings' own words for the autostart setting ("Start bij aanmelden").
+
 ## 2026-12-05: Calendar files and links open in Planner
 
 Wim asked that Planner "captures calendar links and files" on Android and Windows. Planner offers
@@ -1763,6 +1786,15 @@ event's own colour and Windows/web ignored the event's colour; both now follow G
 (an event's own colour wins).
 
 
+## 2026-12-06: Niet ingepland / Alle on Taken, Tijd's period toggles in its filter too
+
+- Wim asked for a Niet ingepland / Alle toggle on Taken (phone and PC), and for it and Tijd's Deze
+  week / Deze maand / Altijd to be in the filters as well. Each is one value on the device, shown on
+  the bar and in the filter, so the two never disagree. Both are view choices: no filter mark, and
+  Wissen keeps them.
+- Niet ingepland is its own value, not the date filter's Planning + Zonder datum: it also keeps tasks
+  whose planning ended before today (they need planning again, as the Taken widget already counted
+  them), and it combines with a deadline range ("unplanned, due this week").
 ## 2026-12-06: Several months side by side in the date picker
 
 - **What:** the months that fold out under the period title show as many months side by side as

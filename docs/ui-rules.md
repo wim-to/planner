@@ -25,7 +25,9 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   toevoegen" in the placeholder colour.
 - **One project line** under the title of a task, a time entry and a Toggl entry: the project's
   dot and name, then the icon of the service that keeps it (`ProjectLine`, Android `Common.kt`,
-  Windows/web `ui.jsx`). A time entry's description is its title, as a task's title is.
+  Windows/web `ui.jsx`). A time entry's description is its title, as a task's title is: on the
+  new-timer form, the stop form, a logged or running entry and a Toggl entry it is the heading,
+  named "Titel" ("Titel toevoegen" while empty), never a field called "Beschrijving".
 - **Every field row starts with the icon of its concept**, the same icon on every panel and on
   both apps (Windows/web `FIELD_ICON` and `propIcon` in `fieldIcons.jsx`, Android `FormRow` /
   `SheetRow` icons and `fieldIcon`): date, time, calendar, availability, guests, location,
@@ -55,7 +57,7 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   Toggl's client or project under its scope.
 - **Empty optional values** show "Geen" or the value they fall back to ("Nu") in the placeholder
   colour, not a hint.
-- **A required field** has an asterisk after its name ("Beschrijving *", "Taak *", an extra field
+- **A required field** has an asterisk after its name ("Titel *", "Taak *", an extra field
   set to Verplicht), as Material 3 marks required text fields, and nothing else: no "… is
   verplicht" placeholder or "(verplicht)" label. Screen readers hear "verplicht". Left empty when it
   is needed, the name turns red with "Vul dit veld in." under it. Only the shared pieces mark it:
@@ -106,7 +108,7 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
 - Windows/web `select.rule.test.js`: no `<select>` outside `Select.jsx`, and the long-list
   search stays in `Select` and the multi-select. `uiRules.test.js`: every `Field` and hand-made field label on an item panel has its
   icon, no title in a labelled field, the shared Dutch words, `ProjectLine` on every item panel and
-  a time entry's description as its title, no string that is only a question word.
+  a timer's and a time entry's description as its title, no string that is only a question word.
   `panelActions.rule.test.js` guards
   the buttons, `nested.rule.test.js` the indented fields of the project panel,
   `required.rule.test.js` the required marks.

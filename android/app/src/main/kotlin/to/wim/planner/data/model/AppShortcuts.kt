@@ -14,14 +14,19 @@ object AppShortcuts {
         TASKS("tasks", "tab:tasks"),
     }
 
+    /** Launchers show at most four shortcuts; the list never holds more. */
+    const val MAX = 4
+
     /**
-     * The shortcuts in launcher order: the timer only when time can be tracked, and then Stop while
-     * one runs (a running timer can always be stopped, even when the project is gone).
+     * The shortcuts in launcher order (rank 0 first), the same order as the Windows
+     * jump list and tray menu: Taken, the timer, Nieuwe afspraak, Nieuwe taak. The timer only when
+     * time can be tracked, and then Stop while one runs (a running timer can always be stopped,
+     * even when the project is gone).
      */
     fun list(running: Boolean, canTime: Boolean): List<Kind> = buildList {
+        add(Kind.TASKS)
+        if (running) add(Kind.TIMER_STOP) else if (canTime) add(Kind.TIMER_START)
         add(Kind.NEW_EVENT)
         add(Kind.NEW_TASK)
-        if (running) add(Kind.TIMER_STOP) else if (canTime) add(Kind.TIMER_START)
-        add(Kind.TASKS)
     }
 }

@@ -182,6 +182,25 @@ class PlanningTest {
         assertEquals(TaskGrouping.Empty.NO_SOURCE, TaskGrouping.emptyCase(listOf(bare), setOf("src:p1:x")))
         assertEquals(TaskGrouping.Empty.ERROR, TaskGrouping.emptyCase(listOf(withSource), setOf("cal:x", "src:p1:notion:db1")))
         assertEquals(TaskGrouping.Empty.EMPTY, TaskGrouping.emptyCase(listOf(withSource), setOf("cal:x", "time:p1")))
+        assertEquals(TaskGrouping.Empty.ALL_PLANNED, TaskGrouping.emptyCase(listOf(withSource), emptySet(), unplanned = true))
+        assertEquals(TaskGrouping.Empty.ERROR, TaskGrouping.emptyCase(listOf(withSource), setOf("src:p1:notion:db1"), unplanned = true))
+    }
+
+    @Test
+    fun `Niet ingepland keeps tasks without a planning or with one that ended before today`() {
+        val today = java.time.LocalDate.parse("2026-12-03")
+        assertTrue(Planning.stillToPlan(task(), today, zone))
+        assertTrue(Planning.stillToPlan(task(ps = "2026-12-02"), today, zone))
+        assertTrue(Planning.stillToPlan(task(ps = "2026-12-02T10:00:00+01:00"), today, zone))
+        assertFalse(Planning.stillToPlan(task(ps = "2026-12-03"), today, zone))
+        assertFalse(Planning.stillToPlan(task(ps = "2026-12-03T08:00:00+01:00"), today, zone))
+        assertFalse(Planning.stillToPlan(task(ps = "2026-12-09"), today, zone))
+        // A whole-day plan over several days counts until its last day.
+        assertFalse(Planning.stillToPlan(task(ps = "2026-12-01", pe = "2026-12-03"), today, zone))
+        val unplanned = PanelTaskFilter(unplanned = true)
+        assertFalse(TaskGrouping.inPanel(task(ps = "2026-12-09"), unplanned, today, 1, zone))
+        assertTrue(TaskGrouping.inPanel(task(ps = "2026-12-09"), PanelTaskFilter(), today, 1, zone))
+        assertTrue(TaskGrouping.inPanel(task(deadline = "2026-12-09"), unplanned, today, 1, zone))
     }
 
     @Test

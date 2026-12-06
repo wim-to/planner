@@ -42,8 +42,19 @@ class NewKindsTest {
         val notion = Task("a".repeat(32), SourceKind.NOTION, "https://notion.so/x", "p1", "notion:db1", "Offerte")
         val other = Task("b".repeat(32), SourceKind.NOTION, "https://notion.so/y", "p2", "notion:db2", "Factuur")
         val clickup = Task("c1", SourceKind.CLICKUP, "https://app.clickup.com/t/c1", "p1", "clickup:l1", "Mail")
-        assertEquals(listOf(notion), NewKinds.timerLinkable(listOf(notion, other, clickup), "p1"))
+        val done = Task("d".repeat(32), SourceKind.NOTION, "https://notion.so/z", "p1", "notion:db1", "Archief", statusGroup = "complete")
+        assertEquals(listOf(notion), NewKinds.timerLinkable(listOf(notion, other, clickup, done), "p1"))
         assertEquals(emptyList<Task>(), NewKinds.timerLinkable(listOf(notion), null))
+    }
+
+    @Test
+    fun `the + row of a slot or event offers only open tasks that are not linked yet`() {
+        val a = Task("a".repeat(32), SourceKind.NOTION, "https://notion.so/a", "p1", "notion:db1", "Offerte")
+        val b = Task("b".repeat(32), SourceKind.NOTION, "https://notion.so/b", "p2", "notion:db2", "Factuur")
+        val done = Task("c".repeat(32), SourceKind.NOTION, "https://notion.so/c", "p1", "notion:db1", "Archief", statusGroup = "complete")
+        val linked = Task("d".repeat(32), SourceKind.NOTION, "https://notion.so/d", "p1", "notion:db1", "Mail")
+        assertEquals(listOf(a, b), NewKinds.linkPickable(listOf(a, b, done, linked), setOf(linked.id), null))
+        assertEquals(listOf(a), NewKinds.linkPickable(listOf(a, b, done, linked), setOf(linked.id), "p1"))
     }
 
     @Test

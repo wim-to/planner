@@ -75,7 +75,6 @@
     <string name="field_start">Inicio</string>
     <string name="field_end">Fin</string>
     <string name="field_calendar">Calendario</string>
-    <string name="field_description">Descripción</string>
     <string name="field_project">Proyecto</string>
     <string name="field_name">Nombre</string>
     <string name="field_link">Enlace</string>
@@ -117,6 +116,9 @@
     <!-- Tasks -->
     <string name="tasks">Tareas</string>
     <string name="tasks_empty">No hay tareas abiertas.</string>
+    <string name="tasks_all_planned">Todas las tareas están planificadas.</string>
+    <string name="tasks_scope_unplanned">Sin planificar</string>
+    <string name="tasks_scope_all">Todas</string>
     <string name="tasks_no_projects">Aún no hay proyectos. Añade uno en Ajustes.</string>
     <string name="tasks_no_source">Aún no hay fuente de tareas. Vincula una base de datos de Notion o una lista de ClickUp a un proyecto.</string>
     <string name="tasks_setup">Configurar proyectos</string>
@@ -162,7 +164,7 @@
     <string name="delete_entry_title">¿Eliminar este registro de tiempo?</string>
 
     <!-- Notices -->
-    <string name="notice_description_required">Este proyecto necesita una descripción.</string>
+    <string name="notice_description_required">Este proyecto necesita un título.</string>
     <string name="notice_task_required">Este proyecto necesita una tarea vinculada.</string>
     <string name="notice_event_deleted">Evento eliminado</string>
     <string name="notice_event_saved">Evento guardado</string>
@@ -421,8 +423,8 @@
     <string name="timer_discard">Descartar temporizador</string>
     <string name="timer_discard_title">¿Descartar el temporizador?</string>
     <string name="timer_discard_body">Este tiempo no se registra: la página va a la papelera de Notion.</string>
-    <string name="timer_description_title">Se necesita una descripción</string>
-    <string name="timer_needs_description">Añade una descripción en la app para detener este temporizador.</string>
+    <string name="timer_description_title">Se necesita un título</string>
+    <string name="timer_needs_description">Añade un título en la app para detener este temporizador.</string>
     <string name="event_add">Añadir evento</string>
     <string name="time_db_change">Otra base de datos</string>
     <string name="time_not_time_db">%1$s no tiene campo de fecha ni de estado, así que no puede contener registros de tiempo.</string>
@@ -514,7 +516,6 @@
     <string name="toggl_project">Proyecto</string>
     <string name="toggl_read_only">También puedes iniciar y detener temporizadores de Toggl en Planner, y cambiar o eliminar registros aquí.</string>
     <string name="toggl_remove">Desactivar Toggl para este proyecto</string>
-    <string name="toggl_no_description">(sin descripción)</string>
     <string name="toggl_no_project">(sin proyecto)</string>
     <string name="toggl_edit">Abrir en Toggl</string>
     <string name="toggl_entry_running">En curso</string>

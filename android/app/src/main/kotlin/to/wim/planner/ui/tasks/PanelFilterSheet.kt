@@ -89,6 +89,27 @@ fun PanelFilterSheet(
     }
 }
 
+/**
+ * Taken's Niet ingepland / Alle (Wim, 2026-12-06): the same toggle as on Taken's tab, one value on
+ * this device, so the two never disagree.
+ */
+@Composable
+fun TaskScopeChoice(unplanned: Boolean, onChoose: (Boolean) -> Unit) {
+    FilterSection(stringResource(R.string.filter_date_planning)) { TaskScopeToggle(unplanned, onChoose) }
+}
+
+/** The connected buttons Niet ingepland / Alle, on Taken's tab and in its filter. */
+@Composable
+fun TaskScopeToggle(unplanned: Boolean, onChoose: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    ConnectedChoice(
+        options = listOf(true, false),
+        selected = unplanned,
+        optionLabel = { stringResource(if (it) R.string.tasks_scope_unplanned else R.string.tasks_scope_all) },
+        onChoose = onChoose,
+        modifier = modifier,
+    )
+}
+
 /** Taken: by deadline or per project (this device). */
 @Composable
 fun TasksGroupChoice(group: TasksGroup, onChoose: (TasksGroup) -> Unit) {
@@ -141,12 +162,21 @@ fun TaskDatesChoice(dates: TaskDateFilter, onChange: (TaskDateFilter) -> Unit) {
 }
 
 /**
- * Tijd's own days (Aangepast): Deze week, Deze maand and Altijd are toggles on Tijd's tab (Wim,
- * 2026-12-06), the two days live here. They show the days of the period on screen, so changing one
- * only needs a small change; a change makes the period Aangepast.
+ * Tijd's period in its filter: the toggles of Tijd's tab, Deze week, Deze maand and Altijd (Wim,
+ * 2026-12-06: in the filter too, the same period), then Aangepast, two days of its own. Those show
+ * the days of the period on screen, so changing one only needs a small change; a change makes the
+ * period Aangepast.
  */
 @Composable
 fun TimePeriodChoice(period: TimePeriod, weekStart: Int, today: java.time.LocalDate, onChange: (TimePeriod) -> Unit) {
+    FilterSection(stringResource(R.string.period_label)) {
+        ConnectedChoice(
+            options = TimePeriods.QUICK,
+            selected = period.kind,
+            optionLabel = { stringResource(periodLabel(it)) },
+            onChoose = { onChange(TimePeriod(it)) },
+        )
+    }
     FilterSection(stringResource(R.string.period_custom)) {
         val (from, to) = when (period.kind) {
             TimePeriod.Kind.CUSTOM -> period.from to period.to

@@ -34,7 +34,7 @@ class RequiredFieldsRuleTest {
 
     @Test
     fun `a required name ends in an asterisk`() {
-        assertEquals("Beschrijving *", requiredLabel("Beschrijving"))
-        assertEquals("Beschrijving", requiredLabel("Beschrijving", false))
+        assertEquals("Titel *", requiredLabel("Titel"))
+        assertEquals("Titel", requiredLabel("Titel", false))
     }
 }

@@ -59,7 +59,8 @@ test("titles are edited in place, never in a labelled title field", () => {
     const boxed = [];
     for (const name of PANELS) {
         for (const { tag, line } of fieldTags(read(name))) {
-            if (/label=\{t\("(task|event|slot)\.title"\)\}/.test(tag)) boxed.push(`${name}:${line}`);
+            // A timer's title (its description) too: never a "Titel" or "Beschrijving" field.
+            if (/label=\{t\(["'](task\.title|event\.title|slot\.title|event\.name|time\.description)["']\)\}/.test(tag)) boxed.push(`${name}:${line}`);
         }
     }
     assert.deepEqual(boxed, [], "use <TitleInput> from ui.jsx");
@@ -78,8 +79,11 @@ test("every item names its project with the one project line", () => {
     // The task, the time entry and the Toggl entry: ProjectLine (ui.jsx), never a hand-made line.
     assert.ok((src.match(/<ProjectLine\b/g) || []).length >= 3, "use <ProjectLine> on each item panel");
     assert.ok(!/className="row muted small">\s*<span\s+className="sq"/.test(src), "no hand-made project line");
-    // A logged entry's description is its title, as on the phone.
-    assert.ok((src.match(/placeholder=\{t\("time\.descriptionHint"\)\}/g) || []).length >= 2, "a time entry's description is its TitleInput");
+    // A logged entry's description is its title, as on the phone: the entry and the Toggl entry.
+    assert.ok((src.match(/<TitleInput\s+label=\{t\("event\.name"\)\}/g) || []).length >= 2, "a time entry's description is its TitleInput");
+    // The new timer and the stop form too (Wim, 2026-12-06: "Beschrijving" is the timer's title).
+    const time = read("Time.jsx");
+    assert.ok((time.match(/<TitleInput label=\{t\('event\.name'\)\}/g) || []).length >= 2, "a timer's title is its TitleInput");
 });
 
 test("no question words as labels", () => {

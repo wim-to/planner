@@ -413,7 +413,7 @@ running entries as stopped (Toggl stops them itself).
   that matches several Planner projects shows once, for the first. Entries show in the day columns'
   time lane (project colour muted like a past event, Wim 2026-12-03; full colour on hover, striped while running), in the day totals and the day's list in Tijd.
   Clicking one opens the time entry side panel (on Android full screen, as a Notion time entry):
-  **Beschrijving**, **Toggl-project** (the projects of that workspace, or none), date, start and end
+  the title (the entry's description) as the heading, **Toggl-project** (the projects of that workspace, or none), date, start and end
   (end not shown while running) and the duration, with **Opslaan**, **Stoppen** while it runs and **Verwijderen** (yes/no
   confirmation) and **Openen in Toggl** (`https://track.toggl.com/timer`; Toggl has no link to a
   single entry; on Android the open icon in the top bar, as an event's "Openen in Google"). Dragging a Toggl entry in the calendar is not offered.
@@ -527,10 +527,17 @@ running entries as stopped (Toggl stops them itself).
   and, the same as Taken, the status (there called **Taakstatus**) and properties
   of the Notion task each entry is logged on (Wim, 2026-12-04): from the tasks Taken loaded, else
   read from the task page itself (at most 60 pages a time, kept until a refresh). Notion
-  **relation** properties are no filters (Wim, 2026-12-05). Tijd's filter starts with Aangepast:
-  a from and a to day, showing the days of the period on screen; changing one makes the period
-  Aangepast. Only Aangepast lights the filter mark, and Wissen sets it back to Deze week (a toggle
-  on the bar stays). Taken's filter has a **date filter** (Wim,
+  **relation** properties are no filters (Wim, 2026-12-05). Tijd's filter starts with the period: the bar's
+  toggles Deze week, Deze maand and Altijd (Wim, 2026-12-06: in the filter too, the same value), then
+  Aangepast: a from and a to day, showing the days of the period on screen; changing one makes the
+  period Aangepast. Only Aangepast lights the filter mark, and Wissen sets it back to Deze week (a
+  toggle stays). **Niet ingepland / Alle** (Wim, 2026-12-06) is a toggle on Taken's bar and at the
+  top of Taken's filter, one value on the device (`tasksScope`, "unplanned" or "all", default Alle).
+  Niet ingepland keeps the tasks with no planning and those whose planning ended before today (they
+  have to be planned again, as the Taken widget's rule); it applies wherever Taken's filter does (the
+  Kalender sidebar, the Taken widget). It is a view choice like Tijd's toggles: no filter mark,
+  Wissen keeps it, and with nothing left the list says "Alle taken zijn ingepland." It is separate
+  from the date filter, so it combines with a deadline range. Taken's filter has a **date filter** (Wim,
   2026-12-03, device-only): Deadline or Planning, and Alle, Voorbij, Vandaag, Deze week, Volgende
   week, Deze maand, Zonder datum or Aangepast (from and to day). Complete tasks, from sources
   with "Alleen onvoltooide taken" switched off, show only when Taken's status filter picks their
@@ -614,7 +621,9 @@ running entries as stopped (Toggl stops them itself).
   colour picked later in Google Calendar counts as the event's own. Which colour shows: the event's
   own colour, else its project's, else its calendar's (Planner's calendar colour or Google's). A
   slot keeps its project's colour. The linked-task picker of an event or slot with a project lists
-  only that project's tasks. Only the changed fields are written (a patch merges extended
+  only that project's tasks. The linked-task pickers (event, slot, timer) list only open tasks: a
+  completed task is never offered, but one that is already linked stays in the linked list
+  (Wim, 2026-12-06; `linkPickable`/`timerLinkable`, Android `NewKinds`). Only the changed fields are written (a patch merges extended
   properties key by key).
   **Slot description** (synced, every app reads it): `Tijdslot van de Planner`, `Project: <name>`,
   an empty line, `Taken:`, then per task `N. <title>` with its own length as ` (45 min)` when known
@@ -713,7 +722,7 @@ running entries as stopped (Toggl stops them itself).
   led by an icon as in the event editor);
   adding closes the form and confirms it in a snackbar (Windows/web: a toast), as making an
   appointment, a time slot or a timer does (Wim, 2026-12-05); a failure shows and keeps the form. Timer:
-  omschrijving, project (also Toggl projects), the linked task (a Notion task of the project,
+  omschrijving, project (also Toggl projects), the linked task (an open Notion task of the project,
   picked by title; its title fills an empty omschrijving; Wim, 2026-12-05), the day and its times,
   opdracht and extra fields (not for Toggl), filled with their default values; the same on every
   platform. The day and times are given the way an appointment's and a task's are (Wim,
@@ -1075,14 +1084,17 @@ running entries as stopped (Toggl stops them itself).
      RSVPs) and an "Deelnemen" button for hangoutLink / conferenceData entry points.
   7. Windows: tray icon with the running timer (the icon takes the running project's colour, as
      in Time Tracker), "Start bij aanmelden" setting, automatic updates (electron-updater from
-     GitHub releases, as Time Tracker). Left click opens Planner. The menu (Wim, 2026-12-05):
-     the running timer as a greyed line ("Offerte · 1:05", its description or "Timer loopt") with
-     Timer stoppen, or Timer starten; then Nieuwe afspraak, Nieuwe taak, Taken; then Planner
-     openen, Mini-timer, Starten bij aanmelden; then Afsluiten.
+     GitHub releases, as Time Tracker). Left click opens Planner. The menu (Wim, 2026-12-06),
+     grouped as Windows tray menus are: Planner openen (back to the full window, also from the
+     mini timer), Taken; then the timer: the running one as a greyed line ("Offerte · 1:05", its
+     description or "Timer loopt") with Timer stoppen, or Timer starten, and Mini-timer; then
+     Nieuwe afspraak, Nieuwe taak; then Start bij aanmelden with a check mark (the same words as
+     Instellingen); then Afsluiten.
   8. Shortcuts (Wim, 2026-12-05; no Quick Settings tile): the same four actions on the Android
-     launcher (long press on the app icon) and in the Windows taskbar's jump list (right click):
-     Nieuwe afspraak, Nieuwe taak, Timer starten (Timer stoppen while one runs; on Android only
-     with time tracking set up, as "+"), Taken. Each opens what "+" or the tab opens (the new-item
+     launcher (long press on the app icon) and in the Windows taskbar's jump list (right click),
+     in the tray menu's order: Taken, Timer starten (Timer stoppen while one runs; on Android only
+     with time tracking set up, as "+"), Nieuwe afspraak, Nieuwe taak. Never more than four, the
+     most an Android launcher shows. Each opens what "+" or the tab opens (the new-item
      form with that kind, the Taken tab); Timer stoppen works as Stop in the app (required fields
      are asked first). A jump list task started while Planner is closed opens Planner and then
      does it; Timer stoppen waits until the timer is loaded.

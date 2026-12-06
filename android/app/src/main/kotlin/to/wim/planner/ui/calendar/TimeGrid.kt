@@ -873,7 +873,7 @@ private fun DayColumn(
         }
         // Logged time: a thin lane on the right, in the project's colour, striped while running.
         // Toggl entries (read only) share the lane with the Notion ones.
-        val noDescription = stringResource(R.string.toggl_no_description)
+        val noDescription = stringResource(R.string.no_title)
         val surface = MaterialTheme.colorScheme.surface
         (model.data.entries + model.state.toggl).forEach { e ->
             val end = e.end ?: model.now

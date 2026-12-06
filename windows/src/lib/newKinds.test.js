@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NEW_KINDS, canTrackTime, deadlineHasTime, deadlineValue, initialKind, newTaskStartOnly, offeredKinds, taskFieldDefs, taskTargets, timerLinkable, timerMode } from './newKinds.js';
+import { NEW_KINDS, canTrackTime, deadlineHasTime, deadlineValue, initialKind, newTaskStartOnly, offeredKinds, taskFieldDefs, linkPickable, taskTargets, timerLinkable, timerMode } from './newKinds.js';
 
 test('"+" offers Afspraak, Tijdslot, Taak and, with time tracking, Timer', () => {
   assert.deepEqual(NEW_KINDS, ['event', 'slot', 'task', 'timer']);
@@ -103,4 +103,14 @@ test('a new timer links only to the project\'s open Notion tasks', () => {
   const e = { key: 'n4', src: 'notion', projectId: 'p1', title: 'Agenda' };
   assert.deepEqual(timerLinkable([a, b, c, d, e], 'p1'), [e, a]);
   assert.deepEqual(timerLinkable([a], ''), []);
+});
+
+test('the + row of a slot or event offers only open tasks that are not linked yet', () => {
+  const a = { key: 'a', projectId: 'p1', title: 'Offerte' };
+  const b = { key: 'b', projectId: 'p2', title: 'Factuur' };
+  const done = { key: 'c', projectId: 'p1', title: 'Archief', done: true };
+  const linked = { key: 'd', projectId: 'p1', title: 'Mail' };
+  assert.deepEqual(linkPickable([a, b, done, linked], { exclude: ['d'] }), [a, b]);
+  assert.deepEqual(linkPickable([a, b, done, linked], { exclude: ['d'], projectId: 'p1' }), [a]);
+  assert.deepEqual(linkPickable([a, done]), [a]);
 });

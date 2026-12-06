@@ -11,6 +11,8 @@ object DeviceKeys {
     const val TIME_HIDDEN = "time_hidden"
     const val TASKS_FILTER = "tasks_filter"
     const val TASKS_DATES = "tasks_dates"
+    /** Taken's Niet ingepland / Alle toggle: "unplanned" or "all" (a view choice, not tied to an account). */
+    const val TASKS_SCOPE = "tasks_scope"
     const val TIME_FILTER = "time_filter"
     const val LAST_PROJECT = "last_time_project"
     const val OPDRACHT = "opdracht_"

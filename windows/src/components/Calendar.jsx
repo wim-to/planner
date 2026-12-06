@@ -623,8 +623,8 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
                                 height: h,
                                 "--c": (project(en.projectId) || {}).color,
                             }}
-                            title={`${en.description || t("timer.noDescription")} ${fmtTime(en.start)}`}
-                            aria-label={`${t("time.entry")}: ${en.description || t("timer.noDescription")}`}
+                            title={`${en.description || t("event.untitled")} ${fmtTime(en.start)}`}
+                            aria-label={`${t("time.entry")}: ${en.description || t("event.untitled")}`}
                             onClick={() =>
                                 openPanel({ type: "time", id: en.id })
                             }

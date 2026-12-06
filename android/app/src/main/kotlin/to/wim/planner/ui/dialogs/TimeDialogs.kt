@@ -255,7 +255,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                 description = it
                 if ("description" !in dirty) dirty += "description"
             },
-            requiredLabel(stringResource(R.string.description_hint), required),
+            requiredLabel(stringResource(R.string.event_title_hint), required),
             Modifier.fillMaxWidth().padding(horizontal = 32.dp),
             style = MaterialTheme.typography.headlineSmall,
             singleLine = false,
@@ -526,9 +526,15 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
             Text(stringResource(R.string.notice_time_not_set_up))
             return@InputSheet
         }
-        SheetRow(Icons.AutoMirrored.Outlined.Notes) {
-            PlainField(description, { description = it }, requiredLabel(stringResource(R.string.field_description), required), Modifier.weight(1f))
-        }
+        // The timer's title is the form's heading, as on the task and event screens (docs/ui-rules.md).
+        PlainField(
+            description,
+            { description = it },
+            requiredLabel(stringResource(R.string.event_title_hint), required),
+            Modifier.fillMaxWidth().padding(start = FormIndent - 16.dp),
+            style = MaterialTheme.typography.headlineSmall,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        )
         SheetRow(Icons.Outlined.FolderOpen) {
             ChoiceField(
                 label = stringResource(R.string.field_project),
@@ -686,9 +692,14 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
                 primary = PanelAction(stringResource(R.string.timer_stop), enabled = text.isNotBlank()) { vm.stopWithDescription(text) },
                 destructive = discardAction(prompt.entry, vm),
             ) {
-                SheetRow(Icons.AutoMirrored.Outlined.Notes) {
-                    PlainField(text, { text = it }, requiredLabel(stringResource(R.string.field_description)), Modifier.weight(1f))
-                }
+                PlainField(
+                    text,
+                    { text = it },
+                    requiredLabel(stringResource(R.string.event_title_hint)),
+                    Modifier.fillMaxWidth().padding(start = FormIndent - 16.dp),
+                    style = MaterialTheme.typography.headlineSmall,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                )
             }
         }
         is TimerPrompt.NeedExtras -> {

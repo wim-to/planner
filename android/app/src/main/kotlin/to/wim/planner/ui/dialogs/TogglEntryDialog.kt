@@ -111,7 +111,7 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
         PlainField(
             description,
             { description = it },
-            stringResource(R.string.description_hint),
+            stringResource(R.string.event_title_hint),
             Modifier.fillMaxWidth().padding(horizontal = 32.dp),
             style = MaterialTheme.typography.headlineSmall,
             singleLine = false,

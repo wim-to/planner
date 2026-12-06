@@ -75,7 +75,6 @@
     <string name="field_start">Beginn</string>
     <string name="field_end">Ende</string>
     <string name="field_calendar">Kalender</string>
-    <string name="field_description">Beschreibung</string>
     <string name="field_project">Projekt</string>
     <string name="field_name">Name</string>
     <string name="field_link">Link</string>
@@ -117,6 +116,9 @@
     <!-- Tasks -->
     <string name="tasks">Aufgaben</string>
     <string name="tasks_empty">Keine offenen Aufgaben.</string>
+    <string name="tasks_all_planned">Alle Aufgaben sind eingeplant.</string>
+    <string name="tasks_scope_unplanned">Nicht eingeplant</string>
+    <string name="tasks_scope_all">Alle</string>
     <string name="tasks_no_projects">Noch keine Projekte. Füge in den Einstellungen eins hinzu.</string>
     <string name="tasks_no_source">Noch keine Aufgabenquelle. Verknüpfe eine Notion-Datenbank oder ClickUp-Liste mit einem Projekt.</string>
     <string name="tasks_setup">Projekte einrichten</string>
@@ -162,7 +164,7 @@
     <string name="delete_entry_title">Diesen Zeiteintrag löschen?</string>
 
     <!-- Notices -->
-    <string name="notice_description_required">Dieses Projekt braucht eine Beschreibung.</string>
+    <string name="notice_description_required">Dieses Projekt braucht einen Titel.</string>
     <string name="notice_task_required">Dieses Projekt braucht eine verknüpfte Aufgabe.</string>
     <string name="notice_event_deleted">Termin gelöscht</string>
     <string name="notice_event_saved">Termin gespeichert</string>
@@ -418,8 +420,8 @@
     <string name="timer_discard">Timer verwerfen</string>
     <string name="timer_discard_title">Timer verwerfen?</string>
     <string name="timer_discard_body">Diese Zeit wird nicht erfasst: Die Seite landet im Papierkorb von Notion.</string>
-    <string name="timer_description_title">Beschreibung nötig</string>
-    <string name="timer_needs_description">Füge in der App eine Beschreibung hinzu, um diesen Timer zu stoppen.</string>
+    <string name="timer_description_title">Titel nötig</string>
+    <string name="timer_needs_description">Füge in der App einen Titel hinzu, um diesen Timer zu stoppen.</string>
     <string name="event_add">Termin hinzufügen</string>
     <string name="time_db_change">Andere Datenbank</string>
     <string name="time_not_time_db">%1$s hat kein Datums- und Statusfeld und kann daher keine Zeiteinträge aufnehmen.</string>
@@ -505,7 +507,6 @@
     <string name="toggl_project">Projekt</string>
     <string name="toggl_read_only">Du kannst Toggl-Timer auch in Planner starten und stoppen und Einträge hier ändern oder löschen.</string>
     <string name="toggl_remove">Toggl für dieses Projekt ausschalten</string>
-    <string name="toggl_no_description">(keine Beschreibung)</string>
     <string name="toggl_no_project">(kein Projekt)</string>
     <string name="toggl_edit">In Toggl öffnen</string>
     <string name="toggl_entry_running">Läuft</string>

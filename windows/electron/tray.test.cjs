@@ -6,23 +6,29 @@ test('the tray shows the running timer and offers stop; idle offers start', () =
   const timer = cleanTimerState({ running: true, description: 'Offerte', startedAt: 0 });
   assert.equal(tooltip(timer, 'nl', 65 * 60000), 'Timer loopt 1:05: Offerte');
   const items = menuItems(timer, { locale: 'en', autostart: true, now: 65 * 60000 });
-  assert.deepEqual(items.map((i) => i.id || i.type), ['status', 'stop', 'separator', 'new-event', 'new-task', 'tasks', 'separator', 'open', 'mini', 'autostart', 'separator', 'quit']);
-  assert.deepEqual(items[0], { id: 'status', label: 'Offerte · 1:05', enabled: false });
+  assert.deepEqual(items.map((i) => i.id || i.type), ['open', 'tasks', 'separator', 'status', 'stop', 'mini', 'separator', 'new-event', 'new-task', 'separator', 'autostart', 'separator', 'quit']);
+  assert.deepEqual(items[3], { id: 'status', label: 'Offerte · 1:05', enabled: false });
   const idle = menuItems({ running: false }, { locale: 'nl', autostart: true });
-  assert.deepEqual(idle.slice(0, 5).map((i) => i.label || i.type), ['Timer starten', 'separator', 'Nieuwe afspraak', 'Nieuwe taak', 'Taken']);
+  assert.deepEqual(idle.map((i) => i.label || i.type), ['Planner openen', 'Taken', 'separator', 'Timer starten', 'Mini-timer', 'separator', 'Nieuwe afspraak', 'Nieuwe taak', 'separator', 'Start bij aanmelden', 'separator', 'Afsluiten']);
+  assert.equal(idle.find((i) => i.id === 'autostart').type, 'checkbox');
   assert.equal(idle.find((i) => i.id === 'autostart').checked, true);
-  assert.equal(menuItems({ running: true, description: '', startedAt: 0 }, { locale: 'nl', now: 60000 })[0].label, 'Timer loopt · 0:01');
+  assert.equal(menuItems({ running: false }, { locale: 'nl', autostart: false }).find((i) => i.id === 'autostart').checked, false);
+  assert.equal(menuItems({ running: true, description: '', startedAt: 0 }, { locale: 'nl', now: 60000 })[3].label, 'Timer loopt · 0:01');
   assert.equal(tooltip(cleanTimerState(null), 'nl'), 'Planner');
 });
 
-test('the jump list has the same four actions, and the command line only opens those', () => {
+test("the jump list has the tray's four actions in the tray's order, and the command line only opens those", () => {
   assert.deepEqual(jumpTasks({ running: false }, 'nl'), [
+    { id: 'tasks', title: 'Taken' },
+    { id: 'start', title: 'Timer starten' },
     { id: 'new-event', title: 'Nieuwe afspraak' },
     { id: 'new-task', title: 'Nieuwe taak' },
-    { id: 'start', title: 'Timer starten' },
-    { id: 'tasks', title: 'Taken' },
   ]);
-  assert.equal(jumpTasks({ running: true, startedAt: 0 }, 'en')[2].title, 'Stop timer');
+  assert.equal(jumpTasks({ running: true, startedAt: 0 }, 'en')[1].title, 'Stop timer');
+  for (const running of [false, true]) {
+    const inTray = menuItems({ running, startedAt: 0 }, { locale: 'nl' }).map((i) => i.id).filter((id) => WINDOW_ACTIONS.includes(id));
+    assert.deepEqual(jumpTasks({ running, startedAt: 0 }, 'nl').map((t) => t.id), inTray);
+  }
   for (const task of jumpTasks({ running: false }, 'nl')) assert.ok(WINDOW_ACTIONS.includes(task.id));
   assert.equal(openAction(['Planner.exe', '--open=new-task']), 'new-task');
   assert.equal(openAction(['Planner.exe', '--hidden']), null);
@@ -44,7 +50,7 @@ test('the tray speaks every language of the window, and falls back to Dutch', ()
   assert.deepEqual(LANGUAGES, ['nl', 'en', 'fr', 'de', 'es', 'it']);
   const ids = (locale) => menuItems({ running: true, startedAt: 0 }, { locale }).map((i) => i.label || i.type);
   for (const l of LANGUAGES) for (const label of ids(l)) assert.ok(label, l);
-  assert.equal(menuItems({ running: false }, { locale: 'de' })[0].label, 'Timer starten');
+  assert.equal(menuItems({ running: false }, { locale: 'de' })[3].label, 'Timer starten');
   assert.equal(tooltip({ running: true, startedAt: 0 }, 'fr', 60000), 'Minuteur en cours 0:01');
   assert.deepEqual(ids('xx'), ids('nl'));
 });

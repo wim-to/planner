@@ -138,7 +138,7 @@ fun TasksPanel(
             header()
             when {
                 model.state.initial && model.state.loading -> LoadingRows()
-                groups.isEmpty() -> EmptyTasks(model, onSetup, onRetry)
+                groups.isEmpty() -> EmptyTasks(model, onSetup, onRetry, filter.unplanned)
                 byProject != null -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace)) {
                     byProject.forEach { g ->
                         stickyHeader(key = "p:${g.projectId}") {
@@ -181,9 +181,9 @@ fun TasksPanel(
  * failed to load (retry) or truly nothing open. A new task is made with "+".
  */
 @Composable
-private fun EmptyTasks(model: CalendarModel, onSetup: () -> Unit, onRetry: () -> Unit) {
+private fun EmptyTasks(model: CalendarModel, onSetup: () -> Unit, onRetry: () -> Unit, unplanned: Boolean) {
     val res = LocalResources.current
-    when (TaskGrouping.emptyCase(model.settings.projects, model.state.errors.keys)) {
+    when (TaskGrouping.emptyCase(model.settings.projects, model.state.errors.keys, unplanned)) {
         TaskGrouping.Empty.NO_SOURCE -> Column {
             EmptyState(
                 Icons.Outlined.FolderOpen,
@@ -198,6 +198,7 @@ private fun EmptyTasks(model: CalendarModel, onSetup: () -> Unit, onRetry: () ->
                 body = errors.joinToString("\n") { Format.loadError(res, it) },
             ) { Button(onClick = onRetry) { Text(stringResource(R.string.action_retry)) } }
         }
+        TaskGrouping.Empty.ALL_PLANNED -> EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.tasks_all_planned))
         TaskGrouping.Empty.EMPTY -> EmptyState(Icons.Outlined.TaskAlt, stringResource(R.string.tasks_empty))
     }
 }
