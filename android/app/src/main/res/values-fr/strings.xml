@@ -75,7 +75,6 @@
     <string name="field_start">Début</string>
     <string name="field_end">Fin</string>
     <string name="field_calendar">Agenda</string>
-    <string name="field_description">Description</string>
     <string name="field_project">Projet</string>
     <string name="field_name">Nom</string>
     <string name="field_link">Lien</string>
@@ -162,7 +161,7 @@
     <string name="delete_entry_title">Supprimer cette saisie de temps ?</string>
 
     <!-- Notices -->
-    <string name="notice_description_required">Ce projet exige une description.</string>
+    <string name="notice_description_required">Ce projet exige un titre.</string>
     <string name="notice_task_required">Ce projet exige une tâche liée.</string>
     <string name="notice_event_deleted">Événement supprimé</string>
     <string name="notice_event_saved">Événement enregistré</string>
@@ -421,8 +420,8 @@
     <string name="timer_discard">Abandonner le minuteur</string>
     <string name="timer_discard_title">Abandonner le minuteur ?</string>
     <string name="timer_discard_body">Ce temps n’est pas enregistré : la page va dans la corbeille de Notion.</string>
-    <string name="timer_description_title">Description nécessaire</string>
-    <string name="timer_needs_description">Ajoutez une description dans l’app pour arrêter ce minuteur.</string>
+    <string name="timer_description_title">Titre nécessaire</string>
+    <string name="timer_needs_description">Ajoutez un titre dans l’app pour arrêter ce minuteur.</string>
     <string name="event_add">Ajouter un événement</string>
     <string name="time_db_change">Autre base de données</string>
     <string name="time_not_time_db">%1$s n’a pas de champ de date et de statut, il ne peut donc pas contenir de saisies de temps.</string>
@@ -514,7 +513,6 @@
     <string name="toggl_project">Projet</string>
     <string name="toggl_read_only">Vous pouvez aussi démarrer et arrêter des minuteurs Toggl dans Planner, et modifier ou supprimer des entrées ici.</string>
     <string name="toggl_remove">Désactiver Toggl pour ce projet</string>
-    <string name="toggl_no_description">(sans description)</string>
     <string name="toggl_no_project">(sans projet)</string>
     <string name="toggl_edit">Ouvrir dans Toggl</string>
     <string name="toggl_entry_running">En cours</string>
