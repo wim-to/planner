@@ -37,6 +37,8 @@ object WatchData {
         zone: ZoneId,
         signedIn: Boolean,
         canComplete: (Task) -> Boolean,
+        /** The language the phone's screens use ([AppLanguage.locale] as a tag), so the watch reads the same. */
+        lang: String? = null,
     ): WatchSnapshot {
         val d = st.data
         val today = Dates.dayOf(now, zone)
@@ -56,7 +58,9 @@ object WatchData {
                 planStart = plan?.start,
                 planEnd = plan?.let { Planning.shownEnd(t, it) },
                 planAllDay = plan?.allDay == true,
+                planNoEnd = plan != null && !plan.allDay && Planning.noEnd(t),
                 status = t.status,
+                statusGroup = t.statusGroup,
                 canTime = canTime(t),
                 canComplete = !t.done && canComplete(t),
             )
@@ -129,6 +133,8 @@ object WatchData {
                         slot = a.slot,
                         taskId = a.task?.id,
                         taskIds = a.tasks.map { it.id },
+                        noEnd = Planning.noEnd(a.task),
+                        call = !a.event?.joinUrl.isNullOrBlank(),
                     )
                 })
             },
@@ -139,6 +145,8 @@ object WatchData {
             entries = entries,
             starts = starts,
             signedIn = signedIn,
+            lang = lang,
+            timeFormat = settings.timeFormat,
         )
     }
 

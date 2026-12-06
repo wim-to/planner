@@ -153,6 +153,8 @@ does every call and the watch only shows what the phone sent and asks the phone 
 - `WatchSync.push` builds a `WatchSnapshot` (`data/model/WatchData.kt`, plain logic) from the
   repository with the coming days, Taken's own filter on this phone, the running timer, today's
   entries and what "Timer starten" offers, and puts it in the Data Layer at `/planner/snapshot`.
+  It carries the phone's language and clock format, and per task whether it keeps only a start
+  (`Planning.noEnd`) and its status group.
   It runs with `Background.update` (whenever the widgets are redrawn) and only sends when the
   content changed.
 - `WatchListener` receives the watch's messages at `/planner/action`: start a timer (on a task or
@@ -164,6 +166,8 @@ does every call and the watch only shows what the phone sent and asks the phone 
   find it.
 
 **Watch side** (`wear/`):
+- `PhoneLook` gives the app, tiles, complications and notification the phone's language and
+  clock format from the snapshot, so the watch reads as the phone does.
 - `WatchStore` keeps the last snapshot in memory and in a file, so the app, tiles and
   complications show it at once; `PhoneListener` receives snapshots and answers, also while the
   app is closed. Opening the app asks the phone for a fresh snapshot.

@@ -1,7 +1,10 @@
 package to.wim.planner.wear
 
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import to.wim.planner.watch.WatchItem
 import to.wim.planner.watch.WatchSnapshot
 import to.wim.planner.watch.WatchTask
@@ -11,10 +14,56 @@ import to.wim.planner.watch.WatchTask
  * Plain Kotlin, unit tested on the JVM (WatchViewTest).
  */
 object WatchView {
-    /** "0:05", "1:23", "12:00": hours and minutes, never negative. */
-    fun hm(ms: Long): String {
-        val minutes = (ms.coerceAtLeast(0) / 60_000)
-        return "${minutes / 60}:${(minutes % 60).toString().padStart(2, '0')}"
+    /** A running timer's time so far as h:mm:ss ("0:05:09"), as the phone's timer bar (TimeTracking.clock). */
+    fun elapsed(ms: Long): String {
+        val total = ms.coerceAtLeast(0) / 1000
+        return "%d:%02d:%02d".format(Locale.ROOT, total / 3600, total / 60 % 60, total % 60)
+    }
+
+    /** Minutes as the phone writes a length (Format.duration): "45 min", "3 u 52" with [hour] the short hour word. */
+    fun duration(minutes: Long, hour: String): String =
+        if (minutes >= 60) "%d %s %02d".format(Locale.ROOT, minutes / 60, hour, minutes % 60) else "$minutes min"
+
+    /** A clock time in the phone's format (DisplayFormat.time): "14:05", or with "12h" "02:05 PM". */
+    fun clock(ms: Long, zone: ZoneId, format: String?): String {
+        val t = Instant.ofEpochMilli(ms).atZone(zone)
+        val h = t.hour
+        val m = t.minute.toString().padStart(2, '0')
+        return if (format == "12h") "${(if (h % 12 == 0) 12 else h % 12).toString().padStart(2, '0')}:$m ${if (h >= 12) "PM" else "AM"}"
+        else "${h.toString().padStart(2, '0')}:$m"
+    }
+
+    /** "10:00–11:00", or only the start for what keeps no end ([noEnd]), as the phone's lists (Format.range). */
+    fun range(start: Long, end: Long, noEnd: Boolean, zone: ZoneId, format: String?): String =
+        if (noEnd) clock(start, zone, format) else clock(start, zone, format) + "–" + clock(end, zone, format)
+
+    /** A day as the phone's lists write it (Format.dayMedium): "za 5 dec", without abbreviation dots. */
+    fun dayMedium(day: LocalDate, locale: Locale): String = DateTimeFormatter.ofPattern("EEE d MMM", locale).format(day).replace(".", "")
+
+    /** A day as a heading, as the phone's widgets (Format.dayHeading): "Za 5 dec". */
+    fun dayHeading(day: LocalDate, locale: Locale): String = dayMedium(day, locale).replaceFirstChar { it.titlecase(locale) }
+
+    /** The phone's language tag ([WatchSnapshot.lang]) as a locale; null when the phone sent none. */
+    fun locale(tag: String?): Locale? = tag?.takeIf { it.isNotBlank() }?.let { Locale.forLanguageTag(it) }?.takeIf { it.language.isNotEmpty() }
+
+    /** The status circle of a task, by its status group, as the phone's task rows. */
+    enum class Mark { OPEN, BUSY, DONE }
+
+    fun mark(statusGroup: String?): Mark = when (statusGroup) {
+        "in_progress", "custom" -> Mark.BUSY
+        "complete", "done", "closed" -> Mark.DONE
+        else -> Mark.OPEN
+    }
+
+    /** The running timer's notification title as the phone's (TimerText.title): "Project – description". */
+    fun timerTitle(project: String?, title: String, fallback: String): String {
+        val p = project?.takeIf { it.isNotBlank() }
+        return when {
+            p != null && title.isNotBlank() && title != p -> "$p – $title"
+            p != null -> p
+            title.isNotBlank() -> title
+            else -> fallback
+        }
     }
 
     /** How far the running timer is through its task's planned time, 0..1; null without a plan. */
@@ -54,10 +103,13 @@ object WatchView {
         return ids.mapNotNull { byId[it] }
     }
 
-    /** "#rrggbb" to an ARGB int; null when it isn't a colour. */
-    fun color(hex: String?): Int? {
-        val h = hex?.removePrefix("#") ?: return null
-        if (h.length != 6) return null
-        return h.toLongOrNull(16)?.let { (0xFF000000 or it).toInt() }
+    /** The colour the phone gives what has none of its own (Common.kt hexColor). */
+    const val FALLBACK = 0xFF039BE5.toInt()
+
+    /** "#rrggbb" to an ARGB int; [FALLBACK] when it isn't a colour, as on the phone. */
+    fun color(hex: String?): Int {
+        val h = hex?.removePrefix("#") ?: return FALLBACK
+        if (h.length != 6) return FALLBACK
+        return h.toLongOrNull(16)?.let { (0xFF000000 or it).toInt() } ?: FALLBACK
     }
 }

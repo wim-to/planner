@@ -14,9 +14,14 @@ import androidx.wear.protolayout.LayoutElementBuilders.LayoutElement
 import androidx.wear.protolayout.modifiers.clickable
 import androidx.wear.tiles.TileBuilders.Tile
 import androidx.wear.tiles.tile
-import java.util.Date
 import kotlin.time.Duration.Companion.minutes
+import androidx.wear.protolayout.layout.androidImageResource
+import androidx.wear.protolayout.layout.imageResource
+import androidx.wear.protolayout.material3.icon
+import androidx.wear.protolayout.types.LayoutColor
 import to.wim.planner.wear.MainActivity
+import to.wim.planner.wear.R
+import to.wim.planner.wear.WatchView
 
 /** A tap that opens the watch app on [screen], doing [action] there first (MainActivity.EXTRA_*). */
 internal fun Context.open(id: String, screen: String, action: String? = null): Clickable {
@@ -31,7 +36,19 @@ internal fun Context.open(id: String, screen: String, action: String? = null): C
 internal fun single(layout: LayoutElement, refreshMinutes: Int = 15): Tile =
     tile(Timeline.fromLayoutElement(layout), freshness = refreshMinutes.minutes)
 
-internal fun Context.clock(ms: Long): String = android.text.format.DateFormat.getTimeFormat(this).format(Date(ms))
+/**
+ * A tile button's icon in a colour of its own: a task's status circle or an entry's dot in its
+ * project's colour, as the phone's widgets mark them ([hex] null: the phone's fallback blue).
+ */
+internal fun MaterialScope.mark(res: Int, hex: String?): LayoutElement =
+    icon(imageResource(androidImageResource(res)), tintColor = LayoutColor(WatchView.color(hex)))
+
+/** A task's status circle (open, busy, done), the icon the phone's lists use for it. */
+internal fun markOf(statusGroup: String?): Int = when (WatchView.mark(statusGroup)) {
+    WatchView.Mark.OPEN -> R.drawable.ic_w_circle
+    WatchView.Mark.BUSY -> R.drawable.ic_w_busy
+    WatchView.Mark.DONE -> R.drawable.ic_notify_task
+}
 
 
 /** How many buttons fit between the title and the edge button: one on small round screens, two from 225dp. */

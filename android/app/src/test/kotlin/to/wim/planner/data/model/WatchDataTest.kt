@@ -87,6 +87,28 @@ class WatchDataTest {
     }
 
     @Test
+    fun `a task that keeps only a start shows no end, as on the phone, and brings its status circle`() {
+        val planned = task("start", status = "in_progress").copy(ps = "2026-12-07T14:00:00+01:00")
+        val snap = build(PlannerData(tasks = listOf(planned)))
+        val t = snap.tasks.single { it.id == "start" }
+        assertTrue(t.planNoEnd)
+        assertEquals("in_progress", t.statusGroup)
+        assertTrue(snap.days.flatMap { it.items }.single { it.taskId == "start" }.noEnd)
+        val timed = build(PlannerData(tasks = listOf(task("vol").copy(ps = "2026-12-07T14:00:00+01:00", pe = "2026-12-07T15:00:00+01:00"))))
+        assertFalse(timed.tasks.single().planNoEnd)
+    }
+
+    @Test
+    fun `the watch gets the phone's language and clock format`() {
+        val snap = WatchData.build(
+            PlannerState(data = PlannerData()), settings.copy(timeFormat = "12h"), PanelTaskFilter(), at("10:00"), zone,
+            signedIn = true, canComplete = { true }, lang = "nl-BE",
+        )
+        assertEquals("nl-BE", snap.lang)
+        assertEquals("12h", snap.timeFormat)
+    }
+
+    @Test
     fun `a done task can't be ticked off again`() {
         val snap = build(PlannerData(tasks = listOf(task("klaar", deadline = "2026-12-07", status = "complete"))))
         assertTrue(snap.tasks.none { it.canComplete })
