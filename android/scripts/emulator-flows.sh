@@ -326,6 +326,10 @@ FLOW=items
 # screen whatever the emulator's clock says.
 adb shell input swipe 300 900 300 1700 300; sleep 1
 adb shell input swipe 300 900 300 1700 300; sleep 1.5
+# When the hour grid is short (a day with an all-day row, as on a Sunday with a birthday), 9:00
+# lies below its start: scroll the hours up a little, inside the grid.
+dump
+$UI find "$OUT/ui.xml" Stand-up > /dev/null || { adb shell input swipe 300 1450 300 850 400; sleep 1.5; }
 check_tap open-event Stand-up
 check_text event-details Stand-up
 back
