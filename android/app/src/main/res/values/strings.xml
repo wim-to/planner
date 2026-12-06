@@ -352,29 +352,28 @@
     <string name="onboarding_project_body">A project groups tasks from Notion or ClickUp under one name and color.</string>
 
     <!-- Widgets -->
-    <string name="widget_today_name">Today</string>
-    <string name="widget_today_description">Today\'s events and tasks</string>
-    <string name="widget_next_name">Next</string>
-    <string name="widget_next_description">What comes next and the running timer</string>
     <string name="widget_tasks_name">Tasks</string>
     <string name="widget_tasks_description">Open tasks, with a play button</string>
-    <string name="widget_timer_name">Timer</string>
-    <string name="widget_timer_description">Start or stop the timer</string>
     <string name="widget_week_name">Week</string>
-    <string name="widget_week_description">How busy the coming days are</string>
+    <string name="widget_week_description">The coming seven days at a glance</string>
     <string name="widget_planning_name">Planning</string>
     <string name="widget_planning_description">Everything coming up, day by day</string>
     <string name="widget_overview_name">Agenda and tasks</string>
     <string name="widget_overview_description">Today\'s agenda and the tasks due today</string>
+    <string name="widget_day_name">Day</string>
+    <string name="widget_day_description">Today as a timeline, with the time you worked</string>
+    <string name="widget_now_name">Now</string>
+    <string name="widget_now_description">The running timer and what comes next</string>
+    <string name="widget_time_name">Time</string>
+    <string name="widget_time_description">Time worked today and this week</string>
+    <string name="widget_month_name">Month</string>
+    <string name="widget_month_description">The month with what is on each day</string>
+    <string name="widget_week_number">week %1$d</string>
+    <string name="widget_video_call">Video call</string>
+    <string name="widget_next">Next</string>
     <string name="widget_planning_empty">Nothing planned in the next two weeks</string>
-    <string name="widget_planning_columns_name">Planning in two columns</string>
-    <string name="widget_planning_columns_description">Today next to the coming days</string>
     <string name="widget_due_tasks">Due today</string>
     <string name="widget_no_due">No tasks due today</string>
-    <string name="widget_agenda_tasks_name">Agenda next to tasks</string>
-    <string name="widget_agenda_tasks_description">The coming days next to the tasks due today</string>
-    <string name="widget_in">in %1$s</string>
-    <string name="widget_now_busy">now</string>
     <string name="widget_nothing_next">Nothing else today</string>
     <string name="widget_no_timer">No timer running</string>
 

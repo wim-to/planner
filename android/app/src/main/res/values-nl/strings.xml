@@ -352,29 +352,28 @@
     <string name="onboarding_project_body">Een project groepeert taken uit Notion of ClickUp onder een naam en kleur.</string>
 
     <!-- Widgets -->
-    <string name="widget_today_name">Vandaag</string>
-    <string name="widget_today_description">Afspraken en taken van vandaag</string>
-    <string name="widget_next_name">Volgende</string>
-    <string name="widget_next_description">Wat er nu komt en de lopende timer</string>
     <string name="widget_tasks_name">Taken</string>
     <string name="widget_tasks_description">Open taken, met een startknop</string>
-    <string name="widget_timer_name">Timer</string>
-    <string name="widget_timer_description">Start of stop de timer</string>
     <string name="widget_week_name">Week</string>
-    <string name="widget_week_description">Hoe druk de komende dagen zijn</string>
+    <string name="widget_week_description">De komende zeven dagen in één oogopslag</string>
     <string name="widget_planning_name">Planning</string>
     <string name="widget_planning_description">Alles wat eraan komt, per dag</string>
     <string name="widget_overview_name">Agenda en taken</string>
     <string name="widget_overview_description">De agenda van vandaag en de taken die vandaag af moeten</string>
+    <string name="widget_day_name">Dag</string>
+    <string name="widget_day_description">Vandaag als tijdlijn, met je gewerkte tijd</string>
+    <string name="widget_now_name">Nu</string>
+    <string name="widget_now_description">De lopende timer en wat volgt</string>
+    <string name="widget_time_name">Tijd</string>
+    <string name="widget_time_description">Gewerkte tijd vandaag en deze week</string>
+    <string name="widget_month_name">Maand</string>
+    <string name="widget_month_description">De maand met wat er per dag is</string>
+    <string name="widget_week_number">week %1$d</string>
+    <string name="widget_video_call">Videogesprek</string>
+    <string name="widget_next">Volgende</string>
     <string name="widget_planning_empty">Niets gepland de komende twee weken</string>
-    <string name="widget_planning_columns_name">Planning in twee kolommen</string>
-    <string name="widget_planning_columns_description">Vandaag naast de komende dagen</string>
     <string name="widget_due_tasks">Taken voor vandaag</string>
     <string name="widget_no_due">Geen taken voor vandaag</string>
-    <string name="widget_agenda_tasks_name">Agenda naast taken</string>
-    <string name="widget_agenda_tasks_description">De komende dagen naast de taken voor vandaag</string>
-    <string name="widget_in">over %1$s</string>
-    <string name="widget_now_busy">nu</string>
     <string name="widget_nothing_next">Niets meer vandaag</string>
     <string name="widget_no_timer">Geen timer actief</string>
 

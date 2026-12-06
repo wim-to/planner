@@ -907,38 +907,53 @@ running entries as stopped (Toggl stops them itself).
     the database is chosen (another status field guesses its values again) and changeable later.
 - **Android widgets** (Wim, 2026-11-28: as many as useful; Jetpack Glance, M3, dynamic colour,
   resizable, light/dark, all text translated, tap opens the right screen):
-  1. **Vandaag**: today's agenda (events, slots with their tasks, planned tasks) with a now marker;
-     header with date and "+", which opens the app with the same choice as "+" there (Afspraak, Tijdslot, Taak, Timer) in a bottom sheet, then that form (Wim, 2026-12-05; also on Planning and Agenda en taken). Resizes from 2×2 (next 3 items) to 4×4+.
-  2. **Volgende**: compact 2×1/3×1 "next item" (title, time, countdown) and the running timer if any;
-     one row high with a timer, title and time share one line so nothing is cut off.
-  3. **Taken**: deadline-ordered list (Te laat, Vandaag, Morgen, …) like the Taken panel; tap a
-     task = open it; play button = start timer. Configurable: project filter.
-  4. **Timer**: 2×1 start/stop with elapsed time and description/project; when idle, a start
-     button that opens the new-timer form (as Time Tracker's widget, if any; else new).
-  5. **Week**: 4×2+ seven-day overview with dots/bars per day and the day's load.
-  6. **Planning** (Wim, 2026-11-28, like Google Agenda's Planning widget): a scrollable list of
-     everything in the next 14 days, per day (only days with something on them), "+" (the choice, as
-     on Vandaag); tap a day heading to open that day.
-  6b. **Planning in twee kolommen** (Wim, 2026-12-05): the same list, running on from the left
-     column into the right one like newspaper columns, with only what fits the widget's size and no
-     scrolling (Wim: separate scrolling columns weren't handy). A day that continues in the right
-     column just continues there, without its heading again, and no line separates the
-     columns (Wim, 2026-12-05). Narrower than 260dp it is one column that scrolls, as
-     Planning.
-  7. **Agenda en taken**: today's agenda, then the open tasks that are overdue or due today, with
-     the play button.
-  7b. **Agenda naast taken** (Wim, 2026-12-05): the coming 14 days (as Planning) on the left, the
-     open tasks overdue or due today (as Agenda en taken, with the play button) on the right, each
-     showing what fits, without scrolling and without a line between them (Wim, 2026-12-05).
-     Narrower than 260dp it is one list that scrolls, the tasks under the days.
+  The set (Wim, 2026-12-06: "show as much information as possible", Material 3 Expressive; the
+  mockups were approved in full) is eight widgets. Widgets never tick a task off: that writes to
+  Notion or ClickUp and stays in the app (Wim, 2026-12-06: "beter niet"); tapping a task opens it.
+  The old Vandaag, Volgende and Timer receivers carry Dag, Nu and Tijd, so placed widgets keep
+  working; Planning in twee kolommen and Agenda naast taken were folded into Planning and Agenda
+  en taken (placed copies of those two have to be added again).
+  1. **Planning** (Wim, 2026-11-28, like Google Agenda's Planning widget): everything in the next
+     14 days, per day (only days with something on them); title the date with the week number, "+"
+     opens the app with the same choice as "+" there (Afspraak, Tijdslot, Taak, Timer) in a bottom
+     sheet, then that form (Wim, 2026-12-05; on every widget with a "+"); tap a day heading to open
+     that day. An event shows its time with its place or "Videogesprek", and the tasks in a slot or
+     meeting a line each under it; the event going on now sits in a tonal block marked "Nu" (no
+     countdown that goes stale). Narrower than 260dp it is one list that scrolls; from 260dp the
+     list runs on from the left column into the right one like newspaper columns, with only what
+     fits and no scrolling (Wim, 2026-12-05). A day that continues in the right column just
+     continues there, without its heading again, and no line separates the columns.
+  2. **Agenda en taken**: the same coming days and the open tasks that are overdue or due today,
+     with a count and the play button. Narrower than 260dp one list that scrolls, the tasks under
+     the days; from 260dp agenda left and tasks right, each showing what fits (Wim, 2026-12-05).
+  3. **Taken**: deadline-ordered list (Te laat, Vandaag, Morgen, …) like the Taken panel, with
+     Taken's filters, a count per group (Te laat in the error colour) and in the title; each task
+     shows its project and deadline. Play (round) starts a timer, or opens the app to switch when
+     another runs; the task whose timer runs shows stop (a filled rounded square).
+  4. **Nu**: the running timer large with its stop and description; idle, a play that opens the
+     new-timer form, today's total and the last thing timed as a chip that starts it again. From
+     250dp wide also what comes next ("Volgende", title, time).
+  5. **Dag**: today as a timeline: all-day items as chips on top, timed items at their hour
+     (overlapping ones side by side), a now line. The hours are the settings' day widened to what
+     is planned, cut around now when the widget is too small. From 250dp wide a strip beside it
+     shows the time worked, in the projects' colours.
+  6. **Week**: this week from the week start, title "Week 49". Four rows or more high, a row per
+     day with how full it is, its first titles and the deadlines that day; smaller, seven small
+     timelines side by side with today's date in a filled circle and a dot for deadlines.
+  7. **Tijd**: time worked today (timers and Toggl), a bar split per project with a legend, and the
+     running timer with stop or a play that opens the new-timer form. From 250dp wide also a bar
+     per day of this week; a day whose time isn't loaded stays empty rather than showing zero.
+  8. **Maand**: this month as a grid, today in a filled circle, a ring on days with a deadline and
+     a dot per item; large enough (360×330dp), the first titles instead of dots.
   Colours (Wim, 2026-12-03): on Android 12 and later the phone's Material You colours, from the
   wallpaper; before that the app's palette. Light or dark follows the app's theme setting
   (Systeem follows the phone and switches with it at once, the running timer's text too).
-  Lists in the widgets (Vandaag, Planning, Agenda en taken; Wim, 2026-12-04): a task is one small
+  Lists in the widgets (Planning, Agenda en taken; Wim, 2026-12-04): a task is one small
   line, its start time and then its title; an all-day item has no "Hele dag", just its title; other
   events keep their title over their times.
-  Every widget's title is today's day and date with short day and month names ("Do 3 dec", Wim
-  2026-12-05), not a name such as "Planning" or "Deze week" (Wim, 2026-12-03); the day headings in
+  The agenda widgets' title is today's day and date with short day and month names ("Do 3 dec", Wim
+  2026-12-05), not a name such as "Planning" (Wim, 2026-12-03); Taken, Tijd, Week and Maand name
+  what they count (Taken with its count, Week 49, the month); the day headings in
   the widgets' lists are short the same way ("Za 5 dec"; Morgen stays a word, and today gets no heading of its own under a title that already is today's date: Wim, 2026-12-05). Every widget shows today and the coming days
   whatever range the app has open (Wim, 2026-11-29: the widgets showed only what the app had last
   loaded). What was loaded is saved on the phone and survives a restart; a load without network

@@ -355,29 +355,28 @@
     <string name="onboarding_project_body">Un progetto raggruppa attività di Notion o ClickUp sotto un nome e un colore.</string>
 
     <!-- Widgets -->
-    <string name="widget_today_name">Oggi</string>
-    <string name="widget_today_description">Eventi e attività di oggi</string>
-    <string name="widget_next_name">Prossimo</string>
-    <string name="widget_next_description">Cosa viene dopo e il timer in corso</string>
     <string name="widget_tasks_name">Attività</string>
     <string name="widget_tasks_description">Attività aperte, con un pulsante di avvio</string>
-    <string name="widget_timer_name">Timer</string>
-    <string name="widget_timer_description">Avvia o ferma il timer</string>
     <string name="widget_week_name">Settimana</string>
-    <string name="widget_week_description">Quanto sono pieni i prossimi giorni</string>
+    <string name="widget_week_description">I prossimi sette giorni a colpo d’occhio</string>
     <string name="widget_planning_name">Programma</string>
     <string name="widget_planning_description">Tutto ciò che arriva, giorno per giorno</string>
     <string name="widget_overview_name">Agenda e attività</string>
     <string name="widget_overview_description">L’agenda di oggi e le attività in scadenza oggi</string>
+    <string name="widget_day_name">Giorno</string>
+    <string name="widget_day_description">Oggi come linea del tempo, con il tempo lavorato</string>
+    <string name="widget_now_name">Adesso</string>
+    <string name="widget_now_description">Il timer in corso e cosa viene dopo</string>
+    <string name="widget_time_name">Tempo</string>
+    <string name="widget_time_description">Tempo lavorato oggi e questa settimana</string>
+    <string name="widget_month_name">Mese</string>
+    <string name="widget_month_description">Il mese con gli impegni di ogni giorno</string>
+    <string name="widget_week_number">sett. %1$d</string>
+    <string name="widget_video_call">Videochiamata</string>
+    <string name="widget_next">Successivo</string>
     <string name="widget_planning_empty">Niente in programma nelle prossime due settimane</string>
-    <string name="widget_planning_columns_name">Programma su due colonne</string>
-    <string name="widget_planning_columns_description">Oggi accanto ai prossimi giorni</string>
     <string name="widget_due_tasks">In scadenza oggi</string>
     <string name="widget_no_due">Nessuna attività in scadenza oggi</string>
-    <string name="widget_agenda_tasks_name">Agenda accanto alle attività</string>
-    <string name="widget_agenda_tasks_description">I prossimi giorni accanto alle attività in scadenza oggi</string>
-    <string name="widget_in">tra %1$s</string>
-    <string name="widget_now_busy">adesso</string>
     <string name="widget_nothing_next">Nient’altro oggi</string>
     <string name="widget_no_timer">Nessun timer in corso</string>
 

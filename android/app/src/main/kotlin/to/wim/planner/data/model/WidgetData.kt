@@ -1,0 +1,157 @@
+package to.wim.planner.data.model
+
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import java.time.temporal.WeekFields
+
+/**
+ * What the denser widgets (Wim, 2026-12-06: Dag, Week, Tijd, Maand and Nu) show, worked out
+ * without Android so it is unit tested. The widgets only draw it.
+ */
+object WidgetData {
+    /** A timed item on a day as minutes from that day's midnight, in a [lane] of [lanes] side by side. */
+    data class Block(val item: AgendaItem, val from: Int, val to: Int, val lane: Int = 0, val lanes: Int = 1)
+
+    /** Logged time on a day, as minutes from midnight, for the strip beside the Dag timeline. */
+    data class Worked(val projectId: String, val from: Int, val to: Int, val running: Boolean)
+
+    /** The shortest a block is drawn (minutes), so a short meeting or a task without an end stays readable. */
+    const val MIN_BLOCK_MINUTES = 20
+
+    /**
+     * The hours a day's timeline shows: the settings' day ([hoursFrom] to [hoursTo]), widened to
+     * whole hours around anything timed outside it.
+     */
+    fun window(blocks: List<Block>, hoursFrom: Int, hoursTo: Int): Pair<Int, Int> {
+        var from = hoursFrom.coerceIn(0, 23)
+        var to = hoursTo.coerceIn(from + 1, 24)
+        blocks.forEach { b ->
+            from = minOf(from, b.from / 60)
+            to = maxOf(to, (b.to + 59) / 60)
+        }
+        return from to to.coerceAtMost(24)
+    }
+
+    /**
+     * [window] cut to [fitHours] hours when the widget has no room for all of it: from an hour
+     * before [nowHour], kept inside the window, so what is going on and what comes next show.
+     */
+    fun fitWindow(window: Pair<Int, Int>, nowHour: Int, fitHours: Int): Pair<Int, Int> {
+        val (from, to) = window
+        val fit = fitHours.coerceAtLeast(1)
+        if (to - from <= fit) return window
+        val start = (nowHour - 1).coerceIn(from, to - fit)
+        return start to start + fit
+    }
+
+    /**
+     * The timed items of [day] (all-day ones are left out) as [Block]s clipped to the day; items
+     * that overlap share the width in lanes, as in the calendar's day view.
+     */
+    fun blocks(items: List<AgendaItem>, day: LocalDate, zone: ZoneId): List<Block> {
+        val start = Dates.startOfDay(day, zone)
+        val end = Dates.startOfDay(day.plusDays(1), zone)
+        val raw = items.filter { !it.allDay && it.start < end && it.end > start }.map { a ->
+            val from = ((maxOf(a.start, start) - start) / Dates.MINUTE).toInt()
+            val to = ((minOf(a.end, end) - start) / Dates.MINUTE).toInt()
+            Block(a, from, maxOf(to, minOf(from + MIN_BLOCK_MINUTES, 24 * 60)))
+        }.sortedWith(compareBy({ it.from }, { -it.to }))
+        return lanes(raw)
+    }
+
+    private fun lanes(sorted: List<Block>): List<Block> {
+        val result = mutableListOf<Block>()
+        var cluster = mutableListOf<Block>()
+        var clusterEnd = -1
+        fun flush() {
+            val laneEnds = mutableListOf<Int>()
+            val placed = cluster.map { b ->
+                val lane = laneEnds.indexOfFirst { it <= b.from }.let { if (it < 0) laneEnds.size.also { laneEnds += 0 } else it }
+                laneEnds[lane] = b.to
+                b.copy(lane = lane)
+            }
+            result += placed.map { it.copy(lanes = laneEnds.size) }
+            cluster = mutableListOf()
+        }
+        for (b in sorted) {
+            if (cluster.isNotEmpty() && b.from >= clusterEnd) flush()
+            cluster += b
+            clusterEnd = maxOf(if (cluster.size == 1) b.to else clusterEnd, b.to)
+        }
+        if (cluster.isNotEmpty()) flush()
+        return result
+    }
+
+    /** The time logged on [day] (a running entry up to [now]), as minutes from midnight. */
+    fun worked(entries: List<TimeEntry>, day: LocalDate, now: Long, zone: ZoneId): List<Worked> {
+        val start = Dates.startOfDay(day, zone)
+        val end = Dates.startOfDay(day.plusDays(1), zone)
+        return entries.mapNotNull { e ->
+            val to = minOf(e.end ?: now, end)
+            if (e.start >= end || to <= start || to <= e.start) return@mapNotNull null
+            Worked(e.projectId, ((maxOf(e.start, start) - start) / Dates.MINUTE).toInt(), ((to - start) / Dates.MINUTE).toInt(), e.running)
+        }.sortedBy { it.from }
+    }
+
+    /** Logged minutes per project on [day], most first; a running entry counts up to [now]. */
+    fun perProject(entries: List<TimeEntry>, day: LocalDate, now: Long, zone: ZoneId): List<Pair<String, Long>> =
+        worked(entries, day, now, zone).groupBy { it.projectId }
+            .map { (p, w) -> p to w.sumOf { (it.to - it.from).toLong() } }
+            .filter { it.second > 0 }
+            .sortedByDescending { it.second }
+
+    /** The days of the week [today] is in, from [weekStart] (1 = Monday … 7 = Sunday). */
+    fun week(today: LocalDate, weekStart: Int): List<LocalDate> {
+        val back = Math.floorMod(today.dayOfWeek.value - weekStart, 7).toLong()
+        val first = today.minusDays(back)
+        return (0L until 7L).map { first.plusDays(it) }
+    }
+
+    /** The week number of [day], counted as the calendar does for weeks from [weekStart] (ISO numbering from Monday). */
+    fun weekNumber(day: LocalDate, weekStart: Int): Int =
+        day.get(WeekFields.of(DayOfWeek.of(weekStart.coerceIn(1, 7)), 4).weekOfWeekBasedYear())
+
+    /** Logged minutes per day of [days]; null for a day whose entries are not loaded ([loaded] false). */
+    fun perDay(entries: List<TimeEntry>, days: List<LocalDate>, now: Long, zone: ZoneId, loaded: (LocalDate) -> Boolean): List<Long?> =
+        days.map { d -> if (!loaded(d)) null else worked(entries, d, now, zone).sumOf { (it.to - it.from).toLong() } }
+
+    /**
+     * A month as rows of seven days from [weekStart], first row holding the 1st, last row the
+     * last day; the days of the months around it fill the rows.
+     */
+    fun month(anyDay: LocalDate, weekStart: Int): List<List<LocalDate>> {
+        val first = anyDay.withDayOfMonth(1)
+        val last = first.plusMonths(1).minusDays(1)
+        val start = first.minusDays(Math.floorMod(first.dayOfWeek.value - weekStart, 7).toLong())
+        val rows = (ChronoUnit.DAYS.between(start, last) / 7 + 1).toInt()
+        return (0 until rows).map { r -> (0L until 7L).map { start.plusDays(r * 7L + it) } }
+    }
+
+    /** Open tasks per day with their deadline on that day (the Week and Maand widgets' deadline mark). */
+    fun deadlines(tasks: List<Task>, days: Collection<LocalDate>): Map<LocalDate, Int> {
+        val wanted = days.toSet()
+        return tasks.filter { !it.done }.mapNotNull { t -> t.deadline?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } }
+            .filter { it in wanted }.groupingBy { it }.eachCount()
+    }
+
+    /**
+     * The last few things timed, to start again from Nu without a timer (newest first, one per
+     * project and description, the running one left out).
+     */
+    fun recent(entries: List<TimeEntry>, limit: Int = 3): List<TimeEntry> =
+        entries.filter { !it.running && it.description.isNotBlank() }
+            .sortedByDescending { it.end ?: it.start }
+            .distinctBy { it.projectId to it.description.trim().lowercase() }
+            .take(limit)
+
+    /** True when [item] is going on at [now] (timed, started, not ended): drawn in its own tonal block. */
+    fun ongoing(item: AgendaItem, now: Long): Boolean = !item.allDay && item.start <= now && item.end > now
+
+    /** The first titles of a day for a Week row, and how many more there are. */
+    fun firstTitles(items: List<AgendaItem>, max: Int = 2): Pair<List<String>, Int> {
+        val titles = items.map { it.title }.filter { it.isNotBlank() }
+        return titles.take(max) to (titles.size - max).coerceAtLeast(0)
+    }
+}
