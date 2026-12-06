@@ -299,6 +299,8 @@
     <string name="action_complete">Voltooien</string>
     <string name="notice_task_completed">Taak voltooid</string>
     <string name="task_delete_title">Taak verwijderen?</string>
+    <string name="task_complete_title">Taak voltooien?</string>
+    <string name="task_complete_for">%1$s voltooien</string>
     <string name="notice_task_deleted">Taak verwijderd</string>
     <string name="open_in_gtasks">Openen in Google Tasks</string>
     <string name="error_google_scope">Meld je opnieuw aan bij Google om Google Tasks te gebruiken</string>

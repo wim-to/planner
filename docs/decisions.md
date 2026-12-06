@@ -1627,3 +1627,16 @@ first version's single sign-in reads as a list of one, and an older app's discon
 still forgets everything, so nothing breaks before every device is updated. The connect check is
 now against the account's own task lists (read with that account's sign-in), not Planner's
 sources of any account.
+
+## 2026-12-06: Ticking a task off always asks first, also from a widget
+
+Wim, 2026-12-06: "Kan je wel voor het afvinken van taken een bevestiging vragen? Dat geldt ook voor
+de telefoon en desktop app. Eerder hadden we voor widgets beslist geen afvink knop te doen maar dat
+kan dus wel als je bevestiging vraagt." So every tick-off (the status circle on a task row, Voltooien
+on the task panel, the widgets' new tick circle) asks "Taak voltooien?" before anything is written,
+and the earlier "widgets never tick a task off" is reversed. Ticking off now works for every source,
+not only Google Tasks: Notion gets the first status of its Complete group, ClickUp the list's done
+(else closed) status; a source without such a status shows no circle (read-only rule). The widget's
+question is a small see-through activity over the home screen, since a widget can't show a dialog
+itself. Windows' "Voltooid" button became "Voltooien", the same verb as on Android. No new data,
+host, permission or dependency.

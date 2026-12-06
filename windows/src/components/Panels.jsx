@@ -1175,6 +1175,8 @@ function TaskPanel({ taskKey, onClose }) {
     const gtasks = task.src === "gtasks";
     // A repeating Google task only Google's sync service shows: the Tasks API can't change it.
     const gOnly = gtasks && !!task.gOnly;
+    // Ticked off from here only where its service can hold "done" (lib/taskCompletion.js).
+    const canTick = useStore.getState().canComplete(task);
     // What the service can't hold is read-only (Wim, 2026-12-04): the planning and the deadline
     // show as text where Planner can't write them, a day without a time where only that goes.
     const planAccess = useStore.getState().planAccess(task);
@@ -1401,14 +1403,15 @@ function TaskPanel({ taskKey, onClose }) {
                 >
                     {t("common.save")}
                 </button>
-                {gtasks && !gOnly && (
+                {/* Ticking off, after "Taak voltooien?", for every source that can hold it (Wim, 2026-12-06). */}
+                {canTick && (
                     <button
                         type="button"
                         className="btn"
                         onClick={() =>
                             useStore
                                 .getState()
-                                .completeTask(task)
+                                .tickOff(task)
                                 .then((ok) => ok && onClose())
                         }
                     >

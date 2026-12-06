@@ -721,8 +721,10 @@ export default {
   'gtasks.empty': 'Nessun elenco trovato.',
   'gtasks.notes': 'Note',
   'gtasks.repeatingOnly': 'Completa o modifica questa attività ricorrente in Google Tasks.',
-  'gtasks.complete': 'Completata',
+  'gtasks.complete': 'Completa',
   'gtasks.completed': 'Attività completata',
+  'task.completeTitle': 'Completare l’attività?',
+  'task.completeFor': 'Completa {title}',
   'gtasks.deleted': 'Attività eliminata',
   'gtasks.deleteTitle': 'Eliminare l’attività?',
 

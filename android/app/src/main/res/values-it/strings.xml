@@ -302,6 +302,8 @@
     <string name="action_complete">Completa</string>
     <string name="notice_task_completed">Attività completata</string>
     <string name="task_delete_title">Eliminare l’attività?</string>
+    <string name="task_complete_title">Completare l’attività?</string>
+    <string name="task_complete_for">Completa %1$s</string>
     <string name="notice_task_deleted">Attività eliminata</string>
     <string name="open_in_gtasks">Apri in Google Tasks</string>
     <string name="error_google_scope">Accedi di nuovo a Google per usare Google Tasks</string>

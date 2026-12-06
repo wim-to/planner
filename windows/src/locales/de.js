@@ -721,8 +721,10 @@ export default {
   'gtasks.empty': 'Keine Listen gefunden.',
   'gtasks.notes': 'Notizen',
   'gtasks.repeatingOnly': 'Diese wiederkehrende Aufgabe hakst du in Google Tasks ab oder änderst sie dort.',
-  'gtasks.complete': 'Erledigt',
+  'gtasks.complete': 'Erledigen',
   'gtasks.completed': 'Aufgabe erledigt',
+  'task.completeTitle': 'Aufgabe erledigen?',
+  'task.completeFor': '{title} erledigen',
   'gtasks.deleted': 'Aufgabe gelöscht',
   'gtasks.deleteTitle': 'Aufgabe löschen?',
 

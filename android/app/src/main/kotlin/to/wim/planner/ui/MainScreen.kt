@@ -610,7 +610,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         FilterButton(false, view, settings) { panelFilter = 0 }
                     }
                 }
-                TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, filter = view.tasksPanelFilter, group = view.tasksGroup, modifier = mod, header = header)
+                TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, filter = view.tasksPanelFilter, group = view.tasksGroup, modifier = mod, header = header, onComplete = { vm.completeTask(it) }, canComplete = vm::canComplete)
             }
             // The Taken tab: the task list over the whole screen, with its own filter (top bar) and new task ("+").
             val tasksTab: @Composable (Modifier) -> Unit = { mod ->
@@ -623,6 +623,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             modifier = Modifier.fillMaxHeight().readableWidth(), containerColor = MaterialTheme.colorScheme.surface,
                             tileColor = MaterialTheme.colorScheme.surfaceContainer, draggable = false,
                             bottomSpace = FAB_SPACE,
+                            onComplete = { vm.completeTask(it) }, canComplete = vm::canComplete,
                         )
                     }
                     TimerBar(model, vm, onOpen = openEntry)

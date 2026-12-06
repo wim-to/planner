@@ -721,8 +721,10 @@ export default {
   'gtasks.empty': 'Geen lijsten gevonden.',
   'gtasks.notes': 'Notities',
   'gtasks.repeatingOnly': 'Deze herhalende taak vink je af of wijzig je in Google Tasks.',
-  'gtasks.complete': 'Voltooid',
+  'gtasks.complete': 'Voltooien',
   'gtasks.completed': 'Taak voltooid',
+  'task.completeTitle': 'Taak voltooien?',
+  'task.completeFor': '{title} voltooien',
   'gtasks.deleted': 'Taak verwijderd',
   'gtasks.deleteTitle': 'Taak verwijderen?',
 

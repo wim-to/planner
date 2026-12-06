@@ -896,9 +896,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { onDone(repo.updateGoogleTask(task, fields, updated, revert, writeDeadline, deadline)) }
     }
 
-    fun completeGoogleTask(task: Task, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.completeGoogleTask(task)) }
+    /** Ticks [task] off in its service, after the confirmation the caller showed ([PlannerRepository.completeTask]). */
+    fun completeTask(task: Task, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch { onDone(repo.completeTask(task)) }
     }
+
+    fun canComplete(task: Task): Boolean = repo.canComplete(task)
 
     /** Deletes a task in its service (Notion: to the trash), with its planning. */
     fun deleteTask(task: Task, onDone: (Boolean) -> Unit) {

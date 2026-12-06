@@ -99,6 +99,7 @@ import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.SyncMerge
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TaskSource
+import to.wim.planner.data.model.TaskCompletion
 import to.wim.planner.data.model.TaskDates
 import to.wim.planner.data.model.ExtraDef
 import to.wim.planner.data.model.NewKinds
@@ -2056,6 +2057,69 @@ class PlannerRepository(
             false
         } finally {
             writes--
+        }
+    }
+
+    /** Whether [task] can be ticked off from Planner ([TaskCompletion.can]). */
+    fun canComplete(task: Task): Boolean {
+        val schema = if (task.kind == SourceKind.NOTION) _state.value.data.schemas[NotionClient.dashless(task.sourceKey.removePrefix("notion:"))] else null
+        return TaskCompletion.can(task, schema)
+    }
+
+    /**
+     * Ticks [task] off in its service (the one entry point for the task screen, Taken, the widgets
+     * and the watch; the caller asks for confirmation first): Google Tasks completed, Notion the
+     * first status of the Complete group, ClickUp the list's done (else closed) status. The task
+     * leaves the lists at once; "Ongedaan maken" sets the old status back.
+     */
+    suspend fun completeTask(task: Task): Boolean {
+        if (task.kind == SourceKind.GTASKS) return completeGoogleTask(task)
+        if (task.done || task.gOnly) return false
+        if (demo != null) {
+            removeTask(task)
+            _notices.emit(Notice.TaskCompleted { replaceOrAdd(task) })
+            return true
+        }
+        writes++
+        return try {
+            when (task.kind) {
+                SourceKind.NOTION -> {
+                    val schema = schemaFor(task)
+                    val done = TaskCompletion.notionDone(schema)
+                    if (schema == null || done == null || !TaskCompletion.can(task, schema)) return false
+                    val (fwd, back) = TaskCompletion.notionProps(schema, task, done)
+                    val opt = schema.statusOptions.firstOrNull { it.name == done }
+                    val updated = task.copy(status = done, statusGroup = "complete", statusColor = opt?.color ?: task.statusColor)
+                    replaceTask(updated)
+                    notionFor(task).updatePage(task.id, fwd)
+                    _notices.emit(Notice.TaskCompleted { updateNotionTask(updated, back, task) })
+                }
+                else -> {
+                    val list = task.listId ?: return false
+                    val done = TaskCompletion.clickUpDone(clickupFor(task).statuses(list)) ?: return false
+                    val updated = task.copy(status = done.name, statusGroup = done.type, statusColor = done.color ?: task.statusColor)
+                    replaceTask(updated)
+                    clickupFor(task).updateTask(task.rawId, JsonObject(mapOf("status" to JsonPrimitive(done.name))))
+                    val old = task.status
+                    _notices.emit(Notice.TaskCompleted(old?.let { o -> { updateClickUpTask(updated, JsonObject(mapOf("status" to JsonPrimitive(o))), task) } }))
+                }
+            }
+            true
+        } catch (e: Exception) {
+            replaceOrAdd(task)
+            report(e, if (task.kind == SourceKind.NOTION) Service.NOTION else Service.CLICKUP)
+            false
+        } finally {
+            writes--
+        }
+    }
+
+    /** Puts [task] back as it was, also when it had left the lists. */
+    private fun replaceOrAdd(task: Task) {
+        _state.update { st ->
+            val tasks = if (st.data.tasks.any { it.id == task.id }) st.data.tasks.map { if (it.id == task.id) task else it } else st.data.tasks + task
+            val d = st.data.copy(tasks = tasks)
+            st.copy(data = d, membership = membershipOf(d))
         }
     }
 

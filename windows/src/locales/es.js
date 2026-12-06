@@ -721,8 +721,10 @@ export default {
   'gtasks.empty': 'No se han encontrado listas.',
   'gtasks.notes': 'Notas',
   'gtasks.repeatingOnly': 'Esta tarea repetida se completa o se cambia en Google Tasks.',
-  'gtasks.complete': 'Completada',
+  'gtasks.complete': 'Completar',
   'gtasks.completed': 'Tarea completada',
+  'task.completeTitle': '¿Completar tarea?',
+  'task.completeFor': 'Completar {title}',
   'gtasks.deleted': 'Tarea eliminada',
   'gtasks.deleteTitle': '¿Eliminar la tarea?',
 
