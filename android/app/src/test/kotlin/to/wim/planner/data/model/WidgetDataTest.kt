@@ -1,0 +1,140 @@
+package to.wim.planner.data.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
+
+class WidgetDataTest {
+    private val zone = ZoneId.of("Europe/Brussels")
+    private val day = LocalDate.parse("2026-12-05")
+    private fun at(hm: String, d: LocalDate = day): Long {
+        val (h, m) = hm.split(":").map { it.toInt() }
+        return d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+    }
+    private fun item(key: String, from: String, to: String, allDay: Boolean = false) = AgendaItem(key, key, at(from), at(to), allDay, null)
+    private fun entry(id: String, project: String, from: String, to: String?, d: LocalDate = day, description: String = id) =
+        TimeEntry(id, project, description, at(from, d), to?.let { at(it, d) }, running = to == null)
+    private fun task(id: String, deadline: String?, status: String = "to_do") = Task(
+        id = id, kind = SourceKind.NOTION, url = "https://www.notion.so/$id", projectId = "p", sourceKey = "notion:db", title = id, statusGroup = status, deadline = deadline,
+    )
+
+    @Test
+    fun `overlapping items share the width in lanes, the rest keep it whole`() {
+        val blocks = WidgetData.blocks(listOf(item("a", "10:00", "12:00"), item("b", "11:00", "11:30"), item("c", "13:00", "14:00")), day, zone)
+        val a = blocks.first { it.item.key == "a" }
+        val b = blocks.first { it.item.key == "b" }
+        val c = blocks.first { it.item.key == "c" }
+        assertEquals(listOf(0, 2), listOf(a.lane, a.lanes))
+        assertEquals(listOf(1, 2), listOf(b.lane, b.lanes))
+        assertEquals(listOf(0, 1), listOf(c.lane, c.lanes))
+        assertEquals(600, a.from)
+        assertEquals(720, a.to)
+    }
+
+    @Test
+    fun `a short item gets a readable height and all-day items stay out of the timeline`() {
+        val blocks = WidgetData.blocks(listOf(item("kort", "15:00", "15:05"), item("dag", "00:00", "00:00", allDay = true)), day, zone)
+        assertEquals(1, blocks.size)
+        assertEquals(15 * 60 + WidgetData.MIN_BLOCK_MINUTES, blocks[0].to)
+    }
+
+    @Test
+    fun `an item from the day before is clipped to midnight`() {
+        val a = AgendaItem("n", "n", at("22:00", day.minusDays(1)), at("02:00"), false, null)
+        val b = WidgetData.blocks(listOf(a), day, zone).single()
+        assertEquals(0, b.from)
+        assertEquals(120, b.to)
+    }
+
+    @Test
+    fun `the window is the settings' day, widened to whole hours around what falls outside`() {
+        val blocks = WidgetData.blocks(listOf(item("vroeg", "06:30", "07:15"), item("laat", "20:10", "21:00")), day, zone)
+        assertEquals(6 to 21, WidgetData.window(blocks, 8, 18))
+        assertEquals(8 to 18, WidgetData.window(emptyList(), 8, 18))
+    }
+
+    @Test
+    fun `logged time per project counts a running timer up to now, most first`() {
+        val entries = listOf(entry("1", "goed", "08:05", "08:53"), entry("2", "delta", "08:53", "10:00"), entry("3", "delta", "10:00", null))
+        val now = at("10:42")
+        assertEquals(listOf("delta" to 109L, "goed" to 48L), WidgetData.perProject(entries, day, now, zone))
+        val worked = WidgetData.worked(entries, day, now, zone)
+        assertTrue(worked.last().running)
+        assertEquals(642, worked.last().to)
+    }
+
+    @Test
+    fun `the week starts on the settings' first day and unloaded days have no total`() {
+        val week = WidgetData.week(day, 1)
+        assertEquals(LocalDate.parse("2026-11-30"), week.first())
+        assertEquals(LocalDate.parse("2026-12-06"), week.last())
+        assertEquals(LocalDate.parse("2026-11-29"), WidgetData.week(day, 7).first())
+        val totals = WidgetData.perDay(listOf(entry("1", "p", "09:00", "10:30")), week, at("12:00"), zone) { it >= LocalDate.parse("2026-12-01") }
+        assertNull(totals[0])
+        assertEquals(90L, totals[5])
+        assertEquals(0L, totals[6])
+    }
+
+    @Test
+    fun `a month is whole weeks from the first day of the week`() {
+        val rows = WidgetData.month(day, 1)
+        assertEquals(5, rows.size)
+        assertEquals(LocalDate.parse("2026-11-30"), rows[0][0])
+        assertEquals(LocalDate.parse("2027-01-03"), rows[4][6])
+        // March 2026 starts on a Sunday: six rows with Monday first.
+        assertEquals(6, WidgetData.month(LocalDate.parse("2026-03-10"), 1).size)
+    }
+
+    @Test
+    fun `deadlines count open tasks per day`() {
+        val tasks = listOf(task("a", "2026-12-05"), task("b", "2026-12-05"), task("c", "2026-12-07"), task("klaar", "2026-12-05", "complete"), task("geen", null))
+        assertEquals(mapOf(day to 2, LocalDate.parse("2026-12-07") to 1), WidgetData.deadlines(tasks, listOf(day, day.plusDays(2))))
+    }
+
+    @Test
+    fun `recent keeps one per description, newest first, without the running one`() {
+        val entries = listOf(
+            entry("1", "p", "08:00", "09:00", description = "Mail"),
+            entry("2", "p", "09:00", "10:00", description = "Offerte"),
+            entry("3", "p", "10:00", "11:00", description = "mail"),
+            entry("4", "p", "11:00", null, description = "Loopt"),
+            entry("5", "p", "07:00", "07:30", description = " "),
+        )
+        assertEquals(listOf("3", "2"), WidgetData.recent(entries).map { it.id })
+    }
+
+    @Test
+    fun `an item is ongoing between its start and its end`() {
+        val a = item("a", "10:00", "12:00")
+        assertTrue(WidgetData.ongoing(a, at("10:42")))
+        assertFalse(WidgetData.ongoing(a, at("12:00")))
+        assertFalse(WidgetData.ongoing(item("d", "00:00", "00:00", allDay = true), at("10:42")))
+    }
+
+    @Test
+    fun `a week row shows the first titles and how many more`() {
+        val (titles, more) = WidgetData.firstTitles(listOf(item("a", "09:00", "10:00"), item("b", "10:00", "11:00"), item("c", "11:00", "12:00")))
+        assertEquals(listOf("a", "b"), titles)
+        assertEquals(1, more)
+    }
+
+    @Test
+    fun `the week number follows the week start`() {
+        assertEquals(49, WidgetData.weekNumber(LocalDate.parse("2026-12-06"), 1))
+        assertEquals(50, WidgetData.weekNumber(LocalDate.parse("2026-12-07"), 1))
+        assertEquals(48, WidgetData.weekNumber(LocalDate.parse("2026-12-05"), 7))
+        assertEquals(49, WidgetData.weekNumber(LocalDate.parse("2026-12-06"), 7))
+    }
+
+    @Test
+    fun `a window too long for the widget starts an hour before now`() {
+        assertEquals(8 to 18, WidgetData.fitWindow(8 to 18, 12, 12))
+        assertEquals(11 to 16, WidgetData.fitWindow(8 to 18, 12, 5))
+        assertEquals(8 to 13, WidgetData.fitWindow(8 to 18, 7, 5))
+        assertEquals(13 to 18, WidgetData.fitWindow(8 to 18, 20, 5))
+    }
+}

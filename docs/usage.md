@@ -119,9 +119,9 @@ The Android app works like the website and Windows, with these differences:
   notifications with **Stop**, also with the app closed, and shows on the lock screen. Reminders follow Settings › Meldingen; if
   the phone does not allow exact alarms, Settings shows a row to allow them (otherwise reminders can
   be a few minutes late).
-- **Widgets:** touch and hold the home screen, choose Widgets and look for Planner: Vandaag,
-  Volgende, Taken, Timer, Week, Planning (everything in the next two weeks, scrollable), Planning in twee kolommen (the
-  same list over two columns, without scrolling; best at four cells wide), Agenda
-  en taken (today's agenda with the tasks due today) and Agenda naast taken (the coming days next
-  to the tasks due today). Tap a widget's title to open the app. The Taken
-  widget shows the tasks that Taken shows with its filters (Filteren on the Taken tab).
+- **Widgets:** touch and hold the home screen, choose Widgets and look for Planner: Planning
+  (everything in the next two weeks; from four cells wide in two columns without scrolling),
+  Agenda en taken (the coming days with the tasks due today), Taken, Nu (the running timer, or
+  start one), Dag (today as a timeline), Week, Tijd (time worked today and this week) and Maand.
+  Tap a widget's title to open the app. The Taken widget shows the tasks that Taken shows with its
+  filters (Filteren on the Taken tab). Tasks are ticked off in the app, not on a widget.

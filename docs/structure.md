@@ -128,7 +128,7 @@ planner/
             │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, PlanForm (the task's Wanneer card), TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Guests, Agenda, LoadedSpan (weeks kept loaded), TaskProps, SyncMerge, Outbox (offline writes), EventCopy (an event copied to a calendar of another Google account), CalendarImport (.ics files and calendar links)
             │   │   └── repo/         PlannerRepository, DocSyncer (synced documents), PushRegistrar (push token), AndroidStores (DataStore, tokens, offline copy, outbox file), Notices
             │   ├── notify/           Notifications, Alarms, Background (reschedule, timer notification), Receivers (reminder, Stop, boot, refresh job), TimerPushService (timer pushes)
-            │   ├── widget/           Widgets.kt: the five Glance widgets and their receivers
+            │   ├── widget/           Widgets.kt: the eight Glance widgets and their receivers
             │   ├── ui/
             │   │   ├── calendar/     TimeGrid (day, 3 days, week; sideways swipe, marking a range), MonthView, MiniMonth, ScheduleView, DayDots, TimeMark
             │   │   ├── tasks/        TasksPanel (the Tasks sheet or pane), PanelFilterSheet (Taken's and Tijd's own filter)
@@ -143,7 +143,7 @@ planner/
             │   └── viewmodel/        PlannerViewModel, CalendarRange, PanelFilter, FormStore (what open forms hold over a rotation)
             └── res/
                 ├── drawable/, mipmap-anydpi-v26/   Launcher icon layers, place and widget icons
-                ├── layout/                         The widget timer (a ticking Chronometer)
+                ├── layout/                         The widget timer (a ticking Chronometer, small and large)
                 ├── values/, values-nl, -fr, -de, -es, -it/   Strings (English, Dutch, French, German, Spanish, Italian), colours, themes
                 └── xml/                            Backup rules (only the settings file), widget definitions, locales_config (per-app language)
 ```

@@ -64,6 +64,16 @@ class PlanningColumnsTest {
     }
 
     @Test
+    fun `an event grows a line per task under it, and the ongoing one by its tonal block`() {
+        val t = Task(id = "t", kind = SourceKind.NOTION, url = "", projectId = "p", sourceKey = "s", title = "t")
+        val plain = PlanningColumns.height(Line.Item(today, item("e")), false)
+        val withTasks = PlanningColumns.height(Line.Item(today, item("e").copy(tasks = listOf(t, t))), false)
+        assertEquals(plain + 34f, withTasks)
+        val ongoing = PlanningColumns.height(Line.Item(today, item("e", start = 100)), false, now = 120)
+        assertEquals(plain + 10f, ongoing)
+    }
+
+    @Test
     fun `larger text takes more room`() {
         assertTrue(PlanningColumns.height(Line.Heading(today), false, 1.3f) > PlanningColumns.height(Line.Heading(today), false))
     }
@@ -77,9 +87,9 @@ class PlanningColumnsTest {
     }
 
     @Test
-    fun `due tasks take the room their play button or Te laat needs, and only what fits is shown`() {
-        assertEquals(32f, PlanningColumns.dueHeight(late = false, play = false))
-        assertEquals(44f, PlanningColumns.dueHeight(late = true, play = true))
+    fun `due tasks take the room their play button or second line needs, and only what fits is shown`() {
+        assertEquals(40f, PlanningColumns.dueHeight(play = false))
+        assertEquals(44f, PlanningColumns.dueHeight(play = true))
         assertEquals(2, PlanningColumns.fitting(listOf(32f, 44f, 32f), 100f))
         assertEquals(3, PlanningColumns.fitting(listOf(32f, 44f, 24f), 100f))
         assertEquals(0, PlanningColumns.fitting(listOf(120f), 100f))

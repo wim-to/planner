@@ -59,7 +59,7 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
 - a task in a slot dragged onto the all-day row, with the hours scrolled down, lands in that row;
 - offline after a restart: the app closed and opened twice without network still shows today's
   appointments (today's all-day item; the saved copy the widgets read too) and the offline cloud;
-- a Vandaag widget on the home screen (put there by the debug-only `PinWidgetActivity`) still shows
+- a Dag widget on the home screen (put there by the debug-only `PinWidgetActivity`) still shows
   today after the app is killed, after a refresh with and without network, after Doze and after a
   restart of the phone;
 - the dark theme on the week of 28 December and an empty calendar;
@@ -87,7 +87,7 @@ around 28 December and another busy all-day week two weeks after today). It is o
 file `files/demo` exists in the app's folder, which only `adb shell run-as to.wim.planner.debug`
 can create; the file may hold options (`theme`, `lang`, `view`, `anchor=YYYY-MM-DD` (the day the app opens on instead of today), `data=empty`,
 `load_ms`, `network=off`: loads fail as offline, so the app shows only what it saved before). Release builds have none of it: `PlannerApp` asks only when `BuildConfig.DEBUG`, and the
-release source set's `DemoSetup` always answers null. The debug build also has `PinWidgetActivity`, which asks the launcher to place the Vandaag widget. To try it on a local emulator:
+release source set's `DemoSetup` always answers null. The debug build also has `PinWidgetActivity`, which asks the launcher to place the Dag widget. To try it on a local emulator:
 
 ```bash
 adb shell "run-as to.wim.planner.debug sh -c 'mkdir -p files && printf \"anchor=2026-12-28\n\" > files/demo'"
@@ -212,7 +212,8 @@ Android: JVM tests in `android/app/src/test/` (532 tests; the table names the ma
 | `SignOutTest`, `DeviceKeysTest` | Signing out of the main account clears the synced documents, their sync state and the waiting changes; a load still running at the sign-out brings nothing back; what was loaded can be dropped while the documents stay; which device values go with the account |
 | `FormStoreTest`, `PlanFormTest` | What an open form keeps over a rotation (a value per key, dropped when the form closes) and the minute clock; the Wanneer card: fields of a planning, a start keeping the length, the whole day, an end before the start refused, quick days, the project's time slots, what Opslaan writes (a planning, back to Taken, into or out of a slot) |
 | `AgendaTest` | Day agendas for the widgets, the next item, a day's load, search |
-| `PlanningColumnsTest` | The two-column Planning widget: the list runs on from the left column into the right one with what fits, a continued day without its heading again, larger text, where the now marker goes, one column when narrow; Agenda naast taken's due tasks: their height and how many fit |
+| `WidgetDataTest` | What the Dag, Week, Tijd, Maand and Nu widgets draw: timeline blocks and lanes, the hours shown (cut around now), worked time per project and day, the week and month days, week numbers, deadlines per day, recent entries |
+| `PlanningColumnsTest` | The two-column Planning widget (events grow a line per task, the ongoing one by its block): the list runs on from the left column into the right one with what fits, a continued day without its heading again, larger text, where the now marker goes, one column when narrow; Agenda naast taken's due tasks: their height and how many fit |
 | `DeviceCalendarsTest` | Phone calendars: stable ids, which ones are extra (not already from Google), events from the Calendar Provider (all-day dates, declined), no duplicates; the widgets' coming days next to the app's range |
 | `SharedCalendarsTest` | Shared calendars: own ones first, read-only and free/busy roles, "Bezet" for busy-only events, the address in an e-mail, calendar ID or Google Calendar link |
 | `TaskPropsTest` | Reading, writing and diffing the Notion properties the task dialog edits (the undo) |

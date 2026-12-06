@@ -342,8 +342,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             "task" -> state.data.tasks.firstOrNull { it.id == id }?.let { taskOpen = it }
             "time" -> state.data.entries.firstOrNull { it.id == id }?.let { entryOpen = it }
             "play" -> state.data.tasks.firstOrNull { it.id == id }?.let { vm.startTimer(it.projectId, it.title, it) }
-            // The launcher shortcuts (notify/Shortcuts.kt): Taken, and Stop as the timer bar's.
-            "tab" -> if (id == MainTab.TASKS.id) vm.setMain(MainTab.TASKS)
+            // The launcher shortcuts (notify/Shortcuts.kt): Taken, and Stop as the timer bar's; the Tijd and Dag widgets: Tijd.
+            "tab" -> MainTab.entries.firstOrNull { it.id == id }?.let { vm.setMain(it) }
             "timer" -> if (id == "stop") state.data.running?.let { run -> if (Toggl.togglId(run.id) != null) vm.stopTogglTimer(run) else vm.stopTimer(run) }
             "day" -> runCatching { java.time.LocalDate.parse(id) }.getOrNull()?.let { vm.openDay(it) }
             // A widget's "+" asks first what to make, as "+" in the app.
