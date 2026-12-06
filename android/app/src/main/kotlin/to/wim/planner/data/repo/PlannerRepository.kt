@@ -54,6 +54,7 @@ import to.wim.planner.data.model.GTaskList
 import to.wim.planner.data.model.GoogleTasks
 import to.wim.planner.data.model.GoogleTasksSource
 import to.wim.planner.data.model.EventEdits
+import to.wim.planner.data.model.TaskEdits
 import to.wim.planner.data.model.EventStyle
 import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.GttAccount
@@ -333,6 +334,7 @@ class PlannerRepository(
     private var writes = 0
     /** Event changes made here, applied again to a load that was under way when they were made. */
     private val eventEdits = EventEdits()
+    private val taskEdits = TaskEdits()
     /** Timers started or stopped here, against Notion's query lag (TimeTracking.reconcile). */
     private val recentlyStarted = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val recentlyStopped = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, TimeEntry>>()
@@ -554,6 +556,7 @@ class PlannerRepository(
         val session = sessions
         lastWindow = from to to
         val editSeq = eventEdits.seq
+        val startedAt = clock()
         _state.update { it.copy(loading = true) }
         // Changes made offline first, so what is loaded has them.
         flushOutbox()
@@ -614,9 +617,10 @@ class PlannerRepository(
                 zone = z.id,
             )
             if (session == sessions) {
-                if (writes == 0) setData(withEdits(data, editSeq), initial = false)
+                val shown = withEdits(data, editSeq, startedAt)
+                if (writes == 0) setData(shown, initial = false)
                 _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed) }
-                cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), data))
+                cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), shown))
             }
         }
         if (session != sessions) return@withLock
@@ -627,6 +631,7 @@ class PlannerRepository(
     private suspend fun demoRefresh(server: DemoServer, from: Long, to: Long, keepRest: Boolean) {
         lastWindow = from to to
         val editSeq = eventEdits.seq
+        val startedAt = clock()
         _state.update { it.copy(loading = true) }
         delay(server.loadMs)
         if (server.offline) {
@@ -657,9 +662,10 @@ class PlannerRepository(
             recent = old.recent.ifEmpty { src.recent },
             onlineAt = clock(),
         )
-        if (writes == 0) setData(withEdits(data, editSeq), initial = false)
+        val shown = withEdits(data, editSeq, startedAt)
+        if (writes == 0) setData(shown, initial = false)
         _state.update { it.copy(errors = emptyMap(), loading = false, recentError = false) }
-        cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), data))
+        cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), shown))
     }
 
     /** The Google calendars the app shows (and the slot calendar), each with its account: what [CalendarWatcher] keeps a push channel on. */
@@ -670,11 +676,12 @@ class PlannerRepository(
             .map { WatchTarget(it.id, it.acct.takeIf { a -> a != Accounts.MAIN }) }
     }
 
-    /** [data] from a load with the event changes made here since it started ([editSeq]). */
-    private fun withEdits(data: PlannerData, editSeq: Long): PlannerData {
+    /** [data] from a load with the event changes made here since it started ([editSeq]) and the task changes it can't know about ([TaskEdits]). */
+    private fun withEdits(data: PlannerData, editSeq: Long, startedAt: Long): PlannerData {
+        val tasks = taskEdits.apply(data.tasks, startedAt, clock())
         val edits = eventEdits.since(editSeq)
-        if (edits.isEmpty()) return data
-        return data.copy(events = EventEdits.apply(data.events, edits), ahead = EventEdits.apply(data.ahead, edits))
+        if (edits.isEmpty()) return if (tasks == data.tasks) data else data.copy(tasks = tasks)
+        return data.copy(events = EventEdits.apply(data.events, edits), ahead = EventEdits.apply(data.ahead, edits), tasks = tasks)
     }
 
     /** Today and the next [AHEAD_DAYS] days: what the widgets and the reminders need. */
@@ -1189,14 +1196,18 @@ class PlannerRepository(
 
     // ---------------------------------------------------------------- planning tasks
 
+    /** Takes [t] out of the lists: deleted, or ticked off. Loads don't bring it back ([TaskEdits]). */
     private fun removeTask(t: Task) {
+        taskEdits.record(clock(), t.id)
         _state.update { st ->
             val d = st.data.copy(tasks = st.data.tasks.filter { it.id != t.id })
             st.copy(data = d, membership = membershipOf(d))
         }
     }
 
+    /** Shows [t] as changed here; loads that can't know about the change yet keep it ([TaskEdits]). */
     private fun replaceTask(t: Task) {
+        taskEdits.record(clock(), t.id, t)
         _state.update { st ->
             val d = st.data.copy(tasks = st.data.tasks.map { if (it.id == t.id) t else it })
             st.copy(data = d, membership = membershipOf(d))
@@ -2056,10 +2067,11 @@ class PlannerRepository(
         removeTask(task)
         return try {
             gtasksFor(task).patch(list, task.rawId, JsonObject(mapOf("status" to JsonPrimitive("completed"))))
+            gttDone(task)
             _notices.emit(Notice.TaskCompleted { reopenGoogleTask(task) })
             true
         } catch (e: Exception) {
-            replaceTask(task)
+            replaceOrAdd(task)
             report(e, Service.GOOGLE)
             false
         } finally {
@@ -2123,6 +2135,7 @@ class PlannerRepository(
 
     /** Puts [task] back as it was, also when it had left the lists. */
     private fun replaceOrAdd(task: Task) {
+        taskEdits.record(clock(), task.id, task)
         _state.update { st ->
             val tasks = if (st.data.tasks.any { it.id == task.id }) st.data.tasks.map { if (it.id == task.id) task else it } else st.data.tasks + task
             val d = st.data.copy(tasks = tasks)
@@ -2140,12 +2153,7 @@ class PlannerRepository(
             return
         }
         // Back in the lists at once, then reloaded for the range on screen.
-        _state.update { st ->
-            if (st.data.tasks.any { it.id == task.id }) st else {
-                val d = st.data.copy(tasks = st.data.tasks + task)
-                st.copy(data = d, membership = membershipOf(d))
-            }
-        }
+        replaceOrAdd(task)
         val (from, to) = lastWindow ?: _state.value.data.let { it.rangeFrom to it.rangeTo }
         refresh(from, to, manual = true)
     }
@@ -2162,13 +2170,13 @@ class PlannerRepository(
             when (task.kind) {
                 SourceKind.NOTION -> notionFor(task).archivePage(task.id)
                 SourceKind.CLICKUP -> clickupFor(task).deleteTask(task.rawId)
-                SourceKind.GTASKS -> gtasksFor(task).delete(task.listId!!, task.rawId)
+                SourceKind.GTASKS -> gtasksFor(task).delete(task.listId!!, task.rawId).also { gttDone(task) }
             }
             updatePlanning { doc -> TaskDates.withoutTask(doc, task) }
             _notices.emit(Notice.TaskDeleted)
             true
         } catch (e: Exception) {
-            replaceTask(task)
+            replaceOrAdd(task)
             report(
                 e,
                 when (task.kind) {
@@ -2705,6 +2713,7 @@ class PlannerRepository(
         gttIndex = null
         gttAt = 0
         eventEdits.clear()
+        taskEdits.clear()
         _state.value = PlannerState(initial = false)
         cache?.write("")
     }
@@ -2792,8 +2801,20 @@ class PlannerRepository(
                     tasks = tasks.filterNot { mine(it) && it.gOnly } + fresh
                 }
             }
+            // Google's times can be older than a delete or a tick made here.
+            tasks = taskEdits.apply(tasks, clock(), clock())
             if (tasks == st.data.tasks) st else st.data.copy(tasks = tasks).let { d -> st.copy(data = d, membership = membershipOf(d)) }
         }
+    }
+
+    /**
+     * [task] deleted or ticked off here: done in Google's times as read last too, so they don't
+     * bring it back as a task only Google's sync service shows until they are read again.
+     */
+    private fun gttDone(task: Task) {
+        val cur = _gtaskTimes.value?.takeIf { it.connected } ?: return
+        val tasks = GtaskTimes.withDone(cur.tasks, task.rawId)
+        if (tasks != cur.tasks) setGtaskTimes(cur.copy(tasks = tasks))
     }
 
     /** Every loaded Google Tasks task again with Google's times as read last. */

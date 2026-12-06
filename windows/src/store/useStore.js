@@ -19,6 +19,7 @@ import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, n
 import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, parseAny, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
+import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
 import { checkMeetingLink, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties, taskMissing } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
@@ -134,6 +135,8 @@ let outbox = null;
 // An older load never overwrites a newer one, or what was written here meanwhile (lib/loadedSpan.js).
 const eventsGuard = createLoadGuard();
 const tasksGuard = createLoadGuard();
+// Tasks deleted, ticked off or changed here, laid over every load's answer (lib/taskEdits.js).
+const taskEdits = createTaskEdits();
 // Google Tasks times (lib/gtasktimes.js): Google's tasks indexed for matching, and when they were read.
 let gttIndex = null;
 /** The answer Google Tasks times gave last (its `tasks`), for the tasks only Google's sync service shows. */
@@ -267,6 +270,22 @@ export const useStore = create((set, get) => {
     });
   };
   const allTasks = () => Object.values(get().tasks).flatMap((v) => v.list);
+  /** Takes a deleted or ticked-off task out of the lists; loads don't bring it back (lib/taskEdits.js). */
+  const dropTask = (task) => {
+    taskEdits.record(task.key);
+    set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { ...v, list: v.list.filter((x) => x.key !== task.key) }])) }));
+  };
+  /**
+   * A Google task deleted or ticked off here: done in Google's times as read last too, so they
+   * don't bring it back as a task only Google's sync service shows until they are read again.
+   */
+  const gttDone = (id) => {
+    const next = timesWithDone(gttTimes, id);
+    if (next === gttTimes) return;
+    gttTimes = next;
+    gttIndex = timesIndex(next);
+    set((s) => (s.gtaskTimes ? { gtaskTimes: { ...s.gtaskTimes, tasks: next } } : {}));
+  };
   /** A task's plan in Planner's synced plans document (sources without a planning date of their own). */
   const planInPlanner = (id, ps, pe) => {
     const planning = structuredClone(get().planning);
@@ -784,6 +803,7 @@ export const useStore = create((set, get) => {
       recentlyStopped.clear();
       eventsGuard.wrote();
       tasksGuard.wrote();
+      taskEdits.clear();
       gttIndex = null;
       gttTimes = null;
       gttAt = 0;
@@ -1251,6 +1271,7 @@ export const useStore = create((set, get) => {
     async loadTasks({ quiet = false, fresh = false } = {}) {
       const { settings, accounts } = get();
       const ticket = tasksGuard.begin();
+      const startedAt = Date.now();
       const current = () => tasksGuard.verdict(ticket) === 'use';
       const jobs = [];
       // Google's real times first (at most every 5 minutes, `fresh` the refresh button: now), so a
@@ -1295,7 +1316,7 @@ export const useStore = create((set, get) => {
                     .map((x) => withDateModel(x, sourceDateModel(src), plans));
                 }
                 // Every write to a task goes with the account it was read with.
-                list = list.map((x) => ({ ...x, acct }));
+                list = taskEdits.apply(list.map((x) => ({ ...x, acct })), startedAt);
                 if (!current()) return;
                 set((s) => ({ tasks: { ...s.tasks, [sid]: { list: withQueued(src.type, list, s.tasks[sid]?.list || []), error: null, loading: false } } }));
               } catch (e) {
@@ -1331,7 +1352,8 @@ export const useStore = create((set, get) => {
           if (!cur || cur.error) return;
           const base = cur.list.filter((x) => !x.gOnly);
           const acct = base[0]?.acct || googleAcctOf(src);
-          updates[sid] = { ...cur, list: [...base, ...googleOnlyOf(base, src, p, plans).map((x) => ({ ...x, acct }))] };
+          // Google's times can be older than a delete or a tick made here.
+          updates[sid] = { ...cur, list: taskEdits.apply([...base, ...googleOnlyOf(base, src, p, plans).map((x) => ({ ...x, acct }))], Date.now()) };
         });
       }
       if (Object.keys(updates).length) set((s) => ({ tasks: { ...s.tasks, ...updates } }));
@@ -1519,11 +1541,13 @@ export const useStore = create((set, get) => {
       try {
         if (task.src === 'gtasks') {
           await GT(task.acct).patch(task.listId, task.id, { status: 'completed' });
-          set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { ...v, list: v.list.filter((x) => x.key !== task.key) }])) }));
+          dropTask(task);
+          gttDone(task.id);
           if (!noUndo)
             get().pushUndo(t('gtasks.completed'), async () => {
               await GT(task.acct).patch(task.listId, task.id, { status: 'needsAction', completed: null });
-              await get().loadTasks();
+              taskEdits.record(task.key, {});
+              await get().loadTasks({ fresh: true });
             });
         } else {
           let done;
@@ -1542,12 +1566,16 @@ export const useStore = create((set, get) => {
             done = { ...(task.status || {}), name: st.name, color: st.color || (task.status && task.status.color) };
           }
           patchTask(task.key, { status: done, done: true });
+          taskEdits.record(task.key, { status: done, done: true });
           const before = task.status;
           if (!noUndo && before)
             get().pushUndo(t('gtasks.completed'), async () => {
               const cur = findTask(task.key) || { ...task, status: done, done: true };
               const ok = await get().updateTask(cur, { status: before.name, noUndo: true });
-              if (ok) patchTask(task.key, { done: false, status: before });
+              if (ok) {
+                patchTask(task.key, { done: false, status: before });
+                taskEdits.record(task.key, { done: false, status: before });
+              }
             });
         }
         saveCache();
@@ -1568,8 +1596,11 @@ export const useStore = create((set, get) => {
         await get().leaveHosts(task, hosts);
         if (task.src === 'notion') await N(task.acct || dbAcct(task.db)).archive(task.id);
         else if (task.src === 'clickup') await CU(task.acct).remove(task.id);
-        else await GT(task.acct).remove(task.listId, task.id);
-        set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { ...v, list: v.list.filter((x) => x.key !== task.key) }])) }));
+        else {
+          await GT(task.acct).remove(task.listId, task.id);
+          gttDone(task.id);
+        }
+        dropTask(task);
         if (get().planning.plans[task.id]) {
           const planning = structuredClone(get().planning);
           delete planning.plans[task.id];
