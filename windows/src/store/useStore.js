@@ -625,7 +625,7 @@ export const useStore = create((set, get) => {
       if (!get().accounts.google.connected) return;
       await get().syncAccounts();
       await get().loadCalendars();
-      await Promise.all([get().poll({ fresh: true }), get().loadTasks(), get().loadToggl({ force: true })]);
+      await Promise.all([get().poll({ fresh: true }), get().loadTasks({ fresh: true }), get().loadToggl({ force: true })]);
     },
 
     async refreshAll({ quiet = false } = {}) {
@@ -1211,14 +1211,15 @@ export const useStore = create((set, get) => {
       return schema;
     },
     /** `quiet` (the minute timer): no loading state, and the Notion schemas as they were read. */
-    async loadTasks({ quiet = false } = {}) {
+    async loadTasks({ quiet = false, fresh = false } = {}) {
       const { settings, accounts } = get();
       const ticket = tasksGuard.begin();
       const current = () => tasksGuard.verdict(ticket) === 'use';
       const jobs = [];
-      // Google's real times first (at most every 5 minutes), so a Google task never shows without its time first.
+      // Google's real times first (at most every 5 minutes, `fresh` the refresh button: now), so a
+      // Google task never shows without its time first.
       const hasGtasks = settings.projects.some((p) => p.sources.some((x) => x.type === 'gtasks'));
-      const gttReady = hasGtasks ? get().loadGtaskTimes().catch(() => null) : null;
+      const gttReady = hasGtasks ? get().loadGtaskTimes(fresh).catch(() => null) : null;
       for (const p of settings.projects) {
         p.sources.forEach((src, i) => {
           const sid = sourceId(p, i);
@@ -1421,12 +1422,21 @@ export const useStore = create((set, get) => {
           const body = {};
           if (changes.title !== undefined) body.title = changes.title;
           if (changes.notes !== undefined) body.notes = changes.notes;
-          // Nothing of a task the Tasks API can't change is written, and Google's deadline is
-          // read-only (Wim, 2026-12-04: what can't be written to the service is read-only).
+          // Nothing of a task the Tasks API can't change is written (Wim, 2026-12-04: what can't
+          // be written to the service is read-only).
           if (task.gOnly) throw new Error(t('gtasks.repeatingOnly'));
           if (changes.deadline !== undefined) {
             changes = { ...changes };
-            delete changes.deadline;
+            if (get().deadlineAccess(task) === 'day') {
+              // Google's deadline is a day, written through Google Tasks times (the Tasks API ignores it).
+              const day = changes.deadline ? (isDateOnly(changes.deadline) ? changes.deadline : ymd(parseAny(changes.deadline))) : null;
+              await api.gtasktimes.setDeadline(task.id, day, Intl.DateTimeFormat().resolvedOptions().timeZone);
+              // What Google holds now, so the next match doesn't put the old deadline back.
+              const entry = gttIndex && gttIndex.byId.get(task.id);
+              if (entry) entry.deadline = day;
+              changes.deadline = day;
+              changes.gDeadline = day;
+            } else delete changes.deadline;
           }
           if (Object.keys(body).length) await GT(task.acct).patch(task.listId, task.id, body);
         } else {

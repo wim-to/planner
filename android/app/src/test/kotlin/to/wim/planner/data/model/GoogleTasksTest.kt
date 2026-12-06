@@ -65,6 +65,23 @@ class GoogleTasksTest {
     }
 
     @Test
+    fun `Google's own deadline comes from the Tasks API next to the date, and stays after Google's times`() {
+        // As the Tasks API answered on 2026-12-06 (date 9 Dec, deadline 18 Dec).
+        val o = json("""{"id":"T9","title":"Rapport","due":"2026-12-09T00:00:00.000Z","deadline":{"date":{"year":2026,"month":12,"day":18}}}""")
+        val parsed = GoogleTasks.parseTask(o, "L1", source, "p1", null)!!
+        assertEquals("2026-12-18", parsed.gDeadline)
+        val t = TaskDates.withModel(parsed, DateModel(TaskDates.SERVICE, false), emptyMap())
+        assertEquals("2026-12-09", t.ps)
+        assertEquals("2026-12-09", t.serviceDate)
+        assertEquals("2026-12-18", t.deadline)
+        // Google's times without an entry for it, or none at all: the deadline stays.
+        val zone = ZoneId.of("Europe/Brussels")
+        assertEquals("2026-12-18", GtaskTimes.reapply(t, null, zone).deadline)
+        assertNull(GoogleTasks.deadlineDay(json("""{"date":{"year":2026,"month":13,"day":1}}""")))
+        assertNull(GoogleTasks.parseTask(json("""{"id":"T8","due":"2026-12-09T00:00:00.000Z"}"""), "L1", source, "p1", null)!!.gDeadline)
+    }
+
+    @Test
     fun `without a link the url falls back and without a due date there is no deadline`() {
         val t = GoogleTasks.parseTask(json("""{"id":"T2","title":"X"}"""), "L1", source, "p1", null)!!
         assertEquals("https://tasks.google.com/task/T2", t.url)

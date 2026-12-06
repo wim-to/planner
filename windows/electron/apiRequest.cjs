@@ -61,7 +61,7 @@ const CONTACTS_PATHS = ['people/me/connections', 'people:listDirectoryPeople', '
 // The calendar sync calls: [method, path].
 const CALSYNC = ['PUT token', 'DELETE token', 'GET status', 'POST run', 'POST clear'];
 // Google Tasks times: connect (the pasted sign-in), read the times, write one task's time, forget.
-const GTASKTIMES = ['POST connect', 'DELETE connect', 'GET tasks', 'PUT time'];
+const GTASKTIMES = ['POST connect', 'DELETE connect', 'GET tasks', 'PUT time', 'PUT deadline'];
 const MAX_BODY = 512 * 1024;
 /** An account id: "0" or one the Planner server gave out ("a" + 10 lowercase letters and digits). */
 const ACCT_RE = /^(0|a[a-z0-9]{10})$/;

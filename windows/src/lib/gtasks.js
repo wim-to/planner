@@ -15,6 +15,18 @@ export function dueFromGoogle(due) {
   return typeof due === 'string' && /^\d{4}-\d{2}-\d{2}/.test(due) ? due.slice(0, 10) : null;
 }
 
+/**
+ * Google's own deadline (a day, no time): the Tasks API answers it as `deadline: {date: {year,
+ * month, day}}` (not in Google's reference yet, seen 2026-12-06). The API ignores it on a write, so
+ * it is read-only in Planner.
+ */
+export function deadlineFromGoogle(deadline) {
+  const d = deadline && deadline.date;
+  if (!d || !Number.isInteger(d.year) || !Number.isInteger(d.month) || !Number.isInteger(d.day)) return null;
+  if (d.month < 1 || d.month > 12 || d.day < 1 || d.day > 31) return null;
+  return `${d.year}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
+}
+
 /** A deadline (YYYY-MM-DD or a moment) as Google's `due`; a moment becomes its local date. */
 export function dueToGoogle(value) {
   if (!value) return null;
@@ -45,6 +57,8 @@ export function taskFromGoogleTasks(t, { projectId, listId, listName = '', plans
     ps: plan.ps || null,
     pe: plan.pe || null,
     deadline: dueFromGoogle(t.due),
+    // Google's own deadline; withDateModel makes it the deadline once the date is the planning.
+    gDeadline: deadlineFromGoogle(t.deadline),
     status: null,
     done: t.status === 'completed' || !!t.deleted,
     parent: t.parent || null,

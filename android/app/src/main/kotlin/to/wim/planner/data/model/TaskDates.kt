@@ -93,7 +93,9 @@ object TaskDates {
                 val day = task.deadlineFull ?: task.deadline
                 // Google keeps a day here (a time only through Google Tasks times): never a time of
                 // Planner's own (Wim, 2026-12-04: what can't be written to the service is read-only).
-                t.copy(ps = day, pe = null, deadline = null, deadlineFull = null, serviceDate = if (task.kind == SourceKind.GTASKS) day else null)
+                // Google Tasks keeps a deadline of its own next to its date (read from the Tasks API).
+                val own = if (task.kind == SourceKind.GTASKS) task.gDeadline else null
+                t.copy(ps = day, pe = null, deadline = own, deadlineFull = own, serviceDate = if (task.kind == SourceKind.GTASKS) day else null)
             }
             else -> t
         }

@@ -541,7 +541,7 @@ class PlannerRepository(
         val s = _settings.value
         coroutineScope {
             // Google's real times first (at most every 5 minutes), so a Google task never shows without its time first.
-            val gttReady = if (s.projects.any { p -> p.sources.any { it is GoogleTasksSource } }) async { runSuspendCatching { loadGtaskTimes() } } else null
+            val gttReady = if (s.projects.any { p -> p.sources.any { it is GoogleTasksSource } }) async { runSuspendCatching { loadGtaskTimes(force = manual) } } else null
             val evJob = async { loadEvents(calendars, phone, s, from, to, old, errors) }
             val taskJob = async { loadTasks(s, old, errors, gttReady) }
             val timeJob = async { loadEntries(s, from, to, old, errors) }
@@ -1965,25 +1965,32 @@ class PlannerRepository(
     }
 
     /**
-     * Saves a Google Tasks task's title and notes ([fields] as Google wants them) and
-     * shows [updated] at once; [revert] undoes it from the snackbar.
+     * Saves a Google Tasks task's title and notes ([fields] as Google wants them) and, when
+     * [writeDeadline], its deadline [deadline] (a day or null) through Google Tasks times; shows
+     * [updated] at once; [revert] undoes the title and notes from the snackbar.
      */
-    suspend fun updateGoogleTask(task: Task, fields: JsonObject, updated: Task, revert: JsonObject? = null): Boolean {
+    suspend fun updateGoogleTask(task: Task, fields: JsonObject, updated: Task, revert: JsonObject? = null, writeDeadline: Boolean = false, deadline: String? = null): Boolean {
         val list = task.listId ?: return false
         writes++
         replaceTask(updated)
         return try {
-            // Nothing of a task the Tasks API can't change is written, and Google's deadline is
-            // read-only (Wim, 2026-12-04: what can't be written to the service is read-only).
+            // Nothing of a task the Tasks API can't change is written (Wim, 2026-12-04: what can't
+            // be written to the service is read-only). Google's deadline goes only through Google
+            // Tasks times: the Tasks API ignores it.
             if (task.gOnly) {
                 replaceTask(task)
                 _notices.emit(Notice.ReadOnlyPlanning)
                 return false
             }
-            val shown = updated.copy(deadline = task.deadline, deadlineFull = task.deadlineFull)
+            var shown = updated.copy(deadline = task.deadline, deadlineFull = task.deadlineFull)
             replaceTask(shown)
             val body = JsonObject(fields - "due")
             if (body.isNotEmpty()) gtasksFor(task).patch(list, task.rawId, body)
+            if (writeDeadline && deadline != task.deadline) {
+                if (!writeGoogleDeadline(task, deadline)) return false
+                shown = shown.copy(deadline = deadline, deadlineFull = deadline, gDeadline = deadline)
+                replaceTask(shown)
+            }
             _notices.emit(Notice.TaskSaved(revert?.let { r -> { updateGoogleTask(shown, r, task) } }))
             true
         } catch (e: Exception) {
@@ -2681,7 +2688,32 @@ class PlannerRepository(
     fun planAccess(task: Task?): GtaskTimes.Access = GtaskTimes.planAccess(task, _gtaskTimes.value?.connected == true, gttIndex)
 
     /** What Planner can change of [task]'s deadline (GtaskTimes.deadlineAccess). */
-    fun deadlineAccess(task: Task?): GtaskTimes.Access = GtaskTimes.deadlineAccess(task)
+    fun deadlineAccess(task: Task?): GtaskTimes.Access = GtaskTimes.deadlineAccess(task, _gtaskTimes.value?.connected == true, gttIndex)
+
+    /**
+     * Writes a Google Tasks task's deadline ([day] `YYYY-MM-DD`, null removes it) to Google through
+     * the Planner server (Google Tasks times). True when Google now holds it; a failure is shown.
+     */
+    private suspend fun writeGoogleDeadline(task: Task, day: String?): Boolean {
+        val client = gtaskTimesClient
+        if (client == null || deadlineAccess(task) != GtaskTimes.Access.DAY) {
+            _notices.emit(Notice.ReadOnlyPlanning)
+            return false
+        }
+        return try {
+            client.setDeadline(task.rawId, day, zone().id)
+            _gtaskTimes.value?.let { setGtaskTimes(GtaskTimes.deadlineWritten(it, task, day)) }
+            true
+        } catch (e: GtaskTimesException) {
+            _notices.emit(Notice.GoogleTimeFailed(e.kind))
+            false
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _notices.emit(Notice.GoogleTimeFailed(GttError.OTHER))
+            false
+        }
+    }
 
     /**
      * Writes a Google Tasks task's day and time ([value]: a planning start or deadline; a whole day

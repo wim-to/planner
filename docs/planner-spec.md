@@ -133,9 +133,11 @@ einddatum|uiterlijk), and the apps write it back with `manual: true` the next ti
 it. A ClickUp source has one date; `dateIs` says whether it is the deadline (default) or the
 planning. A Google Tasks source is always `dateIs: "planning"` (Wim, 2026-12-05; the apps write it
 so for older versions): Google's date (and time) is the planning, and Google's own deadline field
-(a day; Google keeps no time for it) is the deadline. The Tasks API has no deadline field (its
-`due` "doesn't represent the deadline", reference of 2026-12-01), so the deadline is read through
-Google Tasks times only, read-only, and without them a Google task shows no deadline field. Its
+(a day; Google keeps no time for it) is the deadline. The Tasks API documents no deadline field
+(its `due` "doesn't represent the deadline", reference of 2026-12-01), but returns an undocumented
+`deadline` (`{date: {year, month, day}}`) on a read and ignores it on a write. So every Google task
+shows its deadline; Planner writes it (a day, not on a repeating task) only through Google Tasks
+times, and without them it is read-only. Its
 tasks sort into the Taken buckets by that deadline. What follows from the choice, the same for
 every source:
 - both dates: as before, planning and deadline in the service;
@@ -191,7 +193,8 @@ the deadline): `plans`. Per service (`planAccess` / `deadlineAccess`, Windows
   else the workspace's users list, else "Onbekend". A people picker offers the workspace's users and
   the people known only from pages (Windows `lib/people.js`).
 - Google Tasks: title, notes, done and delete through the Tasks API; the date (the planning) its day
-  through the Tasks API, its time only through Google Tasks times; the deadline is read-only. A
+  through the Tasks API, its time only through Google Tasks times; the deadline (a day) only
+  through Google Tasks times, read-only without them. A
   repeating task (`gRecurring`): its date and
   time are read-only ("Datum en uur van een herhalende taak wijzig je in Google Tasks."). A task only
   Google's sync service shows (`gOnly`, always an occurrence of a repeating task: the Tasks API decides

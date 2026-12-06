@@ -202,7 +202,7 @@ test('the account: checked, and its own token is used and renewed', async () => 
   assert.deepEqual(auth.calls, ['google:0'], 'only the refused account is renewed');
 });
 
-test('Google Tasks times: only connect, forget and read, on the Planner server with the main Google account', async () => {
+test('Google Tasks times: only connect, forget, read and the two writes, on the Planner server with the main Google account', async () => {
   const seen = [];
   const api = createApi({ auth: fakeAuth({ google: 'g1' }), fetchImpl: async (url, init) => (seen.push({ url, init }), { status: 200, text: async () => '{}' }) });
   await api.request('gtasktimes', { method: 'POST', path: 'connect', body: { email: 'a@b.c', token: 't' } });
@@ -212,6 +212,9 @@ test('Google Tasks times: only connect, forget and read, on the Planner server w
   assert.equal(seen[1].url, 'https://planner.wim.to/gtasktimes/tasks');
   await api.request('gtasktimes', { method: 'DELETE', path: 'connect' });
   await api.request('gtasktimes', { method: 'PUT', path: 'time', body: { id: 'x', date: '2026-12-06', time: '20:00', tz: 'Europe/Brussels' } });
+  await api.request('gtasktimes', { method: 'PUT', path: 'deadline', body: { id: 'x', date: '2026-12-24', tz: 'Europe/Brussels' } });
+  assert.equal(seen.at(-1).url, 'https://planner.wim.to/gtasktimes/deadline');
+  assert.throws(() => validate('gtasktimes', { method: 'GET', path: 'deadline' }));
   assert.throws(() => validate('gtasktimes', { method: 'PUT', path: 'tasks' }));
   assert.throws(() => validate('gtasktimes', { method: 'GET', path: 'connect' }));
   assert.throws(() => validate('gtasktimes', { method: 'POST', path: 'tasks' }));

@@ -1373,6 +1373,26 @@ Notification, Display and Time tracking rows, Back-up, and the Google Tasks time
 already complied, so no screen or string changed. Windows and the website were not checked and
 could follow if Wim wants.
 
+## 2026-12-06: Google Tasks' deadline read from its own slot; refresh reads Google's times now
+
+Wim set a deadline in Google Tasks and it didn't show in Planner. A record as Google's own Tasks
+web app receives it shows the deadline in the task's details at index 18, shaped like a schedule
+without a clock (`[null, [y, m, d], null, timeZone, null, [epochSecond]]`). `findDeadline` now reads
+only that slot instead of searching the record for "the one other day" (that guess gave nothing as
+soon as any other day was in the record). Google refuses a deadline on a repeating task. Planner
+read Google's times and deadlines at most every five minutes, also on the refresh button, so a
+deadline just set in Google could stay away for minutes after refreshing: the refresh button
+(Windows, website) and pull-to-refresh (Android) now read them at once; automatic refreshes keep
+the five-minute limit.
+
+The Tasks API turned out to return Google's deadline too, as an undocumented `deadline`
+(`{date: {year, month, day}}`), so every Google task now shows it, also without Google Tasks times.
+Google ignores that field on a write (POST and PATCH tried), and a Planner write of the title, notes
+or date leaves it alone. Wim asked whether Planner can write it: the Google Tasks app's own Sync
+write with only the deadline slot in its changed fields works (tried on a test task, read back), so
+with Google Tasks times on, the deadline is editable as a day (`PUT /gtasktimes/deadline`), except on
+a repeating task, which Google refuses. Without them it stays read-only (Wim's rule of 2026-12-04).
+
 ## 2026-12-05: Google Tasks' date is the planning, its own deadline the deadline
 
 Wim: "Google Tasks has a separate deadline property now: regular date and time goes in Planning,
@@ -1381,9 +1401,8 @@ has only `due`, now described as "the day that the task should be done ... It do
 deadline of the task", and its discovery document (revision 20261201) has no deadline field. So
 Google's date (with its time through Google Tasks times) is always the planning (`dateIs` is no
 longer a choice for Google Tasks), and the deadline is read from Google's sync service, the same
-read as Google Tasks times. Its place in Google's data isn't documented anywhere: the worker takes
-the one day in a task's record outside the date and the date's schedule (`findDeadline`), and none
-when it finds two different days, so a wrong deadline is never shown. Google keeps no time for a
+read as Google Tasks times. Its place in Google's data isn't documented anywhere (see 2026-12-06 for
+where it turned out to be). Google keeps no time for a
 deadline and Planner can't write it, so it is read-only (Wim's rule of 2026-12-04). Without Google
 Tasks times a Google task has no deadline field.
 

@@ -123,6 +123,8 @@ data class Task(
     val propFacets: List<Facet> = emptyList(),
     /** Google Tasks with the planning model ([TaskDates.SERVICE]): Google's day, which the planning is built on. */
     val serviceDate: String? = null,
+    /** Google Tasks: Google's own deadline from the Tasks API, the deadline once the date is the planning ([TaskDates.withModel]). */
+    val gDeadline: String? = null,
     /**
      * Google Tasks times ([GtaskTimes]): whether the task repeats ([gRecurring]: Planner can't write
      * its date or time) and Google's time (`HH:MM`, [gTime]) when it has one.

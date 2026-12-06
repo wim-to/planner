@@ -27,6 +27,8 @@ export function createGtaskTimesClient(request) {
     tasks: () => call('GET', 'tasks'),
     /** Sets a task's day and time in Google (`time` null: a whole day). */
     setTime: (id, date, time, tz) => call('PUT', 'time', { id, date, time: time || null, tz }),
+    /** Sets (or, `date` null, clears) a task's deadline in Google: a day, Google keeps no time. */
+    setDeadline: (id, date, tz) => call('PUT', 'deadline', { id, date: date || null, tz }),
   };
 }
 
@@ -91,7 +93,7 @@ export function withGoogleTime(task, index) {
   const day = task.serviceDate || null;
   const entry = googleEntry(index, task, day);
   if (!entry) return task;
-  const out = { ...task, gRecurring: !!entry.recurring, deadline: entry.deadline || null };
+  const out = { ...task, gRecurring: !!entry.recurring, deadline: entry.deadline || task.gDeadline || null };
   if (!day || entry.date !== day || !entry.time || entry.at == null) return out;
   const at = new Date(entry.at * 1000);
   return { ...out, ps: offsetISO(at), pe: offsetISO(addMinutes(at, 60)), gTime: entry.time };
@@ -128,11 +130,14 @@ export function planAccess(task, { timesConnected = false, index = null } = {}) 
 
 /**
  * What Planner can change of a task's deadline, by the same rule: Notion and ClickUp the day and
- * time; Google Tasks nothing (its deadline is only in Google's sync service, which Planner reads).
+ * time; Google Tasks a day (Google keeps no time for it), written through Google's sync service
+ * (the Tasks API ignores it), so only with Google Tasks times connected; a repeating task never
+ * (Google refuses a deadline on it).
  */
-export function deadlineAccess(task) {
+export function deadlineAccess(task, { timesConnected = false, index = null } = {}) {
   if (!task) return 'none';
-  return task.src === 'gtasks' ? 'none' : 'all';
+  if (task.src !== 'gtasks') return 'all';
+  return googleTimeWritable(task, timesConnected, index) ? 'day' : 'none';
 }
 
 /**

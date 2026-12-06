@@ -965,7 +965,8 @@ function TaskPanel({ taskKey, onClose }) {
     const meetingLink = useStore((s) =>
         task ? s.planning.meetings[task.key] || null : null,
     );
-    const gttConnected = useStore((s) => !!s.gtaskTimes?.connected);
+    // Re-render when Google Tasks times connect: they decide whether Google's deadline is editable.
+    useStore((s) => !!s.gtaskTimes?.connected);
     // A Notion task's simple properties, edited here as on Android (TaskProps.EDITABLE): not the
     // title, status, planning or deadline (own fields) and not relations (shown, not edited).
     const propDefsOf = (x) => {
@@ -1143,14 +1144,10 @@ function TaskPanel({ taskKey, onClose }) {
     // show as text where Planner can't write them, a day without a time where only that goes.
     const planAccess = useStore.getState().planAccess(task);
     const dlAccess = useStore.getState().deadlineAccess(task);
-    // Google's deadline is known only through Google Tasks times: without them, no deadline field.
+    // Google's deadline comes with every task; writing it needs Google Tasks times (dlAccess).
     const hasDeadline =
         !task.calendarOnly &&
-        (task.src === "notion"
-            ? !!task.deadlineProp
-            : gtasks
-              ? gttConnected
-              : true);
+        (task.src === "notion" ? !!task.deadlineProp : true);
     const dlEditable = hasDeadline && dlAccess !== "none";
     const deadlineTime = dlEditable && deadlineHasTime({ type: task.src });
     const canPlan = planAccess !== "none";

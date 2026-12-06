@@ -236,27 +236,13 @@ const isDay = (v) =>
 
 /**
  * A task's deadline (Google Tasks' own field next to the date, a day without a time; Wim,
- * 2026-12-05), or null. Its place in the record isn't documented anywhere: it is the one day
- * ([year, month, day]) in the record outside the date (details[3]) and the date's schedule
- * (record[8]). Two different days: none (never a wrong deadline).
+ * 2026-12-05), or null. It is details[18], shaped like a schedule without a clock:
+ * [null, [year, month, day], null, timeZone, null, [epochSecond]] (seen in Google's own answer,
+ * 2026-12-06). A repeating task has none (Google refuses a deadline on it).
  */
 export function findDeadline(record) {
-  const found = new Set();
-  const walk = (v, depth) => {
-    if (!Array.isArray(v) || depth > 8) return;
-    if (isDay(v)) {
-      found.add(`${v[0]}-${pad(v[1])}-${pad(v[2])}`);
-      return;
-    }
-    for (const x of v) walk(x, depth + 1);
-  };
-  if (!Array.isArray(record)) return null;
-  record.forEach((v, i) => {
-    if (i === 8) return;
-    if (i === 1 && Array.isArray(v)) v.forEach((x, j) => j !== 3 && walk(x, 1));
-    else walk(v, 0);
-  });
-  return found.size === 1 ? [...found][0] : null;
+  const day = slot(slot(slot(record, 1), 18), 1);
+  return isDay(day) ? `${day[0]}-${pad(day[1])}-${pad(day[2])}` : null;
 }
 
 /** The tasks and lists in a Sync answer, by the ids the Tasks API uses. */
@@ -392,6 +378,30 @@ export function scheduleMutation({ cursor, rawId, version, schedule, nowMs, make
   return [[null, [cursor || [...modified], null, [[records, []]]]], null, null, null, null, []];
 }
 
+/**
+ * The Sync write that sets (or, with `date` null, clears) a task's deadline, as Google's own Tasks
+ * web app does it (seen 2026-12-06): one record changing details[18] (field 19), a day at midnight
+ * in `tz`, other fields untouched.
+ */
+export function deadlineMutation({ cursor, rawId, version, date, tz, at, nowMs, makeId = recordId }) {
+  const modified = [Math.floor(nowMs / 1000), (nowMs % 1000) * 1000000];
+  const record = new Array(28).fill(null);
+  record[0] = makeId();
+  record[1] = 3;
+  record[2] = rawId;
+  record[3] = [1];
+  record[9] = [...modified];
+  record[25] = 1;
+  record[27] = [null, version];
+  let details = [];
+  if (date) {
+    details = new Array(19).fill(null);
+    details[18] = [null, date.split('-').map(Number), null, tz, null, [at]];
+  }
+  record[6] = [[null, [19]], details];
+  return [[null, [cursor || [...modified], null, [[[record], []]]]], null, null, null, null, []];
+}
+
 const randomHex = (bytes) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
 
 /** In this worker instance: access tokens per Google account, so not every read signs in again. */
@@ -438,11 +448,28 @@ async function readJson(request) {
 
 const text = (v) => (typeof v === 'string' && v.trim() && v.length <= MAX_TEXT ? v.trim() : null);
 
+/** Sends a Sync write: null when Google took it, else the answer for the app. */
+async function syncWrite(token, fetchImpl, mutation) {
+  let wrote;
+  try {
+    wrote = await fetchImpl(SYNC_URL, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json+protobuf' },
+      body: JSON.stringify(mutation),
+    });
+  } catch {
+    return json(502, { error: 'unknown_outcome' });
+  }
+  if (wrote.status === 429) return json(429, { error: 'rate_limited' });
+  if (!wrote.ok) return json(wrote.status >= 500 ? 502 : 422, { error: wrote.status >= 500 ? 'unknown_outcome' : 'refused', google: `Sync HTTP ${wrote.status}` });
+  return null;
+}
+
 export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socketImpl, now = Date.now() } = {}) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/gtasktimes\//, '');
   const route = `${request.method} ${path}`;
-  if (!['POST connect', 'DELETE connect', 'GET tasks', 'PUT time'].includes(route)) return json(404, { error: 'not_found' });
+  if (!['POST connect', 'DELETE connect', 'GET tasks', 'PUT time', 'PUT deadline'].includes(route)) return json(404, { error: 'not_found' });
   if (!env.SYNC || !env.STATE_SECRET) return json(503, { error: 'not_configured' });
   const sub = await googleUser(request, env, fetchImpl);
   if (!sub) return json(401, { error: 'unauthorized' });
@@ -493,7 +520,7 @@ export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socket
     return json(200, { lists: read.data.listCount, tasks: all.length, timed: all.filter((x) => x.time).length });
   }
 
-  // GET tasks, PUT time: both start from a fresh read.
+  // GET tasks, PUT time, PUT deadline: all start from a fresh read.
   const sealed = await env.SYNC.get(key);
   const plain = sealed ? await unseal(sealed, env.STATE_SECRET) : null;
   if (!plain) return route === 'GET tasks' ? json(200, { connected: false }) : json(409, { error: 'not_connected' });
@@ -534,6 +561,24 @@ export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socket
   if (task.recurring) return json(409, { error: 'recurring' });
   const version = read.data.versions[task.raw];
   if (version === undefined) return json(409, { error: 'no_version' });
+  if (route === 'PUT deadline') {
+    // PUT deadline {id, date, tz}: a day (Google keeps no time for a deadline); no `date` clears it.
+    // Google refuses a deadline on a repeating task (above).
+    let date = null;
+    let tz = text(body.tz) || task.tz || 'UTC';
+    let at = null;
+    if (body.date != null) {
+      date = text(body.date);
+      at = epochOf(date, null, tz);
+      if (at === null) return json(400, { error: 'invalid_request' });
+    }
+    const wrote = await syncWrite(token, fetchImpl, deadlineMutation({ cursor: read.data.cursor, rawId: task.raw, version, date, tz, at, nowMs: now }));
+    if (wrote) return wrote;
+    const after = await readSync(token, fetchImpl).catch(() => ({ status: 0 }));
+    const back = after.status === 200 ? after.data.tasks[publicKey] : null;
+    if (!back || (back.deadline || null) !== date) return json(502, { error: 'unknown_outcome' });
+    return json(200, { id: publicKey, deadline: back.deadline });
+  }
   let schedule = null;
   if (body.date != null) {
     const date = text(body.date);
@@ -544,18 +589,8 @@ export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socket
     schedule = { date, time, tz, at };
   }
   const mutation = scheduleMutation({ cursor: read.data.cursor, rawId: task.raw, version, schedule, nowMs: now });
-  let wrote;
-  try {
-    wrote = await fetchImpl(SYNC_URL, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json+protobuf' },
-      body: JSON.stringify(mutation),
-    });
-  } catch {
-    return json(502, { error: 'unknown_outcome' });
-  }
-  if (wrote.status === 429) return json(429, { error: 'rate_limited' });
-  if (!wrote.ok) return json(wrote.status >= 500 ? 502 : 422, { error: wrote.status >= 500 ? 'unknown_outcome' : 'refused', google: `Sync HTTP ${wrote.status}` });
+  const wrote = await syncWrite(token, fetchImpl, mutation);
+  if (wrote) return wrote;
   // Read again: only what Google now holds counts.
   const after = await readSync(token, fetchImpl).catch(() => ({ status: 0 }));
   const now2 = after.status === 200 ? after.data.tasks[publicKey] : null;

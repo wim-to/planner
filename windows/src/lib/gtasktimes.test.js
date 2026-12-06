@@ -9,22 +9,25 @@ test('cleanToken accepts the cookie as copied from the browser', () => {
   assert.equal(cleanToken(null), '');
 });
 
-test('the client calls the three server routes and keeps the error code', async () => {
+test('the client calls the server routes and keeps the error code', async () => {
   const seen = [];
-  const answers = [{ status: 200, data: { lists: 1 } }, { status: 422, data: { error: 'refused', google: 'BadAuthentication' } }, { status: 200, data: { connected: false } }, { status: 200, data: {} }, { status: 200, data: { time: '20:00' } }];
+  const answers = [{ status: 200, data: { lists: 1 } }, { status: 422, data: { error: 'refused', google: 'BadAuthentication' } }, { status: 200, data: { connected: false } }, { status: 200, data: {} }, { status: 200, data: { time: '20:00' } }, { status: 200, data: { deadline: '2026-12-24' } }];
   const client = createGtaskTimesClient(async (service, req) => (seen.push([service, req]), answers.shift()));
   assert.deepEqual(await client.connect(' a@b.c ', 'oauth_token=x'), { lists: 1 });
   await assert.rejects(client.connect('a@b.c', 'y'), (e) => e.code === 'refused' && e.google === 'BadAuthentication' && e.status === 422);
   assert.deepEqual(await client.tasks(), { connected: false });
   await client.disconnect();
   assert.deepEqual(await client.setTime('id1', '2026-12-06', '20:00', 'Europe/Brussels'), { time: '20:00' });
+  assert.deepEqual(await client.setDeadline('id1', '2026-12-24', 'Europe/Brussels'), { deadline: '2026-12-24' });
   assert.deepEqual(seen.map(([s, r]) => [s, r.method, r.path]), [
     ['gtasktimes', 'POST', 'connect'],
     ['gtasktimes', 'POST', 'connect'],
     ['gtasktimes', 'GET', 'tasks'],
     ['gtasktimes', 'DELETE', 'connect'],
     ['gtasktimes', 'PUT', 'time'],
+    ['gtasktimes', 'PUT', 'deadline'],
   ]);
+  assert.deepEqual(seen[5][1].body, { id: 'id1', date: '2026-12-24', tz: 'Europe/Brussels' });
   assert.deepEqual(seen[4][1].body, { id: 'id1', date: '2026-12-06', time: '20:00', tz: 'Europe/Brussels' });
   assert.deepEqual(seen[0][1].body, { email: 'a@b.c', token: 'x', lists: [] });
 });
@@ -90,6 +93,9 @@ test('withGoogleTime: Google\'s time goes to the planning (an hour long), Google
   const moved = withGoogleTime({ src: 'gtasks', id: 'pub1', title: 'Bellen', planWhere: 'service', serviceDate: '2026-12-07', ps: '2026-12-07', pe: null }, index);
   assert.equal(moved.ps, '2026-12-07');
   assert.equal(moved.deadline, '2026-12-09');
+  // The Tasks API's deadline stays when the sync service has none for the task.
+  const fromApi = withGoogleTime({ src: 'gtasks', id: 'api', title: 'Afval', planWhere: 'service', serviceDate: '2026-12-06', ps: '2026-12-06', pe: null, deadline: '2026-12-18', gDeadline: '2026-12-18' }, index);
+  assert.equal(fromApi.deadline, '2026-12-18');
   const plain = { src: 'gtasks', id: 'zz', title: 'Nothing', planWhere: 'service', serviceDate: '2026-12-05' };
   assert.equal(withGoogleTime(plain, index), plain);
 });
@@ -114,9 +120,12 @@ test('planAccess and deadlineAccess: what the service can\'t hold is read-only',
   assert.equal(planAccess(null), 'none');
   assert.equal(deadlineAccess({ src: 'clickup' }), 'all');
   assert.equal(deadlineAccess({ src: 'notion' }), 'all');
-  // Google's deadline is only in its sync service: read, never written.
+  // Google's deadline: a day, written only through Google Tasks times; never on a repeating task.
   assert.equal(deadlineAccess(g({ planWhere: 'service' })), 'none');
-  assert.equal(deadlineAccess(g({ planWhere: 'service' }), on), 'none');
+  assert.equal(deadlineAccess(g({ planWhere: 'service' }), on), 'day');
+  assert.equal(deadlineAccess(g({ planWhere: 'service', id: 'unknown' }), on), 'none');
+  assert.equal(deadlineAccess(g({ planWhere: 'service', gRecurring: true }), on), 'none');
+  assert.equal(deadlineAccess(g({ planWhere: 'service', gOnly: true }), on), 'none');
   assert.equal(deadlineAccess(null), 'none');
   assert.equal(googleTimeWritable(g({}), false, index), false);
   assert.equal(googleTimeWritable(g({}), true, index), true);

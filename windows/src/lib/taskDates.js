@@ -17,8 +17,8 @@ export function sourceDateModel(src, fields = {}) {
     if (fields.planning) return { planWhere: 'notion', calendarOnly: !fields.deadline };
     return { planWhere: 'planner', calendarOnly: false };
   }
-  // Google Tasks: the date is the planning and Google keeps a deadline of its own (read through
-  // Google Tasks times), so its tasks sort into the buckets like Notion's with both fields.
+  // Google Tasks: the date is the planning and Google keeps a deadline of its own (read from the
+  // Tasks API), so its tasks sort into the buckets like Notion's with both fields.
   if (src && src.type === 'gtasks') return { planWhere: 'service', calendarOnly: false };
   if (src && src.dateIs === 'planning') return { planWhere: 'service', calendarOnly: true };
   return { planWhere: 'planner', calendarOnly: false };
@@ -38,7 +38,8 @@ export function withDateModel(task, model, plans = {}) {
     const d = task.deadline || null;
     out.ps = d;
     out.pe = d && !isDateOnly(d) ? addMinutes(parseAny(d), 60).toISOString() : null;
-    out.deadline = null;
+    // Google Tasks keeps a deadline of its own next to its date (read from the Tasks API).
+    out.deadline = task.src === 'gtasks' ? task.gDeadline || null : null;
     // Google keeps a day here (a time only through Google Tasks times, withGoogleTime): never a
     // time of Planner's own (Wim, 2026-12-04: what can't be written to the service is read-only).
     if (task.src === 'gtasks') out.serviceDate = d;
