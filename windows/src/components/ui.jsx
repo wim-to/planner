@@ -60,7 +60,22 @@ export function IconButton({ label, children, ...rest }) {
     );
 }
 
-export function Field({ label, children, place, hint, icon = null, labelId = null }) {
+/**
+ * How a required field is marked, the same everywhere (Wim, 2026-12-06; Material 3 text fields): an
+ * asterisk after the field's name, read out as "verplicht". required.rule.test.js keeps forms from
+ * marking it any other way.
+ */
+export function RequiredMark() {
+    const t = useT();
+    return (
+        <span className="req">
+            <span aria-hidden="true">*</span>
+            <span className="sr-only">{t("extra.requiredMark")}</span>
+        </span>
+    );
+}
+
+export function Field({ label, children, place, hint, icon = null, labelId = null, required = false }) {
     // With `labelId` the name is a heading of its own (a dropdown with checkboxes inside can't sit in a <label>).
     const Box = labelId ? "div" : "label";
     return (
@@ -72,6 +87,7 @@ export function Field({ label, children, place, hint, icon = null, labelId = nul
                     </span>
                 )}
                 {label}
+                {required && <RequiredMark />}
                 {place}
             </span>
             {children}
@@ -93,7 +109,8 @@ export function TitleInput({ value, onChange, label, placeholder, readOnly = fal
             className="title-edit"
             required={required}
             aria-label={label}
-            placeholder={placeholder}
+            aria-required={required || undefined}
+            placeholder={required && placeholder ? `${placeholder} *` : placeholder}
             value={value}
             readOnly={readOnly}
             disabled={disabled}

@@ -240,7 +240,6 @@ export default {
 
   'timer.noConfig': 'Questo progetto non ha il monitoraggio del tempo. Configuralo in Impostazioni, Progetti.',
   'timer.taskRequired': 'Questo progetto richiede un’attività collegata.',
-  'timer.taskRequiredField': 'Un’attività è obbligatoria',
   'timer.switchTitle': 'Cambiare timer?',
   'timer.switchBody': '«{title}» è ancora in corso. Quel timer si ferma prima.',
   'timer.switch': 'Cambia',

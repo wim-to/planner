@@ -240,7 +240,6 @@ export default {
 
   'timer.noConfig': 'Für dieses Projekt ist keine Zeiterfassung eingerichtet. Richte sie in Einstellungen, Projekte ein.',
   'timer.taskRequired': 'Dieses Projekt braucht eine verknüpfte Aufgabe.',
-  'timer.taskRequiredField': 'Eine Aufgabe ist erforderlich',
   'timer.switchTitle': 'Timer wechseln?',
   'timer.switchBody': '„{title}“ läuft noch. Dieser Timer wird zuerst gestoppt.',
   'timer.switch': 'Wechseln',

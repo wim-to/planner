@@ -240,7 +240,6 @@ export default {
 
   'timer.noConfig': 'This project has no time tracking. Set it up in Settings, Projects.',
   'timer.taskRequired': 'This project needs a linked task.',
-  'timer.taskRequiredField': 'A task is required',
   'timer.switchTitle': 'Switch timer?',
   'timer.switchBody': '“{title}” is still running. That timer stops first.',
   'timer.switch': 'Switch',

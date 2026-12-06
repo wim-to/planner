@@ -240,7 +240,6 @@ export default {
 
   'timer.noConfig': 'Ce projet n’a pas de suivi du temps. Configurez-le dans Paramètres, Projets.',
   'timer.taskRequired': 'Ce projet exige une tâche liée.',
-  'timer.taskRequiredField': 'Une tâche est obligatoire',
   'timer.switchTitle': 'Changer de minuteur ?',
   'timer.switchBody': '« {title} » tourne encore. Ce minuteur s’arrête d’abord.',
   'timer.switch': 'Changer',

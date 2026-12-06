@@ -240,7 +240,6 @@ export default {
 
   'timer.noConfig': 'Dit project heeft geen tijdregistratie. Stel ze in bij Instellingen, Projecten.',
   'timer.taskRequired': 'Dit project vraagt een gekoppelde taak.',
-  'timer.taskRequiredField': 'Een taak is verplicht',
   'timer.switchTitle': 'Timer wisselen?',
   'timer.switchBody': '“{title}” loopt nog. Die timer stopt eerst.',
   'timer.switch': 'Wisselen',
