@@ -720,8 +720,10 @@ export default {
   'gtasks.empty': 'No lists found.',
   'gtasks.notes': 'Notes',
   'gtasks.repeatingOnly': 'Complete or change this repeating task in Google Tasks.',
-  'gtasks.complete': 'Done',
+  'gtasks.complete': 'Complete',
   'gtasks.completed': 'Task completed',
+  'task.completeTitle': 'Complete task?',
+  'task.completeFor': 'Complete {title}',
   'gtasks.deleted': 'Task deleted',
   'gtasks.deleteTitle': 'Delete task?',
 

@@ -296,6 +296,8 @@
     <string name="action_complete">Erledigen</string>
     <string name="notice_task_completed">Aufgabe erledigt</string>
     <string name="task_delete_title">Aufgabe löschen?</string>
+    <string name="task_complete_title">Aufgabe erledigen?</string>
+    <string name="task_complete_for">%1$s erledigen</string>
     <string name="notice_task_deleted">Aufgabe gelöscht</string>
     <string name="open_in_gtasks">In Google Tasks öffnen</string>
     <string name="error_google_scope">Melde dich erneut bei Google an, um Google Tasks zu nutzen</string>

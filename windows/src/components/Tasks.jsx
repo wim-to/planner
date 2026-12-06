@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
     Add20Regular,
     CalendarCheckmark16Regular,
+    Circle20Regular,
     Dismiss12Regular,
     ErrorCircle16Regular,
     Filter20Filled,
@@ -172,6 +173,10 @@ export function TaskCard({ task }) {
     const colors = useColors();
     const openPanel = useStore((s) => s.openPanel);
     const startTimer = useStore((s) => s.startTimer);
+    // The tick circle: ticks the task off after "Taak voltooien?" (Wim, 2026-12-06), only where its
+    // service can hold "done" (lib/taskCompletion.js).
+    const canTick = useStore((s) => s.canComplete(task));
+    const tickOff = useStore((s) => s.tickOff);
     const project = colors.project(task.projectId);
     const deadline = task.deadline ? parseAny(task.deadline) : null;
     const late = isLate(task);
@@ -193,6 +198,15 @@ export function TaskCard({ task }) {
             <span className="grip" aria-hidden="true" onPointerDown={drag}>
                 <ReOrderDotsVertical16Regular />
             </span>
+            {canTick && (
+                <IconButton
+                    label={t("task.completeFor", { title: task.title || t("task.untitled") })}
+                    className="icon-btn tick"
+                    onClick={() => tickOff(task)}
+                >
+                    <Circle20Regular />
+                </IconButton>
+            )}
             <button
                 type="button"
                 className="body"

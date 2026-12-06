@@ -3,6 +3,7 @@
 // (Notion, Google Calendar, Google Tasks, ClickUp) or to the synced Planner documents. A write that
 // gets no answer waits in the outbox (lib/outbox.js) and is sent once the connection is back.
 import { backToToday } from '../lib/startView.js';
+import { canComplete, clickUpDone, notionDone } from '../lib/taskCompletion.js';
 import { create } from 'zustand';
 import { createGoogle, isBirthdays, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
 import { accountKnown, createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
@@ -1486,17 +1487,61 @@ export const useStore = create((set, get) => {
         return false;
       }
     },
-    /** Google Tasks: marks a task completed (it leaves the lists); undo opens it again. */
+    /** Whether `task` can be ticked off from Planner (`lib/taskCompletion.js`). */
+    canComplete(task) {
+      return canComplete(task, task && task.src === 'notion' ? get().schemas[task.db] : null);
+    },
+    /**
+     * Ticking off, from every place (Wim, 2026-12-06): asks "Taak voltooien?" first, then
+     * `completeTask`. Resolves true when the task was ticked off.
+     */
+    async tickOff(task) {
+      if (!get().canComplete(task)) return false;
+      const ok = await get().ask({ title: t('task.completeTitle'), body: task.title || t('task.untitled'), options: [{ value: true, label: t('gtasks.complete'), primary: true }], cancel: true });
+      if (!ok) return false;
+      return get().completeTask(task);
+    },
+    /**
+     * Ticks a task off in its service (after `tickOff`'s confirmation): Google Tasks completed,
+     * Notion the first status of the Complete group, ClickUp the list's done (else closed) status.
+     * It leaves the lists at once; undo sets the old status back.
+     */
     async completeTask(task, { noUndo = false } = {}) {
-      if (task.gOnly) return false;
+      if (task.gOnly || task.done) return false;
       try {
-        await GT(task.acct).patch(task.listId, task.id, { status: 'completed' });
-        set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { ...v, list: v.list.filter((x) => x.key !== task.key) }])) }));
-        if (!noUndo)
-          get().pushUndo(t('gtasks.completed'), async () => {
-            await GT(task.acct).patch(task.listId, task.id, { status: 'needsAction', completed: null });
-            await get().loadTasks();
-          });
+        if (task.src === 'gtasks') {
+          await GT(task.acct).patch(task.listId, task.id, { status: 'completed' });
+          set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { ...v, list: v.list.filter((x) => x.key !== task.key) }])) }));
+          if (!noUndo)
+            get().pushUndo(t('gtasks.completed'), async () => {
+              await GT(task.acct).patch(task.listId, task.id, { status: 'needsAction', completed: null });
+              await get().loadTasks();
+            });
+        } else {
+          let done;
+          if (task.src === 'notion') {
+            const schema = await get().schemaFor(task.db, false, task.acct || dbAcct(task.db));
+            const name = notionDone(schema);
+            if (!name) return false;
+            const st = schema.props.find((p) => p.type === 'status');
+            await N(task.acct || dbAcct(task.db)).update(task.id, { [st.name]: { status: { name } } });
+            const opt = (st.options || []).find((o) => o.name === name);
+            done = { name, color: (opt && opt.color) || (task.status && task.status.color) };
+          } else {
+            const st = clickUpDone(await CU(task.acct).statuses(task.listId));
+            if (!st) return false;
+            await CU(task.acct).update(task.id, { status: st.name });
+            done = { ...(task.status || {}), name: st.name, color: st.color || (task.status && task.status.color) };
+          }
+          patchTask(task.key, { status: done, done: true });
+          const before = task.status;
+          if (!noUndo && before)
+            get().pushUndo(t('gtasks.completed'), async () => {
+              const cur = findTask(task.key) || { ...task, status: done, done: true };
+              const ok = await get().updateTask(cur, { status: before.name, noUndo: true });
+              if (ok) patchTask(task.key, { done: false, status: before });
+            });
+        }
         saveCache();
         return true;
       } catch (e) {

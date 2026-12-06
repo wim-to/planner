@@ -25,7 +25,6 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.SuggestionChip
@@ -86,7 +85,9 @@ import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.model.o
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
+import to.wim.planner.ui.components.CompleteTaskDialog
 import to.wim.planner.ui.components.ConfirmDialog
+import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.DeadlineTimeButton
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.DateText
@@ -182,6 +183,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     var gtDue by form::gtDue
     var saving by remember { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var confirmComplete by rememberSaveable { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     val host = model.state.membership.hostOf[task.id]?.let { k -> model.data.events.firstOrNull { it.key == k } }
     val savedSlot = host?.takeIf { model.isSlot(it) }
@@ -336,6 +338,8 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         onConfirm = ::save,
         // Every kind of task can be deleted (Wim, 2026-12-05), except a repeating Google task only Google's sync service shows; Notion keeps the page in its trash.
         onDelete = if (task.kind == SourceKind.GTASKS && task.gOnly) null else ({ confirmDelete = true }),
+        // Ticking off, after "Taak voltooien?", for every source that can hold it (Wim, 2026-12-06).
+        secondary = if (vm.canComplete(task)) PanelAction(stringResource(R.string.action_complete), enabled = !saving) { confirmComplete = true } else null,
         actions = { IconButton(onClick = { context.openWeb(task.url) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(
             when (task.kind) {
                 SourceKind.NOTION -> R.string.open_in_notion
@@ -501,13 +505,6 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         PlainField(gtNotes, { gtNotes = it }, stringResource(R.string.field_notes), Modifier.weight(1f), singleLine = false, minLines = 3)
                     }
                 }
-                // A calendar-only task's one date is its planning (below), not a deadline.
-                if (!gOnly) Row(Modifier.padding(start = 16.dp + FormIndent, end = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Completing closes the task screen: the task leaves the lists and "Ongedaan maken" brings it back.
-                    FilledTonalButton(onClick = { saving = true; vm.completeGoogleTask(task) { ok -> saving = false; if (ok) onDismiss() } }, enabled = !saving) {
-                        Text(stringResource(R.string.action_complete))
-                    }
-                }
                 if (!gOnly) FormDivider()
             }
             else -> {
@@ -528,6 +525,14 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         TimeSection(task, model, onOpenEntry, onStartTimer)
     }
 
+    if (confirmComplete) {
+        // Completing closes the task screen: the task leaves the lists and "Ongedaan maken" brings it back.
+        CompleteTaskDialog(
+            task.title,
+            onConfirm = { confirmComplete = false; saving = true; vm.completeTask(task) { ok -> saving = false; if (ok) onDismiss() } },
+            onDismiss = { confirmComplete = false },
+        )
+    }
     if (confirmDelete) {
         ConfirmDialog(
             stringResource(R.string.task_delete_title),

@@ -720,8 +720,10 @@ export default {
   'gtasks.empty': 'Aucune liste trouvée.',
   'gtasks.notes': 'Notes',
   'gtasks.repeatingOnly': 'Cochez ou modifiez cette tâche récurrente dans Google Tasks.',
-  'gtasks.complete': 'Terminée',
+  'gtasks.complete': 'Terminer',
   'gtasks.completed': 'Tâche terminée',
+  'task.completeTitle': 'Terminer la tâche ?',
+  'task.completeFor': 'Terminer {title}',
   'gtasks.deleted': 'Tâche supprimée',
   'gtasks.deleteTitle': 'Supprimer la tâche ?',
 

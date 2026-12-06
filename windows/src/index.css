@@ -1616,6 +1616,12 @@ body.dragging-task .block.takes-tasks.drop-target {
     align-items: center;
     padding-right: 2px;
 }
+/* The tick circle in the task's colour (it asks before ticking off). */
+.card .tick {
+    align-self: center;
+    color: var(--c);
+    flex: none;
+}
 .card .grip {
     display: flex;
     align-items: center;

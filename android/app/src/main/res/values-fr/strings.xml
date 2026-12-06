@@ -299,6 +299,8 @@
     <string name="action_complete">Terminer</string>
     <string name="notice_task_completed">Tâche terminée</string>
     <string name="task_delete_title">Supprimer la tâche ?</string>
+    <string name="task_complete_title">Terminer la tâche ?</string>
+    <string name="task_complete_for">Terminer %1$s</string>
     <string name="notice_task_deleted">Tâche supprimée</string>
     <string name="open_in_gtasks">Ouvrir dans Google Tasks</string>
     <string name="error_google_scope">Reconnectez-vous à Google pour utiliser Google Tasks</string>
