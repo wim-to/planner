@@ -202,7 +202,6 @@ export default {
   'task.deleteBody': '“{title}” verdwijnt uit {service}.',
   'task.deleteBodyNotion': '“{title}” gaat naar de prullenbak in Notion.',
   'task.planning': 'Planning',
-  'task.when': 'Wanneer',
   'task.start': 'Begin',
   'task.end': 'Einde',
   'task.slot': 'Tijdslot',
@@ -237,7 +236,6 @@ export default {
 
   'timer.noConfig': 'Dit project heeft geen tijdregistratie. Stel ze in bij Instellingen, Projecten.',
   'timer.taskRequired': 'Dit project vraagt een gekoppelde taak.',
-  'timer.taskRequiredField': 'Een taak is verplicht',
   'timer.switchTitle': 'Timer wisselen?',
   'timer.switchBody': '“{title}” loopt nog. Die timer stopt eerst.',
   'timer.switch': 'Wisselen',

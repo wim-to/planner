@@ -99,16 +99,22 @@ object Toggl {
      * The body of `POST workspaces/{wid}/time_entries` that starts a timer at [start]: a running
      * entry (duration -1, no stop), as Windows' togglStartBody.
      */
-    fun startBody(workspaceId: Long, description: String, projectId: Long?, start: Long, taskId: Long? = null, billable: Boolean? = null): JsonObject = jsonOf(
-        "created_with" to "Planner",
-        "workspace_id" to workspaceId,
-        "description" to description.trim(),
-        "project_id" to projectId?.takeIf { it > 0 },
-        "task_id" to taskIdFor(projectId, taskId),
-        *billablePair(billable),
-        "start" to iso(start / 1000 * 1000),
-        "duration" to -1L,
-    )
+    fun startBody(workspaceId: Long, description: String, projectId: Long?, start: Long, taskId: Long? = null, billable: Boolean? = null, stop: Long? = null): JsonObject {
+        val from = start / 1000 * 1000
+        // With a [stop]: time that already ended (the new-timer form with an end), not a running timer.
+        val to = stop?.let { (it / 1000 * 1000).coerceAtLeast(from) }
+        return jsonOf(
+            "created_with" to "Planner",
+            "workspace_id" to workspaceId,
+            "description" to description.trim(),
+            "project_id" to projectId?.takeIf { it > 0 },
+            "task_id" to taskIdFor(projectId, taskId),
+            *billablePair(billable),
+            "start" to iso(from),
+            *(if (to == null) emptyArray<Pair<String, Any?>>() else arrayOf<Pair<String, Any?>>("stop" to iso(to))),
+            "duration" to if (to == null) -1L else (to - from) / 1000,
+        )
+    }
 
     /** A task only belongs to a project: null without one. */
     private fun taskIdFor(projectId: Long?, taskId: Long?): Long? = taskId?.takeIf { it > 0 && projectId != null && projectId > 0 }
@@ -159,6 +165,8 @@ object Toggl {
      * shown as stopped at the new start; the new entry is added or replaces its old copy.
      */
     fun afterStart(list: List<TogglRawEntry>, started: TogglRawEntry): List<TogglRawEntry> {
+        // Saved time that already ended stops nothing.
+        if (!started.running) return list.filter { it.id != started.id } + started
         val others = list.filter { it.id != started.id }.map { if (it.running && it.acct == started.acct) it.copy(running = false, end = maxOf(it.start, started.start)) else it }
         return others + started
     }
@@ -292,7 +300,7 @@ object Toggl {
      */
     fun shownAfterStart(list: List<TimeEntry>, started: TimeEntry): List<TimeEntry> =
         list.filter { it.id != started.id }.map {
-            if (it.running && togglId(it.id) != null && it.togglAcct == started.togglAcct) it.copy(running = false, end = maxOf(it.start, started.start)) else it
+            if (started.running && it.running && togglId(it.id) != null && it.togglAcct == started.togglAcct) it.copy(running = false, end = maxOf(it.start, started.start)) else it
         } + started
 
     /** The catalog the matching needs, from what is cached. */

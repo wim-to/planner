@@ -101,4 +101,24 @@ class UiRulesTest {
         val nl = File(res, "values-nl/strings.xml").readText()
         assertTrue("Dutch strings say \"Ingepland op\"", "Ingepland op" !in nl)
     }
+
+    @Test
+    fun `no question words as labels`() {
+        // Wim, 2026-12-06: "Wanneer", "Waar" and the like are no labels. A row names its field
+        // ("Planning", "Deadline", "Locatie") or shows only its value, as an appointment's date.
+        val words = setOf(
+            "when", "where", "who", "what", "how", "why",
+            "wanneer", "waar", "wie", "wat", "hoe", "waarom",
+            "wann", "wo", "wer", "was", "wie", "warum",
+            "quand", "où", "qui", "quoi", "comment", "pourquoi",
+            "cuándo", "dónde", "quién", "qué", "cómo", "por qué",
+            "quando", "dove", "chi", "cosa", "come", "perché",
+        )
+        val string = Regex("""<string name="([^"]+)">([^<]*)</string>""")
+        val found = res.listFiles().orEmpty().filter { it.name.startsWith("values") }.mapNotNull { File(it, "strings.xml").takeIf(File::exists) }.flatMap { f ->
+            string.findAll(f.readText()).filter { m -> m.groupValues[2].trim().trimEnd('?', ':').lowercase() in words }
+                .map { m -> "${f.parentFile.name}/strings.xml: ${m.groupValues[1]} = ${m.groupValues[2]}" }.toList()
+        }
+        assertNone("A string is only a question word", found)
+    }
 }

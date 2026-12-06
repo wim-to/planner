@@ -82,8 +82,6 @@
     <string name="field_deadline_time">Heure</string>
     <string name="field_status">Statut</string>
     <string name="field_people">Personnes</string>
-    <string name="field_description_required">Une description est obligatoire</string>
-    <string name="field_task_required">Une tâche est obligatoire</string>
     <string name="error_end_before_start">La fin est avant le début.</string>
     <string name="invitation">Invitation</string>
     <string name="rsvp_yes">Oui</string>
@@ -135,7 +133,6 @@
     <string name="group_none">Sans échéance</string>
     <string name="group_done">Terminées</string>
     <string name="not_planned">Non planifiée</string>
-    <string name="section_when">Quand</string>
     <string name="field_meeting">Rendez-vous</string>
     <string name="leave_meeting">Détacher du rendez-vous</string>
     <string name="planning">Planification</string>
@@ -475,7 +472,7 @@
     <string name="extra_title">Champs supplémentaires</string>
     <string name="extra_property">Propriété</string>
     <string name="extra_required">Obligatoire</string>
-    <string name="extra_required_label">%1$s (obligatoire)</string>
+    <string name="extra_required_error">Remplissez ce champ.</string>
     <string name="extra_remove">Retirer %1$s</string>
     <string name="extra_add">Ajouter un champ</string>
     <string name="extra_none_available">Cette base de données n’a pas d’autres propriétés que Planner peut remplir.</string>

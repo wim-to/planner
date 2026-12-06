@@ -202,7 +202,6 @@ export default {
   'task.deleteBody': '«{title}» se quitará de {service}.',
   'task.deleteBodyNotion': '«{title}» irá a la papelera de Notion.',
   'task.planning': 'Planificación',
-  'task.when': 'Cuándo',
   'task.start': 'Inicio',
   'task.end': 'Fin',
   'task.slot': 'Franja',
@@ -237,7 +236,6 @@ export default {
 
   'timer.noConfig': 'Este proyecto no tiene registro de tiempo. Configúralo en Ajustes, Proyectos.',
   'timer.taskRequired': 'Este proyecto necesita una tarea vinculada.',
-  'timer.taskRequiredField': 'Una tarea es obligatoria',
   'timer.switchTitle': '¿Cambiar de temporizador?',
   'timer.switchBody': '«{title}» sigue en marcha. Ese temporizador se detiene primero.',
   'timer.switch': 'Cambiar',

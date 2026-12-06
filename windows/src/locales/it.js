@@ -202,7 +202,6 @@ export default {
   'task.deleteBody': '«{title}» verrà rimosso da {service}.',
   'task.deleteBodyNotion': '«{title}» finirà nel cestino di Notion.',
   'task.planning': 'Pianificazione',
-  'task.when': 'Quando',
   'task.start': 'Inizio',
   'task.end': 'Fine',
   'task.slot': 'Fascia oraria',
@@ -237,7 +236,6 @@ export default {
 
   'timer.noConfig': 'Questo progetto non ha il monitoraggio del tempo. Configuralo in Impostazioni, Progetti.',
   'timer.taskRequired': 'Questo progetto richiede un’attività collegata.',
-  'timer.taskRequiredField': 'Un’attività è obbligatoria',
   'timer.switchTitle': 'Cambiare timer?',
   'timer.switchBody': '«{title}» è ancora in corso. Quel timer si ferma prima.',
   'timer.switch': 'Cambia',
