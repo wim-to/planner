@@ -46,7 +46,8 @@ object Agenda {
         val events = input.events.filter { visible(it, settings) && it.start < to && it.end > from }.map { e ->
             val slot = e.calendarId == settings.slotCal
             val project = if (slot) settings.project(Slots.parse(e.description, e.title, settings).projectId) else null
-            AgendaItem(e.key, e.title, e.start, e.end, e.allDay, project?.color ?: calColor(e), event = e, tasks = membership.members[e.key].orEmpty(), slot = slot)
+            val color = project?.color ?: EventStyle.color(e, settings.project(e.projectId)?.color, calColor(e))
+            AgendaItem(e.key, e.title, e.start, e.end, e.allDay, color, event = e, tasks = membership.members[e.key].orEmpty(), slot = slot)
         }
         val tasks = input.tasks.filter { !it.done && projectVisible(it, settings) && membership.hostOf[it.id] == null }.mapNotNull { t ->
             val p = Planning.planOf(t, zone) ?: return@mapNotNull null

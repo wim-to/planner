@@ -36,6 +36,7 @@
     <string name="move_down">Omlaag</string>
     <string name="color">Kleur</string>
     <string name="color_default">Kleur van de agenda</string>
+    <string name="color_project">Kleur van het project</string>
 
     <!-- Calendar -->
     <string name="today">Vandaag</string>

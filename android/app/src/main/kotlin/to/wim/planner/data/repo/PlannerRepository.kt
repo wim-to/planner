@@ -54,6 +54,7 @@ import to.wim.planner.data.model.GTaskList
 import to.wim.planner.data.model.GoogleTasks
 import to.wim.planner.data.model.GoogleTasksSource
 import to.wim.planner.data.model.EventEdits
+import to.wim.planner.data.model.EventStyle
 import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.GttAccount
 import to.wim.planner.data.model.GttCache
@@ -1480,8 +1481,12 @@ class PlannerRepository(
         return null
     }
 
+    /** A Planner project's colour by its id, or null. */
+    private fun projectColor(id: String): String? = _settings.value.project(id)?.color
+
     suspend fun createEvent(calendarId: String, draft: EventDraft, notify: Boolean = false, quiet: Boolean = false, created: Notice = Notice.EventCreated): CalEvent? = try {
-        cal(calendarId).insert(calendarId, draft, zone(), if (notify) "all" else "none")?.also { ev ->
+        val style = draft.style?.let { EventStyle.newFields(it, ::projectColor) }.orEmpty()
+        cal(calendarId).insert(calendarId, draft, zone(), if (notify) "all" else "none", style)?.also { ev ->
             eventEdits.record(clock(), put = ev)
             _state.update { st ->
                 val d = st.data.copy(events = st.data.events + ev)
@@ -1669,6 +1674,8 @@ class PlannerRepository(
         val z = zone()
         // Only what the dialog changed: a change made elsewhere since loading stays.
         val fields = GoogleCalendarClient.changedFields(e, draft, z)
+        // The event's project and own colour live on the Google event ([EventStyle]).
+        draft.style?.let { fields.putAll(EventStyle.fields(e, it, ::projectColor)) }
         if (isSlot(e) && e.guests.isEmpty() && slotTasks != null) {
             val project = _settings.value.project(slotProjectId)
             fields["description"] = JsonPrimitive(Slots.format(project?.name, slotTasks.map { it.title to it.url }))

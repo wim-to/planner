@@ -431,3 +431,9 @@ test('toGoogleRaw: an event read back gives the same event', () => {
   const day = fromGoogle({ id: 'd', start: { date: '2026-03-02' }, end: { date: '2026-03-03' } }, 'c');
   assert.deepEqual(fromGoogle(toGoogleRaw(day), 'c'), day);
 });
+
+test('queued event patches keep the other extended properties', () => {
+  const a = { extendedProperties: { private: { plannerProject: 'p1', plannerAutoColor: '7' } } };
+  const b = { colorId: '4', extendedProperties: { private: { plannerAutoColor: '' } } };
+  assert.deepEqual(mergeBodies(a, b), { colorId: '4', extendedProperties: { private: { plannerProject: 'p1', plannerAutoColor: '' } } });
+});

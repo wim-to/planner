@@ -62,6 +62,10 @@ data class CalEvent(
     val joinUrl: String? = null,
     /** The iCalendar UID (Google's iCalUID), which finds the same event in a calendar on the phone. */
     val uid: String? = null,
+    /** The Planner project the event belongs to, kept on the Google event ([EventStyle]). */
+    val projectId: String? = null,
+    /** The colour Planner wrote for that project ([EventStyle]): not a colour of the event's own. */
+    val autoColor: String? = null,
 ) {
     val key: String get() = "$calendarId|$id"
 

@@ -503,7 +503,7 @@ class Outbox(
                     val base = mapOf("status" to JsonPrimitive("confirmed"), "organizer" to jsonOf("self" to true), "htmlLink" to JsonPrimitive(""))
                     return JsonObject(base + body + mapOf("id" to (body["id"] ?: JsonNull), "updated" to updated))
                 }
-                return JsonObject(current.orEmpty() + (if (d.action == "move") emptyMap() else body) + mapOf("id" to JsonPrimitive(d.target), "updated" to updated))
+                return JsonObject(mergeBodies(current, if (d.action == "move") JsonObject(emptyMap()) else JsonObject(body)) + mapOf("id" to JsonPrimitive(d.target), "updated" to updated))
             }
             if (service == "notion") {
                 if (d.action == "create") {
@@ -551,6 +551,17 @@ class Outbox(
             out.putAll(y)
             if (x["properties"] != null || y["properties"] != null) {
                 out["properties"] = JsonObject((x["properties"] as? JsonObject).orEmpty() + (y["properties"] as? JsonObject).orEmpty())
+            }
+            // Google merges a patch's extendedProperties key by key (an event's Planner project and colour).
+            val ex = x["extendedProperties"] as? JsonObject
+            val ey = y["extendedProperties"] as? JsonObject
+            if (ex != null && ey != null) {
+                val ext = LinkedHashMap<String, JsonElement>(ex)
+                ext.putAll(ey)
+                for (k in listOf("private", "shared")) {
+                    if (ex[k] != null || ey[k] != null) ext[k] = JsonObject((ex[k] as? JsonObject).orEmpty() + (ey[k] as? JsonObject).orEmpty())
+                }
+                out["extendedProperties"] = JsonObject(ext)
             }
             return JsonObject(out)
         }

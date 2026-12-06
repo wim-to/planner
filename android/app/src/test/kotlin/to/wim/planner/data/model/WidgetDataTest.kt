@@ -137,4 +137,25 @@ class WidgetDataTest {
         assertEquals(8 to 13, WidgetData.fitWindow(8 to 18, 7, 5))
         assertEquals(13 to 18, WidgetData.fitWindow(8 to 18, 20, 5))
     }
+
+    @Test
+    fun `a list row keeps its id on every redraw and the id is never negative`() {
+        val first = WidgetData.ListIds()
+        val again = WidgetData.ListIds()
+        val keys = listOf("day:2026-12-07", "item:2026-12-07:ev1", "task:abc", "due", "group:Late") + (1..500).map { "item:2026-12-08:e$it" }
+        val a = keys.map { first.id(it) }
+        val b = keys.map { again.id(it) }
+        assertEquals(a, b)
+        assertTrue(a.all { it >= 0 })
+        assertEquals(a.size, a.toSet().size)
+    }
+
+    @Test
+    fun `a key used twice in one list still gets two different ids`() {
+        val ids = WidgetData.ListIds()
+        val one = ids.id("item:2026-12-07:ev1")
+        val two = ids.id("item:2026-12-07:ev1")
+        assertTrue(one != two)
+        assertTrue(two >= 0)
+    }
 }

@@ -8,6 +8,7 @@ import to.wim.planner.data.model.Attendee
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.EventStyle
 import to.wim.planner.data.model.Guest
 import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.SettingsCodec
@@ -36,7 +37,8 @@ data class EventDraft(
     /** One of Google's 11 event colours ("1".."11"); null: the calendar's colour. */
     val colorId: String? = null,
     /** RRULE/EXDATE/RDATE lines of a new repeating event (from a calendar file or link). */
-    val recurrence: List<String> = emptyList(),
+    val recurrence: List<String> = emptyList(),    /** The event's Planner project and own colour ([EventStyle]); null leaves them as they are. */
+    val style: EventStyle.Choice? = null,
 )
 
 /** Google Calendar v3 (spec section 2). */
@@ -89,8 +91,9 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
     }
 
     /** Inserts an event; [sendUpdates] is "all" only when the user chose to email the guests. */
-    suspend fun insert(calendarId: String, draft: EventDraft, zone: ZoneId, sendUpdates: String = "none"): CalEvent? =
-        parseEvent(calendarId, caller.obj("POST", "$base/calendars/${enc(calendarId)}/events?sendUpdates=${enc(sendUpdates)}", body(draft, zone)), zone)
+    /** [extra]: more fields for the body (the event's project and colour, [EventStyle.newFields]). */
+    suspend fun insert(calendarId: String, draft: EventDraft, zone: ZoneId, sendUpdates: String = "none", extra: Map<String, JsonElement> = emptyMap()): CalEvent? =
+        parseEvent(calendarId, caller.obj("POST", "$base/calendars/${enc(calendarId)}/events?sendUpdates=${enc(sendUpdates)}", JsonObject(body(draft, zone) + extra)), zone)
 
     /** Patches the given fields. [sendUpdates] is "none" unless the user chose to notify guests. */
     suspend fun patch(calendarId: String, eventId: String, fields: JsonObject, zone: ZoneId, sendUpdates: String = "none"): CalEvent? =
@@ -341,6 +344,8 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
                     (ep as? JsonObject)?.takeIf { it.s("entryPointType") == "video" }?.s("uri")
                 },
                 uid = o.s("iCalUID"),
+                projectId = o.o("extendedProperties").o("private").s(EventStyle.PROJECT)?.takeIf { it.isNotEmpty() },
+                autoColor = o.o("extendedProperties").o("private").s(EventStyle.AUTO_COLOR)?.takeIf { it.isNotEmpty() },
             )
         }
 
@@ -365,6 +370,12 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             }
             m["transparency"] = JsonPrimitive(if (e.free) "transparent" else "opaque")
             e.colorId?.let { m["colorId"] = JsonPrimitive(it) }
+            if (e.projectId != null || e.autoColor != null) {
+                val priv = LinkedHashMap<String, JsonElement>()
+                e.projectId?.let { priv[EventStyle.PROJECT] = JsonPrimitive(it) }
+                e.autoColor?.let { priv[EventStyle.AUTO_COLOR] = JsonPrimitive(it) }
+                m["extendedProperties"] = JsonObject(mapOf("private" to JsonObject(priv)))
+            }
             m["eventType"] = JsonPrimitive(e.eventType)
             if (e.attendees.isNotEmpty()) {
                 m["attendees"] = JsonArray(
