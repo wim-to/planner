@@ -494,6 +494,8 @@ fun FullScreenDialog(
     pageKey: Any? = null,
     onDelete: (() -> Unit)? = null,
     deleteLabel: String? = null,
+    /** A second action between delete and [confirm] (the task screen's "Voltooien"). */
+    secondary: PanelAction? = null,
     content: @Composable () -> Unit,
 ) {
     var askDiscard by rememberSaveable { mutableStateOf(false) }
@@ -544,9 +546,10 @@ fun FullScreenDialog(
                 }
             },
             bottomBar = {
-                if (confirm != null || onDelete != null) {
+                if (confirm != null || onDelete != null || secondary != null) {
                     PanelActions(
                         primary = confirm?.let { PanelAction(it, enabled = confirmEnabled, busy = saving, onClick = onConfirm) },
+                        secondary = secondary,
                         destructive = onDelete?.let { PanelAction(deleteLabel ?: stringResource(R.string.action_delete), enabled = !saving, onClick = it) },
                         modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp, vertical = 12.dp),
                     )
@@ -562,6 +565,21 @@ fun FullScreenDialog(
         }
     }
     if (askDiscard) DiscardDialog(onDiscard = { askDiscard = false; onDismiss() }, onKeep = { askDiscard = false })
+}
+
+/**
+ * "Taak voltooien?": asked before every tick-off (Wim, 2026-12-06), on the task screen, Taken and
+ * the widgets alike; [title] is the task's.
+ */
+@Composable
+fun CompleteTaskDialog(title: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    ConfirmDialog(
+        title = stringResource(R.string.task_complete_title),
+        text = title,
+        confirm = stringResource(R.string.action_complete),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
 }
 
 /** "Wijzigingen weggooien?": asked when a form with unsaved changes is closed. */

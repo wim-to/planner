@@ -50,6 +50,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
+import to.wim.planner.ui.components.CompleteTaskDialog
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.shape.CircleShape
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Facets
 import to.wim.planner.viewmodel.TasksGroup
@@ -102,6 +109,9 @@ fun TasksPanel(
     draggable: Boolean = true,
     /** Room under the last row, for a "+" button that floats over the list. */
     bottomSpace: Dp = 0.dp,
+    /** Ticks a task off after "Taak voltooien?" (the status circle); null: the circle is only a mark. */
+    onComplete: ((Task) -> Unit)? = null,
+    canComplete: (Task) -> Boolean = { false },
 ) {
     val res = LocalResources.current
     val zone = model.zone
@@ -134,7 +144,7 @@ fun TasksPanel(
                         stickyHeader(key = "p:${g.projectId}") {
                             GroupHeader(g.project?.name ?: noProject, g.tasks.size, late = false, color = containerColor, dot = hexColor(g.project?.color))
                         }
-                        itemsIndexed(g.tasks, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.tasks.size)) }
+                        itemsIndexed(g.tasks, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.tasks.size), onComplete.takeIf { canComplete(t) }) }
                     }
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace)) {
@@ -143,7 +153,7 @@ fun TasksPanel(
                         stickyHeader(key = "h:$key") {
                             GroupHeader(Format.group(res, g.group), g.open.size, late = g.group == DeadlineGroup.Late, color = containerColor)
                         }
-                        itemsIndexed(g.open, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.open.size)) }
+                        itemsIndexed(g.open, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.open.size), onComplete.takeIf { canComplete(t) }) }
                     }
                 }
             }
@@ -263,8 +273,11 @@ fun TaskRow(
     draggable: Boolean = true,
     tileColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     shape: Shape = tileShape(0, 1),
+    /** The status circle ticks the task off, after "Taak voltooien?" (Wim, 2026-12-06). */
+    onComplete: ((Task) -> Unit)? = null,
 ) {
     val project = model.settings.project(t.projectId)
+    var askComplete by remember { mutableStateOf(false) }
     val color = hexColor(project?.color)
     val plan = Planning.planOf(t, model.zone)
     val late = Planning.isLate(t, model.now, model.zone)
@@ -280,12 +293,20 @@ fun TaskRow(
         // Shows the row can be dragged (press and hold) onto the calendar.
         if (draggable) {
             Icon(Icons.Rounded.DragIndicator, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline)
-            Spacer(Modifier.width(4.dp))
         } else {
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(2.dp))
         }
-        Icon(statusIcon(t.statusGroup), t.status, Modifier.size(20.dp), tint = color)
-        Spacer(Modifier.width(16.dp))
+        // The status circle; on an open task that can be ticked off, a 40dp tap target that asks first.
+        val tick = onComplete?.takeIf { !t.done }
+        val label = stringResource(R.string.task_complete_for, t.title)
+        Box(
+            Modifier.size(40.dp).clip(CircleShape)
+                .then(if (tick != null) Modifier.clickable(role = Role.Button, onClickLabel = label) { askComplete = true }.semantics { contentDescription = label } else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(statusIcon(t.statusGroup), if (tick != null) null else t.status, Modifier.size(20.dp), tint = color)
+        }
+        Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             // The parts wrap onto another line when they don't fit (a long planning, large text), rather
@@ -326,5 +347,8 @@ fun TaskRow(
             // The same plain icon button as Start on a Tijd row (docs/ui-rules.md).
             IconButton(onClick = { onPlay(t) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start_for, t.title)) }
         }
+    }
+    if (askComplete && onComplete != null) {
+        CompleteTaskDialog(t.title, onConfirm = { askComplete = false; onComplete(t) }, onDismiss = { askComplete = false })
     }
 }

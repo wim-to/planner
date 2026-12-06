@@ -532,6 +532,16 @@ running entries as stopped (Toggl stops them itself).
   week, Deze maand, Zonder datum or Aangepast (from and to day). Complete tasks, from sources
   with "Alleen onvoltooide taken" switched off, show only when Taken's status filter picks their
   status (Google Tasks: "Voltooid"; no separate switch, Wim 2026-12-03), in a last bucket "Voltooid".
+- **Ticking a task off** (Wim, 2026-12-06: always after a confirmation, on the phone, the PC, the
+  website and the widgets): the status circle at the start of a task row in Taken (and the tasks
+  panel next to the calendar) and Voltooien on the task panel ask "Taak voltooien?" with the task's
+  title (Annuleren / Voltooien); only then is it written. Google Tasks: completed. Notion: the first
+  status of the database's Complete group. ClickUp: the list's first status of type done, else
+  closed. The task leaves the lists at once and the toast or snackbar offers Ongedaan maken (the old
+  status back). Where the source can't hold "done" (a Notion database without a Complete status, a
+  repeating Google task only Google's sync service shows) there is no circle or button
+  (Windows/web `lib/taskCompletion.js`, Android `TaskCompletion`; one entry point,
+  `PlannerRepository.completeTask`, also for the watch).
   The status filter lists every status of the Notion databases (their schema), not only the
   ones the loaded tasks have and not the groups (Wim, 2026-12-05); complete ones only for a
   source that loads complete tasks. The calendar and reminders never show complete
@@ -947,8 +957,12 @@ running entries as stopped (Toggl stops them itself).
 - **Android widgets** (Wim, 2026-11-28: as many as useful; Jetpack Glance, M3, dynamic colour,
   resizable, light/dark, all text translated, tap opens the right screen):
   The set (Wim, 2026-12-06: "show as much information as possible", Material 3 Expressive; the
-  mockups were approved in full) is eight widgets. Widgets never tick a task off: that writes to
-  Notion or ClickUp and stays in the app (Wim, 2026-12-06: "beter niet"); tapping a task opens it.
+  mockups were approved in full) is eight widgets. A task row in Taken, Planning and Agenda en
+  taken starts with a tick circle in its project's colour (Wim, 2026-12-06, reversing the earlier
+  "beter niet": allowed because it asks first): it opens "Taak voltooien?" over the home screen
+  (`CompleteTaskActivity`), Voltooien ticks the task off as in the app ("Taak voltooid" as a short
+  message), Annuleren leaves it. A task its service can't mark done keeps the colour bar; tapping
+  the rest of the row opens the task.
   The old Vandaag, Volgende and Timer receivers carry Dag, Nu and Tijd, so placed widgets keep
   working; Planning in twee kolommen and Agenda naast taken were folded into Planning and Agenda
   en taken (placed copies of those two have to be added again).

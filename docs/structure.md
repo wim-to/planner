@@ -134,10 +134,10 @@ planner/
             │   ├── data/
             │   │   ├── api/          GoogleCalendarClient, GoogleTasksClient, GoogleScope, NotionClient, ClickUpClient, SyncClient, PushClient, Http (retries)
             │   │   ├── auth/         Accounts and Auth: PKCE sign-in through the server, token renewal
-            │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, PlanForm (the task's Wanneer card), TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Guests, Agenda, LoadedSpan (weeks kept loaded), WatchData (what the watch shows), TaskProps, SyncMerge, Outbox (offline writes), EventCopy (an event copied to a calendar of another Google account), CalendarImport (.ics files and calendar links)
+            │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, PlanForm (the task's Wanneer card), TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Guests, Agenda, LoadedSpan (weeks kept loaded), WatchData (what the watch shows), TaskProps, TaskCompletion (ticking a task off), SyncMerge, Outbox (offline writes), EventCopy (an event copied to a calendar of another Google account), CalendarImport (.ics files and calendar links)
             │   │   └── repo/         PlannerRepository, DocSyncer (synced documents), PushRegistrar (push token), AndroidStores (DataStore, tokens, offline copy, outbox file), Notices
             │   ├── notify/           Notifications, Alarms, Background (reschedule, timer notification), Receivers (reminder, Stop, boot, refresh job), TimerPushService (timer pushes)
-            │   ├── widget/           Widgets.kt: the eight Glance widgets and their receivers
+            │   ├── widget/           Widgets.kt: the eight Glance widgets and their receivers; CompleteTaskActivity: the tick circle's "Taak voltooien?" over the home screen
             │   ├── watch/            WatchSync (snapshot to the watch), WatchListener and WatchActions (the watch's taps)
             │   ├── ui/
             │   │   ├── calendar/     TimeGrid (day, 3 days, week; sideways swipe, marking a range), MonthView, MiniMonth, ScheduleView, DayDots, TimeMark
