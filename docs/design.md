@@ -212,7 +212,8 @@ switch on Android 12+ (device-only, off by default).
   on a hand-built panel button. Yes / no questions (AlertDialog) and the date, time and Wanneer
   pickers keep Material's text buttons. On Windows and the web the same rule holds inside
   `PanelActions` (one `btn primary` first, `btn` secondaries, delete as the red icon at the end;
-  `panelActions.rule.test.js`); filters end with Klaar and Wissen there too. The system's date and
+  `panelActions.rule.test.js`); filters end with Klaar and Wissen there too. A filter applies the
+  moment it changes; its Klaar only closes the panel (docs/ui-rules.md, "Filters apply at once"). The system's date and
   time pickers stay as they are. The running timer is a primaryContainer
   bar with 24dp corners and the time in tabular figures.
 - Grouped tiles (Wim, 2026-12-04, the look approved on the Planner canvas): rows that belong
