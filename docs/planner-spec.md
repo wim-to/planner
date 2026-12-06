@@ -603,6 +603,19 @@ running entries as stopped (Toggl stops them itself).
   task dropped on a slot of another project is planned there as a block of its own. The slot's
   Google event gets the nearest of Google's 11 event colours to the project colour. Undo puts
   everything back, merges included.
+  **Event project and colour** (Wim, 2026-12-06, both apps): an appointment's panel has a
+  Project row (Geen or a Planner project) and a Kleur row (Google's 11 event colours, or "Kleur van
+  het project" / "Kleur van de agenda" for none of its own). Both are kept on the Google event, so
+  every device and Google Calendar see them: the project as
+  `extendedProperties.private.plannerProject` (the project's id, `""` = none) and the colour as
+  `colorId`. With a project and no colour of its own Planner writes the event colour nearest to the
+  project's and notes it in `extendedProperties.private.plannerAutoColor`; that colour still counts
+  as the project's (also once the project's colour changes, until the event is saved again), and a
+  colour picked later in Google Calendar counts as the event's own. Which colour shows: the event's
+  own colour, else its project's, else its calendar's (Planner's calendar colour or Google's). A
+  slot keeps its project's colour. The linked-task picker of an event or slot with a project lists
+  only that project's tasks. Only the changed fields are written (a patch merges extended
+  properties key by key).
   **Slot description** (synced, every app reads it): `Tijdslot van de Planner`, `Project: <name>`,
   an empty line, `Taken:`, then per task `N. <title>` with its own length as ` (45 min)` when known
   (2026-12-03; older apps read the line without it) and the task's link on the next line. A task

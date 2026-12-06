@@ -94,7 +94,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
-import to.wim.planner.data.api.GoogleCalendarClient
+import to.wim.planner.data.model.EventStyle
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.Agenda
 import to.wim.planner.data.model.Dates
@@ -135,9 +135,9 @@ data class CalendarModel(val state: PlannerState, val settings: PlannerSettings,
 
     fun eventColor(e: CalEvent): Color {
         if (isSlot(e)) settings.project(Slots.parse(e.description, e.title, settings).projectId)?.let { return hexColor(it.color) }
-        val pref = settings.cal[e.calendarId]?.color
-        val own = e.colorId?.let { GoogleCalendarClient.EVENT_COLORS[it] }
-        return hexColor(pref ?: own ?: data.calendars.firstOrNull { it.id == e.calendarId }?.color)
+        // Its own colour, else its project's, else its calendar's ([EventStyle]).
+        val calendar = settings.cal[e.calendarId]?.color ?: data.calendars.firstOrNull { it.id == e.calendarId }?.color
+        return hexColor(EventStyle.color(e, settings.project(e.projectId)?.color, calendar))
     }
 
     fun taskColor(t: Task): Color = hexColor(settings.project(t.projectId)?.color)

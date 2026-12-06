@@ -1,5 +1,11 @@
 package to.wim.planner.ui.dialogs
 
+import to.wim.planner.data.api.GoogleCalendarClient
+import to.wim.planner.data.model.EventStyle
+import to.wim.planner.data.model.Project
+import to.wim.planner.data.model.SettingsCodec
+import to.wim.planner.ui.settings.ColorPicker
+import to.wim.planner.ui.settings.googleColorLabel
 import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.OptionsMenu
 import to.wim.planner.ui.components.ChipRow
@@ -201,6 +207,10 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         if (cal.isEmpty() && !isSlot) (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.let { cal = it.id }
     }
     var project by rememberSaveable { mutableStateOf(slotInfo?.projectId ?: model.settings.projects.firstOrNull { !it.hidden }?.id) }
+    // An event's own project and colour, kept on the Google event (EventStyle).
+    var eventProject by rememberSaveable { mutableStateOf(existing?.projectId) }
+    var eventColor by rememberSaveable { mutableStateOf(existing?.let(EventStyle::ownColor)) }
+    var pickColor by rememberSaveable { mutableStateOf(false) }
     val slotTasks = rememberKept { mutableStateListOf<Task>().apply { existing?.let { addAll(model.state.membership.members[it.key].orEmpty()) } } }
     var picking by rememberSaveable { mutableStateOf(false) }
     var pickingMeeting by rememberSaveable { mutableStateOf(false) }
@@ -216,7 +226,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     // What the form held when it opened: closing it with something else in it asks first.
-    val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }).joinToString("\u0001")
+    val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventProject, eventColor, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }).joinToString("\u0001")
     val opened = rememberSaveable { filled }
 
     val d = LocalDate.parse(day)
@@ -262,6 +272,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             free = free,
             guests = if (changedGuests) finalGuests else null,
             recurrence = if (existing == null) recurrence else emptyList(),
+            style = EventStyle.Choice(eventProject, eventColor).takeIf {
+                !isSlot && (existing == null || eventProject != existing.projectId || eventColor != EventStyle.ownColor(existing))
+            },
         )
         withChoices(changedGuests) { notify, scope ->
             saving = true
@@ -408,6 +421,15 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                     Text(stringResource(if (free) R.string.availability_free else R.string.availability_busy), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 }
             }
+            EventStyleRows(
+                model = model,
+                projectId = eventProject,
+                color = eventColor,
+                calendarColor = model.data.calendars.firstOrNull { it.id == cal }?.let { model.settings.cal[it.id]?.color ?: it.color },
+                enabled = canEdit,
+                onProject = { eventProject = it },
+                onPickColor = { pickColor = true },
+            )
             }
             FormDivider()
             if (editGuests) {
@@ -483,7 +505,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         TaskPicker(
             model = model,
             // A meeting gives the task its time: only tasks whose time Planner can write (Wim, 2026-12-04).
-            tasks = model.data.tasks.filter { t -> model.taskVisible(t) && t.id !in linked && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
+            // An event with a project offers that project's tasks.
+            tasks = model.data.tasks.filter { t -> model.taskVisible(t) && t.id !in linked && (eventProject == null || t.projectId == eventProject) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
             onPick = { t -> pickingMeeting = false; vm.planTask(t, Plan(existing.start, existing.end, false), existing.key) },
             onDismiss = { pickingMeeting = false },
         )
@@ -494,6 +517,19 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             tasks = model.data.tasks.filter { t -> model.taskVisible(t) && slotTasks.none { it.id == t.id } && (project == null || t.projectId == project) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
             onPick = { slotTasks.add(it); picking = false },
             onDismiss = { picking = false },
+        )
+    }
+    if (pickColor) {
+        val p = model.settings.project(eventProject)
+        ColorPicker(
+            current = eventColor?.let { GoogleCalendarClient.EVENT_COLORS[it] },
+            onPick = { hex ->
+                eventColor = hex?.let { h -> GoogleCalendarClient.EVENT_COLORS.entries.firstOrNull { it.value.equals(h, true) }?.key }
+                pickColor = false
+            },
+            onDismiss = { pickColor = false },
+            allowCustom = false,
+            defaultLabel = stringResource(if (p != null) R.string.color_project else R.string.color_default),
         )
     }
     askNotify?.let { go ->
@@ -526,6 +562,64 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             },
             onDismiss = { confirmDelete = false },
         )
+    }
+}
+
+/**
+ * An event's Planner project and its own colour ([EventStyle]), both kept on the Google event.
+ * Without a colour of its own the event shows its project's colour, else its calendar's.
+ */
+@Composable
+private fun EventStyleRows(
+    model: CalendarModel,
+    projectId: String?,
+    color: String?,
+    calendarColor: String?,
+    enabled: Boolean,
+    onProject: (String?) -> Unit,
+    onPickColor: () -> Unit,
+) {
+    val p = model.settings.project(projectId)
+    val choices = listOf<Project?>(null) + model.settings.projects.filter { !it.hidden || it.id == projectId }
+    val none = stringResource(R.string.none)
+    MenuRow(
+        icon = null,
+        leading = { ColorDot(if (p != null) hexColor(p.color) else MaterialTheme.colorScheme.outlineVariant, size = 14) },
+        label = stringResource(R.string.field_project),
+        options = choices,
+        optionLabel = { it?.name ?: none },
+        optionLeading = { o -> ColorDot(if (o != null) hexColor(o.color) else MaterialTheme.colorScheme.outlineVariant) },
+        onChoose = { onProject(it?.id) },
+        enabled = enabled,
+    ) { Text(p?.name ?: none, style = MaterialTheme.typography.bodyLarge, color = if (p == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface) }
+    val shown = color?.let { GoogleCalendarClient.EVENT_COLORS[it] } ?: p?.color ?: calendarColor
+    MenuRowLook(
+        label = stringResource(R.string.color),
+        leading = { ColorDot(hexColor(shown), size = 14) },
+        enabled = enabled,
+        onClick = onPickColor,
+    ) {
+        Text(
+            when {
+                color != null -> stringResource(googleColorLabel(SettingsCodec.GOOGLE_COLORS.firstOrNull { it.second.equals(GoogleCalendarClient.EVENT_COLORS[color], true) }?.first ?: "graphite"))
+                p != null -> stringResource(R.string.color_project)
+                else -> stringResource(R.string.color_default)
+            },
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (color == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+/** The look of a [MenuRow] for a row that opens a sheet instead of a menu (an event's colour). */
+@Composable
+private fun MenuRowLook(label: String, leading: @Composable () -> Unit, enabled: Boolean, onClick: () -> Unit, value: @Composable RowScope.() -> Unit) {
+    FormRow(null, leading = leading, onClick = if (enabled) onClick else null, onClickLabel = label) {
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) { value() }
+        }
+        if (enabled) Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

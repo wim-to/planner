@@ -26,6 +26,7 @@ import {
     ymd,
 } from "../lib/dates.js";
 import {
+    GOOGLE_EVENT_COLORS,
     blockMenu,
     defaultSlotProject,
     hostsTasks,
@@ -37,7 +38,9 @@ import {
 } from "../lib/planning.js";
 import { propText } from "../lib/notion.js";
 import { pageKey } from "../lib/facets.js";
+import { ownColor } from "../lib/eventStyle.js";
 import {
+    ColorPicker,
     DateInput,
     TimeInput,
     Field,
@@ -270,7 +273,7 @@ function GuestEditor({ guests, onChange, own }) {
  * The + row at the end of a slot's or meeting's tasks: a + and the add label over a list of the
  * tasks that can go there; choosing one adds it.
  */
-function TaskPicker({ exclude, onPick, label }) {
+function TaskPicker({ exclude, onPick, label, projectId = null }) {
     const tasks = useStore((s) => s.tasks);
     // A slot or meeting gives the task its time: only tasks whose time Planner can write.
     const list = useMemo(
@@ -280,9 +283,11 @@ function TaskPicker({ exclude, onPick, label }) {
                 .filter(
                     (x) =>
                         !exclude.includes(x.key) &&
+                        // An event or slot with a project offers that project's tasks.
+                        (!projectId || x.projectId === projectId) &&
                         useStore.getState().planAccess(x) === "all",
                 ),
-        [tasks, exclude],
+        [tasks, exclude, projectId],
     );
     return (
         <li className="list-row add-row">
@@ -376,6 +381,66 @@ function LinkedTasks({ items, onOpen, onReorder, onRemove }) {
     );
 }
 
+/**
+ * An event's Planner project and its own colour (lib/eventStyle.js), both kept on the Google
+ * event. Without a colour of its own the event shows its project's colour, else its calendar's.
+ */
+function EventStyleFields({ value, onChange, disabled = false, calendarColor }) {
+    const t = useT();
+    const projects = useStore((s) => s.settings.projects);
+    const project = projects.find((p) => p.id === value.projectId);
+    const colorHex = value.color ? GOOGLE_EVENT_COLORS[value.color] : "";
+    return (
+        <div className="grid2">
+            <Field icon={FIELD_ICON.project} label={t("task.project")}>
+                <Select
+                    value={value.projectId}
+                    disabled={disabled}
+                    onChange={(v) => onChange({ projectId: v })}
+                    options={[
+                        ["", t("event.noProject")],
+                        ...(value.projectId && !project
+                            ? [[value.projectId, t("event.noProject")]]
+                            : []),
+                        ...projects
+                            .filter((p) => !p.hidden || p.id === value.projectId)
+                            .map((p) => [p.id, p.name]),
+                    ]}
+                />
+            </Field>
+            <div className="field">
+                <span className="field-label row">
+                    <span className="field-icon" aria-hidden="true">
+                        {FIELD_ICON.color}
+                    </span>
+                    {t("event.color")}
+                </span>
+                <ColorPicker
+                    value={colorHex}
+                    label={t("event.color")}
+                    custom={false}
+                    disabled={disabled}
+                    fallback={
+                        project
+                            ? { label: t("color.project"), color: project.color }
+                            : { label: t("color.calendar"), color: calendarColor }
+                    }
+                    onChange={(hex) =>
+                        onChange({
+                            color:
+                                Object.keys(GOOGLE_EVENT_COLORS).find(
+                                    (k) =>
+                                        GOOGLE_EVENT_COLORS[k].toLowerCase() ===
+                                        String(hex).toLowerCase(),
+                                ) || "",
+                        })
+                    }
+                />
+            </div>
+        </div>
+    );
+}
+
 function EventPanel({ calId, id, onClose }) {
     const t = useT();
     const locale = useLocale();
@@ -401,6 +466,7 @@ function EventPanel({ calId, id, onClose }) {
         openPanel,
         ownAddresses,
         platform,
+        calColor,
     } = useStore.getState();
     const [form, setForm] = useState(null);
     // The block menu's actions, also here (the calendar opens them with a right-click).
@@ -426,6 +492,8 @@ function EventPanel({ calId, id, onClose }) {
                         guests: guestsOf(ev.rawAttendees),
                         project:
                             parseSlot(ev.description, ev.title).project || "",
+                        projectId: ev.projectId || "",
+                        color: ownColor(ev) || "",
                     },
                     dirty.current,
                 ),
@@ -503,6 +571,15 @@ function EventPanel({ calId, id, onClose }) {
                 changes.description = form.description;
             if (!isSlot && form.location !== (ev.location || ""))
                 changes.location = form.location.trim();
+            if (
+                !isSlot &&
+                (form.projectId !== (ev.projectId || "") ||
+                    form.color !== (ownColor(ev) || ""))
+            )
+                changes.style = {
+                    projectId: form.projectId || null,
+                    color: form.color || null,
+                };
             const saved = await saveEvent(ev, changes);
             if (!saved) return;
             // A slot's project is its name: written with Opslaan like every other field of the panel.
@@ -690,6 +767,14 @@ function EventPanel({ calId, id, onClose }) {
                     </div>
                 </div>
             )}
+            {!isSlot && (
+                <EventStyleFields
+                    value={form}
+                    onChange={edit}
+                    disabled={!canEdit}
+                    calendarColor={calColor(form.calId)}
+                />
+            )}
             {ev.joinLink && (
                 <button
                     type="button"
@@ -764,6 +849,11 @@ function EventPanel({ calId, id, onClose }) {
                     add={
                         <TaskPicker
                             exclude={items.map((x) => x.key)}
+                            projectId={
+                                (settings.projects.find(
+                                    (p) => p.name === form.project,
+                                ) || {}).id || null
+                            }
                             onPick={(task) => addToSlot(task, ev, items.length)}
                             label={t("slot.add")}
                         />
@@ -785,6 +875,7 @@ function EventPanel({ calId, id, onClose }) {
                     add={
                         <TaskPicker
                             exclude={linked.map((x) => x.key)}
+                            projectId={form.projectId || null}
                             onPick={(task) => linkMeeting(task, ev)}
                             label={t("meeting.add")}
                         />
@@ -2157,6 +2248,7 @@ function TimeForm({
         (settings.projects[0] || {}).name || "",
     );
     const [guests, setGuests] = useState([]);
+    const [style, setStyle] = useState({ projectId: "", color: "" });
     const [when, setWhen] = useState(() => {
         if (prefill)
             return {
@@ -2194,6 +2286,10 @@ function TimeForm({
                 location: location.trim() || undefined,
                 description: description.trim() || undefined,
                 recurrence,
+                style: {
+                    projectId: style.projectId || null,
+                    color: style.color || null,
+                },
             });
         }
         if (kind === "slot")
@@ -2247,6 +2343,13 @@ function TimeForm({
                         options={calendarChoices}
                     />
                 </Field>
+            )}
+            {kind === "event" && (
+                <EventStyleFields
+                    value={style}
+                    onChange={(patch) => setStyle((x) => ({ ...x, ...patch }))}
+                    calendarColor={useStore.getState().calColor(calId)}
+                />
             )}
             {kind === "event" && (
                 <GuestEditor

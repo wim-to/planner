@@ -12,6 +12,16 @@ word "Beschrijving" is gone for timers in every language: "Titel", "Titel toevoe
 titel)", "Dit project vraagt een titel." The project setting was already "Titel verplicht".
 Event descriptions keep their name. The stored settings key (`descriptionRequired`) is unchanged.
 
+## 2026-12-06: Widget lists keep their scroll position (fixed row ids)
+
+Wim saw the Planning widget jump back to the top while he scrolled, around a refresh. A widget
+list that is drawn again only returns to its place when its rows have stable ids of 0 or more
+(Android's `AbsListView` saves the first row's id and restores only a non-negative one; Glance's
+docs say the same about `itemId`). The rows had none (Glance counts them, negative) or task ids
+from `hashCode` (negative for half of them). Every row of the three scrolling widget lists now
+gets an id from its own key (`WidgetData.ListIds`, a 64-bit hash, never negative, a repeat
+numbered).
+
 ## 2026-12-06: Timers pick their day and times as tasks do; an end saves the time; one required mark
 
 Wim: "Zouden we voor timers niet dezelfde manier van datum, begin en eindtijd gebruiken? En bij het
@@ -1748,3 +1758,19 @@ and on the watch is unchanged.
 - **How:** the named colours are written with `#000000` text (Android and Windows/web); a colour of
   your own keeps black or white by contrast. A test on each platform checks that every colour goes
   out with black or white text.
+
+## 2026-12-06: An event's project and colour live on the Google event
+
+Wim: "Is het een idee dat we aan events een optie toevoegen om het toe te wijzen aan een project en
+dat het dan de kleur van dat project aanneemt en dat te koppelen taken gefilterd worden op dat
+project? Trouwens in Google agenda kan je per event de kleur manueel overschrijven, kan je die optie
+toevoegen?" Following his rule that Planner keeps no copies of what a service can't hold, the
+project is written into the event itself (`extendedProperties.private.plannerProject`, private to
+the calendar's owner, invisible in Google Calendar), not into the planning document. The colour is
+Google's own `colorId`, so Google Calendar shows it too. A project without a colour of the event's
+own writes the nearest event colour and marks it as automatic (`plannerAutoColor`), so Planner can
+tell the project's colour from one picked by hand, in Planner or in Google Calendar. Order: own
+colour, then project, then calendar. Before this, Android put Planner's calendar colour above an
+event's own colour and Windows/web ignored the event's colour; both now follow Google Calendar
+(an event's own colour wins).
+

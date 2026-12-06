@@ -11,6 +11,34 @@ import java.time.temporal.WeekFields
  * without Android so it is unit tested. The widgets only draw it.
  */
 object WidgetData {
+    /**
+     * The ids of the rows in a widget's scrolling list (Planning, Agenda en taken, Taken). The
+     * same row gets the same id on every redraw, so the launcher keeps the list where it was
+     * scrolled when the widget is drawn again (a refresh, a change pushed from elsewhere). Glance's
+     * own ids count the rows and are negative, and Android only brings a list back to its place
+     * when the first row's id is 0 or more: the list jumped back to the top (Wim, 2026-12-06).
+     * A key used twice in one list (the same event shown twice) gets a number, so ids stay unique.
+     */
+    class ListIds {
+        private val seen = HashMap<String, Int>()
+
+        fun id(key: String): Long {
+            val n = seen.getOrDefault(key, 0)
+            seen[key] = n + 1
+            return listId(if (n == 0) key else "$key#$n")
+        }
+    }
+
+    /** A row key as a list id: a 64-bit FNV-1a hash of [key], never negative. */
+    fun listId(key: String): Long {
+        var h = -0x340d631b7bdddcdbL
+        for (c in key) {
+            h = h xor c.code.toLong()
+            h *= 0x100000001b3L
+        }
+        return h and Long.MAX_VALUE
+    }
+
     /** A timed item on a day as minutes from that day's midnight, in a [lane] of [lanes] side by side. */
     data class Block(val item: AgendaItem, val from: Int, val to: Int, val lane: Int = 0, val lanes: Int = 1)
 

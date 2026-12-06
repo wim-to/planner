@@ -1,6 +1,7 @@
 // Google Calendar v3 client. `request(service, {method, path, query, body, acct})` is the platform
 // door (Electron main process or the web session); it adds the token of the account `acct`.
 
+import { AUTO_COLOR_PROP, PROJECT_PROP, styleOf } from './eventStyle.js';
 import { offsetISO, parseYMD, ymd } from './dates.js';
 import { joinLink } from './commands.js';
 import { CALENDAR_COLORS } from './settings.js';
@@ -91,6 +92,8 @@ export function fromGoogle(item, calId) {
     status: item.status || 'confirmed',
     transparency: item.transparency || 'opaque',
     colorId: item.colorId || null,
+    // Its Planner project and the colour Planner wrote for that project (lib/eventStyle.js).
+    ...styleOf(item),
     htmlLink: item.htmlLink || '',
     eventType: item.eventType || 'default',
     recurring: !!item.recurringEventId,
@@ -123,6 +126,7 @@ export function toGoogleRaw(ev) {
     status: ev.status,
     transparency: ev.transparency,
     colorId: ev.colorId || undefined,
+    extendedProperties: ev.projectId || ev.autoColor ? { private: { ...(ev.projectId ? { [PROJECT_PROP]: ev.projectId } : {}), ...(ev.autoColor ? { [AUTO_COLOR_PROP]: ev.autoColor } : {}) } } : undefined,
     htmlLink: ev.htmlLink,
     eventType: ev.eventType,
     recurringEventId: ev.recurringEventId || undefined,
