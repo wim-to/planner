@@ -923,10 +923,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** The opdracht choices of a project for the new-timer form (empty without an opdracht relation). */
     suspend fun opdrachtChoices(projectId: String): List<Pair<String, String>> = repo.opdrachtOptions(projectId, null)
 
-    /** "+" → Timer at a time picked in the calendar: records that range in Notion. */
-    fun createEntry(projectId: String, description: String, start: Long, end: Long, onDone: (Boolean) -> Unit = {}) {
+    /** The new-timer form with an end: saves that time in Notion instead of starting a timer. */
+    fun createEntry(projectId: String, description: String, start: Long, end: Long, task: Task? = null, opdrachtId: String? = null, extraValues: Map<String, String> = emptyMap(), onDone: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
-            val ok = repo.createEntry(projectId, description, start, end)
+            val ok = repo.createEntry(projectId, description, start, end, task, opdrachtId, extraValues)
             if (ok) device.set(KEY_LAST_PROJECT, projectId)
             onDone(ok)
         }
@@ -1123,9 +1123,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      * Starts a Toggl timer for [projectId] (a project with Toggl Track), now or at [start]; [from]
      * is the entry restarted (its Toggl project). The Tijd tab shows it at once.
      */
-    fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, choice: TogglChoice? = null, onDone: (Boolean) -> Unit = {}) {
+    fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, choice: TogglChoice? = null, stop: Long? = null, onDone: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
-            val started = repo.startTogglTimer(projectId, description, start, from, choice)
+            val started = repo.startTogglTimer(projectId, description, start, from, choice, stop)
             if (started != null) {
                 _timeBoard.value = _timeBoard.value.let { b -> b.copy(entries = Toggl.shownAfterStart(b.entries, started)) }
                 device.set(KEY_LAST_PROJECT, projectId)

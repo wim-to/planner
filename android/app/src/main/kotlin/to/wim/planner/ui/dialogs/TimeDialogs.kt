@@ -41,6 +41,8 @@ import androidx.compose.ui.text.input.ImeAction
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.ui.components.InputSheet
 import to.wim.planner.ui.components.WhenRow
+import to.wim.planner.ui.components.TimerWhenRow
+import to.wim.planner.ui.components.requiredLabel
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -70,7 +72,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import to.wim.planner.ui.components.DateText
 import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
 import to.wim.planner.ui.components.Tile
@@ -78,8 +79,6 @@ import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.data.model.Toggl
 import to.wim.planner.data.model.TogglChoice
 import to.wim.planner.ui.components.PlainField
-import to.wim.planner.ui.components.TimeText
-import to.wim.planner.ui.components.OptionalTime
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -222,7 +221,8 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
     FullScreenDialog(
         title = "",
         confirm = stringResource(R.string.action_save),
-        confirmEnabled = valid,
+        // "Titel verplicht": a logged entry is not saved without it; a running timer asks at Stop.
+        confirmEnabled = valid && !(required && !running && description.isBlank()),
         saving = saving,
         // A running timer saves itself as it is edited; a logged entry asks before changes are lost.
         dirty = !running && (dirty.isNotEmpty() || endMin != endMin0 || opdracht != opdracht0),
@@ -255,7 +255,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                 description = it
                 if ("description" !in dirty) dirty += "description"
             },
-            stringResource(if (required) R.string.field_description_required else R.string.description_hint),
+            requiredLabel(stringResource(R.string.description_hint), required),
             Modifier.fillMaxWidth().padding(horizontal = 32.dp),
             style = MaterialTheme.typography.headlineSmall,
             singleLine = false,
@@ -323,29 +323,30 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
         }
         FormDivider()
         TileGroup {
+        // The day and times in one row and the picker of a task's planning (Wim, 2026-12-06).
         FormRow(Icons.Outlined.Schedule) {
-            DateText(stringResource(R.string.field_date), d, Format.dayMedium(d), {
-                day = it.toString()
-                if ("start" !in dirty) dirty += "start"
-            }, modifier = Modifier.weight(1f))
-        }
-        FormRow(null) {
-            Text(stringResource(R.string.timer_started_at), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            TimeText(stringResource(R.string.timer_started_at), startMin, {
-                startMin = it
-                if ("start" !in dirty) dirty += "start"
-            })
-        }
-        if (running) {
-            FormRow(null) {
-                OptionalTime(stringResource(R.string.timer_stop_at), stringResource(R.string.time_now).replaceFirstChar { it.uppercase() }, stopMin, Dates.minuteOfDay(model.now, zone)) { stopMin = it }
-            }
-        }
-        if (!running) {
-            FormRow(null) {
-                Text(stringResource(R.string.field_end), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                TimeText(stringResource(R.string.field_end), endMin, { endMin = it })
-            }
+            val today = Dates.dayOf(model.now, zone)
+            val nowMin = Dates.minuteOfDay(model.now, zone)
+            TimerWhenRow(
+                d,
+                startMin,
+                if (running) stopMin else endMin,
+                today,
+                { pd, ps, pe ->
+                    if (pd != d || ps != startMin) {
+                        day = pd.toString()
+                        startMin = ps
+                        if ("start" !in dirty) dirty += "start"
+                    }
+                    if (running) stopMin = pe else pe?.let { endMin = it }
+                },
+                Modifier.weight(1f),
+                endRequired = !running,
+                noEnd = if (running) stringResource(R.string.time_now).replaceFirstChar { it.uppercase() } else null,
+                defaultEnd = nowMin,
+                endNextDay = running,
+                maxDay = if (running) today else null,
+            )
         }
         if (!valid) Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
         }
@@ -419,11 +420,13 @@ private fun discardAction(entry: TimeEntry, vm: PlannerViewModel): PanelAction {
 private fun timeProjects(model: CalendarModel) = model.settings.projects.filter { it.time?.ready == true }
 
 /**
- * "+" → Timer, no time picked: "Nu starten" with omschrijving, project, "Starttijd" and the
- * extra fields (opdracht is asked at Stop when needed). A bottom sheet, as every form.
+ * "+" → Timer: omschrijving, project, linked task, Wanneer (the day and times in the picker of a
+ * task's planning), opdracht and the extra fields. A bottom sheet, as every form. Without an end
+ * it starts a timer ("Timer starten"); with an end it saves that time ("Opslaan", Wim 2026-12-06).
+ * [range]: a time picked in the calendar, which fills in the start and end.
  */
 @Composable
-fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit, task: Task? = null) {
+fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit, task: Task? = null, range: Pair<Long, Long>? = null) {
     // Projects with a Notion time database or Toggl Track.
     val projects = NewKinds.timerProjects(model.settings.projects)
     // From a task's panel: its title and project, and the timer is linked to the task.
@@ -436,10 +439,12 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
     var pickingTask by rememberSaveable { mutableStateOf(false) }
     val linkable = NewKinds.timerLinkable(model.data.tasks.filter { model.taskVisible(it) || it.id == fromTask?.id }, project)
     val linkedTask = (linkable.firstOrNull { it.id == taskId } ?: fromTask?.takeIf { it.id == taskId && it.projectId == project })
-    // "Starttijd" as chosen; null shows the current time and starts now.
-    var since by rememberSaveable { mutableStateOf<Int?>(null) }
-    // "Datum", as on the edit screen: today until another day is picked.
-    var startDay by rememberSaveable { mutableStateOf<String?>(null) }
+    // The start as chosen; null shows the current time and starts now. "Datum": today until another day is picked.
+    var since by rememberSaveable { mutableStateOf(range?.let { Dates.minuteOfDay(it.first, model.zone) }) }
+    var startDay by rememberSaveable { mutableStateOf(range?.let { Dates.dayOf(it.first, model.zone).toString() }) }
+    // The end: none starts a timer, one saves the time.
+    var endMin by rememberSaveable { mutableStateOf(range?.let { Dates.minuteOfDay(it.second, model.zone).let { m -> if (m == 0) 24 * 60 else m } }) }
+    var saving by remember { mutableStateOf(false) }
     var info by rememberKept { mutableStateOf<PlannerRepository.ExtraInfo?>(null) }
     var extras by rememberKept { mutableStateOf<Map<String, String>>(emptyMap()) }
     // The opdracht choices (null while loading); "" leaves the choice for Stop, as on the web.
@@ -475,6 +480,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
     val required = model.settings.project(project)?.time?.descriptionRequired == true
     // "Verplicht" next to Relatie naar taak: Starten waits for a linked task of this project.
     val taskMissing = TimeTracking.taskMissing(model.settings.project(project)?.time, linkedTask?.takeIf { it.projectId == project }?.id)
+    val taskRequired = model.settings.project(project)?.time?.let { it.taskRequired && it.taskRelation != null } == true
     // A Toggl Track project: the timer runs in Toggl, without extra fields.
     val toggl = NewKinds.isToggl(model.settings.project(project))
     val togglCfg = model.settings.project(project)?.toggl?.takeIf { toggl }
@@ -484,20 +490,35 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
     var togglBillable by rememberSaveable(project) { mutableStateOf(false) }
     var togglTouched by rememberSaveable(project) { mutableStateOf(false) }
     var togglLoaded by remember(project) { mutableStateOf(false) }
+    val today = Dates.dayOf(model.now, model.zone)
+    val nowMin = Dates.minuteOfDay(model.now, model.zone)
+    val day = startDay?.let(LocalDate::parse) ?: today
+    val end = endMin?.let { Dates.at(day, it, model.zone) }
+    val endValid = endMin == null || endMin!! > (since ?: nowMin)
     InputSheet(
         title = stringResource(R.string.new_timer),
         onDismiss = onDismiss,
         dirty = description != fromTask?.title.orEmpty(),
         primary = PanelAction(
-            stringResource(R.string.timer_start),
-            enabled = project != null && (toggl || info != null) && (!required || description.isNotBlank()) && (toggl || !taskMissing),
+            stringResource(if (end == null) R.string.timer_start else R.string.action_save),
+            enabled = project != null && (toggl || info != null) && (!required || description.isNotBlank()) && (toggl || !taskMissing) && endValid,
+            busy = saving,
         ) {
                     val start = if (since == null && startDay == null) null else TimeTracking.startAt(since, System.currentTimeMillis(), model.zone, startDay?.let(LocalDate::parse))
                     val chosen = opdracht.ifEmpty { opdrachten?.singleOrNull()?.first.orEmpty() }.ifEmpty { null }
-                    project?.let {
-                        if (toggl) vm.startTogglTimer(it, description.trim(), start, choice = TogglChoice(togglProject.takeIf { p -> p > 0 }, togglTask.takeIf { t -> t > 0 }, togglBillable.takeIf { togglTouched || togglLoaded }))
-                        else vm.startTimer(it, description.trim(), linkedTask?.takeIf { t -> t.projectId == it }, start, extras, chosen)
+                    val choice = TogglChoice(togglProject.takeIf { p -> p > 0 }, togglTask.takeIf { t -> t > 0 }, togglBillable.takeIf { togglTouched || togglLoaded })
+                    val p = project ?: return@PanelAction
+                    if (end != null) {
+                        // An end: the time is saved, and the sheet waits for Notion or Toggl.
+                        val from = start ?: Dates.at(day, nowMin, model.zone)
+                        saving = true
+                        val done = { ok: Boolean -> saving = false; if (ok) onDismiss() }
+                        if (toggl) vm.startTogglTimer(p, description.trim(), from, choice = choice, stop = end, onDone = done)
+                        else vm.createEntry(p, description.trim(), from, end, linkedTask?.takeIf { t -> t.projectId == p }, chosen, extras, onDone = done)
+                        return@PanelAction
                     }
+                    if (toggl) vm.startTogglTimer(p, description.trim(), start, choice = choice)
+                    else vm.startTimer(p, description.trim(), linkedTask?.takeIf { t -> t.projectId == p }, start, extras, chosen)
                     onDismiss()
         },
     ) {
@@ -506,7 +527,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
             return@InputSheet
         }
         SheetRow(Icons.AutoMirrored.Outlined.Notes) {
-            PlainField(description, { description = it }, stringResource(if (required) R.string.field_description_required else R.string.field_description), Modifier.weight(1f))
+            PlainField(description, { description = it }, requiredLabel(stringResource(R.string.field_description), required), Modifier.weight(1f))
         }
         SheetRow(Icons.Outlined.FolderOpen) {
             ChoiceField(
@@ -527,9 +548,9 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
         if (!toggl && (linkable.isNotEmpty() || linkedTask != null || taskMissing)) {
             SheetRow(Icons.Outlined.TaskAlt) {
                 Column(Modifier.weight(1f).clickable(role = Role.Button) { pickingTask = true }.padding(vertical = 8.dp)) {
-                    Text(stringResource(R.string.kind_task), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(requiredLabel(stringResource(R.string.kind_task), taskRequired), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        linkedTask?.title ?: stringResource(if (taskMissing) R.string.field_task_required else R.string.toggl_no_task),
+                        linkedTask?.title ?: stringResource(if (taskRequired) R.string.extra_choose else R.string.toggl_no_task),
                         style = MaterialTheme.typography.bodyLarge,
                         color = if (linkedTask == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
@@ -569,20 +590,24 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                 withIcons = true,
             )
         }
-        // "Datum" and "Starttijd" show today and the current time until changed; untouched, the timer starts now.
-        val today = Dates.dayOf(model.now, model.zone)
-        val day = startDay?.let(LocalDate::parse) ?: today
+        // Wanneer: today and the current time until changed (untouched, the timer starts now), and
+        // the end that turns the timer into saved time.
         SheetRow(Icons.Outlined.Schedule) {
-            DateText(stringResource(R.string.field_date), day, Format.dayMedium(day), { d ->
-                startDay = if (d == today || d.isAfter(today)) null else d.toString()
-            }, modifier = Modifier.weight(1f))
+            TimerWhenRow(
+                day,
+                since ?: nowMin,
+                endMin,
+                today,
+                { pd, ps, pe ->
+                    startDay = if (pd == today) null else pd.toString()
+                    if (pd != day || ps != (since ?: nowMin)) since = ps
+                    endMin = pe
+                },
+                Modifier.weight(1f),
+                defaultEnd = nowMin,
+            )
         }
-        SheetRow(null) {
-            val label = stringResource(R.string.timer_started_at)
-            Text(label, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge)
-            TimeText(label, since ?: Dates.minuteOfDay(model.now, model.zone), { since = it })
-            if (since != null) IconButton(onClick = { since = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
-        }
+        if (!endValid) SheetRow(null) { ErrorText(stringResource(R.string.error_end_before_start)) }
         if (withOpdracht && !toggl) {
             val list = opdrachten
             val later = stringResource(if (list == null) R.string.loading else R.string.opdracht_later)
@@ -624,73 +649,6 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
     }
 }
 
-/**
- * "+" → Timer at a time picked in the calendar: records that range (an hour, to adjust) in Notion
- * instead of starting a timer, as on Windows and the web.
- */
-@Composable
-fun TimerRangeSheet(start: Long, model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit) {
-    val zone = model.zone
-    val projects = timeProjects(model)
-    val (from, to) = NewKinds.pickedRange(start)
-    var description by rememberSaveable { mutableStateOf("") }
-    var project by rememberSaveable { mutableStateOf(projects.firstOrNull()?.id) }
-    var day by rememberKept { mutableStateOf(Dates.dayOf(from, zone)) }
-    var startMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(from, zone)) }
-    var endMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(to, zone).let { if (it == 0) 24 * 60 else it }) }
-    var saving by remember { mutableStateOf(false) }
-    var chosen by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        val last = vm.lastTimeProject()
-        if (!chosen && projects.any { it.id == last }) project = last
-    }
-    val required = model.settings.project(project)?.time?.descriptionRequired == true
-    InputSheet(
-        title = stringResource(R.string.kind_timer),
-        onDismiss = onDismiss,
-        dirty = description.isNotBlank(),
-        primary = PanelAction(
-            stringResource(R.string.action_create),
-            enabled = project != null && endMin > startMin && (!required || description.isNotBlank()),
-            busy = saving,
-        ) {
-            val p = project ?: return@PanelAction
-            saving = true
-            vm.createEntry(p, description.trim(), Dates.at(day, startMin, zone), Dates.at(day, endMin, zone)) { ok -> saving = false; if (ok) onDismiss() }
-        },
-    ) {
-        if (projects.isEmpty()) {
-            Text(stringResource(R.string.notice_time_not_set_up))
-            return@InputSheet
-        }
-        SheetRow(Icons.AutoMirrored.Outlined.Notes) {
-            PlainField(description, { description = it }, stringResource(if (required) R.string.field_description_required else R.string.field_description), Modifier.weight(1f))
-        }
-        SheetRow(Icons.Outlined.FolderOpen) {
-            ChoiceField(
-                label = stringResource(R.string.field_project),
-                value = model.settings.project(project)?.name.orEmpty(),
-                options = projects,
-                optionLabel = { it.name },
-                onChoose = {
-                    project = it.id
-                    chosen = true
-                },
-                leading = { ColorDot(hexColor(it.color)) },
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(0.dp),
-            )
-        }
-        // The day and its times as text, as every date and time in a form.
-        SheetRow(Icons.Outlined.Schedule) {
-            DateText(stringResource(R.string.field_date), day, Format.dayMedium(day), { day = it }, Modifier.weight(1f))
-            TimeText(stringResource(R.string.field_start), startMin, { m -> val len = endMin - startMin; startMin = m; endMin = (m + len).coerceAtMost(24 * 60) })
-            Text("–", style = MaterialTheme.typography.bodyLarge)
-            TimeText(stringResource(R.string.field_end), endMin, { endMin = it })
-        }
-    }
-}
-
 /** "Timer wisselen?" (a yes / no question) and, in a sheet, what a stop still needs. */
 @Composable
 fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
@@ -729,7 +687,7 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
                 destructive = discardAction(prompt.entry, vm),
             ) {
                 SheetRow(Icons.AutoMirrored.Outlined.Notes) {
-                    PlainField(text, { text = it }, stringResource(R.string.field_description_required), Modifier.weight(1f))
+                    PlainField(text, { text = it }, requiredLabel(stringResource(R.string.field_description)), Modifier.weight(1f))
                 }
             }
         }
@@ -841,7 +799,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         PlainField(
             title,
             { title = it },
-            stringResource(R.string.event_title_hint),
+            requiredLabel(stringResource(R.string.event_title_hint)),
             Modifier.fillMaxWidth().padding(start = FormIndent - 16.dp),
             style = MaterialTheme.typography.headlineSmall,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),

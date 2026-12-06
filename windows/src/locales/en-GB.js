@@ -6,6 +6,7 @@ export default {
   'common.delete': 'Delete',
   'common.save': 'Save',
   'common.loading': 'Loading…',
+  'common.search': 'Search',
 
   'service.google': 'Google',
   'service.notion': 'Notion',
@@ -202,7 +203,6 @@ export default {
   'task.deleteBody': '“{title}” will be removed from {service}.',
   'task.deleteBodyNotion': '“{title}” goes to the trash in Notion.',
   'task.planning': 'Planning',
-  'task.when': 'When',
   'task.start': 'Start',
   'task.end': 'End',
   'task.slot': 'Time slot',
@@ -237,7 +237,6 @@ export default {
 
   'timer.noConfig': 'This project has no time tracking. Set it up in Settings, Projects.',
   'timer.taskRequired': 'This project needs a linked task.',
-  'timer.taskRequiredField': 'A task is required',
   'timer.switchTitle': 'Switch timer?',
   'timer.switchBody': '“{title}” is still running. That timer stops first.',
   'timer.switch': 'Switch',

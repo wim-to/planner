@@ -2313,9 +2313,10 @@ class PlannerRepository(
         val taskId = task?.takeIf { it.kind == SourceKind.NOTION }?.id ?: taskPageId
         return try {
             val extra = if (extraValues.isEmpty()) emptyMap() else ExtraFields.properties(extraTypes(cfg), extraValues, z)
-            val page = notionOf(cfg).createPage(cfg.db, TimeTracking.startProperties(cfg, statusType(cfg), description, now, taskId, opdrachtId, z, extra, _settings.value.dateFormat))
+            val title = TimeTracking.newEntryTitle(description, task?.title)
+            val page = notionOf(cfg).createPage(cfg.db, TimeTracking.startProperties(cfg, statusType(cfg), title, now, taskId, opdrachtId, z, extra, _settings.value.dateFormat))
             val entry = TimeTracking.parseEntry(page, cfg, p.id, z)
-                ?: TimeEntry(Slots.notionId(page.s("id").orEmpty()) ?: "", p.id, description, now, null, true, listOfNotNull(taskId), extraValues = extraValues)
+                ?: TimeEntry(Slots.notionId(page.s("id").orEmpty()) ?: "", p.id, title, now, null, true, listOfNotNull(taskId), extraValues = extraValues)
             recentlyStarted[entry.id] = clock()
             replaceEntries { it + entry.copy(running = true, end = null) }
             // The new timer is this device's timer, also when other timers still run.
@@ -2328,17 +2329,20 @@ class PlannerRepository(
     }
 
     /**
-     * Records an entry afterwards for a range picked in the calendar ("+" → Timer at a chosen time),
-     * as the web app's `createEntry`: no rounding, done at once.
+     * Saves time that already ended (the new-timer form with an end, Wim 2026-12-06), as the web
+     * app's `createEntry`: no rounding, done at once, with the linked task, opdracht and extra fields.
      */
-    suspend fun createEntry(projectId: String, description: String, start: Long, end: Long): Boolean {
+    suspend fun createEntry(projectId: String, description: String, start: Long, end: Long, task: Task? = null, opdrachtId: String? = null, extraValues: Map<String, String> = emptyMap()): Boolean {
         val p = _settings.value.project(projectId)
         val cfg = p?.time?.takeIf { it.ready } ?: return false.also { _notices.emit(Notice.TimeNotSetUp) }
         val z = zone()
+        val taskId = task?.takeIf { it.kind == SourceKind.NOTION }?.id
         return try {
-            val page = notionOf(cfg).createPage(cfg.db, TimeTracking.entryProperties(cfg, statusType(cfg), description, start, end, z, _settings.value.dateFormat))
+            val extra = if (extraValues.isEmpty()) emptyMap() else ExtraFields.properties(extraTypes(cfg), extraValues, z)
+            val title = TimeTracking.newEntryTitle(description, task?.title)
+            val page = notionOf(cfg).createPage(cfg.db, TimeTracking.entryProperties(cfg, statusType(cfg), title, start, end, z, _settings.value.dateFormat, taskId, opdrachtId, extra))
             val entry = TimeTracking.parseEntry(page, cfg, p.id, z)?.copy(running = false)
-                ?: TimeEntry(Slots.notionId(page.s("id").orEmpty()) ?: "", p.id, description, start, end, false, emptyList())
+                ?: TimeEntry(Slots.notionId(page.s("id").orEmpty()) ?: "", p.id, title, start, end, false, listOfNotNull(taskId), extraValues = extraValues)
             replaceEntries { it + entry }
             _state.update { st -> st.copy(data = st.data.copy(recent = TimeTracking.mergeRecent(listOf(listOf(entry), st.data.recent)))) }
             _notices.emit(Notice.TimerCreated)
@@ -2590,7 +2594,7 @@ class PlannerRepository(
      * scope gives ([Toggl.startProjectId]). Toggl's answer goes into the shown list; nothing is
      * loaded again. Answers the new entry, or null when it failed.
      */
-    suspend fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, choice: TogglChoice? = null): TimeEntry? {
+    suspend fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, choice: TogglChoice? = null, stop: Long? = null): TimeEntry? {
         val project = _settings.value.project(projectId) ?: return null
         val cfg = project.toggl ?: return null
         val acct = cfg.acct ?: Accounts.FIRST
@@ -2598,12 +2602,14 @@ class PlannerRepository(
             val wsProjects = runCatching { togglProjects(cfg.workspaceId, acct) }.getOrDefault(emptyList())
             val chosen = choice ?: from?.let { TogglChoice(it.togglProjectId, it.togglTaskId, it.billable) }
             val pid = if (chosen != null) chosen.projectId else Toggl.startProjectId(cfg, wsProjects)
-            val body = Toggl.startBody(cfg.workspaceId, description, pid, start ?: clock(), chosen?.taskId, Toggl.startBillable(chosen?.billable, pid, wsProjects))
+            // With [stop]: time that already ended is saved instead of a timer started.
+            val body = Toggl.startBody(cfg.workspaceId, description, pid, start ?: clock(), chosen?.taskId, Toggl.startBillable(chosen?.billable, pid, wsProjects), stop)
             val raw = toggl.account(acct).startEntry(cfg.workspaceId, body, acct)
             _state.update { st ->
                 val d = st.data.copy(togglRaw = Toggl.afterStart(st.data.togglRaw, raw))
                 st.copy(data = d, toggl = togglOf(d))
             }
+            if (stop != null) _notices.emit(Notice.TimerCreated)
             Toggl.shown(raw, project, _settings.value.projects, Toggl.catalog(_state.value.data.togglProjects))
         } catch (e: Exception) {
             report(e, Service.TOGGL)

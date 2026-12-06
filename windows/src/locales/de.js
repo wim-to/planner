@@ -6,6 +6,7 @@ export default {
   'common.delete': 'Löschen',
   'common.save': 'Speichern',
   'common.loading': 'Wird geladen…',
+  'common.search': 'Suchen',
 
   'service.google': 'Google',
   'service.notion': 'Notion',
@@ -202,7 +203,6 @@ export default {
   'task.deleteBody': '„{title}“ wird aus {service} entfernt.',
   'task.deleteBodyNotion': '„{title}“ kommt in den Papierkorb von Notion.',
   'task.planning': 'Planung',
-  'task.when': 'Wann',
   'task.start': 'Beginn',
   'task.end': 'Ende',
   'task.slot': 'Zeitfenster',
@@ -237,7 +237,6 @@ export default {
 
   'timer.noConfig': 'Für dieses Projekt ist keine Zeiterfassung eingerichtet. Richte sie in Einstellungen, Projekte ein.',
   'timer.taskRequired': 'Dieses Projekt braucht eine verknüpfte Aufgabe.',
-  'timer.taskRequiredField': 'Eine Aufgabe ist erforderlich',
   'timer.switchTitle': 'Timer wechseln?',
   'timer.switchBody': '„{title}“ läuft noch. Dieser Timer wird zuerst gestoppt.',
   'timer.switch': 'Wechseln',

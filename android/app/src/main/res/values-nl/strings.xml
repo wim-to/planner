@@ -82,8 +82,6 @@
     <string name="field_deadline_time">Uur</string>
     <string name="field_status">Status</string>
     <string name="field_people">Personen</string>
-    <string name="field_description_required">Een beschrijving is verplicht</string>
-    <string name="field_task_required">Een taak is verplicht</string>
     <string name="error_end_before_start">Het einde ligt voor het begin.</string>
     <string name="invitation">Uitnodiging</string>
     <string name="rsvp_yes">Ja</string>
@@ -135,7 +133,6 @@
     <string name="group_none">Zonder deadline</string>
     <string name="group_done">Voltooid</string>
     <string name="not_planned">Niet ingepland</string>
-    <string name="section_when">Wanneer</string>
     <string name="field_meeting">Afspraak</string>
     <string name="leave_meeting">Loskoppelen van de afspraak</string>
     <string name="planning">Planning</string>
@@ -468,7 +465,7 @@
     <string name="extra_title">Extra velden</string>
     <string name="extra_property">Eigenschap</string>
     <string name="extra_required">Verplicht</string>
-    <string name="extra_required_label">%1$s (verplicht)</string>
+    <string name="extra_required_error">Vul dit veld in.</string>
     <string name="extra_remove">%1$s verwijderen</string>
     <string name="extra_add">Veld toevoegen</string>
     <string name="extra_none_available">Deze database heeft geen andere eigenschappen die Planner kan invullen.</string>
