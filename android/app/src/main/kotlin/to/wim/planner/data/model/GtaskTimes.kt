@@ -227,12 +227,19 @@ object GtaskTimes {
 
     /**
      * Google's entry for a Google Tasks task, or null: by id (either form), else, for an occurrence
-     * of a repeating task, by title and [day] (the task's Google date).
+     * of a repeating task, by title and [day] (the task's Google date), only in the task's own list:
+     * Google Tasks times hold one Google account, and another account's list can have a task with
+     * the same title and day (2026-12-06: a work list showed the personal list's "Afval").
      */
     fun googleEntry(index: GttIndex?, task: Task, day: String?): GttEntry? {
         if (index == null || task.kind != SourceKind.GTASKS) return null
-        return index.byId[task.rawId] ?: day?.let { index.byTitleDay[titleDay(task.title, it)] }
+        index.byId[task.rawId]?.let { return it }
+        val t = day?.let { index.byTitleDay[titleDay(task.title, it)] } ?: return null
+        return t.takeIf { sameList(it, task.listId) }
     }
+
+    /** Whether Google's entry is in the Tasks API list [listId] (an entry or task without one: unknown, so yes). */
+    private fun sameList(t: GttEntry, listId: String?) = t.list == null || listId == null || t.list == listId
 
     /**
      * A Google Tasks task with what only Google's sync service knows (Wim, 2026-12-05: Google's date
@@ -286,14 +293,17 @@ object GtaskTimes {
 
     /**
      * The tasks of one Google Tasks list that only Google's sync service shows: the Tasks API leaves
-     * most repeating tasks out. [list] is what the Tasks API gave for the list. Google's list for it
-     * is the one holding those tasks; with none of them to go by, the only list Google's answer has.
+     * most repeating tasks out. [list] is what the Tasks API gave for the list, [listId] its Tasks API
+     * id. Only Google's entries of that list count: Google Tasks times hold one Google account, and a
+     * source of another account (or list) must never get its tasks (2026-12-06: the work project
+     * showed the personal account's repeating tasks). Google's list ids are in the Tasks API's form;
+     * should they not match, the list holding the source's own tasks (matched by id, same account).
      * Per repeating series the first open occurrence comes back (as the Google Tasks app shows it),
      * unless the API already gave one of the series. Never a task without a series: the Tasks API
      * gives every single task, so one it leaves out was deleted. Shaped as the Tasks API's answer, with `gOnly`: the Tasks API can't change
      * these, so Planner only plans them. The same rules as Windows' googleOnlyTasks.
      */
-    fun googleOnlyTasks(list: List<Task>, times: Map<String, GttEntry>?): List<JsonObject> {
+    fun googleOnlyTasks(list: List<Task>, times: Map<String, GttEntry>?, listId: String?): List<JsonObject> {
         val open = times.orEmpty().filter { (_, t) -> !t.done && t.date != null }
         if (open.isEmpty()) return emptyList()
         val byId = HashMap<String, GttEntry>()
@@ -304,12 +314,9 @@ object GtaskTimes {
         val seen = list.map { titleDay(it.title, it.serviceDate.orEmpty()) }.toSet()
         val matched = list.mapNotNull { byId[it.rawId] }
         val matchedIds = matched.map { it.id }.toSet()
-        val lists = matched.mapNotNull { it.list }.toMutableSet<String?>()
-        if (lists.isEmpty()) {
-            val all = open.values.map { it.list }.toSet()
-            if (all.size != 1) return emptyList()
-            lists += all.first()
-        }
+        val lists: Set<String?> =
+            if (listId != null && open.values.any { it.list == listId }) setOf(listId) else matched.mapNotNull { it.list }.toSet()
+        if (lists.isEmpty()) return emptyList()
         val shown = matched.mapNotNull { it.series }.toMutableSet()
         val first = LinkedHashMap<String, GttEntry>()
         for ((id, t) in open) {
