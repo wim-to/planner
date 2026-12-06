@@ -61,6 +61,15 @@ object Planning {
 
     fun planOf(task: Task, zone: ZoneId): Plan? = planOf(task.ps, task.pe, zone)
 
+    /**
+     * Niet ingepland on Taken (Wim, 2026-12-06): no planning, or one that ended before [today] (it has
+     * to be planned again). The same rule as [inTaken] and Windows' lib/taskRange.js stillToPlan.
+     */
+    fun stillToPlan(task: Task, today: LocalDate, zone: ZoneId): Boolean {
+        val plan = planOf(task, zone) ?: return true
+        return plan.end <= Dates.startOfDay(today, zone)
+    }
+
     /** A task belongs in Taken when it is not planned, or its planning is over before today. */
     fun inTaken(task: Task, now: Long, zone: ZoneId): Boolean {
         val plan = planOf(task, zone) ?: return true
@@ -130,6 +139,11 @@ data class PanelTaskFilter(
     val hidden: Set<String> = emptySet(),
     val facets: Map<String, List<String>> = emptyMap(),
     val dates: TaskDateFilter = TaskDateFilter(),
+    /**
+     * Niet ingepland (true) or Alle: Taken's toggle, on its bar and in its filter. A view choice like
+     * Tijd's period toggles, so it lights no filter mark and Wissen keeps it.
+     */
+    val unplanned: Boolean = false,
 ) {
     /** True when Taken's filter leaves anything out, for the dot on its button. */
     fun active(projectIds: Collection<String>): Boolean =
@@ -138,16 +152,18 @@ data class PanelTaskFilter(
 
 object TaskGrouping {
     /** Why the Taken list is empty; each case gets one action. */
-    enum class Empty { NO_SOURCE, ERROR, EMPTY }
+    enum class Empty { NO_SOURCE, ERROR, ALL_PLANNED, EMPTY }
 
     /**
      * Why there is nothing in Taken: no project has a task source (set one up), a source failed
      * to load ([errorKeys] of the load errors, "src:…" for a task source; retry), or there is
-     * truly nothing open (add a task).
+     * truly nothing open (add a task). With Niet ingepland on ([unplanned]) and nothing left: every
+     * task is planned (the toggle is a view choice, not a filter to clear).
      */
-    fun emptyCase(projects: List<Project>, errorKeys: Collection<String>): Empty = when {
+    fun emptyCase(projects: List<Project>, errorKeys: Collection<String>, unplanned: Boolean = false): Empty = when {
         projects.none { it.sources.isNotEmpty() } -> Empty.NO_SOURCE
         errorKeys.any { it.startsWith("src:") } -> Empty.ERROR
+        unplanned -> Empty.ALL_PLANNED
         else -> Empty.EMPTY
     }
 
@@ -208,7 +224,8 @@ object TaskGrouping {
 
     /** [inPanel] and Taken's date filter ([TaskRange]): every filter of Taken, as on Windows. */
     fun inPanel(t: Task, f: PanelTaskFilter, today: LocalDate, weekStart: Int, zone: ZoneId): Boolean =
-        inPanel(t, f.hidden, f.facets) && TaskRange.passes(t, f.dates, today, weekStart, zone)
+        inPanel(t, f.hidden, f.facets) && TaskRange.passes(t, f.dates, today, weekStart, zone) &&
+            (!f.unplanned || Planning.stillToPlan(t, today, zone))
 
     /**
      * The Taken widget: only the groups with tasks still to plan (a group of planned tasks only

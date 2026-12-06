@@ -377,6 +377,9 @@ export default {
   'tasks.sourceError': '{source} could not be loaded.',
   'tasks.allFailed': 'Your tasks could not be loaded.',
   'tasks.empty': 'No open tasks.',
+  'tasks.allPlanned': 'Every task is planned.',
+  'tasks.scope.unplanned': 'Unplanned',
+  'tasks.scope.all': 'All',
   'tasks.filtered': 'No tasks match these filters.',
   'tasks.noSources': 'Add a Notion database, ClickUp list or Google Tasks list to a project to see your tasks here.',
 

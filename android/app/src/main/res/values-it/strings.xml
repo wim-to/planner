@@ -116,6 +116,9 @@
     <!-- Tasks -->
     <string name="tasks">Attività</string>
     <string name="tasks_empty">Nessuna attività aperta.</string>
+    <string name="tasks_all_planned">Tutte le attività sono pianificate.</string>
+    <string name="tasks_scope_unplanned">Non pianificate</string>
+    <string name="tasks_scope_all">Tutte</string>
     <string name="tasks_no_projects">Ancora nessun progetto. Aggiungine uno in Impostazioni.</string>
     <string name="tasks_no_source">Ancora nessuna fonte di attività. Collega un database Notion o un elenco ClickUp a un progetto.</string>
     <string name="tasks_setup">Configura i progetti</string>

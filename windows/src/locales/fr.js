@@ -377,6 +377,9 @@ export default {
   'tasks.sourceError': 'Impossible de charger {source}.',
   'tasks.allFailed': 'Vos tâches n’ont pas pu être chargées.',
   'tasks.empty': 'Aucune tâche ouverte.',
+  'tasks.allPlanned': 'Toutes les tâches sont planifiées.',
+  'tasks.scope.unplanned': 'Non planifiées',
+  'tasks.scope.all': 'Toutes',
   'tasks.filtered': 'Aucune tâche ne correspond à ces filtres.',
   'tasks.noSources': 'Ajoutez une base de données Notion, une liste ClickUp ou une liste Google Tasks à un projet pour voir vos tâches ici.',
 

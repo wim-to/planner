@@ -116,6 +116,9 @@
     <!-- Tasks -->
     <string name="tasks">Tareas</string>
     <string name="tasks_empty">No hay tareas abiertas.</string>
+    <string name="tasks_all_planned">Todas las tareas están planificadas.</string>
+    <string name="tasks_scope_unplanned">Sin planificar</string>
+    <string name="tasks_scope_all">Todas</string>
     <string name="tasks_no_projects">Aún no hay proyectos. Añade uno en Ajustes.</string>
     <string name="tasks_no_source">Aún no hay fuente de tareas. Vincula una base de datos de Notion o una lista de ClickUp a un proyecto.</string>
     <string name="tasks_setup">Configurar proyectos</string>

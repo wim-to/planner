@@ -26,7 +26,15 @@ object PanelFilter {
         decode(get(DeviceKeys.TASKS_HIDDEN)),
         Facets.decode(get(DeviceKeys.TASKS_FILTER)),
         TaskRange.decode(get(DeviceKeys.TASKS_DATES)),
+        unplanned = scopeUnplanned(get(DeviceKeys.TASKS_SCOPE)),
     )
+
+    /** Taken's toggle as stored ("unplanned" or "all", as Windows' device.tasksScope): true for Niet ingepland. */
+    fun scopeUnplanned(text: String?): Boolean = text == SCOPE_UNPLANNED
+
+    fun encodeScope(unplanned: Boolean): String = if (unplanned) SCOPE_UNPLANNED else "all"
+
+    private const val SCOPE_UNPLANNED = "unplanned"
 
     /** [ids] with [id] shown ([on]) or left out. */
     fun toggle(hidden: Set<String>, id: String, on: Boolean): Set<String> = if (on) hidden - id else hidden + id

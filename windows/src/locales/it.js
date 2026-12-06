@@ -377,6 +377,9 @@ export default {
   'tasks.sourceError': 'Impossibile caricare {source}.',
   'tasks.allFailed': 'Impossibile caricare le tue attività.',
   'tasks.empty': 'Nessuna attività aperta.',
+  'tasks.allPlanned': 'Tutte le attività sono pianificate.',
+  'tasks.scope.unplanned': 'Non pianificate',
+  'tasks.scope.all': 'Tutte',
   'tasks.filtered': 'Nessuna attività corrisponde a questi filtri.',
   'tasks.noSources': 'Aggiungi a un progetto un database Notion, un elenco ClickUp o un elenco Google Tasks per vedere qui le tue attività.',
 

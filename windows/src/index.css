@@ -2361,19 +2361,23 @@ kbd {
     .time-card .ttl .dur {
         margin-left: 0;
     }
-    .time-head h2 {
+    .time-head h2,
+    .tasks-head h2 {
         flex: 1;
         min-width: 0;
     }
-    .time-head .bar-gap {
+    .time-head .bar-gap,
+    .tasks-head .bar-gap {
         display: none;
     }
-    .time-head .seg {
+    .time-head .seg,
+    .tasks-head .seg {
         order: 3;
         flex: 1 0 100%;
         display: flex;
     }
-    .time-head .seg button {
+    .time-head .seg button,
+    .tasks-head .seg button {
         flex: 1;
     }
     .time-head .period-dates {

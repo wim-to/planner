@@ -95,10 +95,12 @@ data class ViewState(
     val tasksGroup: TasksGroup = TasksGroup.DEADLINE,
     /** Taken's date filter ([to.wim.planner.data.model.TaskRange], this device only). */
     val tasksDates: TaskDateFilter = TaskDateFilter(),
+    /** Taken's Niet ingepland / Alle toggle (this device only; [PanelTaskFilter.unplanned]). */
+    val tasksUnplanned: Boolean = false,
     /** Taken shows complete tasks too (of sources that load them; this device only, off by default). */
 ) {
     /** Every filter of Taken together. */
-    val tasksPanelFilter: PanelTaskFilter get() = PanelTaskFilter(tasksHidden, tasksFilter, tasksDates)
+    val tasksPanelFilter: PanelTaskFilter get() = PanelTaskFilter(tasksHidden, tasksFilter, tasksDates, tasksUnplanned)
 }
 
 /** Taken's grouping; [id] is what this device stores (as Windows' `tasksGroup`). */
@@ -231,6 +233,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 timeFilter = Facets.decode(device.get(KEY_TIME_FILTER)),
                 tasksGroup = TasksGroup.of(device.get(KEY_TASKS_GROUP)),
                 tasksDates = TaskRange.decode(device.get(KEY_TASKS_DATES)),
+                tasksUnplanned = PanelFilter.scopeUnplanned(device.get(DeviceKeys.TASKS_SCOPE)),
                 dayView = CalView.of(device.get(KEY_DAY_VIEW)).takeIf(DayOpen::isDetail) ?: CalView.DAY,
             )
             if (accounts.isConnected(Service.GOOGLE)) {
@@ -432,7 +435,13 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { device.set(KEY_TASKS_DATES, TaskRange.encode(dates)) }
     }
 
-    /** Taken's Wissen: every filter back at its start (projects, dates, properties); the grouping stays. */
+    /** Taken's Niet ingepland / Alle (this device), on Taken's bar and in its filter. */
+    fun setTasksUnplanned(unplanned: Boolean) {
+        _view.value = _view.value.copy(tasksUnplanned = unplanned)
+        viewModelScope.launch { device.set(DeviceKeys.TASKS_SCOPE, PanelFilter.encodeScope(unplanned)) }
+    }
+
+    /** Taken's Wissen: every filter back at its start (projects, dates, properties); the grouping and Niet ingepland stay. */
     fun resetTasksFilters() {
         setTasksHidden(emptySet())
         setTasksFilter(emptyMap())
