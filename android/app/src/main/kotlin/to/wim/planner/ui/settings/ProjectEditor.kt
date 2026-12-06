@@ -179,7 +179,8 @@ fun ProjectEditor(
         // Time entries are pages in a Notion database, or read from Toggl Track.
         val t = tracking.time
         val g = tracking.toggl
-        SectionTitle(stringResource(R.string.time_tracking), place = if (t != null) Place.NOTION else if (g != null) Place.TOGGL else null)
+        // The heading names the section only; the card shows where the entries are kept, as a task source does.
+        SectionTitle(stringResource(R.string.time_tracking))
         when {
             t != null -> TimeConfigEditor(t, vm, notionConnected, onChange = { tracking = tracking.withTime(it) }, onPickDb = { pickTimeDb = true }, onRemove = { tracking = tracking.withTime(null) })
             g != null -> TogglConfigEditor(g, vm, lists[Service.TOGGL].orEmpty(), onChange = { tracking = tracking.withToggl(it) }, onRemove = { tracking = tracking.withToggl(null); choosingToggl = false })

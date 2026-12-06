@@ -132,4 +132,18 @@ class UiRulesTest {
         }
         assertNone("A string is only a question word", found)
     }
+
+    @Test
+    fun `task sources and time tracking sit in the same card`() {
+        // Wim, 2026-12-06: "De taken staan in een kader maar de tijdsregistraties niet". Every
+        // task source and both kinds of time tracking (a Notion database, Toggl Track) are a SourceCard.
+        val src = File(ui, "settings/ProjectEditor.kt").readText()
+        val cards = listOf("NotionSourceRow", "ClickUpSourceRow", "GoogleTasksSourceRow", "TimeConfigEditor", "TogglConfigEditor", "TogglSetUp")
+        val loose = cards.filter { name ->
+            val start = src.indexOf("private fun $name(")
+            val end = src.indexOf("\n@Composable", start + 1).let { if (it < 0) src.length else it }
+            start < 0 || !src.substring(start, end).contains("SourceCard(")
+        }
+        assertNone("Put these in SourceCard", loose)
+    }
 }

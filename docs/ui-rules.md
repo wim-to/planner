@@ -51,6 +51,11 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   Klaar, Uitloggen.
 - **No help text** under a field. A line under a field only states a consequence the screen
   can't show (a repeating Google task's planning stays in Google).
+- **A project's task sources and its time tracking are cards** of the same look (Windows/web
+  `SourceCard` in `Settings.jsx`, Android `SourceCard` in `ProjectEditor.kt`; Wim, 2026-12-06):
+  where it is kept (the service's icon and the database, list or service name) with its actions
+  on top, its settings inside. Each group has its own heading (Takenbronnen, Tijdregistratie);
+  the heading names the group, the card says where the data is kept.
 - **A field that belongs to the field above it** is indented under it with the shared `Nested`
   (Android `Common.kt`, 16 dp; Windows/web `ui.jsx`, `.nested`): the running and stopped values
   under Statusveld, an extra field's Standaardwaarde, the assignee under "Alleen mijn taken" and
@@ -111,4 +116,5 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   a timer's and a time entry's description as its title, no string that is only a question word.
   `panelActions.rule.test.js` guards
   the buttons, `nested.rule.test.js` the indented fields of the project panel,
-  `required.rule.test.js` the required marks.
+  `required.rule.test.js` the required marks, `sourceCard.rule.test.js` that task sources and
+  time tracking are the same card. Android `UiRulesTest` checks the same cards in the project editor.

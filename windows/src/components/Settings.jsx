@@ -606,6 +606,7 @@ export function ProjectEditor({ project: p, onDeleted, compact = false }) {
 
       {!compact && (
         <>
+          <h3>{t('settings.timeTracking')}</h3>
           <TimeTracking project={p} onChanged={loadTime} />
           <div>
             <button type="button" className="btn small danger" onClick={remove}>
@@ -637,18 +638,23 @@ function SourceRow({ project, index, src }) {
     useStore.getState().loadTasks();
   };
   return (
-    <div className="card-s" style={{ padding: 10, gap: 8 }}>
-      <div className="row">
-        <PlaceIcon place={src.type} />
-        <strong className="grow ellipsis">{src.title || t(`service.${src.type}`)}</strong>
-        {account && <span className="muted small ellipsis">{account}</span>}
-        {src.type === 'clickup' && <span className="muted small">{t(`clickup.${src.level}`)}</span>}
+    <SourceCard
+      place={src.type}
+      title={src.title || t(`service.${src.type}`)}
+      details={
+        <>
+          {account && <span className="muted small ellipsis">{account}</span>}
+          {src.type === 'clickup' && <span className="muted small">{t(`clickup.${src.level}`)}</span>}
+        </>
+      }
+      actions={
         <IconButton label={t('settings.removeSource', { name: src.title || t(`service.${src.type}`) })} onClick={removeSource}>
           <Delete16Regular />
         </IconButton>
-      </div>
+      }
+    >
       {src.type === 'notion' ? <NotionFields project={project} index={index} src={src} /> : src.type === 'gtasks' ? <GoogleTasksFields project={project} index={index} src={src} /> : <ClickUpFields project={project} index={index} src={src} />}
-    </div>
+    </SourceCard>
   );
 }
 
@@ -939,18 +945,19 @@ function ClickUpPicker({ onClose, onPick }) {
 }
 
 /**
- * The heading of a project's time tracking: "Tijdregistratie", then where it is kept (the Notion
- * database or Toggl Track) and its actions on the same row, so the settings below need no card of their own.
+ * One card of a project's settings: a task source or the time tracking. Where it is kept (its icon
+ * and name), what it reads with, its actions, then its settings. Task sources and time tracking use
+ * the same card (Wim, 2026-12-06: "De taken staan in een kader maar de tijdsregistraties niet").
  */
-function TimeHeading({ place, name, children }) {
-  const t = useT();
+function SourceCard({ place, title, details, actions, children }) {
   return (
-    <div className="row" style={{ gap: 6 }}>
-      <h3 className="row" style={{ margin: 0, flex: 'none' }}>
-        {t('settings.timeTracking')}
-      </h3>
-      {place && <PlaceIcon place={place} />}
-      <span className="grow ellipsis muted">{name}</span>
+    <div className="card-s" style={{ padding: 10, gap: 8 }}>
+      <div className="row">
+        <PlaceIcon place={place} />
+        <strong className="grow ellipsis">{title}</strong>
+        {details}
+        {actions}
+      </div>
       {children}
     </div>
   );
@@ -1001,7 +1008,6 @@ function TimeTracking({ project: p, onChanged }) {
   if (!p.time) {
     return (
       <>
-        <TimeHeading />
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="btn small" disabled={!notion} onClick={() => setPicker(true)}>
             <PlaceIcon place="notion" />
@@ -1018,22 +1024,27 @@ function TimeTracking({ project: p, onChanged }) {
   }
   const c = p.time;
   return (
-    <>
-      <TimeHeading place="notion" name={c.dbTitle || ''}>
-        <IconButton label={t('settings.otherTimeDb')} disabled={!notion} onClick={() => setPicker(true)}>
-          <ArrowSwap16Regular />
-        </IconButton>
-        <IconButton
-          label={t('settings.timeOff')}
-          onClick={async () => {
-            if (!(await confirmTimeOff())) return;
-            updateProject(p.id, (x) => ({ ...x, time: null }));
-            onChanged();
-          }}
-        >
-          <Delete16Regular />
-        </IconButton>
-      </TimeHeading>
+    <SourceCard
+      place="notion"
+      title={c.dbTitle || t('service.notion')}
+      actions={
+        <>
+          <IconButton label={t('settings.otherTimeDb')} disabled={!notion} onClick={() => setPicker(true)}>
+            <ArrowSwap16Regular />
+          </IconButton>
+          <IconButton
+            label={t('settings.timeOff')}
+            onClick={async () => {
+              if (!(await confirmTimeOff())) return;
+              updateProject(p.id, (x) => ({ ...x, time: null }));
+              onChanged();
+            }}
+          >
+            <Delete16Regular />
+          </IconButton>
+        </>
+      }
+    >
       {/* "Titel verplicht" first (Wim, 2026-12-06). */}
       <Check label={t('settings.descriptionRequired')} checked={c.descriptionRequired} onChange={(v) => set({ descriptionRequired: v })} />
       <TimeFieldsEditor cfg={c} set={set} />
@@ -1043,7 +1054,7 @@ function TimeTracking({ project: p, onChanged }) {
         </Field>
       </div>
       {picker && <NotionPicker title={t('settings.chooseTimeDb')} onClose={() => setPicker(false)} onPick={pick} />}
-    </>
+    </SourceCard>
   );
 }
 
@@ -1118,17 +1129,22 @@ function TogglTime({ project: p, onChanged, onOff }) {
     }));
     onChanged();
   };
-  const header = (
-    <TimeHeading place="toggl" name={t('service.toggl')}>
-      <IconButton label={t('settings.timeOff')} onClick={onOff}>
-        <Delete16Regular />
-      </IconButton>
-    </TimeHeading>
+  const card = (children) => (
+    <SourceCard
+      place="toggl"
+      title={t('service.toggl')}
+      actions={
+        <IconButton label={t('settings.timeOff')} onClick={onOff}>
+          <Delete16Regular />
+        </IconButton>
+      }
+    >
+      {children}
+    </SourceCard>
   );
   if (!connected) {
-    return (
-      <div className="stack" style={{ gap: 10 }}>
-        {header}
+    return card(
+      <>
         <p className="muted small" style={{ margin: 0 }}>{google ? t('toggl.connectFirst') : t('account.needsGoogle')}</p>
         <div>
           <button type="button" className="btn small" disabled={!google} onClick={() => setKeyPanel(true)}>
@@ -1136,7 +1152,7 @@ function TogglTime({ project: p, onChanged, onOff }) {
           </button>
         </div>
         {keyPanel && <TogglKeyPanel onClose={() => setKeyPanel(false)} />}
-      </div>
+      </>,
     );
   }
   const known = workspaces || (cfg ? [{ id: cfg.workspaceId, name: cfg.workspaceName, acct: cfg.acct || '0' }] : []);
@@ -1150,9 +1166,8 @@ function TogglTime({ project: p, onChanged, onOff }) {
   const wsOptions = [...(wid ? [] : [['', t('extra.choose')]]), ...wsList];
   const itemOptions = choices ? [['', t('extra.choose')], ...choices.map((c) => [String(c.id), c.name])] : cfg && cfg.scope === scope && cfg.id ? [[String(cfg.id), cfg.name || String(cfg.id)]] : [['', t('common.loading')]];
   const itemValue = cfg && cfg.workspaceId === wid && (cfg.acct || '0') === acct && cfg.scope === scope && cfg.id ? String(cfg.id) : '';
-  return (
+  return card(
     <>
-      {header}
       <p className="muted small" style={{ margin: 0 }}>
         {t('toggl.editable')}
       </p>

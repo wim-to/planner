@@ -1,0 +1,38 @@
+// A project's task sources and its time tracking (a Notion database or Toggl Track) sit in the same
+// card, <SourceCard> in Settings.jsx (Wim, 2026-12-06: "De taken staan in een kader maar de
+// tijdsregistraties niet"), under their own heading, as on Android.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const settings = readFileSync(fileURLToPath(new URL('./Settings.jsx', import.meta.url)), 'utf8');
+
+/** The source of `function name(…) { … }`, up to the next top-level function. */
+export function body(src, name) {
+  const start = src.indexOf(`function ${name}(`);
+  if (start < 0) return '';
+  const next = src.indexOf('\nfunction ', start + 1);
+  return src.slice(start, next < 0 ? src.length : next);
+}
+
+test('task sources and time tracking use SourceCard', () => {
+  const loose = ['SourceRow', 'TimeTracking', 'TogglTime'].filter((name) => !body(settings, name).includes('<SourceCard'));
+  assert.deepEqual(loose, [], 'put these in <SourceCard>');
+});
+
+test('only SourceCard draws the card', () => {
+  const outside = settings.replace(body(settings, 'SourceCard'), '');
+  assert.equal(outside.includes('className="card-s" style={{ padding: 10'), false, 'use <SourceCard>');
+});
+
+test('time tracking has its own heading, as task sources do', () => {
+  assert.match(settings, /<h3>\{t\('settings\.sources'\)\}<\/h3>/);
+  assert.match(settings, /<h3>\{t\('settings\.timeTracking'\)\}<\/h3>\s*<TimeTracking /);
+});
+
+test('the rule sees a function without the card', () => {
+  const src = 'function A() { return <SourceCard />; }\nfunction B() { return <div />; }\n';
+  assert.equal(body(src, 'A').includes('<SourceCard'), true);
+  assert.equal(body(src, 'B').includes('<SourceCard'), false);
+});
