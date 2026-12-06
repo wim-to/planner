@@ -1,34 +1,51 @@
 package to.wim.planner.wear.ui
 
-import android.text.format.DateFormat
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.wear.compose.foundation.ScrollInfoProvider
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
@@ -37,6 +54,8 @@ import androidx.wear.compose.foundation.pager.HorizontalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.Card
+import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.CircularProgressIndicator
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.HorizontalPagerScaffold
@@ -44,21 +63,17 @@ import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
-import androidx.wear.compose.foundation.ScrollInfoProvider
 import androidx.wear.compose.material3.SurfaceTransformation
-import androidx.wear.compose.material3.Card
-import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
-import androidx.wear.compose.material3.TitleCard
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.delay
+import to.wim.planner.watch.WatchEntry
 import to.wim.planner.watch.WatchItem
 import to.wim.planner.watch.WatchSnapshot
 import to.wim.planner.watch.WatchStart
@@ -78,34 +93,37 @@ private fun now(): Long {
     return value
 }
 
+/** The phone's clock format ([WatchSnapshot.timeFormat]), for every time on screen. */
+val LocalTimeFormat = staticCompositionLocalOf<String?> { null }
+
 @Composable
-private fun clock(ms: Long): String = DateFormat.getTimeFormat(LocalContext.current).format(Date(ms))
+private fun locale(): Locale = LocalConfiguration.current.locales[0]
+
+@Composable
+private fun clock(ms: Long): String = WatchView.clock(ms, ZoneId.systemDefault(), LocalTimeFormat.current)
+
+@Composable
+private fun range(start: Long, end: Long, noEnd: Boolean = false): String = WatchView.range(start, end, noEnd, ZoneId.systemDefault(), LocalTimeFormat.current)
 
 @Composable
 private fun span(item: WatchItem): String =
-    if (item.allDay) stringResource(R.string.all_day) else "${clock(item.start)} – ${clock(item.end)}"
+    if (item.allDay) stringResource(R.string.all_day) else range(item.start, item.end, item.noEnd)
 
+private fun dayOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
+
+/** A day as the phone's lists write it: "za 5 dec". */
 @Composable
-private fun dayLabel(date: String): String {
+private fun dayMedium(date: LocalDate): String = WatchView.dayMedium(date, locale())
+
+/** A day heading as the phone's widgets write it: "Vandaag", "Morgen", "Za 5 dec". */
+@Composable
+private fun dayHeader(date: String): String {
     val day = runCatching { LocalDate.parse(date) }.getOrNull() ?: return date
     val today = LocalDate.now(ZoneId.systemDefault())
     return when (day) {
         today -> stringResource(R.string.today)
         today.plusDays(1) -> stringResource(R.string.tomorrow)
-        else -> day.format(DateTimeFormatter.ofPattern("EEE d MMM", LocalConfiguration.current.locales[0]))
-    }
-}
-
-/** A day in the calendar list as Google's watch calendar writes it: "Vandaag zo 6", "Morgen ma 7", "di 8 dec". */
-@Composable
-private fun dayHeader(date: String): String {
-    val day = runCatching { LocalDate.parse(date) }.getOrNull() ?: return date
-    val today = LocalDate.now(ZoneId.systemDefault())
-    val locale = LocalConfiguration.current.locales[0]
-    return when (day) {
-        today -> "${stringResource(R.string.today)} ${day.format(DateTimeFormatter.ofPattern("EEE d", locale))}"
-        today.plusDays(1) -> "${stringResource(R.string.tomorrow)} ${day.format(DateTimeFormatter.ofPattern("EEE d", locale))}"
-        else -> day.format(DateTimeFormatter.ofPattern("EEE d MMM", locale))
+        else -> WatchView.dayHeading(day, locale())
     }
 }
 
@@ -126,11 +144,24 @@ private fun groupLabel(group: String): String = stringResource(
     },
 )
 
-/** The calendar's or project's colour as a dot. */
+private fun colorOf(hex: String?) = Color(WatchView.color(hex))
+
+/** A project's or calendar's colour as a dot, as the phone's ColorDot. */
 @Composable
-private fun Dot(hex: String?) {
-    val color = WatchView.color(hex)?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
-    Box(Modifier.size(10.dp).background(color, CircleShape))
+private fun Dot(hex: String?, size: Int = 10) {
+    Box(Modifier.size(size.dp).background(colorOf(hex), CircleShape))
+}
+
+/** The status circle the phone's task rows start with (open, busy, done), in the project's colour. */
+private fun statusIcon(mark: WatchView.Mark): ImageVector = when (mark) {
+    WatchView.Mark.BUSY -> Icons.Outlined.Contrast
+    WatchView.Mark.DONE -> Icons.Outlined.TaskAlt
+    WatchView.Mark.OPEN -> Icons.Outlined.RadioButtonUnchecked
+}
+
+@Composable
+private fun TaskMark(task: WatchTask?, hex: String?) {
+    Icon(statusIcon(WatchView.mark(task?.statusGroup)), contentDescription = task?.status, tint = colorOf(hex), modifier = Modifier.size(ButtonDefaults.IconSize))
 }
 
 /** The list's scroll morph: items shrink and round off near the top and bottom edge of a round screen. */
@@ -167,33 +198,65 @@ private fun TransformingLazyColumnScope.title(text: String) {
     }
 }
 
-/** A line under a detail page's title. */
-private fun TransformingLazyColumnScope.line(text: String, maxLines: Int = 2, color: @Composable () -> Color = { MaterialTheme.colorScheme.onSurfaceVariant }) {
+/** The project line under a task's title, as the phone's ProjectLine: its colour dot and name. */
+private fun TransformingLazyColumnScope.projectLine(name: String, hex: String?) {
     item {
-        Text(text, modifier = textPadding(), textAlign = TextAlign.Center, color = color(), maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+        Row(textPadding(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Dot(hex)
+            Spacer(Modifier.width(8.dp))
+            Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
 /**
- * An appointment or a time entry as a card tinted with its calendar's or project's colour, the time
- * on top, as Google's watch calendar shows them. [onClick] null: not tappable.
+ * A detail as the phone shows one: the icon of its concept and the value, never a sentence
+ * (docs/ui-rules.md, "Row details are an icon and a value").
+ */
+private fun TransformingLazyColumnScope.detail(
+    icon: ImageVector,
+    description: @Composable () -> String?,
+    text: @Composable () -> String,
+    color: @Composable () -> Color = { MaterialTheme.colorScheme.onSurfaceVariant },
+    iconTint: @Composable () -> Color = color,
+) {
+    item {
+        Row(textPadding(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = description(), tint = iconTint(), modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(text(), style = MaterialTheme.typography.bodyMedium, color = color(), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * An appointment as the phone's calendar draws one: tinted with its calendar's colour (38% in the
+ * dark, as the phone's blocks) with a thin border in it, the time on top and the title under it. A
+ * time slot is lighter and shows the time slot's list icon, as on the phone.
  */
 @Composable
-private fun TransformingLazyColumnItemScope.EventCard(time: String, title: String, extra: String?, hex: String?, onClick: (() -> Unit)?) {
-    val accent = WatchView.color(hex)?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
+private fun TransformingLazyColumnItemScope.EventCard(item: WatchItem, extra: String?, onClick: () -> Unit) {
+    val accent = colorOf(item.color)
+    val surface = MaterialTheme.colorScheme.surfaceContainer
     Card(
-        onClick = onClick ?: {},
-        enabled = onClick != null,
+        onClick = onClick,
         modifier = fit(),
         transformation = morph(),
+        border = BorderStroke(1.dp, accent),
         colors = CardDefaults.cardColors(
-            containerColor = lerp(MaterialTheme.colorScheme.surfaceContainer, accent, 0.28f),
+            containerColor = lerp(surface, accent, if (item.slot) 0.2f else 0.38f),
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
     ) {
-        Text(time, style = MaterialTheme.typography.labelMedium, color = lerp(accent, Color.White, 0.35f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        extra?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (item.slot) {
+                Icon(Icons.AutoMirrored.Outlined.ListAlt, contentDescription = stringResource(R.string.kind_slot), modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(span(item), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(item.title.ifBlank { stringResource(R.string.no_title) }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        extra?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
 
@@ -214,31 +277,35 @@ private fun ListScreen(edge: (@Composable () -> Unit)? = null, content: Transfor
     }
 }
 
-private fun TransformingLazyColumnScope.header(text: @Composable () -> String) {
-    item { ListHeader { Text(text(), maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+private fun TransformingLazyColumnScope.header(maxLines: Int = 1, text: @Composable () -> String) {
+    item { ListHeader { Text(text(), maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) } }
 }
 
 private fun TransformingLazyColumnScope.note(res: Int) {
     item {
         Text(
             stringResource(res),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = textPadding().padding(vertical = 8.dp),
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
 
+/**
+ * A task as on every other screen of Planner: the status circle in its project's colour, the
+ * title, and under it the project ([secondary] replaces it, e.g. its time on Kalender).
+ */
 @Composable
-private fun TransformingLazyColumnItemScope.TaskButton(task: WatchTask, onClick: () -> Unit) {
+private fun TransformingLazyColumnItemScope.TaskButton(task: WatchTask, secondary: String? = task.project, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         modifier = fit(),
         transformation = morph(),
         colors = ButtonDefaults.filledTonalButtonColors(),
-        icon = { Dot(task.color) },
-        secondaryLabel = task.project?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
-        label = { Text(task.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        icon = { TaskMark(task, task.color) },
+        secondaryLabel = secondary?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+        label = { Text(task.title.ifBlank { stringResource(R.string.no_title) }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
     )
 }
 
@@ -259,6 +326,10 @@ fun HomePager(snapshot: WatchSnapshot?, page: MutableIntState, open: (String) ->
     }
 }
 
+/** Where an appointment is: its place, or "Videogesprek" for a call, as the phone's widgets. */
+@Composable
+private fun where(item: WatchItem): String? = item.place ?: if (item.call) stringResource(R.string.video_call) else null
+
 @Composable
 private fun CalendarPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
     val tasks = snapshot?.tasks.orEmpty().associateBy { it.id }
@@ -270,14 +341,18 @@ private fun CalendarPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
         snapshot?.days.orEmpty().filter { it.items.isNotEmpty() }.forEach { day ->
             header { dayHeader(day.date) }
             day.items.forEach { item ->
+                val task = item.taskId?.let { tasks[it] }
                 item {
-                    EventCard(
-                        time = span(item),
-                        title = item.taskId?.let { tasks[it]?.title } ?: item.title,
-                        extra = listOfNotNull(item.place, item.taskIds.size.takeIf { it > 0 }?.let { n -> pluralTasks(n) }).joinToString(" · ").ifEmpty { null },
-                        hex = item.color,
-                        onClick = { open(item.taskId?.let { Routes.task(it) } ?: Routes.item(item.key)) },
-                    )
+                    if (task != null) {
+                        // A planned task is a task row, never an appointment's card (docs/ui-rules.md).
+                        TaskButton(task.copy(color = task.color ?: item.color), secondary = span(item)) { open(Routes.task(task.id)) }
+                    } else {
+                        EventCard(
+                            item,
+                            extra = listOfNotNull(where(item), item.taskIds.size.takeIf { it > 0 }?.let { n -> pluralTasks(n) }).joinToString(" · ").ifEmpty { null },
+                            onClick = { open(Routes.item(item.key)) },
+                        )
+                    }
                 }
             }
         }
@@ -296,13 +371,26 @@ private fun TasksPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
             snapshot.groups.all { it.ids.isEmpty() } -> note(R.string.no_tasks)
         }
         snapshot?.groups.orEmpty().filter { it.ids.isNotEmpty() }.forEach { group ->
-            header { groupLabel(group.group) }
+            item {
+                // The group's name in the colour the phone gives it: primary, overdue in the error colour.
+                ListHeader {
+                    Text(
+                        groupLabel(group.group),
+                        color = if (group.group == "Late") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             group.ids.mapNotNull { tasks[it] }.forEach { task ->
                 item { TaskButton(task) { open(Routes.task(task.id)) } }
             }
         }
     }
 }
+
+@Composable
+private fun hourShort() = stringResource(R.string.hour_short)
 
 @Composable
 private fun TimePage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
@@ -312,7 +400,7 @@ private fun TimePage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
         edge = {
             EdgeButton(onClick = { open(if (running != null) Routes.TIMER else Routes.START) }) {
                 Icon(
-                    painterResource(if (running != null) R.drawable.ic_w_timer else R.drawable.ic_w_play),
+                    if (running != null) Icons.Outlined.Timer else Icons.Rounded.PlayArrow,
                     contentDescription = stringResource(if (running != null) R.string.timer else R.string.timer_start),
                 )
             }
@@ -320,8 +408,8 @@ private fun TimePage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
     ) {
         if (snapshot == null || !snapshot.signedIn) note(R.string.open_phone)
         if (snapshot != null) {
-            val worked = snapshot.workedMinutes * 60_000 + (running?.let { now - it.start } ?: 0)
-            header { stringResource(R.string.worked_today, WatchView.hm(worked)) }
+            val worked = snapshot.workedMinutes + (running?.let { (now - it.start).coerceAtLeast(0) / 60_000 } ?: 0)
+            header { stringResource(R.string.worked_today, WatchView.duration(worked, hourShort())) }
         }
         if (running != null) {
             item {
@@ -329,27 +417,71 @@ private fun TimePage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
                     onClick = { open(Routes.TIMER) },
                     modifier = fit(),
                     transformation = morph(),
-                    icon = { Dot(running.color) },
-                    secondaryLabel = { Text(WatchView.hm(now - running.start)) },
+                    // The phone's running timer bar: primaryContainer, the project's dot, the time so far.
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        secondaryContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                    icon = { Dot(running.color, size = 12) },
+                    secondaryLabel = { Text(WatchView.elapsed(now - running.start)) },
                     label = { Text(running.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 )
             }
         }
         snapshot?.entries.orEmpty().forEach { entry ->
-            item {
-                EventCard(
-                    time = "${clock(entry.start)} – ${clock(entry.end)}",
-                    title = entry.title,
-                    extra = entry.project,
-                    hex = entry.color,
-                    onClick = null,
-                )
+            item { EntryCard(entry) }
+        }
+    }
+}
+
+/**
+ * A logged entry as on the phone's Tijd: the title, its times and length, and the project's dot
+ * and name. Only shown: changing it is done on the phone.
+ */
+@Composable
+private fun TransformingLazyColumnItemScope.EntryCard(entry: WatchEntry) {
+    Card(
+        onClick = {},
+        enabled = false,
+        modifier = fit(),
+        transformation = morph(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Text(entry.title.ifBlank { stringResource(R.string.no_title) }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(
+            range(entry.start, entry.end) + " · " + WatchView.duration((entry.end - entry.start).coerceAtLeast(0) / 60_000, hourShort()),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        entry.project?.let { project ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Dot(entry.color, size = 8)
+                Spacer(Modifier.width(6.dp))
+                Text(project, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
-/** One task: its project, deadline and plan; Voltooien asks first, Starten starts a timer on it. */
+/** A task's planning as the phone's task rows write it: "za 5 dec 10:00–11:00", the start alone when it keeps no end. */
+@Composable
+private fun planText(task: WatchTask): String? {
+    val start = task.planStart ?: return null
+    val day = dayMedium(dayOf(start))
+    return when {
+        task.planAllDay -> day
+        task.planNoEnd || task.planEnd == null -> "$day ${clock(start)}"
+        else -> "$day ${range(start, task.planEnd)}"
+    }
+}
+
+/** One task: its project, planning, deadline and status; Voltooien asks first, Starten starts a timer on it. */
 @Composable
 fun TaskScreen(snapshot: WatchSnapshot?, id: String, phone: Phone) {
     val task = snapshot?.tasks?.firstOrNull { it.id == id }
@@ -357,7 +489,7 @@ fun TaskScreen(snapshot: WatchSnapshot?, id: String, phone: Phone) {
         edge = task?.takeIf { it.canTime }?.let {
             {
                 EdgeButton(onClick = { phone.start(snapshot, StartRequest(WatchStart.TASK, it.id, it.title)) }, enabled = !phone.busy) {
-                    Icon(painterResource(R.drawable.ic_w_play), contentDescription = null)
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                     Text(stringResource(R.string.start))
                 }
             }
@@ -368,19 +500,22 @@ fun TaskScreen(snapshot: WatchSnapshot?, id: String, phone: Phone) {
             return@ListScreen
         }
         title(task.title)
-        task.project?.let { line(it, maxLines = 1) }
-        task.planStart?.let { start -> item { Text(planText(start, task.planEnd, task.planAllDay), modifier = textPadding(), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-        task.deadline?.let { deadline ->
-            item {
-                Text(
-                    stringResource(R.string.deadline, dayLabel(deadline)),
-                    modifier = textPadding(),
-                    textAlign = TextAlign.Center,
-                    color = if (task.late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        task.project?.let { projectLine(it, task.color) }
+        if (task.planStart != null) {
+            detail(Icons.Outlined.EventAvailable, { stringResource(R.string.task_planned) }, { planText(task).orEmpty() })
         }
-        task.status?.let { line(it) { MaterialTheme.colorScheme.tertiary } }
+        task.deadline?.let { deadline ->
+            val day = runCatching { LocalDate.parse(deadline) }.getOrNull()
+            detail(
+                Icons.Outlined.Flag,
+                { stringResource(R.string.field_deadline) },
+                { day?.let { dayMedium(it) } ?: deadline },
+                color = { if (task.late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant },
+            )
+        }
+        task.status?.let { status ->
+            detail(statusIcon(WatchView.mark(task.statusGroup)), { stringResource(R.string.field_status) }, { status }, iconTint = { colorOf(task.color) })
+        }
         if (task.canComplete) {
             item {
                 Button(
@@ -389,7 +524,7 @@ fun TaskScreen(snapshot: WatchSnapshot?, id: String, phone: Phone) {
                     modifier = fit(),
                     transformation = morph(),
                     colors = ButtonDefaults.filledTonalButtonColors(),
-                    icon = { Icon(painterResource(R.drawable.ic_notify_task), contentDescription = null) },
+                    icon = { Icon(Icons.Outlined.TaskAlt, contentDescription = null) },
                     label = { Text(stringResource(R.string.complete)) },
                 )
             }
@@ -397,17 +532,7 @@ fun TaskScreen(snapshot: WatchSnapshot?, id: String, phone: Phone) {
     }
 }
 
-@Composable
-private fun planText(start: Long, end: Long?, allDay: Boolean): String {
-    val date = dayLabel(Instant.ofEpochMilli(start).atZone(ZoneId.systemDefault()).toLocalDate().toString())
-    return when {
-        allDay -> date
-        end != null -> "$date, ${clock(start)} – ${clock(end)}"
-        else -> "$date, ${clock(start)}"
-    }
-}
-
-/** An appointment or time slot: its time and place, and the tasks in it. */
+/** An appointment or time slot: its day and time, place, and the tasks in it, as on the phone. */
 @Composable
 fun ItemScreen(snapshot: WatchSnapshot?, key: String, open: (String) -> Unit) {
     val item = snapshot?.days?.flatMap { it.items }?.firstOrNull { it.key == key }
@@ -418,10 +543,18 @@ fun ItemScreen(snapshot: WatchSnapshot?, key: String, open: (String) -> Unit) {
             return@ListScreen
         }
         title(item.title)
-        item { Text(span(item), modifier = textPadding(), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        item.place?.let { line(it) }
-        item.taskIds.mapNotNull { tasks[it] }.forEach { task ->
-            item { TaskButton(task) { open(Routes.task(task.id)) } }
+        if (item.slot) {
+            detail(Icons.AutoMirrored.Outlined.ListAlt, { null }, { stringResource(R.string.kind_slot) })
+        }
+        detail(Icons.Outlined.Schedule, { null }, { dayMedium(dayOf(item.start)) + if (item.allDay) "" else " " + range(item.start, item.end, item.noEnd) })
+        item.place?.let { place -> detail(Icons.Outlined.Place, { null }, { place }) }
+        if (item.place == null && item.call) detail(Icons.Outlined.Videocam, { null }, { stringResource(R.string.video_call) })
+        val inside = item.taskIds.mapNotNull { tasks[it] }
+        if (inside.isNotEmpty()) {
+            header(maxLines = 2) { stringResource(if (item.slot) R.string.slot_tasks else R.string.meeting_tasks) }
+            inside.forEach { task ->
+                item { TaskButton(task) { open(Routes.task(task.id)) } }
+            }
         }
     }
 }
@@ -436,12 +569,12 @@ fun TimerScreen(snapshot: WatchSnapshot?, phone: Phone, open: (String) -> Unit) 
         edgeButton = {
             if (running != null) {
                 EdgeButton(onClick = { phone.stop(running.entryId) }, enabled = !phone.busy) {
-                    Icon(painterResource(R.drawable.ic_w_stop), contentDescription = null)
+                    Icon(Icons.Rounded.Stop, contentDescription = null)
                     Text(stringResource(R.string.timer_stop))
                 }
             } else {
                 EdgeButton(onClick = { open(Routes.START) }) {
-                    Icon(painterResource(R.drawable.ic_w_play), contentDescription = null)
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                     Text(stringResource(R.string.start))
                 }
             }
@@ -453,20 +586,27 @@ fun TimerScreen(snapshot: WatchSnapshot?, phone: Phone, open: (String) -> Unit) 
                     CircularProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxSize())
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 28.dp).padding(bottom = 40.dp)) {
-                    running.project?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    Text(WatchView.hm(now - running.start), style = MaterialTheme.typography.displayMedium)
+                    running.project?.let { project ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Dot(running.color)
+                            Spacer(Modifier.width(6.dp))
+                            Text(project, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Text(WatchView.elapsed(now - running.start), style = MaterialTheme.typography.displaySmall, maxLines = 1)
                     Text(running.title, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 }
             } else {
-                Text(stringResource(R.string.no_timer), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 40.dp))
+                Text(stringResource(R.string.no_timer), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 28.dp).padding(bottom = 40.dp))
             }
         }
     }
 }
 
-/** Timer starten: today's and late tasks, then the last things timed. */
+/** Timer starten: today's and late tasks (their status circle), then the last things timed (their project's dot). */
 @Composable
 fun StartScreen(snapshot: WatchSnapshot?, phone: Phone) {
+    val tasks = snapshot?.tasks.orEmpty().associateBy { it.id }
     ListScreen {
         header { stringResource(R.string.timer_start) }
         val starts = snapshot?.starts.orEmpty()
@@ -479,9 +619,12 @@ fun StartScreen(snapshot: WatchSnapshot?, phone: Phone) {
                     modifier = fit(),
                     transformation = morph(),
                     colors = ButtonDefaults.filledTonalButtonColors(),
-                    icon = { Dot(start.color) },
+                    icon = {
+                        if (start.kind == WatchStart.TASK) TaskMark(tasks[start.id], start.color)
+                        else Box(Modifier.size(ButtonDefaults.IconSize), contentAlignment = Alignment.Center) { Dot(start.color, size = 12) }
+                    },
                     secondaryLabel = start.project?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
-                    label = { Text(start.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    label = { Text(start.title.ifBlank { stringResource(R.string.no_title) }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 )
             }
         }

@@ -50,23 +50,25 @@ object Surfaces {
      * While a timer runs, an ongoing notification with its time on the watch face, as Wear OS does
      * for a workout. The phone's own timer notification stays on the phone (Android doesn't bridge it).
      */
-    private fun timer(context: Context) {
-        val manager = NotificationManagerCompat.from(context)
-        val running = WatchStore.current(context)?.running
+    private fun timer(app: Context) {
+        val manager = NotificationManagerCompat.from(app)
+        val snap = WatchStore.current(app)
+        val running = snap?.running
         if (running == null) {
             manager.cancel(TIMER_ID)
             return
         }
-        if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        if (ContextCompat.checkSelfPermission(app, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        // In the phone app's words, titled as the phone's own timer notification ("Project – description").
+        val context = PhoneLook.context(app, snap)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, context.getString(R.string.channel_timer), NotificationManager.IMPORTANCE_LOW),
         )
-        val open = open(context, MainActivity.SCREEN_TIMER)
-        val title = running.title.ifBlank { context.getString(R.string.timer) }
-        val builder = NotificationCompat.Builder(context, CHANNEL)
+        val open = open(app, MainActivity.SCREEN_TIMER)
+        val title = WatchView.timerTitle(running.project, running.title, context.getString(R.string.timer))
+        val builder = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_notify_timer)
             .setContentTitle(title)
-            .setContentText(running.project)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setOngoing(true)
             .setSilent(true)
@@ -75,13 +77,13 @@ object Surfaces {
             .setContentIntent(open)
         // The ongoing chip counts from SystemClock.elapsedRealtime(), not wall-clock time.
         val zero = SystemClock.elapsedRealtime() - (System.currentTimeMillis() - running.start)
-        OngoingActivity.Builder(context, TIMER_ID, builder)
+        OngoingActivity.Builder(app, TIMER_ID, builder)
             .setStaticIcon(R.drawable.ic_notify_timer)
             .setTouchIntent(open)
             .setTitle(title)
             .setStatus(Status.Builder().addTemplate("#time# · $title").addPart("time", Status.StopwatchPart(zero)).build())
             .build()
-            .apply(context)
+            .apply(app)
         runCatching { manager.notify(TIMER_ID, builder.build()) }
     }
 }

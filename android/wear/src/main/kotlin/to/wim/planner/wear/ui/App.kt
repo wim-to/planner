@@ -2,6 +2,7 @@ package to.wim.planner.wear.ui
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
@@ -11,7 +12,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AlertDialogDefaults
@@ -30,6 +33,7 @@ import to.wim.planner.watch.WatchAction
 import to.wim.planner.watch.WatchResult
 import to.wim.planner.watch.WatchSnapshot
 import to.wim.planner.wear.MainActivity
+import to.wim.planner.wear.PhoneLook
 import to.wim.planner.wear.R
 import to.wim.planner.wear.WatchStore
 
@@ -135,6 +139,14 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>) {
             }
         }
 
+        // The phone app's language and clock format, which can differ from the watch's own.
+        val phoneContext = remember(context, snapshot?.lang) { PhoneLook.context(context, snapshot) }
+        CompositionLocalProvider(
+            LocalContext provides phoneContext,
+            LocalConfiguration provides phoneContext.resources.configuration,
+            LocalResources provides phoneContext.resources,
+            LocalTimeFormat provides snapshot?.timeFormat,
+        ) {
         AppScaffold {
             SwipeDismissableNavHost(navController = nav, startDestination = Routes.HOME) {
                 composable(Routes.HOME) {
@@ -182,6 +194,7 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>) {
             onDismissRequest = { phone.outcome = null },
             curvedText = { confirmationDialogCurvedText(message, curved) },
         )
+        }
     }
 }
 
