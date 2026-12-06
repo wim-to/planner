@@ -19,7 +19,7 @@ import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, p
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { checkMeetingLink, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
-import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties, taskMissing } from '../lib/timeTracking.js';
+import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties, taskMissing } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
@@ -140,7 +140,7 @@ let gttTimes = null;
 /** A Google Tasks source's tasks that the Tasks API leaves out (repeating ones), as Planner tasks. */
 function googleOnlyOf(list, src, p, plans) {
   if (!gttTimes) return [];
-  return googleOnlyTasks(list, gttTimes)
+  return googleOnlyTasks(list, gttTimes, src.id)
     .map((x) => taskFromGoogleTasks(x, { projectId: p.id, listId: src.id, listName: src.title, plans }))
     .map((x) => withGoogleTime(withDateModel(x, sourceDateModel(src), plans), gttIndex));
 }
@@ -2105,6 +2105,26 @@ export const useStore = create((set, get) => {
         return false;
       }
     },
+    /** Saves time that already ended in Toggl Track (the new-timer form with an end). */
+    async createTogglEntry({ projectId, description = '', togglProjectId, taskId = null, billable, start, end }) {
+      const project = get().settings.projects.find((p) => p.id === projectId);
+      const cfg = project && project.toggl;
+      if (!cfg) return false;
+      const acct = acctOf(cfg);
+      try {
+        const wsProjects = await get().togglWorkspaceProjects(cfg.workspaceId, { acct }).catch(() => []);
+        const pid = togglProjectId !== undefined ? togglProjectId : startProjectId(cfg, wsProjects);
+        const body = { created_with: 'Planner', workspace_id: cfg.workspaceId, ...togglEntryBody({ description, projectId: pid, taskId, billable: startBillable(billable, pid, wsProjects), start, end }) };
+        const raw = await TG(acct).startEntry(cfg.workspaceId, body);
+        const list = get().togglProjects().filter((p) => acctOf(p.toggl) === acct);
+        const [entry] = mapTogglEntries([raw], list, { [cfg.workspaceId]: wsProjects }, acct);
+        if (entry) set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, entry), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, entry) } }));
+        return true;
+      } catch (e) {
+        toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
+        return false;
+      }
+    },
     /** Stops a running Toggl timer now. */
     async stopTogglTimer(entry) {
       try {
@@ -2352,7 +2372,7 @@ export const useStore = create((set, get) => {
         let extra = {};
         if (extraValues) extra = extraProperties((await get().extraTypes(project)).defs, extraValues);
         else if ((project.time.extraProps || []).length) extra = await get().extraTypes(project).then((x) => extraProperties(x.defs, initialExtraValues(x.defs)), () => ({}));
-        const page = await timeN(project).create(cfg.db, startProperties(cfg, statusType, { description: description ?? (task ? task.title : ''), start: start || new Date(), taskPageId, opdrachtId, extra, dateFormat: get().settings.dateFormat }));
+        const page = await timeN(project).create(cfg.db, startProperties(cfg, statusType, { description: newEntryTitle(description, task && task.title), start: start || new Date(), taskPageId, opdrachtId, extra }));
         const entry = { ...entryFromPage(page, cfg, project.id), taskKey: task ? task.key : null };
         recentlyStarted.set(entry.id, Date.now());
         get().platform.storage.set(LAST_TIME_PROJECT_KEY, project.id);
@@ -2414,7 +2434,7 @@ export const useStore = create((set, get) => {
       const stopEnd = end || new Date();
       try {
         const extra = extraValues ? extraProperties(defs, extraValues, { clear: true }) : {};
-        await timeN(project).update(entry.id, stopProperties(cfg, get().timeStatusType[project.id] || 'status', { start: entry.start, end: stopEnd, description: desc, opdrachtId: opdracht, extra, dateFormat: get().settings.dateFormat }));
+        await timeN(project).update(entry.id, stopProperties(cfg, get().timeStatusType[project.id] || 'status', { start: entry.start, end: stopEnd, description: desc, opdrachtId: opdracht, extra }));
         if (opdracht) {
           const mem = get().platform.storage.get(OPDRACHT_KEY) || {};
           mem[entry.taskIds[0] || 'none'] = opdracht;
@@ -2443,7 +2463,7 @@ export const useStore = create((set, get) => {
       if (!project || !project.time) return false;
       try {
         const extra = extraValues ? extraProperties((await get().extraTypes(project)).defs, extraValues, { clear: true }) : {};
-        await timeN(project).update(entry.id, editProperties(project.time, { description, start, end: entry.running ? null : end, opdrachtId, extra, dateFormat: get().settings.dateFormat }));
+        await timeN(project).update(entry.id, editProperties(project.time, { description, start, end: entry.running ? null : end, opdrachtId, extra }));
         const edit = (e) => (e.id === entry.id ? { ...e, description, start, ...(entry.running ? {} : { end }), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) } : e);
         set((s) => ({ entries: s.entries.map(edit), recent: { ...s.recent, list: s.recent.list.map(edit) } }));
         if (entry.running) timerPush?.changed({ ...entry, description: description || '', start: start || entry.start, opdrachtIds: opdrachtId === undefined ? entry.opdrachtIds : opdrachtId ? [opdrachtId] : [] });
@@ -2464,7 +2484,7 @@ export const useStore = create((set, get) => {
       if (!project || !project.time) return false;
       try {
         const extra = extraValues ? extraProperties((await get().extraTypes(project)).defs, extraValues, { clear: true }) : {};
-        await timeN(project).update(entry.id, editProperties(project.time, { description, start, extra, titleStart: start || entry.start, dateFormat: get().settings.dateFormat }));
+        await timeN(project).update(entry.id, editProperties(project.time, { description, start, extra }));
         set((s) => ({
           entries: s.entries.map((e) =>
             e.id === entry.id ? { ...e, ...(description !== undefined ? { description: description.trim() } : {}), ...(start ? { start } : {}), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) } : e,
@@ -2477,17 +2497,29 @@ export const useStore = create((set, get) => {
         return false;
       }
     },
-    async createEntry({ projectId, description, start, end, opdrachtId = null }) {
+    /**
+     * Saves time that already ended (the new-timer form with an end, Wim 2026-12-06): a stopped
+     * entry with the linked task, opdracht and extra fields, as a timer started and stopped would have.
+     */
+    async createEntry({ projectId, description, start, end, task = null, opdrachtId = null, extraValues = null }) {
       const project = get().settings.projects.find((p) => p.id === projectId);
       if (!project || !project.time) return false;
       const cfg = project.time;
+      const taskPageId = task && task.src === 'notion' ? task.id : null;
+      if (taskMissing(cfg, taskPageId)) {
+        toast(t('timer.taskRequired'), 'error');
+        return false;
+      }
       const statusType = get().timeStatusType[project.id] || 'status';
       try {
-        const dateFormat = get().settings.dateFormat;
-        const props = { ...startProperties(cfg, statusType, { description, start, opdrachtId, dateFormat }), ...stopProperties({ ...cfg, roundingMinutes: 0 }, statusType, { start, end, opdrachtId, dateFormat }) };
+        let extra = {};
+        if (extraValues) extra = extraProperties((await get().extraTypes(project)).defs, extraValues);
+        const title = newEntryTitle(description, task && task.title);
+        const props = { ...startProperties(cfg, statusType, { description: title, start, taskPageId, opdrachtId, extra }), ...stopProperties({ ...cfg, roundingMinutes: 0 }, statusType, { start, end, opdrachtId }) };
         const page = await timeN(project).create(cfg.db, props);
+        get().platform.storage.set(LAST_TIME_PROJECT_KEY, project.id);
         // Made offline: shown as made here until it is sent.
-        if (page && isTempId(page.id)) set((s) => ({ entries: [...s.entries, entryFromPage(page, cfg, project.id)] }));
+        if (page && isTempId(page.id)) set((s) => ({ entries: [...s.entries, { ...entryFromPage(page, cfg, project.id), taskKey: task ? task.key : null }] }));
         else await Promise.all([get().loadTime(), get().loadRecent()]);
         return true;
       } catch (e) {

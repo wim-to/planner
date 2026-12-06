@@ -416,10 +416,10 @@ textarea.input {
 .load-errors .btn {
     color: var(--text);
 }
+/* The asterisk of a required field, right after its name (RequiredMark). */
 .req {
-    font-size: 12px;
-    font-weight: 400;
-    color: var(--text-2);
+    margin-inline-start: 2px;
+    color: inherit;
 }
 .add-row {
     align-items: flex-end;

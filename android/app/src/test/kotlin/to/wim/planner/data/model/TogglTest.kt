@@ -210,6 +210,16 @@ class TogglThrottleTest {
     }
 
     @Test
+    fun `time that already ended is posted with its stop and duration and stops nothing`() {
+        val body = Toggl.startBody(7, "Mail", 42, 1_764_752_400_000, stop = 1_764_754_200_000)
+        assertEquals("2025-12-03T09:30:00Z", body["stop"]!!.toString().trim('"'))
+        assertEquals("1800", body["duration"].toString())
+        val running = TogglRawEntry(1, 7, null, "a", 1000, null, true, acct = "0")
+        val saved = TogglRawEntry(3, 7, null, "c", 5000, 6000, false, acct = "0")
+        assertTrue(Toggl.afterStart(listOf(running), saved)[0].running)
+    }
+
+    @Test
     fun `a client scope starts on the client's first active project by name`() {
         val projects = listOf(TogglProject(3, "Zeta", 9), TogglProject(2, "alfa", 9, active = false), TogglProject(4, "Beta", 9), TogglProject(5, "Aaa", 8))
         assertEquals(4L, Toggl.startProjectId(TogglConfig(1, "W", TogglConfig.CLIENT, id = 9), projects))

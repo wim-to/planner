@@ -4,10 +4,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
-import { clock, hhmm, parseYMD, sameDay, ymd } from '../lib/dates.js';
-import { DateInput, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
+import { clock, parseYMD, sameDay, ymd } from '../lib/dates.js';
+import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
+import { currentRunning, recentList, runningTimers, taskMissing } from '../lib/timeTracking.js';
 import { Select } from './Select.jsx';
-import { currentRunning, recentList, runningTimers, startAt, taskMissing } from '../lib/timeTracking.js';
 import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime, timerLinkable } from '../lib/newKinds.js';
 import { filterActive } from '../lib/projectFilter.js';
@@ -17,9 +17,11 @@ import { TOGGL_EDIT_URL, scopeProjects, startProjectId } from '../lib/toggl.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
 import { mergeLoadErrors, timeBoardState } from '../lib/emptyStates.js';
-import { joinParts } from '../lib/uiHelpers.js';
 import { useLinkedTasks } from './Tasks.jsx';
 import { FIELD_ICON } from './fieldIcons.jsx';
+import { TimeFields } from './TimeFields.jsx';
+import { rangeProblem } from '../lib/formState.js';
+import { createdToastKey, joinParts } from '../lib/uiHelpers.js';
 
 /** The running timer in the top bar (description, clock, stop). Nothing when no timer runs: "+" starts one. */
 export function TimerChip() {
@@ -590,16 +592,17 @@ export function TogglFields({ cfg, acct = '0', value, onChange, own = null, onPr
 }
 
 /**
- * "Nu starten": description, project, optional "Starttijd", opdracht and extra fields. Used by
- * "+" (Timer, no time chosen) and by a task's "Timer starten" (the task filled in).
+ * "+" → Timer: description, project, linked task, the day and its times (TimeFields, as an
+ * appointment's), opdracht and extra fields. Also opened by a task's "Timer starten" (the task
+ * filled in) and by a range picked in the calendar (`start`/`end`). Without an end it starts a
+ * timer ("Timer starten"); with an end it saves that time ("Opslaan", Wim 2026-12-06).
  */
-export function TimerForm({ onDone, task = null, description, onDescription: setDescription }) {
+export function TimerForm({ onDone, task = null, description, onDescription: setDescription, start: pickedStart = null, end: pickedEnd = null }) {
   const t = useT();
   const allProjects = useStore((s) => s.settings.projects);
   // Projects with a Notion time database or Toggl Track.
   const projects = allProjects.filter((p) => p.time || p.toggl);
-  const startTimer = useStore((s) => s.startTimer);
-  const startTogglTimer = useStore((s) => s.startTogglTimer);
+  const { startTimer, startTogglTimer, createEntry, createTogglEntry, toast } = useStore.getState();
   const storage = useStore((s) => s.platform && s.platform.storage);
   // The task's project, else the project of the last timer started on this device, else the first.
   const [projectId, setProjectId] = useState(() => {
@@ -619,14 +622,17 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
     setTaskKey(key);
   };
   const [busy, run] = useBusy();
-  // "Starttijd" shows the current time until it is changed; untouched, the timer starts now.
-  const [since, setSince] = useState('');
+  // The start shows the current time until it is changed (null): untouched, the timer starts now.
+  // The end stays empty for a timer; with an end the time is saved instead.
+  const [range, setRange] = useState(() => ({ start: pickedStart ? new Date(pickedStart) : null, end: pickedEnd ? new Date(pickedEnd) : null }));
   const now = useStore((s) => s.now);
-  const clockNow = hhmm(new Date(now));
-  // "Datum": today until another day is picked, as on the edit panel.
+  const nowMinute = new Date(Math.floor(now / 60000) * 60000);
   const today = ymd(new Date(now));
-  const [day, setDay] = useState('');
-  const startOf = () => (since || day ? startAt(since, new Date(), day) : null);
+  const shown = { start: range.start || nowMinute, end: range.end, allDay: false };
+  const changeRange = (v) => setRange({ start: v.start.getTime() !== shown.start.getTime() ? v.start : range.start, end: v.end });
+  const startOf = () => range.start;
+  const saving = !!range.end;
+  const problem = saving && rangeProblem({ start: range.start || new Date(), end: range.end });
   const project = projects.find((p) => p.id === projectId);
   const options = useOpdrachtOptions(project);
   const info = useExtraDefs(projectId);
@@ -651,32 +657,46 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
       return { ...v, loaded: true, togglProjectId: pid ? String(pid) : '', billable: !!(proj && proj.billable) };
     });
   // "Verplicht" next to Relatie naar taak: Starten waits for a linked task of this project.
+  const taskRequired = !toggl && !!(project && project.time && project.time.taskRequired && project.time.taskRelation);
   const needTask = !toggl && taskMissing(project && project.time, linked && linked.src === 'notion' ? linked.id : null);
+  const needDesc = !toggl && !!(project && project.time && project.time.descriptionRequired);
+  const tgArgs = () => ({ projectId, description, togglProjectId: tg.togglProjectId ? Number(tg.togglProjectId) : null, taskId: tg.taskId ? Number(tg.taskId) : null, billable: tg.touched || tg.loaded ? tg.billable : undefined });
+  const opdrachtId = () => opdracht || (options && options.length === 1 ? options[0].id : null);
   const submit = (e) => {
     e.preventDefault();
+    if (problem) return;
     run(async () => {
+      if (saving) {
+        const start = range.start || new Date();
+        const made = toggl ? await createTogglEntry({ ...tgArgs(), start, end: range.end }) : info && (await createEntry({ projectId, description, task: linked, start, end: range.end, opdrachtId: opdrachtId(), extraValues: extra }));
+        if (!made) return;
+        onDone();
+        toast(t(createdToastKey('timer')));
+        return;
+      }
       if (toggl) {
-        if (await startTogglTimer({ projectId, description, togglProjectId: tg.togglProjectId ? Number(tg.togglProjectId) : null, taskId: tg.taskId ? Number(tg.taskId) : null, billable: tg.touched || tg.loaded ? tg.billable : undefined, start: startOf() || undefined })) onDone();
+        if (await startTogglTimer({ ...tgArgs(), start: startOf() || undefined })) onDone();
         return;
       }
       if (!info) return;
-      if (await startTimer({ projectId, description, task: linked, start: startOf(), opdrachtId: opdracht || (options && options.length === 1 ? options[0].id : null), extraValues: extra })) onDone();
+      if (await startTimer({ projectId, description, task: linked, start: startOf(), opdrachtId: opdrachtId(), extraValues: extra })) onDone();
     });
   };
   return (
     <PanelForm id="timer-form" onSubmit={submit}>
-        <Field icon={FIELD_ICON.description} label={t('time.description')}>
-          <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} />
+        <Field icon={FIELD_ICON.description} label={t('time.description')} required={needDesc}>
+          <input className="input" value={description} required={needDesc} onChange={(e) => setDescription(e.target.value)} />
         </Field>
         <Field icon={FIELD_ICON.project} label={t('task.project')}>
           <Select value={projectId} onChange={setProjectId} options={projects.map((p) => [p.id, p.name])} />
         </Field>
         {!toggl && (linkable.length > 0 || linked || needTask) && (
-          <Field icon={FIELD_ICON.task} label={t('kind.task')}>
+          <Field icon={FIELD_ICON.task} label={t('kind.task')} required={taskRequired}>
             <Select
               value={linked ? linked.key : ''}
+              required={taskRequired}
               onChange={pickTask}
-              options={[['', t(needTask ? 'timer.taskRequiredField' : 'toggl.noTask')], ...(linked && !linkable.includes(linked) ? [[linked.key, linked.title]] : []), ...linkable.map((x) => [x.key, x.title])]}
+              options={[['', taskRequired ? '' : t('toggl.noTask')], ...(linked && !linkable.includes(linked) ? [[linked.key, linked.title]] : []), ...linkable.map((x) => [x.key, x.title])]}
             />
           </Field>
         )}
@@ -686,18 +706,17 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
             <Select value={opdracht} onChange={setOpdracht} disabled={!options} options={[['', options ? t('time.opdrachtLater') : t('common.loading')], ...(options || []).map((o) => [o.id, o.title])]} />
           </Field>
         )}
-        <div className="grid2">
-          <Field icon={FIELD_ICON.date} label={t('event.date')}>
-            <DateInput value={day || today} max={today} onChange={(v) => setDay(v && v !== today ? v : '')} />
-          </Field>
-          <Field icon={FIELD_ICON.time} label={t('timer.startedAt')}>
-            <TimeInput style={{ width: 'auto', alignSelf: 'flex-start' }} size={10} step={60} value={since || clockNow} onChange={setSince} />
-          </Field>
-        </div>
+        <TimeFields value={shown} onChange={changeRange} allowAllDay={false} optionalEnd maxDay={today} fromLabel={t('timer.startedAt')} toLabel={t('timer.stopAt')} />
         {!toggl && <ExtraFields info={info} values={extra} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />}
         <PanelActions>
-          <button type="submit" form="timer-form" className="btn primary" disabled={busy || !projectId || (!toggl && (!info || needTask))} aria-busy={busy || undefined}>
-            <Play16Filled /> {t('timer.start')}
+          <button type="submit" form="timer-form" className="btn primary" disabled={busy || !projectId || !!problem || (!toggl && (!info || needTask))} aria-busy={busy || undefined}>
+            {saving ? (
+              t('common.save')
+            ) : (
+              <>
+                <Play16Filled /> {t('timer.start')}
+              </>
+            )}
           </button>
         </PanelActions>
     </PanelForm>
@@ -737,11 +756,11 @@ export function StopPanel({ entry, end = null, onClose }) {
     <SidePanel title={t('timer.stopTitle')} onClose={onClose} autoFocus>
       <PanelForm id="stop-form" onSubmit={submit}>
         <p className="muted" style={{ margin: 0 }}>{t('timer.stopNeeds')}</p>
-        <Field icon={FIELD_ICON.description} label={t('time.description')}>
+        <Field icon={FIELD_ICON.description} label={t('time.description')} required={needDesc}>
           <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} required={needDesc} />
         </Field>
         {project && project.time.opdracht && (
-          <Field icon={FIELD_ICON.opdracht} label={t('time.opdracht')}>
+          <Field icon={FIELD_ICON.opdracht} label={t('time.opdracht')} required>
             <Select value={opdracht} onChange={setOpdracht} required options={[['', options ? t('time.chooseOpdracht') : t('common.loading')], ...(options || []).map((o) => [o.id, o.title])]} />
           </Field>
         )}

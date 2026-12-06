@@ -179,17 +179,39 @@ test('googleOnlyTasks: per repeating series its first open occurrence the Tasks 
     { src: 'gtasks', id: 'pubTest', title: 'Test', serviceDate: '2026-12-04' },
     { src: 'gtasks', id: 'apiT', title: 'Tandarts', serviceDate: '2027-09-01' },
   ];
-  const out = googleOnlyTasks(list, times);
+  const out = googleOnlyTasks(list, times, 'L');
   assert.deepEqual(out.map((x) => [x.id, x.title, x.due]), [
     ['a2', 'Afval', '2026-12-06T00:00:00.000Z'],
   ]);
   assert.ok(out.every((x) => x.gOnly && x.status === 'needsAction'));
-  // Nothing the API gave to go by: the only list Google has, else nothing.
-  assert.equal(googleOnlyTasks([], { a: { title: 'A', list: 'L', date: '2026-12-06', recurring: true, series: 'S' } }).length, 1);
+  // Without the list id (Google's ids in another form): the list holding the source's own tasks.
+  assert.deepEqual(googleOnlyTasks(list, times, 'other-form').map((x) => x.id), ['a2']);
+  // An empty list of this account: its repeating tasks.
+  assert.equal(googleOnlyTasks([], { a: { title: 'A', list: 'L', date: '2026-12-06', recurring: true, series: 'S' } }, 'L').length, 1);
   // A single task the Tasks API no longer gives was deleted: it never comes back.
-  assert.equal(googleOnlyTasks([], { a: { title: 'A', list: 'L', date: '2026-12-06' } }).length, 0);
-  assert.equal(googleOnlyTasks([], times).length, 0);
-  assert.deepEqual(googleOnlyTasks(list, null), []);
+  assert.equal(googleOnlyTasks([], { a: { title: 'A', list: 'L', date: '2026-12-06' } }, 'L').length, 0);
+  assert.deepEqual(googleOnlyTasks(list, null, 'L'), []);
+});
+
+test('two Google accounts: Google Tasks times of one account never show in the other account\'s list', () => {
+  // Google Tasks times are connected for the personal account (list P); the work project's list W
+  // is on another Google account (2026-12-06: the work project showed the personal "Afval").
+  const times = {
+    a1: { raw: 'ra1', title: 'Afval (rest, pmd)', list: 'P', date: '2026-12-06', time: '20:00', at: AT(2026, 12, 6, 20, 0), recurring: true, series: 'S1' },
+    b1: { raw: 'rb1', title: 'Boodschappen', list: 'P', date: '2026-12-07', time: '10:00', at: AT(2026, 12, 7, 10, 0) },
+  };
+  // The work list is empty, or has only its own tasks: none of the personal tasks come in.
+  assert.deepEqual(googleOnlyTasks([], times, 'W'), []);
+  assert.deepEqual(googleOnlyTasks([{ src: 'gtasks', id: 'w1', listId: 'W', title: 'Rapport', serviceDate: '2026-12-08' }], times, 'W'), []);
+  // A work task with the same title and day gets no time, deadline or repeat of the personal one.
+  const index = timesIndex(times);
+  const work = { src: 'gtasks', id: 'w2', listId: 'W', title: 'Boodschappen', serviceDate: '2026-12-07' };
+  assert.equal(googleEntry(index, work, '2026-12-07'), null);
+  assert.equal(withGoogleTime(work, index), work);
+  assert.equal(googleTimeWritable(work, true, index), false);
+  // The personal list still gets its own.
+  assert.deepEqual(googleOnlyTasks([], times, 'P').map((x) => x.id), ['a1']);
+  assert.equal(googleEntry(index, { ...work, listId: 'P' }, '2026-12-07').time, '10:00');
 });
 
 test('startOnly: a task planned in its service\'s one date shows no end time', () => {

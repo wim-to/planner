@@ -36,7 +36,7 @@ import to.wim.planner.data.model.TogglProject
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.components.ConfirmDialog
-import to.wim.planner.ui.components.DateText
+import to.wim.planner.ui.components.TimerWhenRow
 import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
 import to.wim.planner.ui.components.Tile
@@ -46,7 +46,6 @@ import to.wim.planner.ui.components.PlainField
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.ProjectLine
-import to.wim.planner.ui.components.TimeText
 import to.wim.planner.ui.components.openWeb
 import to.wim.planner.viewmodel.PlannerViewModel
 import java.time.LocalDate
@@ -139,18 +138,23 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
         } }
         FormDivider()
         TileGroup {
+        // The day and times in one row and the picker of a task's planning (Wim, 2026-12-06).
         FormRow(Icons.Outlined.Schedule) {
-            DateText(stringResource(R.string.field_date), d, Format.dayMedium(d), { day = it.toString() }, modifier = Modifier.weight(1f))
-        }
-        FormRow(null) {
-            Text(stringResource(R.string.timer_started_at), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            TimeText(stringResource(R.string.timer_started_at), startMin, { startMin = it })
-        }
-        if (!running) {
-            FormRow(null) {
-                Text(stringResource(R.string.field_end), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                TimeText(stringResource(R.string.field_end), endMin, { endMin = it })
-            }
+            TimerWhenRow(
+                d,
+                startMin,
+                if (running) null else endMin,
+                Dates.dayOf(model.now, zone),
+                { pd, ps, pe ->
+                    day = pd.toString()
+                    startMin = ps
+                    pe?.let { endMin = it }
+                },
+                Modifier.weight(1f),
+                endRequired = !running,
+                withEnd = !running,
+                maxDay = null,
+            )
         }
         FormRow(Icons.Outlined.Timer) {
             val minutes = (((end ?: tick) - start).coerceAtLeast(0)) / Dates.MINUTE

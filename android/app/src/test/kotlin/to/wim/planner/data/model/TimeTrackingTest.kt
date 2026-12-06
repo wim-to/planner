@@ -113,11 +113,11 @@ class TimeTrackingTest {
     }
 
     @Test
-    fun `editing a stopped entry writes the range and the opdracht, an empty description becomes the start date`() {
+    fun `editing a stopped entry writes the range and the opdracht, an empty description an empty title`() {
         val props = TimeTracking.editProperties(cfg, "", at("09:00"), at("09:40"), "o".repeat(32), zone)
         assertEquals("""{"date":{"start":"2026-11-28T09:00:00+01:00","end":"2026-11-28T09:40:00+01:00"}}""", props["Datum"].toString())
         assertEquals("""{"relation":[{"id":"${"o".repeat(32)}"}]}""", props["Opdracht"].toString())
-        assertEquals("""{"title":[{"text":{"content":"28/11/2026"}}]}""", props["Naam"].toString())
+        assertEquals("""{"title":[]}""", props["Naam"].toString())
         assertTrue("Status" !in props)
         assertEquals("""{"relation":[]}""", TimeTracking.editProperties(cfg, "x", at("09:00"), null, "", zone)["Opdracht"].toString())
         assertTrue("Opdracht" !in TimeTracking.editProperties(cfg.copy(opdracht = null), "x", at("09:00"), null, "", zone))
@@ -207,11 +207,11 @@ class TimeTrackingTest {
     }
 
     @Test
-    fun `an empty description is written as the start date and read back as empty`() {
+    fun `an empty description is an empty title and a Time Tracker date title reads back as empty`() {
         val start = at("09:05")
         assertEquals("28/11/2026", TimeTracking.fallbackTitle(start, zone))
-        assertEquals("""{"title":[{"text":{"content":"28/11/2026"}}]}""", TimeTracking.startProperties(cfg, "status", " ", start, null, null, zone)["Naam"].toString())
-        assertEquals("""{"title":[{"text":{"content":"28/11/2026"}}]}""", TimeTracking.stopProperties(cfg, "status", start, at("10:00"), "", null, zone)["Naam"].toString())
+        assertEquals("""{"title":[]}""", TimeTracking.startProperties(cfg, "status", " ", start, null, null, zone)["Naam"].toString())
+        assertEquals("""{"title":[]}""", TimeTracking.stopProperties(cfg, "status", start, at("10:00"), "", null, zone)["Naam"].toString())
         assertTrue(TimeTracking.isFallbackTitle("2026-11-28", start, zone))
         assertTrue(TimeTracking.isFallbackTitle("11/28/2026", start, zone))
         assertTrue(!TimeTracking.isFallbackTitle("29/11/2026", start, zone))
@@ -298,11 +298,10 @@ class TimeTrackingTest {
         assertEquals(on("2026-11-29", "01:00"), TimeTracking.stopAt(start, 60, now, zone))
     }
     @Test
-    fun `the empty-description title follows the chosen date format`() {
-        val start = at("09:05")
-        assertEquals("11/28/2026", TimeTracking.fallbackTitle(start, zone, "MM/DD/YYYY"))
-        assertEquals("""{"title":[{"text":{"content":"2026-11-28"}}]}""", TimeTracking.startProperties(cfg, "status", "", start, null, null, zone, dateFormat = "YYYY-MM-DD")["Naam"].toString())
-        assertEquals("""{"title":[{"text":{"content":"11/28/2026"}}]}""", TimeTracking.stopProperties(cfg, "status", start, at("10:00"), "", null, zone, dateFormat = "MM/DD/YYYY")["Naam"].toString())
+    fun `a new entry without description takes the title of the linked task, else stays empty`() {
+        assertEquals("Overleg", TimeTracking.newEntryTitle(" Overleg ", "Taak A"))
+        assertEquals("Taak A", TimeTracking.newEntryTitle("", " Taak A "))
+        assertEquals("", TimeTracking.newEntryTitle("  ", null))
     }
 
     @Test

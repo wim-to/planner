@@ -6,7 +6,7 @@ import { matches, searchable } from '../lib/optionSearch.js';
 import { useStore } from '../store/useStore.js';
 import { knownPeople, pagePeople, peopleOptions } from '../lib/people.js';
 import { propIcon } from './fieldIcons.jsx';
-import { DateInput, TimeInput, useLayer, useT } from './ui.jsx';
+import { DateInput, RequiredMark, TimeInput, useLayer, useT } from './ui.jsx';
 import { Select } from './Select.jsx';
 
 /**
@@ -210,9 +210,7 @@ export function ExtraFields({ info, values, onChange, onCommit = () => {}, inval
           <>
             {d.name}
             {d.required && (
-              <span className="req">
-                <span aria-hidden="true">*</span> {t('extra.requiredMark')}
-              </span>
+              <RequiredMark />
             )}
           </>
         );

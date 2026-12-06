@@ -76,12 +76,21 @@ export function timesIndex(times) {
 
 /**
  * Google's entry for a Planner task, or null: by id (either form), else, for an occurrence of a
- * repeating task, by title and `day` (the task's Google date).
+ * repeating task, by title and `day` (the task's Google date), only in the task's own list: Google
+ * Tasks times hold one Google account, and another account's list can have a task with the same
+ * title and day (2026-12-06: a work list showed the personal list's "Afval").
  */
 export function googleEntry(index, task, day) {
   if (!index || !task || task.src !== 'gtasks') return null;
-  return index.byId.get(task.id) || (day ? index.byTitleDay.get(`${task.title}\u0000${day}`) : null) || null;
+  const byId = index.byId.get(task.id);
+  if (byId) return byId;
+  if (!day) return null;
+  const t = index.byTitleDay.get(`${task.title}\u0000${day}`);
+  return t && sameList(t, task.listId) ? t : null;
 }
+
+/** Whether Google's entry is in the Tasks API list `listId` (an entry or task without one: unknown, so yes). */
+const sameList = (t, listId) => !t.list || !listId || t.list === listId;
 
 /**
  * A Google Tasks task with what only Google's sync service knows (Wim, 2026-12-05: Google's date
@@ -145,13 +154,16 @@ export function deadlineAccess(task, { timesConnected = false, index = null } = 
 /**
  * The tasks of one Google Tasks list that only Google's sync service shows: the Tasks API leaves
  * most repeating tasks out. `list` is what the Tasks API gave for the list (Planner's tasks, ids
- * in the API's form). Google's list for it is the one holding those tasks; with none of them to go
- * by, the only list Google's answer has. Per repeating series the first open occurrence comes back
+ * in the API's form), `listId` the Tasks API id of the list. Only Google's entries of that list
+ * count: Google Tasks times hold one Google account, and a source of another account (or another
+ * list) must never get its tasks (2026-12-06: the work project showed the personal account's
+ * repeating tasks). Google's list ids are in the Tasks API's form, so they match `listId`; should
+ * they not, the list holding the source's own tasks (matched by id, so the same account). Per repeating series the first open occurrence comes back
  * (as the Google Tasks app shows it), unless the API already gave one of the series. Never a task
  * without a series: the Tasks API gives every single task, so one it leaves out was deleted. Shaped as the Tasks API's answer, with `gOnly`: the
  * Tasks API can't change these, so they are read-only in Planner.
  */
-export function googleOnlyTasks(list, times) {
+export function googleOnlyTasks(list, times, listId) {
   const open = Object.entries(times || {}).filter(([, t]) => t && !t.done && t.date);
   if (!open.length) return [];
   const byId = new Map();
@@ -161,12 +173,10 @@ export function googleOnlyTasks(list, times) {
   }
   const seen = new Set((list || []).map((x) => `${x.title}\u0000${x.serviceDate || ''}`));
   const matched = (list || []).map((x) => byId.get(x.id) || null).filter(Boolean);
-  const lists = new Set(matched.map((t) => t.list).filter(Boolean));
-  if (!lists.size) {
-    const all = new Set(open.map(([, t]) => t.list));
-    if (all.size !== 1) return [];
-    lists.add([...all][0]);
-  }
+  const lists = new Set();
+  if (listId && open.some(([, t]) => t.list === listId)) lists.add(listId);
+  else for (const t of matched) if (t.list) lists.add(t.list);
+  if (!lists.size) return [];
   const shown = new Set(matched.map((t) => t.series).filter(Boolean));
   const first = new Map();
   for (const [id, t] of open) {
