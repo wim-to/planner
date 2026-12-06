@@ -36,6 +36,7 @@
     <string name="move_down">Nach unten</string>
     <string name="color">Farbe</string>
     <string name="color_default">Kalenderfarbe</string>
+    <string name="color_project">Projektfarbe</string>
 
     <!-- Calendar -->
     <string name="today">Heute</string>

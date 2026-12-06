@@ -90,7 +90,7 @@ export function optimisticAnswer(service, req, d, { tempId, current, now }) {
   if (d.action === 'delete' && service !== 'notion') return null;
   if (service === 'google') {
     if (d.action === 'create') return { status: 'confirmed', organizer: { self: true }, htmlLink: '', ...body, id: body.id, updated: iso };
-    return { ...(current || {}), ...(d.action === 'move' ? {} : body), id: d.target, updated: iso };
+    return { ...mergeBodies(current, d.action === 'move' ? {} : body), id: d.target, updated: iso };
   }
   if (service === 'notion') {
     if (d.action === 'create') return { object: 'page', id: tempId, url: '', archived: false, parent: body.parent, created_time: iso, last_edited_time: iso, properties: readProperties(body.properties) };
@@ -105,6 +105,12 @@ export function optimisticAnswer(service, req, d, { tempId, current, now }) {
 export function mergeBodies(a, b) {
   const out = { ...(a || {}), ...(b || {}) };
   if ((a && a.properties) || (b && b.properties)) out.properties = { ...((a && a.properties) || {}), ...((b && b.properties) || {}) };
+  // Google merges a patch's extendedProperties key by key (an event's Planner project and colour).
+  const ext = (x) => (x && x.extendedProperties) || null;
+  if (ext(a) && ext(b)) {
+    out.extendedProperties = { ...ext(a), ...ext(b) };
+    for (const k of ['private', 'shared']) if (ext(a)[k] || ext(b)[k]) out.extendedProperties[k] = { ...(ext(a)[k] || {}), ...(ext(b)[k] || {}) };
+  }
   return out;
 }
 

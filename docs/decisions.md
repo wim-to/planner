@@ -1746,3 +1746,19 @@ and on the watch is unchanged.
 - **How:** the named colours are written with `#000000` text (Android and Windows/web); a colour of
   your own keeps black or white by contrast. A test on each platform checks that every colour goes
   out with black or white text.
+
+## 2026-12-06: An event's project and colour live on the Google event
+
+Wim: "Is het een idee dat we aan events een optie toevoegen om het toe te wijzen aan een project en
+dat het dan de kleur van dat project aanneemt en dat te koppelen taken gefilterd worden op dat
+project? Trouwens in Google agenda kan je per event de kleur manueel overschrijven, kan je die optie
+toevoegen?" Following his rule that Planner keeps no copies of what a service can't hold, the
+project is written into the event itself (`extendedProperties.private.plannerProject`, private to
+the calendar's owner, invisible in Google Calendar), not into the planning document. The colour is
+Google's own `colorId`, so Google Calendar shows it too. A project without a colour of the event's
+own writes the nearest event colour and marks it as automatic (`plannerAutoColor`), so Planner can
+tell the project's colour from one picked by hand, in Planner or in Google Calendar. Order: own
+colour, then project, then calendar. Before this, Android put Planner's calendar colour above an
+event's own colour and Windows/web ignored the event's colour; both now follow Google Calendar
+(an event's own colour wins).
+

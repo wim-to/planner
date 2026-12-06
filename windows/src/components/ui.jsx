@@ -888,8 +888,10 @@ export const capitalize = (s) =>
 /**
  * A colour from Google Calendar's palette, or any other colour. Shows the current colour. A
  * calendar (`calendar`) gets Google's 24 calendar colours, anything else its 11 event colours.
+ * `custom` = false leaves out "Andere kleur" (an event takes only Google's colours); `fallback`
+ * ({label, color}) offers no colour of its own (''), shown in the colour it then follows.
  */
-export function ColorPicker({ value, onChange, label, calendar = false }) {
+export function ColorPicker({ value, onChange, label, calendar = false, custom = true, fallback = null, disabled = false }) {
     const t = useT();
     const [open, setOpen] = useState(false);
     const [up, setUp] = useState(false);
@@ -922,7 +924,8 @@ export function ColorPicker({ value, onChange, label, calendar = false }) {
                 type="button"
                 ref={btn}
                 className="color-pick"
-                style={{ "--c": value }}
+                style={{ "--c": value || (fallback && fallback.color) }}
+                disabled={disabled}
                 aria-label={label}
                 title={label}
                 aria-haspopup="true"
@@ -956,6 +959,28 @@ export function ColorPicker({ value, onChange, label, calendar = false }) {
                             )}
                         </button>
                     ))}
+                    {fallback && (
+                        <button
+                            type="button"
+                            role="radio"
+                            aria-checked={!value}
+                            className="color-other"
+                            onClick={() => {
+                                onChange("");
+                                setOpen(false);
+                                btn.current?.focus();
+                            }}
+                        >
+                            <span
+                                className="color-dot"
+                                style={{ "--c": fallback.color }}
+                                aria-hidden="true"
+                            />
+                            <span>{fallback.label}</span>
+                            {!value && <Checkmark16Filled />}
+                        </button>
+                    )}
+                    {custom && (
                     <label className="color-other" title={t("color.other")}>
                         <input
                             type="color"
@@ -965,6 +990,7 @@ export function ColorPicker({ value, onChange, label, calendar = false }) {
                         />
                         <span>{t("color.other")}</span>
                     </label>
+                    )}
                 </span>
             )}
         </span>

@@ -1,5 +1,6 @@
 // The calendar: Day / 3 days / Week (time grid) and Month. Events, slots with their tasks,
 // every other event with its linked tasks, loose planned tasks, the now line and the time lane.
+import { eventColor } from "../lib/eventStyle.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
     CalendarLtr16Regular,
@@ -109,7 +110,12 @@ export function useColors() {
                     byName[b.project.toLowerCase()]
                 )
                     return byName[b.project.toLowerCase()].color;
-                return calColor(b.event.calId);
+                // Its own colour, else its project's, else its calendar's (lib/eventStyle.js).
+                return eventColor(
+                    b.event,
+                    (byId[b.event.projectId] || {}).color,
+                    calColor(b.event.calId),
+                );
             },
         };
     }, [settings, calColor]);

@@ -77,10 +77,19 @@ fun googleColorLabel(key: String): Int = when (key) {
 /**
  * Google Calendar's colours as swatches (named for screen readers), and "Andere kleur" for any
  * colour by hue or hex code: a [calendar] gets Google's 24 calendar colours, anything else its 11
- * event colours. [allowDefault] offers the calendar's own colour (null).
+ * event colours. [allowDefault] offers the calendar's own colour (null), named [defaultLabel] when
+ * given. [allowCustom] = false leaves out "Andere kleur" (an event takes only Google's colours).
  */
 @Composable
-fun ColorPicker(current: String?, onPick: (String?) -> Unit, onDismiss: () -> Unit, allowDefault: Boolean = true, calendar: Boolean = false) {
+fun ColorPicker(
+    current: String?,
+    onPick: (String?) -> Unit,
+    onDismiss: () -> Unit,
+    allowDefault: Boolean = true,
+    calendar: Boolean = false,
+    allowCustom: Boolean = true,
+    defaultLabel: String? = null,
+) {
     val palette = if (calendar) SettingsCodec.CALENDAR_COLORS.map { it.key to it.color } else SettingsCodec.GOOGLE_COLORS
     val known = palette.any { it.second.equals(current, true) }
     var custom by remember { mutableStateOf(current != null && !known) }
@@ -92,7 +101,7 @@ fun ColorPicker(current: String?, onPick: (String?) -> Unit, onDismiss: () -> Un
         onDismiss = onDismiss,
         primary = when {
             custom -> PanelAction(stringResource(R.string.action_ok), enabled = valid) { onPick(hex) }
-            allowDefault -> PanelAction(stringResource(R.string.color_default)) { onPick(null) }
+            allowDefault -> PanelAction(defaultLabel ?: stringResource(R.string.color_default)) { onPick(null) }
             else -> null
         },
     ) {
@@ -103,13 +112,13 @@ fun ColorPicker(current: String?, onPick: (String?) -> Unit, onDismiss: () -> Un
                     Swatch(hexColor(c), !custom && c.equals(current, true), name) { onPick(c) }
                 }
             }
-            if (!custom) {
+            if (!custom && allowCustom) {
                 TextButton(onClick = { custom = true }, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding) {
                     Icon(Icons.Outlined.Palette, null, Modifier.size(ButtonDefaults.IconSize))
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text(stringResource(R.string.color_custom))
                 }
-            } else {
+            } else if (custom) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ColorDot(if (valid) hexColor(hex) else MaterialTheme.colorScheme.outline, size = 32)
                     Spacer(Modifier.width(12.dp))
