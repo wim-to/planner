@@ -1,0 +1,77 @@
+package to.wim.planner.wear.tiles
+
+import androidx.wear.protolayout.layout.column
+import androidx.wear.protolayout.material3.ButtonDefaults.filledTonalButtonColors
+import androidx.wear.protolayout.material3.MaterialScope
+import androidx.wear.protolayout.material3.Typography
+import androidx.wear.protolayout.material3.button
+import androidx.wear.protolayout.material3.icon
+import androidx.wear.protolayout.material3.primaryLayout
+import androidx.wear.protolayout.material3.text
+import androidx.wear.protolayout.material3.textEdgeButton
+import androidx.wear.protolayout.layout.androidImageResource
+import androidx.wear.protolayout.layout.imageResource
+import androidx.wear.protolayout.types.layoutString
+import androidx.wear.protolayout.DimensionBuilders.expand
+import androidx.wear.tiles.Material3TileService
+import androidx.wear.tiles.RequestBuilders.TileRequest
+import androidx.wear.tiles.TileBuilders.Tile
+import to.wim.planner.wear.MainActivity
+import to.wim.planner.wear.R
+import to.wim.planner.wear.WatchStore
+import to.wim.planner.watch.WatchStart
+
+/** Timer tile: the running timer with Stoppen, or the first things to start a timer on. */
+class TimerTile : Material3TileService() {
+    override suspend fun MaterialScope.tileResponse(requestParams: TileRequest): Tile {
+        val ctx = this@TimerTile
+        val snap = WatchStore.current(ctx)
+        val running = snap?.running
+        val layout = if (running != null) {
+            primaryLayout(
+                titleSlot = { text((running.project ?: getString(R.string.timer)).layoutString) },
+                mainSlot = {
+                    column(
+                        text(running.title.layoutString, typography = Typography.TITLE_MEDIUM, maxLines = 2),
+                        text(getString(R.string.since, ctx.clock(running.start)).layoutString, typography = Typography.BODY_MEDIUM, color = colorScheme.onSurfaceVariant),
+                    )
+                },
+                bottomSlot = {
+                    textEdgeButton(
+                        onClick = ctx.open("stop", MainActivity.SCREEN_TIMER, if (running.stopOnPhone) null else MainActivity.ACTION_STOP),
+                    ) { text(getString(R.string.timer_stop).layoutString) }
+                },
+            )
+        } else {
+            val starts = snap?.starts.orEmpty().take(2)
+            primaryLayout(
+                titleSlot = { text(getString(R.string.timer_start).layoutString) },
+                mainSlot = {
+                    if (starts.isEmpty()) {
+                        text(getString(if (snap == null) R.string.open_phone else R.string.nothing_to_start).layoutString, maxLines = 3)
+                    } else {
+                        column(
+                            *starts.mapIndexed { i, s ->
+                                button(
+                                    onClick = ctx.open("start$i", MainActivity.SCREEN_TIMER, MainActivity.start(s.kind, s.id)),
+                                    labelContent = { text(s.title.layoutString) },
+                                    secondaryLabelContent = s.project?.let { p -> { text(p.layoutString) } },
+                                    iconContent = {
+                                        icon(imageResource(androidImageResource(if (s.kind == WatchStart.TASK) R.drawable.ic_notify_task else R.drawable.ic_w_play)))
+                                    },
+                                    width = expand(),
+                                    colors = filledTonalButtonColors(),
+                                )
+                            }.toTypedArray(),
+                            width = expand(),
+                        )
+                    }
+                },
+                bottomSlot = {
+                    textEdgeButton(onClick = ctx.open("all", MainActivity.SCREEN_START)) { text(getString(R.string.more).layoutString) }
+                },
+            )
+        }
+        return single(layout, if (running != null) 5 else 30)
+    }
+}

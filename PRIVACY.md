@@ -85,6 +85,21 @@ Permissions:
 - **Run at startup** (`RECEIVE_BOOT_COMPLETED`): to schedule the reminders and the background refresh again after the phone restarts.
 - **Calendar** (`READ_CALENDAR`, read only): asked only when you turn on "Calendars on this phone". You can refuse it; Planner then shows only your Google calendars.
 
+## Wear OS watch (optional)
+
+The watch app only works next to Planner on your phone. It never goes online itself and has no
+sign-in.
+
+- **Between phone and watch:** the phone sends the watch what it shows (the coming three days of
+  your calendar, the tasks in Taken, the running timer and today's time entries) over Wear OS's own
+  connection between paired devices (Google Play services' Data Layer). A tap on the watch
+  (start or stop a timer, tick off a task) goes back to the phone the same way, and the phone does
+  the change at the service. Nothing goes through Planner's server or any other server for this.
+- **Stored on the watch:** a copy of what the phone last sent, so the watch shows it at once. It is
+  never backed up or transferred, and uninstalling the watch app deletes it.
+- **Permission on the watch:** **Notifications**, to show the running timer on the watch face. You
+  can refuse it; the app, tiles and complications work without.
+
 If this changes, this file will be updated **before** the change is released.
 
 Questions: open an issue at https://github.com/wimvdon/planner/issues.

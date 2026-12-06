@@ -1672,3 +1672,34 @@ must be in the option). Up to 8 options stay as they were: on Windows/web the sy
 select (its look and keyboard), so only lists that need it change. A long list on Windows/web
 opens the multi-select's menu, which gained the same search. No new dependency. Rule tests
 (`select.rule.test.js`, `UiRulesTest`) fail when a screen builds its own dropdown again.
+
+## 2026-12-06: A Wear OS watch app
+
+Wim approved the mockups ("Ziet er goed uit") and the Play services Data Layer library
+("Bibliotheek is ok"). The watch app lives in `android/wear` as a second module of the Android
+project; it is not on the Play Store and is installed from the release with adb (installation.md).
+- **Same application ID and signing key as the phone app** (`to.wim.planner`, `.debug` for debug
+  builds). The Wear OS Data Layer only connects a phone and a watch app that share both; never
+  change either. Debug builds pair only within one CI run (each run's own debug key).
+- **The phone does everything with the services.** The watch has no network access, no sign-in
+  and no Planner server calls: the phone sends a snapshot (a DataItem at `/planner/snapshot`,
+  rebuilt with the widgets and sent only when it changed) and runs the watch's taps (messages at
+  `/planner/action`, answered at `/planner/result`) with the same code as the phone's own buttons.
+  So nothing new goes online and the network rules in CLAUDE.md are unchanged.
+- **What phone and watch say** is in `android/shared` (`WatchModel.kt`, kotlinx.serialization
+  JSON), compiled into both apps through a shared source folder rather than a third module.
+  Unknown fields are ignored, so an older watch keeps working with a newer phone.
+- **Ticking off a task on the watch asks first**, as on every other device (Wim, 2026-12-06).
+  Starting a timer while one runs asks "Timer wisselen?". A timer that needs a field filled in
+  (a required description, an opdracht) answers "Rond af op je telefoon".
+- **Versions:** worked out once in the root `build.gradle.kts`, so the phone and the watch app of a
+  release have the same version; the release adds `Planner-Watch-x.y.z.apk` and its mapping file.
+- **New dependencies:** `com.google.android.gms:play-services-wearable` (the Data Layer, in both
+  apps; approved by Wim) and, in the watch app only, the AndroidX Wear libraries: Wear Compose
+  Material 3, foundation and navigation (the app's screens), Tiles and ProtoLayout Material 3
+  (tiles), Watch Face Complications data source (complications) and Wear Ongoing (the running
+  timer on the watch face). All are Google's own, actively maintained libraries for Wear OS; there
+  is no other way to make tiles or complications.
+- Minimum Wear OS 3 (Android 11, API 30), the oldest version Google still updates watches to.
+- The phone's own timer notification is not bridged to the watch (Android doesn't bridge ongoing
+  notifications), so the watch shows its own ongoing notification while a timer runs.

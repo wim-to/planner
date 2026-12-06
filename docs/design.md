@@ -261,3 +261,15 @@ switch on Android 12+ (device-only, off by default).
 - Tijd without a project that keeps time shows the empty state (`EmptyState`) with a button to Settings.
 - Widgets use the phone's Material You colours on Android 12+ (the app's own light and dark schemes before that) on a rounded, wallpaper-tinted background.
 - Where connected buttons get less than 112dp each (scaled with the text size: a three-way choice with large text), they use 8dp side padding and the chosen one shows only its fill, without the check, so a word never breaks in the middle ("Syst-em" before 2026-12-05).
+
+### Planner on a Wear OS watch
+
+- Material 3 Expressive for Wear OS (Wear Compose Material 3, ProtoLayout Material 3 for tiles),
+  dark only: black background, Planner's blue from seed #2b5bb5 (primary #B0C6FF, container
+  #2F4A7E), as on the mockups canvas (slug bd008190).
+- Round screens first: lists scale at the edges (TransformingLazyColumn), the main action of a
+  screen is the edge button at the bottom (Starten, Stoppen), headers are short list headers.
+- Kalender, Taken and Tijd are three pages with a page indicator, the watch's version of tabs.
+- A project's or calendar's colour shows as a dot; no question-word labels and no help text.
+- Yes/no questions (Taak voltooien?, Timer wisselen?) are Wear's alert dialog with ✓ and ✕; what the
+  phone answered shows as Wear's short confirmation (success or failure), never as a form.

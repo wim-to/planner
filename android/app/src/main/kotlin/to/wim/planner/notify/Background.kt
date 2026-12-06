@@ -17,6 +17,7 @@ import to.wim.planner.data.model.ServiceHooks
 import to.wim.planner.data.model.TogglHookTarget
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.ui.components.hexColor
+import to.wim.planner.watch.WatchSync
 import to.wim.planner.widget.Widgets
 import java.time.ZoneId
 
@@ -73,6 +74,7 @@ object Background {
         val canTime = NewKinds.canTrackTime(settings.projects, { app.accounts.isConnected(Service.NOTION, it) }, { app.accounts.isConnected(Service.TOGGL, it) })
         Shortcuts.update(app, running = run != null, canTime = canTime)
         Widgets.updateAll(app)
+        WatchSync.push(app)
     }
 
     /**
@@ -119,14 +121,17 @@ object Background {
         runCatching { hooks.ensure(targets) }
     }
 
-    /** Stop from the notification. An opdracht that cannot be chosen alone sends the user to the app. */
-    suspend fun stopTimer(app: PlannerApp, entryId: String) {
+    /** How a stop from the notification or the watch ended. */
+    enum class Stop { STOPPED, ON_PHONE, FAILED, GONE }
+
+    /** Stop from the notification or the watch. An opdracht that cannot be chosen alone sends the user to the app. */
+    suspend fun stopTimer(app: PlannerApp, entryId: String): Stop {
         app.ensureStarted()
         val repo = app.repository
         val entry = repo.state.value.data.entries.firstOrNull { it.id == entryId && it.running }
         if (entry == null) {
             Notifications.hideTimer(app)
-            return
+            return Stop.GONE
         }
         val settings = repo.settings.value
         val cfg = settings.project(entry.projectId)?.time
@@ -136,7 +141,7 @@ object Background {
             val needsDescription = cfg?.descriptionRequired == true && entry.description.isBlank()
             problem = entry.id to app.getString(if (needsDescription) R.string.timer_needs_description else R.string.timer_needs_fields)
             Notifications.showTimer(app, entry, projectName, problem?.second, stopOpensApp = true)
-            return
+            return Stop.ON_PHONE
         }
         var opdracht: String? = null
         if (cfg?.opdracht != null && entry.opdrachtIds.isEmpty()) {
@@ -146,15 +151,17 @@ object Background {
             if (opdracht == null && options.isNotEmpty()) {
                 problem = entry.id to app.getString(R.string.timer_needs_opdracht)
                 Notifications.showTimer(app, entry, projectName, problem?.second)
-                return
+                return Stop.ON_PHONE
             }
         }
-        if (repo.stopTimer(entry, opdracht)) {
+        return if (repo.stopTimer(entry, opdracht)) {
             problem = null
             Notifications.hideTimer(app)
+            Stop.STOPPED
         } else {
             problem = entry.id to app.getString(R.string.timer_stop_failed)
             Notifications.showTimer(app, entry, projectName, problem?.second)
+            Stop.FAILED
         }
     }
 }

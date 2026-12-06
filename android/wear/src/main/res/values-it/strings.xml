@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_calendar">Calendario</string>
+    <string name="tab_tasks">Attività</string>
+    <string name="tab_time">Tempo</string>
+    <string name="timer">Timer</string>
+    <string name="timer_start">Avvia timer</string>
+    <string name="timer_stop">Ferma</string>
+    <string name="timer_switch_title">Cambiare timer?</string>
+    <string name="timer_switch_body">«%1$s» è in corso. Fermarlo e avviare «%2$s»?</string>
+    <string name="start">Avvia</string>
+    <string name="complete">Completa</string>
+    <string name="complete_title">Completare l’attività?</string>
+    <string name="done_completed">Attività completata</string>
+    <string name="done_started">Timer avviato</string>
+    <string name="done_stopped">Timer fermato</string>
+    <string name="problem_on_phone">Completa sul telefono</string>
+    <string name="problem_failed">Non è riuscito</string>
+    <string name="problem_gone">Non più trovato</string>
+    <string name="problem_unreachable">Telefono non raggiungibile</string>
+    <string name="open_phone">Apri Planner sul telefono</string>
+    <string name="nothing_planned">Niente in programma</string>
+    <string name="no_tasks">Nessuna attività</string>
+    <string name="nothing_to_start">Niente da avviare</string>
+    <string name="no_timer">Nessun timer</string>
+    <string name="today">Oggi</string>
+    <string name="tomorrow">Domani</string>
+    <string name="all_day">Tutto il giorno</string>
+    <string name="now_until">Ora, fino alle %1$s</string>
+    <string name="since">Dalle %1$s</string>
+    <string name="worked_today">Oggi %1$s</string>
+    <string name="more">Altro</string>
+    <string name="deadline">Scadenza %1$s</string>
+    <string name="tile_next">Prossimo appuntamento</string>
+    <string name="tile_tasks">Attività di oggi</string>
+    <string name="channel_timer">Timer</string>
+    <string name="group_late">In ritardo</string>
+    <string name="group_today">Oggi</string>
+    <string name="group_tomorrow">Domani</string>
+    <string name="group_rest_of_week">Resto della settimana</string>
+    <string name="group_next_week">Settimana prossima</string>
+    <string name="group_week_after">Tra due settimane</string>
+    <string name="group_rest_of_month">Resto del mese</string>
+    <string name="group_next_month">Mese prossimo</string>
+    <string name="group_later">Più avanti</string>
+    <string name="group_none">Senza scadenza</string>
+    <string name="group_done">Completate</string>
+    <plurals name="tasks_today">
+        <item quantity="one">%d attività oggi</item>
+        <item quantity="many">%d attività oggi</item>
+        <item quantity="other">%d attività oggi</item>
+    </plurals>
+    <plurals name="tasks_count">
+        <item quantity="one">%d attività</item>
+        <item quantity="many">%d attività</item>
+        <item quantity="other">%d attività</item>
+    </plurals>
+</resources>

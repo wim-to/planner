@@ -299,6 +299,7 @@ jobs:
           args=()
           if [ "$PUBLISH" = "true" ]; then args=(-PappVersionName="$VERSION" -PappVersionCode="$CODE"); fi
           base="$(./gradlew -q :app:printApkBaseName "${args[@]}")"
+          wbase="$(./gradlew -q :wear:printApkBaseName "${args[@]}")"
           mkdir -p dist
           if [ "$SIGNED" = "true" ]; then
             ./gradlew assembleRelease "${args[@]}"
@@ -310,10 +311,16 @@ jobs:
             "$apksigner" verify "$apk"
             # The certificate fingerprint is public; it must stay the same for every release.
             "$apksigner" verify --print-certs "$apk" | grep -E 'certificate (DN|SHA-256 digest)' || true
+            # The watch app, signed with the same key: Wear OS only pairs it with this phone app then.
+            watch="dist/$wbase.apk"
+            cp wear/build/outputs/apk/release/wear-release.apk "$watch"
+            cp wear/build/outputs/mapping/release/mapping.txt "dist/$wbase-mapping.txt"
+            "$apksigner" verify "$watch"
           else
             ./gradlew assembleDebug "${args[@]}"
             apk="dist/$base-debug.apk"
             cp app/build/outputs/apk/debug/app-debug.apk "$apk"
+            cp wear/build/outputs/apk/debug/wear-debug.apk "dist/$wbase-debug.apk"
           fi
           echo "apk=$apk" >> "$GITHUB_OUTPUT"
           echo "### Built \`$(basename "$apk")\`" >> "$GITHUB_STEP_SUMMARY"

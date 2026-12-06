@@ -137,3 +137,39 @@ Every widget shows the coming days whatever the app has open (see "The coming da
 `res/xml/backup_rules.xml` and `data_extraction_rules.xml` include only `planner_settings`
 (`BackupRulesTest` checks this). The `calsync` key and any other key Android does not use are kept
 when it saves the settings document.
+
+## Watch (Wear OS)
+
+A second app in `android/wear`, for a watch paired with the phone. It never goes online: the phone
+does every call and the watch only shows what the phone sent and asks the phone to do things
+(docs/decisions.md, 2026-12-06).
+
+**Phone side** (`app/…/watch/`):
+- `WatchSync.push` builds a `WatchSnapshot` (`data/model/WatchData.kt`, plain logic) from the
+  repository with the coming days, Taken's own filter on this phone, the running timer, today's
+  entries and what "Timer starten" offers, and puts it in the Data Layer at `/planner/snapshot`.
+  It runs with `Background.update` (whenever the widgets are redrawn) and only sends when the
+  content changed.
+- `WatchListener` receives the watch's messages at `/planner/action`: start a timer (on a task or
+  again on an entry; `switch` stops the running one first), stop it, tick a task off, or send a
+  fresh snapshot. `WatchActions` does them with the phone's own code (`Background.stopTimer`,
+  `startTimer`, `completeTask`) and answers at `/planner/result`: ok, `on_phone` (something must
+  be filled in on the phone), `failed` or `gone`.
+- The phone app declares the capability `planner_phone` (`res/values/wear.xml`), so the watch can
+  find it.
+
+**Watch side** (`wear/`):
+- `WatchStore` keeps the last snapshot in memory and in a file, so the app, tiles and
+  complications show it at once; `PhoneListener` receives snapshots and answers, also while the
+  app is closed. Opening the app asks the phone for a fresh snapshot.
+- The app: Kalender, Taken and Tijd as three pages to swipe, as the phone's tabs. A task opens
+  with its project, planning, deadline and status; **Voltooien** asks "Taak voltooien?" first,
+  **Starten** (edge button) starts a timer and asks "Timer wisselen?" when one runs. An
+  appointment or time slot opens with its time, place and tasks. The timer screen shows the time
+  so far, a ring for the task's planned time and **Stoppen**.
+- Tiles: Timer (the running timer with Stoppen, or the first two things to start), Volgende
+  afspraak, Taken vandaag. Complications: the timer (counting up; as a ring for the planned time),
+  the next appointment, the number of tasks for today.
+- While a timer runs, an ongoing notification shows it on the watch face (Wear OS's ongoing
+  activity). The phone's own timer notification stays on the phone; reminders reach the watch as
+  every phone notification does.
