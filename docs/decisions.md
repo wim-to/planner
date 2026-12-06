@@ -1819,6 +1819,21 @@ event's own colour and Windows/web ignored the event's colour; both now follow G
 - **Rejected:** a separate watch palette from seed #2b5bb5 (looked like another app), and the
   watch's own language (Planner on the phone may be set to another language than the watch).
 
+## 2026-12-06: A sync never brings back a task deleted or ticked off in Planner
+
+- **What:** the apps keep the task changes made in Planner for 10 minutes and lay them over every
+  load: deleted or ticked-off tasks stay away, changed ones stay as changed, for loads that started
+  before the change and for any load in the 2 minutes after it. A Google task deleted or ticked off
+  is marked done in the Google Tasks times read last. Android `TaskEdits`, Windows and the website
+  `lib/taskEdits.js`. A failed delete or tick now puts the task back in the list on Android (it
+  stayed hidden until the next sync).
+- **Why:** Wim (2026-12-06, Android): "Ik verwijderde net een taak, dan syncte hij en dan kwam de
+  taak weer even terug tot ik opnieuw syncte." A load already running, Notion's query catching up
+  later, and Google's times read up to 5 minutes before could each bring it back.
+- **Rejected:** only loads that started before the change (as `EventEdits` does for events): a load
+  started just after the delete still got Notion's old answer. A longer window: a page restored from
+  Notion's trash should show again soon.
+
 ## 2026-12-06: The repository moved to wim-to/planner
 
 The owner moved the repository from `wimvdon/planner` to **`wim-to/planner`**. Releases are

@@ -347,6 +347,12 @@ object GtaskTimes {
             }
     }
 
+    /** [tasks] with the task [rawId] (the Tasks API's id, or the sync service's) done: deleted or ticked off in Planner. */
+    fun withDone(tasks: Map<String, GttEntry>, rawId: String): Map<String, GttEntry> {
+        if (tasks.values.none { (it.id == rawId || it.raw == rawId) && !it.done }) return tasks
+        return tasks.mapValues { (_, t) -> if (t.id == rawId || t.raw == rawId) t.copy(done = true) else t }
+    }
+
     fun counts(tasks: Map<String, GttEntry>): GttCounts {
         val open = tasks.values.filter { !it.done }
         return GttCounts(open.size, open.count { it.time != null }, open.count { it.recurring })
