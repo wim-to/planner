@@ -2,9 +2,6 @@
 <!-- The watch app's text. Shared wording with the phone app where it means the same (CLAUDE.md). -->
 <resources>
     <string name="app_name" translatable="false">Planner</string>
-    <string name="tab_calendar">Calendar</string>
-    <string name="tab_tasks">Tasks</string>
-    <string name="tab_time">Time</string>
     <string name="timer">Timer</string>
     <string name="timer_start">Start timer</string>
     <string name="timer_stop">Stop</string>

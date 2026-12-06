@@ -46,35 +46,39 @@
             </intent-filter>
         </service>
 
+        <!-- Tiles: the preview is what the tile picker shows (drawn by /mnt/project-files/wear-os/tile-previews/gen.mjs, language-neutral). -->
         <service
             android:name=".tiles.TimerTile"
             android:exported="true"
+            android:icon="@drawable/ic_w_timer"
             android:label="@string/timer"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
                 <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
             </intent-filter>
-            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/ic_w_timer" />
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/tile_preview_timer" />
         </service>
         <service
             android:name=".tiles.NextTile"
             android:exported="true"
+            android:icon="@drawable/ic_notify_event"
             android:label="@string/tile_next"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
                 <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
             </intent-filter>
-            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/ic_notify_event" />
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/tile_preview_next" />
         </service>
         <service
             android:name=".tiles.TasksTile"
             android:exported="true"
+            android:icon="@drawable/ic_notify_task"
             android:label="@string/tile_tasks"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
                 <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
             </intent-filter>
-            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/ic_notify_task" />
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/tile_preview_tasks" />
         </service>
 
         <service

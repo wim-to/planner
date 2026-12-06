@@ -1,7 +1,6 @@
 package to.wim.planner.wear.tiles
 
 import androidx.wear.protolayout.DimensionBuilders.expand
-import androidx.wear.protolayout.layout.column
 import androidx.wear.protolayout.material3.ButtonDefaults.filledTonalButtonColors
 import androidx.wear.protolayout.material3.MaterialScope
 import androidx.wear.protolayout.material3.button
@@ -33,17 +32,18 @@ class TasksTile : Material3TileService() {
                 if (tasks.isEmpty()) {
                     text(getString(if (snap == null) R.string.open_phone else R.string.no_tasks).layoutString, maxLines = 3)
                 } else {
-                    column(
-                        *tasks.take(2).mapIndexed { i, t ->
+                    val shown = tasks.take(rows())
+                    stack(
+                        shown.mapIndexed { i, t ->
                             button(
                                 onClick = ctx.open("task$i", MainActivity.task(t.id)),
-                                labelContent = { text(t.title.layoutString) },
-                                secondaryLabelContent = t.project?.let { p -> { text(p.layoutString) } },
+                                labelContent = { text(t.title.layoutString, maxLines = if (shown.size == 1) 2 else 1) },
+                                secondaryLabelContent = t.project?.let { p -> { text(p.layoutString, maxLines = 1) } },
                                 width = expand(),
+                                height = expand(),
                                 colors = filledTonalButtonColors(),
                             )
-                        }.toTypedArray(),
-                        width = expand(),
+                        },
                     )
                 }
             },

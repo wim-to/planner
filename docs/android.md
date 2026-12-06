@@ -167,7 +167,7 @@ does every call and the watch only shows what the phone sent and asks the phone 
   **Starten** (edge button) starts a timer and asks "Timer wisselen?" when one runs. An
   appointment or time slot opens with its time, place and tasks. The timer screen shows the time
   so far, a ring for the task's planned time and **Stoppen**.
-- Tiles: Timer (the running timer with Stoppen, or the first two things to start), Volgende
+- Tiles: Timer (the running timer with Stoppen, or the first one or two things to start, by screen size), Volgende
   afspraak, Taken vandaag. Complications: the timer (counting up; as a ring for the planned time),
   the next appointment, the number of tasks for today.
 - While a timer runs, an ongoing notification shows it on the watch face (Wear OS's ongoing

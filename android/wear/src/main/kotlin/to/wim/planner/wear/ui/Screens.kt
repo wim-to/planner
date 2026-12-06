@@ -15,9 +15,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -27,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.foundation.pager.HorizontalPager
@@ -41,7 +45,13 @@ import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.foundation.ScrollInfoProvider
+import androidx.wear.compose.material3.SurfaceTransformation
+import androidx.wear.compose.material3.Card
+import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.lazy.TransformationSpec
+import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.transformedHeight
 import androidx.wear.compose.material3.TitleCard
 import java.time.Instant
 import java.time.LocalDate
@@ -86,6 +96,19 @@ private fun dayLabel(date: String): String {
     }
 }
 
+/** A day in the calendar list as Google's watch calendar writes it: "Vandaag zo 6", "Morgen ma 7", "di 8 dec". */
+@Composable
+private fun dayHeader(date: String): String {
+    val day = runCatching { LocalDate.parse(date) }.getOrNull() ?: return date
+    val today = LocalDate.now(ZoneId.systemDefault())
+    val locale = LocalConfiguration.current.locales[0]
+    return when (day) {
+        today -> "${stringResource(R.string.today)} ${day.format(DateTimeFormatter.ofPattern("EEE d", locale))}"
+        today.plusDays(1) -> "${stringResource(R.string.tomorrow)} ${day.format(DateTimeFormatter.ofPattern("EEE d", locale))}"
+        else -> day.format(DateTimeFormatter.ofPattern("EEE d MMM", locale))
+    }
+}
+
 @Composable
 private fun groupLabel(group: String): String = stringResource(
     when (group) {
@@ -110,17 +133,83 @@ private fun Dot(hex: String?) {
     Box(Modifier.size(10.dp).background(color, CircleShape))
 }
 
-/** A list screen with the scroll indicator and, when given, an edge button. */
+/** The list's scroll morph: items shrink and round off near the top and bottom edge of a round screen. */
+private val LocalSpec = staticCompositionLocalOf<TransformationSpec?> { null }
+
+/** Full width, with the height the morph gives this item at its place on screen. */
+@Composable
+private fun TransformingLazyColumnItemScope.fit(): Modifier =
+    LocalSpec.current?.let { Modifier.fillMaxWidth().transformedHeight(this, it) } ?: Modifier.fillMaxWidth()
+
+/** The card's or button's shape morphing with the scroll, so nothing is cut off by the round edge. */
+@Composable
+private fun TransformingLazyColumnItemScope.morph(): SurfaceTransformation? = LocalSpec.current?.let { SurfaceTransformation(it) }
+
+/** [fraction] of the screen's width, for side room that grows with the watch. */
+@Composable
+private fun screenWidthFraction(fraction: Float) = (LocalConfiguration.current.screenWidthDp * fraction).dp
+
+/** Side room for plain text in a list, so lines near the top and bottom stay inside the round screen. */
+@Composable
+private fun textPadding(): Modifier = Modifier.fillMaxWidth().padding(horizontal = screenWidthFraction(0.12f))
+
+/** A detail page's title: centred, with the extra side room a title right under the time needs. */
+private fun TransformingLazyColumnScope.title(text: String) {
+    item {
+        Text(
+            text,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = screenWidthFraction(0.12f)),
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** A line under a detail page's title. */
+private fun TransformingLazyColumnScope.line(text: String, maxLines: Int = 2, color: @Composable () -> Color = { MaterialTheme.colorScheme.onSurfaceVariant }) {
+    item {
+        Text(text, modifier = textPadding(), textAlign = TextAlign.Center, color = color(), maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * An appointment or a time entry as a card tinted with its calendar's or project's colour, the time
+ * on top, as Google's watch calendar shows them. [onClick] null: not tappable.
+ */
+@Composable
+private fun TransformingLazyColumnItemScope.EventCard(time: String, title: String, extra: String?, hex: String?, onClick: (() -> Unit)?) {
+    val accent = WatchView.color(hex)?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
+    Card(
+        onClick = onClick ?: {},
+        enabled = onClick != null,
+        modifier = fit(),
+        transformation = morph(),
+        colors = CardDefaults.cardColors(
+            containerColor = lerp(MaterialTheme.colorScheme.surfaceContainer, accent, 0.28f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Text(time, style = MaterialTheme.typography.labelMedium, color = lerp(accent, Color.White, 0.35f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        extra?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
+/** A list screen with the time on top, the scroll indicator and, when given, an edge button. */
 @Composable
 private fun ListScreen(edge: (@Composable () -> Unit)? = null, content: TransformingLazyColumnScope.() -> Unit) {
     val state = rememberTransformingLazyColumnState()
-    if (edge != null) {
-        ScreenScaffold(scrollState = state, edgeButton = { edge() }) { padding ->
-            TransformingLazyColumn(state = state, contentPadding = padding, modifier = Modifier.fillMaxSize(), content = content)
-        }
-    } else {
-        ScreenScaffold(scrollState = state) { padding ->
-            TransformingLazyColumn(state = state, contentPadding = padding, modifier = Modifier.fillMaxSize(), content = content)
+    CompositionLocalProvider(LocalSpec provides rememberTransformationSpec()) {
+        if (edge != null) {
+            ScreenScaffold(scrollState = state, edgeButton = { edge() }) { padding ->
+                TransformingLazyColumn(state = state, contentPadding = padding, modifier = Modifier.fillMaxSize(), content = content)
+            }
+        } else {
+            ScreenScaffold(scrollState = state) { padding ->
+                TransformingLazyColumn(state = state, contentPadding = padding, modifier = Modifier.fillMaxSize(), content = content)
+            }
         }
     }
 }
@@ -141,10 +230,11 @@ private fun TransformingLazyColumnScope.note(res: Int) {
 }
 
 @Composable
-private fun TaskButton(task: WatchTask, onClick: () -> Unit) {
+private fun TransformingLazyColumnItemScope.TaskButton(task: WatchTask, onClick: () -> Unit) {
     Button(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = fit(),
+        transformation = morph(),
         colors = ButtonDefaults.filledTonalButtonColors(),
         icon = { Dot(task.color) },
         secondaryLabel = task.project?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
@@ -173,30 +263,20 @@ fun HomePager(snapshot: WatchSnapshot?, page: MutableIntState, open: (String) ->
 private fun CalendarPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
     val tasks = snapshot?.tasks.orEmpty().associateBy { it.id }
     ListScreen {
-        header { stringResource(R.string.tab_calendar) }
         when {
             snapshot == null || !snapshot.signedIn -> note(R.string.open_phone)
             snapshot.days.all { it.items.isEmpty() } -> note(R.string.nothing_planned)
         }
         snapshot?.days.orEmpty().filter { it.items.isNotEmpty() }.forEach { day ->
-            header { dayLabel(day.date) }
+            header { dayHeader(day.date) }
             day.items.forEach { item ->
                 item {
-                    val title = item.taskId?.let { tasks[it]?.title } ?: item.title
-                    TitleCard(
+                    EventCard(
+                        time = span(item),
+                        title = item.taskId?.let { tasks[it]?.title } ?: item.title,
+                        extra = listOfNotNull(item.place, item.taskIds.size.takeIf { it > 0 }?.let { n -> pluralTasks(n) }).joinToString(" · ").ifEmpty { null },
+                        hex = item.color,
                         onClick = { open(item.taskId?.let { Routes.task(it) } ?: Routes.item(item.key)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                        subtitle = {
-                            val extra = listOfNotNull(item.place, item.taskIds.size.takeIf { it > 0 }?.let { n -> pluralTasks(n) })
-                            Text(
-                                (listOf(span(item)) + extra).joinToString(" · "),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        time = { Dot(item.color) },
                     )
                 }
             }
@@ -211,7 +291,6 @@ private fun pluralTasks(n: Int): String = LocalResources.current.getQuantityStri
 private fun TasksPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
     val tasks = snapshot?.tasks.orEmpty().associateBy { it.id }
     ListScreen {
-        header { stringResource(R.string.tab_tasks) }
         when {
             snapshot == null || !snapshot.signedIn -> note(R.string.open_phone)
             snapshot.groups.all { it.ids.isEmpty() } -> note(R.string.no_tasks)
@@ -239,46 +318,31 @@ private fun TimePage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
             }
         },
     ) {
-        header { stringResource(R.string.tab_time) }
         if (snapshot == null || !snapshot.signedIn) note(R.string.open_phone)
+        if (snapshot != null) {
+            val worked = snapshot.workedMinutes * 60_000 + (running?.let { now - it.start } ?: 0)
+            header { stringResource(R.string.worked_today, WatchView.hm(worked)) }
+        }
         if (running != null) {
             item {
                 Button(
                     onClick = { open(Routes.TIMER) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = fit(),
+                    transformation = morph(),
                     icon = { Dot(running.color) },
                     secondaryLabel = { Text(WatchView.hm(now - running.start)) },
                     label = { Text(running.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 )
             }
         }
-        if (snapshot != null) {
-            val worked = snapshot.workedMinutes * 60_000 + (running?.let { now - it.start } ?: 0)
-            item {
-                Text(
-                    stringResource(R.string.worked_today, WatchView.hm(worked)),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-        }
         snapshot?.entries.orEmpty().forEach { entry ->
             item {
-                TitleCard(
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier.fillMaxWidth(),
-                    title = { Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    subtitle = {
-                        Text(
-                            "${clock(entry.start)} – ${clock(entry.end)}" + (entry.project?.let { " · $it" } ?: ""),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
-                    time = { Dot(entry.color) },
+                EventCard(
+                    time = "${clock(entry.start)} – ${clock(entry.end)}",
+                    title = entry.title,
+                    extra = entry.project,
+                    hex = entry.color,
+                    onClick = null,
                 )
             }
         }
@@ -303,52 +367,27 @@ fun TaskScreen(snapshot: WatchSnapshot?, id: String, phone: Phone) {
             note(R.string.problem_gone)
             return@ListScreen
         }
-        item {
-            Text(
-                task.title,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
-        task.project?.let { project ->
-            item {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(project, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        task.planStart?.let { start ->
-            item {
-                Text(
-                    planText(start, task.planEnd, task.planAllDay),
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        title(task.title)
+        task.project?.let { line(it, maxLines = 1) }
+        task.planStart?.let { start -> item { Text(planText(start, task.planEnd, task.planAllDay), modifier = textPadding(), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
         task.deadline?.let { deadline ->
             item {
                 Text(
                     stringResource(R.string.deadline, dayLabel(deadline)),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = textPadding(),
                     textAlign = TextAlign.Center,
                     color = if (task.late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        task.status?.let { status ->
-            item {
-                Text(status, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.tertiary)
-            }
-        }
+        task.status?.let { line(it) { MaterialTheme.colorScheme.tertiary } }
         if (task.canComplete) {
             item {
                 Button(
                     onClick = { phone.completing = task.id to task.title },
                     enabled = !phone.busy,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = fit(),
+                    transformation = morph(),
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     icon = { Icon(painterResource(R.drawable.ic_notify_task), contentDescription = null) },
                     label = { Text(stringResource(R.string.complete)) },
@@ -378,17 +417,9 @@ fun ItemScreen(snapshot: WatchSnapshot?, key: String, open: (String) -> Unit) {
             note(R.string.problem_gone)
             return@ListScreen
         }
-        item {
-            Text(item.title, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
-        }
-        item {
-            Text(span(item), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        item.place?.let { place ->
-            item {
-                Text(place, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
+        title(item.title)
+        item { Text(span(item), modifier = textPadding(), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item.place?.let { line(it) }
         item.taskIds.mapNotNull { tasks[it] }.forEach { task ->
             item { TaskButton(task) { open(Routes.task(task.id)) } }
         }
@@ -445,7 +476,8 @@ fun StartScreen(snapshot: WatchSnapshot?, phone: Phone) {
                 Button(
                     onClick = { phone.start(snapshot, StartRequest(start.kind, start.id, start.title)) },
                     enabled = !phone.busy,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = fit(),
+                    transformation = morph(),
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     icon = { Dot(start.color) },
                     secondaryLabel = start.project?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },

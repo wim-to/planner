@@ -3,6 +3,11 @@ package to.wim.planner.wear.tiles
 import android.content.ComponentName
 import android.content.Context
 import androidx.wear.protolayout.ActionBuilders
+import androidx.wear.protolayout.DimensionBuilders.dp
+import androidx.wear.protolayout.DimensionBuilders.expand
+import androidx.wear.protolayout.LayoutElementBuilders.Spacer
+import androidx.wear.protolayout.layout.column
+import androidx.wear.protolayout.material3.MaterialScope
 import androidx.wear.protolayout.ModifiersBuilders.Clickable
 import androidx.wear.protolayout.TimelineBuilders.Timeline
 import androidx.wear.protolayout.LayoutElementBuilders.LayoutElement
@@ -28,3 +33,22 @@ internal fun single(layout: LayoutElement, refreshMinutes: Int = 15): Tile =
 
 internal fun Context.clock(ms: Long): String = android.text.format.DateFormat.getTimeFormat(this).format(Date(ms))
 
+
+/** How many buttons fit between the title and the edge button: one on small round screens, two from 225dp. */
+internal fun MaterialScope.rows(): Int =
+    if (deviceConfiguration.screenWidthDp < 225) 1 else 2
+
+/**
+ * [buttons] stacked in the main slot, sharing its height with a small gap, so they never overlap
+ * or run off the bottom however tall the screen is.
+ */
+internal fun stack(buttons: List<LayoutElement>): LayoutElement {
+    val parts = buttons.flatMapIndexed { i, b ->
+        if (i == 0) listOf(b) else listOf(Spacer.Builder().setHeight(dp(4f)).build(), b)
+    }
+    return column(
+        *parts.toTypedArray(),
+        width = expand(),
+        height = expand(),
+    )
+}

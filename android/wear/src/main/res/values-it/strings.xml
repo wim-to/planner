@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tab_calendar">Calendario</string>
-    <string name="tab_tasks">Attività</string>
-    <string name="tab_time">Tempo</string>
     <string name="timer">Timer</string>
     <string name="timer_start">Avvia timer</string>
     <string name="timer_stop">Ferma</string>

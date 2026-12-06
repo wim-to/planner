@@ -270,6 +270,16 @@ switch on Android 12+ (device-only, off by default).
 - Round screens first: lists scale at the edges (TransformingLazyColumn), the main action of a
   screen is the edge button at the bottom (Starten, Stoppen), headers are short list headers.
 - Kalender, Taken and Tijd are three pages with a page indicator, the watch's version of tabs.
-- A project's or calendar's colour shows as a dot; no question-word labels and no help text.
+  No page titles (Wim, 2026-12-06): as in Google's watch apps, the time sits on top and the first
+  list header says where you are: "Vandaag zo 6" on Kalender, the first group on Taken,
+  "Vandaag 3:52" (worked today) on Tijd.
+- Appointments and time entries are cards tinted with their calendar's or project's colour, the
+  time on top, the title under it (Google's watch calendar). Every card and button in a list morphs
+  at the round edge (`SurfaceTransformation`), and plain text keeps 12% of the screen width free on
+  each side, so nothing is cut off by the round screen. Tasks are buttons with the colour as a dot.
+- No question-word labels and no help text.
+- Tiles fit any round size: the Timer starten and Taken vandaag tiles show one button below 225dp
+  and two from 225dp, sharing the space between title and edge button. Each tile has a picture in
+  the tile picker (`drawable-nodpi/tile_preview_*.png`, language-neutral, drawn with Planner's blue).
 - Yes/no questions (Taak voltooien?, Timer wisselen?) are Wear's alert dialog with ✓ and ✕; what the
   phone answered shows as Wear's short confirmation (success or failure), never as a form.
