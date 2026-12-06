@@ -1551,3 +1551,28 @@ twee kolommen" or "Agenda naast taken" disappears and has to be added again as P
 taken. Glance has no canvas, so timelines are boxes placed with padding in stacked layers of ten.
 Widgets never tick a task off (Wim: "beter niet", it would write to Notion or ClickUp). No new data,
 host, permission or dependency.
+## 2026-12-06: No change of another device or of Google itself is written over
+
+Wim, 2026-12-06: Planner is his daily app and must never lose or overwrite data. An audit of every
+write path found these gaps, closed on every platform:
+- Synced settings and planning merged per top-level key, so two devices that changed different
+  projects (all in `projects`) or calendars (all in `cal`) lost one change. Now a three-way merge
+  against the version the device last synced, per key and per project (`windows/src/lib/merge3.js`,
+  Android `SyncMerge.merge3`, the same rules; spec section 3). Same value changed on both: the
+  device that saves last wins.
+- Android: a settings change made while a sync took in a newer copy could put the older values
+  back. `DocSyncer.update` now gets the copy the change was made from and applies only the change;
+  every read-change-write of the stored copy holds a lock, and a quicker next change no longer
+  cancels the store write of the one before.
+- The PC and the website went back to an older copy when the server's read lagged behind a save;
+  a pull now only takes a newer copy.
+- Saving the event panel wrote fields that weren't touched (Android: title, times and free/busy;
+  PC and web: title and free/busy), putting back a change made in Google Calendar since loading.
+  Now only changed fields are written.
+- PC and web built the guest list (adding guests, your own RSVP) from the loaded copy, which could
+  undo a guest's answer given since; the list is read from Google first (Android already did).
+- The server: when the account's writer can't be reached a save is refused (503) instead of going
+  straight to KV around it; the app keeps the change and sends it again.
+Kept as it was, on purpose: no `If-Match`/etag on event saves. With only changed fields written,
+an etag would mostly refuse saves for harmless changes (a guest's RSVP changes the etag); the
+offline queue already checks the item's change time before sending a queued write again.

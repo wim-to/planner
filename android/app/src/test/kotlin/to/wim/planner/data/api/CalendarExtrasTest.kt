@@ -131,4 +131,15 @@ class CalendarExtrasTest {
         assertEquals("#000000", light["foregroundColor"]!!.jsonPrimitive.content)
         assertEquals("#ffffff", GoogleCalendarClient.colorBody("#3F51B5")["foregroundColor"]!!.jsonPrimitive.content)
     }
+
+    @Test
+    fun `saving the event dialog writes only the fields that were changed`() {
+        val e = event(""","description":"Agenda","location":"Gent"""")
+        val same = EventDraft(e.title, e.start, e.end, e.allDay, description = e.description, location = e.location, free = e.free)
+        assertEquals(emptyMap<String, Any>(), GoogleCalendarClient.changedFields(e, same, zone))
+        val renamed = GoogleCalendarClient.changedFields(e, same.copy(title = "Nieuw"), zone)
+        assertEquals(setOf("summary"), renamed.keys)
+        val moved = GoogleCalendarClient.changedFields(e, same.copy(start = e.start + 3_600_000, end = e.end + 3_600_000, free = true), zone)
+        assertEquals(setOf("start", "end", "transparency"), moved.keys)
+    }
 }

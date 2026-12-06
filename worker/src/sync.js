@@ -105,9 +105,8 @@ export class AccountWriter {
   }
 }
 
-/** A save through the account's writer, or null when there is none or it can't be reached. */
+/** A save through the account's writer, or null when it can't be reached. */
 async function saveThroughWriter(env, sub, key, data, base, now) {
-  if (!env.WRITER) return null;
   try {
     const stub = env.WRITER.get(env.WRITER.idFromName(sub));
     const response = await stub.fetch('https://writer/', {
@@ -147,7 +146,13 @@ export async function handleSync(request, env, fetchImpl = fetch, now = Date.now
   }
   if (!body || typeof body !== 'object' || !body.data || typeof body.data !== 'object' || Array.isArray(body.data)) return json(400, { error: 'invalid_request' });
   const base = Number(body.baseUpdatedAt) || 0;
-  // Without the writer (or when it can't be reached) the save goes straight to KV, as it always did.
-  const result = (await saveThroughWriter(env, sub, key, body.data, base, now)) || (await saveDoc(env, key, body.data, base, now));
-  return json(result.status, result.body);
+  // Without a writer (a setup without the binding) the save goes straight to KV. With one that can't
+  // be reached the save is refused for now: going around it could let two saves pass the check at
+  // once. The app keeps its change and sends it again (a 5xx reads as "offline").
+  if (!env.WRITER) {
+    const result = await saveDoc(env, key, body.data, base, now);
+    return json(result.status, result.body);
+  }
+  const result = await saveThroughWriter(env, sub, key, body.data, base, now);
+  return result ? json(result.status, result.body) : json(503, { error: 'writer_unavailable' });
 }

@@ -47,15 +47,26 @@ class DocSyncer(
     /** One [sync] at a time: two at once would each push from the state the other is changing. */
     private val lock = Mutex()
 
+    /**
+     * Every read-change-write of the stored state, short and never across a network call: a local
+     * change ([update]) that lands while a sync is under way is never written over by that sync.
+     */
+    private val stateLock = Mutex()
+
     suspend fun current(): JsonObject = store.load().local
 
     /** Forgets the document and its sync state (sign-out): the next account starts as a fresh install. */
-    suspend fun clear() = lock.withLock { store.save(SyncState()) }
+    suspend fun clear() = lock.withLock { stateLock.withLock { store.save(SyncState()) } }
 
-    /** Stores a local change (sync with [sync] afterwards, debounced by the caller). */
-    suspend fun update(local: JsonObject) {
+    /**
+     * Stores a local change (sync with [sync] afterwards, debounced by the caller). [from] is the
+     * document the caller changed into [local]: with it only that change is put on the stored copy,
+     * so a newer copy a sync took in meanwhile is not written back over with older values.
+     */
+    suspend fun update(local: JsonObject, from: JsonObject? = null) = stateLock.withLock {
         val s = store.load()
-        if (s.local != local) store.save(s.copy(local = local))
+        val next = if (from == null || from == s.local) local else SyncMerge.merge3(s.local, local, from) as? JsonObject ?: local
+        if (s.local != next) store.save(s.copy(local = next))
     }
 
     /**
@@ -64,24 +75,21 @@ class DocSyncer(
      */
     suspend fun sync(): JsonObject = lock.withLock {
         val remote = api.get()
-        // Loaded after the GET: a change made while it was under way is merged, not overwritten.
-        var s = store.load()
-        if (remote != null && remote.updatedAt > s.baseUpdatedAt) {
-            s = adopt(s, remote)
-            store.save(s)
+        // Read after the GET: a change made while it was under way is merged, not overwritten.
+        var s = stateLock.withLock {
+            val loaded = store.load()
+            if (remote != null && remote.updatedAt > loaded.baseUpdatedAt) adopt(loaded, remote).also { store.save(it) } else loaded
         }
         var tries = 0
         while (normalized(s).dirty && tries++ < 4) {
-            when (val r = api.put(s.local, s.baseUpdatedAt)) {
-                is PutResult.Saved -> {
+            val sent = s
+            when (val r = api.put(sent.local, sent.baseUpdatedAt)) {
+                is PutResult.Saved -> s = stateLock.withLock {
                     // Keep edits made while the PUT was under way: they stay local changes.
-                    val latest = store.load()
-                    s = latest.copy(base = s.local, baseUpdatedAt = r.updatedAt)
-                    store.save(s)
+                    store.load().copy(base = sent.local, baseUpdatedAt = r.updatedAt).also { store.save(it) }
                 }
-                is PutResult.Conflict -> {
-                    s = adopt(store.load(), r.remote)
-                    store.save(s)
+                is PutResult.Conflict -> s = stateLock.withLock {
+                    adopt(store.load(), r.remote).also { store.save(it) }
                 }
             }
         }
