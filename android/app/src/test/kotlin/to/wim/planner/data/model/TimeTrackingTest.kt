@@ -134,6 +134,40 @@ class TimeTrackingTest {
     )
 
     @Test
+    fun `the time fields are guessed in every app language`() {
+        // title, date, status, running, done, task, opdracht
+        val cases = listOf(
+            listOf("Name", "Zeit", "Zustand", "Läuft", "Erledigt", "Aufgabe", "Kunde"),
+            listOf("Nom", "Date", "État", "En cours", "Terminé", "Tâche", "Client"),
+            listOf("Nombre", "Fecha", "Estado", "En curso", "Terminado", "Tarea", "Encargo"),
+            listOf("Nome", "Data", "Stato", "In corso", "Completato", "Attività", "Incarico"),
+        )
+        for ((title, date, status, running, done, task, job) in cases.map { Seven(it) }) {
+            val props = listOf(
+                TimeFields.Prop(title, "title"),
+                TimeFields.Prop("Created", "date"),
+                TimeFields.Prop(date, "date"),
+                TimeFields.Prop(status, "status", listOf("x", running, done)),
+                TimeFields.Prop("Link", "relation"),
+                TimeFields.Prop(task, "relation"),
+                TimeFields.Prop(job, "relation"),
+            )
+            val c = TimeFields.detect("tdb", null, title, props)!!
+            assertEquals(listOf(date, status, running, done, task, job), listOf(c.date, c.status, c.running, c.done, c.taskRelation, c.opdracht))
+        }
+    }
+
+    private class Seven(val l: List<String>) {
+        operator fun component1() = l[0]
+        operator fun component2() = l[1]
+        operator fun component3() = l[2]
+        operator fun component4() = l[3]
+        operator fun component5() = l[4]
+        operator fun component6() = l[5]
+        operator fun component7() = l[6]
+    }
+
+    @Test
     fun `the time fields are guessed from the database`() {
         val c = TimeFields.detect("tdb", "Uren", "Naam", props)!!
         assertEquals("Datum", c.date)
