@@ -18,6 +18,8 @@ object DeviceKeys {
     const val CALENDAR_WATCH = "calendar_watch"
     /** The ClickUp and Toggl webhooks this phone checked ([HookWatcher]). */
     const val SERVICE_HOOKS = "service_hooks"
+    /** "1" when Appearance > Dynamic color is on: the app and its windows over the home screen follow it. */
+    const val DYNAMIC_COLOR = "dynamic_color"
 
     /** Set while a sign-out of the main account runs, so a start after an interruption finishes it. */
     const val SIGNING_OUT = "signing_out"

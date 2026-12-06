@@ -27,14 +27,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Planner">
 
-        <!-- A widget's tick circle: asks "Taak voltooien?" over the home screen, then ticks the task off. -->
-        <activity
-            android:name=".widget.CompleteTaskActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@style/Theme.Planner.Confirm" />
 
         <activity
             android:name=".MainActivity"

@@ -1703,3 +1703,16 @@ project; it is not on the Play Store and is installed from the release with adb 
 - Minimum Wear OS 3 (Android 11, API 30), the oldest version Google still updates watches to.
 - The phone's own timer notification is not bridged to the watch (Android doesn't bridge ongoing
   notifications), so the watch shows its own ongoing notification while a timer runs.
+
+## 2026-12-06: Widget tick circle is only a mark; widget buttons are at least 48dp
+
+Wim, 2026-12-06, the same day: "Ik vind ook dat dat rondje op de widget veel te klein is om
+functioneel te zijn. Je mag dat rondje behouden want ik vind het een goede manier om taken en events
+te onderscheiden, maar het hoeft niks te doen. Ook op andere widgets: enkel als de knop groot genoeg
+is moet het functioneel zijn." So ticking off from a widget is gone again (the see-through
+"Taak voltooien?" activity is removed); every widget task row starts with the same small circle in
+its project's colour, whether or not the task can be ticked off, and tapping it opens the task like
+the rest of the row. A widget control now reacts to a tap only within Material's 48dp touch target:
+the "+", play and stop keep their look inside a 48dp touch area, and the 8dp "worked today" strip
+no longer reacts on its own. `WidgetTaskRowRuleTest` guards both. Ticking off in the app, on the PC
+and on the watch is unchanged.

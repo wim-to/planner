@@ -209,12 +209,15 @@ private fun Header(title: String, plus: androidx.glance.action.Action?, plusLabe
             }
         }
         if (plus != null) {
-            Image(
-                ImageProvider(R.drawable.ic_w_add),
-                plusLabel,
-                GlanceModifier.size(40.dp).cornerRadius(20.dp).background(GlanceTheme.colors.primaryContainer).padding(8.dp).clickable(plus),
-                colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimaryContainer),
-            )
+            // A 40dp button in a [MIN_TAP] touch area.
+            Box(GlanceModifier.size(MIN_TAP).clickable(plus), contentAlignment = Alignment.Center) {
+                Image(
+                    ImageProvider(R.drawable.ic_w_add),
+                    plusLabel,
+                    GlanceModifier.size(40.dp).cornerRadius(20.dp).background(GlanceTheme.colors.primaryContainer).padding(8.dp),
+                    colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimaryContainer),
+                )
+            }
         }
     }
 }
@@ -310,13 +313,20 @@ private fun stopAction(ctx: Context, run: TimeEntry) =
     actionSendBroadcast(Intent(ctx, TimerReceiver::class.java).setAction(TimerReceiver.ACTION_STOP).putExtra(TimerReceiver.EXTRA_ENTRY, run.id))
 
 /**
+ * The smallest area a widget control reacts to (Material's 48dp touch target; Wim, 2026-12-06:
+ * "enkel als de knop groot genoeg is moet het functioneel zijn"). Anything smaller is only a
+ * picture: a tap on it is a tap on its row.
+ */
+internal val MIN_TAP = 48.dp
+
+/**
  * The running timer's stop: a filled rounded square (M3 Expressive: the shape says "running",
  * where play is round).
  */
 @Composable
 private fun StopButton(run: TimeEntry, size: androidx.compose.ui.unit.Dp = 40.dp, label: String? = null) {
     val ctx = LocalContext.current
-    Box(GlanceModifier.size(size).clickable(stopAction(ctx, run)), contentAlignment = Alignment.Center) {
+    Box(GlanceModifier.size(maxOf(size, MIN_TAP)).clickable(stopAction(ctx, run)), contentAlignment = Alignment.Center) {
         Image(
             ImageProvider(R.drawable.ic_w_stop),
             label ?: ctx.getString(R.string.timer_stop),
@@ -329,7 +339,7 @@ private fun StopButton(run: TimeEntry, size: androidx.compose.ui.unit.Dp = 40.dp
 /** A round play button on [action]; [strong] fills it with the primary container. */
 @Composable
 private fun PlayButton(action: androidx.glance.action.Action, label: String, size: androidx.compose.ui.unit.Dp = 40.dp, strong: Boolean = false) {
-    Box(GlanceModifier.size(size).clickable(action), contentAlignment = Alignment.Center) {
+    Box(GlanceModifier.size(maxOf(size, MIN_TAP)).clickable(action), contentAlignment = Alignment.Center) {
         Image(
             ImageProvider(R.drawable.ic_w_play),
             label,
@@ -342,7 +352,7 @@ private fun PlayButton(action: androidx.glance.action.Action, label: String, siz
 /**
  * Timing a task: play (starts it, or opens the app to switch when another timer runs), stop
  * when this task's timer is the one running, nothing when its project has no time tracking.
- * Ticking a task off is the circle at the row's start ([TaskMark]).
+ * The circle at the row's start ([TaskMark]) only marks it as a task.
  */
 @Composable
 private fun TaskTimer(t: Task, settings: PlannerSettings, run: TimeEntry?) {
@@ -359,20 +369,16 @@ private fun TaskTimer(t: Task, settings: PlannerSettings, run: TimeEntry?) {
 /**
  * A task's mark: the circle in its project's colour, at the row's start, on every task row of
  * every widget, like the status circle in the app's lists (Wim, 2026-12-06: "waarom zien deze
- * taken er niet hetzelfde uit?"). A colour bar is an event's, never a task's. When the task's
- * service can mark it done, the circle opens "Taak voltooien?" over the home screen
- * ([CompleteTaskActivity]); otherwise the whole row opens the task, as everywhere else.
+ * taken er niet hetzelfde uit?"). It only tells a task from an event (a colour bar is an event's,
+ * never a task's) and does nothing of its own: it is far smaller than [MIN_TAP] (Wim: "het hoeft
+ * niks te doen"), so a tap on it opens the task like the rest of the row.
  */
 @Composable
-private fun TaskMark(t: Task, color: String?) {
-    val ctx = LocalContext.current
-    val app = ctx.applicationContext as PlannerApp
-    val tick = app.repository.canComplete(t)
-    val slot = GlanceModifier.width(TASK_MARK_SLOT).height(24.dp)
-    Box(if (tick) slot.clickable(actionStartActivity(CompleteTaskActivity.intent(ctx, t.id))) else slot, contentAlignment = Alignment.CenterStart) {
+private fun TaskMark(color: String?) {
+    Box(GlanceModifier.width(TASK_MARK_SLOT).height(24.dp), contentAlignment = Alignment.CenterStart) {
         Image(
             ImageProvider(R.drawable.ic_w_circle),
-            if (tick) ctx.getString(R.string.task_complete_for, t.title) else null,
+            null,
             GlanceModifier.size(TASK_MARK),
             colorFilter = ColorFilter.tint(tint(color)),
         )
@@ -389,7 +395,7 @@ private fun TaskRow(t: Task, settings: PlannerSettings, run: TimeEntry?) {
     val ctx = LocalContext.current
     val project = settings.project(t.projectId)
     Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(Widgets.open(ctx, "task:${t.id}")), verticalAlignment = Alignment.CenterVertically) {
-        TaskMark(t, project?.color)
+        TaskMark(project?.color)
         Column(GlanceModifier.defaultWeight()) {
             Text(t.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp), maxLines = 1)
             val sub = listOfNotNull(project?.name?.takeIf { it.isNotBlank() }, Format.value(t.deadlineFull ?: t.deadline).takeIf { it.isNotBlank() }).joinToString(" · ")
@@ -441,7 +447,7 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
     when (WidgetLine.of(a)) {
         // A task (Wim, 2026-12-04): one small line, its start time first, no "Hele dag".
         WidgetLine.Kind.TASK -> Row(GlanceModifier.fillMaxWidth().clickable(Widgets.open(ctx, target)), verticalAlignment = Alignment.CenterVertically) {
-            a.task?.let { TaskMark(it, a.color) }
+            if (a.task != null) TaskMark(a.color)
             if (!a.allDay) {
                 Text(Format.range(a), style = TextStyle(color = muted, fontSize = 13.sp), maxLines = 1)
                 Spacer(GlanceModifier.width(6.dp))
@@ -983,7 +989,7 @@ internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long) 
                 if (strip) {
                     Spacer(GlanceModifier.width(6.dp))
                     // The time worked today, at the same hours (Tijd's colours per project).
-                    Box(GlanceModifier.width(8.dp).fillMaxHeight().cornerRadius(4.dp).background(GlanceTheme.colors.surfaceVariant).clickable(Widgets.open(ctx, "tab:time"))) {
+                    Box(GlanceModifier.width(8.dp).fillMaxHeight().cornerRadius(4.dp).background(GlanceTheme.colors.surfaceVariant)) {
                         Layers(worked.size) { i ->
                             val w = worked[i]
                             val top = y(w.from)

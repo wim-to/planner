@@ -958,13 +958,12 @@ running entries as stopped (Toggl stops them itself).
   resizable, light/dark, all text translated, tap opens the right screen):
   The set (Wim, 2026-12-06: "show as much information as possible", Material 3 Expressive; the
   mockups were approved in full) is eight widgets. A task row in Taken, Planning and Agenda en
-  taken starts with a tick circle in its project's colour (Wim, 2026-12-06, reversing the earlier
-  "beter niet": allowed because it asks first): it opens "Taak voltooien?" over the home screen
-  (`CompleteTaskActivity`), Voltooien ticks the task off as in the app ("Taak voltooid" as a short
-  message), Annuleren leaves it. Every task row has that same circle at the same place, also a task
-  its service can't mark done (then the circle does nothing of its own and tapping it opens the
-  task, like the status circle in the app's lists; Wim, 2026-12-06: "waarom zien deze taken er niet
-  hetzelfde uit?"). A colour bar is only ever an event's. Tapping the rest of the row opens the task.
+  taken starts with a small circle in its project's colour, the same for every task: it tells a
+  task from an event (a colour bar is only ever an event's) and does nothing of its own (Wim,
+  2026-12-06: "waarom zien deze taken er niet hetzelfde uit?" and "het hoeft niks te doen"); tapping
+  the row opens the task, where it can be ticked off. A widget control reacts to a tap only when it
+  is at least Material's 48dp touch target (Wim: "enkel als de knop groot genoeg is moet het
+  functioneel zijn"): the "+", play and stop have a 48dp touch area around their smaller look.
   The old Vandaag, Volgende and Timer receivers carry Dag, Nu and Tijd, so placed widgets keep
   working; Planning in twee kolommen and Agenda naast taken were folded into Planning and Agenda
   en taken (placed copies of those two have to be added again).
