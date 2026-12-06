@@ -199,6 +199,20 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
 
         private fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
 
+        /**
+         * What the event dialog changed, as Google fields: only those, so a change made elsewhere
+         * (in Google Calendar, on another device) since the event was loaded is not written back.
+         */
+        fun changedFields(e: CalEvent, d: EventDraft, zone: ZoneId): LinkedHashMap<String, JsonElement> {
+            val out = LinkedHashMap<String, JsonElement>()
+            if (d.title != e.title) out["summary"] = JsonPrimitive(d.title)
+            if (d.start != e.start || d.end != e.end || d.allDay != e.allDay) out.putAll(times(d.start, d.end, d.allDay, zone))
+            d.location?.takeIf { it != e.location }?.let { out["location"] = JsonPrimitive(it) }
+            d.description?.takeIf { it != e.description }?.let { out["description"] = JsonPrimitive(it) }
+            if (d.free != e.free) out["transparency"] = JsonPrimitive(if (d.free) "transparent" else "opaque")
+            return out
+        }
+
         fun times(start: Long, end: Long, allDay: Boolean, zone: ZoneId): Map<String, JsonElement> =
             if (allDay) {
                 val s = Dates.dayOf(start, zone)

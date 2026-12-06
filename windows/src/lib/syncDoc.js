@@ -3,6 +3,12 @@
 //   'settings': conflicts are merged per top-level key;
 //   'planning': {plans, meetings}, merged per key inside plans and meetings.
 // No DOM imports: storage, the request function and the timers are passed in.
+//
+// A conflict is merged three ways (merge3.js) against `baseData`, the version this device last
+// synced: only what this device changed goes on top of the newer remote copy, per key as deep as
+// it goes. A local copy saved before `baseData` existed falls back to the per-key merge below.
+
+import { merge3 } from './merge3.js';
 
 const SECTIONS = ['plans', 'meetings'];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -81,6 +87,8 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
     data: normalize(saved && saved.data ? saved.data : initial),
     base: (saved && saved.base) || 0,
     dirty: (saved && saved.dirty) || {},
+    // The document as it was at the last sync (null: not known, an older local copy).
+    baseData: (saved && saved.baseData) || null,
   };
   let rev = Object.values(state.dirty).reduce((m, r) => Math.max(m, r), 0);
   let timer = null;
@@ -88,7 +96,7 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
   // Goes up with every reset: an answer for the account before it is not taken.
   let generation = 0;
 
-  const persist = () => storage.set(key, { data: state.data, base: state.base, dirty: state.dirty });
+  const persist = () => storage.set(key, { data: state.data, base: state.base, dirty: state.dirty, baseData: state.baseData });
   const dirtyKeys = () => Object.keys(state.dirty);
 
   function change(next) {
@@ -110,9 +118,15 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
   }
 
   function adopt(remoteData, updatedAt) {
-    const merged = normalize(mergeDoc(kind, remoteData, state.data, dirtyKeys()));
+    const remote = normalize(remoteData && typeof remoteData === 'object' ? remoteData : structuredClone(initial));
+    const dirty = dirtyKeys();
+    let merged;
+    if (!dirty.length) merged = remote;
+    else if (state.baseData) merged = normalize(merge3(remote, state.data, state.baseData));
+    else merged = normalize(mergeDoc(kind, remoteData, state.data, dirty));
     const changed = !same(merged, state.data);
     state.data = merged;
+    state.baseData = remote;
     state.base = updatedAt || 0;
     persist();
     if (changed) onData(state.data, { remote: true });
@@ -132,11 +146,13 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const sentRev = rev;
       const gen = generation;
+      const sent = state.data;
       onStatus('saving');
-      const res = await request('PUT', { data: state.data, baseUpdatedAt: state.base });
+      const res = await request('PUT', { data: sent, baseUpdatedAt: state.base });
       if (gen !== generation) return false;
       if (res.status === 200 && res.data && res.data.updatedAt) {
         state.base = res.data.updatedAt;
+        state.baseData = structuredClone(sent);
         for (const [k, r] of Object.entries(state.dirty)) if (r <= sentRev) delete state.dirty[k];
         persist();
         onStatus('saved');
@@ -167,7 +183,8 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
       const res = await request('GET');
       if (gen !== generation) return false;
       if (res.status === 200 && res.data) {
-        if (res.data.updatedAt !== state.base) adopt(res.data.data, res.data.updatedAt);
+        // Only a newer copy: a server copy that is not caught up yet never takes this device back.
+        if (res.data.updatedAt > state.base) adopt(res.data.data, res.data.updatedAt);
       } else if (res.status !== 404) {
         onStatus(res.status === 401 ? 'error' : 'offline');
         return false;
@@ -200,6 +217,7 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
       state.data = normalize(structuredClone(initial));
       state.base = 0;
       state.dirty = {};
+      state.baseData = null;
       storage.set(key, null);
       onStatus('saved');
       return state.data;

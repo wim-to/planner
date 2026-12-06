@@ -145,3 +145,46 @@ test('reset while a save is on its way: its answer is not taken for the next acc
   assert.deepEqual(doc.get(), { theme: 'system' });
   assert.equal(storage.get('planner.sync.settings'), null, 'nothing of the first account is stored again');
 });
+
+test('conflict: two devices that change different projects both keep their change', async () => {
+  const base = { theme: 'system', projects: [{ id: 'a', name: 'A', color: '#111' }, { id: 'b', name: 'B', color: '#222' }], cal: { c1: { on: true }, c2: { on: true } } };
+  const storage = memStorage();
+  const answers = [{ status: 200, data: { updatedAt: 10, data: base } }];
+  const puts = [];
+  const doc = createSyncDoc({ name: 'settings', kind: 'settings', storage, initial: {}, request: async (m, body) => (m === 'PUT' && puts.push(structuredClone(body)), answers.shift()), ...noTimer });
+  await doc.pull();
+  // This device renames project A and hides calendar c1.
+  doc.change({ ...base, projects: [{ ...base.projects[0], name: 'A2' }, base.projects[1]], cal: { ...base.cal, c1: { on: false } } });
+  // Meanwhile another device recoloured project B, added project C and coloured calendar c1.
+  const other = { ...base, projects: [base.projects[0], { ...base.projects[1], color: '#999' }, { id: 'c', name: 'C', color: '#333' }], cal: { ...base.cal, c1: { on: true, color: '#f00' } } };
+  answers.push({ status: 409, data: { updatedAt: 20, data: other } }, { status: 200, data: { updatedAt: 30 } });
+  assert.equal(await doc.flush(), true);
+  assert.deepEqual(puts[1].data.projects, [{ id: 'a', name: 'A2', color: '#111' }, { id: 'b', name: 'B', color: '#999' }, { id: 'c', name: 'C', color: '#333' }]);
+  assert.deepEqual(puts[1].data.cal, { c1: { on: false, color: '#f00' }, c2: { on: true } });
+  assert.equal(puts[1].baseUpdatedAt, 20);
+});
+
+test('an offline change only puts back what was changed here, after a restart too', async () => {
+  const storage = memStorage();
+  const base = { theme: 'system', lang: 'nl', projects: [{ id: 'a', name: 'A', hidden: false }] };
+  let answer = { status: 200, data: { updatedAt: 10, data: base } };
+  const doc = createSyncDoc({ name: 'settings', kind: 'settings', storage, initial: {}, request: async () => answer, ...noTimer });
+  await doc.pull();
+  answer = { status: 0, data: null };
+  doc.change({ ...base, projects: [{ id: 'a', name: 'A', hidden: true }] });
+  assert.equal(await doc.flush(), false);
+  // Restart, while another device changed the language and the project's name.
+  const puts = [];
+  const answers = [{ status: 200, data: { updatedAt: 20, data: { ...base, lang: 'en', projects: [{ id: 'a', name: 'Werk', hidden: false }] } } }, { status: 200, data: { updatedAt: 30 } }];
+  const again = createSyncDoc({ name: 'settings', kind: 'settings', storage, initial: {}, request: async (m, body) => (m === 'PUT' && puts.push(body), answers.shift()), ...noTimer });
+  assert.equal(await again.pull(), true);
+  assert.deepEqual(puts[0].data, { theme: 'system', lang: 'en', projects: [{ id: 'a', name: 'Werk', hidden: true }] });
+});
+
+test('pull never goes back to an older copy than the last one saved', async () => {
+  const answers = [{ status: 200, data: { updatedAt: 10, data: { theme: 'dark' } } }, { status: 200, data: { updatedAt: 5, data: { theme: 'light' } } }];
+  const doc = createSyncDoc({ name: 'settings', kind: 'settings', storage: memStorage(), initial: {}, request: async () => answers.shift(), ...noTimer });
+  await doc.pull();
+  await doc.pull();
+  assert.equal(doc.get().theme, 'dark');
+});

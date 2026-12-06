@@ -87,6 +87,14 @@ const cuCache = (cu) => (cu && typeof cu === 'object' && !('user' in cu) ? cu : 
 
 const normalizePlanning = (x) => ({ ...(x && typeof x === 'object' ? x : {}), plans: { ...(x && x.plans) }, meetings: { ...(x && x.meetings) } });
 export const sourceId = (project, i) => `${project.id}#${i}`;
+/**
+ * An event's guest list as Google has it now (null when it can't be read, e.g. offline): a list built
+ * from the loaded copy would put back answers and guests changed since (docs/decisions.md, 2026-12-06).
+ */
+const freshAttendees = async (calId, id) => {
+  const ev = await api.google.event(calId, id).catch(() => null);
+  return ev ? ev.rawAttendees : null;
+};
 const rawErrText = (e) => (e && e.message) || String(e);
 const SERVICE_NAMES = ['google', 'notion', 'clickup', 'toggl'];
 const DEVICE_KEY = 'planner.device';
@@ -1080,7 +1088,8 @@ export const useStore = create((set, get) => {
         if (changes.transparency !== undefined) body.transparency = changes.transparency;
         const allDay = changes.allDay ?? ev.allDay;
         if (changes.start) Object.assign(body, toGoogleTimes(changes.start, changes.end, allDay));
-        if (newGuests && scope === 'this') body.attendees = mergeAttendees(ev.rawAttendees, newGuests);
+        // The guest list as Google has it now: an answer or guest added since loading is kept.
+        if (newGuests && scope === 'this') body.attendees = mergeAttendees((await freshAttendees(ev.calId, ev.id)) ?? ev.rawAttendees, newGuests);
         if (scope !== 'this') {
           const series = await api.google.event(ev.calId, ev.recurringEventId);
           if (!series) throw new Error(t('recurring.seriesGone'));
@@ -1125,7 +1134,7 @@ export const useStore = create((set, get) => {
     /** Your own answer to an invitation (Google sends the update, as it does for RSVPs). */
     async respond(ev, response) {
       return get().eventWrite(async () => {
-        const saved = await api.google.patch(ev.calId, ev.id, { attendees: rsvpAttendees(ev.rawAttendees, response) }, 'all');
+        const saved = await api.google.patch(ev.calId, ev.id, { attendees: rsvpAttendees((await freshAttendees(ev.calId, ev.id)) ?? ev.rawAttendees, response) }, 'all');
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
         return saved;
       });

@@ -621,11 +621,11 @@ function EventPanel({ calId, id, onClose }) {
     const save = () =>
         run(async () => {
             if (problem) return;
-            const changes = {
-                title: form.title,
-                transparency: form.transparency,
-                calId: form.calId,
-            };
+            // Only what was changed here: a change made elsewhere since loading stays.
+            const changes = { calId: form.calId };
+            if (form.title !== ev.title) changes.title = form.title;
+            if (form.transparency !== ev.transparency)
+                changes.transparency = form.transparency;
             if (editGuests) changes.guests = form.guests;
             if (
                 form.start.getTime() !== ev.start.getTime() ||

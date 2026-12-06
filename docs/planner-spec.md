@@ -71,9 +71,15 @@ server the saves of one Google account go through one writer (a Durable Object t
 itself), one after the other, so two devices saving at the same moment can't both pass the
 `baseUpdatedAt` check: the second gets the 409.
 Each device keeps a local copy (works offline), saves debounced (~1 s) after a change, pulls on
-start, on window focus/app resume and every 60 s. Merge on 409: take the remote document and
-re-apply the local keys changed since the last successful sync (top-level keys for settings,
-per task id for the ClickUp plan and per task key for the meeting links). The `planning`
+start, on window focus/app resume and every 60 s. Merge on 409 (and when a pull finds a newer copy while
+local changes wait): a three-way merge against the version this device last synced. Only what this
+device changed since then is put on the remote document, as deep as it goes: objects per key (a
+calendar in `cal`, a task in `plans`, a link in `meetings`, a field of a project) and lists whose
+items all have an `id` (`projects`) per item, with this device's order when it reordered them. A
+list without ids (a project's `sources`) is one value. Where both devices changed the same value,
+the device that saves last wins (Wim, 2026-12-06: no change of another device may be lost
+otherwise). A pull never goes back to an older copy than the device last had (the server's reads
+can lag a moment behind its saves). Windows/web: `lib/merge3.js`; Android: `SyncMerge`. The `planning`
 document is `{ updatedAt, plans: {…}, meetings: { "<notion|clickup>:<taskId>": { cal, ev, o? } } }`
 (section 4); `o` (Wim, 2026-11-29) is an optional order number inside the meeting: apps that
 don't know it ignore it, and a link without it sorts after the numbered ones. Device-only state (window size, current view and date, dock

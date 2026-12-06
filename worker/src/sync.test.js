@@ -175,15 +175,16 @@ test('a save right after another is checked against it, also while KV still show
   assert.ok((await merged.json()).updatedAt > second.updatedAt);
 });
 
-test('when the writer cannot be reached the save still goes to storage', async () => {
+test('when the writer cannot be reached the save is refused for now and nothing is stored around it', async () => {
   const env = { GOOGLE_CLIENT_ID: 'planner-id', SYNC: memoryKv() };
   env.WRITER = { idFromName: (name) => name, get: () => ({ fetch: async () => { throw new Error('overloaded'); } }) };
   const g = google();
   const put = await save(env, g, 'good-a1', { plans: { x: 1 } }, 0);
-  assert.equal(put.status, 200);
-  assert.deepEqual(JSON.parse(env.SYNC.map.get(storageKey('a1', 'planning'))).data, { plans: { x: 1 } });
+  assert.equal(put.status, 503);
+  assert.equal(env.SYNC.map.get(storageKey('a1', 'planning')), undefined);
   env.WRITER = { idFromName: (name) => name, get: () => ({ fetch: async () => new Response('{"error":"storage_error"}', { status: 500 }) }) };
-  assert.equal((await save(env, g, 'good-a1', { plans: { x: 2 } }, (await put.json()).updatedAt)).status, 200);
+  assert.equal((await save(env, g, 'good-a1', { plans: { x: 2 } }, 0)).status, 503);
+  assert.equal(env.SYNC.map.get(storageKey('a1', 'planning')), undefined);
 });
 
 test('the writer keeps nothing of its own and refuses what is not a save', async () => {

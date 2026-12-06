@@ -209,6 +209,29 @@ class SettingsAndMergeTest {
     }
 
     @Test
+    fun `settings merge per project and per calendar, changes on two devices both stay`() {
+        val base = json("""{"projects":[{"id":"a","name":"A","color":"#111"},{"id":"b","name":"B","color":"#222"}],"cal":{"c1":{"on":true},"c2":{"on":true}}}""")
+        val local = json("""{"projects":[{"id":"a","name":"A2","color":"#111"},{"id":"b","name":"B","color":"#222"}],"cal":{"c1":{"on":false},"c2":{"on":true}}}""")
+        val remote = json("""{"projects":[{"id":"a","name":"A","color":"#111"},{"id":"b","name":"B","color":"#999"},{"id":"c","name":"C","color":"#333"}],"cal":{"c1":{"on":true,"color":"#f00"},"c2":{"on":true}}}""")
+        val merged = SyncMerge.mergeSettings(remote, local, base)
+        assertEquals(
+            json("""{"projects":[{"id":"a","name":"A2","color":"#111"},{"id":"b","name":"B","color":"#999"},{"id":"c","name":"C","color":"#333"}],"cal":{"c1":{"on":false,"color":"#f00"},"c2":{"on":true}}}"""),
+            merged,
+        )
+    }
+
+    @Test
+    fun `three-way merge with removed, reordered and values changed on both sides`() {
+        // A project removed here stays removed; one added elsewhere is kept.
+        val base = json("""{"p":[{"id":"a"},{"id":"b"}]}""")
+        assertEquals(json("""{"p":[{"id":"b"},{"id":"r"}]}"""), SyncMerge.merge3(json("""{"p":[{"id":"a"},{"id":"b"},{"id":"r"}]}"""), json("""{"p":[{"id":"b"}]}"""), base))
+        // Reordered here: this device's order, items added elsewhere after it.
+        assertEquals(json("""{"p":[{"id":"b"},{"id":"a"},{"id":"r"}]}"""), SyncMerge.merge3(json("""{"p":[{"id":"a"},{"id":"b"},{"id":"r"}]}"""), json("""{"p":[{"id":"b"},{"id":"a"}]}"""), base))
+        // The same value changed on both sides: this device wins; a list without ids is one value.
+        assertEquals(json("""{"x":"l","s":[1]}"""), SyncMerge.merge3(json("""{"x":"r","s":[1,2,3]}"""), json("""{"x":"l","s":[1]}"""), json("""{"x":"b","s":[1,2]}""")))
+    }
+
+    @Test
     fun `planning merge works per task key, removals included`() {
         val base = json("""{"plans":{"1":{"ps":"2026-11-28"},"2":{"ps":"2026-11-29"}},"meetings":{}}""")
         val local = json("""{"plans":{"1":{"ps":"2026-11-30"}},"meetings":{"notion:a":{"cal":"c","ev":"e"}}}""")

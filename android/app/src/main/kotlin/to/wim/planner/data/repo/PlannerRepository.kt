@@ -474,13 +474,16 @@ class PlannerRepository(
     }
 
     fun updateSettings(transform: (PlannerSettings) -> PlannerSettings) {
-        val next = transform(_settings.value)
-        if (next == _settings.value) return
+        val was = _settings.value
+        val next = transform(was)
+        if (next == was) return
         _settings.value = next
         recompute()
         settingsJob?.cancel()
-        settingsJob = scope.launch {
-            settingsSync.update(SettingsCodec.encode(next))
+        // Started at once and never cut off: a quicker next change cancels only the wait and the sync,
+        // so every change reaches the stored copy, in order.
+        settingsJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { settingsSync.update(SettingsCodec.encode(next), from = SettingsCodec.encode(was)) }
             delay(DEBOUNCE_MS)
             runCatching { settingsSync.sync() }.onSuccess { _settings.value = SettingsCodec.decode(it) }
                 .onFailure { e -> if (e !is kotlinx.coroutines.CancellationException) _state.update { it.copy(syncError = errorOf(e, Service.GOOGLE, SYNC_LABEL)) } }
@@ -498,12 +501,15 @@ class PlannerRepository(
     fun exportSettings(): String = SettingsCodec.encode(_settings.value).toString()
 
     private fun updatePlanning(transform: (PlanningDoc) -> PlanningDoc) {
-        val next = transform(_planning.value)
-        if (next == _planning.value) return
+        val was = _planning.value
+        val next = transform(was)
+        if (next == was) return
         _planning.value = next
         planningJob?.cancel()
-        planningJob = scope.launch {
-            planningSync.update(PlanningDoc.encode(next))
+        // Started at once and never cut off: a quicker next change cancels only the wait and the sync,
+        // so every change reaches the stored copy, in order.
+        planningJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { planningSync.update(PlanningDoc.encode(next), from = PlanningDoc.encode(was)) }
             delay(DEBOUNCE_MS)
             runCatching { planningSync.sync() }.onSuccess { _planning.value = PlanningDoc.decode(it) }
                 .onFailure { e -> if (e !is kotlinx.coroutines.CancellationException) _state.update { it.copy(syncError = errorOf(e, Service.GOOGLE, SYNC_LABEL)) } }
@@ -1625,12 +1631,8 @@ class PlannerRepository(
         scope: SeriesScope = SeriesScope.THIS,
     ): Boolean {
         val z = zone()
-        val fields = LinkedHashMap<String, JsonElement>()
-        fields["summary"] = JsonPrimitive(draft.title)
-        fields.putAll(GoogleCalendarClient.times(draft.start, draft.end, draft.allDay, z))
-        draft.location?.let { fields["location"] = JsonPrimitive(it) }
-        draft.description?.let { fields["description"] = JsonPrimitive(it) }
-        fields["transparency"] = JsonPrimitive(if (draft.free) "transparent" else "opaque")
+        // Only what the dialog changed: a change made elsewhere since loading stays.
+        val fields = GoogleCalendarClient.changedFields(e, draft, z)
         if (isSlot(e) && e.guests.isEmpty() && slotTasks != null) {
             val project = _settings.value.project(slotProjectId)
             fields["description"] = JsonPrimitive(Slots.format(project?.name, slotTasks.map { it.title to it.url }))
@@ -1652,7 +1654,7 @@ class PlannerRepository(
                     val ms = Dates.parse(master.o("start").s("dateTime") ?: master.o("start").s("date"), z) ?: e.start
                     val moved = Dates.shiftOnClock(ms, e.start, draft.start, z)
                     val all = LinkedHashMap(fields)
-                    all.putAll(GoogleCalendarClient.times(moved, moved + (draft.end - draft.start), draft.allDay, z))
+                    if (fields.containsKey("start")) all.putAll(GoogleCalendarClient.times(moved, moved + (draft.end - draft.start), draft.allDay, z))
                     cal(e.calendarId).patch(e.calendarId, series, JsonObject(all), z, send)
                 }
                 else -> splitSeries(e, JsonObject(fields), send)

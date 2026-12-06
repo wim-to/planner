@@ -125,6 +125,21 @@ class DocSyncerTest {
     }
 
     @Test
+    fun `a change made from an older copy only puts back what was changed`() = runBlocking {
+        val server = FakeServer(SyncedDoc(3, json("""{"theme":"dark","lang":"nl"}""")))
+        val store = MemoryState()
+        val s = syncer(server, store)
+        val seen = s.sync()
+        // Another device changes the language; a sync here takes it in.
+        server.doc = SyncedDoc(5, json("""{"theme":"dark","lang":"en"}"""))
+        s.sync()
+        // A change made from the copy before that sync (the screen hadn't caught up yet).
+        s.update(json("""{"theme":"light","lang":"nl"}"""), from = seen)
+        s.sync()
+        assertEquals(json("""{"theme":"light","lang":"en"}"""), server.doc!!.data.let { JsonObject(it.filterKeys { k -> k == "theme" || k == "lang" }) })
+    }
+
+    @Test
     fun `two syncs at once run one after the other`() = runBlocking {
         val store = MemoryState()
         var inside = 0
