@@ -1473,6 +1473,17 @@ stoppen, Taken (`AppShortcuts` on Android, `jumpTasks` and `menuItems` in `elect
 - Every action opens what already exists ("+" with a kind, the Taken tab, Stop), so there is still
   one form per action.
 
+## 2026-12-06: Tray menu grouped as Windows does it
+
+Wim found the tray menu "heel raar ingedeeld": the timer came first and Planner openen sat in the
+middle. Windows tray menus open the app first, group the actions, put settings as check marks near
+the bottom and end with the quit item. New order: Planner openen, Taken | the timer (running line,
+start or stop, Mini-timer) | Nieuwe afspraak, Nieuwe taak | ✓ Start bij aanmelden | Afsluiten.
+Planner openen now also leaves the mini timer. The jump list and the Android launcher shortcuts
+follow the same order (Taken, timer, Nieuwe afspraak, Nieuwe taak) and stay at four at most, the
+most a launcher shows (`AppShortcuts.MAX`); a test keeps the jump list in the tray's order. The tray
+uses the settings' own words for the autostart setting ("Start bij aanmelden").
+
 ## 2026-12-05: Calendar files and links open in Planner
 
 Wim asked that Planner "captures calendar links and files" on Android and Windows. Planner offers

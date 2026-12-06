@@ -1,20 +1,28 @@
 package to.wim.planner.data.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import to.wim.planner.data.model.AppShortcuts.Kind
 
 class AppShortcutsTest {
     @Test
-    fun `four shortcuts with the timer in the middle`() {
-        assertEquals(listOf(Kind.NEW_EVENT, Kind.NEW_TASK, Kind.TIMER_START, Kind.TASKS), AppShortcuts.list(running = false, canTime = true))
-        assertEquals(listOf(Kind.NEW_EVENT, Kind.NEW_TASK, Kind.TIMER_STOP, Kind.TASKS), AppShortcuts.list(running = true, canTime = true))
+    fun `four shortcuts in the Windows tray's order`() {
+        assertEquals(listOf(Kind.TASKS, Kind.TIMER_START, Kind.NEW_EVENT, Kind.NEW_TASK), AppShortcuts.list(running = false, canTime = true))
+        assertEquals(listOf(Kind.TASKS, Kind.TIMER_STOP, Kind.NEW_EVENT, Kind.NEW_TASK), AppShortcuts.list(running = true, canTime = true))
+    }
+
+    @Test
+    fun `never more than the launcher shows`() {
+        for (running in listOf(false, true)) for (canTime in listOf(false, true)) {
+            assertTrue(AppShortcuts.list(running, canTime).size <= AppShortcuts.MAX)
+        }
     }
 
     @Test
     fun `no time tracking leaves the timer out, but a running timer can still be stopped`() {
-        assertEquals(listOf(Kind.NEW_EVENT, Kind.NEW_TASK, Kind.TASKS), AppShortcuts.list(running = false, canTime = false))
-        assertEquals(Kind.TIMER_STOP, AppShortcuts.list(running = true, canTime = false)[2])
+        assertEquals(listOf(Kind.TASKS, Kind.NEW_EVENT, Kind.NEW_TASK), AppShortcuts.list(running = false, canTime = false))
+        assertEquals(Kind.TIMER_STOP, AppShortcuts.list(running = true, canTime = false)[1])
     }
 
     @Test
