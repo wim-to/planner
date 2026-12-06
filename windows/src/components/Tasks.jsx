@@ -58,6 +58,7 @@ import {
     useLocale,
     useT,
 } from "./ui.jsx";
+import { Select } from "./Select.jsx";
 import { FIELD_ICON } from "./fieldIcons.jsx";
 import {
     fieldsOf,
@@ -664,18 +665,12 @@ function PeriodFilter() {
             style={{ border: 0, padding: 0, margin: 0 }}
         >
             <legend className="section-title">{t("period.label")}</legend>
-            <select
-                className="input"
-                aria-label={t("period.label")}
+            <Select
+                label={t("period.label")}
                 value={period.kind}
-                onChange={(e) => pick(e.target.value)}
-            >
-                {PERIOD_KINDS.map((k) => (
-                    <option key={k} value={k}>
-                        {t(`period.${k}`)}
-                    </option>
-                ))}
-            </select>
+                onChange={pick}
+                options={PERIOD_KINDS.map((k) => [k, t(`period.${k}`)])}
+            />
             {period.kind === "custom" && (
                 <span className="row" style={{ gap: 4 }}>
                     <DateInput
@@ -723,18 +718,12 @@ function DateFilter() {
                     ]}
                 />
             </div>
-            <select
-                className="input"
-                aria-label={t("filter.dates")}
+            <Select
+                label={t("filter.dates")}
                 value={dates.range}
-                onChange={(e) => set({ range: e.target.value })}
-            >
-                {DATE_RANGES.map((r) => (
-                    <option key={r} value={r}>
-                        {t(RANGE_LABEL[r])}
-                    </option>
-                ))}
-            </select>
+                onChange={(v) => set({ range: v })}
+                options={DATE_RANGES.map((r) => [r, t(RANGE_LABEL[r])])}
+            />
             {dates.range === "custom" && (
                 <span className="row" style={{ gap: 4 }}>
                     <DateInput
@@ -1179,18 +1168,14 @@ export function TaskForm({
                 required
             />
             <Field label={t("task.project")} icon={<Folder16Regular />}>
-                <select
-                    className="input"
+                <Select
                     value={choice}
-                    onChange={(e) => setChoice(e.target.value)}
-                >
-                    {options.map((o) => (
-                        <option key={o.value} value={o.value}>
-                            {o.project.name}:{" "}
-                            {o.src.title || t(`service.${o.src.type}`)}
-                        </option>
-                    ))}
-                </select>
+                    onChange={setChoice}
+                    options={options.map((o) => [
+                        o.value,
+                        `${o.project.name}: ${o.src.title || t(`service.${o.src.type}`)}`,
+                    ])}
+                />
             </Field>
             <section
                 className="stack"
@@ -1433,18 +1418,14 @@ export function PlanInputs({
                 <div className="grid2">
                     {slots.length > 0 && !dayOnly && (
                         <Field label={t("task.slot")} icon={<TaskListLtr20Regular style={{ fontSize: 16 }} />}>
-                            <select
-                                className="input"
+                            <Select
                                 value={slotId}
-                                onChange={(e) => onSlot(e.target.value)}
-                            >
-                                <option value="">{t("task.noSlot")}</option>
-                                {slots.map((ev) => (
-                                    <option key={ev.id} value={ev.id}>
-                                        {slotLabel(ev)}
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={onSlot}
+                                options={[
+                                    ["", t("task.noSlot")],
+                                    ...slots.map((ev) => [ev.id, slotLabel(ev)]),
+                                ]}
+                            />
                         </Field>
                     )}
                     {extra}

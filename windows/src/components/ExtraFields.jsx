@@ -1,11 +1,13 @@
 // The extra fields of a project's time database on the timer forms (new timer, the Tijd panel,
 // the stop form): one input per Notion type. The label is the property's own name.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown16Regular, ErrorCircle16Regular } from '@fluentui/react-icons';
+import { ChevronDown16Regular, ErrorCircle16Regular, Search16Regular } from '@fluentui/react-icons';
+import { matches, searchable } from '../lib/optionSearch.js';
 import { useStore } from '../store/useStore.js';
 import { knownPeople, pagePeople, peopleOptions } from '../lib/people.js';
 import { propIcon } from './fieldIcons.jsx';
 import { DateInput, RequiredMark, TimeInput, useLayer, useT } from './ui.jsx';
+import { Select } from './Select.jsx';
 
 /**
  * Every Notion person's name Planner knows (lib/people.js): the workspaces' users lists and the
@@ -32,16 +34,23 @@ export function usePeopleNames() {
 export function MultiSelect({ id, labelId, options, value, onChange, onCommit, invalid, describedBy }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const ref = useRef(null);
   const btn = useRef(null);
   const pop = useRef(null);
   const list = Array.isArray(value) ? value : [];
   // Chosen values Notion no longer offers stay visible and can be unticked.
   const names = [...(options || []).map((o) => o.name), ...list.filter((n) => !(options || []).some((o) => o.name === n))];
+  // A long list gets a search field above the options, as every long dropdown (Select.jsx).
+  const search = searchable(names.map((n) => [n, n]));
+  const shown = search ? names.filter((n) => matches(n, query)) : names;
   useLayer(() => {
     setOpen(false);
     btn.current?.focus();
   }, open);
+  useEffect(() => {
+    if (!open) setQuery('');
+  }, [open]);
   useEffect(() => {
     if (!open) return undefined;
     pop.current?.querySelector('input')?.focus();
@@ -78,8 +87,15 @@ export function MultiSelect({ id, labelId, options, value, onChange, onCommit, i
         <ChevronDown16Regular aria-hidden="true" style={{ flex: 'none' }} />
       </button>
       {open && (
-        <div className="multi-pop" role="group" aria-labelledby={labelId} ref={pop}>
-          {names.map((n) => {
+        <div className={`multi-pop${search ? ' select-pop' : ''}`} role="group" aria-labelledby={labelId} ref={pop}>
+          {search && (
+            <span className="select-search">
+              <Search16Regular aria-hidden="true" />
+              <input type="text" autoComplete="off" aria-label={t('common.search')} placeholder={t('common.search')} value={query} onChange={(e) => setQuery(e.target.value)} />
+            </span>
+          )}
+          {search && shown.length === 0 && <span className="muted select-none">{t('search.none')}</span>}
+          {shown.map((n) => {
             const on = list.includes(n);
             return (
               <label key={n} className="check">
@@ -153,15 +169,12 @@ export function ExtraInput({ def, value, onChange, onCommit, invalid, id, descri
       const opts = def.type === 'people' ? peopleOptions(def.options, people, value, t('common.unknown')) : def.options || [];
       const known = !value || opts.some((o) => o.id === value);
       return (
-        <select {...common} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
-          <option value="">{t('extra.choose')}</option>
-          {!known && <option value={value}>{def.type === 'relation' ? t('common.unknown') : value}</option>}
-          {opts.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.name}
-            </option>
-          ))}
-        </select>
+        <Select
+          {...common}
+          value={value ?? ''}
+          onChange={onChange}
+          options={[['', t('extra.choose')], ...(known ? [] : [[value, def.type === 'relation' ? t('common.unknown') : value]]), ...opts.map((o) => [o.id, o.name])]}
+        />
       );
     }
     case 'multi_select':

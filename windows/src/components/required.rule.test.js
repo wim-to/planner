@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const dir = fileURLToPath(new URL('.', import.meta.url));
 const sources = readdirSync(dir)
-  .filter((f) => f.endsWith('.jsx') && f !== 'ui.jsx')
+  .filter((f) => f.endsWith('.jsx') && f !== 'ui.jsx' && f !== 'Select.jsx')
   .map((f) => [f, readFileSync(dir + f, 'utf8')]);
 
 /** Hand-built marks: a "*" string, the req class or the screen-reader word outside RequiredMark. */
@@ -23,7 +23,7 @@ export function handMarks(src) {
 /** Inputs with `required` whose <Field> does not say `required` (the mark would be missing). */
 export function unmarked(src) {
   const out = [];
-  for (const m of src.matchAll(/<(input|select|textarea)\b[^>]*?\srequired(\s|=|\/|>)/g)) {
+  for (const m of src.matchAll(/<(input|select|Select|textarea)\b[^>]*?\srequired(\s|=|\/|>)/g)) {
     const field = src.lastIndexOf('<Field', m.index);
     const close = src.lastIndexOf('</Field>', m.index);
     if (field < 0 || close > field) {
@@ -49,4 +49,6 @@ test('the rules see a hand-built mark and an unmarked input', () => {
   assert.equal(unmarked('<Field label="a"><input className="input" required /></Field>').length, 1);
   assert.equal(unmarked('<Field label="a" required><input className="input" required /></Field>').length, 0);
   assert.equal(unmarked('<Field label="a" required={x}><select required={x}></select></Field>').length, 0);
+  assert.equal(unmarked('<Field label="a"><Select options={o} required /></Field>').length, 1);
+  assert.equal(unmarked('<Field label="a" required><Select options={o} required /></Field>').length, 0);
 });

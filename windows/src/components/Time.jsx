@@ -7,6 +7,7 @@ import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, parseYMD, sameDay, ymd } from '../lib/dates.js';
 import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
 import { currentRunning, recentList, runningTimers, taskMissing } from '../lib/timeTracking.js';
+import { Select } from './Select.jsx';
 import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime, timerLinkable } from '../lib/newKinds.js';
 import { filterActive } from '../lib/projectFilter.js';
@@ -575,25 +576,11 @@ export function TogglFields({ cfg, acct = '0', value, onChange, own = null, onPr
   return (
     <>
       <Field icon={FIELD_ICON.project} label={t('toggl.togglProject')}>
-        <select className="input" value={value.togglProjectId} onChange={(e) => pick(e.target.value)}>
-          {scope !== 'project' && <option value="">{t('toggl.noProject')}</option>}
-          {[...extra, ...known].map((x) => (
-            <option key={x.id} value={String(x.id)}>
-              {x.name}
-            </option>
-          ))}
-        </select>
+        <Select value={value.togglProjectId} onChange={pick} options={[...(scope !== 'project' ? [['', t('toggl.noProject')]] : []), ...[...extra, ...known].map((x) => [x.id, x.name])]} />
       </Field>
       {tasks.length > 0 && (
         <Field icon={FIELD_ICON.task} label={t('toggl.task')}>
-          <select className="input" value={value.taskId} onChange={(e) => onChange({ ...value, taskId: e.target.value })}>
-            <option value="">{t('toggl.noTask')}</option>
-            {tasks.map((x) => (
-              <option key={x.id} value={String(x.id)}>
-                {x.name}
-              </option>
-            ))}
-          </select>
+          <Select value={value.taskId} onChange={(v) => onChange({ ...value, taskId: v })} options={[['', t('toggl.noTask')], ...tasks.map((x) => [x.id, x.name])]} />
         </Field>
       )}
       <label className="row small" style={{ gap: 8 }}>
@@ -701,38 +688,22 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
           <input className="input" value={description} required={needDesc} onChange={(e) => setDescription(e.target.value)} />
         </Field>
         <Field icon={FIELD_ICON.project} label={t('task.project')}>
-          <select className="input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+          <Select value={projectId} onChange={setProjectId} options={projects.map((p) => [p.id, p.name])} />
         </Field>
         {!toggl && (linkable.length > 0 || linked || needTask) && (
           <Field icon={FIELD_ICON.task} label={t('kind.task')} required={taskRequired}>
-            <select className="input" value={linked ? linked.key : ''} required={taskRequired} onChange={(e) => pickTask(e.target.value)}>
-              <option value="">{taskRequired ? '' : t('toggl.noTask')}</option>
-              {linked && !linkable.includes(linked) && <option value={linked.key}>{linked.title}</option>}
-              {linkable.map((x) => (
-                <option key={x.key} value={x.key}>
-                  {x.title}
-                </option>
-              ))}
-            </select>
+            <Select
+              value={linked ? linked.key : ''}
+              required={taskRequired}
+              onChange={pickTask}
+              options={[['', taskRequired ? '' : t('toggl.noTask')], ...(linked && !linkable.includes(linked) ? [[linked.key, linked.title]] : []), ...linkable.map((x) => [x.key, x.title])]}
+            />
           </Field>
         )}
         {toggl && <TogglFields key={projectId} cfg={project.toggl} acct={project.toggl.acct || '0'} value={tg} onChange={(v) => setTg({ ...v, touched: true })} onProjects={defaultTg} />}
         {project && project.time && project.time.opdracht && (
           <Field icon={FIELD_ICON.opdracht} label={t('time.opdracht')}>
-            <select className="input" value={opdracht} onChange={(e) => setOpdracht(e.target.value)} disabled={!options}>
-              <option value="">{options ? t('time.opdrachtLater') : t('common.loading')}</option>
-              {(options || []).map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.title}
-                </option>
-              ))}
-            </select>
+            <Select value={opdracht} onChange={setOpdracht} disabled={!options} options={[['', options ? t('time.opdrachtLater') : t('common.loading')], ...(options || []).map((o) => [o.id, o.title])]} />
           </Field>
         )}
         <TimeFields value={shown} onChange={changeRange} allowAllDay={false} optionalEnd maxDay={today} fromLabel={t('timer.startedAt')} toLabel={t('timer.stopAt')} />
@@ -790,14 +761,7 @@ export function StopPanel({ entry, end = null, onClose }) {
         </Field>
         {project && project.time.opdracht && (
           <Field icon={FIELD_ICON.opdracht} label={t('time.opdracht')} required>
-            <select className="input" value={opdracht} onChange={(e) => setOpdracht(e.target.value)} required>
-              <option value="">{options ? t('time.chooseOpdracht') : t('common.loading')}</option>
-              {(options || []).map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.title}
-                </option>
-              ))}
-            </select>
+            <Select value={opdracht} onChange={setOpdracht} required options={[['', options ? t('time.chooseOpdracht') : t('common.loading')], ...(options || []).map((o) => [o.id, o.title])]} />
           </Field>
         )}
         {asked && asked.length > 0 && <ExtraFields info={info} values={extra} only={asked} invalid={missing} showAll={tried} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />}

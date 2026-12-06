@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.UnfoldMore
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
@@ -127,6 +129,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import to.wim.planner.R
 import to.wim.planner.ui.Format
+import to.wim.planner.ui.OptionSearch
 import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.ui.theme.Motion
 import to.wim.planner.ui.theme.ReadableWidth
@@ -307,10 +310,11 @@ fun <T> ChoiceField(
     var open by remember { mutableStateOf(false) }
     Box(modifier.fillMaxWidth()) {
         ChoiceFace(label, value, enabled, isError, icon, trailing, contentPadding) { open = true }
-        DropdownMenu(open, onDismissRequest = { open = false }) {
-            options.forEachIndexed { i, o ->
+        val labels = options.map { optionLabel(it) }
+        OptionsMenu(open, onDismissRequest = { open = false }, options = options, labels = labels) { shown ->
+            shown.forEachIndexed { i, o ->
                 val group = groupOf?.invoke(o)
-                if (group != null && (i == 0 || groupOf.invoke(options[i - 1]) != group)) {
+                if (group != null && (i == 0 || groupOf.invoke(shown[i - 1]) != group)) {
                     Text(
                         group,
                         style = MaterialTheme.typography.labelLarge,
@@ -350,8 +354,8 @@ fun MultiChoiceField(
     var open by remember { mutableStateOf(false) }
     Box(modifier.fillMaxWidth()) {
         ChoiceFace(label, value, true, isError, icon, null, contentPadding) { open = true }
-        DropdownMenu(open, onDismissRequest = { open = false }) {
-            options.forEach { o ->
+        OptionsMenu(open, onDismissRequest = { open = false }, options = options, labels = options) { shown ->
+            shown.forEach { o ->
                 val on = o in chosen
                 DropdownMenuItem(
                     text = { Text(o) },
@@ -364,6 +368,54 @@ fun MultiChoiceField(
                 )
             }
         }
+    }
+}
+
+/**
+ * The menu of every dropdown (ChoiceField, MultiChoiceField, ChoiceRow, MenuRow): the options
+ * [content] draws for the ones shown. A list of more than [OptionSearch.SEARCH_ABOVE] options gets
+ * a search field on top (Wim, 2026-12-06), matched on [labels] (same order as [options]); the
+ * same rule as the Windows app's Select.
+ */
+@Composable
+fun <T> OptionsMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    options: List<T>,
+    labels: List<String>,
+    modifier: Modifier = Modifier,
+    offset: androidx.compose.ui.unit.DpOffset = androidx.compose.ui.unit.DpOffset(0.dp, 0.dp),
+    content: @Composable ColumnScope.(shown: List<T>) -> Unit,
+) {
+    val search = OptionSearch.searchable(options.size)
+    var query by remember(expanded) { mutableStateOf("") }
+    DropdownMenu(expanded, onDismissRequest = onDismissRequest, modifier = modifier, offset = offset) {
+        if (search) {
+            Row(
+                Modifier.widthIn(min = 240.dp).padding(start = 12.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(12.dp))
+                PlainField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = stringResource(R.string.search),
+                    modifier = Modifier.weight(1f),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                )
+            }
+        }
+        val shown = if (search) OptionSearch.filter(options, labels, query) else options
+        if (search && shown.isEmpty()) {
+            Text(
+                stringResource(R.string.search_no_results),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            )
+        }
+        content(shown)
     }
 }
 
@@ -1030,8 +1082,9 @@ fun <T> ChoiceRow(
         SettingRow(title = title, subtitle = value, icon = icon, onClick = if (enabled) ({ open = true }) else null) {
             Icon(Icons.Outlined.UnfoldMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, offset = androidx.compose.ui.unit.DpOffset(16.dp, 0.dp)) {
-            options.forEach { o ->
+        val labels = options.map { optionLabel(it) }
+        OptionsMenu(open, onDismissRequest = { open = false }, options = options, labels = labels, offset = androidx.compose.ui.unit.DpOffset(16.dp, 0.dp)) { shown ->
+            shown.forEach { o ->
                 DropdownMenuItem(
                     text = { Text(optionLabel(o)) },
                     trailingIcon = if (o == selected) {

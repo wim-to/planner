@@ -53,6 +53,17 @@ class UiRulesTest {
     }
 
     @Test
+    fun `every list of options goes through OptionsMenu, so a long one is searchable`() {
+        // OptionsMenu adds the search field above more than OptionSearch.SEARCH_ABOVE options. A plain
+        // DropdownMenu stays only for the fixed action menus: the calendar's view button, an event's
+        // "more" actions and a block's long-press menu. A new menu over data must use OptionsMenu.
+        val actionMenus = mapOf("Common.kt" to 1, "MainScreen.kt" to 1, "EventDialog.kt" to 1, "TimeGrid.kt" to 1)
+        val counts = kt(listOf(ui)).associate { f -> f.name to hits(listOf(f), Regex("""\bDropdownMenu\(""")).size }.filterValues { it > 0 }
+        val extra = counts.filter { (name, n) -> n > (actionMenus[name] ?: 0) }
+        assertTrue("A plain DropdownMenu lists options; use OptionsMenu (or ChoiceField, ChoiceRow, MenuRow) (docs/ui-rules.md): $extra", extra.isEmpty())
+    }
+
+    @Test
     fun `row actions are plain icon buttons`() {
         // Start on a task row and on a Tijd row look the same.
         val rows = kt(listOf(File(ui, "tasks"), File(ui, "time")))
