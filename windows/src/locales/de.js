@@ -225,17 +225,14 @@ export default {
   'slot.mergeHint': 'Zusammen in ein Zeitfenster',
   'slot.title': 'Zeitfenster',
   'slot.unknownTask': 'Unbekannte Aufgabe',
-  'slot.chooseTask': 'Aufgabe wählen',
   'slot.noProject': 'Kein Projekt',
   'slot.tasks': 'Aufgaben in diesem Zeitfenster',
   'slot.up': 'Nach oben',
   'slot.down': 'Nach unten',
   'slot.remove': 'Aus dem Zeitfenster entfernen',
-  'slot.empty': 'Noch keine Aufgaben. Füge unten eine hinzu oder zieh eine Aufgabe im Kalender auf dieses Zeitfenster.',
   'slot.add': 'Aufgabe hinzufügen',
 
   'meeting.tasks': 'Aufgaben für diesen Termin',
-  'meeting.empty': 'Noch keine Aufgaben verknüpft.',
   'meeting.add': 'Aufgabe verknüpfen',
 
   'timer.noConfig': 'Für dieses Projekt ist keine Zeiterfassung eingerichtet. Richte sie in Einstellungen, Projekte ein.',

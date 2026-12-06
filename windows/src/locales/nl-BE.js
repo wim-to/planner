@@ -225,17 +225,14 @@ export default {
   'slot.mergeHint': 'Samen in een tijdslot',
   'slot.title': 'Tijdslot',
   'slot.unknownTask': 'Onbekende taak',
-  'slot.chooseTask': 'Kies een taak',
   'slot.noProject': 'Geen project',
   'slot.tasks': 'Taken in dit tijdslot',
   'slot.up': 'Hoger',
   'slot.down': 'Lager',
   'slot.remove': 'Uit het tijdslot halen',
-  'slot.empty': 'Nog geen taken. Voeg er hieronder een toe, of sleep een taak naar dit tijdslot in de agenda.',
   'slot.add': 'Taak toevoegen',
 
   'meeting.tasks': 'Taken voor deze afspraak',
-  'meeting.empty': 'Nog geen taken gekoppeld.',
   'meeting.add': 'Taak koppelen',
 
   'timer.noConfig': 'Dit project heeft geen tijdregistratie. Stel ze in bij Instellingen, Projecten.',

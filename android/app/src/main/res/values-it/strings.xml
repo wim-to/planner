@@ -94,7 +94,6 @@
     <string name="slot_add_task">Aggiungi attività</string>
     <string name="remove_from_slot">Togli dalla fascia</string>
     <string name="meeting_tasks">Attività per questo evento</string>
-    <string name="meeting_no_tasks">Ancora nessuna attività.</string>
     <string name="meeting_link_task">Collega un’attività</string>
     <string name="remove_from_meeting">Togli dall’evento</string>
     <string name="delete_event_title">Eliminare questo evento?</string>
@@ -417,7 +416,6 @@
     <string name="availability_free">Disponibile</string>
     <string name="field_start_date">Data di inizio</string>
     <string name="field_end_date">Data di fine</string>
-    <string name="slot_no_tasks_new">Ancora nessuna attività.</string>
     <string name="opdracht">Incarico</string>
     <string name="opdracht_none">Nessun incarico</string>
     <string name="timer_discard">Scarta timer</string>
@@ -502,7 +500,6 @@
     <string name="dynamic_color_help">Usa i colori dello sfondo (solo questo dispositivo)</string>
     <string name="action_choose_pages">Scegli pagine</string>
     <string name="opdracht_later">Scegli quando fermi</string>
-    <string name="slot_no_tasks_saved">Ancora nessuna attività. Aggiungine una qui sotto o trascina un’attività su questa fascia nel calendario.</string>
     <string name="drag_to_reorder">Trascina per riordinare</string>
     <string name="place_toggl">Toggl Track</string>
     <string name="error_toggl_rate_limited">Toggl non accetta altre richieste per il momento. Riprova tra qualche minuto.</string>

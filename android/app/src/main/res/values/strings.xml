@@ -94,7 +94,6 @@
     <string name="slot_add_task">Add task</string>
     <string name="remove_from_slot">Remove from slot</string>
     <string name="meeting_tasks">Tasks for this event</string>
-    <string name="meeting_no_tasks">No tasks yet.</string>
     <string name="meeting_link_task">Link a task</string>
     <string name="remove_from_meeting">Remove from event</string>
     <string name="delete_event_title">Delete this event?</string>
@@ -414,7 +413,6 @@
     <string name="availability_free">Free</string>
     <string name="field_start_date">Start date</string>
     <string name="field_end_date">End date</string>
-    <string name="slot_no_tasks_new">No tasks yet.</string>
     <string name="opdracht">Assignment</string>
     <string name="opdracht_none">No assignment</string>
     <string name="timer_discard">Discard timer</string>
@@ -493,7 +491,6 @@
     <string name="dynamic_color_help">Use colors from your wallpaper (this device only)</string>
     <string name="action_choose_pages">Choose pages</string>
     <string name="opdracht_later">Choose when stopping</string>
-    <string name="slot_no_tasks_saved">No tasks yet. Add one below, or drag a task onto this time slot in the calendar.</string>
     <string name="drag_to_reorder">Drag to reorder</string>
     <string name="place_toggl">Toggl Track</string>
     <string name="error_toggl_rate_limited">Toggl is not taking new requests for a moment. Try again in a few minutes.</string>

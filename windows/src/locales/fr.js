@@ -225,17 +225,14 @@ export default {
   'slot.mergeHint': 'Regrouper dans un créneau',
   'slot.title': 'Créneau',
   'slot.unknownTask': 'Tâche inconnue',
-  'slot.chooseTask': 'Choisir une tâche',
   'slot.noProject': 'Aucun projet',
   'slot.tasks': 'Tâches de ce créneau',
   'slot.up': 'Monter',
   'slot.down': 'Descendre',
   'slot.remove': 'Retirer du créneau',
-  'slot.empty': 'Aucune tâche pour l’instant. Ajoutez-en une ci-dessous, ou faites glisser une tâche sur ce créneau dans l’agenda.',
   'slot.add': 'Ajouter une tâche',
 
   'meeting.tasks': 'Tâches de cet événement',
-  'meeting.empty': 'Aucune tâche liée pour l’instant.',
   'meeting.add': 'Lier une tâche',
 
   'timer.noConfig': 'Ce projet n’a pas de suivi du temps. Configurez-le dans Paramètres, Projets.',

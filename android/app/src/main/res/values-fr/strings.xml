@@ -94,7 +94,6 @@
     <string name="slot_add_task">Ajouter une tâche</string>
     <string name="remove_from_slot">Retirer du créneau</string>
     <string name="meeting_tasks">Tâches de cet événement</string>
-    <string name="meeting_no_tasks">Aucune tâche pour l’instant.</string>
     <string name="meeting_link_task">Lier une tâche</string>
     <string name="remove_from_meeting">Retirer de l’événement</string>
     <string name="delete_event_title">Supprimer cet événement ?</string>
@@ -417,7 +416,6 @@
     <string name="availability_free">Disponible</string>
     <string name="field_start_date">Date de début</string>
     <string name="field_end_date">Date de fin</string>
-    <string name="slot_no_tasks_new">Aucune tâche pour l’instant.</string>
     <string name="opdracht">Mission</string>
     <string name="opdracht_none">Aucune mission</string>
     <string name="timer_discard">Abandonner le minuteur</string>
@@ -502,7 +500,6 @@
     <string name="dynamic_color_help">Utiliser les couleurs du fond d’écran (cet appareil uniquement)</string>
     <string name="action_choose_pages">Choisir les pages</string>
     <string name="opdracht_later">Choisir à l’arrêt</string>
-    <string name="slot_no_tasks_saved">Pas encore de tâches. Ajoutez-en une ci-dessous ou faites glisser une tâche sur ce créneau dans l’agenda.</string>
     <string name="drag_to_reorder">Faire glisser pour réorganiser</string>
     <string name="place_toggl">Toggl Track</string>
     <string name="error_toggl_rate_limited">Toggl n’accepte plus de requêtes pour le moment. Réessayez dans quelques minutes.</string>

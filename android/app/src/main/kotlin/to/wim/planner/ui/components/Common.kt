@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.UnfoldMore
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -227,6 +228,33 @@ fun SectionTitle(
             PlaceIcon(place)
         }
     }
+}
+
+/**
+ * Things linked to the item on this screen (a slot's or an event's tasks), the one look for all of
+ * them (docs/design.md, "Linked lists"): the heading, then one block of tiles with the [rows] and, as
+ * the last tile, [AddRow] with [addLabel]. Empty, the block holds only the add row: no "nothing yet"
+ * line, the + row already says what can go here.
+ */
+@Composable
+fun LinkedSection(title: String, addLabel: String, onAdd: () -> Unit, rows: @Composable ColumnScope.() -> Unit) {
+    SectionTitle(title)
+    TileGroup {
+        rows()
+        AddRow(addLabel, onAdd)
+    }
+}
+
+/** The last tile of a [LinkedSection]: a list row led by a +, label and icon in the primary colour. */
+@Composable
+fun AddRow(label: String, onClick: () -> Unit) {
+    val primary = MaterialTheme.colorScheme.primary
+    androidx.compose.material3.ListItem(
+        headlineContent = { Text(label, color = primary) },
+        leadingContent = { Icon(Icons.Rounded.Add, null, tint = primary) },
+        colors = tileListItemColors(),
+        modifier = Modifier.fillMaxWidth().clip(AppShapes.Tile).clickable(role = Role.Button, onClick = onClick),
+    )
 }
 
 /**

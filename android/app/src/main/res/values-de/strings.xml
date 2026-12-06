@@ -94,7 +94,6 @@
     <string name="slot_add_task">Aufgabe hinzufügen</string>
     <string name="remove_from_slot">Aus dem Zeitfenster entfernen</string>
     <string name="meeting_tasks">Aufgaben für diesen Termin</string>
-    <string name="meeting_no_tasks">Noch keine Aufgaben.</string>
     <string name="meeting_link_task">Aufgabe verknüpfen</string>
     <string name="remove_from_meeting">Vom Termin entfernen</string>
     <string name="delete_event_title">Diesen Termin löschen?</string>
@@ -414,7 +413,6 @@
     <string name="availability_free">Verfügbar</string>
     <string name="field_start_date">Beginndatum</string>
     <string name="field_end_date">Enddatum</string>
-    <string name="slot_no_tasks_new">Noch keine Aufgaben.</string>
     <string name="opdracht">Auftrag</string>
     <string name="opdracht_none">Kein Auftrag</string>
     <string name="timer_discard">Timer verwerfen</string>
@@ -493,7 +491,6 @@
     <string name="dynamic_color_help">Farben deines Hintergrundbilds verwenden (nur dieses Gerät)</string>
     <string name="action_choose_pages">Seiten wählen</string>
     <string name="opdracht_later">Beim Stoppen wählen</string>
-    <string name="slot_no_tasks_saved">Noch keine Aufgaben. Füge unten eine hinzu oder ziehe eine Aufgabe im Kalender auf dieses Zeitfenster.</string>
     <string name="drag_to_reorder">Ziehen zum Neuordnen</string>
     <string name="place_toggl">Toggl Track</string>
     <string name="error_toggl_rate_limited">Toggl nimmt gerade keine neuen Anfragen an. Versuche es in ein paar Minuten erneut.</string>
