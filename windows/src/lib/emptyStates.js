@@ -1,11 +1,12 @@
 // What a list shows when it has nothing to show: still loading, not set up yet, hidden by the
 // filters, or really empty. And one message instead of the same error for every source.
 
-/** Taken with no card to show: 'loading' | 'setup' | 'filtered' | 'empty'. */
-export function taskListState({ loading, hasSources, filtersOn }) {
+/** Taken with no card to show: 'loading' | 'setup' | 'filtered' | 'allPlanned' | 'empty'. */
+export function taskListState({ loading, hasSources, filtersOn, unplanned = false }) {
   if (!hasSources) return 'setup';
   if (loading) return 'loading';
-  return filtersOn ? 'filtered' : 'empty';
+  // Niet ingepland is a view choice, not a filter: with nothing left to plan, say so (Wissen keeps it).
+  return filtersOn ? 'filtered' : unplanned ? 'allPlanned' : 'empty';
 }
 
 /** Tijd with no entry to show: 'setup' | 'loading' | 'filtered' | 'empty'. */

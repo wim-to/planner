@@ -7,6 +7,9 @@ test('Taken: the setup hint only without sources, never while loading or filtere
   assert.equal(taskListState({ loading: true, hasSources: true, filtersOn: true }), 'loading');
   assert.equal(taskListState({ loading: false, hasSources: true, filtersOn: true }), 'filtered');
   assert.equal(taskListState({ loading: false, hasSources: true, filtersOn: false }), 'empty');
+  // Niet ingepland with nothing left to plan; a filter that is on still says so first.
+  assert.equal(taskListState({ loading: false, hasSources: true, filtersOn: false, unplanned: true }), 'allPlanned');
+  assert.equal(taskListState({ loading: false, hasSources: true, filtersOn: true, unplanned: true }), 'filtered');
 });
 
 test('Tijd: set up, loading, filtered, empty', () => {

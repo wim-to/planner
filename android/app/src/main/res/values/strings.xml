@@ -116,6 +116,9 @@
     <!-- Tasks -->
     <string name="tasks">Tasks</string>
     <string name="tasks_empty">No open tasks.</string>
+    <string name="tasks_all_planned">Every task is planned.</string>
+    <string name="tasks_scope_unplanned">Unplanned</string>
+    <string name="tasks_scope_all">All</string>
     <string name="tasks_no_projects">No projects yet. Add one in Settings.</string>
     <string name="tasks_no_source">No task source yet. Link a Notion database or ClickUp list to a project.</string>
     <string name="tasks_setup">Set up projects</string>

@@ -380,6 +380,9 @@ export default {
   'tasks.sourceError': 'No se pudo cargar {source}.',
   'tasks.allFailed': 'No se han podido cargar tus tareas.',
   'tasks.empty': 'No hay tareas abiertas.',
+  'tasks.allPlanned': 'Todas las tareas están planificadas.',
+  'tasks.scope.unplanned': 'Sin planificar',
+  'tasks.scope.all': 'Todas',
   'tasks.filtered': 'Ninguna tarea coincide con estos filtros.',
   'tasks.noSources': 'Añade una base de datos de Notion, una lista de ClickUp o una lista de Google Tasks a un proyecto para ver tus tareas aquí.',
 

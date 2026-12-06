@@ -527,10 +527,17 @@ running entries as stopped (Toggl stops them itself).
   and, the same as Taken, the status (there called **Taakstatus**) and properties
   of the Notion task each entry is logged on (Wim, 2026-12-04): from the tasks Taken loaded, else
   read from the task page itself (at most 60 pages a time, kept until a refresh). Notion
-  **relation** properties are no filters (Wim, 2026-12-05). Tijd's filter starts with Aangepast:
-  a from and a to day, showing the days of the period on screen; changing one makes the period
-  Aangepast. Only Aangepast lights the filter mark, and Wissen sets it back to Deze week (a toggle
-  on the bar stays). Taken's filter has a **date filter** (Wim,
+  **relation** properties are no filters (Wim, 2026-12-05). Tijd's filter starts with the period: the bar's
+  toggles Deze week, Deze maand and Altijd (Wim, 2026-12-06: in the filter too, the same value), then
+  Aangepast: a from and a to day, showing the days of the period on screen; changing one makes the
+  period Aangepast. Only Aangepast lights the filter mark, and Wissen sets it back to Deze week (a
+  toggle stays). **Niet ingepland / Alle** (Wim, 2026-12-06) is a toggle on Taken's bar and at the
+  top of Taken's filter, one value on the device (`tasksScope`, "unplanned" or "all", default Alle).
+  Niet ingepland keeps the tasks with no planning and those whose planning ended before today (they
+  have to be planned again, as the Taken widget's rule); it applies wherever Taken's filter does (the
+  Kalender sidebar, the Taken widget). It is a view choice like Tijd's toggles: no filter mark,
+  Wissen keeps it, and with nothing left the list says "Alle taken zijn ingepland." It is separate
+  from the date filter, so it combines with a deadline range. Taken's filter has a **date filter** (Wim,
   2026-12-03, device-only): Deadline or Planning, and Alle, Voorbij, Vandaag, Deze week, Volgende
   week, Deze maand, Zonder datum or Aangepast (from and to day). Complete tasks, from sources
   with "Alleen onvoltooide taken" switched off, show only when Taken's status filter picks their

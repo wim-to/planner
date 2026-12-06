@@ -380,6 +380,9 @@ export default {
   'tasks.sourceError': '{source} konnte nicht geladen werden.',
   'tasks.allFailed': 'Deine Aufgaben konnten nicht geladen werden.',
   'tasks.empty': 'Keine offenen Aufgaben.',
+  'tasks.allPlanned': 'Alle Aufgaben sind eingeplant.',
+  'tasks.scope.unplanned': 'Nicht eingeplant',
+  'tasks.scope.all': 'Alle',
   'tasks.filtered': 'Keine Aufgaben mit diesen Filtern.',
   'tasks.noSources': 'Füge einem Projekt eine Notion-Datenbank, ClickUp-Liste oder Google Tasks-Liste hinzu, um deine Aufgaben hier zu sehen.',
 

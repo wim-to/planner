@@ -116,6 +116,9 @@
     <!-- Tasks -->
     <string name="tasks">Taken</string>
     <string name="tasks_empty">Geen open taken.</string>
+    <string name="tasks_all_planned">Alle taken zijn ingepland.</string>
+    <string name="tasks_scope_unplanned">Niet ingepland</string>
+    <string name="tasks_scope_all">Alle</string>
     <string name="tasks_no_projects">Nog geen projecten. Voeg er een toe in Instellingen.</string>
     <string name="tasks_no_source">Nog geen takenbron. Koppel een Notion-database of ClickUp-lijst aan een project.</string>
     <string name="tasks_setup">Projecten instellen</string>

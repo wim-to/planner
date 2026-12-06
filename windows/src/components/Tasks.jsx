@@ -33,7 +33,7 @@ import { extraProperties, initialExtraValues } from "../lib/extraFields.js";
 import { acctOf, sourceAccount, sourceFields } from "../lib/settings.js";
 import { dateProps } from "../lib/notion.js";
 import { addDays, parseAny, isDateOnly, ymd } from "../lib/dates.js";
-import { periodRange } from "../lib/timePeriod.js";
+import { QUICK_PERIODS, periodRange } from "../lib/timePeriod.js";
 import { startDrag, useDropTarget } from "../dnd.js";
 import {
     calendarChanged,
@@ -73,7 +73,13 @@ import { useColors } from "./Calendar.jsx";
 import { ExtraFields, usePeopleNames } from "./ExtraFields.jsx";
 import { PERSON_PREFIX, personFacetText } from "../lib/people.js";
 import { bucketTasks } from "../lib/taskDates.js";
-import { DATE_RANGES, datesOn, passesDates } from "../lib/taskRange.js";
+import {
+    DATE_RANGES,
+    TASK_SCOPES,
+    datesOn,
+    passesDates,
+    passesScope,
+} from "../lib/taskRange.js";
 import { mergeLoadErrors, taskListState } from "../lib/emptyStates.js";
 import { isKeyboardClick } from "../lib/uiHelpers.js";
 import {
@@ -99,6 +105,7 @@ function useBuckets() {
     const filter = useStore((s) => s.device.tasksFilter);
     const group = useStore((s) => s.device.tasksGroup);
     const dates = useStore((s) => s.device.tasksDates);
+    const scope = useStore((s) => s.device.tasksScope);
     const projects = useStore((s) => s.settings.projects);
     const weekStart = useStore((s) => s.settings.weekStart);
     // Re-bucket once an hour (today moves on), not on every clock tick.
@@ -114,7 +121,8 @@ function useBuckets() {
             .filter((x) => !seen.has(x.key) && seen.add(x.key))
             .filter((x) => !x.done || doneChosen(x, filter))
             .filter((x) => passes(x, filter, taskFacets))
-            .filter((x) => passesDates(x, dates, now, weekStart));
+            .filter((x) => passesDates(x, dates, now, weekStart))
+            .filter((x) => passesScope(x, scope, now));
         // Per project: a column per project, its tasks in time order.
         if (group === "project")
             return tasksByProject(tasks, projects).map((g) => ({
@@ -129,7 +137,17 @@ function useBuckets() {
             weekStart,
             projects.map((p) => p.id),
         );
-    }, [tasksMap, hidden, filter, dates, group, projects, weekStart, hour]);
+    }, [
+        tasksMap,
+        hidden,
+        filter,
+        dates,
+        scope,
+        group,
+        projects,
+        weekStart,
+        hour,
+    ]);
 }
 
 /** The loaded tasks Taken can filter on (before its own filters). */
@@ -200,7 +218,9 @@ export function TaskCard({ task }) {
             </span>
             {canTick && (
                 <IconButton
-                    label={t("task.completeFor", { title: task.title || t("task.untitled") })}
+                    label={t("task.completeFor", {
+                        title: task.title || t("task.untitled"),
+                    })}
                     className="icon-btn tick"
                     onClick={() => tickOff(task)}
                 >
@@ -448,7 +468,9 @@ function TasksEmpty({ state }) {
             <span className="empty-icon" aria-hidden="true">
                 <TaskListLtr24Regular />
             </span>
-            <p>{t("tasks.empty")}</p>
+            <p>
+                {t(state === "allPlanned" ? "tasks.allPlanned" : "tasks.empty")}
+            </p>
         </div>
     );
 }
@@ -476,6 +498,7 @@ export function TaskList({ board = false }) {
             filterOn(s.device.tasksFilter) ||
             datesOn(s.device.tasksDates),
     );
+    const unplanned = useStore((s) => s.device.tasksScope === "unplanned");
     return (
         <div
             ref={ref}
@@ -488,7 +511,12 @@ export function TaskList({ board = false }) {
             ))}
             {!buckets.length && !(failed && !loading) && (
                 <TasksEmpty
-                    state={taskListState({ loading, hasSources, filtersOn })}
+                    state={taskListState({
+                        loading,
+                        hasSources,
+                        filtersOn,
+                        unplanned,
+                    })}
                 />
             )}
         </div>
@@ -529,13 +557,33 @@ export function TaskActions({ add = false }) {
     );
 }
 
+/**
+ * Niet ingepland / Alle (Wim, 2026-12-06): on Taken's bar and in Taken's filter, one value on this
+ * device, so the two never disagree. A view choice: no filter mark, Wissen keeps it.
+ */
+function TaskScope() {
+    const t = useT();
+    const scope = useStore((s) => s.device.tasksScope);
+    const setDevice = useStore((s) => s.setDevice);
+    return (
+        <Segmented
+            label={t("filter.datePlanning")}
+            value={scope}
+            onChange={(v) => setDevice({ tasksScope: v })}
+            options={TASK_SCOPES.map((v) => [v, t(`tasks.scope.${v}`)])}
+        />
+    );
+}
+
 /** The Taken tab: every deadline bucket as a column, with Taken's buttons above. */
 export function TasksBoard() {
     const t = useT();
     return (
         <div className="board-view">
-            <div className="board-bar">
-                <h2 className="grow">{t("main.tasks")}</h2>
+            <div className="board-bar tasks-head">
+                <h2>{t("main.tasks")}</h2>
+                <TaskScope />
+                <span className="grow bar-gap" />
                 <TaskActions add />
             </div>
             <div className="board-body">
@@ -567,6 +615,14 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
             onClose={onClose}
             className={className}
         >
+            {tab !== "time" && (
+                <div className="field">
+                    <span>{t("filter.datePlanning")}</span>
+                    <div>
+                        <TaskScope />
+                    </div>
+                </div>
+            )}
             {tab !== "time" && (
                 <div className="field">
                     <span>{t("filter.group")}</span>
@@ -632,7 +688,9 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
                             ? timeChanged(device)
                             : tasksChanged(device))
                     }
-                    onClick={() => setDevice(resetPatch(tab, device.timePeriod))}
+                    onClick={() =>
+                        setDevice(resetPatch(tab, device.timePeriod))
+                    }
                 >
                     {t("filter.reset")}
                 </button>
@@ -653,8 +711,8 @@ const RANGE_LABEL = {
 };
 
 /**
- * Tijd's own days (Aangepast): Deze week, Deze maand and Altijd are toggles on Tijd's bar (Wim,
- * 2026-12-06), the two days live here. They show the days of the period on screen, so changing one
+ * Tijd's period in its filter: the bar's toggles Deze week, Deze maand and Altijd (Wim, 2026-12-06:
+ * in the filter too) and Aangepast, two days of its own. They show the days of the period on screen, so changing one
  * only needs a small change; a change makes the period Aangepast.
  */
 function PeriodFilter() {
@@ -673,33 +731,54 @@ function PeriodFilter() {
                 })();
     const setDay = (key, value) => {
         if (!value) return;
-        const next = { from: shown.from || value, to: shown.to || value, [key]: value };
+        const next = {
+            from: shown.from || value,
+            to: shown.to || value,
+            [key]: value,
+        };
         setTimePeriod({ kind: "custom", ...next });
     };
     return (
-        <fieldset
-            className="stack"
-            style={{ border: 0, padding: 0, margin: 0 }}
-        >
-            <legend className="section-title">{t("period.custom")}</legend>
-            <span className="row" style={{ gap: 4 }}>
-                <DateInput
-                    aria-label={t("period.from")}
-                    value={shown.from}
-                    max={shown.to || undefined}
-                    onChange={(v) => setDay("from", v)}
-                    style={{ width: "auto" }}
-                />
-                <span aria-hidden="true">–</span>
-                <DateInput
-                    aria-label={t("period.to")}
-                    value={shown.to}
-                    min={shown.from || undefined}
-                    onChange={(v) => setDay("to", v)}
-                    style={{ width: "auto" }}
-                />
-            </span>
-        </fieldset>
+        <>
+            {/* The bar's toggles here too (Wim, 2026-12-06): the same period, so they never disagree. */}
+            <div className="field">
+                <span>{t("period.label")}</span>
+                <div>
+                    <Segmented
+                        label={t("period.label")}
+                        value={period.kind}
+                        options={QUICK_PERIODS.map((k) => [
+                            k,
+                            t(`period.${k}`),
+                        ])}
+                        onChange={(kind) => setTimePeriod({ kind })}
+                    />
+                </div>
+            </div>
+            <fieldset
+                className="stack"
+                style={{ border: 0, padding: 0, margin: 0 }}
+            >
+                <legend className="section-title">{t("period.custom")}</legend>
+                <span className="row" style={{ gap: 4 }}>
+                    <DateInput
+                        aria-label={t("period.from")}
+                        value={shown.from}
+                        max={shown.to || undefined}
+                        onChange={(v) => setDay("from", v)}
+                        style={{ width: "auto" }}
+                    />
+                    <span aria-hidden="true">–</span>
+                    <DateInput
+                        aria-label={t("period.to")}
+                        value={shown.to}
+                        min={shown.from || undefined}
+                        onChange={(v) => setDay("to", v)}
+                        style={{ width: "auto" }}
+                    />
+                </span>
+            </fieldset>
+        </>
     );
 }
 
@@ -779,7 +858,9 @@ function FacetFilters({ tab }) {
     const unnamedAccts = useMemo(() => {
         const out = new Set();
         for (const x of items)
-            if (facetsOf(x).some(([, v]) => String(v).startsWith(PERSON_PREFIX)))
+            if (
+                facetsOf(x).some(([, v]) => String(v).startsWith(PERSON_PREFIX))
+            )
                 out.add(
                     (time
                         ? (projects.find((p) => p.id === x.projectId) || {})
@@ -806,14 +887,14 @@ function FacetFilters({ tab }) {
                 : t(`facet.${id}`);
     const show = (id, v) =>
         id === "src"
-              ? t(`service.${v}`)
-              : v === "yes"
-                ? t("facet.yes")
-                : v === "no"
-                  ? t("facet.no")
-                  : v === DONE_VALUE
-                    ? t("bucket.done")
-                    : personFacetText(v, peopleNames, t("common.unknown"));
+            ? t(`service.${v}`)
+            : v === "yes"
+              ? t("facet.yes")
+              : v === "no"
+                ? t("facet.no")
+                : v === DONE_VALUE
+                  ? t("bucket.done")
+                  : personFacetText(v, peopleNames, t("common.unknown"));
     // Every Notion status, not only the ones the loaded tasks have (Wim, 2026-12-05).
     const statuses = useMemo(
         () => notionStatuses(projects, schemas),
@@ -1426,13 +1507,23 @@ export function PlanInputs({
             {((slots.length > 0 && !dayOnly) || extra) && (
                 <div className="grid2">
                     {slots.length > 0 && !dayOnly && (
-                        <Field label={t("task.slot")} icon={<TaskListLtr20Regular style={{ fontSize: 16 }} />}>
+                        <Field
+                            label={t("task.slot")}
+                            icon={
+                                <TaskListLtr20Regular
+                                    style={{ fontSize: 16 }}
+                                />
+                            }
+                        >
                             <Select
                                 value={slotId}
                                 onChange={onSlot}
                                 options={[
                                     ["", t("task.noSlot")],
-                                    ...slots.map((ev) => [ev.id, slotLabel(ev)]),
+                                    ...slots.map((ev) => [
+                                        ev.id,
+                                        slotLabel(ev),
+                                    ]),
                                 ]}
                             />
                         </Field>

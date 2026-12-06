@@ -380,6 +380,9 @@ export default {
   'tasks.sourceError': '{source} kon niet geladen worden.',
   'tasks.allFailed': 'Je taken konden niet geladen worden.',
   'tasks.empty': 'Geen open taken.',
+  'tasks.allPlanned': 'Alle taken zijn ingepland.',
+  'tasks.scope.unplanned': 'Niet ingepland',
+  'tasks.scope.all': 'Alle',
   'tasks.filtered': 'Geen taken met deze filters.',
   'tasks.noSources': 'Voeg een Notion-database, ClickUp-lijst of Google Tasks-lijst toe aan een project om je taken hier te zien.',
 

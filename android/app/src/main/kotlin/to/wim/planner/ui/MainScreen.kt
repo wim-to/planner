@@ -71,6 +71,8 @@ import to.wim.planner.ui.tasks.FacetFilters
 import to.wim.planner.ui.tasks.TaskDatesChoice
 import to.wim.planner.ui.tasks.TimePeriodChoice
 import to.wim.planner.ui.tasks.TasksGroupChoice
+import to.wim.planner.ui.tasks.TaskScopeChoice
+import to.wim.planner.ui.tasks.TaskScopeToggle
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.outlined.AddTask
 import androidx.compose.material.icons.outlined.FilterList
@@ -618,6 +620,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         TasksPanel(
                             model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload,
                             filter = view.tasksPanelFilter, group = view.tasksGroup,
+                            // Niet ingepland / Alle (Wim, 2026-12-06), as Tijd's period toggles; also in Taken's filter.
+                            header = {
+                                TaskScopeToggle(view.tasksUnplanned, vm::setTasksUnplanned, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp))
+                            },
                             // A readable column on a tablet; the last rows scroll clear of "+".
                             modifier = Modifier.fillMaxHeight().readableWidth(), containerColor = MaterialTheme.colorScheme.surface,
                             tileColor = MaterialTheme.colorScheme.surfaceContainer, draggable = false,
@@ -878,6 +884,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 stringResource(R.string.filter_tasks), settings.projects, view.tasksHidden, vm::setTasksHidden, onDismiss = { panelFilter = null },
                 changed = PanelFilter.tasksChanged(view.tasksHidden, view.tasksFilter, view.tasksDates), onReset = vm::resetTasksFilters,
                 extra = {
+                    TaskScopeChoice(view.tasksUnplanned, vm::setTasksUnplanned)
                     TasksGroupChoice(view.tasksGroup, vm::setTasksGroup)
                     TaskDatesChoice(view.tasksDates, vm::setTasksDates)
                 },

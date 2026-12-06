@@ -1736,3 +1736,13 @@ and on the watch is unchanged.
 - **How:** the named colours are written with `#000000` text (Android and Windows/web); a colour of
   your own keeps black or white by contrast. A test on each platform checks that every colour goes
   out with black or white text.
+
+## 2026-12-06: Niet ingepland / Alle on Taken, Tijd's period toggles in its filter too
+
+- Wim asked for a Niet ingepland / Alle toggle on Taken (phone and PC), and for it and Tijd's Deze
+  week / Deze maand / Altijd to be in the filters as well. Each is one value on the device, shown on
+  the bar and in the filter, so the two never disagree. Both are view choices: no filter mark, and
+  Wissen keeps them.
+- Niet ingepland is its own value, not the date filter's Planning + Zonder datum: it also keeps tasks
+  whose planning ended before today (they need planning again, as the Taken widget already counted
+  them), and it combines with a deadline range ("unplanned, due this week").
