@@ -30,14 +30,14 @@ Planner puts your Notion and ClickUp tasks next to your Google Calendar, so you 
 ## Quick start
 
 - **Web:** open https://planner.wim.to and sign in with Google. The first-run setup asks for your calendars, a calendar for time slots, and Notion or ClickUp.
-- **Windows:** download the installer (`.exe`) from the [latest release](https://github.com/wimvdon/planner/releases/latest).
+- **Windows:** download the installer (`.exe`) from the [latest release](https://github.com/wim-to/planner/releases/latest).
 
 Full walkthrough: [docs/usage.md](docs/usage.md).
 
 To run it from source:
 
 ```bash
-git clone https://github.com/wimvdon/planner.git
+git clone https://github.com/wim-to/planner.git
 cd planner/windows
 npm install
 npm run dev        # Windows app (Electron)

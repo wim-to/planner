@@ -14,7 +14,7 @@ No environment variables or database are needed for development; sign-in goes th
 
 ## Option A: install a release
 
-1. **Web:** open https://planner.wim.to. Otherwise open the [latest release](https://github.com/wimvdon/planner/releases/latest).
+1. **Web:** open https://planner.wim.to. Otherwise open the [latest release](https://github.com/wim-to/planner/releases/latest).
 2. **Windows:** download the `.exe` and run it. It's a one-click per-user NSIS installer. SmartScreen warns because the installer isn't code-signed; choose **More info › Run anyway**. After that the app updates itself: when a new release is downloaded it shows **Versie x is klaar** with **Herstarten**, and otherwise installs it the next time Planner quits.
 3. **Android:** download the `.apk` on the phone and open it from the **Files** app. Allow installing from that source when asked.
 4. **Wear OS watch (optional):** see *Watch app* below.
@@ -51,7 +51,7 @@ An APK built locally is signed with a debug key. Android refuses to install a re
 ### 1. Clone the repo
 
 ```bash
-git clone https://github.com/wimvdon/planner.git
+git clone https://github.com/wim-to/planner.git
 cd planner
 ```
 

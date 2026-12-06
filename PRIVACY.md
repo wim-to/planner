@@ -102,4 +102,4 @@ sign-in.
 
 If this changes, this file will be updated **before** the change is released.
 
-Questions: open an issue at https://github.com/wimvdon/planner/issues.
+Questions: open an issue at https://github.com/wim-to/planner/issues.

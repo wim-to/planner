@@ -1818,3 +1818,11 @@ event's own colour and Windows/web ignored the event's colour; both now follow G
   widgets", and end times showed on the watch for tasks that had none in the calendar.
 - **Rejected:** a separate watch palette from seed #2b5bb5 (looked like another app), and the
   watch's own language (Planner on the phone may be set to another language than the watch).
+
+## 2026-12-06: The repository moved to wim-to/planner
+
+The owner moved the repository from `wimvdon/planner` to **`wim-to/planner`**. Releases are
+published there, and the Windows app now looks for updates there (`build.publish` in
+`windows/package.json`). Apps installed before this change still ask `wimvdon/planner`; GitHub
+redirects the old name to the new one, so they keep updating and pick up the new address with
+their next update. The older entries above keep the old name as it was then.

@@ -81,7 +81,7 @@ tokens don't expire, so there is no renewal.
 The domain `wim.to` must be in the same Cloudflare account; the worker adds `planner.wim.to` to it
 by itself on deploy.
 
-1. Cloudflare → **Workers & Pages → Create application → Import a repository** → `wimvdon/planner`
+1. Cloudflare → **Workers & Pages → Create application → Import a repository** → `wim-to/planner`
    (allow the Cloudflare app on GitHub for this repository if asked).
 2. **Project name:** `planner` (must match `name` in `worker/wrangler.toml`). **Build command:**
    empty. **Deploy command:** `cd worker && npx wrangler deploy` (the import screen has no field for
