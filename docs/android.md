@@ -21,7 +21,7 @@ Google account, and the two synced documents.
 | UI | `ui/` | Calendar (day, 3 days, week, month, planning), Tasks sheet or pane, dialogs, settings, onboarding, search, drag and drop, the Tijd screen (`ui/time/TimeScreen.kt`: Lopende timers, Recent); "+" (FAB menu, or a bottom sheet at a tapped free time) is the only way to make something new, forms are bottom sheets (`InputSheet`) or full screens |
 | Notifications | `notify/` | Alarms for reminders, the ongoing timer notification with Stop, the periodic background refresh, the boot receiver, timer pushes from Windows and the website (`TimerPushService`, Firebase Cloud Messaging) |
 | Timer pushes | `data/repo/PushRegistrar.kt`, `data/api/PushClient.kt`, `data/model/RemoteTimer.kt` | Registers the phone's Firebase push token with the Planner server while signed in with Google; applies a pushed timer to the loaded entries ([architecture.md](architecture.md#timer-notifications-on-the-phone-firebase-cloud-messaging)) |
-| Widgets | `widget/Widgets.kt` | Vandaag, Volgende, Taken, Timer, Week, Planning and Agenda en taken home-screen widgets (Glance) |
+| Widgets | `widget/Widgets.kt` | Planning, Agenda en taken, Taken, Nu, Dag, Week, Tijd and Maand home-screen widgets (Glance) |
 | Phone calendars | `data/repo/DeviceCalendarStore.kt`, `data/model/DeviceCalendars.kt` | Reads the phone's own calendars through Android's Calendar Provider (read only), when turned on in Settings |
 
 ## Flow
@@ -103,15 +103,20 @@ Google account, and the two synced documents.
 
 Glance widgets, refreshed by `Background.update`:
 
-| Widget | Shows | Taps |
+| Widget (receiver) | Shows | Taps |
 |---|---|---|
-| Vandaag | Today's events and planned tasks, with a "now" marker | An item opens it; + makes a new event |
-| Volgende | The next item with a countdown, and the running timer | Opens the item |
-| Taken | Open tasks by deadline group, with Taken's own filters (projects, properties, dates) | ▶ starts a timer (or opens the app when one runs); a task opens it |
-| Timer | The running timer (ticks by itself), or Start | Stop stops it like the notification; Start opens the new-timer form |
-| Week | The coming 7 days with how busy each is | A day opens it in the day view |
-| Planning | Everything in the next 14 days, per day (only days with something on them) | An item opens it; a day heading opens that day; + makes a new event |
-| Agenda en taken | Today's agenda, then the open tasks that are late or due today | An item or task opens it; ▶ starts a timer |
+| Planning (`PlanningWidgetReceiver`) | The next 14 days per day; from 260dp two columns without scrolling | An item opens it; a day heading opens that day; + the "+" choice |
+| Agenda en taken (`OverviewWidgetReceiver`) | The coming days and the tasks late or due today; from 260dp side by side | An item or task opens it; ▶ starts a timer; + the "+" choice |
+| Taken (`TasksWidgetReceiver`) | Open tasks by deadline group with counts, with Taken's own filters | ▶ starts a timer (or opens the app when one runs), ■ stops it; a task opens it |
+| Nu (`NextWidgetReceiver`) | The running timer large, or play with today's total and the last thing timed; wide, what comes next | ■ stops; ▶ opens the new-timer form; the chip starts that entry again |
+| Dag (`TodayWidgetReceiver`) | Today as a timeline with a now line; wide, the time worked beside it | A block opens it; the strip opens Tijd |
+| Week (`WeekWidgetReceiver`) | This week: rows with load, titles and deadlines, or seven mini timelines | A day opens it in the day view |
+| Tijd (`TimerWidgetReceiver`) | Time worked today per project, the running timer; wide, a bar per day of the week | ■ stops; ▶ opens the new-timer form |
+| Maand (`MonthWidgetReceiver`) | This month, today, deadline rings, dots or first titles | A day opens it |
+
+The receivers keep the class names of the first widgets so widgets already on a home screen keep
+working. What the widgets compute (timeline blocks and lanes, hours shown, worked time, week and
+month days, week numbers) is in `data/model/WidgetData.kt`, unit tested.
 
 A tap on a widget's title opens the app.
 

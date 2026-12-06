@@ -1520,6 +1520,18 @@ connected buttons, Begin / Einde everywhere, and help lines left out. The rules 
 `docs/ui-rules.md`; `UiRulesTest` (Android) and `uiRules.test.js` (Windows/web) scan the source and
 fail on a screen that drifts. No new data, host or dependency.
 
+## 2026-12-06: Eight denser widgets
+
+Wim asked for widgets that show as much as possible, Material 3 Expressive, and approved the
+mockups in full ("Prachtig! Go."). Planning absorbs Vandaag and Planning in twee kolommen (width
+decides), Agenda en taken absorbs Agenda naast taken, Taken gains counts and stop; Nu replaces
+Volgende and Timer, Dag is a new timeline (taking Vandaag's place), Week is redrawn, Tijd shows time
+worked, Maand is new. Placed widgets keep working because the receivers keep their class names
+(Vandaag → Dag, Volgende → Nu, Timer → Tijd); the two removed receivers mean a placed "Planning in
+twee kolommen" or "Agenda naast taken" disappears and has to be added again as Planning or Agenda en
+taken. Glance has no canvas, so timelines are boxes placed with padding in stacked layers of ten.
+Widgets never tick a task off (Wim: "beter niet", it would write to Notion or ClickUp). No new data,
+host, permission or dependency.
 ## 2026-12-06: No change of another device or of Google itself is written over
 
 Wim, 2026-12-06: Planner is his daily app and must never lose or overwrite data. An audit of every
