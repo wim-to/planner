@@ -98,7 +98,9 @@ export function MultiSelect({ id, labelId, options, value, onChange, onCommit, i
           {shown.map((n) => {
             const on = list.includes(n);
             return (
-              <label key={n} className="check">
+              // Pressing the option's name would move the focus out of the menu (text can't take
+              // it), and the menu closes on blur before the click ticks the box: keep the focus.
+              <label key={n} className="check" onMouseDown={(e) => e.preventDefault()}>
                 <input type="checkbox" checked={on} onChange={() => onChange(on ? list.filter((x) => x !== n) : [...list, n])} />
                 <span>{n}</span>
               </label>

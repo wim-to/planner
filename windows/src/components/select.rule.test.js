@@ -35,3 +35,14 @@ test("the shared Select and the multi-select search long lists", () => {
     const multi = readFileSync(new URL("ExtraFields.jsx", import.meta.url), "utf8");
     assert.match(multi, /searchable\(names/);
 });
+
+// Clicking an option's name (not its box) moved the focus to nothing, the menu's onBlur closed
+// it, and nothing was ticked (Wim, 2026-12-06). Every option row keeps the focus on mousedown.
+test("dropdown option rows keep the focus when pressed", () => {
+    const multi = readFileSync(new URL("ExtraFields.jsx", import.meta.url), "utf8");
+    const rows = multi.split("\n").filter((l) => l.includes("<label key={n} className=\"check\""));
+    assert.ok(rows.length > 0, "MultiSelect option rows not found");
+    for (const row of rows) assert.match(row, /onMouseDown=\{\(e\) => e\.preventDefault\(\)\}/);
+    const select = readFileSync(new URL("Select.jsx", import.meta.url), "utf8");
+    assert.match(select, /role="option"[\s\S]*?onMouseDown=\{\(e\) => e\.preventDefault\(\)\}/);
+});
