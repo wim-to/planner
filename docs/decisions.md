@@ -1627,3 +1627,15 @@ first version's single sign-in reads as a list of one, and an older app's discon
 still forgets everything, so nothing breaks before every device is updated. The connect check is
 now against the account's own task lists (read with that account's sign-in), not Planner's
 sources of any account.
+
+## 2026-12-06: Searchable dropdowns
+
+Wim: "Zorg je ervoor dat dropdowns met veel opties doorzoekbaar zijn?" Every dropdown now goes
+through one shared component per app: Windows/web `Select` (`components/Select.jsx`), Android
+`OptionsMenu` (`Common.kt`, under `ChoiceField`, `MultiChoiceField`, `ChoiceRow` and `MenuRow`).
+More than 8 options and the menu opens with a search field on top; the same matching on both
+apps (`lib/optionSearch.js`, `ui/OptionSearch.kt`: case and accents ignored, every typed word
+must be in the option). Up to 8 options stay as they were: on Windows/web the system's own
+select (its look and keyboard), so only lists that need it change. A long list on Windows/web
+opens the multi-select's menu, which gained the same search. No new dependency. Rule tests
+(`select.rule.test.js`, `UiRulesTest`) fail when a screen builds its own dropdown again.

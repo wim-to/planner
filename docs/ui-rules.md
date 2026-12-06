@@ -35,6 +35,13 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   the one `ChoiceField` look (small label over the value, a drop-down arrow at the end, the whole
   row tappable), dates and times as text at the row's end (`DateText`, `TimeText`). Date and time
   buttons (`DatePickerButton`) stay for filters and the period picker, where they stand alone.
+- **Dropdowns** are the shared one on each app: Windows/web `Select` (`components/Select.jsx`),
+  Android `ChoiceField`, `MultiChoiceField`, `ChoiceRow` or `MenuRow`, all opening `OptionsMenu`
+  (`Common.kt`). A list of more than 8 options gets a search field on top (Wim, 2026-12-06:
+  "dropdowns met veel opties doorzoekbaar"): type to narrow, case and accents don't matter, every
+  word must match. Up to 8 options stay a plain list (Windows/web: the system's select). Never a
+  hand-built `<select>` or a `DropdownMenu` over a list of data; a plain `DropdownMenu` is only
+  for a fixed menu of actions.
 - **Two or three options** are a connected choice (Android `ConnectedChoice`) or a segmented
   control (Windows/web `Segmented`), never a drop-down. Bezet / Beschikbaar is one.
 - **Labels** are the plain field name in the same style on every panel. Shared words: Begin and
@@ -71,13 +78,15 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
 
 ## What the tests check
 
-- Android `UiRulesTest`: no boxed text fields, stand-alone date/time buttons or exposed drop-downs
+- Android `UiRulesTest`: every list of options goes through `OptionsMenu` (plain `DropdownMenu`
+  only for the three action menus); no boxed text fields, stand-alone date/time buttons or exposed drop-downs
   in forms; no filled or tonal icon buttons in Taken and Tijd rows; no dividers in forms; no
   `fontSize` / `fontWeight` / `.sp` or `Color(0x…)` outside the theme and shared components; no
   "Bewaren", "Starttijd" or "Eindtijd" in Dutch; every item screen uses `ProjectLine`; no
   "Ingepland op". `PanelActionsRuleTest` guards the buttons, `DependentFieldsRuleTest` the
   indented fields of the project panel.
-- Windows/web `uiRules.test.js`: every `Field` and hand-made field label on an item panel has its
+- Windows/web `select.rule.test.js`: no `<select>` outside `Select.jsx`, and the long-list
+  search stays in `Select` and the multi-select. `uiRules.test.js`: every `Field` and hand-made field label on an item panel has its
   icon, no title in a labelled field, the shared Dutch words, `ProjectLine` on every item panel and
   a time entry's description as its title. `panelActions.rule.test.js` guards
   the buttons, `nested.rule.test.js` the indented fields of the project panel.

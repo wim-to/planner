@@ -58,6 +58,7 @@ import {
     useMedia,
     useT,
 } from "./ui.jsx";
+import { Select } from "./Select.jsx";
 import { BlockMenu } from "./BlockMenu.jsx";
 import { FIELD_ICON, propIcon } from "./fieldIcons.jsx";
 import {
@@ -139,22 +140,12 @@ import { startOnly } from "../lib/gtasktimes.js";
 // One empty list for selectors: a new [] on every call would make React render again and again.
 const NO_ACCOUNTS = [];
 
-/** The calendars of a calendar select, grouped under each Google account's e-mail when there is more than one. */
-function CalendarOptions({ calendars }) {
-    const accounts = useStore((s) => s.accounts.list?.google || NO_ACCOUNTS);
+/** The options of a calendar select, grouped under each Google account's e-mail when there is more than one. */
+function calendarOptions(calendars, accounts) {
     const groups = calendarsByAccount(calendars, accounts);
-    const options = (list) =>
-        list.map((c) => (
-            <option key={c.id} value={c.id}>
-                {c.name}
-            </option>
-        ));
+    const options = (list) => list.map((c) => [c.id, c.name]);
     if (groups.length < 2) return options(calendars);
-    return groups.map((g) => (
-        <optgroup key={g.acct} label={g.name || g.acct}>
-            {options(g.calendars)}
-        </optgroup>
-    ));
+    return groups.map((g) => ({ group: g.name || g.acct, options: options(g.calendars) }));
 }
 
 const join = (date, time) => {
@@ -447,24 +438,16 @@ function TaskPicker({ exclude, onPick, label }) {
     return (
         <li className="list-row add-row">
             <Add20Regular aria-hidden="true" />
-            <select
+            <Select
                 className="add-select"
-                aria-label={label}
+                label={label}
+                placeholder={label}
                 value=""
-                onChange={(e) =>
-                    e.target.value &&
-                    onPick(list.find((x) => x.key === e.target.value))
+                onChange={(v) =>
+                    v && onPick(list.find((x) => x.key === v))
                 }
-            >
-                <option value="" disabled hidden>
-                    {label}
-                </option>
-                {list.map((x) => (
-                    <option key={x.key} value={x.key}>
-                        {x.title}
-                    </option>
-                ))}
-            </select>
+                options={list.map((x) => [x.key, x.title])}
+            />
         </li>
     );
 }
@@ -603,6 +586,7 @@ function EventPanel({ calId, id, onClose }) {
         for (const k of Object.keys(patch)) dirty.current.add(k);
         setForm((f) => ({ ...f, ...patch }));
     };
+    const googleAccounts = useStore((s) => s.accounts.list?.google || NO_ACCOUNTS);
     if (!ev || !form)
         return (
             <SidePanel title={t("event.title")} onClose={onClose}>
@@ -619,6 +603,7 @@ function EventPanel({ calId, id, onClose }) {
             c.writable &&
             (c.acct || "main") === calendarAcct(calendars, ev.calId),
     );
+    const calendarChoices = calendarOptions(writable, googleAccounts);
     const byKey = Object.fromEntries(
         Object.values(tasksMap)
             .flatMap((v) => v.list)
@@ -794,24 +779,18 @@ function EventPanel({ calId, id, onClose }) {
             )}
             {isSlot && (
                 <Field icon={FIELD_ICON.project} label={t("task.project")}>
-                    <select
-                        className="input"
+                    <Select
                         value={form.project}
-                        onChange={(e) => edit({ project: e.target.value })}
-                    >
-                        {!settings.projects.some(
-                            (p) => p.name === projectName,
-                        ) && (
-                            <option value={projectName || ""}>
-                                {projectName || t("slot.noProject")}
-                            </option>
-                        )}
-                        {settings.projects.map((p) => (
-                            <option key={p.id} value={p.name}>
-                                {p.name}
-                            </option>
-                        ))}
-                    </select>
+                        onChange={(v) => edit({ project: v })}
+                        options={[
+                            ...(settings.projects.some(
+                                (p) => p.name === projectName,
+                            )
+                                ? []
+                                : [[projectName || "", projectName || t("slot.noProject")]]),
+                            ...settings.projects.map((p) => [p.name, p.name]),
+                        ]}
+                    />
                 </Field>
             )}
             {canEdit ? (
@@ -836,14 +815,12 @@ function EventPanel({ calId, id, onClose }) {
             {canEdit && (
                 <div className="grid2">
                     <Field icon={FIELD_ICON.calendar} label={t("event.calendar")}>
-                        <select
-                            className="input"
+                        <Select
                             value={form.calId}
-                            onChange={(e) => edit({ calId: e.target.value })}
+                            onChange={(v) => edit({ calId: v })}
                             disabled={ev.hasGuests && !ev.organizerSelf}
-                        >
-                            <CalendarOptions calendars={writable} />
-                        </select>
+                            options={calendarChoices}
+                        />
                     </Field>
                     <div className="field">
                         <span className="field-label row">
@@ -1523,20 +1500,14 @@ function TaskPanel({ taskKey, onClose }) {
                 {statusOptions.length > 0 && (
                     <div className="grid2">
                         <Field icon={FIELD_ICON.status} label={t("task.status")}>
-                            <select
-                                className="input"
+                            <Select
                                 value={draft.status}
-                                onChange={(e) =>
-                                    edit({ status: e.target.value })
-                                }
-                            >
-                                {!draft.status && <option value="" />}
-                                {statusOptions.map((n) => (
-                                    <option key={n} value={n}>
-                                        {n}
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={(v) => edit({ status: v })}
+                                options={[
+                                    ...(draft.status ? [] : [["", ""]]),
+                                    ...statusOptions.map((n) => [n, n]),
+                                ]}
+                            />
                         </Field>
                     </div>
                 )}
@@ -2154,23 +2125,15 @@ function TimePanel({ id, onClose }) {
             <ProjectLine project={project} place="notion" />
             {project && project.time.opdracht && (
                 <Field icon={FIELD_ICON.opdracht} label={t("time.opdracht")}>
-                    <select
-                        className="input"
+                    <Select
                         value={form.opdrachtId}
-                        onChange={(e) => change({ opdrachtId: e.target.value })}
+                        onChange={(v) => change({ opdrachtId: v })}
                         disabled={!options}
-                    >
-                        <option value="">
-                            {options
-                                ? t("time.opdrachtLater")
-                                : t("common.loading")}
-                        </option>
-                        {(options || []).map((o) => (
-                            <option key={o.id} value={o.id}>
-                                {o.title}
-                            </option>
-                        ))}
-                    </select>
+                        options={[
+                            ["", options ? t("time.opdrachtLater") : t("common.loading")],
+                            ...(options || []).map((o) => [o.id, o.title]),
+                        ]}
+                    />
                 </Field>
             )}
             <EntryTasks entry={entry} project={project} />
@@ -2319,6 +2282,8 @@ function TimeForm({
         toast,
     } = useStore.getState();
     const writable = calendars.filter((c) => c.writable);
+    const googleAccounts = useStore((s) => s.accounts.list?.google || NO_ACCOUNTS);
+    const calendarChoices = calendarOptions(writable, googleAccounts);
     const timeProjects = settings.projects.filter((p) => p.time);
     const [busy, run] = useBusy();
     const firstCal =
@@ -2423,33 +2388,21 @@ function TimeForm({
                         <p className="error-line">{t("slot.noCalendar")}</p>
                     )}
                     <Field icon={FIELD_ICON.project} label={t("task.project")}>
-                        <select
-                            className="input"
+                        <Select
                             value={projectName}
-                            onChange={(e) => setProjectName(e.target.value)}
-                        >
-                            {settings.projects.map((p) => (
-                                <option key={p.id} value={p.name}>
-                                    {p.name}
-                                </option>
-                            ))}
-                        </select>
+                            onChange={setProjectName}
+                            options={settings.projects.map((p) => [p.name, p.name])}
+                        />
                     </Field>
                 </>
             )}
             {kind === "timer" && (
                 <Field icon={FIELD_ICON.project} label={t("task.project")}>
-                    <select
-                        className="input"
+                    <Select
                         value={timeProject}
-                        onChange={(e) => setTimeProject(e.target.value)}
-                    >
-                        {timeProjects.map((p) => (
-                            <option key={p.id} value={p.id}>
-                                {p.name}
-                            </option>
-                        ))}
-                    </select>
+                        onChange={setTimeProject}
+                        options={timeProjects.map((p) => [p.id, p.name])}
+                    />
                 </Field>
             )}
             <TimeFields
@@ -2464,13 +2417,11 @@ function TimeForm({
             )}
             {kind === "event" && (
                 <Field icon={FIELD_ICON.calendar} label={t("event.calendar")}>
-                    <select
-                        className="input"
+                    <Select
                         value={calId}
-                        onChange={(e) => setCalId(e.target.value)}
-                    >
-                        <CalendarOptions calendars={writable} />
-                    </select>
+                        onChange={setCalId}
+                        options={calendarChoices}
+                    />
                 </Field>
             )}
             {kind === "event" && (
@@ -2522,6 +2473,8 @@ function ImportPanel({ events, onClose }) {
     const calendars = useStore((s) => s.calendars);
     const { addImported, openPanel } = useStore.getState();
     const writable = calendars.filter((c) => c.writable);
+    const googleAccounts = useStore((s) => s.accounts.list?.google || NO_ACCOUNTS);
+    const calendarChoices = calendarOptions(writable, googleAccounts);
     const firstCal =
         (writable.find((c) => c.primary) || writable[0] || {}).id || "";
     const [calId, setCalId] = useState(firstCal);
@@ -2559,13 +2512,11 @@ function ImportPanel({ events, onClose }) {
         <SidePanel title={t("import.title")} onClose={onClose} autoFocus>
             <PanelForm id="import-form" onSubmit={submit}>
                 <Field icon={FIELD_ICON.calendar} label={t("event.calendar")}>
-                    <select
-                        className="input"
+                    <Select
                         value={calId}
-                        onChange={(e) => setCalId(e.target.value)}
-                    >
-                        <CalendarOptions calendars={writable} />
-                    </select>
+                        onChange={setCalId}
+                        options={calendarChoices}
+                    />
                 </Field>
                 <ul className="stack import-list">
                     {events.map((ev, i) => (
@@ -2672,17 +2623,11 @@ function AsSlotPanel({ calId, id, mode, onClose }) {
                     <p className="error-line">{t("slot.noCalendar")}</p>
                 )}
                 <Field icon={FIELD_ICON.project} label={t("task.project")}>
-                    <select
-                        className="input"
+                    <Select
                         value={projectName}
-                        onChange={(e) => setProjectName(e.target.value)}
-                    >
-                        {projects.map((p) => (
-                            <option key={p.id} value={p.name}>
-                                {p.name}
-                            </option>
-                        ))}
-                    </select>
+                        onChange={setProjectName}
+                        options={projects.map((p) => [p.name, p.name])}
+                    />
                 </Field>
                 <PanelActions>
                     <button

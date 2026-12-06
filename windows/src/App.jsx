@@ -38,6 +38,7 @@ import {
     useMedia,
     useT,
 } from "./components/ui.jsx";
+import { Select } from "./components/Select.jsx";
 import { Calendar } from "./components/Calendar.jsx";
 import { TaskActions, TaskList, TasksBoard } from "./components/Tasks.jsx";
 import { MiniTimer, TimeBoard, TimerChip } from "./components/Time.jsx";
@@ -440,18 +441,13 @@ function ViewSwitch() {
                     onChange={setView}
                 />
             </span>
-            <select
+            <Select
                 className="input view-sel"
-                aria-label={t("view.label")}
+                label={t("view.label")}
                 value={view}
-                onChange={(e) => setView(e.target.value)}
-            >
-                {views.map(([v, l]) => (
-                    <option key={v} value={v}>
-                        {l}
-                    </option>
-                ))}
-            </select>
+                onChange={setView}
+                options={views}
+            />
         </>
     );
 }

@@ -6,6 +6,7 @@ export default {
   'common.delete': 'Eliminar',
   'common.save': 'Guardar',
   'common.loading': 'Cargando…',
+  'common.search': 'Buscar',
 
   'service.google': 'Google',
   'service.notion': 'Notion',

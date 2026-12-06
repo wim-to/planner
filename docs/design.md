@@ -97,11 +97,11 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
 - On a phone a board column (Taken, Tijd) is the screen's width less a strip of the next column.
 - A required extra field carries "* verplicht" after its name; its error shows under the field.
 - Select and multi-select fields are dropdowns everywhere (Wim, 2026-12-05: the task panel's
-  properties, the extra fields of time entries and their default values): a single select is a
-  `<select>`; a multi-select is one button showing the chosen values joined with ", " (or "Geen")
+  properties, the extra fields of time entries and their default values): a single select is the
+  shared `Select` (`components/Select.jsx`); a multi-select is one button showing the chosen values joined with ", " (or "Geen")
   that opens a list of checkboxes under it (`MultiSelect` in `components/ExtraFields.jsx`). Escape,
   Tab away or a click elsewhere closes it and the focus goes back to the button. Filter panels keep
-  their checkbox lists.
+  their checkbox lists. Both get a search field above more than 8 options (docs/ui-rules.md, "Dropdowns").
 - One icon per concept, as on Android (Wim, 2026-12-05): a project is a folder (`Folder16Regular`,
   every Project field and Projecten in Settings), a time slot the list icon (`TaskListLtr`, calendar
   blocks and the Tijdslot field). The "+" panel's close button is named Annuleren while it holds a
