@@ -38,6 +38,7 @@ import { launchPanel, waitsForData } from '../lib/launchAction.js';
 import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
 import { resolveLang, translate } from '../i18n.js';
 import { parseIcs, parseLink } from '../lib/calendarImport.js';
+import { newStyleFields, styleFields } from '../lib/eventStyle.js';
 import { POLL_MS, pollTick } from '../lib/poll.js';
 import { normalizePeriod, periodQuery, periodRange, togglFrom } from '../lib/timePeriod.js';
 import { dayOpenTarget, isDetail } from '../lib/dayOpen.js';
@@ -956,6 +957,11 @@ export const useStore = create((set, get) => {
         return false;
       }
     },
+    /** A Planner project's colour by its id, or null. */
+    projectColorOf(id) {
+      return (get().settings.projects.find((p) => p.id === id) || {}).color || null;
+    },
+
     calColor(id) {
       const c = get().settings.cal[id];
       return (c && c.color) || (get().calendars.find((x) => x.id === id) || {}).color || '#2D7FF9';
@@ -1003,11 +1009,11 @@ export const useStore = create((set, get) => {
     },
 
     /** A new event; with `guests`, Google emails them an invitation only when `sendUpdates` is 'all'. */
-    async createEvent({ calId, title, start, end, allDay = false, transparency, description, location, recurrence, guests, colorId, sendUpdates = 'none' }) {
+    async createEvent({ calId, title, start, end, allDay = false, transparency, description, location, recurrence, guests, colorId, style, sendUpdates = 'none' }) {
       return get().eventWrite(async () => {
         const attendees = guests && guests.length ? { attendees: mergeAttendees([], guests) } : {};
         const extra = { ...(location ? { location } : {}), ...(recurrence && recurrence.length ? { recurrence } : {}) };
-        const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(start, end, allDay), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}), ...(colorId ? { colorId } : {}), ...attendees, ...extra }, sendUpdates);
+        const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(start, end, allDay), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}), ...(colorId ? { colorId } : {}), ...(style ? newStyleFields(style, get().projectColorOf) : {}), ...attendees, ...extra }, sendUpdates);
         set((s) => ({ events: [...s.events, ev] }));
         return ev;
       });
@@ -1106,6 +1112,8 @@ export const useStore = create((set, get) => {
         if (changes.description !== undefined) body.description = changes.description;
         if (changes.location !== undefined) body.location = changes.location;
         if (changes.transparency !== undefined) body.transparency = changes.transparency;
+        // The event's project and own colour live on the Google event (lib/eventStyle.js).
+        if (changes.style) Object.assign(body, styleFields(ev, changes.style, get().projectColorOf));
         const allDay = changes.allDay ?? ev.allDay;
         if (changes.start) Object.assign(body, toGoogleTimes(changes.start, changes.end, allDay));
         // The guest list as Google has it now: an answer or guest added since loading is kept.

@@ -2200,6 +2200,21 @@ body.dragging-task .block.takes-tasks.drop-target {
     color: var(--text-2);
     cursor: pointer;
 }
+button.color-other {
+    border: 0;
+    background: none;
+    padding: 4px 0;
+    font: inherit;
+    font-size: 13px;
+    text-align: start;
+}
+.color-other .color-dot {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--c);
+    flex: none;
+}
 .color-other input {
     width: 28px;
     height: 28px;
