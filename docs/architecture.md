@@ -212,6 +212,12 @@ reached every service (the indicator's "last updated").
 
 Every request gives up after 30 seconds, on every platform. Android: OkHttp's 20 s to connect and 30 s to read (`data/api/Http.kt`). Windows: `electron/timeoutFetch.cjs` around the main process's `fetch` and `net.fetch`. Website: `src/lib/timeoutFetch.js` around `window.fetch`. Server: `worker/src/timeout.js` around its calls to Google, Notion, ClickUp, Toggl and Firebase; a call that runs out of time answers the app with `504 {error: "timeout"}`. A request that ran out of time is treated exactly like one without a connection: the app shows the last known data with the offline line, and a change waits in the outbox and is sent again later ("Offline" above).
 
+### Time zones and travelling
+
+Every app shows times in the device's time zone of the moment, read fresh each time (Android `ZoneId.systemDefault()`, JavaScript `Date`); nothing keeps a zone of its own. Timed events, time entries, a running timer and Toggl entries are moments (epoch ms or a time with an offset), so they stay right in any zone; an event with its own `timeZone` is shown at its moment in the device's zone, as Google Calendar does. New and moved timed events are written with the device's zone. Task dates are kept as text (`YYYY-MM-DD` or a time with an offset), and ClickUp dates use the ClickUp profile's zone.
+
+All-day events are the exception: they are kept as midnight in the zone they were loaded in. When the zone changes (landing abroad), `AllDayZone` (Android) and `lib/allDayZone.js` (Windows, website) move them to midnight of the same dates in the new zone, so they never show on the day before or after. The loaded data and the saved copy remember the zone they were placed in (`PlannerData.zone`, the cache's `zone`), so a start in another zone moves them too. Android also has `ClockReceiver` (`TIMEZONE_CHANGED`, `TIME_SET`): the reminders are planned again, the widgets redrawn and the shown days loaded again at once, also when the app is closed. Windows and the website check the zone every 15 seconds and then plan the notifications again and load the shown days.
+
 ### Settings and planning sync
 
 `src/lib/syncDoc.js` keeps a local copy, saves 1 s after a change with the version it was based on, pulls on start, on focus and every minute, and on a 409 merges the local unsaved keys onto the newer copy. On Android `DocSyncer` does the same, one sync of a document at a time (a mutex), reading the local state after the server's answer so a change made meanwhile is merged.

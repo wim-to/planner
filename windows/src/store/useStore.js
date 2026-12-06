@@ -16,6 +16,7 @@ import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js'
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, parseAny, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
+import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { checkMeetingLink, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties, taskMissing } from '../lib/timeTracking.js';
@@ -111,6 +112,8 @@ const recentlyStopped = new Map();
 const OPTIONS_TTL_MS = 5 * 60000;
 const optionCache = new Map();
 const CACHE_KEY = 'planner.cache';
+// The time zone the events in the store were placed in (lib/allDayZone.js).
+let eventsZone = currentZone();
 /** When this device last got an answer from a service (device-only): "Laatst bijgewerkt". */
 const LAST_ONLINE_KEY = 'planner.lastOnline';
 const OPTIONS_KEY = 'planner.options';
@@ -220,6 +223,8 @@ export const useStore = create((set, get) => {
         togglEntries: s.togglEntries,
         schemas: s.schemas,
         timeStatusType: s.timeStatusType,
+        // The zone the all-day events were placed in: a start in another zone moves them back to their dates.
+        zone: eventsZone,
         // Google's times as read last, so the next start shows Google tasks with their time at once.
         gtaskTimes: s.gtaskTimes && s.gtaskTimes.connected ? { connected: true, email: s.gtaskTimes.email || null, tasks: s.gtaskTimes.tasks || {} } : null,
       }),
@@ -459,7 +464,7 @@ export const useStore = create((set, get) => {
         calendars: cache.calendars || [],
         tasks: Object.fromEntries(Object.entries(cache.tasks || {}).map(([k, v]) => [k, { list: v.list || [], error: null, loading: false }])),
         cu: cuCache(cache.cu),
-        events: cache.events || [],
+        events: followZone(cache.events || [], cache.zone),
         loadedRange: cache.loadedRange || null,
         entries: cache.entries || [],
         recent: { list: cache.recent || [], loading: false, error: null },
@@ -594,7 +599,18 @@ export const useStore = create((set, get) => {
         get().poll();
         if (tick.tasks && get().accounts.google.connected) get().loadTasks({ quiet: true });
       }, POLL_MS);
-      setInterval(() => set({ now: Date.now() }), 15000);
+      setInterval(() => {
+        // Travelling: all-day events back on their own dates, the notifications planned again and
+        // the shown days loaded in the new zone.
+        const zone = currentZone();
+        if (zone !== eventsZone) {
+          set({ events: followZone(get().events, eventsZone, zone) });
+          eventsZone = zone;
+          get().scheduleNotifications();
+          get().poll();
+        }
+        set({ now: Date.now() });
+      }, 15000);
     },
 
     /** Every other account follows the main Google account: take them from the Planner server. */

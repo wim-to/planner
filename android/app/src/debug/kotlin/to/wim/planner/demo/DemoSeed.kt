@@ -81,6 +81,8 @@ class DemoSeed(
             rangeTo = at(to, 0),
             schemas = schemas(),
             email = ME,
+            // Where the all-day events were placed: the demo server places them again after a zone change.
+            zone = zone.id,
             clickupUsers = mapOf("0" to CuUser("u1", "Wim")),
             updatedAt = now,
         )

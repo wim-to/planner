@@ -108,6 +108,25 @@ check_text() {
   result FAIL "$1" "doesn't show $2 within $limit s" "$FLOW-$1.png"
 }
 
+# check_gone STEP TEXT [SECONDS]: TEXT is not on the screen, also after waiting (default 6 s).
+check_gone() {
+  sleep "${3:-6}"
+  dump
+  shot "$FLOW-$1"
+  if $UI find "$OUT/ui.xml" "$2" --contains > /dev/null; then
+    result FAIL "$1" "still shows $2" "$FLOW-$1.png"
+  else
+    result OK "$1" "doesn't show $2" "$FLOW-$1.png"
+  fi
+}
+
+# set_zone ZONE: the phone's time zone, as when landing abroad (Android tells the apps).
+set_zone() {
+  adb shell cmd alarm set-timezone "$1" > /dev/null 2>&1 || adb shell service call alarm 3 s16 "$1" > /dev/null
+  sleep 1
+  log "time zone now $(adb shell getprop persist.sys.timezone | tr -d '\r')"
+}
+
 # The app in front again (a step may have left it), without restarting it.
 front() { adb shell am start -n $ACT > /dev/null; sleep 1.5; }
 
@@ -799,6 +818,30 @@ for scale in 1.0 2.0; do
 done
 adb shell settings put system font_scale 1.0
 sleep 2
+
+# ------------------------------------------------------------------ time zone
+# Travelling: an all-day event stays on its own date in every time zone, as in Google Calendar,
+# while the app is open, after a restart and in the widgets' data. Kerstmis is 25 December.
+FLOW=time-zone
+set_zone Europe/Brussels
+demo_start "anchor=2026-12-24\nview=day\ntheme=light\nlang=nl\n"
+check_text brussels-24-december Kerstvakantie 20
+check_gone brussels-24-december-no-kerstmis Kerstmis 1
+# Flying west: midnight in Brussels is the evening before in New York.
+set_zone America/New_York
+check_gone new-york-24-december-open Kerstmis
+adb shell am force-stop $PKG
+adb shell am start -W -n $ACT > /dev/null
+sleep 6
+check_text new-york-24-december-restarted Kerstvakantie 20
+check_gone new-york-24-december-restarted-no-kerstmis Kerstmis 1
+# Flying east: midnight in Brussels is the morning in Tokyo, so it would reach into the 26th.
+set_zone Europe/Brussels
+demo_start "anchor=2026-12-26\nview=day\ntheme=light\nlang=nl\n"
+check_text brussels-26-december "Tweede kerstdag" 20
+set_zone Asia/Tokyo
+check_gone tokyo-26-december-open Kerstmis
+set_zone Europe/Brussels
 
 # ------------------------------------------------------------------ dark theme and empty data
 FLOW=dark

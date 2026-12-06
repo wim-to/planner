@@ -65,6 +65,30 @@ class BootReceiver : BroadcastReceiver() {
     }
 }
 
+/**
+ * The phone's time zone or clock changed (travelling, or set by hand). Android tells only
+ * receivers in the manifest for these two. All-day events go back on their own dates, the
+ * reminders are planned again and the widgets redrawn at once, then the shown days are loaded
+ * again in the new zone.
+ */
+class ClockReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_TIMEZONE_CHANGED && intent.action != Intent.ACTION_TIME_CHANGED) return
+        val app = context.applicationContext as PlannerApp
+        val done = goAsync()
+        app.appScope.launch {
+            try {
+                app.ensureStarted()
+                app.repository.followZone()
+                Background.update(app)
+                Background.changedElsewhere(app)
+            } finally {
+                done.finish()
+            }
+        }
+    }
+}
+
 /** The periodic background refresh (~15 min) and the one-off refresh after a calendar changed elsewhere. */
 class RefreshJob : JobService() {
     private var job: Job? = null
