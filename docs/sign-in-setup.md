@@ -25,6 +25,7 @@ This is a one-time setup. Each value goes in exactly one place:
 | ClickUp client secret | ClickUp (section 3) | Cloudflare, worker secret `CLICKUP_CLIENT_SECRET` |
 | State secret | You make it up (a long random password) | Cloudflare, worker secret `STATE_SECRET` |
 | Firebase service account key (JSON) | Firebase (section 5), project `planner-wim` | Cloudflare, worker secret `FCM_SERVICE_ACCOUNT` |
+| Google Maps Platform API key (Places API (New) only) | Google Cloud (section 7), project `planner-516108` | Cloudflare, worker secret `PLACES_API_KEY` |
 
 The secrets never go in the repository or in an app. Android signing has its own four GitHub
 secrets: see [installation.md](installation.md).
@@ -136,6 +137,23 @@ refresh.
 Check: change a task's status in Notion with the Planner app closed: within a minute or two the
 widget shows it.
 
+## 7. Google Maps: place suggestions under an event's location
+
+Optional: without it the location field is plain text.
+
+1. https://console.cloud.google.com, project `planner-516108` (Planner). **Billing**: link a billing
+   account (Google requires one for Maps; one person's use stays within the monthly free usage).
+2. **APIs & Services → Library → Places API (New) → Enable**.
+3. **APIs & Services → Credentials → Create credentials → API key**. Edit it: name "Planner places",
+   **API restrictions → Restrict key → Places API (New)**, save. (No application restriction: only
+   the worker uses it, from Cloudflare's addresses.)
+4. Optional, as a cap: **APIs & Services → Places API (New) → Quotas**, lower
+   "Autocomplete requests per day" and "Place details requests per day", e.g. to 300.
+5. In Cloudflare, worker **planner → Settings → Variables and Secrets → Add**, type **Secret**, name
+   `PLACES_API_KEY`, the key as the value, deploy.
+
+Check: open a new appointment, type "Groenplaats" under Locatie: Google Maps places show up.
+
 ## Addresses the worker answers
 
 | Address | What |
@@ -153,6 +171,7 @@ widget shows it.
 | `GET /push/watch`, `POST /push/calendar` | Google Calendar push channels made by the phones: the signed address token (`STATE_SECRET`) and Google's change notes, passed on to the account's phones as `{type: 'calendar'}`. Nothing is kept. |
 | `POST /push/hook?s=<clickup\|toggl>&t=…` | ClickUp and Toggl webhooks made by the phones, with the same signed token; passed on as `{type: 'tasks'}` or `{type: 'time'}`. Toggl's validation ping is answered. Nothing is kept. |
 | `GET`/`POST /push/notion` | Notion's webhook (section 6): events signed with `NOTION_WEBHOOK_SECRET` go to the phones of the Google accounts filed under the event's Notion workspace (`nw:<workspace id>` in KV, kept up to date by `/tokens`). `GET` shows Notion's verification code for 30 minutes after it arrives. |
+| `POST /places/autocomplete` `{input, session, language?, region?}`, `POST /places/pick` `{id, session, main, text}` | Place suggestions for an event's location (`src/places.js`, Bearer Google access token, secret `PLACES_API_KEY`): Google's Autocomplete (New) answers up to 5 places; a pick asks Place Details (New) for the address only (an Essentials field) with the same session token, which ends the session, and answers "Name, address". Nothing is kept; without the secret the answer is 503 and the apps show no suggestions. |
 | anything else | The web version (`web/public/`). |
 
 ## If a secret leaks

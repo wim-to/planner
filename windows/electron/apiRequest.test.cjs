@@ -254,3 +254,11 @@ test('Notion views are asked with the newer Notion-Version, the rest with the us
     { url: 'https://api.notion.com/v1/viewsx', version: '2022-06-28' },
   ]);
 });
+
+test('places: only the suggestions and the pick, POST, to the Planner server with the main Google sign-in', async () => {
+  assert.equal(buildUrl('places', 'autocomplete', {}), 'https://planner.wim.to/places/autocomplete');
+  assert.equal(validate('places', { method: 'POST', path: 'pick', body: { id: 'x', session: 's' } }).method, 'POST');
+  assert.throws(() => validate('places', { method: 'GET', path: 'autocomplete' }));
+  assert.throws(() => validate('places', { method: 'POST', path: 'details' }));
+  assert.throws(() => validate('places', { method: 'POST', path: 'autocomplete', acct: 'a1234567890' }));
+});

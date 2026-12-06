@@ -28,6 +28,7 @@ import to.wim.planner.data.api.GoogleScope
 import to.wim.planner.data.api.GoogleContactsClient
 import to.wim.planner.data.api.GoogleTasksClient
 import to.wim.planner.data.api.GtaskTimesClient
+import to.wim.planner.data.api.PlacesClient
 import to.wim.planner.data.api.GtaskTimesException
 import to.wim.planner.data.api.CuUser
 import to.wim.planner.data.api.EventDraft
@@ -54,11 +55,15 @@ import to.wim.planner.data.model.GoogleTasks
 import to.wim.planner.data.model.GoogleTasksSource
 import to.wim.planner.data.model.EventEdits
 import to.wim.planner.data.model.GtaskTimes
+import to.wim.planner.data.model.GttAccount
 import to.wim.planner.data.model.GttCache
 import to.wim.planner.data.model.GttEntry
 import to.wim.planner.data.model.GttError
 import to.wim.planner.data.model.GttIndex
+import to.wim.planner.data.model.AppLanguage
 import to.wim.planner.data.model.GttState
+import to.wim.planner.data.model.PlaceSearch
+import to.wim.planner.data.model.Places
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Facet
 import to.wim.planner.data.model.Facets
@@ -248,7 +253,17 @@ class PlannerRepository(
     private val contactsClient: GoogleContactsClient? = null,
     /** Google Tasks times through the Planner server (null: not used, as in demo mode). */
     private val gtaskTimesClient: GtaskTimesClient? = null,
+    /** Google Maps places for an event's location through the Planner server (null: none, as in demo mode). */
+    private val placesClient: PlacesClient? = null,
 ) {
+    /** Place suggestions for an event's location (data/model/Places.kt); null when not used. */
+    val places: PlaceSearch? = placesClient?.let { client ->
+        PlaceSearch(
+            call = client::post,
+            where = { Places.locale(AppLanguage.resolve(_settings.value.lang, java.util.Locale.getDefault()), java.util.Locale.getDefault().toLanguageTag()) },
+        )
+    }
+
     private val _settings = MutableStateFlow(PlannerSettings())
     val settings: StateFlow<PlannerSettings> = _settings.asStateFlow()
 
@@ -447,7 +462,7 @@ class PlannerRepository(
                 setData(placedIn(d, zone()), initial = false)
                 // Google's times as read last: the first frames show Google tasks with their time;
                 // gttAt stays 0, so the first refresh reads them again.
-                d.gtt?.let { setGtaskTimes(GttState(connected = true, email = it.email, tasks = it.tasks)) }
+                d.gtt?.let { c -> setGtaskTimes(GttState(connected = true, email = c.email, tasks = c.tasks, accounts = c.accounts.ifEmpty { listOfNotNull(c.email) }.map { GttAccount(it) })) }
             }
         }
     }
@@ -2626,7 +2641,7 @@ class PlannerRepository(
         _gtaskTimes.value = next
         gttIndex = next?.takeIf { it.connected }?.let { GtaskTimes.index(it.tasks) }
         // Kept with the data cache (device only), written with the next load.
-        val keep = next?.takeIf { it.connected }?.let { GttCache(it.email, it.tasks) }
+        val keep = next?.takeIf { it.connected }?.let { GttCache(it.email, it.tasks, it.accounts.map { a -> a.email }) }
         _state.update { st -> if (st.data.gtt == keep) st else st.copy(data = st.data.copy(gtt = keep)) }
     }
 
@@ -2638,10 +2653,10 @@ class PlannerRepository(
         gttAt = clock()
         val session = sessions
         val next = try {
-            GtaskTimes.stateOf(client.tasks())
+            GtaskTimes.next(_gtaskTimes.value, GtaskTimes.stateOf(client.tasks()))
         } catch (e: GtaskTimesException) {
-            // 410: Google no longer accepts the sign-in and the server forgot it.
-            if (e.status == 410) GttState(expired = true) else (_gtaskTimes.value ?: GttState()).copy(error = e.kind, errorDetail = e.google)
+            // 410: Google accepts none of the sign-ins any more and the server forgot them.
+            if (e.status == 410) GtaskTimes.allExpired(_gtaskTimes.value, e.expired) else (_gtaskTimes.value ?: GttState()).copy(error = e.kind, errorDetail = e.google)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -2654,12 +2669,19 @@ class PlannerRepository(
         return next
     }
 
-    /** Connects Google Tasks times with the pasted sign-in, for Planner's Google Tasks lists. */
-    suspend fun connectGtaskTimes(email: String, token: String, lists: List<String>) =
-        requireNotNull(gtaskTimesClient).connect(email, token, lists)
+    /**
+     * Connects Google Tasks times of one Google account ([acct]) with the pasted sign-in. The server
+     * checks it against that account's own task lists (else Planner's sources of that account).
+     */
+    suspend fun connectGtaskTimes(email: String, token: String, acct: String): to.wim.planner.data.api.GttConnected {
+        val lists = runSuspendCatching { googleTaskLists(acct).map { it.id } }.getOrNull()
+            ?: _settings.value.projects.flatMap { it.sources }.filterIsInstance<GoogleTasksSource>().filter { (it.acct ?: Accounts.MAIN) == acct }.map { it.id }
+        return requireNotNull(gtaskTimesClient).connect(email, token, lists)
+    }
 
-    suspend fun disconnectGtaskTimes() {
-        requireNotNull(gtaskTimesClient).disconnect()
+    /** Forgets one Google account's Google Tasks times connection. */
+    suspend fun disconnectGtaskTimes(email: String) {
+        requireNotNull(gtaskTimesClient).disconnect(email)
     }
 
     /** Google's tasks as read last, while connected. */
@@ -2725,7 +2747,7 @@ class PlannerRepository(
             return false
         }
         return try {
-            client.setDeadline(task.rawId, day, zone().id)
+            client.setDeadline(task.rawId, day, zone().id, gttIndex?.byId?.get(task.rawId)?.email)
             _gtaskTimes.value?.let { setGtaskTimes(GtaskTimes.deadlineWritten(it, task, day)) }
             true
         } catch (e: GtaskTimesException) {
@@ -2755,7 +2777,7 @@ class PlannerRepository(
         val z = zone()
         val (day, time) = GtaskTimes.dayAndTime(value, z) ?: return false
         return try {
-            client.setTime(task.rawId, day, time, z.id)
+            client.setTime(task.rawId, day, time, z.id, gttIndex?.byId?.get(task.rawId)?.email)
             // What Google holds now, so the next match doesn't put the old time back.
             _gtaskTimes.value?.let { setGtaskTimes(GtaskTimes.written(it, task, day, time, if (time != null) Dates.parse(value, z) else null)) }
             true

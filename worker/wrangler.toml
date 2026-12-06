@@ -4,7 +4,8 @@
 # there. Secrets (GOOGLE_CLIENT_SECRET, NOTION_CLIENT_SECRET, CLICKUP_CLIENT_SECRET, STATE_SECRET and,
 # for the timer notifications on the phones, FCM_SERVICE_ACCOUNT: the Firebase service account key of
 # project planner-wim, and for Notion's change notifications, NOTION_WEBHOOK_SECRET: the verification code
-# of the webhook in Planner's Notion connection) are set in the Cloudflare dashboard, never here. See docs/sign-in-setup.md.
+# of the webhook in Planner's Notion connection, and for the place suggestions under an event's location,
+# PLACES_API_KEY: a Google Maps Platform key restricted to the Places API (New)) are set in the Cloudflare dashboard, never here. See docs/sign-in-setup.md.
 name = "planner"
 main = "src/index.js"
 compatibility_date = "2026-10-01"
@@ -26,7 +27,7 @@ cwd = "../windows"
 [assets]
 directory = "../web/dist"
 binding = "ASSETS"
-run_worker_first = ["/auth/*", "/api/*", "/sync/*", "/calsync/*", "/tokens", "/tokens/*", "/push/*", "/gtasktimes/*"]
+run_worker_first = ["/auth/*", "/api/*", "/sync/*", "/calsync/*", "/tokens", "/tokens/*", "/push/*", "/gtasktimes/*", "/places/*"]
 not_found_handling = "single-page-application"
 
 [vars]
