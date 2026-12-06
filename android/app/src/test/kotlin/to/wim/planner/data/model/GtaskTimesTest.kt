@@ -244,6 +244,21 @@ class GtaskTimesTest {
     }
 
     @Test
+    fun `withDone - a repeating occurrence deleted or ticked off here doesn't come back from Google's times read before`() {
+        val times = listOf(
+            GttEntry("a1", raw = "r1", title = "Afval", list = "L", date = "2026-12-06", recurring = true, series = "S1"),
+            GttEntry("a2", title = "Afval", list = "L", date = "2026-12-13", recurring = true, series = "S1"),
+            GttEntry("x", title = "Ander", list = "L", date = "2026-12-07", recurring = true, series = "S2"),
+        ).associateBy { it.id }
+        // The Tasks API no longer gives occurrence r1 (deleted): the next one of the series shows.
+        val done = GtaskTimes.withDone(times, "r1")
+        assertEquals(listOf("x", "a2"), GtaskTimes.googleOnlyTasks(emptyList(), done, "L").map { it.s("id") })
+        // By the sync service's own id too; an unknown id changes nothing.
+        assertEquals(true, GtaskTimes.withDone(times, "a2")["a2"]?.done)
+        assertEquals(times, GtaskTimes.withDone(times, "nope"))
+    }
+
+    @Test
     fun `two Google accounts - Google Tasks times of one account never show in the other account's list`() {
         // Google Tasks times are connected for the personal account (list P); the work project's list
         // W is on another Google account (2026-12-06: the work project showed the personal "Afval").

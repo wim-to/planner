@@ -1,0 +1,52 @@
+package to.wim.planner.data.model
+
+/** A change made to a task in Planner: [put] is how it is now, or null when it is gone (deleted, or ticked off and out of the lists). */
+data class TaskEdit(val id: String, val at: Long, val put: Task? = null)
+
+/**
+ * The task changes made in Planner, laid over what a load brings (Wim, 2026-12-06: a task he had
+ * just deleted came back with the next sync, until the sync after). A load that started before a
+ * change doesn't know it, and a load that starts just after can still get the old answer: Notion's
+ * database query catches up a little later. So a change counts for every load that started before
+ * it and, for [lagMs] after it, for every load. The same rules as Windows' `lib/taskEdits.js`.
+ */
+class TaskEdits(private val lagMs: Long = LAG_MS, private val keepMs: Long = KEEP_MS) {
+    private val list = ArrayList<TaskEdit>()
+
+    @Synchronized
+    fun record(now: Long, id: String, put: Task? = null) {
+        list += TaskEdit(id, now, put)
+        list.removeAll { now - it.at > keepMs }
+        while (list.size > MAX) list.removeAt(0)
+    }
+
+    /** [tasks] as a load that started at [startedAt] gave them at [now], with the changes it can't know about. */
+    @Synchronized
+    fun apply(tasks: List<Task>, startedAt: Long, now: Long): List<Task> =
+        apply(tasks, list.filter { it.at >= startedAt || now - it.at < lagMs })
+
+    @Synchronized
+    fun clear() {
+        list.clear()
+    }
+
+    companion object {
+        /** Longer than Notion's query takes to catch up. */
+        const val LAG_MS = 2 * 60_000L
+
+        /** Longer than any load takes. */
+        const val KEEP_MS = 10 * 60_000L
+        private const val MAX = 200
+
+        /**
+         * [tasks] with the latest of [edits] per task (an undo after a delete puts it back): a task
+         * that is gone leaves, a changed one is shown as changed. A changed task the load doesn't have
+         * isn't added (its service decides what exists).
+         */
+        fun apply(tasks: List<Task>, edits: List<TaskEdit>): List<Task> {
+            if (edits.isEmpty()) return tasks
+            val last = edits.associateBy { it.id }
+            return tasks.mapNotNull { t -> last[t.id]?.let { it.put } ?: t.takeIf { t.id !in last } }
+        }
+    }
+}

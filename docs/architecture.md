@@ -173,6 +173,13 @@ Only Windows and the website send; the phone sends no pushes (the PC sees a phon
   A load that started before such a change and ends after it no longer brings the old event back:
   the repository keeps the event changes of the last 10 minutes (`EventEdits`) and lays the ones
   made during a load over its result, for the app's range and for the widgets' coming days.
+- **Tasks deleted, ticked off or changed in Planner** don't come back with the next sync (Android
+  `TaskEdits`, Windows and the website `lib/taskEdits.js`, the same rules). A change counts for
+  every load that started before it and, for 2 minutes after it, for every load: Notion's database
+  query can still give a page just moved to the trash. Only the latest change of a task counts (an
+  undo puts it back), and a changed task a load doesn't give is never added. A Google task deleted
+  or ticked off here is also marked done in Google's times as read last, so a repeating occurrence
+  doesn't return as a task only Google's sync service shows until the times are read again.
 - **Reminders that come late.** A reminder whose moment passed before the phone knew of the item
   (a Google task given a time elsewhere, loaded by the 15-minute refresh) is shown at once, as long
   as the item has not started yet and no later reminder for it is still to come. The phone keeps
