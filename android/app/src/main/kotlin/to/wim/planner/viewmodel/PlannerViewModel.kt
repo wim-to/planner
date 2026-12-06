@@ -884,8 +884,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { onDone(repo.updateClickUpTask(task, fields, updated, revert)) }
     }
 
-    fun saveGoogleTask(task: Task, fields: JsonObject, updated: Task, revert: JsonObject?, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.updateGoogleTask(task, fields, updated, revert)) }
+    /** [writeDeadline]: [deadline] (a day or null) goes to Google too, through Google Tasks times. */
+    fun saveGoogleTask(task: Task, fields: JsonObject, updated: Task, revert: JsonObject?, writeDeadline: Boolean = false, deadline: String? = null, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repo.updateGoogleTask(task, fields, updated, revert, writeDeadline, deadline)) }
     }
 
     fun completeGoogleTask(task: Task, onDone: (Boolean) -> Unit) {

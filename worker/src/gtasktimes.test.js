@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { accessForm, decodeSchedule, decodeSync, dechunk, epochOf, exchangeForm, findDeadline, findTask, handleGtaskTimes, parseAuthText, parseHttp, publicId, scheduleMutation, storeKey, SYNC_READ_BODY } from './gtasktimes.js';
+import { accessForm, deadlineMutation, decodeSchedule, decodeSync, dechunk, epochOf, exchangeForm, findDeadline, findTask, handleGtaskTimes, parseAuthText, parseHttp, publicId, scheduleMutation, storeKey, SYNC_READ_BODY } from './gtasktimes.js';
 import { unseal } from './tokens.js';
 
 const SECRET = 's'.repeat(40);
@@ -119,21 +119,20 @@ test('decodeSync: tasks by public id and private id, with time, repeat and done'
   assert.throws(() => decodeSync('<html>'));
 });
 
-test('findDeadline: the one day outside the date and its schedule, else none', () => {
-  const base = ['id', [null, 'T', null, [2026, 12, 5]], ['1794680001', 0], 'list', null, null, null, [null, 7], [[null, [2026, 12, 5], [9], 'Europe/Brussels', null, [1]]], null];
-  assert.equal(findDeadline(base), null);
-  const withDetail = structuredClone(base);
-  withDetail[1][12] = [2026, 12, 19];
-  assert.equal(findDeadline(withDetail), '2026-12-19');
-  const nested = structuredClone(base);
-  nested[10] = [[null, [2027, 1, 2]]];
-  assert.equal(findDeadline(nested), '2027-01-02');
-  // Two different days: no guess.
-  const two = structuredClone(withDetail);
-  two[10] = [[2027, 1, 2]];
-  assert.equal(findDeadline(two), null);
-  // Not a day: a version, a timestamp, an hour.
-  assert.equal(findDeadline(['id', [null, 'T'], null, null, null, null, null, [null, 7], null, [1, 2, 3]]), null);
+test('findDeadline: Google\'s deadline slot (details[18]), nothing else', () => {
+  // A record as Google's own Tasks web app received it (2026-12-06): date 6 Dec 09:30, deadline 18 Dec.
+  const real = ['z6OeTFHSVvBTJ95C', [null, 'Planner deadlinetest', null, [2026, 12, 6], null, null, null, null, null, null, null, null, null, null, null, null, null, null, [null, [2026, 12, 18], null, 'Europe/Brussels', null, [1797548400]]], [1796545783, 74639000], '~default', null, null, null, [null, 4], [[null, [2026, 12, 6], [9, 30], 'Europe/Brussels', null, [1796545800]]], null, [1796545756, 795968000], null, ['111974544159446711962']];
+  assert.equal(findDeadline(real), '2026-12-18');
+  assert.equal(decodeSync([[[real]]]).tasks[publicId('z6OeTFHSVvBTJ95C')].deadline, '2026-12-18');
+  // Without the slot: none, even with other days elsewhere in the record (never a guess).
+  const none = structuredClone(real);
+  none[1][18] = null;
+  none[10] = [[2027, 1, 2]];
+  assert.equal(findDeadline(none), null);
+  // A slot that isn't a day.
+  const odd = structuredClone(real);
+  odd[1][18] = [null, [1, 2, 3]];
+  assert.equal(findDeadline(odd), null);
   assert.equal(findDeadline(null), null);
 });
 
@@ -319,4 +318,58 @@ test('PUT time: unknown outcome when Google shows no change; repeating tasks are
   const off = await handleGtaskTimes(req('PUT', 'time', { id: 'private-noon' }), env(), g.fetchImpl, { socketImpl: g.socketImpl });
   assert.equal(off.status, 409);
   assert.equal(g.writes.length, 1);
+});
+
+test('deadlineMutation: one record changing details[18] (field 19), as Google\'s web app', () => {
+  const m = deadlineMutation({ cursor: ['1', 0], rawId: 'private-noon', version: 7, date: '2026-12-24', tz: 'Europe/Brussels', at: 1798066800, nowMs: 1794740400123, makeId: () => 'id1' });
+  const records = m[0][1][2][0][0];
+  assert.equal(records.length, 1);
+  const [r] = records;
+  assert.deepEqual([r[0], r[1], r[2], r[3], r[25], r[27]], ['id1', 3, 'private-noon', [1], 1, [null, 7]]);
+  assert.deepEqual(r[6][0], [null, [19]]);
+  assert.equal(r[6][1].length, 19);
+  assert.deepEqual(r[6][1][18], [null, [2026, 12, 24], null, 'Europe/Brussels', null, [1798066800]]);
+  const cleared = deadlineMutation({ cursor: null, rawId: 'x', version: 1, date: null, nowMs: 1000, makeId: () => 'i' });
+  assert.deepEqual(cleared[0][1][2][0][0][0][6], [[null, [19]], []]);
+});
+
+/** A Sync service that applies a deadline write to the noon task, as Google would. */
+function deadlineGoogle(apply = true) {
+  const g = google();
+  let answer = SYNC_ANSWER;
+  const writes = [];
+  const noon = JSON.stringify([null, 'Noon', null, [2026, 11, 15]]);
+  const fetchImpl = async (url, init = {}) => {
+    if (String(url).startsWith('https://tasks-pa') && init.body && init.body !== JSON.stringify(SYNC_READ_BODY)) {
+      const body = JSON.parse(init.body);
+      writes.push(body);
+      const slot = body[0][1][2][0][0][0][6][1][18];
+      if (apply) answer = SYNC_ANSWER.replace(noon, JSON.stringify(slot ? [null, 'Noon', null, [2026, 11, 15], null, null, null, null, null, null, null, null, null, null, null, null, null, null, slot] : [null, 'Noon', null, [2026, 11, 15]]));
+      return new Response('[]');
+    }
+    if (String(url).startsWith('https://tasks-pa')) return new Response(`)]}'\n${answer}`);
+    return g.fetchImpl(url, init);
+  };
+  return { ...g, fetchImpl, writes };
+}
+
+test('PUT deadline writes the day and reads it back; repeating tasks and no change refused', async () => {
+  const g = deadlineGoogle();
+  const e = await connected(g);
+  const o = { socketImpl: g.socketImpl };
+  const res = await handleGtaskTimes(req('PUT', 'deadline', { id: publicId('private-noon'), date: '2026-12-24', tz: 'Europe/Brussels' }), e, g.fetchImpl, o);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { id: publicId('private-noon'), deadline: '2026-12-24' });
+  assert.deepEqual(g.writes[0][0][1][2][0][0][0][6][1][18], [null, [2026, 12, 24], null, 'Europe/Brussels', null, [epochOf('2026-12-24', null, 'Europe/Brussels')]]);
+  const cleared = await handleGtaskTimes(req('PUT', 'deadline', { id: 'private-noon', date: null }), e, g.fetchImpl, o);
+  assert.equal(cleared.status, 200);
+  assert.equal((await cleared.json()).deadline, null);
+  const rec = await handleGtaskTimes(req('PUT', 'deadline', { id: publicId('private-weekly'), date: '2026-12-24' }), e, g.fetchImpl, o);
+  assert.equal(rec.status, 409);
+  const bad = await handleGtaskTimes(req('PUT', 'deadline', { id: 'private-noon', date: 'morgen' }), e, g.fetchImpl, o);
+  assert.equal(bad.status, 400);
+  const stuck = deadlineGoogle(false);
+  const e2 = await connected(stuck);
+  const lost = await handleGtaskTimes(req('PUT', 'deadline', { id: 'private-noon', date: '2026-12-24' }), e2, stuck.fetchImpl, { socketImpl: stuck.socketImpl });
+  assert.equal(lost.status, 502);
 });

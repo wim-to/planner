@@ -147,8 +147,13 @@ class GtaskTimesTest {
         assertEquals(none, GtaskTimes.planAccess(service.copy(gOnly = true), true, index))
         assertEquals(none, GtaskTimes.planAccess(null))
         assertEquals(all, GtaskTimes.deadlineAccess(task("c", "C", SourceKind.CLICKUP)))
-        // Google's deadline is only in its sync service: read, never written.
+        // Google's deadline is written (a day) only through Google Tasks times.
         assertEquals(none, GtaskTimes.deadlineAccess(service))
+        assertEquals(day, GtaskTimes.deadlineAccess(service, true, index))
+        assertEquals(day, GtaskTimes.deadlineAccess(planner, true, index))
+        assertEquals(none, GtaskTimes.deadlineAccess(service, false, index))
+        assertEquals(none, GtaskTimes.deadlineAccess(task("unknown", "X"), true, index))
+        assertEquals(none, GtaskTimes.deadlineAccess(service.copy(gRecurring = true), true, index))
         assertEquals(none, GtaskTimes.deadlineAccess(null))
     }
 
@@ -189,6 +194,17 @@ class GtaskTimesTest {
         assertEquals("2026-12-07T09:00:00+01:00", moved.ps)
         // A task Google doesn't have: nothing changes.
         assertSame(st, GtaskTimes.written(st, task("zz", "Nothing"), "2026-12-07", null, null))
+    }
+
+    @Test
+    fun `a written deadline replaces Google's old one for the next match`() {
+        val st = GttState(connected = true, tasks = times)
+        val t = task("pub1", "Bellen", planWhere = TaskDates.SERVICE).copy(gDeadline = "2026-12-01")
+        val next = GtaskTimes.deadlineWritten(st, t, "2026-12-09")
+        assertEquals("2026-12-09", next.tasks["pub1"]?.deadline)
+        assertEquals("2026-12-09", GtaskTimes.reapply(t, GtaskTimes.index(next.tasks), zone).deadline)
+        assertEquals(null, GtaskTimes.deadlineWritten(next, t, null).tasks["pub1"]?.deadline)
+        assertSame(st, GtaskTimes.deadlineWritten(st, task("zz", "Nothing"), "2026-12-09"))
     }
 
     @Test

@@ -24,6 +24,19 @@ object GoogleTasks {
     /** The day of a Google `due` value (`2026-12-01T00:00:00.000Z`): its first 10 characters. */
     fun dueDay(due: String?): String? = due?.take(10)?.takeIf { it.length == 10 }
 
+    /**
+     * Google's own deadline (a day, no time): the Tasks API answers it as `deadline: {date: {year,
+     * month, day}}` (not in Google's reference yet, seen 2026-12-06). The API ignores it on a
+     * write, so it is read-only in Planner.
+     */
+    fun deadlineDay(deadline: JsonObject?): String? {
+        val d = deadline.o("date") ?: return null
+        val y = d.i("year") ?: return null
+        val m = d.i("month")?.takeIf { it in 1..12 } ?: return null
+        val day = d.i("day")?.takeIf { it in 1..31 } ?: return null
+        return "%04d-%02d-%02d".format(y, m, day)
+    }
+
     /** `<YYYY-MM-DD>T00:00:00.000Z` for a day, as Google wants it. */
     fun dueValue(day: LocalDate): String = "${day}T00:00:00.000Z"
 
@@ -60,6 +73,7 @@ object GoogleTasks {
             listId = listId,
             notes = o.s("notes").orEmpty(),
             gOnly = o.b("gOnly") == true,
+            gDeadline = deadlineDay(o.o("deadline")),
         )
     }
 }

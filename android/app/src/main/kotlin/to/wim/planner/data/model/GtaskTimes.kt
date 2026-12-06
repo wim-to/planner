@@ -104,12 +104,14 @@ object GtaskTimes {
 
     /**
      * What Planner can change of a task's deadline, by the same rule: Notion and ClickUp the day
-     * and time; Google Tasks nothing (its deadline is only in Google's sync service, which Planner reads).
+     * and time; Google Tasks the day where Google Tasks times can write it (the Tasks API reads
+     * Google's deadline but ignores it on a write; Google keeps no time for it), else nothing.
      */
-    fun deadlineAccess(task: Task?): Access = when {
+    fun deadlineAccess(task: Task?, connected: Boolean = false, index: GttIndex? = null): Access = when {
         task == null -> Access.NONE
-        task.kind == SourceKind.GTASKS -> Access.NONE
-        else -> Access.ALL
+        task.kind != SourceKind.GTASKS -> Access.ALL
+        timeWritable(task, connected, index) -> Access.DAY
+        else -> Access.NONE
     }
 
     /** Where the user gets the temporary sign-in token. */
@@ -194,7 +196,8 @@ object GtaskTimes {
         if (task.kind != SourceKind.GTASKS) return task
         val day = task.serviceDate
         val entry = googleEntry(index, task, day) ?: return task
-        val out = task.copy(gRecurring = entry.recurring, deadline = entry.deadline, deadlineFull = entry.deadline)
+        val deadline = entry.deadline ?: task.gDeadline
+        val out = task.copy(gRecurring = entry.recurring, deadline = deadline, deadlineFull = deadline)
         if (day == null || entry.date != day || entry.time == null || entry.at == null) return out
         val at = entry.at * 1000
         return out.copy(ps = Dates.offsetIso(at, zone), pe = Dates.offsetIso(at + 60 * Dates.MINUTE, zone), gTime = entry.time)
@@ -206,7 +209,7 @@ object GtaskTimes {
      */
     fun reapply(task: Task, index: GttIndex?, zone: ZoneId): Task {
         if (task.kind != SourceKind.GTASKS) return task
-        val base = task.copy(ps = task.serviceDate, pe = null, deadline = null, deadlineFull = null, gRecurring = false, gTime = null)
+        val base = task.copy(ps = task.serviceDate, pe = null, deadline = task.gDeadline, deadlineFull = task.gDeadline, gRecurring = false, gTime = null)
         return withGoogleTime(base, index, zone)
     }
 
@@ -223,6 +226,12 @@ object GtaskTimes {
         val entry = index(state.tasks).byId[task.rawId] ?: return state
         val updated = entry.copy(date = day, time = time, at = at?.let { it / 1000 })
         return state.copy(tasks = state.tasks + (entry.id to updated))
+    }
+
+    /** [state] after Google took [day] (null: removed) as [task]'s deadline. */
+    fun deadlineWritten(state: GttState, task: Task, day: String?): GttState {
+        val entry = index(state.tasks).byId[task.rawId] ?: return state
+        return state.copy(tasks = state.tasks + (entry.id to entry.copy(deadline = day)))
     }
 
     /**

@@ -183,6 +183,22 @@ class GtaskTimesRepoTest {
         s.scope.cancel()
     }
 
+    @Test
+    fun `the manual refresh reads Google's times again, the automatic one at most every 5 minutes`() = runBlocking {
+        var reads = 0
+        val s = Setup({ reads++; HttpResponse(200, connected) }, { HttpResponse(200, "{}") })
+        s.repo.updateSettings { PlannerSettings(projects = listOf(Project("p", "Thuis", "#3366ff", sources = listOf(GoogleTasksSource("L", "Lijst"))))) }
+        val from = ms(1, 0, 0)
+        val to = ms(31, 0, 0)
+        s.repo.refresh(from, to)
+        s.repo.refresh(from, to)
+        assertEquals(1, reads)
+        // A deadline just set in Google shows after a pull-to-refresh, not five minutes later.
+        s.repo.refresh(from, to, manual = true)
+        assertEquals(2, reads)
+        s.scope.cancel()
+    }
+
     private val repeating get() = """{"connected":true,"email":"me@gmail.com","tasks":{""" +
         """"a1":{"title":"Afval","list":"L","date":"2026-12-13","time":"20:00","recurring":true,"series":"S"},""" +
         """"a2":{"title":"Afval","list":"L","date":"2026-12-06","time":"20:00","at":${ms(6, 20, 0) / 1000},"recurring":true,"series":"S"}}}"""

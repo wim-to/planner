@@ -1,7 +1,8 @@
 // Google Tasks: the client against a recorded fake `request`, the task mapping and the scope check.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGoogleTasks, dueFromGoogle, dueToGoogle, taskFromGoogleTasks } from './gtasks.js';
+import { createGoogleTasks, deadlineFromGoogle, dueFromGoogle, dueToGoogle, taskFromGoogleTasks } from './gtasks.js';
+import { withDateModel } from './taskDates.js';
 import { ApiError, isScopeError } from './google.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -54,6 +55,18 @@ test('due: a date only, read from the first 10 characters, written at midnight U
   assert.equal(dueToGoogle('2026-12-03'), '2026-12-03T00:00:00.000Z');
   assert.equal(dueToGoogle('2026-12-03T23:30:00.000Z'), '2026-12-04T00:00:00.000Z', 'a moment becomes its local date (Brussels)');
   assert.equal(dueToGoogle(null), null);
+});
+
+test("Google's own deadline from the Tasks API: a day, read-only, next to the date", () => {
+  // As the Tasks API answered on 2026-12-06 (date 9 Dec, deadline 18 Dec).
+  const api = { id: 't1', title: 'Rapport', due: '2026-12-09T00:00:00.000Z', deadline: { date: { year: 2026, month: 12, day: 18 } } };
+  assert.equal(deadlineFromGoogle(api.deadline), '2026-12-18');
+  assert.equal(deadlineFromGoogle(undefined), null);
+  assert.equal(deadlineFromGoogle({ date: { year: 2026, month: 13, day: 1 } }), null);
+  const task = withDateModel(taskFromGoogleTasks(api, { projectId: 'p', listId: 'L', plans: {} }), { planWhere: 'service', calendarOnly: false });
+  assert.deepEqual([task.ps, task.serviceDate, task.deadline], ['2026-12-09', '2026-12-09', '2026-12-18']);
+  const none = withDateModel(taskFromGoogleTasks({ id: 't2', due: api.due }, { projectId: 'p', listId: 'L', plans: {} }), { planWhere: 'service', calendarOnly: false });
+  assert.equal(none.deadline, null);
 });
 
 test('task mapping: key, url fallback, notes, plan from the planning document, done', () => {

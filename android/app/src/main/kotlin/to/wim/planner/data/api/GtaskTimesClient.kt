@@ -43,6 +43,11 @@ class GtaskTimesClient(private val caller: ServiceCaller, private val base: Stri
         call("PUT", "time", jsonOf("id" to id, "date" to date, "time" to time, "tz" to tz))
     }
 
+    /** Sets a task's deadline in Google ([date] `YYYY-MM-DD`, null removes it), [tz] the device's time zone. */
+    suspend fun setDeadline(id: String, date: String?, tz: String) {
+        call("PUT", "deadline", jsonOf("id" to id, "date" to date, "tz" to tz))
+    }
+
     private suspend fun call(method: String, path: String, body: JsonObject?): JsonObject = try {
         caller.obj(method, "$base/gtasktimes/$path", body)
     } catch (e: ApiException) {
